@@ -21,6 +21,8 @@ kotlin {
             api(project(":ui:designsystem"))
             // The track card's map (#263), on the shared basemap and H3 outlines.
             implementation(project(":ui:map"))
+            // Shared action words such as Back.
+            implementation(project(":ui:strings"))
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {

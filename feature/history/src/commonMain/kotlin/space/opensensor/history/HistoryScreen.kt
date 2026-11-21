@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +26,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +48,7 @@ import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
@@ -71,6 +70,7 @@ import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
+import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.preferredLanguage
@@ -80,7 +80,6 @@ import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_touch
 import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
-import space.opensensor.history.resources.history_back
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
 import space.opensensor.history.resources.history_current
@@ -137,7 +136,9 @@ import space.opensensor.history.resources.info_history_body4
 import space.opensensor.history.resources.info_history_body5
 import space.opensensor.history.resources.info_history_body5_simple
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.action_back
 import space.opensensor.units.UnitFormatter
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * Day, Week, Month and Year of one thing from the phone archive, the same screen on Android and
@@ -254,17 +255,17 @@ fun HistoryScreen(
     }
 }
 
-/** The header on both phones, a back arrow to the Station page, the title and optional [actions]. */
+/**
+ * The header on both phones, the shared [ThingTopBar] of every page of one sensor. A back arrow to the
+ * Station page, the title, and the [transport] chip when the caller passes one (Detailed and up).
+ */
 @Composable
-fun HistoryTopBar(onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
-        actions = actions,
+fun HistoryTopBar(onBack: (() -> Unit)?, transport: TransportKind? = null) {
+    ThingTopBar(
         title = { Text(stringResource(Res.string.history_title), Modifier.semantics { heading() }) },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(AppIcons.ArrowBack, contentDescription = stringResource(Res.string.history_back)) }
-            }
-        },
+        onBack = onBack,
+        backLabel = stringResource(SharedRes.string.action_back),
+        transport = transport,
     )
 }
 
