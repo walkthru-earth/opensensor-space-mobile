@@ -1,9 +1,12 @@
-package space.opensensor.data.history
+package space.opensensor.templates
 
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.ble.NoDescriptorException
+import space.opensensor.data.history.DeviceCapabilities
+import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode

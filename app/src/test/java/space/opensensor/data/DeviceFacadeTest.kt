@@ -64,7 +64,6 @@ import space.opensensor.data.ble.TransportException
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.ble.TransportUnavailableException
 import space.opensensor.data.fake.FakeTransport
-import space.opensensor.data.history.BoardDescriptors
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.history.HistoryRefresher
@@ -103,8 +102,9 @@ import space.opensensor.link.LinkState
 import space.opensensor.link.UnavailableKind
 import space.opensensor.link.retryable
 import space.opensensor.net.MemoryBlockStore
-import space.opensensor.storage.FakeStorageBudget
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.testkit.FakeStorageBudget
+import space.opensensor.templates.BoardDescriptors
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files

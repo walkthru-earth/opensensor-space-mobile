@@ -2,6 +2,7 @@
 
 **Scope:** everything between a verified file in the archive and a coloured column on screen: the file index, the metric registry, aggregation tiers, the derived daily Parquet, time estimation for unsynced boots, the friendly layer, chart binning.
 **Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `TimeEstimate.kt`, `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`.
+**Code (`:core:templates` `commonMain`, JVM and iOS):** `BoardDescriptors.kt`, `TemplateHrefs.kt`. History holds what they verify in `ServedTemplates` and names a footer link `TemplateLink`.
 **Code (`:family:air`):** `AirMood.kt` (with `NowReading`), `WhoGuidelines`, `EpaPm25Correction.kt`, `AirQc`.
 **Code (`:app`):** `data/history/HistoryIndexer.kt`, `HistoryDeriver.kt`, `DailyDerived.kt` (`DailyDerivedBuilder`, `DerivedStore`), `HistoryRepository.kt`, `ui/history/` (the Android host), `ui/files/FileChartCard.kt`.
 **Code (shared screen):** `feature/history/`.
@@ -77,7 +78,7 @@ footer desc nothing resolves (not served, not cached, not bundled) names the byt
   one that gates the Discover feed and the basemap.
 - Only an https href on the firmware template host is fetched, a commit pinned
   `raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/<commit>/docs/shared/templates/<board>/<dict>.json`
-  (`TemplateHrefs.isFirmwareTemplate`). The firmware names the file by its dict (`kTemplateHref`,
+  (`TemplateLink.isFirmwareTemplate`). The firmware names the file by its dict (`kTemplateHref`,
   firmware `tools/pinned_uris.py`), and its bytes hash to the desc. Any other host, port, user, query or path is refused without a
   request. Both engines are built with redirects off (`OkHttpRangeEngine.newClient(followRedirects = false)`,
   `UrlSessionRangeEngine.create(followRedirects = false)`), and a 3xx answer fails.

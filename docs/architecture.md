@@ -21,6 +21,7 @@ flowchart TB
     AR[":core:archive<br/>layout, verifier, records, store ports"]
     SY[":core:sync<br/>LinkSession, DeviceSession, SyncEngine, ArchiveCollector, CollectionController"]
     HI[":core:history<br/>metric registry, file index, tiers, daily Parquet, calendar windows"]
+    TP[":core:templates<br/>served board templates, footer href fetch"]
     DB[":core:database<br/>Room KMP AppDatabase, DAOs, migrations"]
     PF[":core:publicfeed<br/>Discover feed port, H3, viewport cover, sample and OpenAQ feeds"]
     SE[":core:settings<br/>DataStore preferences, detail level, cache quotas"]
@@ -45,20 +46,22 @@ flowchart TB
   NT --> PQ & ST
   AR --> PQ & PR & ST
   SY --> AR & PR
-  HI --> AR & MO & NT & PQ & PR & SY
-  DB --> AR & HI & SY
+  HI --> AR & MO & PQ & PR
+  TP --> HI & SY & NT
+  DB --> AR & SY
   PF --> MO & NT & PQ & ST
   SE --> ST & UN
   SC --> HI & PR & PF
-  TH --> HI & MO & PR & PF & SC
+  TH --> HI & MO & PR & PF & SC & SY
   TK --> TH
   AQ --> HI & MO & PR & PF & UN
   PM --> STR
-  DS --> HI & AQ
+  STR --> SY & UN
+  DS --> HI & AQ & SY
   MP --> PF & DS & PM
   FE --> SY & HI & PF & SE & UN & TH & DS & MP & PM & STR
-  APP --> FE & DB & HI & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & DS & MP & PM
-  IS --> FE & AR & DB & HI & PR & SE & SY & TH & UN & AQ & DS & MP & PM & STR
+  APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & DS & MP & PM
+  IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & DS & MP & PM & STR
   IOS --> IS
 ```
 
@@ -90,7 +93,17 @@ at launch with one call, `AirFamily.install(kinds.metricProviders)`, when it bui
 modules use it in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
 in `:family:air` fails the gate when a production source under `core/` names an air term.
 
-`:core:history` exposes `:core:parquet` and `:core:protocol` as `api`, and
+`:core:history` exposes `:core:model`, `:core:parquet`, `:core:protocol` and `:core:archive` as `api`.
+Its production code depends on neither `:core:sync` nor `:core:net`. It takes the writer gates as
+`ArchiveWriters` from `:core:archive`, and `HistoryStartup` takes the storage sweep, the feed block
+quota and the footer href fetch as plain suspend functions that each app passes in. `:core:templates`
+sits above it and holds `BoardDescriptors` (a template served over `GET_DESCRIPTOR` through the open
+`DeviceSession`) and `TemplateHrefs` (a template fetched from a footer href over `HttpRangeEngine`).
+Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive` and `:core:sync`,
+whose ports its public adapters implement, and nothing from History. The Android
+`ArchivedFile.info()` that feeds `TimeEstimate` lives in `:app` `data/history/`.
+`CorePackagesAreNotSplitTest` in `:family:air` fails the gate when two `:core` modules declare the
+same package. Separately,
 `:core:publicfeed` exposes `:core:parquet`, `:core:net` (its
 `OpenAqAggregatesFeed` takes an `HttpRangeEngine` and reads through `HttpRangeSource`) and
 kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:parquet`. Android
@@ -212,7 +225,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `publicfeed` | Discover feed port, the sample and OpenAQ feeds, H3 and viewport cover |
 | `units` | Display units and axis ticks |
 | `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure |
-| `archive` | Layout, verifier, records and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
+| `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import |

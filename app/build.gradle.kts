@@ -223,6 +223,8 @@ dependencies {
     implementation(project(":family:air"))
     // Request session, sync policies, planner and progress maths, shared with iOS.
     implementation(project(":core:sync"))
+    // Board templates the device serves or a file footer links to (BoardDescriptors, TemplateHrefs).
+    implementation(project(":core:templates"))
     implementation(project(":core:storage"))
     // The Thing kinds the app lists (data/di/ThingModule) and the PublishGate in front of FileItems.
     implementation(project(":core:thing"))

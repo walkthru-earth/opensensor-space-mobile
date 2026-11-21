@@ -14,12 +14,11 @@ kotlin {
             // The bundled board templates, which say whether a board writes the batch estimate (#184).
             api(project(":core:model"))
             api(project(":core:parquet"))
-            // History reads the archive through its records (ArchiveRecord) and, later, its ports.
+            // History reads the archive through its records and ports, and takes its writer gates as
+            // ArchiveWriters. The link stack (:core:sync) and HTTP (:core:net) stay out. The janitor, the
+            // feed quota and the template href fetch reach HistoryStartup as plain suspend steps, and
+            // :core:templates fetches the templates History cannot resolve.
             api(project(":core:archive"))
-            // The Hive partition parser names a file's producer thing, which index repair checks.
-            api(project(":core:sync"))
-            // HistoryStartup applies the feed block quota of the public feed cache after the janitor.
-            api(project(":core:net"))
             // TimeZone and LocalDate are part of the public HistoryWindow and Columns API.
             api(libs.kotlinx.datetime)
             // Query switching in ArchiveQueries is a Flow operator.
@@ -34,6 +33,10 @@ kotlin {
         commonTest.dependencies {
             // Tests only. The board fixtures are air boards, so their metrics come from the air family.
             implementation(project(":family:air"))
+            // Tests only. The real janitor and coordinator, and cloud catch up beside History.
+            implementation(project(":core:sync"))
+            // Tests only. A real feed block cache for the startup quota step.
+            implementation(project(":core:net"))
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.coroutines.test)
         }
