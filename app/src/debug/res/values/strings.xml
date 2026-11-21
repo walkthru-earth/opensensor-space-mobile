@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The demo sensor menu on My devices, debug builds only (#310). The plain demo reuses transport_fake. -->
+    <string name="scan_demo_lan">Demo sensor over Wi-Fi</string>
+</resources>

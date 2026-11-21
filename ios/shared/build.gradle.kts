@@ -7,6 +7,15 @@ plugins {
     id("opensensor.kmp.ios-framework")
 }
 
+// The debug demo sensor (#310) is in the framework of a Debug configuration only. Xcode's build phase
+// runs embedAndSignAppleFrameworkForXcode with CONFIGURATION set, and a Release configuration
+// compiles `src/iosNoDemo` without `:core:demo`, so the Release framework cannot link the demo.
+// Gradle runs without CONFIGURATION (verifyIos) build with it. `-Popensensor.iosDemo=false` builds
+// without it anywhere, which the iOS CI job compiles so the Release source set stays green.
+val iosDemo: Boolean = providers.gradleProperty("opensensor.iosDemo").map(String::toBoolean)
+    .orElse(providers.environmentVariable("CONFIGURATION").map { !it.equals("Release", ignoreCase = true) })
+    .getOrElse(true)
+
 kotlin {
     sourceSets {
         commonMain.dependencies {
@@ -50,6 +59,12 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(project(":core:storage:testkit"))
+        }
+        // The demo sensor is for debug builds only (#310), see iosDemo below.
+        iosMain { kotlin.srcDir(if (iosDemo) "src/iosDemo/kotlin" else "src/iosNoDemo/kotlin") }
+        if (iosDemo) {
+            iosMain.dependencies { implementation(project(":core:demo")) }
+            iosTest { kotlin.srcDir("src/iosDemoTest/kotlin") }
         }
     }
 }

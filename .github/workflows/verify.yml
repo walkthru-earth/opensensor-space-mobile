@@ -123,6 +123,9 @@ jobs:
           key: ${{ steps.konan-key.outputs.key }}
       - name: Check the APK native ABIs
         run: python3 tools/check_apk_abis.py app/build/outputs/apk/debug/app-debug.apk
+      # The debug APK must still carry the demo sensor, so the release scan below has something to miss (#310).
+      - name: Check the debug APK carries the demo sensor
+        run: python3 tools/check_no_demo.py app/build/outputs/apk/debug/app-debug.apk --expect-present
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -270,6 +273,17 @@ jobs:
             -derivedDataPath ios/build/DerivedData-simulator \
             -resultBundlePath ios/build/ci/swift-tests.xcresult \
             CODE_SIGNING_ALLOWED=NO test-without-building 2>&1 | tee ios/build/ci/swift-tests.log
+      # The Debug app must still carry the demo sensor, so the Release scan has something to miss (#310).
+      - name: Check the Debug simulator app carries the demo sensor
+        run: |
+          python3 tools/check_no_demo.py \
+            ios/build/DerivedData-simulator/Build/Products/Debug-iphonesimulator/OpenSensor.app --expect-present
+      # A Release framework builds from src/iosNoDemo, which no other PR step compiles (#310).
+      - name: Compile the shared Kotlin without the demo sensor
+        timeout-minutes: 15
+        run: |
+          ./gradlew --no-daemon -Popensensor.iosDemo=false :ios:shared:compileKotlinIosSimulatorArm64 \
+            2>&1 | tee ios/build/ci/no-demo-compile.log
       - name: Package simulator app
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
@@ -368,6 +382,10 @@ jobs:
             -derivedDataPath ios/build/DerivedData-device \
             -resultBundlePath ios/build/ci/device-release.xcresult \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ios/build/ci/device-release-build.log
+      - name: Check the Release app carries no demo sensor
+        run: |
+          python3 tools/check_no_demo.py \
+            ios/build/DerivedData-device/Build/Products/Release-iphoneos/OpenSensor.app
       - name: Package Xcode result bundle
         if: always()
         run: |
