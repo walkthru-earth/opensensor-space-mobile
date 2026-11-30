@@ -6,7 +6,7 @@ androidxCore = "1.19.1"
 androidxLifecycle = "2.11.1"
 androidxActivity = "1.13.0"
 # Compose 1.12, the line CMP 1.12.2 maps to. BOM 2026.11.01 (Compose 1.13) waits for a stable CMP 1.13.
-androidxComposeBom = "2026.09.00"
+androidxComposeBom = "2026.11.01"
 androidxHilt = "1.4.0"
 androidxRoom = "2.8.5"
 # The androidx.sqlite that Room 2.8.5 requires. 2.7 waits for a stable Room that names it.
