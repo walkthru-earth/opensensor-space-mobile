@@ -97,6 +97,7 @@ in `:family:air` fails the gate when a production source under `core/` names an 
 Its production code depends on neither `:core:sync` nor `:core:net`. It takes the writer gates as
 `ArchiveWriters` from `:core:archive`, and `HistoryStartup` takes the storage sweep, the feed block
 quota and the footer href fetch as plain suspend functions that each app passes in. `:core:templates`
+sits above it and holds `BoardDescriptors` (a template served over `GET_DESCRIPTOR` through the open
 `DeviceSession`) and `TemplateHrefs` (a template fetched from a footer href over `HttpRangeEngine`).
 Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive` and `:core:sync`,
 whose ports its public adapters implement, and nothing from History. The Android
