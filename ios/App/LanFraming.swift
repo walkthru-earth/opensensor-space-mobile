@@ -53,7 +53,8 @@ struct SensorClaims {
 }
 
 /// Accumulates LAN bytes and splits complete `len` u16 LE frames. Bounded by the payload cap, the
-/// shared `SyncWire.lanPayloadMax` until HELLO declares its own.
+/// shared `SyncWire.lanPayloadMax` until HELLO declares its own. A frame body is lent in place, so
+/// a reply reaches Kotlin with one copy, the one `IosLink.offer` makes.
 struct LanFrameBuffer {
     private var buffer = Data()
     private var head = 0
@@ -67,8 +68,11 @@ struct LanFrameBuffer {
         }
         buffer.append(data)
     }
-    /// Returns the next complete frame body, nil when more bytes are needed.
-    mutating func next() throws -> Data? {
+
+    /// Lends the next complete frame body to [read], in place and with no copy, and returns its
+    /// result. Nil when more bytes are needed. The body points into this buffer and is valid only
+    /// during the call, so [read] keeps nothing of it but an [owned] copy.
+    mutating func next<Result>(_ read: (Data) throws -> Result) throws -> Result? {
         guard bufferedBytes >= 2 else {
             compact()
             return nil
@@ -80,10 +84,23 @@ struct LanFrameBuffer {
             compact()
             return nil
         }
-        let body = buffer.subdata(in: (base + 2)..<(base + 2 + count))
-        head += 2 + count
-        return body
+        let start = head + 2
+        head = start + count
+        return try buffer.withUnsafeBytes { raw in
+            // Read only. Data's no-copy initializer takes a mutable pointer, and nothing writes through it.
+            let body = UnsafeMutableRawPointer(mutating: raw.baseAddress!).advanced(by: start)
+            return try read(Data(bytesNoCopy: body, count: count, deallocator: .none))
+        }
     }
+
+    /// A copy of a lent body in its own storage, for a frame kept after [next] returns.
+    static func owned(_ body: Data) -> Data {
+        body.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return Data() }
+            return Data(bytes: base, count: raw.count)
+        }
+    }
+
     private mutating func compact() {
         guard head > 0 else { return }
         buffer.removeSubrange(buffer.startIndex..<(buffer.startIndex + head))

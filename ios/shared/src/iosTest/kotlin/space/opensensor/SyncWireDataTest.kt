@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SyncWireDataTest {
     private val wire = SyncWire()
@@ -21,12 +22,23 @@ class SyncWireDataTest {
         assertContentEquals(byteArrayOf(0x01, 0x00, 0x07), wire.envelope(wire.statusRequest()).toByteArray())
         val chunk = wire.decode(byteArrayOf(0x21, 0x34, 0x12, 4, 3, 2, 1, 1, 2, 3).toNSData())!!
         assertEquals("chunk", chunk.kind)
-        assertContentEquals(byteArrayOf(1, 2, 3), chunk.payload.toByteArray())
         assertNull(wire.decode(ByteArray(0).toNSData()))
         val token = ByteArray(32) { 0xab.toByte() }
         val handshake = wire.handshake(token.toNSData()).toByteArray()
         assertEquals(36, handshake.size)
         assertContentEquals(token, handshake.copyOfRange(4, 36))
+    }
+
+    @Test fun tokenBytesAreHandedOutOnceAndZeroed() {
+        val secret = ByteArray(32) { 0xab.toByte() }
+        val reply = wire.decode(FrameCodec.encode(Frame.Token(port = 7000, token = secret)).toNSData())!!
+        assertEquals("token", reply.kind)
+        val held = reply.token
+        assertContentEquals(secret, reply.consumeToken().toByteArray())
+        // The Kotlin copy is zero once Swift has its own, and a second call gets nothing.
+        assertTrue(held.all { it == 0.toByte() })
+        assertEquals(0uL, reply.consumeToken().length)
+        assertEquals(0uL, wire.decode(FrameCodec.encode(Frame.Error(op = 0x0D, code = 14, detail = "")).toNSData())!!.consumeToken().length)
     }
 
     @Test fun frameKindReadsTheTypeByteInPlace() {

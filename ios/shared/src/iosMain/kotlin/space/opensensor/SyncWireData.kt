@@ -47,8 +47,18 @@ fun SyncWire.handshake(token: NSData): NSData {
     }
 }
 
-/** Decodes one frame body (without the LAN length prefix). Malformed frames return null. */
-fun SyncWire.decode(data: NSData): SyncReply? = decodeFrame(data.toByteArray())
+/**
+ * Decodes one frame body (without the LAN length prefix). Malformed frames return null. A TOKEN
+ * reply carries the secret, so the Kotlin copy of the body is zeroed once decoded.
+ */
+fun SyncWire.decode(data: NSData): SyncReply? {
+    val raw = data.toByteArray()
+    try {
+        return decodeFrame(raw)
+    } finally {
+        raw.fill(0)
+    }
+}
 
 /**
  * The kind of one frame body from its type byte, read in place with no copy. A REPLY then goes to
@@ -63,5 +73,16 @@ fun SyncWire.frameKind(data: NSData): FrameKind {
 /** The shared HELLO check on one frame body, against the saved thing and hardware id. */
 fun SyncWire.helloCheck(data: NSData, thing: String, device: String): HelloCheck = helloCheckFrame(data.toByteArray(), thing, device)
 
-/** CHUNK payload or TOKEN bytes, empty for other kinds. */
-val SyncReply.payload: NSData get() = bytes.toNSData()
+/**
+ * TOKEN bytes for the Keychain, handed out once like the handshake path. The Kotlin copy is zeroed
+ * after Swift has its own, so the secret does not wait in the Kotlin heap. Empty for other kinds and
+ * after the first call.
+ */
+fun SyncReply.consumeToken(): NSData {
+    val secret = takeToken()
+    try {
+        return secret.toNSData()
+    } finally {
+        secret.fill(0)
+    }
+}

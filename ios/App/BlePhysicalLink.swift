@@ -524,7 +524,7 @@ actor BlePhysicalLink {
                 return
             }
             nativeReply = false
-            deliver(connection, .token(kind: reply.kind, payload: reply.payload, port: Int(reply.port)))
+            deliver(connection, .token(kind: reply.kind, payload: reply.consumeToken(), port: Int(reply.port)))
             return
         }
         guard !failed, let data = characteristic.value else {

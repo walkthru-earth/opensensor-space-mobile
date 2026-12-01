@@ -208,6 +208,13 @@ class BackgroundStepResult(
 object BackgroundSteps {
     fun skipped(reason: String): BackgroundStepResult = BackgroundStepResult(0, 0, 0, reason, false)
 
+    /**
+     * Whether a cancelled or expired Bluetooth step closes its link (#302). A link the step [opened]
+     * closes, and off screen no link stays. A link the user opened stays while the app is in the
+     * [foreground], and a sync the step started on it finishes as a plain sync.
+     */
+    fun cancelClosesLink(opened: Boolean, foreground: Boolean): Boolean = opened || !foreground
+
     /** The link ended before the engine reported. Verified files stay, a backed-off retry follows. */
     fun lost(): BackgroundStepResult = BackgroundStepResult(0, 0, 0, null, true)
 

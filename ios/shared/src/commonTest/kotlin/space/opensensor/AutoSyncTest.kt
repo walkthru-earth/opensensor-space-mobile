@@ -155,6 +155,15 @@ class AutoSyncTest {
     }
 
     @Test
+    fun aCancelledStepClosesOnlyALinkItOpenedOrAnyOffScreen() {
+        // #302. A step that adopted the user's link leaves it open while the app is on screen.
+        assertFalse(BackgroundSteps.cancelClosesLink(opened = false, foreground = true))
+        assertTrue(BackgroundSteps.cancelClosesLink(opened = true, foreground = true))
+        assertTrue(BackgroundSteps.cancelClosesLink(opened = false, foreground = false))
+        assertTrue(BackgroundSteps.cancelClosesLink(opened = true, foreground = false))
+    }
+
+    @Test
     fun stepResultsFollowTheSyncEnd() {
         val done = BackgroundSteps.ended(SyncResult(SyncEnd.COMPLETE, 4, 3, 0), 2048)
         assertEquals(3, done.newFiles)

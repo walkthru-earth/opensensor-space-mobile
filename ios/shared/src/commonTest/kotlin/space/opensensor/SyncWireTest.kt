@@ -35,8 +35,10 @@ class SyncWireTest {
         val token = wire.decodeHex("46" + "1eba" + "ab".repeat(32))!!
         assertEquals("token", token.kind)
         assertEquals(47646, token.port)
-        assertEquals("ab".repeat(32), token.bytes.hex())
         assertFalse(token.toString().contains("abab"))
+        // The bytes are handed out once, then the reply holds none.
+        assertEquals("ab".repeat(32), token.takeToken().hex())
+        assertEquals(0, token.takeToken().size)
         assertNull(wire.decodeHex("461e"))
         assertNull(wire.decodeHex("21"))
         assertNull(wire.decodeFrame(ByteArray(0)))
@@ -44,7 +46,7 @@ class SyncWireTest {
         assertEquals("chunk", chunk.kind)
         assertEquals(0x1234, chunk.handle)
         assertEquals(0x01020304, chunk.offset)
-        assertEquals("010203", chunk.bytes.hex())
+        assertEquals(0, chunk.takeToken().size)
     }
 
     @Test fun validCommandRepliesReachTheLanEngine() {

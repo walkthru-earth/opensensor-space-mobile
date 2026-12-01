@@ -1020,12 +1020,15 @@ extension BluetoothCompanion {
         backgroundOpened = false
     }
 
-    /// The task expired or the run was cancelled. The step ends at once and a link it opened closes.
+    /// The task expired or the run was cancelled. The step ends at once. A link it opened closes, and
+    /// so does any link off screen. A link the user opened stays on screen, and a sync the step
+    /// started on it finishes as a plain sync (#302). The flag is read before `clearBackground` resets it.
     func cancelBackground() {
         backgroundRequested = nil
         guard backgroundDone != nil else { return }
+        let closes = BackgroundSteps.shared.cancelClosesLink(opened: backgroundOpened, foreground: foreground)
         clearBackground()
-        disconnect()
+        if closes { disconnect() }
     }
 
     /// Arms pending connects to these sensors while the app is off screen. They never time out. iOS
