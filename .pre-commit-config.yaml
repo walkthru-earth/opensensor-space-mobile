@@ -29,7 +29,7 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         args: [--maxkb=600]       # parquet fixtures are ≤ 450 KB; a stray APK or SD dump is not
-        # The bundled Natural Earth countries are about 925 KB. CountryIndexTest keeps them under 1,000,000 bytes.
+        # The bundled Natural Earth countries are about 1.3 MB. CountryIndexTest keeps them under 1,500,000 bytes.
         exclude: ^ui/map/src/commonMain/composeResources/files/places/countries\.parquet$
       - id: detect-private-key
       - id: no-commit-to-branch

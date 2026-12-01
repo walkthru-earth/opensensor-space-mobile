@@ -23,7 +23,7 @@ class CountryIndexTest {
 
     @Test
     fun theFileStaysSmallAndHoldsEveryCountry() {
-        assertTrue(file.length() < 1_000_000, "bundled countries are ${file.length()} bytes")
+        assertTrue(file.length() < 1_500_000, "bundled countries are ${file.length()} bytes")
         assertTrue(index.size > 240, "expected Natural Earth 10m countries, got ${index.size}")
     }
 
@@ -70,6 +70,9 @@ class CountryIndexTest {
         assertNull(index.countryForCell(h3, cellAt(0.0, 0.0)), "Gulf of Guinea")
         // The Rhine bridge between Strasbourg and Kehl, where the river is the border.
         assertNull(index.countryForCell(h3, cellAt(48.5717, 7.8008)), "FR and DE")
+        // A Basel cell by the French border. The coarser 0.01 degree file put it in FR.
+        val basel = index.countryForCell(h3, "881f83836dfffff")
+        assertTrue(basel == null || basel == "CH", "Basel got $basel")
         // A cell whose corners fall in two countries never guesses, wherever its centre is.
         val straddling = object : H3Grid by h3 {
             override fun cellToLatLng(cell: Long): LatLng = LatLng(30.0444, 31.2357) // Cairo, EG

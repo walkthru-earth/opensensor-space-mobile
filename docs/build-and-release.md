@@ -472,10 +472,11 @@ The offline place search ships GeoNames cities15000 (CC BY 4.0) as
 byte for byte the same for the same download. `BundledPlacesTest` keeps it under 700,000 bytes.
 
 The offline country of the area map ships Natural Earth 10m Admin 0 countries (public domain) as
-`ui/map/src/commonMain/composeResources/files/places/countries.parquet`, 245 countries in
-946,520 bytes of GZIP GeoParquet. `uv run tools/places/make_countries.py` downloads the zip and
-writes it again with DuckDB spatial on PATH. `CountryIndexTest` keeps it under 1,000,000 bytes and
-checks small, coastal, inland and border places.
+`ui/map/src/commonMain/composeResources/files/places/countries.parquet`, 244 rows with 238 codes in
+1,362,312 bytes of GZIP GeoParquet. `uv run tools/places/make_countries.py` downloads the zip and
+writes it again with DuckDB spatial on PATH. `CountryIndexTest` keeps it under 1,500,000 bytes and
+checks small, coastal, inland and border places. It is the one file the pre-commit
+`check-added-large-files` hook (600 KB) excludes, since that test guards its size.
 
 ## Uses → affects
 

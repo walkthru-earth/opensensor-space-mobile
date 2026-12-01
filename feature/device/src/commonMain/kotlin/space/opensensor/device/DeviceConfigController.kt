@@ -141,6 +141,9 @@ class DeviceConfigController(
     /** The offline country lookup of the last drafted cell. Save waits for it. */
     private var countryJob: Job? = null
 
+    /** Counts the location form resets, so a Save that waited across a new link sends nothing. */
+    private var locationEpoch = 0
+
     private class Forms(val location: DeviceLocationState, val site: DeviceSiteState, val board: DeviceBoardState, val phoneFix: PhoneFixState)
 
     private val forms = combine(location, site, board, phoneFix, ::Forms)
@@ -164,6 +167,9 @@ class DeviceConfigController(
         scope.launch {
             source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } }
                 .distinctUntilChanged().collectLatest { ready ->
+                    locationEpoch++
+                    countryJob?.cancel()
+                    countryJob = null
                     location.value = DeviceLocationState()
                     site.value = DeviceSiteState()
                     if (ready) {
@@ -554,10 +560,11 @@ class DeviceConfigController(
         if (!now.canEdit || now.snapshot.syncRunning || start.supported != true || start.working || start.draft.needsFix) return
         location.value = start.copy(working = true, result = null)
         val lookup = countryJob
+        val epoch = locationEpoch
         scope.launch {
             lookup?.join()
             // A new link reset the form while the lookup ran, so there is nothing left to send.
-            if (!location.value.working) return@launch
+            if (epoch != locationEpoch) return@launch
             val loc = location.value.copy(working = false)
             val draft = loc.draft
             val patch = try { ConfigPatch.build { location(draft.cell, draft.country) } } catch (_: IllegalArgumentException) {
@@ -570,8 +577,16 @@ class DeviceConfigController(
                 val matches = confirmed != null && confirmed.cell.orEmpty() == draft.cell &&
                     confirmed.resolution == draft.resolution && confirmed.country.orEmpty() == draft.country
                 val result = if (matches) DeviceLocationResult.SAVED else DeviceLocationResult.NOT_CONFIRMED
-                location.value = (page?.let(loc::withPage) ?: loc).copy(working = false, result = result)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED) }
+                if (epoch != locationEpoch) return@launch
+                // A saved country is the board's now, so a later cell never replaces it.
+                val read = page?.let(loc::withPage) ?: loc
+                val draft = if (matches) read.draft.copy(countryFound = false) else read.draft
+                location.value = read.copy(draft = draft, working = false, result = result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (epoch == locationEpoch) location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED)
+            }
         }
     }
 

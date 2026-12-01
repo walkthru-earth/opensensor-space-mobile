@@ -106,7 +106,13 @@ private class FakeSource(
         val thing = ThingConfig(mobility = mobilityAnswer?.wire, setupAck = setupAck, setupV = setupV).takeIf { t -> t != ThingConfig() }
         DeviceConfig(location = it, thing = thing)
     }
-    override suspend fun readLocation(): DeviceConfig? = page1()
+
+    /** Holds the page 1 read open until completed. Null answers at once. */
+    var readGate: CompletableDeferred<Unit>? = null
+    override suspend fun readLocation(): DeviceConfig? {
+        readGate?.await()
+        return page1()
+    }
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
         wire += patch.encode()
         if (keepsSetup) {
@@ -691,6 +697,39 @@ class DeviceConfigControllerTest {
         c.selectLocationCountry("ng")
         found.complete("GH")
         assertEquals("NG", c.state.value.location.draft.country)
+    }
+
+    @Test
+    fun aSaveThatWaitedAcrossANewLinkSendsNothing() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.saveLocation()
+        // The link drops and comes back. Page 1 is still being read when the lookup ends.
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        assertTrue(c.state.value.location.working)
+        found.complete("GH")
+        assertEquals(emptyList(), source.wire, "the reset form never reaches the board")
+        source.readGate?.complete(Unit)
+        assertEquals(CELL8, c.state.value.location.draft.cell)
+        assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aSavedCountryIsNeverReplacedByALaterCell() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val c = controller(source, countryOf = { cell -> if (cell == CELL8) "GH" else "TG" })
+        c.acceptLocationCell(CELL8, 8)
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        c.saveLocation()
+        assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
     }
 
     @Test

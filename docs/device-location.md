@@ -72,10 +72,12 @@ coordinates and administrative country are different things. See the firmware-ow
 
 The country is the owner's declared code. The phone suggests it offline and never asks a remote
 service. `CountryIndex` (`ui/map`) reads the bundled Natural Earth 10m Admin 0 countries,
-`files/places/countries.parquet` (public domain, 245 countries in 946,520 bytes, written by
-`tools/places/make_countries.py`). A cell gets a country only when its centre and its corners
-on land all fall in one country. A cell in the sea, on a border or in an area with no two letter
-code gets none.
+`files/places/countries.parquet` (public domain, 244 rows with 238 codes in 1,362,312 bytes,
+written by `tools/places/make_countries.py`). A cell gets a country only when its centre and its
+corners on land all fall in one country. A cell in the sea, on a border or in an area with no two
+letter code gets none. The bundled borders are simplified and can sit up to about 500 m from the
+Natural Earth line, so a cell near a border can still get the neighbour. The suggestion only fills
+an empty country, and the owner can edit it before Save.
 
 - The controller looks the country up for a drafted cell when the country is empty, or when it
   was found for an earlier cell (`DeviceLocationDraft.countryFound`). A country the owner typed or
@@ -83,7 +85,9 @@ code gets none.
 - Typing a country stops a lookup that is still running. Clear removes a found country with its
   cell.
 - Save waits for a running lookup, so the cell never goes out with the country of an earlier cell.
-  The draft is locked while it waits, and closing the picker does not stop the lookup.
+  The draft is locked while it waits, and closing the picker does not stop the lookup. A new link
+  resets the form, stops the lookup and drops the waiting Save, so nothing is sent.
+- A confirmed Save makes the country the board's. A cell picked after that keeps it.
 - The country is never used as NTP residency proof.
 
 ## Mobility and GNSS
