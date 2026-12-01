@@ -41,13 +41,17 @@ import space.opensensor.strings.resources.conn_pairing_repair
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.Res as SharedRes
 
+/** Whether this phone can open its Bluetooth settings page, so the pairing repair offers a button. */
+internal expect val bluetoothSettingsLink: Boolean
+
 /** A link that was Ready dropped on its own and the platform is trying to get it back. */
 data class LinkRetry(val attempt: Int, val maxAttempts: Int, val reason: String)
 
 /**
  * The link state as the status strip every page of one sensor shows on both phones, beside the
  * transport chip of [ThingTopBar]. It names the reconnect attempt and, when pairing broke, links to
- * the Bluetooth settings. It is a strip in the state colours, not a content card.
+ * the Bluetooth settings where the phone has a link to them. It is a strip in the state colours, not
+ * a content card.
  */
 @Composable
 fun ConnectionBanner(
@@ -55,8 +59,8 @@ fun ConnectionBanner(
     reconnecting: LinkRetry?,
     technical: Boolean,
     pairingRepair: Boolean,
-    onOpenBluetoothSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenBluetoothSettings: () -> Unit = {},
     heldInBackground: Boolean = false,
 ) {
     val (container, content) = when {
@@ -99,7 +103,7 @@ fun ConnectionBanner(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (pairingRepair && state is ConnectionState.Failed) {
+                if (pairingRepair && state is ConnectionState.Failed && bluetoothSettingsLink) {
                     TextButton(onClick = onOpenBluetoothSettings) { Text(stringResource(Res.string.conn_bluetooth_settings)) }
                 }
             }

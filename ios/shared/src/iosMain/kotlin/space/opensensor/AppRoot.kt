@@ -72,7 +72,6 @@ import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.RuntimeAccess
-import space.opensensor.permissions.openAppSettings
 import space.opensensor.permissions.rememberOpenAppSettings
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
@@ -275,7 +274,8 @@ internal fun AppRoot(
                                             ?: today.state.info?.dev?.takeIf { today.state.selectedId == key.address }
                                         device?.let { nav.openDebug(it, level.developer) }
                                     }
-                                    TodayAction.OpenBluetoothSettings -> openAppSettings()
+                                    // iOS has no link to its Bluetooth settings, so the banner offers no button.
+                                    TodayAction.OpenBluetoothSettings -> Unit
                                     else -> nav.popIfTop { it == key }
                                 }
                             }
@@ -321,7 +321,7 @@ internal fun AppRoot(
                             address = key.address,
                             developer = prefs?.detailLevel?.developer,
                             onBack = { nav.popIfTop { it is DebugKey } },
-                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false, onOpenBluetoothSettings = ::openAppSettings) },
+                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false) },
                         )
                     }
                     entry<SettingsKey> {
@@ -580,7 +580,6 @@ private fun FilesEntry(
                     reconnecting = null,
                     technical = level.developer,
                     pairingRepair = chrome?.pairingRepair == true,
-                    onOpenBluetoothSettings = ::openAppSettings,
                     heldInBackground = status.heldInBackground,
                 )
             }

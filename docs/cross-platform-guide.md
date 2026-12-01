@@ -482,7 +482,7 @@ Everything not listed here is shared Kotlin and behaves the same.
 | Collect all off screen | Foreground service with a progress notification | `BGContinuedProcessingTask` on iOS 26 and later. Older iOS ends the pass when the app leaves |
 | A run the user started, off screen | Foreground service | A UIKit background task. When iOS ends it the run stops as interrupted, keeps its bytes and starts again when the app is back |
 | Turn Bluetooth on | System enable dialog | Not possible for apps. The system power alert and shared copy explain it |
-| Bluetooth settings after a failed bond | Bluetooth settings intent | No public URL. Shared repair copy and the app settings link |
+| Bluetooth settings after a failed bond | Bluetooth settings intent | No public URL. Shared repair copy, no button |
 | Forget a sensor | Keeps the system bond | Drops the app record, Keychain access, Auto-sync and the Discover cell. The dialog says to remove the bond in iOS Settings |
 | Local network permission | Runtime permission on API 37 and later | No status API. A `PolicyDenied` browse result counts as denied |
 | Notifications permission | Asked from Sync or the Auto-sync switch | Asked from the Auto-sync switch only |
