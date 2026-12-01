@@ -321,7 +321,7 @@ internal fun AppRoot(
                             address = key.address,
                             developer = prefs?.detailLevel?.developer,
                             onBack = { nav.popIfTop { it is DebugKey } },
-                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false) },
+                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false, onOpenBluetoothSettings = {}) },
                         )
                     }
                     entry<SettingsKey> {
@@ -580,6 +580,8 @@ private fun FilesEntry(
                     reconnecting = null,
                     technical = level.developer,
                     pairingRepair = chrome?.pairingRepair == true,
+                    // iOS has no link to its Bluetooth settings, so the banner offers no button.
+                    onOpenBluetoothSettings = {},
                     heldInBackground = status.heldInBackground,
                 )
             }

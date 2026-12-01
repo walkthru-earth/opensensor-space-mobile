@@ -17,6 +17,6 @@ internal object SensorLink {
         else -> ConnectionState.Disconnected
     }
 
-    /** Whether [state] is the lost pairing, so the banner offers the Bluetooth settings. */
+    /** Whether [state] is the lost pairing, so the banner names the repair steps. */
     fun needsRepair(state: ConnectionState): Boolean = state is ConnectionState.Failed && state.reason == PAIRING_REPAIR
 }

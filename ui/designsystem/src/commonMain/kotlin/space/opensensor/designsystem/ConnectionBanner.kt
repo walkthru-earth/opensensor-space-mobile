@@ -59,8 +59,8 @@ fun ConnectionBanner(
     reconnecting: LinkRetry?,
     technical: Boolean,
     pairingRepair: Boolean,
+    onOpenBluetoothSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenBluetoothSettings: () -> Unit = {},
     heldInBackground: Boolean = false,
 ) {
     val (container, content) = when {
@@ -104,7 +104,7 @@ fun ConnectionBanner(
                     )
                 }
                 if (pairingRepair && state is ConnectionState.Failed && bluetoothSettingsLink) {
-                    TextButton(onClick = onOpenBluetoothSettings) { Text(stringResource(Res.string.conn_bluetooth_settings)) }
+                    TextButton(onClick = onOpenBluetoothSettings) { FitText(stringResource(Res.string.conn_bluetooth_settings)) }
                 }
             }
         }

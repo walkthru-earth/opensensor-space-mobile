@@ -339,7 +339,7 @@ de-duplicated). Never derive it per screen from the session object
 from `IosDebugSource`, Device from `DeviceConfigBridge`, and Files and Debug show the shared
 `ConnectionBanner` while the link is not ready, as Android does. The banner and
 `ConnectionState.describe` live in `:ui:designsystem`, and the link words other pages share
-(connecting, disconnected, pairing, failed, pairing repair) live in `:ui:strings`. A sensor whose pairing broke shows the repair words on Files too
+(ready, connecting, disconnected, pairing, failed, link lost, pairing repair) live in `:ui:strings`. A sensor whose pairing broke shows the repair words on Files too
 (`SensorLink` on iOS). Android adds a Bluetooth settings button. iOS has no public link to its
 Bluetooth settings, so its banner shows the words only. History keeps its own bar for now.
 
