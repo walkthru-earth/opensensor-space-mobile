@@ -41,6 +41,14 @@ class DiscoverLabelsTest {
     }
 
     @Test
+    fun theFeedIdPm25IsRawOnlyWhenTheCollectionNamesNoProperty() {
+        assertEquals(pm25LabelRes(Pm25Basis.RAW), shownLabelRes(FeedProperty("pm25", "PM2.5", "µg/m³", "Air")))
+        val other = FeedProperty("pm25", "Other", "u", "Air", property = AirProperty.PM10)
+        assertNull(shownLabelRes(other))
+        assertEquals("PM10", label(other))
+    }
+
+    @Test
     fun theBundledCollectionTiesEachKnownFeedIdToItsProperty() {
         assertEquals(AirProperty.PM10, described("pm10", "PM10").property)
         assertEquals(AirProperty.PARTICLE_COUNTS.first(), described("um003", "um003").property)

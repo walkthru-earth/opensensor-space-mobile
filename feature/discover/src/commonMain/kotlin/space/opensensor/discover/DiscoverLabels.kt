@@ -38,7 +38,11 @@ internal inline fun shownLabel(
  * `pm25` of a Collection that names none. Else null, and the registry or the feed names it.
  */
 internal fun shownLabelRes(property: FeedProperty): StringResource? =
-    if (property.property == AirProperty.PM25 || property.id == PM25_FEED_ID) pm25LabelRes(Pm25Basis.RAW) else null
+    if (property.property == AirProperty.PM25 || (property.property == null && property.id == PM25_FEED_ID)) {
+        pm25LabelRes(Pm25Basis.RAW)
+    } else {
+        null
+    }
 
 private const val PM25_FEED_ID = "pm25"
 
