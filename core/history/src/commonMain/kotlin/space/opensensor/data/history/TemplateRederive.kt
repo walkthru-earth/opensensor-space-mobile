@@ -3,14 +3,9 @@ package space.opensensor.data.history
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.model.BoardTemplate
 import kotlin.time.Duration
@@ -23,7 +18,7 @@ import kotlin.time.TimeSource
  * The one gate between served templates and History work, the same on Android and iOS. A template
  * matters to History only through the template each indexed file resolves to, which every day
  * signature names. [run] turns template changes into the things whose files resolve differently,
- * [HistoryStartup] derives those things and [ArchiveHistoryTiers] rebuilds them through [generation].
+ * and [HistoryStartup] derives those things.
  *
  * 1. Changes settle for [settle] and coalesce, so a burst of served templates costs one check.
  * 2. When no indexed file could resolve differently, one indexed query, the check ends there. A file
@@ -47,17 +42,11 @@ class TemplateRederive(
     private val cooldown: Cooldown = Cooldown(),
     private val log: (String) -> Unit = {},
 ) {
-    /** How many template checks re-derived each thing, so a tier upstream rebuilds only its own thing. */
-    private val generations = MutableStateFlow<Map<String, Long>>(emptyMap())
-
     /**
      * The templates held when this gate is made, before any reader it serves builds a day. A template
      * that lands before [run] starts, as the cache loads during the janitor, still counts as a change.
      */
     private val baseline = templates.changes.value
-
-    /** Counts up each time a template change changes what one of [thing]'s indexed files resolves to. */
-    fun generation(thing: String): Flow<Long> = generations.map { it[thing] ?: 0L }.distinctUntilChanged()
 
     /**
      * Watches the templates until cancelled and calls [derive] with the things a change touched, from
@@ -72,10 +61,7 @@ class TemplateRederive(
                 delay(cooldown.remaining())
                 val now = templates.changes.value
                 val things = affected(seen, now) ?: continue
-                if (things.isNotEmpty()) {
-                    generations.update { held -> held + things.associateWith { (held[it] ?: 0L) + 1 } }
-                    if (!derive(things)) continue
-                }
+                if (things.isNotEmpty() && !derive(things)) continue
                 seen = now
                 pending = false
             }

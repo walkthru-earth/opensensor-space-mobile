@@ -1,4 +1,4 @@
-package space.opensensor.data.history
+package space.opensensor.data.archive
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -7,13 +7,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import space.opensensor.data.history.DaySpan
+import space.opensensor.data.history.HistoryTiers
+import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.history.Resolution
+import space.opensensor.data.history.TierBucket
 import space.opensensor.data.local.database.MetricBucketDao
-import javax.inject.Inject
-import javax.inject.Singleton
 
-/** The shared [HistoryTiers] over Room's `metric_bucket`, which [HistoryDeriver] keeps in step with the archive. */
-@Singleton
-class RoomHistoryTiers @Inject constructor(private val bucketDao: MetricBucketDao) : HistoryTiers {
+/** The shared [HistoryTiers] over Room's `metric_bucket`, which [space.opensensor.data.history.HistoryDeriver] keeps in step with the archive. */
+class RoomHistoryTiers(private val bucketDao: MetricBucketDao) : HistoryTiers {
     override fun observe(thing: String, metricId: String, tier: Resolution, fromS: Long, toS: Long): Flow<List<TierBucket>> =
         bucketDao.observe(thing, metricId, tier.seconds, fromS, toS).map { rows ->
             rows.map { TierBucket(it.startEpochS, it.rows, it.validRows, it.estimatedRows, it.mean, it.min, it.max, it.sampleIntervalMs) }

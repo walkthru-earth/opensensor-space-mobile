@@ -11,36 +11,30 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveLayout
-import space.opensensor.archive.ArchiveRecord
-import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ExportEntry
 import space.opensensor.archive.IosArchiveStore
 import space.opensensor.archive.IosClockAnchorStore
 import space.opensensor.archive.IosExportSpace
 import space.opensensor.archive.PrunedFiles
 import space.opensensor.archive.directoryEntries
-import space.opensensor.archive.forgetEvictedDays
 import space.opensensor.data.archive.IosArchiveDatabase
-import space.opensensor.data.history.ArchiveHistoryTiers
 import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.DerivedDayReader
+import space.opensensor.data.history.DerivedStore
+import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistorySeriesReader
 import space.opensensor.data.history.HistoryStartup
-import space.opensensor.data.history.IosDailyDerivedStore
-import space.opensensor.data.history.IosFileTierStore
+import space.opensensor.data.history.HistoryTiers
 import space.opensensor.data.history.LegacyFileCleanup
 import space.opensensor.data.history.TemplateRederive
-import space.opensensor.data.history.TimeEstimate
 import space.opensensor.data.history.UtcDayRange
-import space.opensensor.data.history.info
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.sync.DeviceCoordinator
@@ -67,14 +61,12 @@ import space.opensensor.storage.StorageBudget
 import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
-import space.opensensor.storage.trimOnMemoryPressure
 import space.opensensor.templates.BoardDescriptors
 import space.opensensor.templates.TemplateHrefs
-import kotlin.time.Clock
 
 /**
- * The one phone archive of the iOS process: the store, its Room index, the in-memory History
- * tiers and the History reader. The sync runner and History share the same index instance, so a file
+ * The one phone archive of the iOS process: the store, its Room index and tiers, the shared derive
+ * and the History reader. The sync runner and History share the same index instance, so a file
  * saved by a sync shows in History without a relaunch.
  */
 internal object IosArchive {
@@ -109,41 +101,11 @@ internal object IosArchive {
         things.forEach { places.remove(it) }
     }
 
-    // Tiers persist beside the derived day files, so a cold History open decodes only new days (#63).
-    val tiers: ArchiveHistoryTiers by lazy {
-        ArchiveHistoryTiers(
-            store,
-            index,
-            clockAnchors = clockAnchors,
-            tierStore = tierStore,
-            shareScope = scope,
-            rederive = templateRederive,
-            beforeBuild = { thing, files, anchors ->
-                derivedMutex.withLock {
-                    try {
-                        derived.rebuild(thing, files, store, anchors, Clock.System.now().epochSeconds)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // The pass may have saved tiers even when the daily cache could not commit.
-                        println("derived history retry needed: ${e::class.simpleName}")
-                    }
-                }
-            },
-            afterBuild = {
-                derivedMutex.withLock {
-                    try {
-                        withContext(Dispatchers.IO) { derivedQuota.enforce() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        println("derived quota retry needed: ${e::class.simpleName}")
-                    }
-                }
-            },
-        )
+    /** The History tiers, Room's `metric_bucket`, which [deriver] keeps in step with the archive. */
+    val tiers: HistoryTiers get() = database.tiers
+    val reader: HistorySeriesReader by lazy {
+        HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, derived = DerivedDayReader(derivedStore, database.derivedDays))
     }
-    val reader: HistorySeriesReader by lazy { HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, derived = derived) }
 
     /**
      * The archive's one coordinator, shared by sync, the janitor, the index repair and [oldFiles]. It
@@ -151,23 +113,24 @@ internal object IosArchive {
      */
     val coordinator: DeviceCoordinator by lazy { DeviceCoordinator(pruned) }
 
-    /**
-     * The shared order of the History passes (#100), the backfill then [rebuildDerived]. It owns the
-     * index repair, so no backfill or time estimate here runs outside a pass.
-     */
-    private val history by lazy {
-        HistoryOrchestrator(
-            ArchiveIndexRepair(
-                store,
-                index,
-                clockAnchors = clockAnchors,
-                writers = coordinator,
-                onTemplateDigest = boardDescriptors::confirm,
-                onTemplateLink = templateHrefs::request,
-            ),
+    /** The shared index repair. Only [history] and [deriver] run it, so no backfill or time estimate runs outside a pass. */
+    private val repair by lazy {
+        ArchiveIndexRepair(
+            store,
             index,
-            log = ::println,
+            clockAnchors = clockAnchors,
+            writers = coordinator,
+            onTemplateDigest = boardDescriptors::confirm,
+            onTemplateLink = templateHrefs::request,
         )
+    }
+
+    /** The shared order of the History passes (#100), the backfill then [deriver]. */
+    private val history by lazy { HistoryOrchestrator(repair, index, log = ::println) }
+
+    /** The derive pipeline Android runs too (#304). Every pass goes through [history]. */
+    private val deriver by lazy {
+        HistoryDeriver(store, index, database.derivedDays, derivedStore, repair, clockAnchors, derivedQuota, history, io = Dispatchers.IO, log = ::println)
     }
 
     /**
@@ -186,15 +149,14 @@ internal object IosArchive {
 
     /**
      * The shared History start (#125). The janitor and the feed block quota first, then the backfill,
-     * then [rebuildDerived], and again whenever a record waits for its index. [startIndexRepair]
+     * then [deriver], and again whenever a record waits for its index. [startIndexRepair]
      * starts it once.
      */
     val historyStartup by lazy { HistoryStartup(history, { janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
 
-    /** The one template gate of the process, shared by [tiers] and [historyStartup]. */
+    /** The one template gate of the process, which [historyStartup] watches. */
     private val templateRederive by lazy { TemplateRederive(index, log = ::println) }
 
-    private val derivedMutex = Mutex()
     private val base get() = store.finalRoot.substringBeforeLast('/')
 
     /**
@@ -263,7 +225,7 @@ internal object IosArchive {
             }
 
             override suspend fun clearHistoryCache() {
-                derivedMutex.withLock { withContext(Dispatchers.IO) { derivedQuota.clear() } }
+                withContext(Dispatchers.IO) { derivedQuota.clear() }
                 feedBlocks.clear()
             }
 
@@ -303,15 +265,14 @@ internal object IosArchive {
             tree = IosStorageTree(),
             writers = coordinator,
             io = Dispatchers.IO,
-            afterRemoval = { days -> rebuildDerived(days.keys) },
+            afterRemoval = { deriver.deriveStale() },
             log = ::println,
         )
     }
 
     // Temps stay in Application Support, on the same volume as Library/Caches, where the janitor sweeps them.
     private val derivedAtomic by lazy { IosAtomicFiles("$base/${AtomicFiles.TEMP_DIR}") }
-    private val tierStore by lazy { IosFileTierStore(cachesDirectory(), derivedAtomic) }
-    private val derived by lazy { IosDailyDerivedStore(cachesDirectory(), derivedAtomic, tierStore) }
+    private val derivedStore by lazy { DerivedStore.of(roots, derivedAtomic) }
     private val janitor by lazy {
         StorageJanitor(roots, IosStorageTree(), store, index, Dispatchers.IO, log = ::println, quota = derivedQuota, coordinator = coordinator)
     }
@@ -330,86 +291,27 @@ internal object IosArchive {
      * Estimating times opens every indexed footer and the rebuild touches every thing, so both run
      * here, never under the sync lease that recorded the anchor. A first sync starts downloading at once.
      */
-    private val anchorFollowUp by lazy { clockAnchorFollowUp(scope, history) { rebuildDerived(emptyList()) } }
+    private val anchorFollowUp by lazy { clockAnchorFollowUp(scope, history) { deriver.deriveStale() } }
 
     /** Called under the SYNC or COMMAND lease. Only the anchor is saved there, the rest follows later. */
     suspend fun recordClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
-        clockAnchors.put(ClockAnchor(thing, boot, utcNs, monotonicUs))
+        deriver.persistClockAnchor(thing, boot, utcNs, monotonicUs)
         anchorFollowUp.request()
     }
 
     /**
-     * Rebuilds the derived days of every thing with records, and of each of the emptied things it
-     * is given. An emptied thing with no records left is rebuilt from no sources, which removes its
-     * stale day files. It is the one derive entry point, built by [HistoryOrchestrator.derivePassOf],
-     * so every call is one pass and never runs beside a backfill. The History reader's own refresh of
-     * one thing takes [derivedMutex] only, so History stays visible during a backfill and keeps the
-     * days a waiting record holds.
-     */
-    private val rebuildDerived: suspend (Collection<String>) -> Unit by lazy {
-        history.derivePassOf { emptied: Collection<String> ->
-            derivedMutex.withLock {
-                val byThing = index.observeAll().first().groupBy { it.thing }
-                rebuild(byThing.keys + emptied, byThing)
-            }
-        }
-    }
-
-    /** Rebuilds the derived days of the things it is given, as one pass, after a template change touched them. */
-    private val rebuildThings: suspend (Collection<String>) -> Unit by lazy {
-        history.derivePassOf { things: Collection<String> ->
-            derivedMutex.withLock { rebuild(things, index.observeAll().first().groupBy { it.thing }) }
-        }
-    }
-
-    /**
-     * The daily export's listing (#301), what Android's `ensureDailyFiles` then `directoryEntries` do.
-     * One derive pass builds again every day the quota or iOS evicted and every stale day, then the
-     * `derived/v1` files are listed under the zip names Android uses. Files runs it inside
-     * [holdingDailyFiles], so nothing it listed is evicted until the zip is staged. A changed day loses
-     * its old file and manifest before it builds, so a day that fails to build is not listed, the days
-     * built before and after it are, and the next pass retries it.
+     * The daily export's listing (#301), the same steps as Android. One derive pass builds again every
+     * current day the quota or iOS evicted, then the `derived/v1` files are listed under the zip names
+     * Android uses. Files runs it inside [holdingDailyFiles], so nothing it listed is evicted until the
+     * zip is staged.
      */
     suspend fun dailyFiles(): List<ExportEntry> {
-        restoreDerived(Unit)
-        return withContext(Dispatchers.IO) { directoryEntries(roots.rootOf(StorageRole.Derived), ArchiveLayout.DERIVED) }
+        deriver.ensureDailyFiles()
+        return withContext(Dispatchers.IO) { directoryEntries(derivedStore.root, ArchiveLayout.DERIVED) }
     }
 
     /** Runs [block] with the derived quota paused, the hold of the daily export. */
     suspend fun <T> holdingDailyFiles(block: suspend () -> T): T = derivedQuota.holding(block)
-
-    /**
-     * Drops the manifest of each evicted day, so the rebuild that follows builds it again, as one pass.
-     * Each thing is built on its own, so one that fails leaves the others in the export.
-     */
-    private val restoreDerived: suspend (Unit) -> Unit by lazy {
-        history.derivePassOf { _: Unit ->
-            derivedMutex.withLock {
-                val forgotten = withContext(Dispatchers.IO) { forgetEvictedDays(roots.rootOf(StorageRole.Derived)) }
-                if (forgotten > 0) println("daily export rebuilds $forgotten evicted days")
-                val byThing = index.observeAll().first().groupBy { it.thing }
-                for (thing in byThing.keys) {
-                    try {
-                        rebuild(listOf(thing), byThing)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        println("daily file retry needed: ${e::class.simpleName}")
-                    }
-                }
-            }
-        }
-    }
-
-    /** Called under [derivedMutex] inside a pass. */
-    private suspend fun rebuild(things: Collection<String>, byThing: Map<String, List<ArchiveRecord>>) {
-        for (thing in things) {
-            val files = byThing[thing].orEmpty()
-            val anchors = TimeEstimate.anchors(files.filter { it.isIndexed }.map { it.info() }, clockAnchors.anchors(thing))
-            derived.rebuild(thing, files, store, anchors, Clock.System.now().epochSeconds)
-        }
-        withContext(Dispatchers.IO) { derivedQuota.enforce() }
-    }
 
     /**
      * History index repair (F39): at start, and again whenever a record is waiting for its index,
@@ -419,11 +321,8 @@ internal object IosArchive {
     fun startIndexRepair() {
         if (started) return
         started = true
-        IosMemoryPressure.install()
-        // The tiers give memory back on a memory warning, the next History pass rebuilds them (#61).
-        scope.trimOnMemoryPressure(tiers)
         // The startup sweep of #60, the feed block quota, the backfill and the derive, in the shared order.
-        historyStartup.start(scope, deriveThings = { rebuildThings(it) }) { rebuildDerived(emptyList()) }
+        historyStartup.start(scope, deriveThings = { deriver.deriveStale(it) }) { deriver.deriveStale() }
         // Cached served templates register before a sensor's own copy is asked for.
         scope.launch {
             try {
@@ -438,7 +337,7 @@ internal object IosArchive {
         scope.launch {
             index.observeAll().conflate().collect {
                 try {
-                    rebuildDerived(emptyList())
+                    deriver.deriveStale()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

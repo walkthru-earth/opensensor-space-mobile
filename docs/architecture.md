@@ -48,7 +48,7 @@ flowchart TB
   SY --> AR & PR
   HI --> AR & MO & PQ & PR
   TP --> HI & SY & NT
-  DB --> AR & SY
+  DB --> AR & HI & SY
   PF --> MO & NT & PQ & ST
   SE --> ST & UN
   SC --> HI & PR & PF
@@ -99,8 +99,9 @@ Its production code depends on neither `:core:sync` nor `:core:net`. It takes th
 quota and the footer href fetch as plain suspend functions that each app passes in. `:core:templates`
 sits above it and holds `BoardDescriptors` (a template served over `GET_DESCRIPTOR` through the open
 `DeviceSession`) and `TemplateHrefs` (a template fetched from a footer href over `HttpRangeEngine`).
-Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive` and `:core:sync`,
-whose ports its public adapters implement, and nothing from History. The Android
+Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive`, `:core:sync` and
+`:core:history`, whose ports its public adapters implement (`RoomHistoryTiers` and `RoomDerivedDays`
+adapt `HistoryTiers` and `DerivedDays`). `CoreModuleEdgesTest` pins that list. The Android
 `ArchivedFile.info()` that feeds `TimeEstimate` lives in `:app` `data/history/`.
 `CorePackagesAreNotSplitTest` in `:family:air` fails the gate when two `:core` modules declare the
 same package. Separately,
@@ -202,7 +203,7 @@ flowchart LR
 | `data/lan/` | `TcpLinkDriver` (`LinkDriver`), `SocketErrors` (pure errno table), `LanDiscovery` (NsdManager, shared resolver), `LanDiscoveryState` (foreground browse), `LanWifiLock` (transfer leases) |
 | `data/sync/`, `data/archive/` | `FileArchive`, `FileArchiveStore` and the Hilt bindings of the shared planner, collector and engine |
 | `data/background/` | `SyncForegroundService`, `SyncNotifications`, `SyncWorker`, `DeriveWorker`, `AutoSyncScheduler`, `AutoSyncRunner` (pure), `AppAutoSyncGateway`, and the triggers `CompanionPresence` + `CompanionPresenceService`, `AdvertFlagScan` + `AdvertScanReceiver`, `SyncTriggers` + `WifiArrivalReceiver` + `BootReceiver` |
-| `data/history/` | `HistoryIndexer`, `HistoryDeriver`, `DailyDerived*`, `HistoryRepository`, `RoomHistoryTiers` |
+| `data/history/` | `HistoryIndexer`, `HistoryRepository` and `HistoryModule`, the Hilt wiring of the shared `HistoryDeriver` of `:core:history` |
 | `data/local/` | `di/DatabaseModule` (opens the shared `AppDatabase` of `:core:database`), `security/LanTokenCipher` and `SecureKnownDeviceDao` |
 | `data/settings/`, `data/storage/` | The Android view of `:core:settings` (`AppSettings`, `DiscoverStore`) and of `:core:storage` (`AndroidStorageBudget`, `AppStorageControls`) |
 | `data/di/` | `ThingModule` (the `ThingKinds` list), coroutine and data bindings |
@@ -332,7 +333,7 @@ These rules are covered by host tests (`AutoSyncRunnerTest`, `DeviceOwnershipTes
 the [CoreS3 bench record](../../opensensor-space-firmware/docs/boards/m5stack-cores3/bench-verified.md).
 
 History derives a grouped day once with `DayPass`, producing tiers and daily Parquet.
-Android stamps each derived day with `HistoryDeriver.DERIVE_VERSION`. Its collection plans use projected thing archive identities rather
+Both phones sign each derived day with the shared `DeriveSignature` and its one version. Its collection plans use projected thing archive identities rather
 than full history rows. iOS persists tiers and enforces the derived quota after building.
 The [host benchmark](perf/history-2026-10-11.md) measures allocation on a synthetic corpus,
 not phone cold-open latency or a qualified latency improvement.
@@ -344,11 +345,11 @@ not phone cold-open latency or a qualified latency improvement.
 | `core/protocol/Frames.kt` (opcodes, layouts) | `DeviceSession`, `FakeTransport`, `FrameRecorder`, `DebugScreen` raw box | the firmware contract first (owner), `FrameCodec*Test`, the fake |
 | `DeviceTransport` interface | `BleLinkDriver`, `TcpLinkDriver`, `FakeTransport` (through `TransportLink`), `DeviceSession`, `DeviceLinkOwner` | `TcpLinkDriverTest` loopback, `:core:sync` `SyncEngineTest` |
 | `Metrics` registry | `Aggregator`, `HistoryDeriver`, `DailyDerivedBuilder`, History picker, charts, Today cards | `AggregationTest`, `HistoryDeriverTest`, Room `metric_bucket` rows (id strings) |
-| Room entities | `SyncEngine`, `HistoryIndexer/Deriver/Repository`, ViewModels | a new migration + `core/database/schemas/<n>.json`, `DERIVE_VERSION` if tier meaning changed |
+| Room entities | `SyncEngine`, `HistoryIndexer/Deriver/Repository`, ViewModels | a new migration + `core/database/schemas/<n>.json`, `DeriveSignature.VERSION` if tier meaning changed |
 | `ParquetWriter` output | `DailyDerivedBuilder`, `tools/validate_parquet_samples.py` | PyArrow + DuckDB oracle run |
 | `CollectionState` / `SyncProgress` | facade UI projections, Files, service and worker | `CollectionControllerTest`, facade tests, lease accounting and notification text |
 | Manager/controller ownership, transfer budget | address-bound ViewModels, runner, worker, foreground service | `DeviceOwnershipTest`, `AutoSyncRunnerTest`, cancellation and per-device progress |
 | `DeviceCoordinator` admission and writer leases / immutable commit | `SyncEngine`, partial resume, janitor, index repair, old file cleanup, archive index and export | `DeviceCoordinatorTest`, `ConcurrentArchiveTest`, `SyncEngineTest`; preserve existing files on conflicts |
-| `HistoryStartup` and `HistoryOrchestrator` pass order | janitor, feed block quota, back-fill and its retry, time estimates and every derive pass on both phones | `HistoryOrchestratorTest`, `AppStartupTest`, `IosArchiveStartupTest`, `TierStoreTest`, `ThingDaysTest` |
+| `HistoryStartup` and `HistoryOrchestrator` pass order | janitor, feed block quota, back-fill and its retry, time estimates and every derive pass on both phones | `HistoryOrchestratorTest`, `AppStartupTest`, `IosArchiveStartupTest`, `HistoryDeriverTest`, `ThingDaysTest` |
 | LAN transfer leases / shared mDNS resolver | all interactive and worker LAN transfers | `LanTransferLeasesTest`; phone checks on API 31–33 and screen-off LAN |
 | `DetailLevel` | every screen's `level.detailed` and `level.developer` gate, Debug destination | `SettingsRepositoryTest`, the `advanced_mode` key written beside it |

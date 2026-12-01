@@ -1,7 +1,6 @@
 package space.opensensor.data.history
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,13 +25,13 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetWriter
+import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.EpaPm25Correction
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import kotlin.time.Duration
 
 /** The shared History sources over a fake archive: index repair, the row reader and the in-memory tiers. */
 class HistorySourcesTest {
@@ -149,7 +148,7 @@ class HistorySourcesTest {
         assertEquals(0L, estimated.utcRows)
         assertEquals(utc, estimated.estLastUtcNs)
         assertEquals(2, ThingDays.of(listOf(estimated))[thing]!!.size)
-        val tiers = ArchiveHistoryTiers(store, index, clockAnchors = receipts, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, clockAnchors = receipts, templates = CoreS3Files)
         val reader = HistorySeriesReader(store, index, tiers, clockAnchors = receipts, templates = CoreS3Files)
         val midnight = utc / 1_000_000_000L
         val previousDay = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, midnight)).first()
@@ -247,7 +246,7 @@ class HistorySourcesTest {
             "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet",
             "thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet",
         )
-        val reader = HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index), templates = CoreS3Files)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files)
         val day = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
         assertFalse(day.binned)
         // The two copies share boot and sequence, so each row counts once.
@@ -270,7 +269,7 @@ class HistorySourcesTest {
         store.files[r.key] = humid
         index.put(r)
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val reader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
         val expected = ((EpaPm25Correction.correct(10.0, 50.0)!! + EpaPm25Correction.correct(250.0, 80.0)!!) / 2).toFloat()
         val day = reader.observe(thing, AirMetrics.PM25_CORRECTED, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
@@ -285,7 +284,7 @@ class HistorySourcesTest {
 
         // A real CoreS3 file. Its RH column is all null, so it has no corrected PM2.5 at all and the cards show raw.
         val (boardStore, boardIndex) = archive("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
-        val boardTiers = ArchiveHistoryTiers(boardStore, boardIndex, templates = CoreS3Files)
+        val boardTiers = MemoryTiers(boardStore, boardIndex, templates = CoreS3Files)
         val none = HistorySeriesReader(boardStore, boardIndex, boardTiers, templates = CoreS3Files)
             .observe(thing, AirMetrics.PM25_CORRECTED, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
         assertEquals(0L, none.validRows)
@@ -295,7 +294,7 @@ class HistorySourcesTest {
     @Test
     fun coverageOfAWindowThatContainsNowCountsOnlyElapsedTime() = runTest {
         val (store, index) = archive("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val noon = dayStart + 43_200
         val reader = HistorySeriesReader(store, index, tiers, nowEpochS = { noon }, templates = CoreS3Files)
 
@@ -320,7 +319,7 @@ class HistorySourcesTest {
     @Test
     fun weekViewReadsTheInMemoryTiers() = runTest {
         val (store, index) = archive("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val reader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
         val week = reader.observe(thing, AirMetrics.PM25, HistoryRange.WEEK, window(HistoryRange.WEEK, dayStart + 86_400)).first()
         assertEquals(2, week.points.size)
@@ -340,7 +339,7 @@ class HistorySourcesTest {
     fun tiersFollowTheIndex() = runTest {
         val store = Store()
         val index = Index()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         assertEquals(0, tiers.observeDays(thing).first().count)
         val name = "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet"
         store.files[record(name).key] = board
@@ -355,9 +354,22 @@ class HistorySourcesTest {
     fun signatureIgnoresOrderAndCarriesTheEstimate() {
         val a = record("a", 1)
         val b = record("b", 2)
-        assertEquals(ArchiveHistoryTiers.signature(listOf(a, b), FileTemplates.BUNDLED), ArchiveHistoryTiers.signature(listOf(b, a), FileTemplates.BUNDLED))
+        assertEquals(DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED), DeriveSignature.of(listOf(b, a), FileTemplates.BUNDLED))
         val est = b.copy(indexedAtEpochMs = 1, rows = 1, utcRows = 0, estFirstUtcNs = 5, estLastUtcNs = 6, estAnchorFile = "a")
-        assertTrue(ArchiveHistoryTiers.signature(listOf(a, b), FileTemplates.BUNDLED) != ArchiveHistoryTiers.signature(listOf(a, est), FileTemplates.BUNDLED))
+        assertTrue(DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED) != DeriveSignature.of(listOf(a, est), FileTemplates.BUNDLED))
+    }
+
+    /** #304. Both phones keep a day under one signature, the salted SHA-256 Android records in `derived_day`. */
+    @Test
+    fun bothPhonesSignADayWithTheSharedDeriveVersion() {
+        val a = record("a", 1)
+        val b = record("b", 2)
+        val lines = listOf(a, b).map { DeriveSignature.sourceLine(it, FileTemplates.BUNDLED) }.sorted()
+        val text = "derive-v${DeriveSignature.VERSION}\n" + lines.joinToString("") { "$it\n" }
+        val expected = space.opensensor.data.protocol.ParquetVerify.sha256Hex(text.encodeToByteArray())
+        assertEquals(expected, DeriveSignature.of(listOf(b, a), FileTemplates.BUNDLED))
+        assertEquals(expected, DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED))
+        assertEquals(64, expected.length)
     }
 
     private val unbundledDict = "ab".repeat(32)
@@ -369,47 +381,11 @@ class HistorySourcesTest {
         val served = ServedTemplates()
         val templates = FileTemplates.over(served)
         val file = record("a").copy(dictionarySha256 = unbundledDict, templateSha256 = unbundledDesc)
-        val before = ArchiveHistoryTiers.signature(listOf(file), templates)
+        val before = DeriveSignature.of(listOf(file), templates)
         served.add(coreS3Template.copy(key = TemplateKey("ef".repeat(32), "01".repeat(32))))
-        assertEquals("another board's template changes nothing", before, ArchiveHistoryTiers.signature(listOf(file), templates))
+        assertEquals("another board's template changes nothing", before, DeriveSignature.of(listOf(file), templates))
         served.add(unbundled)
-        assertTrue(before != ArchiveHistoryTiers.signature(listOf(file), templates))
-    }
-
-    /** A file indexed before its board served its template shows metrics once it does, with no index pass. */
-    @Test
-    fun aTemplateServedAfterTheDayWasBuiltRebuildsItsMetrics() = runTest {
-        val served = ServedTemplates()
-        val templates = FileTemplates.over(served)
-        val store = Store()
-        val index = Index()
-        val r = record("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
-        store.files[r.key] = withCoreS3Dict(board, unbundledDesc, unbundledDict)
-        index.put(r)
-        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = templates).backfillAll()
-        val indexed = index.get(r.key)!!
-        assertEquals(unbundledDict to unbundledDesc, indexed.dictionarySha256 to indexed.templateSha256)
-        val rederive = TemplateRederive(index, templates, settle = Duration.ZERO)
-        val tiers = ArchiveHistoryTiers(store, index, templates = templates, rederive = rederive)
-        val gate = CoroutineScope(Dispatchers.Default).launch { rederive.run { true } }
-
-        // One collection across the change, as a screen holds it. Its first value has no metrics, then the board serves.
-        var before: Set<String>? = null
-        val metrics = withContext(Dispatchers.Default) {
-            withTimeout(10_000) {
-                tiers.observeMetricsWithData(thing).first { now ->
-                    if (before == null) {
-                        before = now
-                        served.add(unbundled)
-                    }
-                    AirMetrics.PM25.id in now
-                }
-            }
-        }
-        assertTrue(AirMetrics.PM25.id !in before!!)
-        gate.cancel()
-        assertTrue(LightMetric.id in metrics)
-        assertEquals(indexed, index.get(r.key))
+        assertTrue(before != DeriveSignature.of(listOf(file), templates))
     }
 
     /**
@@ -443,7 +419,7 @@ class HistorySourcesTest {
     private val healthy = fixtureBytes("parquet/device/v1-lz4-90rows-dated.parquet")
 
     private suspend fun day(store: Store, index: Index, metric: MetricSpec, from: Long = dayStart): HistorySeries =
-        HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index), templates = CoreS3Files).observe(thing, metric, HistoryRange.DAY, window(HistoryRange.DAY, from + 86_400)).first()
+        HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files).observe(thing, metric, HistoryRange.DAY, window(HistoryRange.DAY, from + 86_400)).first()
 
     @Test
     fun aDamagedMetricPageSkipsOnlyItsFileAndTheRestStillCharts() = runTest {
@@ -485,7 +461,7 @@ class HistorySourcesTest {
     @Test
     fun cancellationWhileReadingARawFileStillPropagates() = runTest {
         val (store, index) = archive("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
-        val reader = HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index), templates = CoreS3Files)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files)
 
         // Read the rows directly, a flow would end a cancelled read quietly and hide which way it went.
         suspend fun read() = reader.fromRows(thing, AirMetrics.PM25, HistoryRange.DAY, dayStart, dayStart + 86_400)

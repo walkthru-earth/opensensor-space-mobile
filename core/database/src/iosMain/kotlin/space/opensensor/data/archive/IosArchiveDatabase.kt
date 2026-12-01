@@ -14,6 +14,8 @@ import space.opensensor.archive.IosArchiveStore
 import space.opensensor.archive.LegacyReceiptImport
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
+import space.opensensor.data.history.DerivedDays
+import space.opensensor.data.history.HistoryTiers
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
@@ -27,7 +29,7 @@ import space.opensensor.data.sync.ThingSource
 import space.opensensor.data.sync.ThingSources
 
 /**
- * The iOS [index], [pruned] marks, list [cursors] and Thing [sources], the shared Room tables in `<dir>/opensensor.db`. The database opens
+ * The iOS [index], [pruned] marks, list [cursors], Thing [sources] and derived [tiers], the shared Room tables in `<dir>/opensensor.db`. The database opens
  * on first use, and the first call of any port waits for [LegacyReceiptImport] to finish, so no
  * reader sees the index before the older receipts are in. Only the first pass checkpoints the database,
  * before it writes [IMPORT_MARKER]. Once [IMPORT_SETTLED] exists no launch walks the archive or
@@ -121,6 +123,15 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
 
     /** Each known sensor's thing generations, beside [knownDevices]. */
     val thingEpochs: ThingEpochDao get() = database.thingEpochDao()
+
+    /**
+     * The derived day bookkeeping and tiers, caches that [space.opensensor.data.history.HistoryDeriver]
+     * rebuilds from the archive. They do not wait for the receipt import, the derive reads [index] first.
+     */
+    val derivedDays: DerivedDays by lazy { RoomDerivedDays(database.metricBucketDao(), database.derivedDayDao()) }
+
+    /** The History tiers over `metric_bucket`, the same table Android reads. */
+    val tiers: HistoryTiers by lazy { RoomHistoryTiers(database.metricBucketDao()) }
 
     /** Closes the database, for tests. The app keeps it open for the life of the process. */
     fun close() {

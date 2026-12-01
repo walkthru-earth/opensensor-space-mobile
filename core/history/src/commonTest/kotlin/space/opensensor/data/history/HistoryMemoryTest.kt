@@ -21,14 +21,11 @@ import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
-import space.opensensor.storage.MemoryPressure
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
-import kotlin.time.Duration.Companion.minutes
 
 /**
- * The memory side of #61 in History: the in-memory tiers stay within their byte budget and give it
- * back on memory pressure, and every reader History opens is closed exactly once.
+ * The memory side of #61 in History: every reader History opens is closed exactly once.
  */
 class HistoryMemoryTest {
     init {
@@ -118,33 +115,6 @@ class HistoryMemoryTest {
         return store to index
     }
 
-    // Decoding 200 days is CPU bound and can pass the default minute while the full gate runs in parallel.
-    @Test
-    fun tiersStayWithinTheirBudgetAndGiveItBackOnMemoryPressure() = runTest(timeout = 5.minutes) {
-        // A day of this fixture estimates about 63 KB, so 8 MiB holds about 133 days and 200 overflow it.
-        val days = 200
-        val (store, index) = archive(days)
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
-        val budget = ArchiveHistoryTiers.DEFAULT_BUDGET_BYTES
-
-        assertEquals(days, tiers.observeDays(thing).first().count)
-        val full = tiers.cachedBytes()
-        assertTrue("cached $full of $budget", full in (budget / 2 + 1)..budget)
-        assertTrue("the budget bounded the cache", tiers.cachedDays() in 1 until days)
-
-        tiers.trim(MemoryPressure.Level.Moderate)
-        assertTrue(tiers.cachedBytes() <= budget / 2)
-        assertTrue(tiers.cachedDays() > 0)
-
-        tiers.trim(MemoryPressure.Level.Critical)
-        assertEquals(0, tiers.cachedDays())
-        assertEquals(0L, tiers.cachedBytes())
-
-        // Evicted days are rebuilt from the archive on the next read.
-        assertEquals(days, tiers.observeDays(thing).first().count)
-        assertTrue(tiers.cachedBytes() in 1..budget)
-    }
-
     @Test
     fun tiersCloseEveryReaderTheyOpenOnce() = runTest {
         val (store, index) = archive(3)
@@ -154,7 +124,7 @@ class HistoryMemoryTest {
         index.put(broken.copy(indexedAtEpochMs = 42L, rows = 1, utcRows = 1, firstUtcNs = firstDay * ThingDays.DAY_NS, lastUtcNs = firstDay * ThingDays.DAY_NS + 1))
         store.opened.clear()
 
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         assertEquals(3, tiers.observeDays(thing).first().count)
 
         assertEquals(4, store.opened.size)
@@ -165,7 +135,7 @@ class HistoryMemoryTest {
     fun theRowReaderClosesEveryReaderItOpensOnce() = runTest {
         val (store, index) = archive(2)
         store.opened.clear()
-        val reader = HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index), templates = CoreS3Files)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files)
         val toS = (firstDay + 1) * 86_400L
 
         val day = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, HistoryWindow.endingAt(toS, HistoryRange.DAY, TimeZone.UTC)).first()

@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import space.opensensor.archive.FileClockAnchorStore
 import space.opensensor.data.archive.FileArchiveStore
 import space.opensensor.data.archive.RoomArchiveIndex
+import space.opensensor.data.archive.RoomHistoryTiers
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetFormatException
 import space.opensensor.data.local.database.ArchivedFile
@@ -19,7 +20,7 @@ import javax.inject.Singleton
 /**
  * Android's History source: the shared [HistorySeriesReader] over Room (`archived_file`,
  * `metric_bucket`) and the files in `filesDir`. Week, Month and Year read the tiers, Day the current
- * derived day files ([RoomDerivedDayFiles]) and the raw rows of the other days.
+ * derived day files ([DerivedDayReader]) and the raw rows of the other days.
  * Reactive and read only. [fileSummaries] serves the Android Files screen.
  */
 @Singleton

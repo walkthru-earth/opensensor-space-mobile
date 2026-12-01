@@ -24,6 +24,21 @@ expect fun rawFixtureBytes(path: String): ByteArray
  */
 fun fixtureBytes(path: String): ByteArray = rawFixtureBytes(path).let { if (path.endsWith(".parquet")) migrateLegacyFooter(it) else it }
 
+/** A fresh empty directory on the platform's file system, for a test that writes the derived tree. */
+expect fun newTestDir(prefix: String): String
+
+/** Removes [path] and everything under it. */
+expect fun deleteTestDir(path: String)
+
+/** The platform [space.opensensor.storage.AtomicFiles] the app wires, with its temps in [tempDir]. */
+expect fun platformAtomicFiles(tempDir: String): space.opensensor.storage.AtomicFiles
+
+/** The platform [space.opensensor.storage.StorageTree] the derived quota lists and deletes with. */
+expect fun platformStorageTree(): space.opensensor.storage.StorageTree
+
+/** Saves a derived sample under `build/parquet-samples` for `tools/validate_parquet_samples.py`. The JVM only. */
+expect fun saveDerivedSample(name: String, bytes: ByteArray)
+
 /** A [ParquetSink] that collects everything in memory. */
 class MemorySink : ParquetSink {
     private val chunks = ArrayList<ByteArray>()

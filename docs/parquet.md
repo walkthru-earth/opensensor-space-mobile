@@ -215,8 +215,8 @@ it again. A crash between the steps leaves a final file without a record, which 
 again under the same gate and drops its `PrunedFile`, so the index never points at a missing file and
 a held file is never marked removed. Cancellation is honoured between files only. Each file's steps, from the record check to the re-adopt check, run under
 `NonCancellable`. The derived days of the removed files are rebuilt after, also when the caller was
-cancelled (Android `HistoryDeriver.deriveStale`, iOS `rebuildDerived`, which also rebuilds a
-thing whose files all went from no sources, so its stale day files are removed). A rebuild that
+cancelled (`HistoryDeriver.deriveStale` on both phones, which also visits a thing whose files all
+went, so its stale day files are removed). A rebuild that
 throws is logged and reported as `rebuildFailed`, the files stay removed. The report counts
 removed, kept (no longer old, changed, gone already or unreadable) and failed. Logs carry counts and
 exception class names only. Nothing is sent to a device.
@@ -286,7 +286,8 @@ skips the ZSTD fixtures. `JvmParquetFileTest` (no mapping, descriptors given bac
 baselines, for the whole sample feed, a Berlin viewport and every column through `ParquetFile`.
 
 Regenerate fixtures when the firmware writer changes; commit the result. Writer samples land in
-`app/build/parquet-samples/` after the tests (or a phone's `derived/` copy) for
+`core/parquet/build/parquet-samples/` and derived days in `core/history/build/parquet-samples/` after
+the JVM tests (or a phone's `derived/` copy) for
 `validate_parquet_samples.py`.
 
 ## Uses → affects

@@ -2,7 +2,6 @@ package space.opensensor.data.history
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.FileClockAnchorStore
 import space.opensensor.data.archive.FileArchiveStore
 import space.opensensor.data.archive.RoomArchiveIndex
@@ -46,11 +45,6 @@ class HistoryIndexer internal constructor(
     ) : this(archive, archivedFileDao, coordinator, FileTemplates.SERVED, boardDescriptors::confirm, templateHrefs::request)
 
     val clockAnchors = FileClockAnchorStore(File(archive.root.parentFile, "clock-anchors"))
-
-    /** Only the durable receipt; reconciliation stays in a cancellable history pass. */
-    suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
-        clockAnchors.put(ClockAnchor(thing, boot, utcNs, monotonicUs))
-    }
 
     /** The shared repair, which the [HistoryOrchestrator] runs as its backfill. */
     val repair = ArchiveIndexRepair(

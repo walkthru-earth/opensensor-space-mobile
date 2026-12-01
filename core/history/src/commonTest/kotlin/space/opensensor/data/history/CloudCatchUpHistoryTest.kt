@@ -81,7 +81,7 @@ class CloudCatchUpHistoryTest {
     }
 
     /** Every metric's hourly buckets of the day, with their row counts. */
-    private suspend fun ArchiveHistoryTiers.snapshot(): Map<String, List<TierBucket>> =
+    private suspend fun MemoryTiers.snapshot(): Map<String, List<TierBucket>> =
         observeMetricsWithData(thing).first().associateWith { observe(thing, it, Resolution.HOUR, dayStart, dayStart + 86_400).first() }
 
     private fun Map<String, List<TierBucket>>.rows(): Long = values.sumOf { buckets -> buckets.sumOf { it.rows.toLong() } }
@@ -89,7 +89,7 @@ class CloudCatchUpHistoryTest {
     @Test
     fun aCloudFileWithTheSameNameAndChecksumIsSkippedAndAddsNoRows() = runTest {
         val (store, index) = archiveOneFile()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val before = tiers.snapshot()
         val recordBefore = index.rows.value.single()
         assertTrue(before.rows() > 0)
@@ -108,7 +108,7 @@ class CloudCatchUpHistoryTest {
         // The same buckets and row counts, and the marker rebuilt no day.
         assertEquals(before, tiers.snapshot())
         assertEquals(1, tiers.decodedDays)
-        val fresh = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val fresh = MemoryTiers(store, index, templates = CoreS3Files)
         assertEquals(before, fresh.snapshot())
         assertEquals(before.rows(), fresh.snapshot().rows())
     }
@@ -116,7 +116,7 @@ class CloudCatchUpHistoryTest {
     @Test
     fun theSameNameWithOtherBytesIsAConflictThatChangesNothing() = runTest {
         val (store, index) = archiveOneFile()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val before = tiers.snapshot()
         val recordBefore = index.rows.value.single()
 

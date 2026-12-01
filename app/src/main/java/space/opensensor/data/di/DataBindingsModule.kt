@@ -12,10 +12,8 @@ import space.opensensor.data.background.AutoSyncScheduler
 import space.opensensor.data.background.CompanionPresence
 import space.opensensor.data.background.CompanionUnlinker
 import space.opensensor.data.history.DeriveBackfill
-import space.opensensor.data.history.DerivedDayFiles
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryRefresher
-import space.opensensor.data.history.RoomDerivedDayFiles
 import space.opensensor.data.lan.LanDiscoveryState
 import space.opensensor.data.lan.LanTargets
 import space.opensensor.data.lan.LanWifiLock
@@ -45,7 +43,4 @@ abstract class DataBindingsModule {
 
     @Binds
     abstract fun bindHistoryRefresher(deriver: HistoryDeriver): HistoryRefresher
-
-    @Binds
-    abstract fun bindDerivedDayFiles(files: RoomDerivedDayFiles): DerivedDayFiles
 }

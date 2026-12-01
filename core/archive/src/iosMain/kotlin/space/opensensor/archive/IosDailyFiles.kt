@@ -18,29 +18,6 @@ fun directoryEntries(root: String, prefix: String): List<ExportEntry> {
     }
 }
 
-/**
- * Removes each `day=….manifest.json` under the derived [root] whose `day=….parquet` is gone, the mark
- * the derived quota or an iOS purge leaves (`QuotaEnforcer`). The next derive pass then builds that day
- * again, as Android's `ensureDailyFiles` does before its daily export. Returns how many it removed.
- */
-fun forgetEvictedDays(root: String): Int {
-    val base = root.trimEnd('/')
-    var removed = 0
-    for (relative in IosFiles.walk(base)) {
-        if (!relative.endsWith(MANIFEST) || !relative.substringAfterLast('/').startsWith("day=")) continue
-        val manifest = "$base/$relative"
-        if (IosFiles.kind(manifest) != Kind.FILE) continue
-        val day = manifest.removeSuffix(MANIFEST) + ".parquet"
-        if (IosFiles.kind(day) == Kind.ABSENT && IosFiles.isGone(day)) {
-            IosFiles.remove(manifest)
-            removed++
-        }
-    }
-    return removed
-}
-
-private const val MANIFEST = ".manifest.json"
-
 private fun openListed(path: String): LocalFileReader {
     when (IosFiles.kind(path)) {
         Kind.FILE -> Unit

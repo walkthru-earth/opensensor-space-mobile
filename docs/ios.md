@@ -71,8 +71,8 @@ receipt whose file passes size, CRC-32 and `PAR1` becomes a record, and a receip
 throws is skipped. The rows are checkpointed into the file before the `receipts-imported` marker is
 written. The next launch deletes the old files without touching Room, then writes `receipts-settled`,
 after which the import does nothing. The root uses
-`completeUntilFirstUserAuthentication`, so collection keeps writing after the phone locks, and is excluded from backup. `IosArchive` builds History tiers through the shared
-indexer and `DayPass`, persists them with `IosFileTierStore` and repairs the index at launch.
+`completeUntilFirstUserAuthentication`, so collection keeps writing after the phone locks, and is excluded from backup. `IosArchive` runs the shared `HistoryDeriver`
+of `:core:history`, the one Android runs, keeps the tiers in Room and repairs the index at launch.
 `SensorArchive.swift` holds only the thing ID check Swift applies before saving a credential.
 
 Sync messages use `:ui:strings`. Link and Wi-Fi access events outside a run reach `CompanionState`
@@ -110,8 +110,8 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   verified files are exported and the run is removed when the sheet closes. Runs coexist, and a
   run the screen could not remove ages out after one hour (`ExportRuns`). Share daily files zips
   `Library/Caches/derived/v1` under the names Android uses (#301). `IosArchive.dailyFiles` first
-  drops the manifest of each day the quota or iOS evicted (`forgetEvictedDays`) and builds the days
-  again in one derive pass, then lists them with `directoryEntries`. The derived quota is paused
+  builds again each current day the quota or iOS evicted (`HistoryDeriver.ensureDailyFiles`), then
+  lists them with `directoryEntries`. The derived quota is paused
   (`DerivedQuota.holding`) from that pass until the zip is staged.
 - **Debug.** Borrows a short link for raw commands, `LOG_TAIL`, `GET_CONFIG` and `STATUS`, with the
   shared denylist and redaction.
