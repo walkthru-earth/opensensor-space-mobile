@@ -12,16 +12,20 @@ import space.opensensor.publicfeed.StepScale
  * edges, colours and step names come from the bundled scale registry, never from a copy here.
  */
 object AirDiscover {
-    /** The feed property ids the air family knows, each to its `opensensor:property` URI. */
+    /**
+     * The feed property ids the air family knows, each to its `opensensor:property` URI. The count
+     * bins are the OpenAQ `um<size>` parameters, `um003` for particles larger than 0.3 µm.
+     */
     val PROPERTIES: Map<String, String> = mapOf(
         "pm25" to AirProperty.PM25,
         "pm10" to AirProperty.PM10,
         "pm1" to AirProperty.PM1,
-        "um003" to AirProperty.PARTICLE_COUNTS.first(),
+        "no2" to AirProperty.NITROGEN_DIOXIDE,
         "temperature" to AirProperty.AIR_TEMPERATURE,
         "humidity" to AirProperty.RELATIVE_HUMIDITY,
+        "pressure" to AirProperty.AIR_PRESSURE,
         "co2" to AirProperty.CARBON_DIOXIDE,
-    )
+    ) + listOf("um003", "um005", "um010", "um025", "um050", "um100").zip(AirProperty.PARTICLE_COUNTS)
 
     /** The registry scale of each feed property that has one. */
     private val SCALES: Map<String, String> = mapOf(

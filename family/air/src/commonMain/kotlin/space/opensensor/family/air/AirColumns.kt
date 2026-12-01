@@ -18,6 +18,8 @@ object AirProperty {
     const val RELATIVE_HUMIDITY = "http://vocab.nerc.ac.uk/collection/P07/current/CFSN0413/"
     const val AIR_TEMPERATURE = "http://vocab.nerc.ac.uk/collection/P07/current/CFSN0023/"
     const val CARBON_DIOXIDE = "http://vocab.nerc.ac.uk/standard_name/mole_fraction_of_carbon_dioxide_in_air/"
+    const val NITROGEN_DIOXIDE = "http://vocab.nerc.ac.uk/standard_name/mole_fraction_of_nitrogen_dioxide_in_air/"
+    const val AIR_PRESSURE = "http://vocab.nerc.ac.uk/standard_name/air_pressure/"
     const val BATCH_ESTIMATE = "urn:walkthru-earth:property:pm25_batch_candidate_mass_concentration"
 
     /** The prefix of a particle count bin, `particle_count_gt_<size>`, per 0.1 L. */
