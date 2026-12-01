@@ -10,9 +10,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * #145. Discover names the feed properties it knows in the app's language, from the registry or
- * from the English and Arabic catalogues read here. Only an unknown id shows the feed manifest's
- * English label.
+ * #145 and #350. Discover names the feed properties it knows in the app's language from the
+ * registry, and PM2.5 raw and the categories from the English and Arabic catalogues read here.
+ * Only an unknown id shows the feed manifest's English label.
  */
 class DiscoverLabelsLocaleTest {
     init {
@@ -57,9 +57,15 @@ class DiscoverLabelsLocaleTest {
         assertEquals("درجة الحرارة", label(temperature, ar))
         assertEquals("الرطوبة", label(humidity, ar))
         assertEquals("PM2.5 خام", label(pm25, ar))
-        assertEquals("الضغط الجوي", label(pressure, ar))
+        assertEquals("الضغط", label(pressure, ar))
         assertEquals("الطقس", shownCategory("Weather") { ar.getValue(it.key) })
         assertEquals("الهواء", shownCategory("Air") { ar.getValue(it.key) })
+    }
+
+    @Test
+    fun discoverKeepsNoPropertyNameOfItsOwn() {
+        // A property name lives in the registry (#350), so a Discover string for one would shadow it.
+        assertEquals(emptyList(), (en.keys + ar.keys).filter { it.startsWith("discover_property_") })
     }
 
     @Test

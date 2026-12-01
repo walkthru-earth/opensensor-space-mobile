@@ -150,8 +150,8 @@ an info button.
   Energy). Choosing one from "More" moves it into the row. The last choice is remembered. A
   property is named in the app's language on chips, legends, the sheet and what screen readers
   say (`DiscoverLabels.kt`). A `__mean` column the Collection ties to an `opensensor:property`
-  takes that registry entry's short label, else its label. PM2.5 keeps the app's "PM2.5 raw", and
-  pressure and NO2, which the registry does not list, keep app strings. Any other property shows
+  takes that registry entry's short label, else its label, in English and Arabic. Only PM2.5 keeps
+  the app's "PM2.5 raw". Discover holds no property name of its own. Any other property shows
   the column title of the discover Collection, else the feed's own label.
 - **Time slider.** A 48 dp pill on the left edge of the map, not in the chip row. At rest it
   shows only the chosen window. A touch grows it into one snap stop per window the feed on

@@ -90,7 +90,7 @@ A status column is a `qualityInformation` column with `classification:classes` t
 ### 2.7 Discover
 
 - The base label of a feed property is the registry label for its URI, else the feed label.
-- `DiscoverLabels.propertyLabels` stays as an i18n overlay for ids the app translates. An unknown id still renders.
+- Discover keeps no property name of its own. Only the PM2.5 raw label is an app string. An unknown id still renders.
 
 ### 2.8 Bundled profiles
 

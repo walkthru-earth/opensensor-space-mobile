@@ -16,6 +16,19 @@ class AirDiscoverTest {
     }
 
     @Test
+    fun eachCountBinIdNamesTheSizeOfItsProperty() {
+        val bins = AirDiscover.PROPERTIES.filterKeys { it.startsWith("um") }
+        assertEquals(AirProperty.PARTICLE_COUNTS.toSet(), bins.values.toSet())
+        for ((id, uri) in bins) {
+            // The id counts tenths of a micrometre, so um025 is 2.5 µm.
+            val tenths = id.removePrefix("um").toInt()
+            val size = if (tenths % 10 == 0) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
+            assertEquals(">$size", AirProperty.binLabel(uri), id)
+            assertNotNull(BundledCatalog.properties[uri], id)
+        }
+    }
+
+    @Test
     fun theBundledPmScalesAreTheRegistryScales() {
         for ((property, id) in listOf("pm25" to WhoGuidelines.PM25_ID, "pm10" to WhoGuidelines.PM10_ID)) {
             val shown = assertNotNull(DiscoverCollection.BUNDLED.scale(property), property)
