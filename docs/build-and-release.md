@@ -476,13 +476,16 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
   and `SensorSync.collections` lends its link to the shared collections, so Today, Files, Device
   settings, Debug and sync run the same Kotlin. My devices shows a bug icon that opens it. Swift has
   no demo code. Callers reach the demo only through `DemoBuild`, and `ios/shared/build.gradle.kts`
-  picks its source set from the Xcode `CONFIGURATION`. Debug builds `src/iosDemo`, which holds
-  `IosDemo` and the only `:core:demo` dependency. Release builds `src/iosNoDemo`, a `DemoBuild` that
-  offers and opens nothing, so a Release framework never links the module.
-  `-Popensensor.iosDemo=false` forces the Release source set, and a run outside Xcode gets the demo.
+  picks its source set from the Xcode `CONFIGURATION`. Only exactly `Debug` builds `src/iosDemo`,
+  which holds `IosDemo` and the only `:core:demo` dependency. Release, or any other configuration,
+  builds `src/iosNoDemo`, a `DemoBuild` that offers and opens nothing, so its framework never links
+  the module. `opensensor.iosDemo` cannot turn the demo on there. A Gradle run outside Xcode has no
+  `CONFIGURATION` and gets the demo, so `verifyIos` runs `IosDemoTest`. It builds no app.
+  `-Popensensor.iosDemo=false` forces the no-demo source set anywhere.
 - **Release checks.** `:app:checkNoDemoShipped` runs in `verify`. It fails when
   `releaseRuntimeClasspath` reaches `:core:demo`, when `debugRuntimeClasspath` loses it, or when
-  `src/main` or `src/release` names the demo package or a `FA:KE:` address. `verify.yml` runs
+  the code, resources or keep rules of `src/main` or `src/release` name the demo package or a
+  `FA:KE:` address. Markdown there is not read. `verify.yml` runs
   `tools/check_no_demo.py --expect-present` on the debug APK to prove the scan still sees the
   demo, and `release.yml` runs it on the signed release APK and its R8 mapping, which must carry
   no demo class or address. On iOS the same script reads the whole `.app` bundle. "iOS native

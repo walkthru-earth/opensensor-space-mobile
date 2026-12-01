@@ -317,7 +317,7 @@ dependencies {
 
 // The demo sensor is for debug builds only (#310). This fails `verify` when the release runtime
 // classpath reaches :core:demo, when the debug one no longer does (so the check still sees it), or
-// when the main or release sources name the demo package or its addresses. It reads the resolved
+// when the main or release code, resources or keep rules name the demo package or its addresses. It reads the resolved
 // dependency graph only, so no release build runs. release.yml also scans the release APK itself
 // (tools/check_no_demo.py). The name avoids "release" so it needs no signing keys.
 val checkNoDemoShipped = tasks.register("checkNoDemoShipped") {
@@ -341,7 +341,7 @@ val checkNoDemoShipped = tasks.register("checkNoDemoShipped") {
     val debugProjects = projectsOf("debugRuntimeClasspath")
     inputs.property("releaseProjects", releaseProjects)
     inputs.property("debugProjects", debugProjects)
-    val shippedSources = files(fileTree("src/main"), fileTree("src/release"))
+    val shippedSources = files("src/main", "src/release").asFileTree.matching { include("**/*.kt", "**/*.java", "**/*.xml", "**/*.keep", "**/*.pro") }
     inputs.files(shippedSources).withPropertyName("shippedSources").withPathSensitivity(PathSensitivity.RELATIVE)
     val report = layout.buildDirectory.file("reports/checkNoDemoShipped.txt")
     outputs.file(report)

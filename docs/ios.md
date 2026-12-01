@@ -122,8 +122,9 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   like a Bluetooth sensor and serves an `IosLink` over it, `mainViewController` routes its fixed
   peripheral id to it and every other id to Swift, and `SensorSync.collections` lends its link to
   the shared collections. Today, Files, Device settings, Debug and Sync run the same Kotlin as for a
-  real sensor. Swift has no demo code. A Release build compiles `src/iosNoDemo` instead of
-  `src/iosDemo`, so it neither links nor offers the demo ([build and release](build-and-release.md)). Once opened it is a
+  real sensor. Swift has no demo code. Only the Xcode `Debug` configuration compiles `src/iosDemo`.
+  Release, or any other configuration, compiles `src/iosNoDemo`, so it neither links nor offers the
+  demo ([build and release](build-and-release.md)). Once opened it is a
   known sensor, so Collect all and Auto-sync include it, but they sync it only while it is open,
   as the demo never dials.
 
