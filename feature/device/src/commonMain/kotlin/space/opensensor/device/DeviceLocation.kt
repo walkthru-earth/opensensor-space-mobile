@@ -14,6 +14,11 @@ data class DeviceLocationDraft(
     val resolution: Int = RESOLUTION,
     val country: String = "",
     val needsFix: Boolean = false,
+    /**
+     * [country] was found offline for [cell], not typed by the owner or read from the board. A new
+     * cell looks its country up again, and Clear removes it with the cell.
+     */
+    val countryFound: Boolean = false,
 ) {
     /**
      * The draft at [value], which must be [RESOLUTION]. A finer cell is coarsened to it. A coarser cell
@@ -108,9 +113,9 @@ fun LocationConfig.hasCell(): Boolean {
 }
 
 /**
- * The picker's one shot phone fix, run by [DeviceConfigController.locate]. [cell] is already coarse and
- * only moves the map. [serial] counts the fixes that found a cell, so each one moves the map once.
- * Nothing here is sent, stored or logged.
+ * The picker's one shot phone fix, run by [DeviceConfigController.locate]. [cell] is already coarse. It
+ * moves the map, and the controller drafts it when no cell is drafted. [serial] counts the fixes that
+ * found a cell, so each one moves the map once. Nothing here is sent, stored or logged.
  */
 data class PhoneFixState(
     val locating: Boolean = false,

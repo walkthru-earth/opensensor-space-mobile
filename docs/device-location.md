@@ -3,7 +3,7 @@
 **Scope:** how the owner sets a Thing's H3 area, mobility and site, what the phone keeps and what
 it sends.
 **Code:** `feature/device` (`DeviceLocationForm`, `DeviceSiteForm`, `DeviceConfigController`),
-`ui/map` (`CellPicker`, `PlaceSearchField`), `core/protocol` (`DeviceConfig.kt`, `ConfigField.kt`),
+`ui/map` (`CellPicker`, `PlaceSearchField`, `CountryIndex`), `core/protocol` (`DeviceConfig.kt`, `ConfigField.kt`),
 `core/model` (`H3Cell`, `ThingSite`, `SiteRules`), `core/sync` (`ThingSetupPolicy`, `ThingPlaces`),
 `core/history` (`CellTrackReader`).
 **Related:** [protocol-quickref.md](protocol-quickref.md#private-device-location),
@@ -21,13 +21,16 @@ firmware that supports GET_CONFIG page 1. Firmware without that page shows unsup
    bundled GeoNames list on the phone, so typing never leaves it. The location button is the only
    place that asks for foreground approximate OS access and a one-shot fix. While it waits, the same
    button stops it, and it gives up after 25 seconds. Denial or timeout shows a failed fix note.
-   The fix and a picked place only move the map to a cell. Neither chooses one.
+   A picked place only moves the map. The fix moves the map too, and when no cell is chosen yet
+   its cell becomes the drafted cell. A later fix never replaces a drafted cell.
 3. Tap the cell where the sensor stands. It fills in the brand blue. A screen reader has a
    "Choose the area in the middle" action instead of aiming at a cell.
-4. Optionally enter the owner-declared assigned ISO alpha-2 country code, such as EG. A country
-   code that is not two letters A to Z says so under the field and keeps Save off.
-5. Tap Save. Readback must match before the app says saved. Clear and Save removes the cell.
-   This flow does not enable uploads.
+4. The country fills itself when it is empty (see Country below). Detailed shows the field to
+   enter or change the assigned ISO alpha-2 code, such as EG. A code that is not two letters
+   A to Z says so under the field and keeps Save off. Simple shows the country after the area.
+5. Tap Save. With no cell drafted or stored, Save warns to choose an area first. Readback must
+   match before the app says saved. Clear and Save removes the cell. This flow does not enable
+   uploads.
 
 With the network switch in Settings off the map is a plain paper grid with no basemap, and the
 cells and search still work. With it on the basemap tiles come from the public Protomaps
@@ -37,7 +40,8 @@ download.
 The picker emits only a resolution 8 cell id (`CellPickerGrid.pickable`), from the `h3` property of
 the tapped outline. The camera centre becomes a cell as soon as it rests and is not kept. The
 platform adapter converts the temporary fix with the official H3 binding before it returns a cell,
-and that cell only moves the camera (`CellFocus`). `DeviceConfigController.acceptLocationCell`
+and that cell moves the camera (`CellFocus`). `DeviceConfigController.locate` drafts it only when
+no cell is drafted, and only Save sends it. `DeviceConfigController.acceptLocationCell`
 drops anything that is not a resolution 8 cell id. UI and controller state and wire requests contain
 only the cell, the resolution and the declared country. The exact fix is never written to app
 storage, logged, sent to firmware or reverse-geocoded through a remote service. There are no
@@ -60,10 +64,27 @@ Detailed adds the resolution number there.
 takes only an empty or resolution 8 cell and always sends 8. Firmware refuses any other resolution
 (firmware #139). A finer cell read from older firmware becomes its resolution 8 parent. A coarser
 one cannot be refined, so the app asks for a new pick before Save. Firmware applies the maximum again
-before saving and derives the published center from the retained cell. Country
-is declared by the owner, not inferred from the cell or used as NTP residency
-proof. Exact GPS, cell-center coordinates and administrative country are different
-things. See the firmware-owned [time/location contract](../../opensensor-space-firmware/docs/shared/time-and-location.md).
+before saving and derives the published center from the retained cell. Exact GPS, cell-center
+coordinates and administrative country are different things. See the firmware-owned
+[time/location contract](../../opensensor-space-firmware/docs/shared/time-and-location.md).
+
+### Country
+
+The country is the owner's declared code. The phone suggests it offline and never asks a remote
+service. `CountryIndex` (`ui/map`) reads the bundled Natural Earth 10m Admin 0 countries,
+`files/places/countries.parquet` (public domain, 245 countries in 946,520 bytes, written by
+`tools/places/make_countries.py`). A cell gets a country only when its centre and its corners
+on land all fall in one country. A cell in the sea, on a border or in an area with no two letter
+code gets none.
+
+- The controller looks the country up for a drafted cell when the country is empty, or when it
+  was found for an earlier cell (`DeviceLocationDraft.countryFound`). A country the owner typed or
+  the board stored is never replaced or cleared.
+- Typing a country stops a lookup that is still running. Clear removes a found country with its
+  cell.
+- Save waits for a running lookup, so the cell never goes out with the country of an earlier cell.
+  The draft is locked while it waits, and closing the picker does not stop the lookup.
+- The country is never used as NTP residency proof.
 
 ## Mobility and GNSS
 

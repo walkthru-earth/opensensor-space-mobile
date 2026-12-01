@@ -19,13 +19,14 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `discover-fixture/make_openaq_fixture.py` | Writes the OpenAQ aggregates fixture of the `:core:publicfeed` tests |
 | `discover-fixture/make_basemap_style.mjs` | Writes the light and dark basemap styles of `:ui:map` |
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
+| `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 0.95 MB, with DuckDB spatial |
 | `history-benchmark/` | `:tools:history-benchmark`, a kotlinx-benchmark of the History derive on a synthetic day. Its README has the commands, and its results do not qualify phone latency |
 
 ## Rules
 
 - The `make_*_fixtures.py` builders and `validate_parquet_samples.py` run from the firmware
   checkout so its pixi environment supplies PyArrow and DuckDB. The `discover-fixture/` Python
-  scripts and `places/make_places.py` run with `uv run` from this repo. The header of each script
+  scripts, `places/make_places.py` and `places/make_countries.py` run with `uv run` from this repo. The header of each script
   gives the exact command.
 - A generated fixture is committed with the script that wrote it. Regenerate it with the script,
   never by hand.

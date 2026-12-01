@@ -3,19 +3,32 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Write the bundled offline country polygons from tabaqat/geocoding-cng world_countries_simple.parquet.
+"""Write the bundled offline country boundaries of the location picker from Natural Earth 10m.
 
-    uv run tools/places/make_countries.py
-    uv run tools/places/make_countries.py path/to/world_countries_simple.parquet
+    uv run tools/places/make_countries.py                                      # downloads the zip
+    uv run tools/places/make_countries.py path/to/ne_10m_admin_0_countries.zip
 
-Source: https://data.source.coop/tabaqat/geocoding-cng/v0.4.4/world_countries_simple.parquet
-(Natural Earth simplified country boundaries).
+Natural Earth (https://www.naturalearthdata.com) publishes Admin 0 Countries at 1:10m in the public
+domain. This script keeps what `CountryIndex` needs and writes one GeoParquet file to
 
-Repacks into GZIP-compressed GeoParquet (readable by :core:parquet's built-in codecs on Android
-and iOS without ZSTD) with only `iso_a2` and `geometry`, fixing the Natural Earth `-99` / `CN-TW`
-sentinel codes for sovereign states so every bundled country has a valid ISO 3166-1 alpha-2 code.
+    ui/map/src/commonMain/composeResources/files/places/countries.parquet
 
-Requires `duckdb` on PATH.
+One row per country, sorted by code, with two columns
+
+    iso_a2  geometry
+
+- `iso_a2` is the `ISO_A2_EH` column, the ISO 3166-1 alpha-2 code with Natural Earth's fixes for
+  France, Norway, Kosovo (XK) and Taiwan. Rows without a two letter code (Somaliland, Northern
+  Cyprus, the sovereign base areas and other disputed areas) and Antarctica are dropped, so a cell
+  there gets no country.
+- `geometry` is the WKB polygon, simplified with a 0.01 degree tolerance (about 1 km, keeping every
+  island and ring valid) and snapped to a 1/2048 degree grid (about 50 m), so the doubles compress.
+  `CountryIndex` treats a cell whose centre or corners touch two countries as a border cell and
+  fills no country, which covers the simplified borders.
+- GZIP compression, because `:core:parquet` reads it on Android and iOS without ZSTD.
+
+Natural Earth 5.1.1 writes 245 countries in about 0.95 MB. `CountryIndexTest` keeps the file under
+1,000,000 bytes. Requires `duckdb` with the spatial extension on PATH.
 """
 from __future__ import annotations
 
@@ -23,49 +36,45 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
-SOURCE = "https://data.source.coop/tabaqat/geocoding-cng/v0.4.4/world_countries_simple.parquet"
-OUT = Path(__file__).resolve().parents[2] / "ui/map/src/commonMain/composeResources/files/places/world_countries_simple.parquet"
+SOURCE = "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip"
+SHP = "ne_10m_admin_0_countries.shp"
+OUT = Path(__file__).resolve().parents[2] / "ui/map/src/commonMain/composeResources/files/places/countries.parquet"
 
 SQL = """
+INSTALL spatial;
+LOAD spatial;
 COPY (
   SELECT
-    CASE iso_a3
-      WHEN 'US1' THEN 'US'
-      WHEN 'GB1' THEN 'GB'
-      WHEN 'NOR' THEN 'NO'
-      WHEN 'DN1' THEN 'DK'
-      WHEN 'FR1' THEN 'FR'
-      WHEN 'IS1' THEN 'IL'
-      WHEN 'NL1' THEN 'NL'
-      WHEN 'NZ1' THEN 'NZ'
-      WHEN 'AU1' THEN 'AU'
-      WHEN 'CH1' THEN 'CN'
-      WHEN 'TWN' THEN 'TW'
-      WHEN 'FI1' THEN 'FI'
-      ELSE CASE WHEN iso_a2 ~ '^[A-Z]{2}$' THEN iso_a2 ELSE '' END
-    END AS iso_a2,
-    geometry
-  FROM '{src}'
-  WHERE iso_a3 IN ('US1','GB1','NOR','DN1','FR1','IS1','NL1','NZ1','AU1','CH1','TWN','FI1')
-     OR iso_a2 ~ '^[A-Z]{2}$'
+    ISO_A2_EH AS iso_a2,
+    ST_ReducePrecision(ST_SimplifyPreserveTopology(geom, 0.01), 1.0 / 2048) AS geometry
+  FROM ST_Read('{shp}')
+  WHERE ISO_A2_EH ~ '^[A-Z]{{2}}$' AND ISO_A2_EH <> 'AQ'
   ORDER BY iso_a2
 ) TO '{out}' (FORMAT PARQUET, COMPRESSION GZIP);
 """
 
 
+def write(zip_path: Path) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(zip_path) as z:
+            z.extractall(tmp)
+        shp = Path(tmp) / SHP
+        subprocess.run(["duckdb", "-c", SQL.format(shp=shp, out=OUT)], check=True)
+
+
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     if len(sys.argv) > 1:
-        src = Path(sys.argv[1]).resolve()
-        subprocess.run(["duckdb", "-c", SQL.format(src=src, out=OUT)], check=True)
+        write(Path(sys.argv[1]).resolve())
     else:
-        with tempfile.NamedTemporaryFile(suffix=".parquet") as tmp:
+        with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
             with urllib.request.urlopen(SOURCE) as r:  # noqa: S310, a fixed https URL
                 tmp.write(r.read())
             tmp.flush()
-            subprocess.run(["duckdb", "-c", SQL.format(src=tmp.name, out=OUT)], check=True)
+            write(Path(tmp.name))
     print(f"{OUT.stat().st_size} bytes, {OUT}")
 
 

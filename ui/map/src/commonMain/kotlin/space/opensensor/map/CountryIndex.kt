@@ -1,8 +1,5 @@
 package space.opensensor.map
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,9 +11,10 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.map.resources.Res
 import space.opensensor.model.H3Cell
 import space.opensensor.publicfeed.H3Grid
+import space.opensensor.publicfeed.platformH3Grid
 
 /**
- * Offline ISO 3166-1 alpha-2 country lookup over the bundled GeoParquet country boundaries
+ * Offline ISO 3166-1 alpha-2 country lookup over the bundled Natural Earth 10m country boundaries
  * ([FILE], written by `tools/places/make_countries.py`). Nothing leaves the phone.
  */
 class CountryIndex internal constructor(private val shapes: List<CountryShape>) {
@@ -29,39 +27,42 @@ class CountryIndex internal constructor(private val shapes: List<CountryShape>) 
     val size: Int get() = shapes.size
 
     /**
-     * The ISO 3166-1 alpha-2 code whose polygon contains ([lat], [lng]), or null in the ocean or
-     * outside bundled boundaries.
+     * The ISO 3166-1 alpha-2 code whose polygon contains ([lat], [lng]). Null in the sea, outside
+     * the bundled boundaries, or where two simplified borders overlap.
      */
-    fun countryFor(lat: Double, lng: Double): String? {
-        for (shape in shapes) {
-            val b = shape.bbox
-            if (lng < b.xmin || lng > b.xmax || lat < b.ymin || lat > b.ymax) continue
-            if (shape.polygons.any { contains(it, lng, lat) }) return shape.code
-        }
-        return null
-    }
+    fun countryFor(lat: Double, lng: Double): String? = codesAt(lat, lng).singleOrNull()
 
     /**
-     * The country of H3 cell [cellHex] when its centre and every boundary vertex that falls inside
-     * a country agree on the same code. Returns null when the cell straddles a border or has no
-     * match, so a border cell never guesses.
+     * The country of H3 cell [cellHex] when its centre and corners name exactly one country. A
+     * corner or centre in the sea is ignored, so a coastal cell still finds its country. A cell that
+     * touches two countries is a border cell and gets null, so a border cell never guesses.
      */
     fun countryForCell(h3: H3Grid, cellHex: String): String? {
         if (!h3.available) return null
         val cell = H3Cell.parseHex(cellHex) ?: return null
         val centre = runCatching { h3.cellToLatLng(cell) }.getOrNull() ?: return null
-        val code = countryFor(centre.lat, centre.lng) ?: return null
         val boundary = runCatching { h3.cellToBoundary(cell) }.getOrNull().orEmpty()
-        for (vertex in boundary) {
-            val other = countryFor(vertex.lat, vertex.lng)
-            if (other != null && other != code) return null
+        val codes = HashSet<String>()
+        for (point in boundary + centre) {
+            codes += codesAt(point.lat, point.lng)
+            if (codes.size > 1) return null
         }
-        return code
+        return codes.singleOrNull()
+    }
+
+    private fun codesAt(lat: Double, lng: Double): Set<String> {
+        val codes = HashSet<String>(2)
+        for (shape in shapes) {
+            val b = shape.bbox
+            if (lng < b.xmin || lng > b.xmax || lat < b.ymin || lat > b.ymax) continue
+            if (shape.polygons.any { contains(it, lng, lat) }) codes += shape.code
+        }
+        return codes
     }
 
     companion object {
         /** The bundled GeoParquet file, written by `tools/places/make_countries.py`. */
-        const val FILE = "files/places/world_countries_simple.parquet"
+        const val FILE = "files/places/countries.parquet"
 
         private val ISO_ALPHA2 = Regex("[A-Z]{2}")
 
@@ -127,11 +128,11 @@ object CountryLookup {
     suspend fun index(): CountryIndex = cached ?: lock.withLock {
         cached ?: withContext(Dispatchers.Default) { CountryIndex.parse(Res.readBytes(CountryIndex.FILE)) }.also { cached = it }
     }
-}
 
-/** The bundled country boundaries for a composable, null while loading or unavailable. */
-@Composable
-fun rememberCountryIndex(): CountryIndex? {
-    val index by produceState<CountryIndex?>(null) { value = catchingNonCancel { CountryLookup.index() }.getOrNull() }
-    return index
+    /**
+     * The country of resolution 8 cell [cellHex] from the bundled boundaries. Null for a border or
+     * sea cell, or when the file or H3 cannot be read.
+     */
+    suspend fun countryForCell(cellHex: String): String? =
+        catchingNonCancel { index().countryForCell(platformH3Grid(), cellHex) }.getOrNull()
 }

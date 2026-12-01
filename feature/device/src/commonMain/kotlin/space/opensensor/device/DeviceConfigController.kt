@@ -42,6 +42,7 @@ import space.opensensor.data.sync.PlanField
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.family.air.SensorLabel
 import space.opensensor.family.air.sensorIdentity
+import space.opensensor.map.CountryLookup
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.H3Cell
 import space.opensensor.model.SetupManifest
@@ -106,6 +107,9 @@ sealed interface DeviceConfigDialog {
  * With [readOnReady] the controller reads the config each time the link turns ready with no config
  * yet. iOS needs it, because nothing else reads the config there. Android's repository reads it on
  * connect, so Android leaves it off.
+ *
+ * [countryOf] names the country of a drafted cell offline, from the bundled boundaries. Its answer
+ * fills only an empty country, never the owner's.
  */
 class DeviceConfigController(
     private val scope: CoroutineScope,
@@ -114,6 +118,7 @@ class DeviceConfigController(
     readOnReady: Boolean = false,
     templates: StateFlow<List<BoardTemplate>> = ServedTemplates.shared.all,
     private val manifestOf: (DeviceInfo?, List<BoardTemplate>) -> SetupManifest = SetupPlan::manifestOf,
+    private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -132,6 +137,9 @@ class DeviceConfigController(
 
     private val phoneFix = MutableStateFlow(PhoneFixState())
     private var fixJob: Job? = null
+
+    /** The offline country lookup of the last drafted cell. Save waits for it. */
+    private var countryJob: Job? = null
 
     private class Forms(val location: DeviceLocationState, val site: DeviceSiteState, val board: DeviceBoardState, val phoneFix: PhoneFixState)
 
@@ -449,28 +457,54 @@ class DeviceConfigController(
         }
     }
 
+    /** The owner's country. It stops a running lookup, so the lookup never replaces it. */
     fun selectLocationCountry(value: String) {
-        if (location.value.working) return
-        location.value = location.value.copy(draft = location.value.draft.copy(country = value.trim().uppercase()), result = null)
+        if (!now.canEdit || location.value.working) return
+        countryJob?.cancel()
+        countryJob = null
+        location.value = location.value.copy(draft = location.value.draft.copy(country = value.trim().uppercase(), countryFound = false), result = null)
     }
 
-    /** Drafts a picked cell. Anything but a resolution 8 cell id, such as a coordinate, is dropped. */
+    /**
+     * Drafts a picked cell. Anything but a resolution 8 cell id, such as a coordinate, is dropped.
+     * When the country is empty, or was only found for an earlier cell, it is looked up for this cell.
+     */
     fun acceptLocationCell(cell: String, resolution: Int) {
         if (!now.canEdit || location.value.working) return
         if (resolution != DeviceLocationDraft.RESOLUTION || !H3Cell.isCellHex(cell, resolution)) return
-        location.value = location.value.copy(draft = location.value.draft.withFix(cell, resolution), result = null)
+        val draft = location.value.draft.withFix(cell, resolution)
+        val lookup = draft.country.isEmpty() || draft.countryFound
+        location.value = location.value.copy(draft = if (lookup) draft.copy(country = "", countryFound = false) else draft, result = null)
+        countryJob?.cancel()
+        countryJob = if (lookup) lookUpCountry(cell) else null
     }
 
+    /** Fills the empty country with the one found for [cell], if that cell is still the draft. */
+    private fun lookUpCountry(cell: String): Job = scope.launch {
+        val code = try { countryOf(cell) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (code == null || !COUNTRY.matches(code)) return@launch
+        location.update { loc ->
+            val draft = loc.draft
+            if (draft.cell != cell || draft.country.isNotEmpty()) loc else loc.copy(draft = draft.copy(country = code, countryFound = true))
+        }
+    }
+
+    /** Clears the cell, and the country when it was only found for that cell. */
     fun clearLocation() {
         if (location.value.working) return
-        location.value = location.value.copy(draft = location.value.draft.copy(cell = "", needsFix = false), result = null)
+        countryJob?.cancel()
+        countryJob = null
+        val draft = location.value.draft
+        val cleared = draft.copy(cell = "", needsFix = false).let { if (it.countryFound) it.copy(country = "", countryFound = false) else it }
+        location.value = location.value.copy(draft = cleared, result = null)
     }
 
     /**
      * Runs one phone fix for the area map. The controller owns the job, so a recomposition or a
      * rotation does not cancel it, Stop or closing the picker does ([stopLocating]), and a fix that
-     * takes longer than [FIX_TIMEOUT_MS] fails. The cell only moves the map, the owner still taps
-     * one. Nothing about the fix is sent, stored or logged.
+     * takes longer than [FIX_TIMEOUT_MS] fails. The fix arrives as a resolution 8 cell. It moves the
+     * map, and when no cell is drafted yet it becomes the draft. Only an explicit Save sends a draft.
+     * The fix itself is never sent, stored or logged.
      */
     fun locate(fix: suspend (resolution: Int) -> String?) {
         if (phoneFix.value.locating || !now.canEdit || location.value.working) return
@@ -485,6 +519,7 @@ class DeviceConfigController(
             }
             val last = phoneFix.value
             phoneFix.value = if (cell == null) last.copy(locating = false, failed = true) else PhoneFixState(cell = cell, serial = last.serial + 1)
+            if (cell != null && location.value.draft.cell.isEmpty()) acceptLocationCell(cell, DeviceLocationDraft.RESOLUTION)
         }
         fixJob = job
         // A fix cancelled from inside still ends the spinner. One stopped by stopLocating is already reset.
@@ -510,16 +545,25 @@ class DeviceConfigController(
         phoneFix.value = phoneFix.value.copy(locating = false, failed = true)
     }
 
+    /**
+     * Sends the drafted cell and country. A country lookup still running finishes first, so the cell
+     * never goes out with the country of an earlier cell. The draft is locked while it waits.
+     */
     fun saveLocation() {
-        val loc = location.value
-        if (!now.canEdit || now.snapshot.syncRunning || loc.supported != true || loc.working || loc.draft.needsFix) return
-        val draft = loc.draft
-        val patch = try { ConfigPatch.build { location(draft.cell, draft.country) } } catch (_: IllegalArgumentException) {
-            location.value = loc.copy(result = DeviceLocationResult.FAILED)
-            return
-        }
-        location.value = loc.copy(working = true, result = null)
+        val start = location.value
+        if (!now.canEdit || now.snapshot.syncRunning || start.supported != true || start.working || start.draft.needsFix) return
+        location.value = start.copy(working = true, result = null)
+        val lookup = countryJob
         scope.launch {
+            lookup?.join()
+            // A new link reset the form while the lookup ran, so there is nothing left to send.
+            if (!location.value.working) return@launch
+            val loc = location.value.copy(working = false)
+            val draft = loc.draft
+            val patch = try { ConfigPatch.build { location(draft.cell, draft.country) } } catch (_: IllegalArgumentException) {
+                location.value = loc.copy(result = DeviceLocationResult.FAILED)
+                return@launch
+            }
             try {
                 val page = source.writeLocation(patch)
                 val confirmed = page?.location
@@ -710,6 +754,9 @@ class DeviceConfigController(
     companion object {
         /** Every board key of [manifest] a form may show. */
         fun boardFields(manifest: SetupManifest): List<PlanField> = SetupPlan.fieldsOf(manifest, manifest.configKeys.keys.toList())
+
+        /** An ISO 3166-1 alpha-2 code, the only country the lookup may fill. */
+        private val COUNTRY = Regex("[A-Z]{2}")
 
         /** The longest phone fix the picker waits for before it says the fix failed. */
         const val FIX_TIMEOUT_MS = 25_000L

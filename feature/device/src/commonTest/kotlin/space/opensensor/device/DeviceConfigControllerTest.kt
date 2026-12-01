@@ -219,9 +219,17 @@ class DeviceConfigControllerTest {
         source: FakeSource,
         level: DetailLevel = DetailLevel.DETAILED,
         manifest: SetupManifest = SetupManifest.NONE,
+        countryOf: suspend (String) -> String? = { null },
     ): DeviceConfigController {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), manifestOf = { _, _ -> manifest })
+        return DeviceConfigController(
+            scope,
+            source,
+            MutableStateFlow(level),
+            templates = MutableStateFlow(emptyList()),
+            manifestOf = { _, _ -> manifest },
+            countryOf = countryOf,
+        )
     }
 
     @Test
@@ -229,7 +237,7 @@ class DeviceConfigControllerTest {
         val source = FakeSource(connection = ConnectionState.Disconnected)
         source.snapshot.value = source.snapshot.value.copy(config = null)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), readOnReady = true)
+        DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), readOnReady = true, countryOf = { null })
         assertEquals(emptyList(), source.calls)
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(0))
         assertEquals(listOf("refresh"), source.calls)
@@ -603,7 +611,7 @@ class DeviceConfigControllerTest {
     }
 
     @Test
-    fun aPhoneFixOnlyMovesTheMapAndSendsNothing() = runTest {
+    fun aPhoneFixDraftsItsCellOnlyWhenNoneIsChosenAndSendsNothing() = runTest {
         val source = FakeSource()
         source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
         val c = controller(source)
@@ -614,10 +622,91 @@ class DeviceConfigControllerTest {
         }
         assertEquals(8, asked, "the fix is asked at the Thing's resolution")
         assertEquals(PhoneFixState(cell = CELL8, serial = 1), c.state.value.phoneFix)
-        assertEquals("", c.state.value.location.draft.cell, "a fix never drafts a cell by itself")
+        assertEquals(CELL8, c.state.value.location.draft.cell, "the first fix drafts its cell")
         c.locate { OTHER_CELL8 }
         assertEquals(PhoneFixState(cell = OTHER_CELL8, serial = 2), c.state.value.phoneFix)
+        assertEquals(CELL8, c.state.value.location.draft.cell, "a later fix only moves the map")
+        assertEquals(emptyList(), source.wire, "only Save sends the drafted cell")
+    }
+
+    @Test
+    fun aPhoneFixKeepsACellThePersonChose() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val c = controller(source)
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.locate { CELL8 }
+        assertEquals(OTHER_CELL8, c.state.value.location.draft.cell)
+    }
+
+    @Test
+    fun aFoundCountryFillsOnlyAnEmptyCountry() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val asked = mutableListOf<String>()
+        val c = controller(source, countryOf = { cell ->
+            asked += cell
+            if (cell == CELL8) "GH" else "TG"
+        })
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
+        // A new cell replaces a country that was found, never one the person typed.
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        assertEquals("TG", c.state.value.location.draft.country)
+        c.selectLocationCountry("ng")
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("NG", c.state.value.location.draft.country)
+        assertEquals(listOf(CELL8, OTHER_CELL8), asked)
+        // Clear drops a found country with its cell, and keeps a typed one.
+        c.clearLocation()
+        assertEquals("NG", c.state.value.location.draft.country)
+        c.selectLocationCountry("")
+        c.acceptLocationCell(CELL8, 8)
+        c.clearLocation()
+        assertEquals("", c.state.value.location.draft.country)
         assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aFoundCountryNeverReplacesTheBoardCountry() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = OTHER_CELL8, resolution = 8, country = "GH")
+        var asked = false
+        val c = controller(source, countryOf = {
+            asked = true
+            "TG"
+        })
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
+        assertFalse(asked)
+    }
+
+    @Test
+    fun aTypedCountryWinsOverALookupStillRunning() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        c.selectLocationCountry("ng")
+        found.complete("GH")
+        assertEquals("NG", c.state.value.location.draft.country)
+    }
+
+    @Test
+    fun saveWaitsForTheCountryLookup() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        c.saveLocation()
+        assertEquals(emptyList(), source.wire, "nothing is sent while the country is looked up")
+        assertTrue(c.state.value.location.working)
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        found.complete("GH")
+        assertEquals(listOf("location.cell=$CELL8\nlocation.resolution=8\nlocation.country=GH\n"), source.wire)
+        assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)
     }
 
     @Test

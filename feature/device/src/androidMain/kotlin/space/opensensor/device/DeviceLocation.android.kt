@@ -114,7 +114,7 @@ private suspend fun freshCell(
     }
 }
 
-/** Fallback when active fixes time out. Only pans the map camera; never drafts or saves a cell. */
+/** Fallback when active fixes time out. It gives a cell only, never the coordinates. */
 @SuppressLint("MissingPermission")
 private fun lastKnownCell(manager: LocationManager, providers: List<String>, resolution: Int): String? =
     providers.asSequence()

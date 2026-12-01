@@ -92,10 +92,8 @@ import space.opensensor.device.resources.site_title
 import space.opensensor.map.CellFocus
 import space.opensensor.map.CellPicker
 import space.opensensor.map.PickerLocateButton
-import space.opensensor.map.rememberCountryIndex
 import space.opensensor.permissions.AccessDialogTexts
 import space.opensensor.permissions.AccessDialogs
-import space.opensensor.publicfeed.platformH3Grid
 
 @Composable
 internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
@@ -121,8 +119,8 @@ internal fun DeviceLocationCard(state: DeviceConfigUiState, onAction: (DeviceCon
 /**
  * The sensor location, its Choose area button and the map that saves it. Shared by the Device
  * settings card and the setup wizard, so both send the same `location.*` keys. The map picks one
- * resolution 8 cell. Approximate phone location is asked for only from its locate button, and its
- * cell only moves the map.
+ * resolution 8 cell. Approximate phone location is asked for only from its locate button. Its cell
+ * moves the map and is drafted when no cell is chosen yet, and only Save sends it.
  */
 @Composable
 fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
@@ -190,7 +188,8 @@ private val MOBILITIES = listOf(ThingMobility.FIXED, ThingMobility.MOVING)
 
 /**
  * The full screen area map. A tap on a cell drafts it, Save sends it. The phone fix becomes a
- * [CellFocus] that moves the camera and never drafts a cell by itself.
+ * [CellFocus] that moves the camera. The controller drafts its cell when none is chosen yet, and
+ * looks up the country of a drafted cell offline when the country is empty.
  */
 @Composable
 private fun LocationPickerDialog(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit, onClose: () -> Unit) {
@@ -198,43 +197,20 @@ private fun LocationPickerDialog(state: DeviceConfigUiState, onAction: (DeviceCo
     val draft = loc.draft
     val title = stringResource(Res.string.location_title)
     val request = rememberDeviceLocationRequest()
-    val countries = rememberCountryIndex()
-    val h3 = remember { platformH3Grid() }
     var needsCellWarning by remember { mutableStateOf(false) }
-    var pendingCountryCell by remember { mutableStateOf<String?>(null) }
     val selectCell: (String) -> Unit = { cell ->
         needsCellWarning = false
         onAction(DeviceConfigAction.LocationCell(cell, DeviceLocationDraft.RESOLUTION))
-        val index = countries
-        if (index != null) {
-            pendingCountryCell = null
-            onAction(DeviceConfigAction.LocationCountry(index.countryForCell(h3, cell).orEmpty()))
-        } else {
-            pendingCountryCell = cell
-        }
     }
-    val latestSelectCell by rememberUpdatedState(selectCell)
-    val latestDraftCell by rememberUpdatedState(draft.cell)
     val latestOnAction by rememberUpdatedState(onAction)
-    LaunchedEffect(countries, pendingCountryCell) {
-        val index = countries ?: return@LaunchedEffect
-        val cell = pendingCountryCell ?: return@LaunchedEffect
-        pendingCountryCell = null
-        if (cell == latestDraftCell) {
-            latestOnAction(DeviceConfigAction.LocationCountry(index.countryForCell(h3, cell).orEmpty()))
-        }
-    }
     // The controller runs the fix (#315). The picker only draws its state.
     val fix = state.phoneFix
     val locating = fix.locating
     // The board's own fresh GNSS cell comes first. The map opens on it, and the owner still confirms it.
     var focus by remember { mutableStateOf(loc.gnssCell?.takeIf { draft.cell.isEmpty() }?.let { CellFocus(it, 1) }) }
-    // Each fix that found a cell moves the map once and pre-selects it when no cell is chosen yet.
+    // Each fix that found a cell moves the map once. The controller drafts it when no cell is chosen yet.
     LaunchedEffect(fix.serial) {
-        fix.cell?.let { cell ->
-            focus = CellFocus(cell, (focus?.serial ?: 0) + 1)
-            if (latestDraftCell.isEmpty()) latestSelectCell(cell)
-        }
+        fix.cell?.let { cell -> focus = CellFocus(cell, (focus?.serial ?: 0) + 1) }
     }
     val close = {
         latestOnAction(DeviceConfigAction.StopLocating)
@@ -339,12 +315,7 @@ private fun LocationPickerDialog(state: DeviceConfigUiState, onAction: (DeviceCo
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = draft.country,
-                                onValueChange = {
-                                    if (it.length <= 2) {
-                                        pendingCountryCell = null
-                                        onAction(DeviceConfigAction.LocationCountry(it))
-                                    }
-                                },
+                                onValueChange = { if (it.length <= 2) onAction(DeviceConfigAction.LocationCountry(it)) },
                                 label = { Text(stringResource(Res.string.location_country)) },
                                 // The hint turns into the reason when the code cannot be saved, and is read out then.
                                 isError = !countryValid(draft.country),
