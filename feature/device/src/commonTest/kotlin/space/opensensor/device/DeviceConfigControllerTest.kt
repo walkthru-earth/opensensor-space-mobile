@@ -3,6 +3,7 @@ package space.opensensor.device
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -711,6 +713,27 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
         source.readGate = CompletableDeferred()
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        assertTrue(c.state.value.location.working)
+        found.complete("GH")
+        assertEquals(emptyList(), source.wire, "the reset form never reaches the board")
+        source.readGate?.complete(Unit)
+        assertEquals(CELL8, c.state.value.location.draft.cell)
+        assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aSaveThatWaitedOnASlowLookupSendsNothingWhileTheNewLinkReads() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        // A lookup in the middle of reading the file does not stop at once when it is cancelled.
+        val c = controller(source, countryOf = { withContext(NonCancellable) { found.await() } })
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.saveLocation()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        // The new link is reading page 1, so the form is working again when the waiting Save resumes.
         assertTrue(c.state.value.location.working)
         found.complete("GH")
         assertEquals(emptyList(), source.wire, "the reset form never reaches the board")
