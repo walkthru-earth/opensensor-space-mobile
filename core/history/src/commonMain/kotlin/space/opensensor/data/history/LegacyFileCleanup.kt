@@ -58,12 +58,12 @@ data class UtcDayRange(val fromEpochDay: Long, val toEpochDay: Long) {
 /**
  * Removes device files in the old layout ([UtcColumns.isLegacyLayout]) from the phone archive, from
  * Settings › Storage. Phone only. Nothing is sent to a device and its card is never touched. Each
- * removed file leaves a [PrunedFile] in the coordinator's [ArchiveWriters.pruned], so a later sync
+ * removed file leaves a [PrunedFile] in [ArchiveWriters.pruned] of [writers], so a later sync
  * skips it while the device still lists it at the same size. Clearing them lets the next sync download
  * those files again.
  *
  * [plan] is the dry run, it reads each footer and changes nothing. [remove] works through a plan one
- * file at a time under the coordinator's writer lease of that file, so a sync of the same file waits,
+ * file at a time under the writer lease of that file in [writers], so a sync of the same file waits,
  * and once it runs the engine finds the tombstone before `OPEN` and skips the file. It checks the file
  * is still old, then under the thing gate re-reads the live record, writes the [PrunedFile], removes
  * the index record and deletes the final file. Repair, sync and the janitor take the same gate, so
@@ -84,14 +84,14 @@ class LegacyFileCleanup(
     private val roots: StorageRoots,
     private val tree: StorageTree,
     /** The archive's one set of writer gates, shared with sync, repair and the janitor. */
-    private val coordinator: ArchiveWriters,
+    private val writers: ArchiveWriters,
     private val io: CoroutineDispatcher,
     /** Rebuilds the derived days of the removed files, per thing. */
     private val afterRemoval: suspend (Map<String, Set<Long>>) -> Unit = {},
     private val log: (String) -> Unit = {},
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    private val pruned: PrunedFiles get() = coordinator.pruned
+    private val pruned: PrunedFiles get() = writers.pruned
 
     /** Old layout files the dry run found. [skipped] counts files whose footer could not be read, which are kept. */
     data class Plan(val keys: List<ArchiveKey>, val bytes: Long, val things: Int, val skipped: Int) {
@@ -164,7 +164,7 @@ class LegacyFileCleanup(
         try {
             for (key in plan.keys) {
                 currentCoroutineContext().ensureActive()
-                report = when (val outcome = coordinator.withWriter(key) { removeOne(key, unreadable, removed) }) {
+                report = when (val outcome = writers.withWriter(key) { removeOne(key, unreadable, removed) }) {
                     is Outcome.Removed -> report.copy(removed = report.removed + 1, bytes = report.bytes + outcome.record.bytes)
                     Outcome.Kept -> report.copy(kept = report.kept + 1)
                     Outcome.Failed -> report.copy(failed = report.failed + 1)
@@ -206,7 +206,7 @@ class LegacyFileCleanup(
         val checked = index.get(key) ?: return Outcome.Kept
         if (isLegacy(key, unreadable) != true) return Outcome.Kept
         val path = finalPath(key) ?: return Outcome.Kept
-        return withContext(NonCancellable) { coordinator.withThing(key.thing) { drop(key, checked, path, removed) } }
+        return withContext(NonCancellable) { writers.withThing(key.thing) { drop(key, checked, path, removed) } }
     }
 
     /** Under the gate. The live record must still be the [checked] file, else the file is kept. */

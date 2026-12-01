@@ -58,7 +58,7 @@ class HistoryIndexer internal constructor(
         index = RoomArchiveIndex(archivedFileDao),
         io = Dispatchers.IO,
         clockAnchors = clockAnchors,
-        coordinator = coordinator,
+        writers = coordinator,
         log = { Log.i(TAG, it) },
         templates = templates,
         onTemplateDigest = onTemplateDigest,

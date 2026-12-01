@@ -29,7 +29,7 @@ import kotlin.time.Clock
  * without UTC an estimated span once their boot has a clock (§4.6). A file the reader refuses gets
  * `indexError` and stays out of History. It remains in the archive untouched, the raw copy is the
  * source of truth and the index only describes it. Each row update runs under the thing gate of the
- * [coordinator], so a row the old file cleanup removed is never written back.
+ * [writers], so a row the old file cleanup removed is never written back.
  */
 class ArchiveIndexRepair(
     private val store: ArchiveStore,
@@ -39,7 +39,7 @@ class ArchiveIndexRepair(
     private val log: (String) -> Unit = {},
     private val clockAnchors: ClockAnchorStore = EmptyClockAnchorStore,
     /** The archive's one set of writer gates, shared with sync. Each row update runs under its thing gate. */
-    private val coordinator: ArchiveWriters = ArchiveGates(),
+    private val writers: ArchiveWriters = ArchiveGates(),
     /** Resolves each file's board template for its valid row count. */
     private val templates: FileTemplates = FileTemplates.SERVED,
     /**
@@ -144,7 +144,7 @@ class ArchiveIndexRepair(
                 // A failed retry of an already failed record changes nothing. Skip the write so the loop ends.
                 if (record.indexError != null && updated.indexError != null) continue
                 // Only the index columns are repair's. The engine may have changed the rest meanwhile.
-                coordinator.withThing(record.thing) { index.update(record.key) { latest -> withIndexColumns(latest, updated) } }
+                writers.withThing(record.thing) { index.update(record.key) { latest -> withIndexColumns(latest, updated) } }
                 done++
             }
             if (done > 0) log("indexed $done files (${pending.size} candidates)")
@@ -200,7 +200,7 @@ class ArchiveIndexRepair(
                 for (f in files) {
                     val updated = estimated(f, anchors)
                     if (updated != f) {
-                        coordinator.withThing(f.thing) {
+                        writers.withThing(f.thing) {
                             index.update(f.key) { latest -> latest.copy(estFirstUtcNs = updated.estFirstUtcNs, estLastUtcNs = updated.estLastUtcNs, estAnchorFile = updated.estAnchorFile) }
                         }
                         changed++

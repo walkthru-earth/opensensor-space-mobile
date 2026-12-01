@@ -97,7 +97,6 @@ in `:family:air` fails the gate when a production source under `core/` names an 
 Its production code depends on neither `:core:sync` nor `:core:net`. It takes the writer gates as
 `ArchiveWriters` from `:core:archive`, and `HistoryStartup` takes the storage sweep, the feed block
 quota and the footer href fetch as plain suspend functions that each app passes in. `:core:templates`
-sits above it and holds `BoardDescriptors` (a template served over `GET_DESCRIPTOR` through the open
 `DeviceSession`) and `TemplateHrefs` (a template fetched from a footer href over `HttpRangeEngine`).
 Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive` and `:core:sync`,
 whose ports its public adapters implement, and nothing from History. The Android
@@ -231,6 +230,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import |
 | `model` | Board templates, app profiles, datastreams, scales, `Thing.join` and the pure `H3Cell` check |
 | `stac` | The STAC File Item and Thing Collection of a synced file, and `CanonicalJson` |
+| `templates` | `BoardDescriptors` (the template a board serves over its link) and `TemplateHrefs` (the template a file footer links to), both filling History's `ServedTemplates` |
 | `thing`, `thing:testkit` | The `ThingKind` contract, the `ThingKinds` registry, `PublishGate`, `PlatformNeedsTable` and the contract checks every kind runs |
 
 ### Shared sync rules in `:core:protocol`
