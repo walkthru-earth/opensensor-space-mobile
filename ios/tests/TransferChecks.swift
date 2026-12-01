@@ -70,16 +70,19 @@ enum TransferChecks {
             fatalError("frame above the HELLO payload cap accepted")
         } catch is LanFrameError {}
         // A body is lent in place. A reader that keeps one copies it, and the copy outlives the
-        // buffer reusing its storage for the next receive.
+        // buffer reusing its storage for the next receive. Bodies are 64 bytes, above the 14 bytes
+        // Data stores inline, so a body kept without a copy would read the second frame.
+        let first = Data((0..<64).map { UInt8($0) })
+        let second = Data(repeating: 0xa5, count: 64)
         var lent = LanFrameBuffer(cap: 1024)
-        lent.append(Data([0x03, 0x00, 0x21, 0x0a, 0x0b]))
+        lent.append(Data([0x40, 0x00]) + first)
         let kept = try lent.next { body -> Data in
-            check(body == Data([0x21, 0x0a, 0x0b]))
+            check(body == first)
             return LanFrameBuffer.owned(body)
         }
-        lent.append(Data([0x03, 0x00, 0x48, 0x7b, 0x7d]))
-        check(try lent.next(LanFrameBuffer.owned) == Data([0x48, 0x7b, 0x7d]))
-        check(kept == Data([0x21, 0x0a, 0x0b]))
+        lent.append(Data([0x40, 0x00]) + second)
+        check(try lent.next(LanFrameBuffer.owned) == second)
+        check(kept == first)
         check(try lent.next { _ in fatalError("no frame is buffered") } == nil)
         var zero = LanFrameBuffer(cap: 1024)
         zero.append(Data([0x00, 0x00]))

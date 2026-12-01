@@ -41,6 +41,18 @@ class SyncWireDataTest {
         assertEquals(0uL, wire.decode(FrameCodec.encode(Frame.Error(op = 0x0D, code = 14, detail = "")).toNSData())!!.consumeToken().length)
     }
 
+    @Test fun decodeZeroesItsCopyOfTheFrame() {
+        val secret = ByteArray(32) { 0xab.toByte() }
+        val raw = FrameCodec.encode(Frame.Token(port = 7000, token = secret))
+        val reply = wire.decodeAndZero(raw)!!
+        assertTrue(raw.all { it == 0.toByte() })
+        // The reply keeps its own token, so zeroing the frame leaves it whole.
+        assertContentEquals(secret, reply.consumeToken().toByteArray())
+        val malformed = byteArrayOf(0x50, 0x01, 0x02)
+        assertNull(wire.decodeAndZero(malformed))
+        assertTrue(malformed.all { it == 0.toByte() })
+    }
+
     @Test fun frameKindReadsTheTypeByteInPlace() {
         assertEquals(FrameKind.REPLY, wire.frameKind(byteArrayOf(0x21, 0x34, 0x12, 4, 3, 2, 1, 1, 2, 3).toNSData()))
         assertEquals(FrameKind.STATUS, wire.frameKind(byteArrayOf(0x48, 0x7b, 0x7d).toNSData()))

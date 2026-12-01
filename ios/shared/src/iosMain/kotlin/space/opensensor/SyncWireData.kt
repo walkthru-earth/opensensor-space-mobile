@@ -51,8 +51,10 @@ fun SyncWire.handshake(token: NSData): NSData {
  * Decodes one frame body (without the LAN length prefix). Malformed frames return null. A TOKEN
  * reply carries the secret, so the Kotlin copy of the body is zeroed once decoded.
  */
-fun SyncWire.decode(data: NSData): SyncReply? {
-    val raw = data.toByteArray()
+fun SyncWire.decode(data: NSData): SyncReply? = decodeAndZero(data.toByteArray())
+
+/** Decodes [raw] and then zeroes it, whatever the frame. The reply holds its own copies. */
+internal fun SyncWire.decodeAndZero(raw: ByteArray): SyncReply? {
     try {
         return decodeFrame(raw)
     } finally {
