@@ -172,7 +172,6 @@ class ThingCollectionsTest {
     @Test
     fun aTemplateHashThatIsNotSha256HexIsRefused() {
         val footer = assertNotNull(OpenSensorFooter.parse(json("footers/m5stack-cores3.json").toString()))
-        assertFailsWith<IllegalArgumentException> { CollectionFooter("t", footer.mobility!!, "https://example.org/t.json", "not-hex") }
         assertNull(CollectionFooter.of(footer.copy(templateSha256 = "zz".repeat(32))))
     }
 

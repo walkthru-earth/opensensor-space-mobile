@@ -18,19 +18,15 @@ import space.opensensor.model.FileChecksum
 /**
  * What a Thing Collection reads from the newest footer of its Thing. [templateHref] and
  * [templateSha256] are the footer `template.href` and `template.sha256`, the board template the files
- * were written against. [templateSha256] must be SHA-256 hex, or the constructor throws
- * [IllegalArgumentException].
+ * were written against, and [templateSha256] is SHA-256 hex. The constructor is private, so [of] is
+ * the only way in and every field comes from one footer.
  */
-data class CollectionFooter(
+data class CollectionFooter private constructor(
     val thingId: String,
     val mobility: OpenSensorFooter.Mobility,
     val templateHref: String,
     val templateSha256: String,
 ) {
-    init {
-        require(FileChecksum.isSha256Hex(templateSha256.lowercase())) { "template.sha256 is not a SHA-256 hex digest" }
-    }
-
     companion object {
         /**
          * The Collection fields of a parsed [footer], or null when the footer has no Thing id, mobility,
