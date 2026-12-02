@@ -39,7 +39,7 @@ import space.opensensor.link.LinkClosedException
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.UnavailableKind
 import space.opensensor.model.ThingId
-import space.opensensor.storage.FakeStorageBudget
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

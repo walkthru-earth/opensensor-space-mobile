@@ -16,14 +16,13 @@ import space.opensensor.archive.ArchiveStore
 import space.opensensor.data.archive.asRecordIndexer
 import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
-import space.opensensor.data.history.BoardDescriptors
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistoryStartup
-import space.opensensor.data.history.TemplateHrefs
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
+import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.net.BlockCache
 import space.opensensor.net.DiskBlockStore
 import space.opensensor.net.OkHttpRangeEngine
@@ -35,10 +34,11 @@ import space.opensensor.storage.JvmStorageTree
 import space.opensensor.storage.QuotaEnforcer
 import space.opensensor.storage.StorageBudget
 import space.opensensor.storage.StorageClass
-import space.opensensor.storage.StorageJanitor
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.StorageTree
+import space.opensensor.templates.BoardDescriptors
+import space.opensensor.templates.TemplateHrefs
 import java.io.File
 import java.io.IOException
 import javax.inject.Singleton
@@ -207,5 +207,5 @@ object StorageModule {
     @Provides
     @Singleton
     fun provideHistoryStartup(orchestrator: HistoryOrchestrator, janitor: StorageJanitor, blocks: BlockCache, templateHrefs: TemplateHrefs): HistoryStartup =
-        HistoryStartup(orchestrator, janitor, blocks, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs)
+        HistoryStartup(orchestrator, { janitor.run() }, { blocks.enforce() }, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs::run)
 }

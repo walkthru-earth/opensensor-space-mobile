@@ -1,4 +1,8 @@
-package space.opensensor.storage
+package space.opensensor.storage.testkit
+
+import space.opensensor.storage.StorageBudget
+import space.opensensor.storage.StorageClass
+import space.opensensor.storage.StorageException
 
 /** A [StorageBudget] for tests, with settable free space per class. [reserve] fails past it. */
 class FakeStorageBudget(

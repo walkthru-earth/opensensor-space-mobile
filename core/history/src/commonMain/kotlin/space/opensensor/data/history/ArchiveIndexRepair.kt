@@ -6,16 +6,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveGates
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
+import space.opensensor.archive.ArchiveWriters
 import space.opensensor.archive.ClockAnchorStore
 import space.opensensor.archive.EmptyClockAnchorStore
+import space.opensensor.archive.HivePartition
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetFormatException
-import space.opensensor.data.sync.DeviceCoordinator
-import space.opensensor.data.sync.HivePartition
 import kotlin.time.Clock
 
 /**
@@ -28,7 +29,7 @@ import kotlin.time.Clock
  * without UTC an estimated span once their boot has a clock (§4.6). A file the reader refuses gets
  * `indexError` and stays out of History. It remains in the archive untouched, the raw copy is the
  * source of truth and the index only describes it. Each row update runs under the thing gate of the
- * [coordinator], so a row the old file cleanup removed is never written back.
+ * [writers], so a row the old file cleanup removed is never written back.
  */
 class ArchiveIndexRepair(
     private val store: ArchiveStore,
@@ -37,18 +38,18 @@ class ArchiveIndexRepair(
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val log: (String) -> Unit = {},
     private val clockAnchors: ClockAnchorStore = EmptyClockAnchorStore,
-    /** The archive's one coordinator. Each row update runs under its thing gate. */
-    private val coordinator: DeviceCoordinator = DeviceCoordinator(),
+    /** The archive's one set of writer gates, shared with sync. Each row update runs under its thing gate. */
+    private val writers: ArchiveWriters = ArchiveGates(),
     /** Resolves each file's board template for its valid row count. */
     private val templates: FileTemplates = FileTemplates.SERVED,
     /**
-     * Gets the footer `template.sha256` of each file that indexes, [BoardDescriptors.confirm] in the
+     * Gets the footer `template.sha256` of each file that indexes, `BoardDescriptors.confirm` in the
      * app. Its failure is logged and never fails the index.
      */
     private val onTemplateDigest: suspend (String) -> Unit = {},
     /**
      * Gets the [TemplateLink] of each file that indexes while [templates] resolves nothing for its desc,
-     * [TemplateHrefs.request] in the app (#260). It only queues, and its failure is logged and never fails
+     * `TemplateHrefs.request` in the app (#260). It only queues, and its failure is logged and never fails
      * the index.
      */
     private val onTemplateLink: (TemplateLink) -> Unit = {},
@@ -143,7 +144,7 @@ class ArchiveIndexRepair(
                 // A failed retry of an already failed record changes nothing. Skip the write so the loop ends.
                 if (record.indexError != null && updated.indexError != null) continue
                 // Only the index columns are repair's. The engine may have changed the rest meanwhile.
-                coordinator.withThing(record.thing) { index.update(record.key) { latest -> withIndexColumns(latest, updated) } }
+                writers.withThing(record.thing) { index.update(record.key) { latest -> withIndexColumns(latest, updated) } }
                 done++
             }
             if (done > 0) log("indexed $done files (${pending.size} candidates)")
@@ -199,7 +200,7 @@ class ArchiveIndexRepair(
                 for (f in files) {
                     val updated = estimated(f, anchors)
                     if (updated != f) {
-                        coordinator.withThing(f.thing) {
+                        writers.withThing(f.thing) {
                             index.update(f.key) { latest -> latest.copy(estFirstUtcNs = updated.estFirstUtcNs, estLastUtcNs = updated.estLastUtcNs, estAnchorFile = updated.estAnchorFile) }
                         }
                         changed++
@@ -214,10 +215,10 @@ class ArchiveIndexRepair(
     /**
      * The [TemplateLink]s of indexed files whose footer desc no template resolves, one per desc and at
      * most [limit], read from one footer each. Only links on the firmware template host
-     * ([TemplateHrefs.isFirmwareTemplate]) count, so other hrefs never crowd one out. A sweep opens at
+     * ([TemplateLink.isFirmwareTemplate]) count, so other hrefs never crowd one out. A sweep opens at
      * most [MAX_FOOTER_OPENS] footers whatever they hold, so a board writing many unresolved descs
      * with other hrefs cannot make it read without end. A file that fails to read is skipped. For
-     * [TemplateHrefs.run].
+     * `TemplateHrefs.run`.
      */
     suspend fun unresolvedTemplateLinks(limit: Int = MAX_LINKS): List<TemplateLink> = withContext(io) {
         val links = LinkedHashMap<String, TemplateLink>()
@@ -242,7 +243,7 @@ class ArchiveIndexRepair(
                     null
                 }
                 // Only an href TemplateHrefs would fetch counts toward the limit.
-                if (link != null && link.desc == desc && TemplateHrefs.isFirmwareTemplate(link.href)) links[desc] = link else skipped += desc
+                if (link != null && link.desc == desc && TemplateLink.isFirmwareTemplate(link.href)) links[desc] = link else skipped += desc
             }
         }
         links.values.toList()
@@ -253,7 +254,7 @@ class ArchiveIndexRepair(
         const val MAX_LINKS = 16
 
         /** The most footers one [unresolvedTemplateLinks] sweep opens, as many as one run may fetch descs. */
-        const val MAX_FOOTER_OPENS = TemplateHrefs.MAX_DESCS
+        const val MAX_FOOTER_OPENS = TemplateLink.MAX_DESCS
 
         /** The thing inside the Hive path, which can differ from the archive namespace the file was saved under. */
         fun producerThing(name: String): String? = when (val partition = HivePartition.of(name)) {

@@ -114,7 +114,7 @@ class OpenSensorFooterTest {
         val current = footer.copy(dictionarySha256 = coreS3Template.dict, templateSha256 = coreS3Template.key.desc)
         assertSame(coreS3Template, FileTemplates.BUNDLED.of(current).template)
         // The href a CoreS3 board writes is one TemplateHrefs would fetch.
-        assertTrue(TemplateHrefs.isFirmwareTemplate(assertNotNull(footer.templateHref)))
+        assertTrue(TemplateLink.isFirmwareTemplate(assertNotNull(footer.templateHref)))
     }
 
     @Test

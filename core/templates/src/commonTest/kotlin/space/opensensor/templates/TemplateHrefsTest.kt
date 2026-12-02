@@ -1,4 +1,4 @@
-package space.opensensor.data.history
+package space.opensensor.templates
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -15,12 +15,24 @@ import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
+import space.opensensor.data.history.Aggregator
+import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.Bucket
+import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.history.OpenSensorFooter
+import space.opensensor.data.history.Resolution
+import space.opensensor.data.history.ServedTemplates
+import space.opensensor.data.history.TemplateLink
+import space.opensensor.data.history.UtcColumns
+import space.opensensor.data.history.opensensorFooterJson
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetCodec
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
+import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.data.protocol.ParquetVerify
@@ -55,6 +67,9 @@ class TemplateHrefsTest {
     private val commit = "bb618f32a8a9bfe6a633a22ad5e99d319d55d46b"
     private val href = "https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/$commit/docs/shared/templates/soil-probe/$dict.json"
     private val link = TemplateLink(desc, dict, href)
+
+    /** 2026-09-17 10:00 UTC, the hour the soil rows fall in. */
+    private val hourS = 1_789_639_200L
 
     /** Answers every GET with [answer] and keeps each URL and limit it was asked for. */
     private class FakeEngine(var answer: suspend (String) -> HttpRangeResponse) : HttpRangeEngine {
@@ -307,7 +322,7 @@ class TemplateHrefsTest {
         w.begin()
         w.rowGroup(
             listOf(
-                ColumnValues.Int64(LongArray(5) { (HUMID_HOUR_S + it * 60L) * 1_000_000_000L }, null),
+                ColumnValues.Int64(LongArray(5) { (hourS + it * 60L) * 1_000_000_000L }, null),
                 ColumnValues.Float32(floatArrayOf(14f, 14.5f, 15f, 15.5f, 16f), null),
                 ColumnValues.Float32(floatArrayOf(30f, 31f, 32f, 33f, 34f), null),
             ),
@@ -456,6 +471,17 @@ class TemplateHrefsTest {
         val requested = ArrayList<TemplateLink>()
         ArchiveIndexRepair(store, index, io = h.io, nowEpochMs = { 42L }, templates = h.templates, onTemplateLink = { requested += it }).backfillAll()
         assertTrue(requested.isEmpty())
+    }
+
+    /** A [ParquetSink] that collects everything in memory. */
+    private class MemorySink : ParquetSink {
+        private val chunks = ArrayList<ByteArray>()
+
+        override fun write(bytes: ByteArray) {
+            chunks += bytes.copyOf()
+        }
+
+        fun toByteArray(): ByteArray = chunks.fold(ByteArray(0)) { all, chunk -> all + chunk }
     }
 
     private fun soilTemplateJson(dict: String) = """

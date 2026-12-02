@@ -34,7 +34,6 @@ import space.opensensor.data.ble.DeviceTransport
 import space.opensensor.data.ble.FrameRecorder
 import space.opensensor.data.ble.TransportException
 import space.opensensor.data.ble.TransportKind
-import space.opensensor.data.history.DescriptorOutcome
 import space.opensensor.data.protocol.DeviceGatt
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.link.AuthKind
@@ -49,6 +48,7 @@ import space.opensensor.link.OnceSink
 import space.opensensor.link.PushChannel
 import space.opensensor.link.Radio
 import space.opensensor.link.TimeoutPhase
+import space.opensensor.templates.DescriptorOutcome
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

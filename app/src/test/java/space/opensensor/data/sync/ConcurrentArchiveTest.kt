@@ -28,7 +28,7 @@ import space.opensensor.data.fake.FakeTransport
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.DerivedArchivedFileQueries
 import space.opensensor.storage.AlreadyCommitted
-import space.opensensor.storage.FakeStorageBudget
+import space.opensensor.storage.testkit.FakeStorageBudget
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap

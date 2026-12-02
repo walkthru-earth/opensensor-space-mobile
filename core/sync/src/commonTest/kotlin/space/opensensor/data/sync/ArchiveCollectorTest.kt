@@ -25,10 +25,10 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
-import space.opensensor.storage.FakeStorageBudget
 import space.opensensor.storage.StorageBudget
 import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

@@ -26,7 +26,7 @@ data class OpenSensorFooter(
     /**
      * `template.href`, where the exact template bytes can be fetched. [REQUIRED] makes it present and
      * not JSON null on a parsed footer, and it is null here only when it is not a non empty string, a
-     * number or an empty string for example. Only a hint, [TemplateHrefs] fetches it and keeps the bytes
+     * number or an empty string for example. Only a hint, `TemplateHrefs` fetches it and keeps the bytes
      * only when they hash to [templateSha256], so a value of the wrong kind never drops the rest of the
      * footer.
      */

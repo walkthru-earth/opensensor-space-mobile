@@ -59,8 +59,6 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
 import space.opensensor.data.coroutines.suspendRunCatching
 import space.opensensor.data.fake.FakeTransport
-import space.opensensor.data.history.BoardDescriptors
-import space.opensensor.data.history.DescriptorOutcome
 import space.opensensor.data.history.HistoryRefresher
 import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.lan.LanConnectException
@@ -101,6 +99,8 @@ import space.opensensor.link.LinkLog
 import space.opensensor.link.LinkState
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.describe
+import space.opensensor.templates.BoardDescriptors
+import space.opensensor.templates.DescriptorOutcome
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
