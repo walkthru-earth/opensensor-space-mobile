@@ -22,6 +22,7 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.protocol.ConfigPatch
@@ -29,7 +30,6 @@ import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LocationConfig
 import space.opensensor.data.protocol.ThingConfig
-import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
@@ -58,7 +58,7 @@ private class LocationSource(var location: LocationConfig, var mobility: String?
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
     override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = location, thing = mobility?.let { ThingConfig(mobility = it) })
     override fun refreshConfig() = Unit
-    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
+    override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
     override fun reboot() = Unit
     override fun scanWifi() = Unit
     override fun clearWifiScan() = Unit

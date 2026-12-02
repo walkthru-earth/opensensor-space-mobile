@@ -25,14 +25,15 @@ import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
+import space.opensensor.strings.resources.now_waiting
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.env_unsupported
 import space.opensensor.today.resources.metrics_title
 import space.opensensor.today.resources.now_last_reading
 import space.opensensor.today.resources.now_no_main_reading
 import space.opensensor.today.resources.now_right_now
-import space.opensensor.today.resources.now_waiting
 import space.opensensor.units.UnitFormatter
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * [value] in [column]'s display units, shown with the profile's decimals. A unit the reader's
@@ -73,7 +74,7 @@ internal fun GenericMetricHero(state: TodayUiState, modifier: Modifier = Modifie
         }
         Spacer(Modifier.height(8.dp))
         when {
-            state.liveSupport == LiveSupport.PENDING -> BodyText(stringResource(Res.string.now_waiting), style = MaterialTheme.typography.headlineSmall)
+            state.liveSupport == LiveSupport.PENDING -> BodyText(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.headlineSmall)
             state.liveSupport == LiveSupport.UNSUPPORTED -> BodyText(stringResource(Res.string.env_unsupported), style = MaterialTheme.typography.bodyMedium)
             column == null -> BodyText(stringResource(Res.string.now_no_main_reading), style = MaterialTheme.typography.headlineSmall)
             else -> HeroValue(column, state.reading, fresh, onCard, quiet)
@@ -103,7 +104,7 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
     }
     if (reading == null) {
         Spacer(Modifier.height(8.dp))
-        BodyText(stringResource(Res.string.now_waiting), style = MaterialTheme.typography.bodySmall, color = quiet)
+        BodyText(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.bodySmall, color = quiet)
     }
 }
 

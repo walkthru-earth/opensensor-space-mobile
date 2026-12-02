@@ -3,15 +3,17 @@
   The shared English copy for the iOS companion screen and the shared screens to come, one catalogue
   for Android and iOS. Copy rules (docs/screens.md, CopyLintTest). No em or en dashes, no colons or
   semicolons. Compose resources keep a plain apostrophe, there is no backslash escape here.
-  A key that Android res/values/strings.xml already has keeps its name and its exact words
-  (StringsMatchAndroidTest).
+  Words used by more than one module live here once (CopyLintTest).
 -->
 <resources>
-    <!-- Same keys and words as Android. -->
-    <string name="app_name">opensensor.space</string>
+    <!-- Shared words of the screens and their top bars. -->
     <string name="now_waiting">Waiting for a reading…</string>
     <string name="nav_disconnect">Disconnect</string>
     <string name="nav_debug">Debug</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="device_screen_title">Device</string>
+    <string name="device_refresh">Refresh settings</string>
+    <string name="device_unnamed">Unnamed device</string>
     <string name="action_cancel">Cancel</string>
     <string name="conn_ready">Connected</string>
     <string name="conn_connecting">Connecting…</string>

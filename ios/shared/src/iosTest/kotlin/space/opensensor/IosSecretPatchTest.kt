@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import platform.Foundation.NSData
+import space.opensensor.data.DeviceMessage
+import space.opensensor.data.DeviceMessage.ConfigChange
 import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
@@ -21,7 +23,6 @@ import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.sync.ThingPlaces
-import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigNotice
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -162,11 +163,11 @@ class IosSecretPatchTest {
         val wifi = link(port, overWifi = true)
         val (source, notices) = settings(wifi = wifi, bluetooth = null)
         try {
-            source.applyConfig(pskPatch, DeviceConfigChange.WIFI_SENT)
+            source.applyConfig(pskPatch, ConfigChange.WIFI_SENT)
             runCurrent()
-            source.applyConfig(pinPatch, DeviceConfigChange.PAIRING)
+            source.applyConfig(pinPatch, ConfigChange.PAIRING)
             runCurrent()
-            assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SecretNeedsBluetooth, DeviceConfigNotice.SecretNeedsBluetooth), notices)
+            assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth), DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth)), notices)
             assertTrue(port.sent.isEmpty(), "nothing reached the Wi-Fi socket")
         } finally {
             wifi.close()
@@ -177,9 +178,9 @@ class IosSecretPatchTest {
     @Test
     fun aRefusedSecretShowsTheBluetoothOnlyNoticeWhenNoLinkIsOpen() = runTest {
         val (source, notices) = settings(wifi = null, bluetooth = null)
-        source.applyConfig(pskPatch, DeviceConfigChange.WIFI_SENT)
+        source.applyConfig(pskPatch, ConfigChange.WIFI_SENT)
         runCurrent()
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SecretNeedsBluetooth), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth)), notices)
     }
 
     @Test
@@ -190,13 +191,13 @@ class IosSecretPatchTest {
         val ble = link(blePort, overWifi = false)
         val (source, notices) = settings(wifi = wifi, bluetooth = ble)
         try {
-            source.applyConfig(pskPatch, DeviceConfigChange.WIFI_SENT)
+            source.applyConfig(pskPatch, ConfigChange.WIFI_SENT)
             runCurrent()
             assertEquals(listOf(Opcode.SET_CONFIG), blePort.sent)
             assertTrue(wifiPort.sent.isEmpty(), "nothing reached the Wi-Fi socket")
             ble.reply(Frame.Config(0, "{}"))
             runCurrent()
-            assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Saved(DeviceConfigChange.WIFI_SENT, rebootRequired = false)), notices)
+            assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.ConfigSaved(ConfigChange.WIFI_SENT, rebootRequired = false))), notices)
         } finally {
             wifi.close()
             ble.close()

@@ -3,14 +3,16 @@
   The shared Arabic copy, same keys as values/strings.xml. Machine drafted, needs a native speaker's
   review before release (docs/parity-decisions.md). Copy rules (docs/screens.md, CopyLintTest).
   No em or en dashes, no colons or semicolons, Arabic semicolon included. No backslash escapes.
-  A key that Android res/values-ar/strings.xml also has keeps its exact words (StringsMatchAndroidTest).
 -->
 <resources>
-    <!-- Same keys and words as Android. -->
-    <string name="app_name">opensensor.space</string>
+    <!-- Shared words of the screens and their top bars. -->
     <string name="now_waiting">في انتظار قراءة…</string>
     <string name="nav_disconnect">قطع الاتصال</string>
     <string name="nav_debug">تصحيح الأخطاء</string>
+    <string name="action_reconnect">إعادة الاتصال</string>
+    <string name="device_screen_title">الجهاز</string>
+    <string name="device_refresh">تحديث الإعدادات</string>
+    <string name="device_unnamed">جهاز بلا اسم</string>
     <string name="action_cancel">إلغاء</string>
     <string name="conn_ready">متصل</string>
     <string name="conn_connecting">جارٍ الاتصال…</string>

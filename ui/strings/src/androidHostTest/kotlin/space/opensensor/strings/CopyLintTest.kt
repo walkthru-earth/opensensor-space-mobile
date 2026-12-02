@@ -80,6 +80,43 @@ class CopyLintTest {
         assertEquals(emptySet(), listed - now, "repeated-keys.txt lists keys that are no longer repeated, remove those lines")
     }
 
+    /**
+     * The same English words under more than one key are a second copy to correct (#305). The ones
+     * left are listed in `ui/strings/repeated-values.txt`, one line per text with its owners as
+     * `module/key`. The list may only shrink. A new repeat fails, and so does a listed line that no
+     * longer matches.
+     */
+    @Test
+    fun repeatedValuesOnlyShrink() {
+        val owners = HashMap<String, MutableSet<String>>()
+        for (file in Catalogues.all().filter { it.parentFile.name == "values" }) {
+            val module = Catalogues.relative(file).substringBefore("/src/")
+            for ((key, text) in Catalogues.parse(file)) owners.getOrPut(text.replace("\\'", "'")) { sortedSetOf() } += "$module/$key"
+        }
+        val now = owners.values.filter { it.size > 1 }.map { it.joinToString(" ") }.toSet()
+        val listed = java.io.File(Catalogues.root, "ui/strings/repeated-values.txt").readText()
+            .lines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+        assertEquals(emptySet(), now - listed, "words newly repeated under another key, use the :ui:strings key")
+        assertEquals(emptySet(), listed - now, "repeated-values.txt lists repeats that are gone, remove or update those lines")
+    }
+
+    /**
+     * A key that `:ui:strings` owns and another catalogue still repeats says the same words there,
+     * in every language, so the two apps never drift while the copy waits to move. Android escapes
+     * an apostrophe with a backslash and Compose resources do not, so the shown text is compared.
+     */
+    @Test
+    fun sharedKeysSayTheSameWhereRepeated() {
+        val drift = listOf("values", "values-ar").flatMap { folder ->
+            val shared = Catalogues.parse(java.io.File(Catalogues.root, "ui/strings/src/commonMain/composeResources/$folder/strings.xml"))
+            Catalogues.all().filter { it.parentFile.name == folder && !Catalogues.relative(it).startsWith("ui/strings/") }.flatMap { file ->
+                Catalogues.parse(file).filter { (key, text) -> key in shared && text.replace("\\'", "'") != shared.getValue(key) }
+                    .map { (key, text) -> "${Catalogues.relative(file)} $key = $text, shared says ${shared.getValue(key)}" }
+            }
+        }
+        assertTrue(drift.isEmpty(), "repeated shared keys drift\n${drift.joinToString("\n")}")
+    }
+
     private fun violates(text: String, compose: Boolean): Boolean {
         val sentence = text.replace(Regex("%\\d+\\$[a-z]"), "X").replace(Regex("\\d:\\d"), "0")
         return '—' in sentence || '–' in sentence || ';' in sentence || '؛' in sentence || ':' in sentence || (compose && "\\'" in sentence)

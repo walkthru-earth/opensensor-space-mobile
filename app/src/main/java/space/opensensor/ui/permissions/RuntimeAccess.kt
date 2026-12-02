@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.app.R
 import space.opensensor.data.ble.BluetoothStatus
 import space.opensensor.designsystem.AppIcons
@@ -23,7 +24,11 @@ import space.opensensor.permissions.AccessDialogTexts
 import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.openAppSettings
+import space.opensensor.strings.resources.action_not_now
+import space.opensensor.strings.resources.perm_continue
+import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.permissions.AccessDialogs as SharedAccessDialogs
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The Android launchers behind the shared permission policy (`:ui:permissions`). The decisions
@@ -104,9 +109,9 @@ private fun accessTexts(kind: AccessKind): AccessDialogTexts = when (kind) {
         rationaleBody = stringResource(R.string.perm_lan_body),
         settingsTitle = stringResource(R.string.perm_lan_settings_title),
         settingsBody = stringResource(R.string.perm_lan_settings_body),
-        continueLabel = stringResource(R.string.perm_continue),
-        notNow = stringResource(R.string.action_not_now),
-        openSettings = stringResource(R.string.perm_open_settings),
+        continueLabel = stringResource(SharedRes.string.perm_continue),
+        notNow = stringResource(SharedRes.string.action_not_now),
+        openSettings = stringResource(SharedRes.string.perm_open_settings),
         icon = AppIcons.Wifi,
     )
     else -> AccessDialogTexts(
@@ -114,9 +119,9 @@ private fun accessTexts(kind: AccessKind): AccessDialogTexts = when (kind) {
         rationaleBody = stringResource(R.string.perm_bt_body),
         settingsTitle = stringResource(R.string.perm_bt_settings_title),
         settingsBody = stringResource(R.string.perm_bt_settings_body),
-        continueLabel = stringResource(R.string.perm_continue),
-        notNow = stringResource(R.string.action_not_now),
-        openSettings = stringResource(R.string.perm_open_settings),
+        continueLabel = stringResource(SharedRes.string.perm_continue),
+        notNow = stringResource(SharedRes.string.action_not_now),
+        openSettings = stringResource(SharedRes.string.perm_open_settings),
         icon = AppIcons.Bluetooth,
     )
 }

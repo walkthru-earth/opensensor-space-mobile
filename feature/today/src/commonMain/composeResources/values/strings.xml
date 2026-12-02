@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="device_unnamed">Unnamed device</string>
     <string name="today_thing_short">ID %1$s…</string>
-    <string name="nav_debug">Debug</string>
-    <string name="nav_disconnect">Disconnect</string>
-    <string name="action_reconnect">Reconnect</string>
-    <string name="nav_back">Back</string>
     <string name="nav_device_settings">Device settings</string>
     <string name="station_more">More</string>
     <string name="station_more_info">History and Files read what this phone keeps, so they open without the sensor nearby. The gear at the top opens Device settings.</string>
@@ -14,13 +9,6 @@
     <string name="flush">Finalize buffered rows</string>
     <string name="flush_confirm">Writes the readings waiting in memory to a short file now, so you can sync them.</string>
     <string name="flush_button">Finalize</string>
-    <plurals name="msg_finalized">
-        <item quantity="one">Finalized %1$d reading. %2$d files on the card.</item>
-        <item quantity="other">Finalized %1$d readings. %2$d files on the card.</item>
-    </plurals>
-    <string name="msg_rejected_flush">The sensor refused to finalize its readings.</string>
-    <string name="msg_failed_flush">Could not finalize the readings. Try again.</string>
-    <string name="msg_busy">Wait for the current sensor task to finish.</string>
     <string name="fresh_none">no sample yet</string>
     <string name="fresh_updated">updated %1$s</string>
     <string name="fresh_stale">stale, updated %1$s</string>
@@ -36,7 +24,6 @@
     <string name="now_nowcast_note_simple">A mean of the last 12 hours that leans on the latest ones.</string>
     <string name="now_live_value">Live %1$s</string>
     <string name="now_unrated_simple">This reading looks off, so it is not rated.</string>
-    <string name="now_waiting">Waiting for a reading…</string>
     <string name="now_sample_number">sample %1$d</string>
     <string name="mood_fresh_advice">Within the WHO guideline. Enjoy it.</string>
     <string name="mood_fair_advice">A little above the WHO guideline. Fine for most people.</string>
@@ -93,10 +80,6 @@
         <item quantity="other">Syncing %1$d of %2$d files…</item>
     </plurals>
     <string name="sync_caught_up">All caught up. Everything is safe on this phone.</string>
-    <plurals name="sync_some_failed">
-        <item quantity="one">%1$d file did not sync. Try again.</item>
-        <item quantity="other">%1$d files did not sync. Try again.</item>
-    </plurals>
     <plurals name="sync_ready">
         <item quantity="one">%1$d verified file on this phone</item>
         <item quantity="other">%1$d verified files on this phone</item>
@@ -131,7 +114,6 @@
     <string name="sync_stop">Stop</string>
     <string name="batch_title">Batch estimate, unvalidated</string>
     <string name="batch_explain">%1$s times particles above 0.3 µm per 0.1 L. The raw reading stays the main value. It still needs a reference comparison.</string>
-    <string name="batch_value">%1$s µg/m³</string>
     <string name="batch_waiting">Waiting for a fresh valid count…</string>
     <string name="readings_title">More particle sizes</string>
     <string name="readings_absent">Particle values are missing (shown as empty, not zero)</string>

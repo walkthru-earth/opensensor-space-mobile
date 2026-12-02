@@ -5,16 +5,13 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.files.resources.Res
-import space.opensensor.files.resources.unit_bytes
 import space.opensensor.files.resources.unit_bytes_per_second
-import space.opensensor.files.resources.unit_gigabytes
-import space.opensensor.files.resources.unit_kilobytes
 import space.opensensor.files.resources.unit_kilobytes_per_second
-import space.opensensor.files.resources.unit_megabytes
 import space.opensensor.files.resources.unit_megabytes_per_second
+import space.opensensor.strings.bytesText
+import space.opensensor.strings.resolve
 import space.opensensor.units.ByteUnit
 import space.opensensor.units.byteRate
-import space.opensensor.units.byteSize
 import space.opensensor.units.formatFixed
 import kotlin.math.abs
 import kotlin.math.floor
@@ -26,20 +23,9 @@ import kotlin.time.Instant
 /** Shown where a value is missing or not read yet. Never a long dash (copy rules). */
 internal const val NO_VALUE = "n/a"
 
-/** A byte count in plain words, `1.5 KB` or `1.5 كيلوبايت`, through the shared [byteSize]. */
+/** A byte count in plain words, `1.5 KB` or `1.5 كيلوبايت`, through the shared [bytesText]. */
 @Composable
-internal fun formatBytes(bytes: Long): String {
-    val size = byteSize(bytes)
-    return stringResource(
-        when (size.unit) {
-            ByteUnit.B -> Res.string.unit_bytes
-            ByteUnit.KB -> Res.string.unit_kilobytes
-            ByteUnit.MB -> Res.string.unit_megabytes
-            ByteUnit.GB -> Res.string.unit_gigabytes
-        },
-        size.number,
-    )
-}
+internal fun formatBytes(bytes: Long): String = bytesText(bytes).resolve()
 
 /** A transfer rate in plain words, `12.5 KB/s`, through the shared [byteRate]. */
 @Composable
