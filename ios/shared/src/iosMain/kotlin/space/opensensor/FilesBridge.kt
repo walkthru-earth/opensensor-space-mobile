@@ -42,13 +42,6 @@ internal class DeviceFilesActions(
 /** What the Files top bar and banner show for one sensor. [transport] is null while no link is up. */
 internal data class FilesChrome(val transport: TransportKind?, val status: ThingStatus, val pairingRepair: Boolean = false)
 
-/** The pipe up to the sensor at [address] for a Thing page chip, LAN before Bluetooth, null while no link is up. */
-internal fun DevicesBridge.transportFor(address: String): TransportKind? = when {
-    state.connectedLanForThing(thingFor(address)) != null -> TransportKind.LAN
-    state.connected && state.selectedId.equals(address, ignoreCase = true) -> TransportKind.BLE
-    else -> null
-}
-
 /** One sensor's manifest and plan, independent of the whole-phone export controller. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class IosDeviceFiles(
