@@ -221,6 +221,60 @@ class SetupControllerTest {
     }
 
     @Test
+    fun retryWaitsForAnAreaDraftedAfterAFailedBit() = runTest(UnconfinedTestDispatcher()) {
+        // CodeRabbit on SetupScreen.kt line 445. The bit failed on Location, then a new area was drafted.
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val c = walking(FakePort(), Plans.plan(manifest, Plans.page(cell = Plans.CELL)))
+        assertEquals(SetupPage.Step(location), c.at)
+        val acks = Acks(answer = false)
+        c.next(ack = acks.ack)
+        assertTrue(c.state.value.ackFailed)
+        acks.answer = true
+        var forms = SetupForms(locationUnsaved = true)
+        c.retryAck(acks.ack) { forms }
+        assertEquals(1, acks.sent.size, "Retry sends nothing while the area is unsaved")
+        assertEquals(SetupPage.Step(location), c.at)
+        forms = SetupForms()
+        c.retryAck(acks.ack) { forms }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+    }
+
+    @Test
+    fun nextWaitsForAnUnsavedAreaAfterTheLocationStepLeftThePlan() = runTest(UnconfinedTestDispatcher()) {
+        // CodeRabbit on SetupScreen.kt line 403. No template Location, so a fixed Thing gets the app's
+        // own, and a mobility this app does not know drops it while the page shows the area map.
+        val manifest = Plans.manifest(Plans.step("wifi"))
+        val c = walking(FakePort(), Plans.plan(manifest))
+        assertEquals(SetupPage.Step(location), c.at)
+        c.onPlan(Plans.plan(manifest, Plans.page(mobility = "unknown")), DetailLevel.SIMPLE)
+        assertNull(c.state.value.step)
+        val acks = Acks()
+        c.next(ack = acks.ack) { SetupForms(locationUnsaved = true) }
+        assertTrue(acks.sent.isEmpty())
+        assertEquals(SetupPage.Step(location), c.at)
+        c.next(ack = acks.ack) { SetupForms() }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+    }
+
+    @Test
+    fun anAreaDraftedWhileTheBitIsSentKeepsThePage() = runTest(UnconfinedTestDispatcher()) {
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val c = walking(FakePort(), Plans.plan(manifest, Plans.page(cell = Plans.CELL)))
+        val kept = CompletableDeferred<Boolean>()
+        var forms = SetupForms()
+        c.next(ack = { kept.await() }) { forms }
+        assertTrue(c.state.value.saving)
+        // A country found for the area lands in the draft while the bit is on its way.
+        forms = SetupForms(locationUnsaved = true)
+        kept.complete(true)
+        assertEquals(SetupPage.Step(location), c.at, "the move asks the same rule as Next")
+        assertFalse(c.state.value.ackFailed)
+        forms = SetupForms()
+        c.next(ack = { true }) { forms }
+        assertEquals(SetupPage.Step(StepId.WIFI), c.at)
+    }
+
+    @Test
     fun aRefusedSaveIsNoAckFailureAndBackClearsOne() = runTest(UnconfinedTestDispatcher()) {
         val c = walking(FakePort(), Plans.plan(page = Plans.page(cell = Plans.CELL)))
         c.next()

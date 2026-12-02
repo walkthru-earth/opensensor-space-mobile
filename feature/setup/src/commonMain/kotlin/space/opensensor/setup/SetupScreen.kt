@@ -231,7 +231,7 @@ private fun LazyListScope.stepItems(
         step?.kind == PlanStepKind.UNSUPPORTED -> item(key = "unsupported") { WarningNote(stringResource(Res.string.setup_unsupported)) }
         step?.kind == PlanStepKind.GENERIC -> configItem(config) { state -> GenericFieldsForm(state, step.fields, onConfigAction) }
         id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
-        id == StepId.LOCATION || id == StepId.MOBILITY -> {
+        s.drawsAreaMap -> {
             configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
             val unsaved = config?.location?.unsaved == true
             if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
@@ -387,8 +387,9 @@ private fun DoneCard(s: SetupUiState, onOpenSensor: (String) -> Unit) {
  * Back, Skip and Next. Next on a page with unsaved values is the explicit save. Site sends its keys
  * in their own `SET_CONFIG` and a board step its declared keys, and the page moves on once the board
  * confirms them and keeps the step's bit. The location page is the exception. Only the area map's
- * Save sends an area, so Next waits while the drafted area or country is unsaved. Skip sends only the bit, and is off while a save runs. A bit
- * the sensor did not confirm says so above the buttons, and Retry sends only the bit again. An
+ * Save sends an area, so the page holds while the drafted area or country is unsaved. Skip sends only
+ * the bit, and is off while a save runs. A bit the sensor did not confirm says so above the buttons,
+ * and Retry sends only the bit again. Next, Retry and the move after either ask [mayAdvance]. An
  * unsupported required step offers Leave, setup stays pending until the app is updated.
  */
 @Composable
@@ -400,15 +401,16 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val savesSite = step?.id == StepId.SITE && site?.dirty == true
     val boardFields = step?.takeIf { it.kind == PlanStepKind.GENERIC }?.fields.orEmpty()
     val savesBoard = config != null && config.board.changes(boardFields).isNotEmpty()
-    val unsavedLocation = (step?.id == StepId.LOCATION || step?.id == StepId.MOBILITY) && config?.location?.unsaved == true
-    val working = config?.location?.working == true || site?.working == true || config?.board?.working == true
+    val forms = SetupForms.of(config)
+    val liveForms = { SetupForms.of(device?.state?.value) }
+    val mayLeave = mayAdvance(s, forms)
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.ackFailed) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                     WarningNote(stringResource(Res.string.setup_ack_failed))
                 }
-                TextButton(onClick = { controller.retryAck(ack) }, enabled = !s.saving && !working, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { controller.retryAck(ack, liveForms) }, enabled = mayLeave, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.setup_retry))
                 }
             }
@@ -419,7 +421,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
             }
             Spacer(Modifier.weight(1f))
             if (step?.skippable == true) {
-                TextButton(onClick = { controller.skip(ack) }, enabled = s.canSkip && !working, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { controller.skip(ack) }, enabled = s.canSkip && !forms.working, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.setup_skip))
                 }
             }
@@ -427,7 +429,6 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                 PillButton(stringResource(Res.string.setup_leave), onClick = controller::finish)
                 return@Row
             }
-            val busy = working || config?.snapshot?.busy == true
             val canSave = when {
                 savesSite -> config?.canSaveSite == true
                 savesBoard -> config?.canEditBoard == true
@@ -437,12 +438,13 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                 stringResource(if (s.page == SetupPage.Done) Res.string.setup_close else Res.string.setup_next),
                 onClick = {
                     when {
-                        savesSite -> controller.next(save = { device?.saveSiteAndWait() == DeviceSiteResult.SAVED }, ack = ack)
-                        savesBoard -> controller.next(save = { device?.saveBoardAndWait(boardFields) == true }, ack = ack)
-                        else -> controller.next(ack = ack)
+                        savesSite -> controller.next(save = { device?.saveSiteAndWait() == DeviceSiteResult.SAVED }, ack = ack, forms = liveForms)
+                        savesBoard -> controller.next(save = { device?.saveBoardAndWait(boardFields) == true }, ack = ack, forms = liveForms)
+                        else -> controller.next(ack = ack, forms = liveForms)
                     }
                 },
-                enabled = s.canAdvance && !busy && canSave && !unsavedLocation,
+                // Next also sends, so it waits for the link and for a form it saves to be savable.
+                enabled = mayLeave && config?.snapshot?.busy != true && canSave,
             )
         }
     }

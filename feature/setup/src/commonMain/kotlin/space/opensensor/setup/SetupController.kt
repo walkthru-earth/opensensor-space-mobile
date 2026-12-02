@@ -110,6 +110,7 @@ data class SetupUiState(
     /**
      * Next is on unless the page is saving, the nickname is too long, the step is required and its fact
      * is not on the Thing yet, or the step needs a newer app. A step that left the plan passes.
+     * [mayAdvance] adds what the page's forms hold.
      */
     val canAdvance: Boolean get() = when (val p = page) {
         is SetupPage.Step -> !saving && (p.id != StepId.NAME || nicknameValid) && step.let { it == null || (it.kind != PlanStepKind.UNSUPPORTED && (!it.required || it.satisfied)) }
@@ -273,13 +274,19 @@ class SetupController(
      * Next. On a step it runs [save] when the page has something to save, saves the nickname on Name,
      * then sets the step's bit with [ack], and moves on once both are confirmed. A refused save or an
      * unconfirmed ack stays on the page and sets [SetupUiState.ackFailed], as does a save that ends
-     * after Back left it. On Done it sets the hidden bits still clear and leaves.
+     * after Back left it. On Done it sets the hidden bits still clear and leaves. [forms] reads the page's
+     * forms live, and [mayAdvance] is asked before the work starts and again before the page moves on.
      */
-    fun next(save: (suspend () -> Boolean)? = null, ack: suspend (Collection<StepId>) -> Boolean = { true }) {
+    fun next(
+        save: (suspend () -> Boolean)? = null,
+        ack: suspend (Collection<StepId>) -> Boolean = { true },
+        forms: () -> SetupForms = { SetupForms() },
+    ) {
         val s = _state.value
-        if (!s.canAdvance) return
+        val mayLeave = { mayAdvance(_state.value, forms()) }
+        if (!mayLeave()) return
         when (val page = s.page) {
-            is SetupPage.Step -> busy(page) {
+            is SetupPage.Step -> busy(page, mayLeave) {
                 if (page.id == StepId.NAME) {
                     val id = s.selected?.id ?: return@busy false
                     port.saveNickname(id, s.nickname.trim().ifEmpty { null })
@@ -288,7 +295,7 @@ class SetupController(
             }
             SetupPage.Done -> {
                 if (acks(s, page).isEmpty()) return finish()
-                busy(page) { acked(page, ack) }
+                busy(page, mayLeave) { acked(page, ack) }
             }
             SetupPage.Find, SetupPage.Loading -> Unit
         }
@@ -302,11 +309,15 @@ class SetupController(
         busy(page) { acked(page, ack) }
     }
 
-    /** Sends only the step bits again after [SetupUiState.ackFailed], the page's values are already saved. */
-    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean) {
+    /**
+     * Sends only the step bits again after [SetupUiState.ackFailed], the page's values are already
+     * saved. It asks [mayAdvance] like Next, so an area drafted after the failed bit holds the page.
+     */
+    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean, forms: () -> SetupForms = { SetupForms() }) {
         val s = _state.value
-        if (!s.ackFailed || s.saving) return
-        busy(s.page) { acked(s.page, ack) }
+        val mayLeave = { mayAdvance(_state.value, forms()) }
+        if (!s.ackFailed || !mayLeave()) return
+        busy(s.page, mayLeave) { acked(s.page, ack) }
     }
 
     /** The bits a page sets, its own and the hidden steps' on a step, the hidden ones still clear on Done. */
@@ -323,8 +334,11 @@ class SetupController(
         return ok
     }
 
-    /** Runs [work] with Next and Skip off, and moves on when it succeeds while the wizard is still on [from]. */
-    private fun busy(from: SetupPage, work: suspend () -> Boolean) {
+    /**
+     * Runs [work] with Next and Skip off, and moves on when it succeeds while the wizard is still on
+     * [from] and [mayLeave] still holds. An area drafted while the bit was sent keeps the page.
+     */
+    private fun busy(from: SetupPage, mayLeave: () -> Boolean = { true }, work: suspend () -> Boolean) {
         _state.update { it.copy(saving = true, ackFailed = false) }
         scope.launch {
             val ok = try {
@@ -332,7 +346,7 @@ class SetupController(
             } finally {
                 _state.update { it.copy(saving = false) }
             }
-            if (ok && _state.value.page == from) {
+            if (ok && _state.value.page == from && mayLeave()) {
                 if (from == SetupPage.Done) finish() else advance()
             }
         }

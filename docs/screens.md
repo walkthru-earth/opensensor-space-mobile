@@ -61,8 +61,10 @@ device, and nothing is asked at launch.
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
-  country is not what the sensor stores (`DeviceLocationState.unsaved`), Next stays off and the page
-  asks to save a location. Next on Site or a board step saves the changed values and moves on once
+  country is not what the sensor stores (`DeviceLocationState.unsaved`), Next and Retry stay off and
+  the page asks to save a location. One pure rule, `mayAdvance` in `SetupGate.kt`, decides this for
+  Next, Retry and the move once their bit is kept. It holds the page that draws the area map by its
+  id, so a plan that drops the Location step while it shows does not open the way. Next on Site or a board step saves the changed values and moves on once
   the sensor confirms them. Next and Skip then set the step's bit in `thing.setup_ack` and move on
   only once the sensor reads it back. When it does not, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before Done resumes at the first step not done.
