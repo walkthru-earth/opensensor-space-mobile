@@ -2,8 +2,10 @@
 
 package space.opensensor
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -17,6 +19,7 @@ import space.opensensor.demo.DemoSensor
 import space.opensensor.model.ThingId
 import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,27 +57,52 @@ class IosDemoTest {
         collections = collections,
     )
 
-    /** A real runner over a fresh archive, its callbacks on this test's main loop. */
-    private suspend fun CoroutineScope.withEngine(body: suspend (SensorSync) -> Unit) {
+    /**
+     * Callbacks on this test's main loop that count each one that ran. A runner hops here only to
+     * deliver, so the count says when a cancelled run's late end has been delivered.
+     */
+    private class Callbacks(private val main: CoroutineDispatcher) : CoroutineDispatcher() {
+        var ran = 0
+            private set
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            main.dispatch(
+                context,
+                object : Runnable {
+                    override fun run() {
+                        block.run()
+                        ran++
+                    }
+                },
+            )
+        }
+    }
+
+    private val CoroutineScope.mainLoop: CoroutineDispatcher get() = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+
+    /** A real runner over a fresh archive. Its callbacks run on this test's main loop through the [Callbacks] it passes. */
+    private suspend fun CoroutineScope.withEngine(body: suspend (SensorSync, Callbacks) -> Unit) {
         val base = NSTemporaryDirectory().trimEnd('/') + "/ios-demo-" + NSUUID().UUIDString()
         val store = IosArchiveStore("$base/SensorArchive", "$base/archive-partial", Dispatchers.Default)
         val database = IosArchiveDatabase(store, "$base/database")
         try {
-            val main = coroutineContext[ContinuationInterceptor]!!
-            body(SensorSync(store, database.index, Dispatchers.Default, main, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None))
+            val callbacks = Callbacks(mainLoop)
+            body(SensorSync(store, database.index, Dispatchers.Default, callbacks, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None), callbacks)
         } finally {
             database.close()
             NSFileManager.defaultManager.removeItemAtPath(base, null)
         }
     }
 
+    private class Syncing(val demo: IosDemo, val runs: SensorCollections, val callbacks: Callbacks)
+
     /** A demo whose syncs run through collections on [engine], lent the demo's own link on this test's main loop. */
-    private fun CoroutineScope.syncingDemo(state: CompanionState, sensor: DemoSensor, engine: SensorSync): Pair<IosDemo, SensorCollections> {
-        val main = coroutineContext[ContinuationInterceptor]!!
+    private fun CoroutineScope.syncingDemo(state: CompanionState, sensor: DemoSensor, engine: SensorSync): Syncing {
+        val callbacks = Callbacks(mainLoop)
         var demo: IosDemo? = null
-        val provider = IosLinkProvider({ demo?.linkFor(it) }, 5.seconds, main, { _, _, done -> done(DialResult.REFUSED) }, poll = 10.milliseconds)
-        val runs = SensorCollections(engine, provider, { _, _, _, _ -> }, Dispatchers.Default, main, progressInterval = 0)
-        return demo(state, Opened(), sensor, engine) { runs }.also { demo = it } to runs
+        val provider = IosLinkProvider({ demo?.linkFor(it) }, 5.seconds, mainLoop, { _, _, done -> done(DialResult.REFUSED) }, poll = 10.milliseconds)
+        val runs = SensorCollections(engine, provider, { _, _, _, _ -> }, Dispatchers.Default, callbacks, progressInterval = 0)
+        return Syncing(demo(state, Opened(), sensor, engine) { runs }.also { demo = it }, runs, callbacks)
     }
 
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) {
@@ -218,7 +246,7 @@ class IosDemoTest {
 
     @Test
     fun theLastPageLeavingDuringACommandClosesOnceTheCommandEnds() = runBlocking<Unit> {
-        withEngine { engine ->
+        withEngine { engine, _ ->
             val state = CompanionState()
             val sensor = DemoSensor()
             val demo = demo(state, Opened(), sensor, engine)
@@ -238,10 +266,12 @@ class IosDemoTest {
 
     @Test
     fun theLastPageLeavingDuringASyncClosesOnceTheSyncEnds() = runBlocking<Unit> {
-        withEngine { engine ->
+        withEngine { engine, _ ->
             val state = CompanionState()
             val sensor = DemoSensor()
-            val (demo, runs) = syncingDemo(state, sensor, engine)
+            val syncing = syncingDemo(state, sensor, engine)
+            val demo = syncing.demo
+            val runs = syncing.runs
             demo.open()
             until { demo.linkFor(sensor.deviceId) != null }
             val link = assertNotNull(demo.linkFor(sensor.deviceId))
@@ -261,10 +291,11 @@ class IosDemoTest {
 
     @Test
     fun aSyncCancelledByCloseLeavesTheNextSensorsSyncAlone() = runBlocking<Unit> {
-        withEngine { engine ->
+        withEngine { engine, _ ->
             val state = CompanionState()
             val sensor = DemoSensor()
-            val (demo, runs) = syncingDemo(state, sensor, engine)
+            val syncing = syncingDemo(state, sensor, engine)
+            val demo = syncing.demo
             demo.open()
             until { demo.linkFor(sensor.deviceId) != null }
             demo.sync(null)
@@ -272,8 +303,9 @@ class IosDemoTest {
             demo.close()
             // A real sensor's sync starts before the cancelled demo run reports its end.
             state.bluetoothSyncStarted()
-            until { !runs.isActive(ThingId.BleAddress(sensor.deviceId)) }
-            delay(300)
+            // The run stopped before it reached the link, so its only callback is that late end.
+            until { syncing.callbacks.ran == 1 }
+            assertFalse(syncing.runs.isActive(ThingId.BleAddress(sensor.deviceId)))
 
             assertTrue(state.syncBusy)
             assertNull(state.lastSyncResult)
@@ -282,7 +314,7 @@ class IosDemoTest {
 
     @Test
     fun aCommandCancelledByCloseLeavesTheNextSensorsCommandAlone() = runBlocking<Unit> {
-        withEngine { engine ->
+        withEngine { engine, callbacks ->
             val state = CompanionState()
             val sensor = DemoSensor()
             val demo = demo(state, Opened(), sensor, engine)
@@ -293,9 +325,29 @@ class IosDemoTest {
             demo.close()
             // A real sensor's command starts before the cancelled demo command reports its end.
             state.today.commandStarted()
-            delay(1_000)
+            // The runner calls back twice in all, the upkeep's end and the command's late end.
+            until { callbacks.ran == 2 }
 
             assertTrue(state.today.commandBusy)
+        }
+    }
+
+    @Test
+    fun closingMidCommandWithNoNextSensorLeavesTodayFree() = runBlocking<Unit> {
+        withEngine { engine, callbacks ->
+            val state = CompanionState()
+            val sensor = DemoSensor()
+            val demo = demo(state, Opened(), sensor, engine)
+            demo.open()
+            until { demo.linkFor(sensor.deviceId) != null }
+            demo.command(SensorCommand.FLUSH)
+            assertTrue(state.today.commandBusy)
+
+            demo.close()
+            assertFalse(state.today.commandBusy)
+            // The late end of the cancelled command changes nothing.
+            until { callbacks.ran == 2 }
+            assertFalse(state.today.commandBusy)
         }
     }
 

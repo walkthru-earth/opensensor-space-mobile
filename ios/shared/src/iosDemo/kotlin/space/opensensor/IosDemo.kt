@@ -128,6 +128,9 @@ internal class IosDemo(
         runToken = null
         run?.cancel()
         run = null
+        // A cancelled command still reports its end, but on a link that is gone, so it is dropped.
+        // Today is freed here while the demo still owns the command slot. A null notice posts nothing.
+        if (commandRun != null) state.today.commandFinished(CommandResult(null))
         commandRun?.cancel()
         commandRun = null
         upkeepRun?.cancel()
