@@ -16,16 +16,10 @@ import kotlin.test.assertTrue
  * the list only shrinks.
  */
 class ThemeLintTest {
-    /** Modules another change owns right now. They join the rule when that work lands. */
-    private val owned: Set<String> = setOf(
-        // The History metrics work changes these screens now (HistoryTrackCard colours, CalendarHeatmap sizes).
-        "history",
-    )
-
     private val sources: List<String> = listOf(
         "app/src/main/java/space/opensensor/ui",
         "ios/shared/src/commonMain/kotlin",
-    ) + File(Catalogues.root, "feature").listFiles().orEmpty().filter { it.isDirectory && it.name !in owned }.sorted()
+    ) + File(Catalogues.root, "feature").listFiles().orEmpty().filter { it.isDirectory }.sorted()
         .map { "feature/${it.name}/src/commonMain/kotlin" }
 
     /** `file rule` pairs allowed to break a rule. Keep this short and say why. */
@@ -36,6 +30,10 @@ class ThemeLintTest {
         "DiscoverScreen.kt shape",
         // A colour the sensor declares in its template, parsed from its hex string.
         "GenericCards.kt colour",
+        // The History chart card and list. Another open change edits this file now (#369, #351).
+        "HistoryScreen.kt card",
+        "HistoryScreen.kt gap",
+        "HistoryScreen.kt padding",
     )
 
     @Test

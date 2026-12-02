@@ -11,8 +11,10 @@ import kotlinx.coroutines.flow.Flow
  * A thing generation observed on an enrolled endpoint. Historical entries never reparent files:
  * archive identity and Hive paths retain their original thing. The address is the current app's
  * enrollment key, not a permanent physical-device ID or authorization for a replacement endpoint.
- * Legacy migration entries have no recorded BLE verification; they preserve existing associations.
- * No cascading foreign key: forgetting a connection must not discard archive provenance.
+ * Legacy migration entries have no recorded BLE verification. They preserve existing associations.
+ * No foreign key to `known_device`, since an epoch can be recorded before its row. Archive provenance
+ * lives in each file's Hive path, so an epoch only lists an enrollment's earlier things. Forget deletes
+ * the `known_device` row, and [ForgetDropsThingEpochs] then drops its epochs on both phones (#351).
  */
 @Entity(tableName = "thing_epoch", primaryKeys = ["address", "thing"])
 data class ThingEpoch(
