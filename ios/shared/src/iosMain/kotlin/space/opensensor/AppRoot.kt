@@ -38,6 +38,7 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.debug.DebugController
 import space.opensensor.debug.DebugScreen
 import space.opensensor.designsystem.AppIcons
+import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigController
@@ -71,7 +72,6 @@ import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.RuntimeAccess
-import space.opensensor.permissions.openAppSettings
 import space.opensensor.permissions.rememberOpenAppSettings
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
@@ -94,7 +94,6 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.ShellBottomBar
 import space.opensensor.shell.TodayKey
-import space.opensensor.today.ConnectionBanner
 import space.opensensor.today.TodayAction
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
@@ -275,7 +274,8 @@ internal fun AppRoot(
                                             ?: today.state.info?.dev?.takeIf { today.state.selectedId == key.address }
                                         device?.let { nav.openDebug(it, level.developer) }
                                     }
-                                    TodayAction.OpenBluetoothSettings -> openAppSettings()
+                                    // iOS has no link to its Bluetooth settings, so the banner offers no button.
+                                    TodayAction.OpenBluetoothSettings -> Unit
                                     else -> nav.popIfTop { it == key }
                                 }
                             }
@@ -321,7 +321,7 @@ internal fun AppRoot(
                             address = key.address,
                             developer = prefs?.detailLevel?.developer,
                             onBack = { nav.popIfTop { it is DebugKey } },
-                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false, onOpenBluetoothSettings = ::openAppSettings) },
+                            connectionBanner = { ConnectionBanner(it, reconnecting = null, technical = true, pairingRepair = false, onOpenBluetoothSettings = {}) },
                         )
                     }
                     entry<SettingsKey> {
@@ -579,8 +579,9 @@ private fun FilesEntry(
                     status.connection,
                     reconnecting = null,
                     technical = level.developer,
-                    pairingRepair = false,
-                    onOpenBluetoothSettings = ::openAppSettings,
+                    pairingRepair = chrome?.pairingRepair == true,
+                    // iOS has no link to its Bluetooth settings, so the banner offers no button.
+                    onOpenBluetoothSettings = {},
                     heldInBackground = status.heldInBackground,
                 )
             }

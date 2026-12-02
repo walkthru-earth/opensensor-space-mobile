@@ -6,7 +6,7 @@ copy, permission timing and floating control rules in full.
 
 | Module | Owns |
 | --- | --- |
-| `designsystem/` | `BrandTokens`, `brandColorScheme`, `BrandShapes`, `rememberBrandTypography`, the components (`BrandCard`, `PillButton`, `CardHeader`, `StatLine`, `InfoButton`, `SignalBars`, the bottom bar), `AppIcons`, `FitText`, `FloatingControl`, the peacock art, `ColorContrast` and the credential capture guard |
+| `designsystem/` | `BrandTokens`, `brandColorScheme`, `BrandShapes`, `rememberBrandTypography`, the components (`BrandCard`, `PillButton`, `CardHeader`, `StatLine`, `InfoButton`, `SignalBars`, `ConnectionBanner`, the bottom bar), `AppIcons`, `FitText`, `FloatingControl`, the peacock art, `ColorContrast` and the credential capture guard |
 | `strings/` | `UiText`, the shared string catalogue and the copy gates (`CopyLintTest`, `SemanticsLintTest`, `PresentationLiteralsTest`, `SimpleCopyTest`, `TranslationsTest`, `StringsMatchAndroidTest`) |
 | `permissions/` | `RuntimeAccess`, `PermissionFlow`, the trigger table in `PermissionTriggers` and `AccessDialogs` |
 | `map/` | `BaseMap`, `CellPicker`, `NearMe`, the place search, the map cache and the bundled basemap styles and place list |
