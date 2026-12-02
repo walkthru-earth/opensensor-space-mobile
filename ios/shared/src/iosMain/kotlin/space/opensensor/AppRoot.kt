@@ -32,6 +32,7 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.archive.IosExportSpace
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
@@ -40,6 +41,7 @@ import space.opensensor.debug.DebugScreen
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.ConnectionBanner
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.designsystem.labelText
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigScreen
@@ -468,6 +470,10 @@ private fun MyDevicesEntry(
         topActions = {
             IconButton(onClick = onFiles) { Icon(AppIcons.Storage, contentDescription = filesTitle()) }
             IconButton(onClick = onHistory) { Icon(AppIcons.Schedule, contentDescription = historyTitle()) }
+            // Debug binaries only (#310). Opens the shared demo sensor like a found one.
+            DemoBuild.peripheral?.let { demo ->
+                IconButton(onClick = { onOpen(demo, true) }) { Icon(AppIcons.BugReport, contentDescription = TransportKind.FAKE.labelText()) }
+            }
         },
     )
 }

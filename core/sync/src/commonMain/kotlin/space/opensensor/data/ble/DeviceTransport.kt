@@ -41,7 +41,7 @@ enum class TransportKind {
 
     /**
      * Whether a secret (`wifi.psk`, `ble.pin`) may travel on this pipe. Only the Bluetooth link,
-     * which is encrypted, and the in-process fake whose bytes never leave the phone. This checks the
+     * which is encrypted, and the in-process demo sensor whose bytes never leave the phone. This checks the
      * pipe kind only, not the pairing mode. Pair mode `none` is encrypted without MITM protection and
      * is lab only per the firmware docs. The LAN socket is plaintext TCP and never carries one (#155).
      */
@@ -51,7 +51,7 @@ enum class TransportKind {
 /**
  * The five GATT attributes of the OpenSensor Sync service, abstracted so the same protocol/sync code runs
  * over a real Bluetooth GATT link (`BleLinkDriver` in `app/`), a LAN TCP socket (`TcpLinkDriver` in
- * `app/`) or an in-process fake device.
+ * `app/`) or the in-process demo sensor (`:core:demo`).
  *
  * Byte-level only: framing and JSON live one layer up in [DeviceSession].
  */

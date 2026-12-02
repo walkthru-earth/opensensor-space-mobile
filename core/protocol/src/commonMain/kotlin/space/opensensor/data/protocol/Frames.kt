@@ -670,8 +670,8 @@ object FrameCodec {
     }
 
     /**
-     * Encode a response frame. The phone never sends these; the encoder exists for the in-app
-     * fake device and for round-trip tests of the decoder.
+     * Encode a response frame. The phone never sends these; the encoder exists for the debug
+     * demo sensor (`:core:demo`) and for round-trip tests of the decoder.
      */
     fun encode(frame: Frame): ByteArray {
         fun le(size: Int) = WireBuffer.allocate(size)
