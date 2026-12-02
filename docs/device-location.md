@@ -88,6 +88,12 @@ an empty country, and the owner can edit it before Save.
   The draft is locked while it waits, and closing the picker does not stop the lookup. A new link
   resets the form, stops the lookup and drops the waiting Save, so nothing is sent.
 - A confirmed Save makes the country the board's. A cell picked after that keeps it.
+- Every page 1 readback, after Save, a mobility tap or a setup bit, lands on the current form, so
+  a country found while it was sent stays. A write or read that a new link outran leaves the new
+  form alone. Site and board writes follow the same rule.
+- A drafted area or country the board does not store yet is unsaved
+  (`DeviceLocationState.unsaved`). The setup Location page keeps Next off until it is saved, so an
+  edit is never sent without Save and never dropped by Next.
 - The country is never used as NTP residency proof.
 
 ## Mobility and GNSS

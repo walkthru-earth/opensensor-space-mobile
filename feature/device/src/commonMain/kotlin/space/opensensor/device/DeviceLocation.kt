@@ -79,6 +79,16 @@ data class DeviceLocationState(
     /** The draft replaces a stored cell, so new rows take the new cell and the current file splits. */
     val cellChanges: Boolean get() = storedCell.isNotEmpty() && draft.cell != storedCell
 
+    /**
+     * The draft cell or country is not what the board stores, so only Save sends it. Setup's Next waits
+     * for it. A moving Thing takes no configured cell and shows no draft.
+     */
+    val unsaved: Boolean get() {
+        if (supported != true || mobility == ThingMobility.MOVING) return false
+        val stored = DeviceLocationDraft.from(page?.location ?: LocationConfig())
+        return draft.cell != stored.cell || draft.country != stored.country
+    }
+
     /** This state with everything a read or saved [page] says, keeping the [draft] and [result]. */
     fun withPage(page: DeviceConfig): DeviceLocationState {
         val loc = page.location ?: LocationConfig()

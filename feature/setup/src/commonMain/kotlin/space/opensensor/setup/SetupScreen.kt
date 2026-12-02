@@ -233,7 +233,8 @@ private fun LazyListScope.stepItems(
         id == StepId.NAME -> item(key = "name") { NameCard(s, controller) }
         id == StepId.LOCATION || id == StepId.MOBILITY -> {
             configItem(config) { state -> DeviceLocationForm(state, onConfigAction) }
-            if (step?.required == true && !step.satisfied) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
+            val unsaved = config?.location?.unsaved == true
+            if (unsaved || (step?.required == true && !step.satisfied)) item(key = "location-needed") { InfoNote(stringResource(Res.string.setup_location_needed)) }
         }
         id == StepId.SITE -> configItem(config) { state -> DeviceSiteForm(state, onConfigAction, showSave = false) }
         id == StepId.WIFI -> configItem(config) { state -> WifiForm(state, onConfigAction) }
@@ -385,7 +386,8 @@ private fun DoneCard(s: SetupUiState, onOpenSensor: (String) -> Unit) {
 /**
  * Back, Skip and Next. Next on a page with unsaved values is the explicit save. Site sends its keys
  * in their own `SET_CONFIG` and a board step its declared keys, and the page moves on once the board
- * confirms them and keeps the step's bit. Skip sends only the bit, and is off while a save runs. A bit
+ * confirms them and keeps the step's bit. The location page is the exception. Only the area map's
+ * Save sends an area, so Next waits while the drafted area or country is unsaved. Skip sends only the bit, and is off while a save runs. A bit
  * the sensor did not confirm says so above the buttons, and Retry sends only the bit again. An
  * unsupported required step offers Leave, setup stays pending until the app is updated.
  */
@@ -398,6 +400,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val savesSite = step?.id == StepId.SITE && site?.dirty == true
     val boardFields = step?.takeIf { it.kind == PlanStepKind.GENERIC }?.fields.orEmpty()
     val savesBoard = config != null && config.board.changes(boardFields).isNotEmpty()
+    val unsavedLocation = (step?.id == StepId.LOCATION || step?.id == StepId.MOBILITY) && config?.location?.unsaved == true
     val working = config?.location?.working == true || site?.working == true || config?.board?.working == true
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (s.ackFailed) {
@@ -439,7 +442,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                         else -> controller.next(ack = ack)
                     }
                 },
-                enabled = s.canAdvance && !busy && canSave,
+                enabled = s.canAdvance && !busy && canSave && !unsavedLocation,
             )
         }
     }

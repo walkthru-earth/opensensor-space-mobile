@@ -60,7 +60,9 @@ device, and nothing is asked at launch.
   Fixed or Moving choice. Its area is picked on the full screen area map, the same one Device
   settings opens ([device-location.md](device-location.md)), and Moving needs no cell
   ([device-location.md](device-location.md#mobility-and-gnss)). Next waits until the sensor confirms
-  a saved H3 cell or Moving. Next on Site or a board step saves the changed values and moves on once
+  a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
+  country is not what the sensor stores (`DeviceLocationState.unsaved`), Next stays off and the page
+  asks to save a location. Next on Site or a board step saves the changed values and moves on once
   the sensor confirms them. Next and Skip then set the step's bit in `thing.setup_ack` and move on
   only once the sensor reads it back. When it does not, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before Done resumes at the first step not done.
