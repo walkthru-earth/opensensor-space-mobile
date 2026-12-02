@@ -24,7 +24,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,6 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.FloatingSurface
+import space.opensensor.designsystem.appLocale
 import space.opensensor.map.resources.Res
 import space.opensensor.map.resources.map_no_places
 import space.opensensor.map.resources.map_search_clear
@@ -75,7 +75,7 @@ fun PlaceSearchField(
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
-    val locale = Locale.current
+    val locale = appLocale()
     val arabic = locale.language == "ar"
     Column(modifier.fillMaxWidth()) {
         FloatingSurface(Modifier.fillMaxWidth()) {

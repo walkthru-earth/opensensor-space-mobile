@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -40,6 +39,7 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.action_cancel
 import space.opensensor.device.resources.action_reconnect
@@ -311,7 +311,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onDis
     }
     // A board action is named by its template label, else its key.
     val heading = title?.let { stringResource(it) }
-        ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(Locale.current.language) ?: it.field.key }
+        ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,

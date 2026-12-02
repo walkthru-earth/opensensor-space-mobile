@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.LiveReading
@@ -23,6 +22,7 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
 import space.opensensor.today.resources.Res
@@ -98,7 +98,7 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
         Spacer(Modifier.height(12.dp))
         Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusDot(hintColor(step.colorHint) ?: quiet, size = 12)
-            FitText(step.label.get(Locale.current.language), style = MaterialTheme.typography.titleSmall, color = onCard)
+            FitText(step.label.get(preferredLanguage()), style = MaterialTheme.typography.titleSmall, color = onCard)
         }
     }
     if (reading == null) {
