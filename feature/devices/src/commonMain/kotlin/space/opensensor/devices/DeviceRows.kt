@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -45,6 +44,7 @@ import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.pm25Label
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -292,7 +292,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val metric = day.metric
         val step = line.step
         val (dayOfMonth, month) = DeviceText.utcDayMonth(day.startEpochS)
-        val label = metric.basis?.let { pm25Label(it) } ?: metric.label(Locale.current.language)
+        val label = metric.basis?.let { pm25Label(it) } ?: metric.label(preferredLanguage())
         val date = "$dayOfMonth ${stringResource(MONTHS[month - 1])}"
         // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit.
         val template = stringResource(if (step != null) Res.string.scan_archive_day else Res.string.scan_archive_day_plain)

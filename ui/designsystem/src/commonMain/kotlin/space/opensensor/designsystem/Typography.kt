@@ -152,13 +152,20 @@ fun usesCairoText(language: String, direction: LayoutDirection): Boolean =
     usesArabicScript(language) || direction == LayoutDirection.Rtl
 
 /**
- * The app's language, read where Compose resources read it (`Locale.current`), so the font always
- * matches the strings on screen. Each platform first moves the language its own resources resolved
- * to the front (Android `AppLanguage`, iOS `AppLanguage` in `AppDelegate.swift`), so a phone set to
- * French then Arabic gets Arabic strings, Cairo and a right-to-left layout together.
+ * The app's locale, read where Compose resources read it (`Locale.current`), so the font and every
+ * template label always match the strings on screen. Each platform first moves the language its own
+ * resources resolved to the front (Android `AppLanguage`, iOS `AppLanguage` in `AppDelegate.swift`),
+ * so a phone set to French then Arabic gets Arabic strings, Cairo and a right-to-left layout together.
+ * Compose 1.13 deprecates `Locale.current` for `LocalLocale`, but Compose Multiplatform 1.13.0
+ * resources still pick strings by `Locale.current`, so this is the one place that reads it.
  */
+@Suppress("DEPRECATION")
 @Composable
-fun preferredLanguage(): String = Locale.current.language
+fun appLocale(): Locale = Locale.current
+
+/** The language of [appLocale]. */
+@Composable
+fun preferredLanguage(): String = appLocale().language
 
 /**
  * The type scale. Headings are bold and rounded like the website (`.brand-page h1..h4` are weight

@@ -1,12 +1,13 @@
 [versions]
-composeMultiplatform = "1.12.2"
-composeMultiplatformMaterial3 = "1.9.0"
+composeMultiplatform = "1.13.0"
+# The material3 that the CMP 1.13.0 release notes name, based on Jetpack material3 1.5.0.
+composeMultiplatformMaterial3 = "1.13.0"
 androidGradlePlugin = "9.5.3"
 androidxCore = "1.19.1"
 androidxLifecycle = "2.11.1"
 androidxActivity = "1.13.0"
-# Compose 1.12, the line CMP 1.12.2 maps to. BOM 2026.11.01 (Compose 1.13) waits for a stable CMP 1.13.
-androidxComposeBom = "2026.09.00"
+# Compose 1.13 and material3 1.5.0, the Jetpack line CMP 1.13.0 is based on. Move it with composeMultiplatform.
+androidxComposeBom = "2026.11.01"
 androidxHilt = "1.4.0"
 androidxRoom = "2.8.5"
 # The androidx.sqlite that Room 2.8.5 requires. 2.7 waits for a stable Room that names it.
@@ -24,11 +25,11 @@ kotlin = "2.4.21"
 ksp = "2.3.14"
 # Must equal the runtime that the JetBrains navigation3-ui POM names (docs/adr/0001-shared-navigation.md).
 nav3Core = "1.2.0"
-# Multiplatform Navigation 3 UI. CMP 1.12.2 release notes name 1.2.0-rc01, this is its stable release. Pins nav3Core 1.2.0.
+# Multiplatform Navigation 3 UI, the version the CMP 1.13.0 release notes name. Pins nav3Core 1.2.0.
 jetbrainsNavigation3 = "1.2.0"
-# Multiplatform lifecycle, paired with CMP 1.12.1 and 1.12.2. Android resolves to androidx.lifecycle, raised to androidxLifecycle where a module names androidx.lifecycle directly.
+# Multiplatform lifecycle, the version the CMP 1.13.0 release notes name. Android resolves to androidx.lifecycle, raised to androidxLifecycle where a module names androidx.lifecycle directly.
 jetbrainsLifecycle = "2.11.0"
-# Multiplatform Navigation Event, the version navigation3-ui 1.2.0 names. Android resolves to androidx.navigationevent.
+# Multiplatform Navigation Event, the version navigation3-ui 1.2.0 and the CMP 1.13.0 release notes name. Android resolves to androidx.navigationevent.
 jetbrainsNavigationEvent = "1.1.0"
 # Multiplatform saved state and atomicfu are transitive only. The iOS builds of every shared module are held to
 # the versions the :ios:shared framework resolves (alignIosLibraryVersions in build-logic).
