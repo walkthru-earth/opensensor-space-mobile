@@ -2,6 +2,7 @@ package space.opensensor.device
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.WifiScanState
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -89,13 +90,10 @@ data class DeviceConfigUiState(
     }
 }
 
-/** Which settings a `SET_CONFIG` changed, for the confirmation line. */
-enum class DeviceConfigChange { PAIRING, WIFI_SENT, WIFI_ON, WIFI_OFF, LAN_ON, LAN_OFF, BONDS_CLEARED }
-
-/** Device requests a notice can name. */
-enum class DeviceConfigCommand { GET_CONFIG, SET_CONFIG, REBOOT, GET_TOKEN, ROTATE_TOKEN }
-
-/** One-off outcomes for the snackbar. None carries a passkey, passphrase or token. */
+/**
+ * One-off outcomes for the snackbar. None carries a passkey, passphrase or token. A device outcome
+ * is a shared [DeviceMessage] in [Device], worded once by `DeviceMessageText.kt` in `:ui:strings`.
+ */
 sealed interface DeviceConfigNotice {
     data class Problem(val problem: ConfigProblem) : DeviceConfigNotice
     data object StickerInvalid : DeviceConfigNotice
@@ -104,25 +102,11 @@ sealed interface DeviceConfigNotice {
     data object SensorNotConfirmed : DeviceConfigNotice
     data object SensorFailed : DeviceConfigNotice
 
-    /** The link is doing something else, nothing was sent. */
-    data object Busy : DeviceConfigNotice
-    data class Saved(val change: DeviceConfigChange, val rebootRequired: Boolean) : DeviceConfigNotice
-
-    /** `ERROR` 12. [key] is the protocol key the device named, shown verbatim. */
-    data class KeyRejected(val key: String) : DeviceConfigNotice
-
     /**
-     * A passphrase or PIN change was refused before sending, because the live link is the plaintext
-     * LAN socket. The snackbar offers the Bluetooth reconnect (#155).
+     * What the sensor or the link answered. [DeviceMessage.SecretNeedsBluetooth] offers the
+     * Bluetooth reconnect on the snackbar (#155).
      */
-    data object SecretNeedsBluetooth : DeviceConfigNotice
-    data class Rejected(val command: DeviceConfigCommand) : DeviceConfigNotice
-    data class Failed(val command: DeviceConfigCommand) : DeviceConfigNotice
-    data object Rebooting : DeviceConfigNotice
-    data object TokenStored : DeviceConfigNotice
-
-    /** The sensor took a new token. [stored] when this phone already holds it, else fetch it again later. */
-    data class TokenRotated(val stored: Boolean) : DeviceConfigNotice
+    data class Device(val message: DeviceMessage) : DeviceConfigNotice
 
     /** The board took a confirmed board action. */
     data object BoardActionSent : DeviceConfigNotice
@@ -196,7 +180,7 @@ interface DeviceConfigSource {
     fun refreshConfig()
 
     /** One validated `SET_CONFIG`. [patch] prints its keys only. */
-    fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange)
+    fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange)
 
     /** `REBOOT`, then reconnect. Called only after the user confirmed it. */
     fun reboot()

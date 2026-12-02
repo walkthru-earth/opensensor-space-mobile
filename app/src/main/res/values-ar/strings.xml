@@ -11,10 +11,6 @@
     <string name="locale_tag">ar</string>
 
     <!-- Common -->
-    <string name="action_not_now">ليس الآن</string>
-    <string name="action_reconnect">إعادة الاتصال</string>
-    <string name="nav_disconnect">قطع الاتصال</string>
-    <string name="nav_back">رجوع</string>
 
     <!-- Scan (Home) -->
     <string name="scan_fake">جهاز وهمي للتصحيح</string>
@@ -24,11 +20,8 @@
     <!-- Sensor states -->
 
     <!-- Device -->
-    <string name="device_screen_title">الجهاز</string>
     <string name="device_title">الجهاز</string>
-    <string name="device_unnamed">جهاز بلا اسم</string>
     <string name="device_connected_over">متصل عبر %1$s</string>
-    <string name="device_refresh">تحديث الإعدادات</string>
     <string name="device_firmware">البرنامج الثابت</string>
     <string name="device_protocol">البروتوكول</string>
     <string name="device_schema">المخطط</string>
@@ -59,8 +52,6 @@
     <string name="autosync_wake_ble_drop">ينقطع اتصال Bluetooth أثناء النافذة ثم يعود بعدها.</string>
     <string name="autosync_explain">مهمة في الخلفية تنسخ الملفات الجديدة مع إشعار بالتقدّم. يختار Android الوقت المناسب بالضبط ويتخطاها عند انخفاض البطارية. الانضمام إلى شبكة Wi-Fi يبدأ فحصًا أيضًا. تُفحص الملفات تمامًا كما في مزامنة الكل، ولا يُطلب من المستشعر حذف أي شيء أبدًا.</string>
 
-    <string name="sensor_scan_unrecognized">هذا الرمز الشريطي ليس ملصق Plantower معروفًا. اكتبه يدويًا إن لزم.</string>
-    <string name="sensor_scan_unavailable">الماسح غير متاح. اكتب ما على الملصق أدناه.</string>
 
     <!-- Files -->
     <string name="files_connect_to_list">اتصل لعرض الملفات على المستشعر.</string>
@@ -76,8 +67,6 @@
     <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
     <string name="perm_lan_settings_title">الشبكة المحلية متوقفة</string>
     <string name="perm_lan_settings_body">فعّل الوصول إلى الشبكة المحلية لتطبيق opensensor.space في الإعدادات. يظل Bluetooth يعمل.</string>
-    <string name="perm_continue">متابعة</string>
-    <string name="perm_open_settings">فتح الإعدادات</string>
 
     <!-- Info sheets -->
     <string name="info_file_chart_body">عمود لكل ملف تمت مزامنته بترتيب الملفات. الأعمدة الباهتة فيها قراءات صالحة قليلة، مثلًا أثناء الإحماء. الأعمدة المتقطعة وقتها مقدَّر. المس عمودًا لقراءة ملفه وصفوفه ومدته الزمنية ومتوسطه.</string>

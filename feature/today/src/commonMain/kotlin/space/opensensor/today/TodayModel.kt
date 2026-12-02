@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -77,19 +78,6 @@ data class TodaySnapshot(
     val thing: ThingStatus get() = ThingStatus(connection, reconnecting != null, sync.running, heldInBackground)
 }
 
-/** A device command Today can send. It is confirmed by the user first. */
-enum class TodayCommand { FLUSH }
-
-/** One-off outcomes the platform reports back to Today. */
-sealed interface TodayNotice {
-    data class Finalized(val rows: Int, val files: Int) : TodayNotice
-    data class Rejected(val command: TodayCommand) : TodayNotice
-    data class Failed(val command: TodayCommand) : TodayNotice
-
-    /** The link is doing something else, nothing was sent. */
-    data object Busy : TodayNotice
-}
-
 /**
  * The port between the shared Today screen and a platform's live link. Android adapts
  * `DeviceFacade`, iOS adapts the companion state of `BluetoothCompanion` and
@@ -97,7 +85,13 @@ sealed interface TodayNotice {
  */
 interface TodaySource {
     val snapshot: StateFlow<TodaySnapshot>
-    val notices: Flow<TodayNotice>
+
+    /**
+     * One-off outcomes for the snackbar, as shared [DeviceMessage]s worded once by `DeviceMessageText.kt`
+     * in `:ui:strings`. Today sends only `FLUSH`, so it sees [DeviceMessage.Finalized], [DeviceMessage.Busy],
+     * and [DeviceMessage.CommandRejected] or [DeviceMessage.CommandFailed] for it.
+     */
+    val notices: Flow<DeviceMessage>
 
     /** Smart Sync. The sync engine checks the device clock on its own, see `SmartSyncPolicy`. */
     fun sync()

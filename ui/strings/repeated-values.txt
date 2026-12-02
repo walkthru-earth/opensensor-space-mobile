@@ -1,0 +1,81 @@
+# English words still under more than one key, one line per text with its owners as module/key.
+# CopyLintTest.repeatedValuesOnlyShrink keeps this list exact. Remove a line when its copies become one key.
+app/autosync_bluetooth ui/designsystem/transport_ble
+app/autosync_wake_off feature/device/value_off
+app/autosync_wifi feature/device/wifi_title feature/setup/setup_wifi_title
+app/chart_touch feature/history/chart_touch
+app/device_boot feature/files/fm_boot feature/today/device_boot
+app/device_config_read feature/today/device_config_read
+app/device_connected_over feature/today/device_connected_over
+app/device_default feature/today/device_default
+app/device_dictionary feature/today/device_dictionary
+app/device_firmware feature/today/device_firmware
+app/device_id feature/today/device_id
+app/device_link feature/today/device_link
+app/device_max_read feature/today/device_max_read
+app/device_payload feature/today/device_payload
+app/device_protocol feature/today/device_protocol
+app/device_schema feature/today/device_schema
+app/device_schema_cols feature/today/device_schema_cols
+app/device_thing feature/history/history_dev_thing feature/today/device_thing
+app/device_title feature/today/device_title ui/strings/device_screen_title
+app/files_bytes_of feature/files/files_bytes_of
+app/files_stop feature/device/location_stop feature/devices/scan_button_stop feature/files/files_stop feature/today/sync_stop
+app/fm_rows_count/one feature/debug/fm_rows_count/one feature/files/fm_rows_count/one
+app/fm_rows_count/other feature/debug/fm_rows_count/other feature/files/fm_rows_count/other
+app/notif_device ui/strings/notif_device
+app/notif_failures/one ui/strings/notif_failures/one
+app/notif_failures/other ui/strings/notif_failures/other
+app/notif_problems ui/strings/notif_problems
+app/notif_synced/one ui/strings/notif_synced/one
+app/notif_synced/other ui/strings/notif_synced/other
+app/notif_verified ui/strings/notif_verified
+app/perm_bt_body feature/devices/perm_bt_body
+app/perm_lan_body feature/device/perm_lan_body
+app/perm_lan_title feature/device/lan_allow
+app/scan_more feature/discover/discover_more feature/files/files_more feature/today/station_more
+app/unit_bytes ui/strings/unit_bytes
+app/unit_gigabytes ui/strings/unit_gigabytes
+app/unit_kilobytes ui/strings/unit_kilobytes
+app/unit_megabytes feature/settings/storage_megabytes ui/strings/unit_megabytes
+feature/debug/debug_clear feature/device/bonds_forget_button feature/settings/storage_clear
+feature/debug/debug_log_retry feature/device/site_retry feature/files/files_retry feature/files/fm_rows_retry feature/setup/setup_retry
+feature/debug/scan_files/one feature/devices/scan_files/one feature/files/scan_files/one feature/settings/storage_old_files_count/one
+feature/debug/scan_files/other feature/devices/scan_files/other feature/files/scan_files/other feature/settings/storage_old_files_count/other
+feature/device/board_save feature/device/location_save
+feature/device/board_title feature/setup/setup_board_title
+feature/device/bonds_title feature/setup/setup_bonds_title
+feature/device/device_back feature/history/history_back feature/setup/setup_back ui/strings/action_back
+feature/device/site_title feature/setup/setup_site_title
+feature/device/v1_title feature/settings/settings_title ui/strings/nav_settings
+feature/device/wifi_off ui/strings/msg_wifi_off
+feature/devices/info_privacy feature/settings/info_privacy
+feature/discover/discover_area_count/one feature/history/history_track_areas/one
+feature/discover/discover_area_count/other feature/history/history_track_areas/other
+feature/discover/discover_max feature/files/fm_col_max
+feature/discover/discover_min feature/files/fm_col_min
+feature/discover/discover_sensors/one ui/strings/autosync_sensors/one
+feature/discover/discover_sensors/other ui/strings/autosync_sensors/other
+feature/discover/discover_updated_hours_ago/one feature/discover/discover_updated_hours_ago/other
+feature/discover/discover_window_short_latest_day feature/history/history_range_day
+feature/files/files_share_all/one feature/files/share_files/one
+feature/files/files_share_all/other feature/files/share_files/other
+feature/files/files_title feature/today/station_files
+feature/files/history_of feature/history/history_of
+feature/files/row_groups/one feature/today/row_groups/one
+feature/files/row_groups/other feature/today/row_groups/other
+feature/history/history_dev_title feature/settings/level_developer
+feature/history/history_earlier feature/history/history_page_earlier
+feature/history/history_no_value ui/designsystem/value_not_available
+feature/history/history_title feature/today/station_history
+feature/settings/settings_storage feature/today/storage_title
+feature/settings/storage_cancel ui/map/map_access_cancel ui/strings/action_cancel
+feature/settings/storage_old_files_find feature/setup/setup_find_title
+feature/setup/setup_close ui/designsystem/info_close
+feature/today/mood_smoky_advice ui/designsystem/mood_smoky_line
+feature/today/sync_end_bluetooth_off ui/strings/msg_sync_end_bluetooth_off
+feature/today/sync_end_wifi_access ui/strings/msg_sync_end_wifi_access
+feature/today/today_forget feature/today/today_forget_button
+ui/map/map_access_continue ui/strings/perm_continue
+ui/map/map_access_not_now ui/strings/action_not_now
+ui/map/map_access_open_settings ui/strings/perm_open_settings

@@ -12,17 +12,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import space.opensensor.app.R
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigEffects
 import space.opensensor.device.LanAccess
 import space.opensensor.device.StickerScan
 import space.opensensor.device.StickerScans
 import space.opensensor.device.onAction
+import space.opensensor.strings.resources.sensor_scan_unavailable
+import space.opensensor.strings.resources.sensor_scan_unrecognized
 import space.opensensor.ui.components.CollectEvents
 import space.opensensor.ui.components.showScreenMessage
 import space.opensensor.ui.permissions.AccessDialogs
@@ -30,6 +31,7 @@ import space.opensensor.ui.permissions.LanPermission
 import space.opensensor.ui.permissions.rememberBluetoothAccess
 import space.opensensor.ui.permissions.rememberLocalNetworkAccess
 import space.opensensor.ui.permissions.rememberNotificationPermission
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * Stateful entry for the Device screen: the ViewModel, one-off events, the companion-device and
@@ -52,8 +54,8 @@ fun DeviceRoute(
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var stickerScan by remember { mutableStateOf<StickerScan?>(null) }
-    val scanUnrecognized = stringResource(R.string.sensor_scan_unrecognized)
-    val scanUnavailable = stringResource(R.string.sensor_scan_unavailable)
+    val scanUnrecognized = stringResource(SharedRes.string.sensor_scan_unrecognized)
+    val scanUnavailable = stringResource(SharedRes.string.sensor_scan_unavailable)
 
     CollectEvents(viewModel.events) { ev ->
         snackbar.showScreenMessage(ev)

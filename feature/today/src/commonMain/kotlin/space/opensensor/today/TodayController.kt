@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import space.opensensor.data.DeviceMessage
 import space.opensensor.family.air.Pm25NowCast
 import space.opensensor.settings.DetailLevel
 
@@ -47,10 +48,10 @@ class TodayController(
     private val _dialog = MutableStateFlow<TodayDialog?>(null)
     val dialog: StateFlow<TodayDialog?> = _dialog.asStateFlow()
 
-    private val _notices = MutableSharedFlow<TodayNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _notices = MutableSharedFlow<DeviceMessage>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Outcomes to show as a snackbar. */
-    val notices: SharedFlow<TodayNotice> = _notices.asSharedFlow()
+    val notices: SharedFlow<DeviceMessage> = _notices.asSharedFlow()
 
     init {
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }

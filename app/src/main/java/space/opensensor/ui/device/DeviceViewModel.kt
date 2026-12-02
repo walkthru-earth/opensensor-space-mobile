@@ -52,7 +52,6 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.settings.DetailLevel
-import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
@@ -256,18 +255,7 @@ class DeviceViewModel @AssistedInject constructor(
         override suspend fun readBoardSettings() = repository.readBoardSettings()
         override suspend fun writeBoardSettings(patch: ConfigPatch) = repository.writeBoardSettings(patch)
 
-        override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = repository.applyConfig(
-            patch,
-            when (change) {
-                DeviceConfigChange.PAIRING -> DeviceMessage.ConfigChange.PAIRING
-                DeviceConfigChange.WIFI_SENT -> DeviceMessage.ConfigChange.WIFI_SENT
-                DeviceConfigChange.WIFI_ON -> DeviceMessage.ConfigChange.WIFI_ON
-                DeviceConfigChange.WIFI_OFF -> DeviceMessage.ConfigChange.WIFI_OFF
-                DeviceConfigChange.LAN_ON -> DeviceMessage.ConfigChange.LAN_ON
-                DeviceConfigChange.LAN_OFF -> DeviceMessage.ConfigChange.LAN_OFF
-                DeviceConfigChange.BONDS_CLEARED -> DeviceMessage.ConfigChange.BONDS_CLEARED
-            },
-        )
+        override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = repository.applyConfig(patch, change)
 
         override fun reboot() = repository.rebootAndReconnect()
         override fun scanWifi() = repository.startWifiScan()
@@ -423,4 +411,4 @@ internal fun Flow<DeviceEvent>.screenMessages(): Flow<ScreenMessage> =
 
 /** The secret refused on LAN, as the shared controller's notice that offers the Bluetooth reconnect. */
 internal fun Flow<DeviceEvent>.configNotices(): Flow<DeviceConfigNotice> =
-    filter { it.isSecretNeedsBluetooth() }.map { DeviceConfigNotice.SecretNeedsBluetooth }
+    filter { it.isSecretNeedsBluetooth() }.map { DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth) }

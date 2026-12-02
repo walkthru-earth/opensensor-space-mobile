@@ -206,10 +206,6 @@
     <string name="files_empty_title">لا توجد ملفات بعد</string>
     <string name="files_empty_body">صِل مستشعرًا وزامنه لتُحفظ ملفاته هنا.</string>
     <!-- Byte counts and transfer rates. The value is the number. -->
-    <string name="unit_bytes">%1$s بايت</string>
-    <string name="unit_kilobytes">%1$s كيلوبايت</string>
-    <string name="unit_megabytes">%1$s ميغابايت</string>
-    <string name="unit_gigabytes">%1$s غيغابايت</string>
     <string name="unit_bytes_per_second">%1$s بايت/ث</string>
     <string name="unit_kilobytes_per_second">%1$s كيلوبايت/ث</string>
     <string name="unit_megabytes_per_second">%1$s ميغابايت/ث</string>
