@@ -39,11 +39,16 @@ internal class IosDemo(
     private val sensor: DemoSensor = DemoSensor(),
     /** The app's runner, set by [collections]. A test passes its own. */
     private val engines: () -> SensorSync? = { engine },
+    /** The app's collections, set by [collections]. A test passes its own. */
+    private val collections: () -> SensorCollections? = { runs },
 ) : DemoRoutes {
     private val wire = SyncWire()
     private var scope: CoroutineScope? = null
     private var link: IosLink? = null
     private var run: SyncHandle? = null
+
+    /** The current sync, as Swift's `runToken`. A cancelled run's late callbacks find it changed and write nothing. */
+    private var runToken: Any? = null
     private var commandRun: SyncHandle? = null
     private var upkeepRun: SyncHandle? = null
 
@@ -120,6 +125,7 @@ internal class IosDemo(
     fun close(notice: CompanionNotice = CompanionNotice.DISCONNECTED) {
         val wasOpen = scope != null
         closeWhenIdle = false
+        runToken = null
         run?.cancel()
         run = null
         commandRun?.cancel()
@@ -153,27 +159,33 @@ internal class IosDemo(
 
     /** Syncs the demo through the app's shared collections, as Swift does for a Bluetooth sensor. */
     fun sync(onlyName: String?) {
-        val runs = runs
+        val runs = collections()
         if (runs == null || link?.isOpen != true || run != null || commandRun != null) {
             state.today.commandRefused()
             return
         }
         state.bluetoothSyncStarted()
+        val token = Any()
+        runToken = token
         var ended = false
         val handle = runs.collect(
             ThingId.BleAddress(device),
             onlyName,
             LinkPreference.BLE,
             RunOrigin.USER,
-            progress = state::bluetoothSyncProgressed,
+            progress = { progress -> if (runToken === token) state.bluetoothSyncProgressed(progress) },
             finished = { result ->
                 ended = true
-                run = null
-                state.bluetoothSyncFinished(result)
-                settle()
+                // A run that close() cancelled must not end a real sensor's sync.
+                if (runToken === token) {
+                    runToken = null
+                    run = null
+                    state.bluetoothSyncFinished(result)
+                    settle()
+                }
             },
         )
-        if (!ended) run = handle
+        if (!ended && runToken === token) run = handle
     }
 
     /** A confirmed command from Today over the demo link. */
@@ -186,9 +198,12 @@ internal class IosDemo(
         }
         state.today.commandStarted()
         commandRun = engine.command(link, command) { result ->
-            commandRun = null
-            state.today.commandFinished(result)
-            settle()
+            // A command on a closed link must not end a real sensor's command, as Swift's commandEnded checks.
+            if (this@IosDemo.link === link) {
+                commandRun = null
+                state.today.commandFinished(result)
+                settle()
+            }
         }
     }
 

@@ -14,6 +14,7 @@ import space.opensensor.archive.IosArchiveStore
 import space.opensensor.data.archive.IosArchiveDatabase
 import space.opensensor.data.sync.ThingSources
 import space.opensensor.demo.DemoSensor
+import space.opensensor.model.ThingId
 import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
@@ -22,6 +23,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** The debug demo sensor on iOS (#310) runs the shared pages over the shared `:core:demo` board. */
 class IosDemoTest {
@@ -35,8 +38,44 @@ class IosDemoTest {
         }
     }
 
-    private fun CoroutineScope.demo(state: CompanionState, opened: Opened, sensor: DemoSensor, engine: SensorSync? = null) =
-        IosDemo(state, opened::open, main = coroutineContext[ContinuationInterceptor]!!, work = Dispatchers.Default, sensor = sensor, engines = { engine })
+    private fun CoroutineScope.demo(
+        state: CompanionState,
+        opened: Opened,
+        sensor: DemoSensor,
+        engine: SensorSync? = null,
+        collections: () -> SensorCollections? = { null },
+    ) = IosDemo(
+        state,
+        opened::open,
+        main = coroutineContext[ContinuationInterceptor]!!,
+        work = Dispatchers.Default,
+        sensor = sensor,
+        engines = { engine },
+        collections = collections,
+    )
+
+    /** A real runner over a fresh archive, its callbacks on this test's main loop. */
+    private suspend fun CoroutineScope.withEngine(body: suspend (SensorSync) -> Unit) {
+        val base = NSTemporaryDirectory().trimEnd('/') + "/ios-demo-" + NSUUID().UUIDString()
+        val store = IosArchiveStore("$base/SensorArchive", "$base/archive-partial", Dispatchers.Default)
+        val database = IosArchiveDatabase(store, "$base/database")
+        try {
+            val main = coroutineContext[ContinuationInterceptor]!!
+            body(SensorSync(store, database.index, Dispatchers.Default, main, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None))
+        } finally {
+            database.close()
+            NSFileManager.defaultManager.removeItemAtPath(base, null)
+        }
+    }
+
+    /** A demo whose syncs run through collections on [engine], lent the demo's own link on this test's main loop. */
+    private fun CoroutineScope.syncingDemo(state: CompanionState, sensor: DemoSensor, engine: SensorSync): Pair<IosDemo, SensorCollections> {
+        val main = coroutineContext[ContinuationInterceptor]!!
+        var demo: IosDemo? = null
+        val provider = IosLinkProvider({ demo?.linkFor(it) }, 5.seconds, main, { _, _, done -> done(DialResult.REFUSED) }, poll = 10.milliseconds)
+        val runs = SensorCollections(engine, provider, { _, _, _, _ -> }, Dispatchers.Default, main, progressInterval = 0)
+        return demo(state, Opened(), sensor, engine) { runs }.also { demo = it } to runs
+    }
 
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) {
         while (!check()) delay(10)
@@ -179,12 +218,7 @@ class IosDemoTest {
 
     @Test
     fun theLastPageLeavingDuringACommandClosesOnceTheCommandEnds() = runBlocking<Unit> {
-        val base = NSTemporaryDirectory().trimEnd('/') + "/ios-demo-" + NSUUID().UUIDString()
-        val store = IosArchiveStore("$base/SensorArchive", "$base/archive-partial", Dispatchers.Default)
-        val database = IosArchiveDatabase(store, "$base/database")
-        try {
-            val main = coroutineContext[ContinuationInterceptor]!!
-            val engine = SensorSync(store, database.index, Dispatchers.Default, main, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None)
+        withEngine { engine ->
             val state = CompanionState()
             val sensor = DemoSensor()
             val demo = demo(state, Opened(), sensor, engine)
@@ -199,9 +233,69 @@ class IosDemoTest {
             until { !link.isOpen }
             assertNull(state.selectedId)
             assertNull(demo.linkFor(sensor.deviceId))
-        } finally {
-            database.close()
-            NSFileManager.defaultManager.removeItemAtPath(base, null)
+        }
+    }
+
+    @Test
+    fun theLastPageLeavingDuringASyncClosesOnceTheSyncEnds() = runBlocking<Unit> {
+        withEngine { engine ->
+            val state = CompanionState()
+            val sensor = DemoSensor()
+            val (demo, runs) = syncingDemo(state, sensor, engine)
+            demo.open()
+            until { demo.linkFor(sensor.deviceId) != null }
+            val link = assertNotNull(demo.linkFor(sensor.deviceId))
+
+            // The smallest file, so the run ends well inside the wait.
+            demo.sync(sensor.files.minBy { it.bytes.size }.name)
+            assertTrue(state.syncBusy)
+            demo.closeIdle()
+            assertTrue(link.isOpen)
+
+            until { !runs.isActive(ThingId.BleAddress(sensor.deviceId)) }
+            until { !link.isOpen }
+            assertFalse(state.syncBusy)
+            assertNull(state.selectedId)
+        }
+    }
+
+    @Test
+    fun aSyncCancelledByCloseLeavesTheNextSensorsSyncAlone() = runBlocking<Unit> {
+        withEngine { engine ->
+            val state = CompanionState()
+            val sensor = DemoSensor()
+            val (demo, runs) = syncingDemo(state, sensor, engine)
+            demo.open()
+            until { demo.linkFor(sensor.deviceId) != null }
+            demo.sync(null)
+
+            demo.close()
+            // A real sensor's sync starts before the cancelled demo run reports its end.
+            state.bluetoothSyncStarted()
+            until { !runs.isActive(ThingId.BleAddress(sensor.deviceId)) }
+            delay(300)
+
+            assertTrue(state.syncBusy)
+            assertNull(state.lastSyncResult)
+        }
+    }
+
+    @Test
+    fun aCommandCancelledByCloseLeavesTheNextSensorsCommandAlone() = runBlocking<Unit> {
+        withEngine { engine ->
+            val state = CompanionState()
+            val sensor = DemoSensor()
+            val demo = demo(state, Opened(), sensor, engine)
+            demo.open()
+            until { demo.linkFor(sensor.deviceId) != null }
+            demo.command(SensorCommand.FLUSH)
+
+            demo.close()
+            // A real sensor's command starts before the cancelled demo command reports its end.
+            state.today.commandStarted()
+            delay(1_000)
+
+            assertTrue(state.today.commandBusy)
         }
     }
 
