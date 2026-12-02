@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.DeviceContinuityPolicy
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
@@ -514,4 +515,11 @@ class DevicesBridge internal constructor(
     /** A controller for one My devices entry, cleared with its scope. */
     internal fun controller(scope: CoroutineScope): DevicesController =
         DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup)
+}
+
+/** The pipe up to the sensor at [address] for a Thing page chip, LAN before Bluetooth, null while no link is up. */
+internal fun DevicesBridge.transportFor(address: String): TransportKind? = when {
+    state.connectedLanForThing(thingFor(address)) != null -> TransportKind.LAN
+    state.connected && state.selectedId.equals(address, ignoreCase = true) -> TransportKind.BLE
+    else -> null
 }

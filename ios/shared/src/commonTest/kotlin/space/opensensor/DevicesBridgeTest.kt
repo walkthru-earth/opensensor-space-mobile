@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.devices.ActiveLink
@@ -519,5 +520,40 @@ class DevicesBridgeTest {
 
         bridge.startCollectAll()
         assertEquals(listOf<Pair<String, String?>>(a to null), calls.collected, "the open Wi-Fi session is not taken over")
+    }
+
+    private val dict = "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809"
+
+    private fun info(thing: String) = "{\"proto\":3,\"thing\":\"$thing\",\"dev\":\"112233445566\",\"dict\":\"$dict\"}"
+
+    @Test fun theThingChipNamesBluetoothOnlyForTheSensorOnTheReadyLink() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        bridge.sensorOpened(a, "A", "st-a", "aabbccddeeff")
+        bridge.sensorOpened(b, "B", "st-b", "112233445566")
+        assertNull(bridge.transportFor(a), "no link is up")
+        state.connectionStarted(a)
+        assertNull(bridge.transportFor(a), "a link still opening shows no chip")
+        assertTrue(state.receiveInfo(info("st-a")))
+        assertEquals(TransportKind.BLE, bridge.transportFor(a))
+        assertEquals(TransportKind.BLE, bridge.transportFor(a.uppercase()), "peripheral ids match without case")
+        assertNull(bridge.transportFor(b), "another sensor's page shows no chip")
+    }
+
+    @Test fun theThingChipNamesWifiForASensorOnALanSessionAndPrefersItOverBluetooth() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        bridge.sensorOpened(a, "A", "st-a", "aabbccddeeff")
+        bridge.sensorOpened(b, "B", "st-b", "112233445566")
+        state.lanSessionChanged("aq-b", true, false, "connected", 0, 0, 0)
+        state.lanInfoReceived("aq-b", info("st-b"))
+        assertEquals(TransportKind.LAN, bridge.transportFor(b))
+        assertNull(bridge.transportFor(a), "a session of another thing shows no chip")
+
+        state.connectionStarted(b)
+        assertTrue(state.receiveInfo(info("st-b")))
+        assertEquals(TransportKind.LAN, bridge.transportFor(b), "Wi-Fi wins while both links are up")
+        state.lanSessionChanged("aq-b", false, false, "disconnected", 0, 0, 0)
+        assertEquals(TransportKind.BLE, bridge.transportFor(b), "the chip falls back to Bluetooth when Wi-Fi drops")
     }
 }

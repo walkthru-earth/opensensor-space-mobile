@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="history_title">السجل</string>
-    <string name="history_back">رجوع</string>
     <string name="history_loading">جارٍ تحميل الأرشيف…</string>
     <string name="history_from">السجل من</string>
     <string name="history_current">الحالي</string>
