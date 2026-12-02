@@ -31,11 +31,18 @@ val SetupUiState.drawsAreaMap: Boolean get() {
 }
 
 /**
- * The one rule for moving on from the wizard's page. Next, Retry after an unconfirmed bit, and the
- * move once a save or ack ends all ask it. The page passes [SetupUiState.canAdvance], no form is
- * sending, and an unsaved area holds the page that draws the area map. A plan that drops the Location
- * step while its page shows cannot open the way, as the hold follows the page and not the plan step.
- * Skip is not asked, since it leaves the page without its values.
+ * The one rule for moving on from the wizard's page, asked by Next and by Retry after an unconfirmed
+ * bit before they send. The page passes [SetupUiState.canAdvance], no form is sending, and an unsaved
+ * area holds the page that draws the area map. A plan that drops the Location step while its page
+ * shows cannot open the way, as the hold follows the page and not the plan step. Skip is not asked,
+ * since it leaves the page without its values.
  */
 fun mayAdvance(state: SetupUiState, forms: SetupForms): Boolean =
     state.canAdvance && !forms.working && !(forms.locationUnsaved && state.drawsAreaMap)
+
+/**
+ * The rule again once the save or bit of Next or Retry ended, before the page moves on. That work sets
+ * and clears the forms' working flag itself, and a derived form state can still show it, so the flag
+ * is not asked again. An area drafted while the bit was sent still holds the page.
+ */
+fun mayMoveOn(state: SetupUiState, forms: SetupForms): Boolean = mayAdvance(state, forms.copy(working = false))

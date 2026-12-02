@@ -275,18 +275,17 @@ class SetupController(
      * then sets the step's bit with [ack], and moves on once both are confirmed. A refused save or an
      * unconfirmed ack stays on the page and sets [SetupUiState.ackFailed], as does a save that ends
      * after Back left it. On Done it sets the hidden bits still clear and leaves. [forms] reads the page's
-     * forms live, and [mayAdvance] is asked before the work starts and again before the page moves on.
+     * forms live. [mayAdvance] is asked before the work starts and [mayMoveOn] before the page moves on.
      */
     fun next(
         save: (suspend () -> Boolean)? = null,
         ack: suspend (Collection<StepId>) -> Boolean = { true },
-        forms: () -> SetupForms = { SetupForms() },
+        forms: () -> SetupForms,
     ) {
         val s = _state.value
-        val mayLeave = { mayAdvance(_state.value, forms()) }
-        if (!mayLeave()) return
+        if (!mayAdvance(s, forms())) return
         when (val page = s.page) {
-            is SetupPage.Step -> busy(page, mayLeave) {
+            is SetupPage.Step -> busy(page, forms) {
                 if (page.id == StepId.NAME) {
                     val id = s.selected?.id ?: return@busy false
                     port.saveNickname(id, s.nickname.trim().ifEmpty { null })
@@ -295,29 +294,31 @@ class SetupController(
             }
             SetupPage.Done -> {
                 if (acks(s, page).isEmpty()) return finish()
-                busy(page, mayLeave) { acked(page, ack) }
+                busy(page, forms) { acked(page, ack) }
             }
             SetupPage.Find, SetupPage.Loading -> Unit
         }
     }
 
-    /** Skips an optional step, setting its bit too. Ignored while Next saves. */
-    fun skip(ack: suspend (Collection<StepId>) -> Boolean = { true }) {
+    /**
+     * Skips an optional step, setting its bit too. Ignored while Next saves or a form under the page
+     * sends. An unsaved area does not hold it, since Skip leaves the page without its values.
+     */
+    fun skip(ack: suspend (Collection<StepId>) -> Boolean = { true }, forms: () -> SetupForms) {
         val s = _state.value
         val page = s.page as? SetupPage.Step ?: return
-        if (!s.canSkip) return
-        busy(page) { acked(page, ack) }
+        if (!s.canSkip || forms().working) return
+        busy(page, moveOn = null) { acked(page, ack) }
     }
 
     /**
      * Sends only the step bits again after [SetupUiState.ackFailed], the page's values are already
      * saved. It asks [mayAdvance] like Next, so an area drafted after the failed bit holds the page.
      */
-    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean, forms: () -> SetupForms = { SetupForms() }) {
+    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean, forms: () -> SetupForms) {
         val s = _state.value
-        val mayLeave = { mayAdvance(_state.value, forms()) }
-        if (!s.ackFailed || !mayLeave()) return
-        busy(s.page, mayLeave) { acked(s.page, ack) }
+        if (!s.ackFailed || !mayAdvance(s, forms())) return
+        busy(s.page, forms) { acked(s.page, ack) }
     }
 
     /** The bits a page sets, its own and the hidden steps' on a step, the hidden ones still clear on Done. */
@@ -336,9 +337,10 @@ class SetupController(
 
     /**
      * Runs [work] with Next and Skip off, and moves on when it succeeds while the wizard is still on
-     * [from] and [mayLeave] still holds. An area drafted while the bit was sent keeps the page.
+     * [from] and [mayMoveOn] passes for the forms [moveOn] reads. An area drafted while the bit was sent
+     * keeps the page. Skip passes no forms, as nothing on the page holds it.
      */
-    private fun busy(from: SetupPage, mayLeave: () -> Boolean = { true }, work: suspend () -> Boolean) {
+    private fun busy(from: SetupPage, moveOn: (() -> SetupForms)?, work: suspend () -> Boolean) {
         _state.update { it.copy(saving = true, ackFailed = false) }
         scope.launch {
             val ok = try {
@@ -346,7 +348,7 @@ class SetupController(
             } finally {
                 _state.update { it.copy(saving = false) }
             }
-            if (ok && _state.value.page == from && mayLeave()) {
+            if (ok && _state.value.page == from && (moveOn == null || mayMoveOn(_state.value, moveOn()))) {
                 if (from == SetupPage.Done) finish() else advance()
             }
         }

@@ -389,8 +389,9 @@ private fun DoneCard(s: SetupUiState, onOpenSensor: (String) -> Unit) {
  * confirms them and keeps the step's bit. The location page is the exception. Only the area map's
  * Save sends an area, so the page holds while the drafted area or country is unsaved. Skip sends only
  * the bit, and is off while a save runs. A bit the sensor did not confirm says so above the buttons,
- * and Retry sends only the bit again. Next, Retry and the move after either ask [mayAdvance]. An
- * unsupported required step offers Leave, setup stays pending until the app is updated.
+ * and Retry sends only the bit again. Next and Retry ask [mayAdvance] before they send and [mayMoveOn]
+ * before the page moves on. An unsupported required step offers Leave, setup stays pending until the
+ * app is updated.
  */
 @Composable
 private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: SetupController, device: DeviceConfigController?) {
@@ -421,7 +422,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
             }
             Spacer(Modifier.weight(1f))
             if (step?.skippable == true) {
-                TextButton(onClick = { controller.skip(ack) }, enabled = s.canSkip && !forms.working, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { controller.skip(ack, liveForms) }, enabled = s.canSkip && !forms.working, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(Res.string.setup_skip))
                 }
             }

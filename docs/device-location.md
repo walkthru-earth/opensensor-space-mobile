@@ -93,7 +93,7 @@ an empty country, and the owner can edit it before Save.
   form alone. Site and board writes follow the same rule.
 - A drafted area or country the board does not store yet is unsaved
   (`DeviceLocationState.unsaved`). The setup Location page keeps Next and Retry off until it is
-  saved, and an area drafted while a setup bit is sent keeps the page (`mayAdvance`). An edit is
+  saved, and an area drafted while a setup bit is sent keeps the page (`mayAdvance`, `mayMoveOn`). An edit is
   never sent without Save and never dropped by Next.
 - The country is never used as NTP residency proof.
 

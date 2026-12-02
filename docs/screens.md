@@ -63,10 +63,12 @@ device, and nothing is asked at launch.
   a saved H3 cell or Moving. Only the area map's Save sends an area, so while the drafted area or
   country is not what the sensor stores (`DeviceLocationState.unsaved`), Next and Retry stay off and
   the page asks to save a location. One pure rule, `mayAdvance` in `SetupGate.kt`, decides this for
-  Next, Retry and the move once their bit is kept. It holds the page that draws the area map by its
-  id, so a plan that drops the Location step while it shows does not open the way. Next on Site or a board step saves the changed values and moves on once
-  the sensor confirms them. Next and Skip then set the step's bit in `thing.setup_ack` and move on
-  only once the sensor reads it back. When it does not, the page says the sensor did not confirm the
+  Next and Retry before they send, and `mayMoveOn` asks it again once their bit is kept, without the
+  form's own sending flag. It holds the page that draws the area map by its id, so a plan that drops
+  the Location step while it shows does not open the way. Next, Retry and Skip stay off while a form
+  sends. Next on Site or a board step saves the changed values and moves on once the sensor confirms
+  them. Next and Skip then set the step's bit in `thing.setup_ack` and move on only once the sensor
+  reads it back. When it does not, the page says the sensor did not confirm the
   step and Retry sends only the bit again. A setup left before Done resumes at the first step not done.
   After pairing, the close arrow and system back both ask
   "Leave setup?" first, and old firmware fails on Find with the update message. A sensor under Nearby

@@ -23,6 +23,7 @@ import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import space.opensensor.data.ble.ConfigSnapshot
@@ -53,6 +54,9 @@ import kotlin.test.assertTrue
 private class LocationSource(var location: LocationConfig, var mobility: String? = null) : DeviceConfigSource {
     var written: DeviceConfig? = null
     var writes = 0
+
+    /** The page 1 write answers after a short wait, like a radio write. */
+    var slow = false
     override val snapshot = MutableStateFlow(
         DeviceConfigSnapshot(
             address = "AA",
@@ -67,6 +71,7 @@ private class LocationSource(var location: LocationConfig, var mobility: String?
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
     override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = location, thing = mobility?.let { ThingConfig(mobility = it) })
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
+        if (slow) delay(50)
         writes++
         return written
     }
@@ -262,7 +267,7 @@ class SetupScreenTest {
 
     @Test
     fun retryWaitsForAnAreaDraftedAfterTheSensorMissedTheBit() = runComposeUiTest {
-        // CodeRabbit on SetupScreen.kt line 445, through the real screen and Device settings controller.
+        // Through the real screen and Device settings controller.
         val port = FakePort()
         val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
         val version = SetupAck.version(manifest.setup.map { it.id.id })
@@ -287,5 +292,26 @@ class SetupScreenTest {
         waitForIdle()
         assertEquals(writes, source.writes, "Retry sent no bit")
         assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
+    }
+
+    @Test
+    fun nextMovesOnOnceTheSensorKeepsTheBit() = runComposeUiTest {
+        // The bit write sets and clears the location form's working flag, and the move once it is
+        // kept must not wait on that flag.
+        val port = FakePort()
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val version = SetupAck.version(manifest.setup.map { it.id.id })
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val run = show(port, source, manifest = manifest)
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
+        source.written = Plans.page(cell = Plans.CELL, setupV = version, ack = 0b11)
+        source.slow = true
+        onNode(hasText("Next") and hasClickAction()).performClick()
+        waitUntil(timeoutMillis = 3000) { source.writes > 0 && !c.state.value.saving }
+        waitForIdle()
+        assertFalse(c.state.value.ackFailed)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.state.value.page, "one Next moves on once the bit is kept")
     }
 }

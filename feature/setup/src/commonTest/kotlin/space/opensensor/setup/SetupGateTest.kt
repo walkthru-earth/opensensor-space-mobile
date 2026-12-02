@@ -36,8 +36,8 @@ class SetupGateTest {
 
     @Test
     fun anUnsavedAreaHoldsTheLocationPageAfterItsStepLeftThePlan() {
-        // CodeRabbit on SetupScreen.kt line 403. No template Location, and a Thing that is no longer
-        // fixed drops the app's own Location step while its page still shows the area map.
+        // No template Location, and a Thing that is no longer fixed drops the app's own Location step
+        // while its page still shows the area map.
         val plan = Plans.plan(Plans.manifest(Plans.step("wifi")), Plans.page(mobility = "unknown"))
         val s = on(StepId.LOCATION, plan)
         assertTrue(s.step == null && s.canAdvance, "the plan no longer holds the page")
@@ -48,7 +48,7 @@ class SetupGateTest {
 
     @Test
     fun retryStaysOffWhileAnAreaDraftedAfterAFailedBitIsUnsaved() {
-        // CodeRabbit on SetupScreen.kt line 445. Retry asks the same rule as Next.
+        // Retry asks the same rule as Next.
         val s = on(StepId.LOCATION, located).copy(ackFailed = true)
         assertFalse(mayAdvance(s, unsaved))
         assertTrue(mayAdvance(s, saved))
@@ -68,5 +68,13 @@ class SetupGateTest {
         assertFalse(mayAdvance(on(StepId.LOCATION, noCell), saved), "a fixed Thing needs its cell")
         assertFalse(mayAdvance(SetupUiState(page = SetupPage.Loading, paired = true), saved))
         assertFalse(mayAdvance(SetupUiState(), saved), "Find has no Next")
+    }
+
+    @Test
+    fun theMoveAfterTheWorkAsksTheAreaButNotTheWorkingFlag() {
+        val s = on(StepId.LOCATION, located)
+        assertTrue(mayMoveOn(s, SetupForms(working = true)), "the work itself set the flag")
+        assertFalse(mayMoveOn(s, SetupForms(locationUnsaved = true, working = true)))
+        assertFalse(mayMoveOn(on(StepId.LOCATION, located, saving = true), saved))
     }
 }
