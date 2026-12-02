@@ -335,24 +335,31 @@ actor LanSession {
     private func parse() {
         guard !closed else { return }
         do {
-            while !readPaused, replies.count < Self.maxQueuedReplies, let body = try frames.next() {
-                if let sink {
-                    switch wire.frameKind(data: body) {
-                    case .reply:
-                        // False past the high mark. The link's resume call clears it again.
-                        if !sink.offer(frame: body) { readPaused = true }
-                        continue
-                    case .invalid: throw LanFailure.invalidReply
-                    default: break
-                    }
-                }
-                guard let reply = decode(body) else { throw LanFailure.invalidReply }
+            while !readPaused, replies.count < Self.maxQueuedReplies, let lent = try frames.next({ try take($0) }) {
+                guard let reply = lent else { continue }
                 if reply.kind == "status" { sink?.offerStatus(json: reply.json) }
                 route(reply)
             }
         } catch {
             shutdown(reason: .invalidReply)
         }
+    }
+
+    /// One frame body lent by the buffer. A reply goes to the shared link, which copies it once, and
+    /// nil comes back. Any other frame is decoded from its own copy, since a `LanReply` keeps its body.
+    private func take(_ body: Data) throws -> LanReply? {
+        if let sink {
+            switch wire.frameKind(data: body) {
+            case .reply:
+                // False past the high mark. The link's resume call clears it again.
+                if !sink.offer(frame: body) { readPaused = true }
+                return nil
+            case .invalid: throw LanFailure.invalidReply
+            default: break
+            }
+        }
+        guard let reply = decode(LanFrameBuffer.owned(body)) else { throw LanFailure.invalidReply }
+        return reply
     }
 
     private func received(_ data: Data?, complete: Bool, failed: Bool) {

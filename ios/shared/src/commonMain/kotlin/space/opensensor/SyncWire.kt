@@ -112,10 +112,10 @@ class SyncWire {
             // The native layer never reads this count. Saturate the u32 into the Int field.
             is Frame.ListEnd -> SyncReply("listEnd", count = frame.count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             is Frame.Opened -> SyncReply("opened", name = frame.name, size = frame.size, crc = frame.crc32, handle = frame.handle)
-            is Frame.Chunk -> SyncReply("chunk", handle = frame.handle, offset = frame.offset, bytes = frame.payload)
+            is Frame.Chunk -> SyncReply("chunk", handle = frame.handle, offset = frame.offset)
             is Frame.ReadEnd -> SyncReply("readEnd", handle = frame.handle, offset = frame.nextOffset, code = frame.status)
             is Frame.Closed -> SyncReply("closed", handle = frame.handle)
-            is Frame.Token -> SyncReply("token", port = frame.port, bytes = frame.token)
+            is Frame.Token -> SyncReply("token", port = frame.port, token = frame.token)
             is Frame.Hello -> SyncReply("hello", code = frame.proto, count = frame.payloadMax, json = frame.infoJson)
             is Frame.LivePush -> SyncReply("live", json = frame.json)
             is Frame.StatusPush -> SyncReply("status", json = frame.json)
@@ -143,8 +143,18 @@ class SyncReply(
     /** ERROR only: the opcode of the request it answers, 0 for session errors. */
     val op: Int = 0,
     val json: String = "",
-    internal val bytes: ByteArray = EMPTY,
+    token: ByteArray = EMPTY,
 ) {
+    /** TOKEN bytes, until [takeToken] hands them out. Empty for other kinds. */
+    internal var token: ByteArray = token
+        private set
+
+    /**
+     * Hands the TOKEN bytes out once, so only one Kotlin array ever holds them. The caller zeroes
+     * it after use. Later calls return an empty array.
+     */
+    internal fun takeToken(): ByteArray = token.also { token = EMPTY }
+
     /**
      * How this frame ends a LAN handshake, the same rule as Android `TcpLinkDriver`. ERROR 14 rejects
      * the stored token. A BYE is read through the shared [peerClosedCause], so auth-failed (3) and

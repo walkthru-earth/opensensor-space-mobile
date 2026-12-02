@@ -47,32 +47,47 @@ enum TransferChecks {
     private static func frameBufferChecks() throws {
         var frames = LanFrameBuffer(cap: 1024)
         frames.append(Data([0x03]))
-        check(try frames.next() == nil)
+        check(try frames.next(LanFrameBuffer.owned) == nil)
         frames.append(Data([0x00, 0x21, 0x01]))
-        check(try frames.next() == nil)
+        check(try frames.next(LanFrameBuffer.owned) == nil)
         frames.append(Data([0x02, 0x02, 0x00, 0x07, 0x08, 0x01]))
-        check(try frames.next() == Data([0x21, 0x01, 0x02]))
-        check(try frames.next() == Data([0x07, 0x08]))
-        check(try frames.next() == nil)
+        check(try frames.next(LanFrameBuffer.owned) == Data([0x21, 0x01, 0x02]))
+        check(try frames.next(LanFrameBuffer.owned) == Data([0x07, 0x08]))
+        check(try frames.next(LanFrameBuffer.owned) == nil)
         precondition(frames.bufferedBytes == 1)
         frames.append(Data([0x00, 0x09]))
-        check(try frames.next() == Data([0x09]))
+        check(try frames.next(LanFrameBuffer.owned) == Data([0x09]))
         precondition(frames.bufferedBytes == 0)
         // A 64 KiB receive can carry many frames. All of them parse without losing order.
         var batch = Data()
         for index in 0..<200 { batch.append(contentsOf: [0x02, 0x00, 0x22, UInt8(index & 0xff)]) }
         frames.append(batch)
-        for index in 0..<200 { check(try frames.next() == Data([0x22, UInt8(index & 0xff)])) }
+        for index in 0..<200 { check(try frames.next(LanFrameBuffer.owned) == Data([0x22, UInt8(index & 0xff)])) }
         frames.cap = 4
         frames.append(Data([0x05, 0x00]))
         do {
-            _ = try frames.next()
+            _ = try frames.next(LanFrameBuffer.owned)
             fatalError("frame above the HELLO payload cap accepted")
         } catch is LanFrameError {}
+        // A body is lent in place. A reader that keeps one copies it, and the copy outlives the
+        // buffer reusing its storage for the next receive. Bodies are 64 bytes, above the 14 bytes
+        // Data stores inline, so a body kept without a copy would read the second frame.
+        let first = Data((0..<64).map { UInt8($0) })
+        let second = Data(repeating: 0xa5, count: 64)
+        var lent = LanFrameBuffer(cap: 1024)
+        lent.append(Data([0x40, 0x00]) + first)
+        let kept = try lent.next { body -> Data in
+            check(body == first)
+            return LanFrameBuffer.owned(body)
+        }
+        lent.append(Data([0x40, 0x00]) + second)
+        check(try lent.next(LanFrameBuffer.owned) == second)
+        check(kept == first)
+        check(try lent.next { _ in fatalError("no frame is buffered") } == nil)
         var zero = LanFrameBuffer(cap: 1024)
         zero.append(Data([0x00, 0x00]))
         do {
-            _ = try zero.next()
+            _ = try zero.next(LanFrameBuffer.owned)
             fatalError("empty frame accepted")
         } catch is LanFrameError {}
     }
