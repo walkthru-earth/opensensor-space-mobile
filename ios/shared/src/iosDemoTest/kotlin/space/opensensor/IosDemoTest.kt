@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package space.opensensor
 
 import kotlinx.coroutines.CoroutineScope
@@ -5,7 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSUUID
+import space.opensensor.archive.IosArchiveStore
+import space.opensensor.data.archive.IosArchiveDatabase
+import space.opensensor.data.sync.ThingSources
 import space.opensensor.demo.DemoSensor
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,8 +35,8 @@ class IosDemoTest {
         }
     }
 
-    private fun CoroutineScope.demo(state: CompanionState, opened: Opened, sensor: DemoSensor) =
-        IosDemo(state, opened::open, main = coroutineContext[ContinuationInterceptor]!!, work = Dispatchers.Default, sensor = sensor)
+    private fun CoroutineScope.demo(state: CompanionState, opened: Opened, sensor: DemoSensor, engine: SensorSync? = null) =
+        IosDemo(state, opened::open, main = coroutineContext[ContinuationInterceptor]!!, work = Dispatchers.Default, sensor = sensor, engines = { engine })
 
     private suspend fun until(check: () -> Boolean) = withTimeout(10_000) {
         while (!check()) delay(10)
@@ -125,5 +134,91 @@ class IosDemoTest {
         open("swift-id")
         assertEquals(listOf("close real", "open swift-id"), calls)
         assertNull(demo.linkFor(sensor.deviceId))
+    }
+
+    @Test
+    fun theLastPageLeavingWaitsForALeaseSuchAsCollectAllToEnd() = runBlocking<Unit> {
+        val state = CompanionState()
+        val sensor = DemoSensor()
+        val demo = demo(state, Opened(), sensor)
+        demo.open()
+        until { demo.linkFor(sensor.deviceId) != null }
+        val link = assertNotNull(demo.linkFor(sensor.deviceId))
+
+        // Collect all and Auto-sync borrow the link under a SYNC lease (IosLinkProvider.lend).
+        val lease = link.acquire(LeaseKind.SYNC)
+        demo.closeIdle()
+        delay(200)
+        assertTrue(link.isOpen)
+        assertEquals(IosDemo.PERIPHERAL, state.selectedId)
+
+        lease.end()
+        until { !link.isOpen }
+        assertNull(state.selectedId)
+        assertNull(demo.linkFor(sensor.deviceId))
+    }
+
+    @Test
+    fun openingTheDemoAgainKeepsALinkWhoseLastPageLeft() = runBlocking<Unit> {
+        val state = CompanionState()
+        val sensor = DemoSensor()
+        val demo = demo(state, Opened(), sensor)
+        demo.open()
+        until { demo.linkFor(sensor.deviceId) != null }
+        val link = assertNotNull(demo.linkFor(sensor.deviceId))
+
+        val lease = link.acquire(LeaseKind.FILES)
+        demo.closeIdle()
+        demo.open()
+        lease.end()
+        delay(300)
+        assertTrue(link.isOpen)
+        assertEquals(link, demo.linkFor(sensor.deviceId))
+        demo.close()
+    }
+
+    @Test
+    fun theLastPageLeavingDuringACommandClosesOnceTheCommandEnds() = runBlocking<Unit> {
+        val base = NSTemporaryDirectory().trimEnd('/') + "/ios-demo-" + NSUUID().UUIDString()
+        val store = IosArchiveStore("$base/SensorArchive", "$base/archive-partial", Dispatchers.Default)
+        val database = IosArchiveDatabase(store, "$base/database")
+        try {
+            val main = coroutineContext[ContinuationInterceptor]!!
+            val engine = SensorSync(store, database.index, Dispatchers.Default, main, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None)
+            val state = CompanionState()
+            val sensor = DemoSensor()
+            val demo = demo(state, Opened(), sensor, engine)
+            demo.open()
+            until { demo.linkFor(sensor.deviceId) != null }
+            val link = assertNotNull(demo.linkFor(sensor.deviceId))
+
+            demo.command(SensorCommand.FLUSH)
+            demo.closeIdle()
+            assertTrue(link.isOpen)
+
+            until { !link.isOpen }
+            assertNull(state.selectedId)
+            assertNull(demo.linkFor(sensor.deviceId))
+        } finally {
+            database.close()
+            NSFileManager.defaultManager.removeItemAtPath(base, null)
+        }
+    }
+
+    @Test
+    fun aRebootDropsTheDemoLinkAsADisconnectedPeripheralDoes() = runBlocking<Unit> {
+        val state = CompanionState()
+        val sensor = DemoSensor()
+        val demo = demo(state, Opened(), sensor)
+        demo.open()
+        until { demo.linkFor(sensor.deviceId) != null }
+        val link = assertNotNull(demo.linkFor(sensor.deviceId))
+
+        link.leased(LeaseKind.COMMAND) { it.reboot() }
+
+        until { demo.linkFor(sensor.deviceId) == null }
+        assertFalse(link.isOpen)
+        assertNull(state.selectedId)
+        assertFalse(state.connected)
     }
 }

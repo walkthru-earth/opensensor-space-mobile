@@ -8,10 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
 import space.opensensor.collection.LinkPreference
+import space.opensensor.data.ble.ConnectionState
 import space.opensensor.demo.DemoSensor
 import space.opensensor.model.ThingId
 import kotlin.coroutines.CoroutineContext
@@ -35,6 +37,8 @@ internal class IosDemo(
     private val work: CoroutineContext = Dispatchers.Default,
     /** One board for the process, so its config, files and token persist across connections like NVS. */
     private val sensor: DemoSensor = DemoSensor(),
+    /** The app's runner, set by [collections]. A test passes its own. */
+    private val engines: () -> SensorSync? = { engine },
 ) : DemoRoutes {
     private val wire = SyncWire()
     private var scope: CoroutineScope? = null
@@ -42,6 +46,9 @@ internal class IosDemo(
     private var run: SyncHandle? = null
     private var commandRun: SyncHandle? = null
     private var upkeepRun: SyncHandle? = null
+
+    /** The last page left while work held the link, so it closes once that work ends. */
+    private var closeWhenIdle = false
 
     /** The board's hardware id, lowercase. */
     val device: String get() = sensor.deviceId
@@ -55,6 +62,8 @@ internal class IosDemo(
 
     /** Connects to the board unless a connection is open or opening. */
     fun open() {
+        // Opening it again keeps the link, as for a Bluetooth sensor.
+        closeWhenIdle = false
         if (scope != null) return
         state.connectionStarted(PERIPHERAL)
         val scope = CoroutineScope(main + SupervisorJob())
@@ -82,12 +91,19 @@ internal class IosDemo(
             link.identify(identity.thing, identity.boot, identity.maxRead)
             this@IosDemo.link = link
             link.whenClosed { scope.launch { if (this@IosDemo.link === link) close(CompanionNotice.SENSOR_DISCONNECTED) } }
+            // The last lease ending settles a waiting close, as Swift's whenLeasesEnd does.
+            link.onLeaseChange { leased -> if (!leased && this@IosDemo.link === link) settle() }
+            // A REBOOT drops the board. The link is lost as when a peripheral disconnects.
+            launch {
+                sensor.connectionState.first { it is ConnectionState.Disconnected }
+                link.linkLost(IosLink.REASON_PEER_CLOSED)
+            }
             state.receiveStatus(sensor.readStatus().decodeToString())
             state.receiveLive(sensor.readLive().decodeToString())
             state.bluetoothSyncAvailable(true)
             // The same quiet once-per-connection upkeep Swift starts for a Bluetooth link.
             var upkeep: SyncHandle? = null
-            upkeep = engine?.upkeep(link) { if (upkeepRun === upkeep) upkeepRun = null }
+            upkeep = engines()?.upkeep(link) { if (upkeepRun === upkeep) upkeepRun = null }
             upkeepRun = upkeep
             launch { sensor.liveNotifications.collect { state.receiveLive(it.decodeToString()) } }
             launch {
@@ -103,6 +119,7 @@ internal class IosDemo(
     /** Ends the connection and any sync on it. Today shows [notice] when the demo is the open sensor. */
     fun close(notice: CompanionNotice = CompanionNotice.DISCONNECTED) {
         val wasOpen = scope != null
+        closeWhenIdle = false
         run?.cancel()
         run = null
         commandRun?.cancel()
@@ -117,9 +134,21 @@ internal class IosDemo(
         if (wasOpen && state.selectedId == PERIPHERAL) state.connectionClosedNoticed(notice)
     }
 
-    /** The last page of the demo left. The connection stays while a sync or command holds it. */
+    /**
+     * The last page of the demo left. A sync, a command or any lease on the link (Collect all,
+     * Auto-sync, Debug, Device settings, Files) delays the close until that work ends, as
+     * `BluetoothCompanion.closeIdle` does for a real sensor.
+     */
     fun closeIdle() {
-        if (run == null && commandRun == null) close()
+        if (scope == null) return
+        closeWhenIdle = true
+        settle()
+    }
+
+    /** Work on the link ended. A waiting close happens now if nothing else holds it. */
+    private fun settle() {
+        if (!closeWhenIdle || run != null || commandRun != null || link?.leased == true) return
+        close()
     }
 
     /** Syncs the demo through the app's shared collections, as Swift does for a Bluetooth sensor. */
@@ -141,6 +170,7 @@ internal class IosDemo(
                 ended = true
                 run = null
                 state.bluetoothSyncFinished(result)
+                settle()
             },
         )
         if (!ended) run = handle
@@ -148,7 +178,7 @@ internal class IosDemo(
 
     /** A confirmed command from Today over the demo link. */
     fun command(command: SensorCommand) {
-        val engine = engine
+        val engine = engines()
         val link = link
         if (engine == null || link?.isOpen != true || run != null || commandRun != null) {
             state.today.commandRefused()
@@ -158,6 +188,7 @@ internal class IosDemo(
         commandRun = engine.command(link, command) { result ->
             commandRun = null
             state.today.commandFinished(result)
+            settle()
         }
     }
 
