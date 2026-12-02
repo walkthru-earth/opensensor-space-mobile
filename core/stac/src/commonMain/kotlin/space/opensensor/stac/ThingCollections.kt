@@ -19,8 +19,9 @@ import space.opensensor.model.FileChecksum
  * What a Thing Collection reads from the newest footer of its Thing. [templateHref] and
  * [templateSha256] are the footer `template.href` and `template.sha256`, the board template the files
  * were written against, and [templateSha256] is SHA-256 hex. The constructor is private, so [of] is
- * the only way in and every field comes from one footer.
+ * the only way in and every field comes from one footer. [ConsistentCopyVisibility] keeps `copy` private too.
  */
+@ConsistentCopyVisibility
 data class CollectionFooter private constructor(
     val thingId: String,
     val mobility: OpenSensorFooter.Mobility,
