@@ -33,13 +33,14 @@ data class CollectionFooter(
 
     companion object {
         /**
-         * The Collection fields of a parsed [footer] whose JSON names [templateHref] as `template.href`,
-         * or null when the footer has no Thing id, mobility or SHA-256 hex template hash.
+         * The Collection fields of a parsed [footer], or null when the footer has no Thing id, mobility,
+         * `template.href` or SHA-256 hex template hash. The href is the footer's own
+         * [OpenSensorFooter.templateHref], so the Collection links the template the files name.
          */
-        fun of(footer: OpenSensorFooter, templateHref: String): CollectionFooter? = CollectionFooter(
+        fun of(footer: OpenSensorFooter): CollectionFooter? = CollectionFooter(
             thingId = footer.thingId ?: return null,
             mobility = footer.mobility ?: return null,
-            templateHref = templateHref,
+            templateHref = footer.templateHref ?: return null,
             templateSha256 = footer.templateSha256?.takeIf { FileChecksum.isSha256Hex(it.lowercase()) } ?: return null,
         )
     }

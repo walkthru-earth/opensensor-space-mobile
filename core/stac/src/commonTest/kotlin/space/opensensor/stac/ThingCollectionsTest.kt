@@ -173,7 +173,32 @@ class ThingCollectionsTest {
     fun aTemplateHashThatIsNotSha256HexIsRefused() {
         val footer = assertNotNull(OpenSensorFooter.parse(json("footers/m5stack-cores3.json").toString()))
         assertFailsWith<IllegalArgumentException> { CollectionFooter("t", footer.mobility!!, "https://example.org/t.json", "not-hex") }
-        assertNull(CollectionFooter.of(footer.copy(templateSha256 = "zz".repeat(32)), "https://example.org/t.json"))
+        assertNull(CollectionFooter.of(footer.copy(templateSha256 = "zz".repeat(32))))
+    }
+
+    @Test
+    fun theTemplateLinkIsTheFooterTemplateHref() {
+        val footerJson = json("footers/m5stack-cores3.json")
+        val footer = assertNotNull(OpenSensorFooter.parse(footerJson.toString()))
+        val href = footerJson["template"]!!.jsonObject["href"]!!.jsonPrimitive.content
+        assertEquals(href, assertNotNull(CollectionFooter.of(footer)).templateHref)
+        val moved = "https://example.org/moved/template.json"
+        val built = ThingCollections.build(
+            template = json(stacTemplatePath(footerJson)),
+            footer = assertNotNull(CollectionFooter.of(footer.copy(templateHref = moved))),
+            owner = ThingOwner.parse(text("owner-fixed.json")),
+            ledger = assertNotNull(CollectionLedger.of(listOf(json(FIXED_EXAMPLE)))),
+        )
+        val template = built["links"]!!.jsonArray.map { it.jsonObject }.single {
+            it["rel"]!!.jsonPrimitive.content == "describedby" && it["type"]!!.jsonPrimitive.content == "application/json"
+        }
+        assertEquals(moved, template["href"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aFooterWithoutATemplateHrefHasNoCollection() {
+        val footer = assertNotNull(OpenSensorFooter.parse(json("footers/m5stack-cores3.json").toString()))
+        assertNull(CollectionFooter.of(footer.copy(templateHref = null)))
     }
 
     @Test
@@ -309,10 +334,9 @@ class ThingCollectionsTest {
         val expected = json(collectionName)
         val footerJson = json(footerName)
         val footer = assertNotNull(OpenSensorFooter.parse(footerJson.toString()))
-        val href = footerJson["template"]!!.jsonObject["href"]!!.jsonPrimitive.content
         val built = ThingCollections.build(
             template = json(stacTemplatePath(footerJson)),
-            footer = assertNotNull(CollectionFooter.of(footer, href)),
+            footer = assertNotNull(CollectionFooter.of(footer)),
             owner = ThingOwner.parse(text(ownerName)),
             ledger = assertNotNull(CollectionLedger.of(listOf(json(itemName)))),
         )
@@ -325,7 +349,7 @@ class ThingCollectionsTest {
         val footerJson = json("footers/m5stack-cores3.json")
         val footer = assertNotNull(OpenSensorFooter.parse(footerJson.toString()))
         val ledger = assertNotNull(CollectionLedger.of(listOf(json(FIXED_EXAMPLE))))
-        val collectionFooter = assertNotNull(CollectionFooter.of(footer, "https://example.org/template.json"))
+        val collectionFooter = assertNotNull(CollectionFooter.of(footer))
         val board = JsonObject(json(stacTemplatePath(footerJson)) + buildJsonObject(template))
         return ThingCollections.build(board, collectionFooter, owner, ledger).also {
             assertTrue(it["partition:glob"]!!.jsonPrimitive.content.startsWith("s3://$PREFIX/thing=$THING/"))
