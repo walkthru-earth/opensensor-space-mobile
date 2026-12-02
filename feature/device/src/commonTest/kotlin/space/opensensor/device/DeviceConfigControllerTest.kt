@@ -115,8 +115,12 @@ private class FakeSource(
         readGate?.await()
         return page1()
     }
+
+    /** Holds a page 1 write open until completed. Null answers at once. */
+    var writeGate: CompletableDeferred<Unit>? = null
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
         wire += patch.encode()
+        writeGate?.await()
         if (keepsSetup) {
             val sent = lines(patch)
             sent[ConfigFields.THING_SETUP_V]?.let { setupV = it.toInt() }
@@ -895,6 +899,47 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(syncRunning = true)
         c.saveLocation()
         assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aCountryFoundDuringAMobilityWriteIsKept() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        source.mobilityAnswer = ThingMobility.FIXED
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        source.writeGate = CompletableDeferred()
+        source.mobilityAnswer = ThingMobility.MOVING
+        c.saveMobility(ThingMobility.MOVING)
+        found.complete("GH")
+        source.writeGate?.complete(Unit)
+        val loc = c.state.value.location
+        assertEquals(DeviceLocationResult.SAVED, loc.result)
+        assertEquals(ThingMobility.MOVING, loc.mobility)
+        assertEquals(CELL8, loc.draft.cell)
+        assertEquals("GH", loc.draft.country, "the readback keeps the country found while it was sent")
+    }
+
+    @Test
+    fun aMobilityWriteAcrossANewLinkLeavesTheResetForm() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        source.mobilityAnswer = ThingMobility.FIXED
+        val c = controller(source)
+        source.writeGate = CompletableDeferred()
+        source.mobilityAnswer = ThingMobility.MOVING
+        c.saveMobility(ThingMobility.MOVING)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.writeGate?.complete(Unit)
+        // The new link is still reading page 1, so the old write leaves its form alone.
+        assertTrue(c.state.value.location.working)
+        assertEquals(null, c.state.value.location.result)
+        source.readGate?.complete(Unit)
+        assertEquals(ThingMobility.MOVING, c.state.value.location.mobility)
+        assertEquals(null, c.state.value.location.result)
     }
 
     @Test

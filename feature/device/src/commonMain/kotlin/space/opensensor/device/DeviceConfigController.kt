@@ -600,13 +600,22 @@ class DeviceConfigController(
         if (loc.mobility == null || loc.mobility == mobility) return
         val patch = ConfigPatch.build { thingMobility(mobility) }
         location.value = loc.copy(working = true, result = null)
+        val epoch = locationEpoch
         scope.launch {
+            // The readback goes on the current form, so a country found during the write stays.
+            // A new link reset the form meanwhile, so the write leaves it alone.
             try {
                 val page = source.writeLocation(patch)
-                val read = page?.let(loc::withPage)
+                if (epoch != locationEpoch) return@launch
+                val current = location.value
+                val read = page?.let(current::withPage)
                 val result = if (read?.mobility == mobility) DeviceLocationResult.SAVED else DeviceLocationResult.NOT_CONFIRMED
-                location.value = (read ?: loc).copy(working = false, result = result)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED) }
+                location.value = (read ?: current).copy(working = false, result = result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (epoch == locationEpoch) location.update { it.copy(working = false, result = DeviceLocationResult.FAILED) }
+            }
         }
     }
 

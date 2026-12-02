@@ -64,7 +64,12 @@ def write(zip_path: Path) -> None:
         with zipfile.ZipFile(zip_path) as z:
             z.extractall(tmp)
         shp = Path(tmp) / SHP
-        subprocess.run(["duckdb", "-c", SQL.format(shp=shp, out=OUT)], check=True)
+        subprocess.run(["duckdb", "-c", SQL.format(shp=quoted(shp), out=quoted(OUT))], check=True)
+
+
+def quoted(path: Path) -> str:
+    """The path inside a SQL string literal, with each single quote doubled."""
+    return str(path).replace("'", "''")
 
 
 def main() -> None:
