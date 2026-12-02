@@ -457,6 +457,7 @@ class DeviceFacadeTest {
         h.places.put(ThingPlace("older-thing", "85283472fffffff", 1L))
         assertEquals(2, h.places.all.size)
         h.repo.forget(ADDRESS)
+        assertTrue("no epoch of a forgotten Thing stays", h.thingEpochs.forDevice(ADDRESS).isEmpty())
         assertTrue("no cell of an older epoch stays on the phone", h.places.all.isEmpty())
     }
 
