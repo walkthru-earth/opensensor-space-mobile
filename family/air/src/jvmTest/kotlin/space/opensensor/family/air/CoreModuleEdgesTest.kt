@@ -119,7 +119,7 @@ class CoreModuleEdgesTest {
 
         /** `:core:database` production edges. A change here is a change to the module graph in docs/architecture.md. */
         val DATABASE_MAIN_EDGES = mapOf(
-            "commonMain" to setOf(":core:archive", ":core:sync"),
+            "commonMain" to setOf(":core:archive", ":core:history", ":core:sync"),
         )
 
         const val UNKNOWN = "unknown"

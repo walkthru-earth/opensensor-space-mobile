@@ -478,7 +478,7 @@ byte for byte the same for the same download. `BundledPlacesTest` keeps it under
 | `libs.versions.toml` | all modules |
 | `verify` task in root `build.gradle.kts`, `build-logic/src/main/kotlin/Gates.kt` | pre-push hook and `verify.yml` (both call it) |
 | manifest permissions | AGENTS.md non-negotiables; `LanPermission`, `NotificationPermission`, `RuntimeAccess` |
-| `FakeTransport` behaviour | `AutoSyncRunnerTest`, `HistoryDeriverTest` and every debug demo |
+| `FakeTransport` behaviour | `AutoSyncRunnerTest`, `DeviceFacadeTest`, `ConcurrentArchiveTest` and every debug demo |
 | `.editorconfig` ktlint rules | the pre-commit hook and CI's `pre-commit --all-files` |
 | `app/src/main/keepRules/*.keep` or the release `optimization` block | the published APK; needs a host `-Popensensor.localRelease=true` build and a phone run |
 | `app/lint-baseline.xml` | `lintDebug` in `verify`; new warnings fail the gate |

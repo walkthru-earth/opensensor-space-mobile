@@ -14,6 +14,8 @@ kotlin {
         commonMain.dependencies {
             // ArchiveIndex, PrunedFiles and ArchiveRecord are the ports this module adapts.
             api(project(":core:archive"))
+            // HistoryTiers and DerivedDays are the History ports RoomHistoryTiers and RoomDerivedDays adapt (#304).
+            api(project(":core:history"))
             // Public adapters implement its ports (KnownDevice, RoomListCursors, RoomThingPlaces, RoomThingSources).
             api(project(":core:sync"))
             api(libs.androidx.room.runtime)

@@ -28,9 +28,9 @@ data class TierBucket(
 data class DaySpan(val count: Int = 0, val firstDayS: Long? = null, val lastDayS: Long? = null)
 
 /**
- * The aggregate tiers (15 min, hour, day) History reads for Week, Month and Year. Android serves them
- * from Room (`metric_bucket`, built by `HistoryDeriver`). iOS computes them from the archive in
- * memory ([ArchiveHistoryTiers]). Both are pure caches of the verified files.
+ * The aggregate tiers (15 min, hour, day) History reads for Week, Month and Year. Both phones serve
+ * them from Room (`metric_bucket` through `RoomHistoryTiers`), built by [HistoryDeriver]. They are
+ * pure caches of the verified files.
  */
 interface HistoryTiers {
     /** Buckets of [tier] for [metricId] whose start is in `[fromS, toS)`, oldest first. Re-emits when the tiers change. */

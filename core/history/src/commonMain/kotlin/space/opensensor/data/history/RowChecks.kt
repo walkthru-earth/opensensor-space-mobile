@@ -7,7 +7,7 @@ import space.opensensor.model.RowCheck
 /**
  * Which family [RowCheck] runs on the rows of a template (#91). The daily builder stores its flags in
  * the [FLAGS_COLUMN] of the day file, beside the raw columns, and rolls them into the [FLAGS_ID] and
- * [cleanId] tier companions. A source's check id is part of its day signature ([ArchiveHistoryTiers.sourceLine]),
+ * [cleanId] tier companions. A source's check id is part of its day signature ([DeriveSignature.sourceLine]),
  * so a rule change rebuilds exactly the checked days and nothing else.
  */
 fun interface RowChecks {

@@ -110,11 +110,11 @@ class StoredQcTest {
     @Test
     fun theCheckIdIsPartOfTheDaySignature() {
         val record = record(humidPm25Parquet())
-        val plain = ArchiveHistoryTiers.sourceLine(record, CoreS3Files, RowChecks.NONE)
-        val checked = ArchiveHistoryTiers.sourceLine(record, CoreS3Files, above100)
+        val plain = DeriveSignature.sourceLine(record, CoreS3Files, RowChecks.NONE)
+        val checked = DeriveSignature.sourceLine(record, CoreS3Files, above100)
         assertEquals("$plain:q${Above100.id}", checked)
         val next = object : RowCheck by Above100 { override val id = "test-above-100-v2" }
-        assertTrue(checked != ArchiveHistoryTiers.sourceLine(record, CoreS3Files, RowChecks { next }))
+        assertTrue(checked != DeriveSignature.sourceLine(record, CoreS3Files, RowChecks { next }))
     }
 
     @Test

@@ -80,7 +80,12 @@ open class HistoryBenchmark {
         sources = records.map { r -> DailyParquetSource(r) { ParquetFile.wrap(bytes.getValue(r.key)) } }
         val index = Index(records)
         val store = Store(bytes)
-        val tiers = ArchiveHistoryTiers(store, index)
+        // A Day window reads files, never the tiers.
+        val tiers = object : HistoryTiers {
+            override fun observe(thing: String, metricId: String, tier: Resolution, fromS: Long, toS: Long): Flow<List<TierBucket>> = flowOf(emptyList())
+            override fun observeDays(thing: String): Flow<DaySpan> = flowOf(DaySpan())
+            override fun observeMetricsWithData(thing: String): Flow<Set<String>> = flowOf(emptySet())
+        }
         val daily = Sink()
         DailyParquetBuilder.build(thing, day, sources, daily, nowEpochS = (day + 2) * 86_400)
         val derivedBytes = daily.bytes()
