@@ -225,8 +225,8 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   endpoints and logs use the theme's `mono()` style. `ThemeLintTest` in `:ui:strings` fails on a
   raw card radius, `RoundedCornerShape`, `FontFamily`, `sp` size or `Color(0x` literal in a
   screen, and on a screen list without the two tokens, with a short allowlist for map swatches,
-  map labels, a sensor declared colour and the connection banner. History joins the rule when
-  its metrics work lands. The components live in `:ui:designsystem` for both apps. Every
+  map labels, a sensor declared colour and the connection banner. History follows the rule,
+  with three allowed entries in its screen for now. The components live in `:ui:designsystem` for both apps. Every
   control uses a curved card, never a circle or full pill. `PillButton` (Signal blue with ink
   text and a trailing arrow, the one primary action) and `OutlinePillButton` use
   `FloatingControl.Shape`. Chips, `MoodPill`, small buttons and segmented rows use
