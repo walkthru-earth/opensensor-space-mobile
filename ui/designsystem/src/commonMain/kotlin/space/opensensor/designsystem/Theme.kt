@@ -112,7 +112,7 @@ val BrandDarkScheme = brandColorScheme(BrandTokens.Dark, dark = true)
  */
 val CardShape: RoundedCornerShape = RoundedCornerShape(32.dp)
 
-/** A map or picture inside a card's padding. Its curve follows [CardShape] at that inset. */
+/** A map or picture inside a card's padding. A smaller curve than [CardShape], so it reads as content, not a nested card. */
 val CardInsetShape: RoundedCornerShape = RoundedCornerShape(16.dp)
 
 /** A legend swatch beside a map or chart label. A small key shape, not a card. */

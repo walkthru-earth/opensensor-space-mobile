@@ -22,18 +22,18 @@ class ThemeLintTest {
     ) + File(Catalogues.root, "feature").listFiles().orEmpty().filter { it.isDirectory }.sorted()
         .map { "feature/${it.name}/src/commonMain/kotlin" }
 
-    /** `file rule` pairs allowed to break a rule. Keep this short and say why. */
+    /** `path rule` pairs allowed to break a rule. Keep this short and say why. */
     private val allowed: Set<String> = setOf(
         // MapLibre label sizes are part of the map style, not Compose text.
-        "DiscoverMap.kt size",
+        "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverMap.kt size",
         // The legend swatches and the scale bar are small map key shapes, not cards.
-        "DiscoverScreen.kt shape",
+        "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverScreen.kt shape",
         // A colour the sensor declares in its template, parsed from its hex string.
-        "GenericCards.kt colour",
+        "feature/today/src/commonMain/kotlin/space/opensensor/today/GenericCards.kt colour",
         // The History chart card and list. Another open change edits this file now (#369, #351).
-        "HistoryScreen.kt card",
-        "HistoryScreen.kt gap",
-        "HistoryScreen.kt padding",
+        "$HISTORY_SCREEN card",
+        "$HISTORY_SCREEN gap",
+        "$HISTORY_SCREEN padding",
     )
 
     @Test
@@ -42,7 +42,7 @@ class ThemeLintTest {
             File(Catalogues.root, dir).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
         }
         assertTrue(files.size > 50, "found only ${files.size} sources")
-        val found = files.flatMap { file -> breaks(file.name, file.readText()) }.toSet()
+        val found = files.flatMap { file -> breaks(file.relativeTo(Catalogues.root).invariantSeparatorsPath, file.readText()) }.toSet()
         val broken = (found - allowed).sorted()
         assertTrue(broken.isEmpty(), "screens that skip the theme, use BrandCard, mono(), CardGap and ScreenPadding\n" + broken.joinToString("\n"))
         val stale = (allowed - found).sorted()
@@ -100,5 +100,9 @@ class ThemeLintTest {
             }
         }
         return null
+    }
+
+    private companion object {
+        const val HISTORY_SCREEN = "feature/history/src/commonMain/kotlin/space/opensensor/history/HistoryScreen.kt"
     }
 }

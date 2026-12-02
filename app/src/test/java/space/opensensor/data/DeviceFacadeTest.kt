@@ -1987,6 +1987,7 @@ class DeviceFacadeTest {
         }
         override suspend fun forDevice(address: String) = rows.filter { it.address == address }
         override fun observeForDevice(address: String): Flow<List<ThingEpoch>> = flowOf(forDeviceNow(address))
+        override suspend fun forget(address: String) { rows.removeAll { it.address == address } }
         private fun forDeviceNow(address: String) = rows.filter { it.address == address }
     }
 

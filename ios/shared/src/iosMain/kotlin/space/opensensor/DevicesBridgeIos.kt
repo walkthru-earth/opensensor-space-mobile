@@ -21,8 +21,8 @@ import space.opensensor.data.protocol.Advertisement
 /**
  * The known records in the Room `known_device` table Android uses (#303). Names, things and ids
  * only. The LAN token stays in the Keychain, so its column stays empty on iOS. Earlier things are
- * the table's thing epochs. A sensor that leaves the list loses its row, and the database drops its
- * epochs with it, so one enrolled again after Forget lists no older things. Writes leave the main thread in order, and
+ * the table's thing epochs. A sensor that leaves the list loses its row and its epochs, so one
+ * enrolled again after Forget lists no older things. Writes leave the main thread in order, and
  * only the newest list waits.
  */
 internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val epochs: ThingEpochDao) : KnownRecordStorage {
@@ -65,7 +65,10 @@ internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val
 
     internal suspend fun write(list: List<KnownRecord>) {
         val keep = list.mapTo(HashSet()) { it.peripheral.uppercase() }
-        devices.allByLastConnected().filter { it.address !in keep }.forEach { devices.delete(it.address) }
+        devices.allByLastConnected().filter { it.address !in keep }.forEach {
+            devices.delete(it.address)
+            epochs.forget(it.address)
+        }
         for (r in list) {
             val address = r.peripheral.uppercase()
             val seen = r.lastSeenMs ?: 0L

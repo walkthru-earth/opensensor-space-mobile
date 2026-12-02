@@ -5,16 +5,15 @@ import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
-import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
 /**
  * The one database of both phones, `opensensor.db`, opened through [configured] with the bundled SQLite
- * driver. Android uses every table. iOS uses `archived_file`, `pruned_file`, `list_cursor`,
- * `thing_source` and `thing_place`, the other tables stay empty there, so one schema and one version serve both (#100).
+ * driver. Android uses every table. iOS uses `archived_file`, `pruned_file`, `list_cursor`, `thing_source`,
+ * `thing_place`, `known_device` and `thing_epoch`. The other tables stay empty there, so one schema and one
+ * version serve both (#100, #303).
  *
  * The schema is exported to `core/database/schemas/`. Version 2 adds `list_cursor` (#95) through an
  * automatic migration, since a new table needs no hand written step. Version 3 adds `thing_source`
@@ -56,25 +55,8 @@ abstract class AppDatabase : RoomDatabase() {
         fun configured(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase = builder
             .setDriver(BundledSQLiteDriver())
             .addMigrations(Migration2To3, Migration4To5)
-            .addCallback(ForgetDropsThingEpochs)
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()
-    }
-}
-
-/**
- * Forget deletes a `known_device` row on both phones. This trigger drops that enrollment's `thing_epoch`
- * rows with it, so a sensor enrolled again lists no older things (#351). It is created on every open,
- * so a database of any version gets it without a schema change.
- */
-internal object ForgetDropsThingEpochs : RoomDatabase.Callback() {
-    const val TRIGGER: String = "forget_drops_thing_epochs"
-
-    override fun onOpen(connection: SQLiteConnection) {
-        connection.execSQL(
-            "CREATE TRIGGER IF NOT EXISTS $TRIGGER AFTER DELETE ON known_device " +
-                "BEGIN DELETE FROM thing_epoch WHERE address = OLD.address; END",
-        )
     }
 }
 
