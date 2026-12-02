@@ -107,13 +107,21 @@ class CopyLintTest {
      */
     @Test
     fun sharedKeysSayTheSameWhereRepeated() {
+        val compared = mutableSetOf<String>()
         val drift = listOf("values", "values-ar").flatMap { folder ->
             val shared = Catalogues.parse(java.io.File(Catalogues.root, "ui/strings/src/commonMain/composeResources/$folder/strings.xml"))
             Catalogues.all().filter { it.parentFile.name == folder && !Catalogues.relative(it).startsWith("ui/strings/") }.flatMap { file ->
-                Catalogues.parse(file).filter { (key, text) -> key in shared && text.replace("\\'", "'") != shared.getValue(key) }
+                val repeated = Catalogues.parse(file).filter { (key, _) -> key in shared }
+                repeated.forEach { (key, _) -> compared += "${Catalogues.relative(file)} $key" }
+                repeated.filter { (key, text) -> text.replace("\\'", "'") != shared.getValue(key) }
                     .map { (key, text) -> "${Catalogues.relative(file)} $key = $text, shared says ${shared.getValue(key)}" }
             }
         }
+        // A wrong path or an empty parse would compare nothing and pass silently.
+        val known = listOf("notif_device", "notif_verified", "notif_synced/other", "unit_bytes", "unit_megabytes").flatMap { key ->
+            listOf("values", "values-ar").map { "app/src/main/res/$it/strings.xml $key" }
+        }
+        assertTrue(compared.containsAll(known), "compared only $compared")
         assertTrue(drift.isEmpty(), "repeated shared keys drift\n${drift.joinToString("\n")}")
     }
 
