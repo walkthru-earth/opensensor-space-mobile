@@ -11,15 +11,19 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import space.opensensor.data.ble.ConfigSnapshot
@@ -28,6 +32,7 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LocationConfig
+import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingConfig
 import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigController
@@ -42,8 +47,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** A ready proto 3 board whose page 1 answers with [location] and [mobility]. Nothing else is called. */
+/**
+ * A ready proto 3 board whose page 1 answers with [location] and [mobility]. A page 1 write answers
+ * [written], null when the board did not confirm it. Nothing else is called.
+ */
 private class LocationSource(var location: LocationConfig, var mobility: String? = null) : DeviceConfigSource {
+    var written: DeviceConfig? = null
+    var writes = 0
+
+    /** The page 1 write answers after a short wait, like a radio write. */
+    var slow = false
     override val snapshot = MutableStateFlow(
         DeviceConfigSnapshot(
             address = "AA",
@@ -57,6 +70,11 @@ private class LocationSource(var location: LocationConfig, var mobility: String?
     )
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
     override suspend fun readLocation(): DeviceConfig = DeviceConfig(location = location, thing = mobility?.let { ThingConfig(mobility = it) })
+    override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
+        if (slow) delay(50)
+        writes++
+        return written
+    }
     override fun refreshConfig() = Unit
     override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
     override fun reboot() = Unit
@@ -86,11 +104,16 @@ class SetupScreenTest {
         var closes = 0
     }
 
-    private fun ComposeUiTest.show(port: FakePort, source: LocationSource? = null, pick: SetupCandidate? = null): Run {
+    private fun ComposeUiTest.show(
+        port: FakePort,
+        source: LocationSource? = null,
+        pick: SetupCandidate? = null,
+        manifest: SetupManifest = SetupManifest.NONE,
+    ): Run {
         val run = Run()
         setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                MaterialTheme { Screen(run, port, source, pick) }
+                MaterialTheme { Screen(run, port, source, pick, manifest) }
             }
         }
         waitForIdle()
@@ -98,7 +121,7 @@ class SetupScreenTest {
     }
 
     @Composable
-    private fun Screen(run: Run, port: FakePort, source: LocationSource?, pick: SetupCandidate?) {
+    private fun Screen(run: Run, port: FakePort, source: LocationSource?, pick: SetupCandidate?, manifest: SetupManifest) {
         val scope = rememberCoroutineScope()
         val c = run.controller ?: SetupController(scope, port, pick = pick).also { run.controller = it }
         val config = source?.let { s ->
@@ -107,7 +130,7 @@ class SetupScreenTest {
                 s,
                 MutableStateFlow(DetailLevel.SIMPLE),
                 templates = MutableStateFlow(emptyList()),
-                manifestOf = { _, _ -> SetupManifest.NONE },
+                manifestOf = { _, _ -> manifest },
             ).also { run.config = it }
         }
         SetupScreen(
@@ -240,5 +263,55 @@ class SetupScreenTest {
         run.config!!.refresh()
         waitForIdle()
         assertTrue(c.state.value.canAdvance, "a moving Thing takes its cell from its own receiver")
+    }
+
+    @Test
+    fun retryWaitsForAnAreaDraftedAfterTheSensorMissedTheBit() = runComposeUiTest {
+        // Through the real screen and Device settings controller.
+        val port = FakePort()
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val version = SetupAck.version(manifest.setup.map { it.id.id })
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val run = show(port, source, manifest = manifest)
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
+        onNode(hasText("Next") and hasClickAction()).performClick()
+        waitForIdle()
+        assertTrue(c.state.value.ackFailed, "the board did not keep the bit")
+        onNode(hasText("Try again") and hasClickAction()).assertIsEnabled()
+        // A country is drafted after the miss, and only the area map's Save sends it.
+        run.config!!.selectLocationCountry("GH")
+        waitForIdle()
+        assertTrue(run.config!!.state.value.location.unsaved)
+        source.written = Plans.page(cell = Plans.CELL, setupV = version, ack = 0b11)
+        val writes = source.writes
+        onNode(hasText("Try again") and hasClickAction()).assertIsNotEnabled()
+        onNode(hasText("Next") and hasClickAction()).assertIsNotEnabled()
+        onNode(hasText("Try again") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(writes, source.writes, "Retry sent no bit")
+        assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
+    }
+
+    @Test
+    fun nextMovesOnOnceTheSensorKeepsTheBit() = runComposeUiTest {
+        // The bit write sets and clears the location form's working flag, and the move once it is
+        // kept must not wait on that flag.
+        val port = FakePort()
+        val manifest = Plans.manifest(Plans.step("location", req = true), Plans.step("wifi"))
+        val version = SetupAck.version(manifest.setup.map { it.id.id })
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val run = show(port, source, manifest = manifest)
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
+        source.written = Plans.page(cell = Plans.CELL, setupV = version, ack = 0b11)
+        source.slow = true
+        onNode(hasText("Next") and hasClickAction()).performClick()
+        waitUntil(timeoutMillis = 3000) { source.writes > 0 && !c.state.value.saving }
+        waitForIdle()
+        assertFalse(c.state.value.ackFailed)
+        assertEquals(SetupPage.Step(StepId.WIFI), c.state.value.page, "one Next moves on once the bit is kept")
     }
 }

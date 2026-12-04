@@ -57,8 +57,8 @@ copy, permission timing and floating control rules in full.
   calls it from the tap that needs it, with `AccessDialogs` beside the screen. `PermissionFlow`
   decides whether to run, explain, ask or send the user to system settings, and
   `PermissionTriggers` lists the one trigger of each permission.
-- Location is foreground and approximate only. The fix moves the map and is never stored, logged
-  or sent (`NearMe`, `CellPicker`).
+- Location is foreground and approximate only. The fix moves the map, and on the area map it drafts
+  its cell when none is chosen. The fix itself is never stored, logged or sent (`NearMe`, `CellPicker`).
 
 ## Map
 

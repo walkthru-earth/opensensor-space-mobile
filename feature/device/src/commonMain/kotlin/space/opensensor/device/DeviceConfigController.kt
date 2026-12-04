@@ -42,6 +42,7 @@ import space.opensensor.data.sync.PlanField
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.family.air.SensorLabel
 import space.opensensor.family.air.sensorIdentity
+import space.opensensor.map.CountryLookup
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.H3Cell
 import space.opensensor.model.SetupManifest
@@ -106,6 +107,9 @@ sealed interface DeviceConfigDialog {
  * With [readOnReady] the controller reads the config each time the link turns ready with no config
  * yet. iOS needs it, because nothing else reads the config there. Android's repository reads it on
  * connect, so Android leaves it off.
+ *
+ * [countryOf] names the country of a drafted cell offline, from the bundled boundaries. Its answer
+ * fills only an empty country, never the owner's.
  */
 class DeviceConfigController(
     private val scope: CoroutineScope,
@@ -114,6 +118,7 @@ class DeviceConfigController(
     readOnReady: Boolean = false,
     templates: StateFlow<List<BoardTemplate>> = ServedTemplates.shared.all,
     private val manifestOf: (DeviceInfo?, List<BoardTemplate>) -> SetupManifest = SetupPlan::manifestOf,
+    private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -132,6 +137,18 @@ class DeviceConfigController(
 
     private val phoneFix = MutableStateFlow(PhoneFixState())
     private var fixJob: Job? = null
+
+    /** The offline country lookup of the last drafted cell. Save waits for it. */
+    private var countryJob: Job? = null
+
+    /**
+     * Counts the location and site form resets. A write or read that a new link outran leaves the new
+     * form alone, and a location Save that waited across it sends nothing.
+     */
+    private var linkEpoch = 0
+
+    /** Counts the board form resets, as [linkEpoch] does for location and site. */
+    private var boardEpoch = 0
 
     private class Forms(val location: DeviceLocationState, val site: DeviceSiteState, val board: DeviceBoardState, val phoneFix: PhoneFixState)
 
@@ -156,6 +173,9 @@ class DeviceConfigController(
         scope.launch {
             source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } }
                 .distinctUntilChanged().collectLatest { ready ->
+                    linkEpoch++
+                    countryJob?.cancel()
+                    countryJob = null
                     location.value = DeviceLocationState()
                     site.value = DeviceSiteState()
                     if (ready) {
@@ -169,6 +189,7 @@ class DeviceConfigController(
             combine(source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } }.distinctUntilChanged(), manifest) { ready, declared ->
                 ready && boardFields(declared).isNotEmpty()
             }.distinctUntilChanged().collectLatest { read ->
+                boardEpoch++
                 board.value = DeviceBoardState()
                 if (read) refreshBoard()
             }
@@ -244,7 +265,8 @@ class DeviceConfigController(
     private suspend fun refreshSite() {
         if (site.value.working) return
         site.value = site.value.copy(working = true, result = null)
-        site.value = try {
+        val epoch = linkEpoch
+        val read = try {
             val stored = readWhenFree { source.readSite() }
             if (stored == null) DeviceSiteState(supported = false) else DeviceSiteState(supported = true, stored = stored, draft = stored)
         } catch (e: CancellationException) {
@@ -253,6 +275,7 @@ class DeviceConfigController(
             // Not unsupported. The fields stay as they were, Save stays off, and the form offers Retry.
             site.value.copy(working = false, result = DeviceSiteResult.READ_FAILED)
         }
+        if (epoch == linkEpoch) site.value = read
     }
 
     /** Drafts one site value. Only [saveSite] sends anything. */
@@ -287,14 +310,19 @@ class DeviceConfigController(
             return CompletableDeferred(DeviceSiteResult.FAILED)
         }
         site.value = current.copy(working = true, result = null)
+        val epoch = linkEpoch
+        // The site draft is locked while it is sent, so [current] is still the form, unless a new
+        // link reset it meanwhile. Then the write leaves the new form alone.
         return scope.async {
             try {
                 val confirmed = source.writeSite(patch)
                 val matches = confirmed != null && changes.all { (field, value) -> confirmed[field].orEmpty() == value }
-                site.value = when {
-                    confirmed == null -> current.copy(working = false, result = DeviceSiteResult.NOT_CONFIRMED)
-                    matches -> DeviceSiteState(supported = true, stored = confirmed, draft = confirmed, result = DeviceSiteResult.SAVED)
-                    else -> current.copy(working = false, stored = confirmed, result = DeviceSiteResult.NOT_CONFIRMED)
+                if (epoch == linkEpoch) {
+                    site.value = when {
+                        confirmed == null -> current.copy(working = false, result = DeviceSiteResult.NOT_CONFIRMED)
+                        matches -> DeviceSiteState(supported = true, stored = confirmed, draft = confirmed, result = DeviceSiteResult.SAVED)
+                        else -> current.copy(working = false, stored = confirmed, result = DeviceSiteResult.NOT_CONFIRMED)
+                    }
                 }
                 if (rereadAfterFailure) {
                     rereadAfterFailure = false
@@ -306,7 +334,7 @@ class DeviceConfigController(
                 throw e
             } catch (_: Exception) {
                 rereadAfterFailure = true
-                site.value = current.copy(working = false, result = DeviceSiteResult.FAILED)
+                if (epoch == linkEpoch) site.value = current.copy(working = false, result = DeviceSiteResult.FAILED)
                 DeviceSiteResult.FAILED
             }
         }
@@ -330,15 +358,18 @@ class DeviceConfigController(
         }
         val patch = ConfigPatch.build { setupAck(version, ack) }
         location.value = loc.copy(working = true)
+        val epoch = linkEpoch
+        // The readback goes on the current form, so a country found during the write stays.
+        // A new link reset the form meanwhile, so the write leaves it alone.
         val kept = try {
             val page = source.writeLocation(patch)
-            location.value = (page?.let(loc::withPage) ?: loc).copy(working = false)
+            if (epoch == linkEpoch) location.update { cur -> (page?.let(cur::withPage) ?: cur).copy(working = false) }
             page != null && (SetupAck.done(page.thing, version) and ack) == ack
         } catch (e: CancellationException) {
-            location.value = loc
+            if (epoch == linkEpoch) location.update { it.copy(working = false) }
             throw e
         } catch (_: Exception) {
-            location.value = loc
+            if (epoch == linkEpoch) location.update { it.copy(working = false) }
             false
         }
         if (!kept) _notices.tryEmit(DeviceConfigNotice.Failed(DeviceConfigCommand.SET_CONFIG))
@@ -349,7 +380,8 @@ class DeviceConfigController(
     private suspend fun refreshBoard() {
         if (board.value.working) return
         board.value = board.value.copy(working = true, result = null)
-        board.value = try {
+        val epoch = boardEpoch
+        val read = try {
             val stored = readWhenFree { source.readBoardSettings() }
             if (stored == null) DeviceBoardState(supported = false) else DeviceBoardState(supported = true, stored = stored)
         } catch (e: CancellationException) {
@@ -357,6 +389,7 @@ class DeviceConfigController(
         } catch (_: Exception) {
             board.value.copy(working = false, result = DeviceBoardResult.READ_FAILED)
         }
+        if (epoch == boardEpoch) board.value = read
     }
 
     /** Drafts one board value. Only [saveBoardAndWait] sends anything. */
@@ -387,20 +420,25 @@ class DeviceConfigController(
             return false
         }
         board.value = current.copy(working = true, result = null)
+        val epoch = boardEpoch
+        // The board draft is locked while it is sent, so [current] is still the form, unless a new
+        // link reset it meanwhile. Then the write leaves the new form alone.
         return try {
             val read = source.writeBoardSettings(patch)
             val matches = read != null && changes.all { (field, value) -> read[field.key] == value }
-            board.value = when {
-                read == null -> current.copy(result = DeviceBoardResult.NOT_CONFIRMED)
-                matches -> DeviceBoardState(supported = true, stored = read, result = DeviceBoardResult.SAVED)
-                else -> current.copy(stored = read, result = DeviceBoardResult.NOT_CONFIRMED)
+            if (epoch == boardEpoch) {
+                board.value = when {
+                    read == null -> current.copy(result = DeviceBoardResult.NOT_CONFIRMED)
+                    matches -> DeviceBoardState(supported = true, stored = read, result = DeviceBoardResult.SAVED)
+                    else -> current.copy(stored = read, result = DeviceBoardResult.NOT_CONFIRMED)
+                }
             }
             matches
         } catch (e: CancellationException) {
-            board.value = current
+            if (epoch == boardEpoch) board.value = current
             throw e
         } catch (_: Exception) {
-            board.value = current.copy(result = DeviceBoardResult.FAILED)
+            if (epoch == boardEpoch) board.value = current.copy(result = DeviceBoardResult.FAILED)
             false
         }
     }
@@ -423,10 +461,11 @@ class DeviceConfigController(
             _notices.tryEmit(DeviceConfigNotice.Problem(e.problem))
             return
         }
+        val epoch = boardEpoch
         scope.launch {
             try {
                 val read = source.writeBoardSettings(patch)
-                if (read != null) board.value = board.value.copy(stored = read)
+                if (read != null && epoch == boardEpoch) board.update { it.copy(stored = read) }
                 _notices.tryEmit(DeviceConfigNotice.BoardActionSent)
             } catch (e: CancellationException) {
                 throw e
@@ -436,41 +475,69 @@ class DeviceConfigController(
         }
     }
 
+    /** Reads page 1. A read that a new link outran leaves the new link's form alone. */
     private suspend fun refreshLocation() {
         if (location.value.working) return
         location.value = location.value.copy(working = true, result = null)
+        val epoch = linkEpoch
         try {
             val page = readWhenFree { source.readLocation() }
-            location.value = if (page == null) DeviceLocationState(supported = false) else DeviceLocationState.of(page)
+            if (epoch == linkEpoch) location.value = if (page == null) DeviceLocationState(supported = false) else DeviceLocationState.of(page)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            location.value = location.value.copy(working = false, result = DeviceLocationResult.FAILED)
+            if (epoch == linkEpoch) location.value = location.value.copy(working = false, result = DeviceLocationResult.FAILED)
         }
     }
 
+    /** The owner's country. It stops a running lookup, so the lookup never replaces it. */
     fun selectLocationCountry(value: String) {
-        if (location.value.working) return
-        location.value = location.value.copy(draft = location.value.draft.copy(country = value.trim().uppercase()), result = null)
+        if (!now.canEdit || location.value.working) return
+        countryJob?.cancel()
+        countryJob = null
+        location.value = location.value.copy(draft = location.value.draft.copy(country = value.trim().uppercase(), countryFound = false), result = null)
     }
 
-    /** Drafts a picked cell. Anything but a resolution 8 cell id, such as a coordinate, is dropped. */
+    /**
+     * Drafts a picked cell. Anything but a resolution 8 cell id, such as a coordinate, is dropped.
+     * When the country is empty, or was only found for an earlier cell, it is looked up for this cell.
+     */
     fun acceptLocationCell(cell: String, resolution: Int) {
         if (!now.canEdit || location.value.working) return
         if (resolution != DeviceLocationDraft.RESOLUTION || !H3Cell.isCellHex(cell, resolution)) return
-        location.value = location.value.copy(draft = location.value.draft.withFix(cell, resolution), result = null)
+        val draft = location.value.draft.withFix(cell, resolution)
+        val lookup = draft.country.isEmpty() || draft.countryFound
+        location.value = location.value.copy(draft = if (lookup) draft.copy(country = "", countryFound = false) else draft, result = null)
+        countryJob?.cancel()
+        countryJob = if (lookup) lookUpCountry(cell) else null
     }
 
+    /** Fills the empty country with the one found for [cell], if that cell is still the draft. */
+    private fun lookUpCountry(cell: String): Job = scope.launch {
+        val code = try { countryOf(cell) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (code == null || !COUNTRY.matches(code)) return@launch
+        location.update { loc ->
+            val draft = loc.draft
+            if (draft.cell != cell || draft.country.isNotEmpty()) loc else loc.copy(draft = draft.copy(country = code, countryFound = true))
+        }
+    }
+
+    /** Clears the cell, and the country when it was only found for that cell. */
     fun clearLocation() {
         if (location.value.working) return
-        location.value = location.value.copy(draft = location.value.draft.copy(cell = "", needsFix = false), result = null)
+        countryJob?.cancel()
+        countryJob = null
+        val draft = location.value.draft
+        val cleared = draft.copy(cell = "", needsFix = false).let { if (it.countryFound) it.copy(country = "", countryFound = false) else it }
+        location.value = location.value.copy(draft = cleared, result = null)
     }
 
     /**
      * Runs one phone fix for the area map. The controller owns the job, so a recomposition or a
      * rotation does not cancel it, Stop or closing the picker does ([stopLocating]), and a fix that
-     * takes longer than [FIX_TIMEOUT_MS] fails. The cell only moves the map, the owner still taps
-     * one. Nothing about the fix is sent, stored or logged.
+     * takes longer than [FIX_TIMEOUT_MS] fails. The fix arrives as a resolution 8 cell. It moves the
+     * map, and when no cell is drafted yet it becomes the draft. Only an explicit Save sends a draft.
+     * The fix itself is never sent, stored or logged.
      */
     fun locate(fix: suspend (resolution: Int) -> String?) {
         if (phoneFix.value.locating || !now.canEdit || location.value.working) return
@@ -485,6 +552,7 @@ class DeviceConfigController(
             }
             val last = phoneFix.value
             phoneFix.value = if (cell == null) last.copy(locating = false, failed = true) else PhoneFixState(cell = cell, serial = last.serial + 1)
+            if (cell != null && location.value.draft.cell.isEmpty()) acceptLocationCell(cell, DeviceLocationDraft.RESOLUTION)
         }
         fixJob = job
         // A fix cancelled from inside still ends the spinner. One stopped by stopLocating is already reset.
@@ -510,24 +578,42 @@ class DeviceConfigController(
         phoneFix.value = phoneFix.value.copy(locating = false, failed = true)
     }
 
+    /**
+     * Sends the drafted cell and country. A country lookup still running finishes first, so the cell
+     * never goes out with the country of an earlier cell. The draft is locked while it waits.
+     */
     fun saveLocation() {
-        val loc = location.value
-        if (!now.canEdit || now.snapshot.syncRunning || loc.supported != true || loc.working || loc.draft.needsFix) return
-        val draft = loc.draft
-        val patch = try { ConfigPatch.build { location(draft.cell, draft.country) } } catch (_: IllegalArgumentException) {
-            location.value = loc.copy(result = DeviceLocationResult.FAILED)
-            return
-        }
-        location.value = loc.copy(working = true, result = null)
+        val start = location.value
+        if (!now.canEdit || now.snapshot.syncRunning || start.supported != true || start.working || start.draft.needsFix) return
+        location.value = start.copy(working = true, result = null)
+        val lookup = countryJob
+        val epoch = linkEpoch
         scope.launch {
+            lookup?.join()
+            // A new link reset the form while the lookup ran, so there is nothing left to send.
+            if (epoch != linkEpoch) return@launch
+            val loc = location.value.copy(working = false)
+            val draft = loc.draft
+            val patch = try { ConfigPatch.build { location(draft.cell, draft.country) } } catch (_: IllegalArgumentException) {
+                location.value = loc.copy(result = DeviceLocationResult.FAILED)
+                return@launch
+            }
             try {
                 val page = source.writeLocation(patch)
                 val confirmed = page?.location
                 val matches = confirmed != null && confirmed.cell.orEmpty() == draft.cell &&
                     confirmed.resolution == draft.resolution && confirmed.country.orEmpty() == draft.country
                 val result = if (matches) DeviceLocationResult.SAVED else DeviceLocationResult.NOT_CONFIRMED
-                location.value = (page?.let(loc::withPage) ?: loc).copy(working = false, result = result)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED) }
+                if (epoch != linkEpoch) return@launch
+                // A saved country is the board's now, so a later cell never replaces it.
+                val read = page?.let(loc::withPage) ?: loc
+                val draft = if (matches) read.draft.copy(countryFound = false) else read.draft
+                location.value = read.copy(draft = draft, working = false, result = result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (epoch == linkEpoch) location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED)
+            }
         }
     }
 
@@ -541,13 +627,22 @@ class DeviceConfigController(
         if (loc.mobility == null || loc.mobility == mobility) return
         val patch = ConfigPatch.build { thingMobility(mobility) }
         location.value = loc.copy(working = true, result = null)
+        val epoch = linkEpoch
         scope.launch {
+            // The readback goes on the current form, so a country found during the write stays.
+            // A new link reset the form meanwhile, so the write leaves it alone.
             try {
                 val page = source.writeLocation(patch)
-                val read = page?.let(loc::withPage)
+                if (epoch != linkEpoch) return@launch
+                val current = location.value
+                val read = page?.let(current::withPage)
                 val result = if (read?.mobility == mobility) DeviceLocationResult.SAVED else DeviceLocationResult.NOT_CONFIRMED
-                location.value = (read ?: loc).copy(working = false, result = result)
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { location.value = loc.copy(working = false, result = DeviceLocationResult.FAILED) }
+                location.value = (read ?: current).copy(working = false, result = result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (epoch == linkEpoch) location.update { it.copy(working = false, result = DeviceLocationResult.FAILED) }
+            }
         }
     }
 
@@ -710,6 +805,9 @@ class DeviceConfigController(
     companion object {
         /** Every board key of [manifest] a form may show. */
         fun boardFields(manifest: SetupManifest): List<PlanField> = SetupPlan.fieldsOf(manifest, manifest.configKeys.keys.toList())
+
+        /** An ISO 3166-1 alpha-2 code, the only country the lookup may fill. */
+        private val COUNTRY = Regex("[A-Z]{2}")
 
         /** The longest phone fix the picker waits for before it says the fix failed. */
         const val FIX_TIMEOUT_MS = 25_000L

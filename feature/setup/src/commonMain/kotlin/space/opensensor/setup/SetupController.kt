@@ -110,6 +110,7 @@ data class SetupUiState(
     /**
      * Next is on unless the page is saving, the nickname is too long, the step is required and its fact
      * is not on the Thing yet, or the step needs a newer app. A step that left the plan passes.
+     * [mayAdvance] adds what the page's forms hold.
      */
     val canAdvance: Boolean get() = when (val p = page) {
         is SetupPage.Step -> !saving && (p.id != StepId.NAME || nicknameValid) && step.let { it == null || (it.kind != PlanStepKind.UNSUPPORTED && (!it.required || it.satisfied)) }
@@ -250,8 +251,9 @@ class SetupController(
     fun onPlan(plan: SetupPlan?, level: DetailLevel) {
         _state.update { s ->
             if (plan == null || !s.paired) return@update s
-            val visible = plan.steps.map { it.id }.filter { shows(it, level) }
-            val hidden = plan.steps.map { it.id }.filter { !shows(it, level) }
+            val hasLocation = plan.steps.any { it.id == StepId.LOCATION } || s.page == SetupPage.Step(StepId.LOCATION)
+            val visible = plan.steps.map { it.id }.filter { shows(it, level, hasLocation) }
+            val hidden = plan.steps.map { it.id }.filter { !shows(it, level, hasLocation) }
             val order = merge(s.order, visible, hidden, (s.page as? SetupPage.Step)?.id)
             val page = if (s.page == SetupPage.Loading) {
                 order.firstOrNull { id -> plan.step(id)?.done == false }?.let(SetupPage::Step)
@@ -272,13 +274,18 @@ class SetupController(
      * Next. On a step it runs [save] when the page has something to save, saves the nickname on Name,
      * then sets the step's bit with [ack], and moves on once both are confirmed. A refused save or an
      * unconfirmed ack stays on the page and sets [SetupUiState.ackFailed], as does a save that ends
-     * after Back left it. On Done it sets the hidden bits still clear and leaves.
+     * after Back left it. On Done it sets the hidden bits still clear and leaves. [forms] reads the page's
+     * forms live. [mayAdvance] is asked before the work starts and [mayMoveOn] before the page moves on.
      */
-    fun next(save: (suspend () -> Boolean)? = null, ack: suspend (Collection<StepId>) -> Boolean = { true }) {
+    fun next(
+        save: (suspend () -> Boolean)? = null,
+        ack: suspend (Collection<StepId>) -> Boolean = { true },
+        forms: () -> SetupForms,
+    ) {
         val s = _state.value
-        if (!s.canAdvance) return
+        if (!mayAdvance(s, forms())) return
         when (val page = s.page) {
-            is SetupPage.Step -> busy(page) {
+            is SetupPage.Step -> busy(page, forms) {
                 if (page.id == StepId.NAME) {
                     val id = s.selected?.id ?: return@busy false
                     port.saveNickname(id, s.nickname.trim().ifEmpty { null })
@@ -287,25 +294,31 @@ class SetupController(
             }
             SetupPage.Done -> {
                 if (acks(s, page).isEmpty()) return finish()
-                busy(page) { acked(page, ack) }
+                busy(page, forms) { acked(page, ack) }
             }
             SetupPage.Find, SetupPage.Loading -> Unit
         }
     }
 
-    /** Skips an optional step, setting its bit too. Ignored while Next saves. */
-    fun skip(ack: suspend (Collection<StepId>) -> Boolean = { true }) {
+    /**
+     * Skips an optional step, setting its bit too. Ignored while Next saves or a form under the page
+     * sends. An unsaved area does not hold it, since Skip leaves the page without its values.
+     */
+    fun skip(ack: suspend (Collection<StepId>) -> Boolean = { true }, forms: () -> SetupForms) {
         val s = _state.value
         val page = s.page as? SetupPage.Step ?: return
-        if (!s.canSkip) return
-        busy(page) { acked(page, ack) }
+        if (!s.canSkip || forms().working) return
+        busy(page, moveOn = null) { acked(page, ack) }
     }
 
-    /** Sends only the step bits again after [SetupUiState.ackFailed], the page's values are already saved. */
-    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean) {
+    /**
+     * Sends only the step bits again after [SetupUiState.ackFailed], the page's values are already
+     * saved. It asks [mayAdvance] like Next, so an area drafted after the failed bit holds the page.
+     */
+    fun retryAck(ack: suspend (Collection<StepId>) -> Boolean, forms: () -> SetupForms) {
         val s = _state.value
-        if (!s.ackFailed || s.saving) return
-        busy(s.page) { acked(s.page, ack) }
+        if (!s.ackFailed || !mayAdvance(s, forms())) return
+        busy(s.page, forms) { acked(s.page, ack) }
     }
 
     /** The bits a page sets, its own and the hidden steps' on a step, the hidden ones still clear on Done. */
@@ -322,8 +335,12 @@ class SetupController(
         return ok
     }
 
-    /** Runs [work] with Next and Skip off, and moves on when it succeeds while the wizard is still on [from]. */
-    private fun busy(from: SetupPage, work: suspend () -> Boolean) {
+    /**
+     * Runs [work] with Next and Skip off, and moves on when it succeeds while the wizard is still on
+     * [from] and [mayMoveOn] passes for the forms [moveOn] reads. An area drafted while the bit was sent
+     * keeps the page. Skip passes no forms, as nothing on the page holds it.
+     */
+    private fun busy(from: SetupPage, moveOn: (() -> SetupForms)?, work: suspend () -> Boolean) {
         _state.update { it.copy(saving = true, ackFailed = false) }
         scope.launch {
             val ok = try {
@@ -331,7 +348,7 @@ class SetupController(
             } finally {
                 _state.update { it.copy(saving = false) }
             }
-            if (ok && _state.value.page == from) {
+            if (ok && _state.value.page == from && (moveOn == null || mayMoveOn(_state.value, moveOn()))) {
                 if (from == SetupPage.Done) finish() else advance()
             }
         }
@@ -388,9 +405,10 @@ class SetupController(
     companion object {
         const val NICKNAME_MAX = 32
 
-        /** Lan is never a wizard page. Pairing and bonds have one from Detailed. */
-        internal fun shows(id: StepId, level: DetailLevel): Boolean = when (id) {
+        /** Lan is never a wizard page. Mobility folds into Location when both are planned. Pairing and bonds show from Detailed. */
+        internal fun shows(id: StepId, level: DetailLevel, hasLocation: Boolean = false): Boolean = when (id) {
             StepId.LAN -> false
+            StepId.MOBILITY -> !hasLocation
             StepId.PAIRING, StepId.BONDS -> level.detailed
             else -> true
         }

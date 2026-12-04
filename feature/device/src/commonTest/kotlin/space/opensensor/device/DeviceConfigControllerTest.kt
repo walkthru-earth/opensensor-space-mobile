@@ -3,6 +3,8 @@ package space.opensensor.device
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -106,9 +109,19 @@ private class FakeSource(
         val thing = ThingConfig(mobility = mobilityAnswer?.wire, setupAck = setupAck, setupV = setupV).takeIf { t -> t != ThingConfig() }
         DeviceConfig(location = it, thing = thing)
     }
-    override suspend fun readLocation(): DeviceConfig? = page1()
+
+    /** Holds the page 1 read open until completed. Null answers at once. */
+    var readGate: CompletableDeferred<Unit>? = null
+    override suspend fun readLocation(): DeviceConfig? {
+        readGate?.await()
+        return page1()
+    }
+
+    /** Holds a page 1 write open until completed. Null answers at once. */
+    var writeGate: CompletableDeferred<Unit>? = null
     override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
         wire += patch.encode()
+        writeGate?.await()
         if (keepsSetup) {
             val sent = lines(patch)
             sent[ConfigFields.THING_SETUP_V]?.let { setupV = it.toInt() }
@@ -121,12 +134,18 @@ private class FakeSource(
     var boardAnswer: BoardSettings? = null
     var boardReads = 0
     var keepsBoard = true
+
+    /** Hold a page 7 read or write open until completed. Null answers at once. */
+    var boardReadGate: CompletableDeferred<Unit>? = null
+    var boardWriteGate: CompletableDeferred<Unit>? = null
     override suspend fun readBoardSettings(): BoardSettings? {
         boardReads++
+        boardReadGate?.await()
         return boardAnswer
     }
     override suspend fun writeBoardSettings(patch: ConfigPatch): BoardSettings? {
         wire += patch.encode()
+        boardWriteGate?.await()
         if (keepsBoard) boardAnswer = BoardSettings((boardAnswer?.values ?: emptyMap()) + lines(patch))
         return boardAnswer
     }
@@ -145,8 +164,13 @@ private class FakeSource(
     var siteBusyReads = 0
     val sitePatches = mutableListOf<ConfigPatch>()
 
+    /** Hold a pages 5 and 6 read or write open until completed. Null answers at once. */
+    var siteReadGate: CompletableDeferred<Unit>? = null
+    var siteWriteGate: CompletableDeferred<Unit>? = null
+
     override suspend fun readSite(): ThingSite? {
         siteReads++
+        siteReadGate?.await()
         if (siteBusyReads > 0) {
             siteBusyReads--
             throw IllegalStateException("link busy")
@@ -158,6 +182,7 @@ private class FakeSource(
     override suspend fun writeSite(patch: ConfigPatch): ThingSite? {
         sitePatches += patch
         wire += patch.encode()
+        siteWriteGate?.await()
         siteWriteError?.let { throw it }
         return siteAnswer
     }
@@ -219,9 +244,17 @@ class DeviceConfigControllerTest {
         source: FakeSource,
         level: DetailLevel = DetailLevel.DETAILED,
         manifest: SetupManifest = SetupManifest.NONE,
+        countryOf: suspend (String) -> String? = { null },
     ): DeviceConfigController {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), manifestOf = { _, _ -> manifest })
+        return DeviceConfigController(
+            scope,
+            source,
+            MutableStateFlow(level),
+            templates = MutableStateFlow(emptyList()),
+            manifestOf = { _, _ -> manifest },
+            countryOf = countryOf,
+        )
     }
 
     @Test
@@ -229,7 +262,7 @@ class DeviceConfigControllerTest {
         val source = FakeSource(connection = ConnectionState.Disconnected)
         source.snapshot.value = source.snapshot.value.copy(config = null)
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), readOnReady = true)
+        DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), readOnReady = true, countryOf = { null })
         assertEquals(emptyList(), source.calls)
         source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(0))
         assertEquals(listOf("refresh"), source.calls)
@@ -603,7 +636,7 @@ class DeviceConfigControllerTest {
     }
 
     @Test
-    fun aPhoneFixOnlyMovesTheMapAndSendsNothing() = runTest {
+    fun aPhoneFixDraftsItsCellOnlyWhenNoneIsChosenAndSendsNothing() = runTest {
         val source = FakeSource()
         source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
         val c = controller(source)
@@ -614,10 +647,145 @@ class DeviceConfigControllerTest {
         }
         assertEquals(8, asked, "the fix is asked at the Thing's resolution")
         assertEquals(PhoneFixState(cell = CELL8, serial = 1), c.state.value.phoneFix)
-        assertEquals("", c.state.value.location.draft.cell, "a fix never drafts a cell by itself")
+        assertEquals(CELL8, c.state.value.location.draft.cell, "the first fix drafts its cell")
         c.locate { OTHER_CELL8 }
         assertEquals(PhoneFixState(cell = OTHER_CELL8, serial = 2), c.state.value.phoneFix)
+        assertEquals(CELL8, c.state.value.location.draft.cell, "a later fix only moves the map")
+        assertEquals(emptyList(), source.wire, "only Save sends the drafted cell")
+    }
+
+    @Test
+    fun aPhoneFixKeepsACellThePersonChose() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val c = controller(source)
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.locate { CELL8 }
+        assertEquals(OTHER_CELL8, c.state.value.location.draft.cell)
+    }
+
+    @Test
+    fun aFoundCountryFillsOnlyAnEmptyCountry() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val asked = mutableListOf<String>()
+        val c = controller(source, countryOf = { cell ->
+            asked += cell
+            if (cell == CELL8) "GH" else "TG"
+        })
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
+        // A new cell replaces a country that was found, never one the person typed.
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        assertEquals("TG", c.state.value.location.draft.country)
+        c.selectLocationCountry("ng")
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("NG", c.state.value.location.draft.country)
+        assertEquals(listOf(CELL8, OTHER_CELL8), asked)
+        // Clear drops a found country with its cell, and keeps a typed one.
+        c.clearLocation()
+        assertEquals("NG", c.state.value.location.draft.country)
+        c.selectLocationCountry("")
+        c.acceptLocationCell(CELL8, 8)
+        c.clearLocation()
+        assertEquals("", c.state.value.location.draft.country)
         assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aFoundCountryNeverReplacesTheBoardCountry() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = OTHER_CELL8, resolution = 8, country = "GH")
+        var asked = false
+        val c = controller(source, countryOf = {
+            asked = true
+            "TG"
+        })
+        c.acceptLocationCell(CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
+        assertFalse(asked)
+    }
+
+    @Test
+    fun aTypedCountryWinsOverALookupStillRunning() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        c.selectLocationCountry("ng")
+        found.complete("GH")
+        assertEquals("NG", c.state.value.location.draft.country)
+    }
+
+    @Test
+    fun aSaveThatWaitedAcrossANewLinkSendsNothing() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.saveLocation()
+        // The link drops and comes back. Page 1 is still being read when the lookup ends.
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        assertTrue(c.state.value.location.working)
+        found.complete("GH")
+        assertEquals(emptyList(), source.wire, "the reset form never reaches the board")
+        source.readGate?.complete(Unit)
+        assertEquals(CELL8, c.state.value.location.draft.cell)
+        assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aSaveThatWaitedOnASlowLookupSendsNothingWhileTheNewLinkReads() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        // A lookup in the middle of reading the file does not stop at once when it is cancelled.
+        val c = controller(source, countryOf = { withContext(NonCancellable) { found.await() } })
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        c.saveLocation()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        // The new link is reading page 1, so the form is working again when the waiting Save resumes.
+        assertTrue(c.state.value.location.working)
+        found.complete("GH")
+        assertEquals(emptyList(), source.wire, "the reset form never reaches the board")
+        source.readGate?.complete(Unit)
+        assertEquals(CELL8, c.state.value.location.draft.cell)
+        assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aSavedCountryIsNeverReplacedByALaterCell() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val c = controller(source, countryOf = { cell -> if (cell == CELL8) "GH" else "TG" })
+        c.acceptLocationCell(CELL8, 8)
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        c.saveLocation()
+        assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        assertEquals("GH", c.state.value.location.draft.country)
+    }
+
+    @Test
+    fun saveWaitsForTheCountryLookup() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        c.saveLocation()
+        assertEquals(emptyList(), source.wire, "nothing is sent while the country is looked up")
+        assertTrue(c.state.value.location.working)
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        found.complete("GH")
+        assertEquals(listOf("location.cell=$CELL8\nlocation.resolution=8\nlocation.country=GH\n"), source.wire)
+        assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)
     }
 
     @Test
@@ -744,6 +912,103 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(syncRunning = true)
         c.saveLocation()
         assertEquals(emptyList(), source.wire)
+    }
+
+    @Test
+    fun aCountryFoundDuringAMobilityWriteIsKept() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = "", resolution = 8, country = "")
+        source.mobilityAnswer = ThingMobility.FIXED
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, countryOf = { found.await() })
+        c.acceptLocationCell(CELL8, 8)
+        source.writeGate = CompletableDeferred()
+        source.mobilityAnswer = ThingMobility.MOVING
+        c.saveMobility(ThingMobility.MOVING)
+        found.complete("GH")
+        source.writeGate?.complete(Unit)
+        val loc = c.state.value.location
+        assertEquals(DeviceLocationResult.SAVED, loc.result)
+        assertEquals(ThingMobility.MOVING, loc.mobility)
+        assertEquals(CELL8, loc.draft.cell)
+        assertEquals("GH", loc.draft.country, "the readback keeps the country found while it was sent")
+    }
+
+    @Test
+    fun aMobilityWriteAcrossANewLinkLeavesTheResetForm() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        source.mobilityAnswer = ThingMobility.FIXED
+        val c = controller(source)
+        source.writeGate = CompletableDeferred()
+        source.mobilityAnswer = ThingMobility.MOVING
+        c.saveMobility(ThingMobility.MOVING)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.writeGate?.complete(Unit)
+        // The new link is still reading page 1, so the old write leaves its form alone.
+        assertTrue(c.state.value.location.working)
+        assertEquals(null, c.state.value.location.result)
+        source.readGate?.complete(Unit)
+        assertEquals(ThingMobility.MOVING, c.state.value.location.mobility)
+        assertEquals(null, c.state.value.location.result)
+    }
+
+    @Test
+    fun aCountryFoundDuringAnAckIsKept() = runTest {
+        val source = located(FakeSource(), cell = CELL8)
+        val found = CompletableDeferred<String?>()
+        val c = controller(source, manifest = board, countryOf = { found.await() })
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        source.writeGate = CompletableDeferred()
+        val ack = async(UnconfinedTestDispatcher(testScheduler)) { c.ackSetup(listOf(StepId.NAME)) }
+        found.complete("GH")
+        source.writeGate?.complete(Unit)
+        assertTrue(ack.await())
+        val loc = c.state.value.location
+        assertFalse(loc.working)
+        assertEquals(OTHER_CELL8, loc.draft.cell)
+        assertEquals("GH", loc.draft.country, "the readback keeps the country found while the ack was sent")
+    }
+
+    @Test
+    fun anAckAcrossANewLinkLeavesTheResetForm() = runTest {
+        val source = located(FakeSource(), cell = CELL8)
+        val c = controller(source, manifest = board)
+        source.writeGate = CompletableDeferred()
+        val ack = async(UnconfinedTestDispatcher(testScheduler)) { c.ackSetup(listOf(StepId.NAME)) }
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.readGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.writeGate?.complete(Unit)
+        ack.await()
+        // The new link is still reading page 1, so the old ack leaves its form alone.
+        assertTrue(c.state.value.location.working)
+        source.readGate?.complete(Unit)
+        assertFalse(c.state.value.location.working)
+        assertEquals(CELL8, c.state.value.location.draft.cell)
+    }
+
+    @Test
+    fun aDraftThatDiffersFromTheBoardIsUnsaved() = runTest {
+        val source = FakeSource()
+        source.locationAnswer = LocationConfig(cell = CELL8, resolution = 8, country = "GH")
+        source.mobilityAnswer = ThingMobility.FIXED
+        val c = controller(source)
+        assertFalse(c.state.value.location.unsaved)
+        c.acceptLocationCell(OTHER_CELL8, 8)
+        assertTrue(c.state.value.location.unsaved, "a new cell is not on the board yet")
+        source.locationAnswer = LocationConfig(cell = OTHER_CELL8, resolution = 8, country = "GH")
+        c.saveLocation()
+        assertEquals(DeviceLocationResult.SAVED, c.state.value.location.result)
+        assertFalse(c.state.value.location.unsaved)
+        c.selectLocationCountry("EG")
+        assertTrue(c.state.value.location.unsaved, "a new country is not on the board yet")
+        c.selectLocationCountry("GH")
+        assertFalse(c.state.value.location.unsaved)
+        c.clearLocation()
+        assertTrue(c.state.value.location.unsaved, "a cleared cell is not on the board yet")
     }
 
     @Test
@@ -962,6 +1227,25 @@ class DeviceConfigControllerTest {
     }
 
     @Test
+    fun aSiteWriteAcrossANewLinkLeavesTheResetForm() = runTest {
+        val source = FakeSource().apply { siteAnswer = roof }
+        val c = controller(source)
+        c.editSite(SiteField.TITLE, "School")
+        source.siteWriteGate = CompletableDeferred()
+        c.saveSite()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.siteReadGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.siteWriteGate?.complete(Unit)
+        // The new link is still reading pages 5 and 6, so the old write leaves its form alone.
+        assertTrue(c.state.value.site.working)
+        assertEquals(null, c.state.value.site.result)
+        source.siteReadGate?.complete(Unit)
+        assertEquals(roof, c.state.value.site.draft)
+        assertEquals(null, c.state.value.site.result)
+    }
+
+    @Test
     fun saveAndWaitReportsHowTheSaveEnded() = runTest {
         val source = FakeSource().apply { siteAnswer = roof }
         val c = controller(source)
@@ -1112,6 +1396,27 @@ class DeviceConfigControllerTest {
         c.editBoard("panel.theme", "light")
         assertFalse(c.saveBoardAndWait(fields))
         assertEquals(DeviceBoardResult.NOT_CONFIRMED, c.state.value.board.result)
+    }
+
+    @Test
+    fun aBoardWriteAcrossANewLinkLeavesTheResetForm() = runTest {
+        val source = located(FakeSource()).apply { boardAnswer = BoardSettings(mapOf("panel.theme" to "light")) }
+        val c = controller(source, manifest = board)
+        val fields = assertNotNull(c.state.value.setupPlan?.step(StepId("panel"))).fields
+        c.editBoard("panel.theme", "dark")
+        source.boardWriteGate = CompletableDeferred()
+        val save = async(UnconfinedTestDispatcher(testScheduler)) { c.saveBoardAndWait(fields) }
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.boardReadGate = CompletableDeferred()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.boardWriteGate?.complete(Unit)
+        save.await()
+        // The new link is still reading page 7, so the old write leaves its form alone.
+        assertTrue(c.state.value.board.working)
+        assertEquals(null, c.state.value.board.result)
+        source.boardReadGate?.complete(Unit)
+        assertEquals("dark", c.state.value.board.value("panel.theme"))
+        assertEquals(null, c.state.value.board.result)
     }
 
     @Test
