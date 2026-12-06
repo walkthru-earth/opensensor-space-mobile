@@ -140,8 +140,14 @@ in `cross-platform-guide.md` apply, and missing values print `NO_VALUE` ("n/a"),
 `strings.xml`, every language included. The data layer
 never writes sentences. Its snackbars are `DeviceMessage` codes (`DeviceMessage.kt` in `:core:sync`)
 that `DeviceMessageText.kt` in `:ui:strings` maps once for both phones, Android snackbars and the iOS
-link notices and sync lines alike. Exception detail stays in the log or a Developer-level line. Every
-"N ago" line reads through `rememberAgoFormatter` in `:ui:strings`.
+link notices and sync lines alike. Today and Device settings pass the same codes on
+(`TodaySource.notices` is a flow of `DeviceMessage`, and `DeviceConfigNotice.Device` wraps one), so no
+screen words a code again. Exception detail stays in the log or a Developer-level line. Every
+"N ago" line reads through `rememberAgoFormatter` in `:ui:strings`. Words that more than one module
+shows live once in `:ui:strings`, and Android screens in `:app` read them from there too.
+`CopyLintTest` fails on a new key or English text repeated across catalogues. The repeats still
+left are listed in `ui/strings/repeated-keys.txt` and `ui/strings/repeated-values.txt`, and both
+lists may only shrink.
 
 | Screen | Behind the info button |
 | --- | --- |

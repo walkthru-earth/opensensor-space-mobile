@@ -29,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import org.jetbrains.compose.resources.getPluralString
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
@@ -41,20 +39,18 @@ import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.strings.load
+import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_reconnect
+import space.opensensor.strings.resources.device_unnamed
+import space.opensensor.strings.resources.nav_disconnect
+import space.opensensor.strings.text
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.action_reconnect
-import space.opensensor.today.resources.device_unnamed
 import space.opensensor.today.resources.flush
 import space.opensensor.today.resources.flush_button
 import space.opensensor.today.resources.flush_confirm
-import space.opensensor.today.resources.msg_busy
-import space.opensensor.today.resources.msg_failed_flush
-import space.opensensor.today.resources.msg_finalized
-import space.opensensor.today.resources.msg_rejected_flush
-import space.opensensor.today.resources.nav_back
 import space.opensensor.today.resources.nav_device_settings
-import space.opensensor.today.resources.nav_disconnect
 import space.opensensor.today.resources.today_forget
 import space.opensensor.today.resources.today_forget_body
 import space.opensensor.today.resources.today_forget_bond_ios
@@ -111,7 +107,7 @@ fun TodayScreen(
     val dialog by controller.dialog.collectAsState()
 
     LaunchedEffect(controller) {
-        controller.notices.collect { notice -> noticeText(notice)?.let { snackbar.showSnackbar(it) } }
+        controller.notices.collect { notice -> snackbar.showSnackbar(notice.text().load()) }
     }
 
     TodayContent(
@@ -136,14 +132,6 @@ fun TodayScreen(
             onDismiss = controller::dismiss,
         )
     }
-}
-
-/** A notice in words, or null for one that opens a dialog instead. */
-internal suspend fun noticeText(notice: TodayNotice): String? = when (notice) {
-    is TodayNotice.Finalized -> getPluralString(Res.plurals.msg_finalized, notice.rows, notice.rows, notice.files)
-    is TodayNotice.Rejected -> getString(Res.string.msg_rejected_flush)
-    is TodayNotice.Failed -> getString(Res.string.msg_failed_flush)
-    TodayNotice.Busy -> getString(Res.string.msg_busy)
 }
 
 /**
@@ -239,12 +227,12 @@ fun TodayContent(
                 // are plain pushes over it, so Back always returns here. There is no section tab row.
                 ThingTopBar(
                     onBack = { onAction(TodayAction.OpenDevices) },
-                    backLabel = stringResource(Res.string.nav_back),
+                    backLabel = stringResource(SharedRes.string.action_back),
                     title = {
                         // The device name titles the page (TalkBack headings list, VoiceOver rotor).
                         // Fits to one line, then wraps only between words, so "OS-7500" never splits (#143).
                         FitText(
-                            snapshot.name ?: stringResource(Res.string.device_unnamed),
+                            snapshot.name ?: stringResource(SharedRes.string.device_unnamed),
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.headingSemantics(),
                         )
@@ -268,9 +256,9 @@ fun TodayContent(
                         IconButton(onClick = { onAction(TodayAction.OpenDevice) }) { Icon(AppIcons.Settings, contentDescription = stringResource(Res.string.nav_device_settings)) }
                         // Reconnect and Disconnect live only here, in the thing header.
                         if (snapshot.thing.offersReconnect) {
-                            TextButton(onClick = { onAction(TodayAction.Reconnect) }) { Text(stringResource(Res.string.action_reconnect)) }
+                            TextButton(onClick = { onAction(TodayAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
                         } else {
-                            IconButton(onClick = { onAction(TodayAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(Res.string.nav_disconnect)) }
+                            IconButton(onClick = { onAction(TodayAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                         }
                         MoreMenu(onForget = onRequestForget)
                     },

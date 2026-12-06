@@ -10,10 +10,6 @@
     <string name="locale_tag">en</string>
 
     <!-- Common -->
-    <string name="action_not_now">Not now</string>
-    <string name="action_reconnect">Reconnect</string>
-    <string name="nav_disconnect">Disconnect</string>
-    <string name="nav_back">Back</string>
 
     <!-- Scan (Home) -->
     <string name="scan_fake">Debug fake device</string>
@@ -23,11 +19,8 @@
     <!-- Sensor states -->
 
     <!-- Device -->
-    <string name="device_screen_title">Device</string>
     <string name="device_title">Device</string>
-    <string name="device_unnamed">Unnamed device</string>
     <string name="device_connected_over">Connected over %1$s</string>
-    <string name="device_refresh">Refresh settings</string>
     <string name="device_firmware">firmware</string>
     <string name="device_protocol">protocol</string>
     <string name="device_schema">schema</string>
@@ -58,8 +51,6 @@
     <string name="autosync_wake_ble_drop">The Bluetooth link drops for the dialog and comes back after it.</string>
     <string name="autosync_explain">A background job copies new files with a progress notification. Android picks the exact moment and skips it on low battery. Joining a Wi-Fi network also starts a check. Files are checked exactly like Sync all, and the sensor is never asked to delete anything.</string>
 
-    <string name="sensor_scan_unrecognized">This barcode is not a recognized Plantower sticker. Type it in if needed.</string>
-    <string name="sensor_scan_unavailable">The scanner is not available. Type the sticker below.</string>
 
     <!-- Files -->
     <string name="files_connect_to_list">Connect to list the files on the sensor.</string>
@@ -75,8 +66,6 @@
     <string name="perm_lan_body">Finds your sensor on your Wi-Fi so syncing is faster. Bluetooth works without it.</string>
     <string name="perm_lan_settings_title">Local network is off</string>
     <string name="perm_lan_settings_body">Turn on local network access for opensensor.space in settings. Bluetooth keeps working.</string>
-    <string name="perm_continue">Continue</string>
-    <string name="perm_open_settings">Open settings</string>
 
     <!-- Info sheets -->
     <string name="info_file_chart_body">One column per synced file in file order. Faint columns have few valid readings, for example during warm up. Dashed columns have an estimated time. Touch a column to read its file, rows, time span and mean.</string>

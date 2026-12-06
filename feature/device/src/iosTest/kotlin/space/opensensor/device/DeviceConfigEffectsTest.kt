@@ -17,16 +17,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
-import space.opensensor.device.resources.msg_busy
-import space.opensensor.device.resources.msg_secret_needs_bluetooth
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.msg_busy
+import space.opensensor.strings.resources.msg_secret_needs_bluetooth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * A secret refused on LAN (#169) shows its snackbar with the Bluetooth reconnect, and the action
@@ -39,7 +41,7 @@ class DeviceConfigEffectsTest {
         override val snapshot = MutableStateFlow(DeviceConfigSnapshot(address = "AA"))
         override val notices = MutableSharedFlow<DeviceConfigNotice>(extraBufferCapacity = 8)
         override fun refreshConfig() = Unit
-        override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
+        override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
         override fun reboot() = Unit
         override fun scanWifi() = Unit
         override fun clearWifiScan() = Unit
@@ -59,9 +61,9 @@ class DeviceConfigEffectsTest {
         // The first string read loads Compose resources in real time, about 5 s on the simulator.
         // Pay it here, untimed, so the timed wait in [show] does not race the cold load.
         runBlocking {
-            getString(Res.string.msg_secret_needs_bluetooth)
+            getString(SharedRes.string.msg_secret_needs_bluetooth)
             getString(Res.string.lan_reconnect_ble)
-            getString(Res.string.msg_busy)
+            getString(SharedRes.string.msg_busy)
         }
         setContent {
             val scope = rememberCoroutineScope()
@@ -95,7 +97,7 @@ class DeviceConfigEffectsTest {
     @Test
     fun aRefusedSecretOffersTheBluetoothReconnect() = runComposeUiTest {
         showEffects()
-        show(DeviceConfigNotice.SecretNeedsBluetooth, "Passwords and PINs go over Bluetooth only.")
+        show(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth), "Passwords and PINs go over Bluetooth only.")
         assertEquals(0, reconnects)
 
         onNodeWithText("Reconnect over Bluetooth").performSemanticsAction(SemanticsActions.OnClick)
@@ -106,7 +108,7 @@ class DeviceConfigEffectsTest {
     @Test
     fun anotherNoticeShowsItsLineAlone() = runComposeUiTest {
         showEffects()
-        show(DeviceConfigNotice.Busy, "Wait for the current sensor task to finish.")
+        show(DeviceConfigNotice.Device(DeviceMessage.Busy), "Wait for the current sensor task to finish.")
         assertTrue(onAllNodesWithText("Reconnect over Bluetooth").fetchSemanticsNodes().isEmpty())
         assertEquals(0, reconnects)
     }

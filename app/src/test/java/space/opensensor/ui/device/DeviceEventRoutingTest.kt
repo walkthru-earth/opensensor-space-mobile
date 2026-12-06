@@ -34,6 +34,6 @@ class DeviceEventRoutingTest {
 
     @Test
     fun `the refused secret becomes the controller notice`() = runTest {
-        assertEquals(listOf(DeviceConfigNotice.SecretNeedsBluetooth), events.configNotices().toList())
+        assertEquals(listOf(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth)), events.configNotices().toList())
     }
 }

@@ -19,6 +19,7 @@ import space.opensensor.collection.CollectionFailure
 import space.opensensor.collection.LinkPreference
 import space.opensensor.collection.SyncEndReason
 import space.opensensor.collection.endReason
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.AuthFailedException
 import space.opensensor.data.ble.DeviceBusyException
 import space.opensensor.data.ble.DeviceErrorException
@@ -44,7 +45,6 @@ import space.opensensor.model.ThingId
 import space.opensensor.storage.StorageBudget
 import space.opensensor.thing.OpenSensorBoardKind
 import space.opensensor.thing.sourceFor
-import space.opensensor.today.TodayNotice
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -297,21 +297,21 @@ class SensorSync internal constructor(
                     when (command) {
                         SensorCommand.FLUSH -> {
                             val flushed = session.flush()
-                            TodayNotice.Finalized(flushed.rows, flushed.filesFinalized.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                            DeviceMessage.Finalized(flushed.rows, flushed.filesFinalized)
                         }
                     }
                 }
             } catch (e: CancellationException) {
                 null
             } catch (e: LeaseRefusedException) {
-                TodayNotice.Busy
+                DeviceMessage.Busy
             } catch (e: DeviceBusyException) {
-                TodayNotice.Busy
+                DeviceMessage.Busy
             } catch (e: DeviceErrorException) {
-                TodayNotice.Rejected(command.today)
+                DeviceMessage.CommandRejected(command.device)
             } catch (e: Exception) {
                 syncLog("${command.name} ended, ${e::class.simpleName}")
-                TodayNotice.Failed(command.today)
+                DeviceMessage.CommandFailed(command.device)
             }
             withContext(NonCancellable + callbacks) { finished(CommandResult(notice)) }
         }

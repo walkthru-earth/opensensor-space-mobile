@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.app.R
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.data.ble.ConnectionState
@@ -23,7 +24,9 @@ import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.ui.components.NO_VALUE
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The device header card. Simple names the device and how it is connected, in words. Detailed adds
@@ -44,7 +47,7 @@ fun DeviceInfoCard(
     BrandCard(modifier = modifier) {
         Eyebrow(stringResource(R.string.device_title))
         Spacer(Modifier.height(6.dp))
-        Text(name ?: stringResource(R.string.device_unnamed), style = MaterialTheme.typography.titleLarge)
+        Text(name ?: stringResource(SharedRes.string.device_unnamed), style = MaterialTheme.typography.titleLarge)
         Text(
             if (connection.isReady && transport != null) stringResource(R.string.device_connected_over, transport.labelText()) else connection.describe(level.developer, BleConnectionFailure.needsPairingRepair(connection)),
             style = MaterialTheme.typography.bodyMedium,

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.protocol.DeviceStatus
@@ -17,7 +18,7 @@ import kotlin.test.assertNull
 
 private class FakeSource(connection: ConnectionState = ConnectionState.Ready(247), status: DeviceStatus? = null) : TodaySource {
     override val snapshot = MutableStateFlow(TodaySnapshot(address = "AA", connection = connection, status = status))
-    override val notices = MutableSharedFlow<TodayNotice>(extraBufferCapacity = 8)
+    override val notices = MutableSharedFlow<DeviceMessage>(extraBufferCapacity = 8)
     val calls = mutableListOf<String>()
 
     override fun sync() {

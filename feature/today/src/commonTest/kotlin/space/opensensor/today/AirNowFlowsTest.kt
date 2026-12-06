@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.HistoryPoint
 import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.HistorySeries
@@ -187,7 +188,7 @@ class AirNowFlowsTest {
     fun theControllerJudgesTheNowCastAndCarriesTheLiveFlags() = runTest {
         val source = object : TodaySource {
             override val snapshot = MutableStateFlow(TodaySnapshot(address = "AA", info = WAVESHARE.copy(thing = "st-1"), live = live(1)))
-            override val notices = MutableSharedFlow<TodayNotice>()
+            override val notices = MutableSharedFlow<DeviceMessage>()
             override fun sync() = Unit
             override fun flush() = Unit
             override fun stopSync() = Unit

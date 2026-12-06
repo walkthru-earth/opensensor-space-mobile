@@ -20,6 +20,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.DeviceMessage
+import space.opensensor.data.DeviceMessage.Command
+import space.opensensor.data.DeviceMessage.ConfigChange
+import space.opensensor.data.DeviceMessage.TokenRotation
 import space.opensensor.data.WifiScanState
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -37,8 +41,6 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.recordFrom
-import space.opensensor.device.DeviceConfigChange
-import space.opensensor.device.DeviceConfigCommand
 import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
 import space.opensensor.device.DeviceConfigSource
@@ -150,6 +152,11 @@ internal class IosDeviceConfigSource(
 
     override val notices: Flow<DeviceConfigNotice> = _notices.asSharedFlow()
 
+    /** A device outcome for the snackbar, worded by the shared mapping. */
+    private fun tell(message: DeviceMessage) {
+        _notices.tryEmit(DeviceConfigNotice.Device(message))
+    }
+
     override fun refreshConfig() {
         scope.launch {
             // Quiet while the link is lent elsewhere. The Wi-Fi poll calls this every few seconds.
@@ -158,34 +165,34 @@ internal class IosDeviceConfigSource(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: DeviceErrorException) {
-                _notices.tryEmit(DeviceConfigNotice.Rejected(DeviceConfigCommand.GET_CONFIG))
+                tell(DeviceMessage.CommandRejected(Command.GET_CONFIG))
                 return@launch
             } catch (_: Exception) {
-                _notices.tryEmit(DeviceConfigNotice.Failed(DeviceConfigCommand.GET_CONFIG))
+                tell(DeviceMessage.CommandFailed(Command.GET_CONFIG))
                 return@launch
             }
             if (result != null) config.value = result
         }
     }
 
-    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) {
-        command(DeviceConfigCommand.SET_CONFIG, bluetoothOnly = patch.carriesSecret) { session ->
+    override fun applyConfig(patch: ConfigPatch, change: ConfigChange) {
+        command(Command.SET_CONFIG, bluetoothOnly = patch.carriesSecret) { session ->
             val snap = session.setConfig(patch)
             config.value = snap
-            _notices.tryEmit(DeviceConfigNotice.Saved(change, snap.rebootRequired))
+            tell(DeviceMessage.ConfigSaved(change, snap.rebootRequired))
         }
     }
 
-    override fun clearBonds() = applyConfig(ConfigPatch.build { clearBonds() }, DeviceConfigChange.BONDS_CLEARED)
+    override fun clearBonds() = applyConfig(ConfigPatch.build { clearBonds() }, ConfigChange.BONDS_CLEARED)
 
     override fun reboot() {
         if (state.syncBusy) {
-            _notices.tryEmit(DeviceConfigNotice.Busy)
+            tell(DeviceMessage.Busy)
             return
         }
-        command(DeviceConfigCommand.REBOOT) { session ->
+        command(Command.REBOOT) { session ->
             val frame = session.reboot()
-            _notices.tryEmit(DeviceConfigNotice.Rebooting)
+            tell(DeviceMessage.Rebooting)
             scope.launch {
                 delay(frame.delayMs.toLong().coerceIn(REBOOT_MIN_MS, REBOOT_MAX_MS))
                 // Only this sensor's link. The user may have opened another one meanwhile.
@@ -205,7 +212,7 @@ internal class IosDeviceConfigSource(
             wifiScan.value = try {
                 val r = borrow { it.wifiScan() }
                 if (r == null) {
-                    _notices.tryEmit(DeviceConfigNotice.Busy)
+                    tell(DeviceMessage.Busy)
                     WifiScanState.Idle
                 } else {
                     WifiScanState.Done(r.accessPoints.sortedByDescending { it.rssi }, now())
@@ -228,12 +235,13 @@ internal class IosDeviceConfigSource(
 
     override fun fetchToken() {
         scope.launch {
-            val notice = when (readToken()) {
-                null -> DeviceConfigNotice.Busy
-                true -> DeviceConfigNotice.TokenStored
-                false -> DeviceConfigNotice.Failed(DeviceConfigCommand.GET_TOKEN)
-            }
-            _notices.tryEmit(notice)
+            tell(
+                when (readToken()) {
+                    null -> DeviceMessage.Busy
+                    true -> DeviceMessage.LanTokenStored
+                    false -> DeviceMessage.CommandFailed(Command.GET_TOKEN)
+                },
+            )
         }
     }
 
@@ -241,14 +249,14 @@ internal class IosDeviceConfigSource(
         // GET_TOKEN is granted only through bonded Bluetooth. Without that live link, rotating
         // here would invalidate this phone's only LAN credential before it could save a new one.
         if (!state.connected || !state.selectedId.equals(address, ignoreCase = true)) {
-            _notices.tryEmit(DeviceConfigNotice.Busy)
+            tell(DeviceMessage.Busy)
             return
         }
-        command(DeviceConfigCommand.ROTATE_TOKEN) { session ->
+        command(Command.ROTATE_TOKEN) { session ->
             config.value = session.setConfig(ConfigPatch.build { rotateToken() })
             // The old token is dead on the sensor. Drop it, then read the new one over Bluetooth.
             device()?.let { id -> withContext(Dispatchers.Main) { links.forgetWifiAccess(id) } }
-            scope.launch { _notices.tryEmit(DeviceConfigNotice.TokenRotated(stored = readToken() == true)) }
+            scope.launch { tell(DeviceMessage.TokenRotated(if (readToken() == true) TokenRotation.STORED else TokenRotation.FETCH_LATER)) }
         }
     }
 
@@ -334,29 +342,29 @@ internal class IosDeviceConfigSource(
     override fun reconnectOverBluetooth() = links.connectBluetooth(address)
 
     /**
-     * One device-changing request at a time over a lent link. A refused lend is [DeviceConfigNotice.Busy].
-     * A firmware rejection is [DeviceConfigNotice.KeyRejected] for a named key, else
-     * [DeviceConfigNotice.Rejected]. Anything else is [DeviceConfigNotice.Failed].
+     * One device-changing request at a time over a lent link. A refused lend is [DeviceMessage.Busy].
+     * A firmware rejection is [DeviceMessage.ConfigKeyRejected] for a named key, else
+     * [DeviceMessage.CommandRejected]. Anything else is [DeviceMessage.CommandFailed].
      */
-    private fun command(cmd: DeviceConfigCommand, bluetoothOnly: Boolean = false, block: suspend (DeviceSession) -> Unit) {
+    private fun command(cmd: Command, bluetoothOnly: Boolean = false, block: suspend (DeviceSession) -> Unit) {
         if (working.value) {
-            _notices.tryEmit(DeviceConfigNotice.Busy)
+            tell(DeviceMessage.Busy)
             return
         }
         working.value = true
         scope.launch {
             try {
-                if (borrow(bluetoothOnly, block) == null) _notices.tryEmit(DeviceConfigNotice.Busy)
+                if (borrow(bluetoothOnly, block) == null) tell(DeviceMessage.Busy)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SecretNeedsBluetoothException) {
-                _notices.tryEmit(DeviceConfigNotice.SecretNeedsBluetooth)
+                tell(DeviceMessage.SecretNeedsBluetooth)
             } catch (e: InvalidConfigException) {
-                _notices.tryEmit(DeviceConfigNotice.KeyRejected(e.key))
+                tell(DeviceMessage.ConfigKeyRejected(e.key))
             } catch (_: DeviceErrorException) {
-                _notices.tryEmit(DeviceConfigNotice.Rejected(cmd))
+                tell(DeviceMessage.CommandRejected(cmd))
             } catch (_: Exception) {
-                _notices.tryEmit(DeviceConfigNotice.Failed(cmd))
+                tell(DeviceMessage.CommandFailed(cmd))
             } finally {
                 working.value = false
             }

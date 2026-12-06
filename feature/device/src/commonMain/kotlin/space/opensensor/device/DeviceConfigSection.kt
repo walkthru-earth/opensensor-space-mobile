@@ -28,8 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
-import space.opensensor.data.protocol.ConfigFields
-import space.opensensor.data.protocol.ConfigGroup
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.sync.PlanField
@@ -41,7 +40,6 @@ import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.resources.Res
-import space.opensensor.device.resources.action_reconnect
 import space.opensensor.device.resources.board_action_button
 import space.opensensor.device.resources.board_action_confirm
 import space.opensensor.device.resources.bonds_confirm
@@ -57,47 +55,14 @@ import space.opensensor.device.resources.config_problem_ssid_empty
 import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
-import space.opensensor.device.resources.device_refresh
-import space.opensensor.device.resources.device_screen_title
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.msg_board_action_sent
-import space.opensensor.device.resources.msg_bonds_cleared
-import space.opensensor.device.resources.msg_busy
-import space.opensensor.device.resources.msg_config_rejected_lan
-import space.opensensor.device.resources.msg_config_rejected_location
-import space.opensensor.device.resources.msg_config_rejected_other
-import space.opensensor.device.resources.msg_config_rejected_pairing
-import space.opensensor.device.resources.msg_config_rejected_sensor
-import space.opensensor.device.resources.msg_config_rejected_site
-import space.opensensor.device.resources.msg_config_rejected_wifi
-import space.opensensor.device.resources.msg_failed_get_config
-import space.opensensor.device.resources.msg_failed_get_token
-import space.opensensor.device.resources.msg_failed_reboot
-import space.opensensor.device.resources.msg_failed_rotate_token
-import space.opensensor.device.resources.msg_failed_set_config
-import space.opensensor.device.resources.msg_lan_off
-import space.opensensor.device.resources.msg_lan_on
-import space.opensensor.device.resources.msg_lan_token_stored
-import space.opensensor.device.resources.msg_pairing_saved
-import space.opensensor.device.resources.msg_rebooting
-import space.opensensor.device.resources.msg_rejected_get_config
-import space.opensensor.device.resources.msg_rejected_get_token
-import space.opensensor.device.resources.msg_rejected_reboot
-import space.opensensor.device.resources.msg_rejected_rotate_token
-import space.opensensor.device.resources.msg_rejected_set_config
-import space.opensensor.device.resources.msg_saved_after_reboot
-import space.opensensor.device.resources.msg_secret_needs_bluetooth
 import space.opensensor.device.resources.msg_sensor_busy
 import space.opensensor.device.resources.msg_sensor_failed
 import space.opensensor.device.resources.msg_sensor_not_confirmed
 import space.opensensor.device.resources.msg_sensor_saved_off
 import space.opensensor.device.resources.msg_sensor_saved_on
 import space.opensensor.device.resources.msg_sticker_invalid
-import space.opensensor.device.resources.msg_token_rotated_fetch
-import space.opensensor.device.resources.msg_token_rotated_stored
-import space.opensensor.device.resources.msg_wifi_off
-import space.opensensor.device.resources.msg_wifi_on
-import space.opensensor.device.resources.msg_wifi_sent
 import space.opensensor.device.resources.msg_wifi_still_joining
 import space.opensensor.device.resources.pairing_none_button
 import space.opensensor.device.resources.pairing_none_confirm
@@ -110,7 +75,12 @@ import space.opensensor.device.resources.rotate_confirm
 import space.opensensor.device.resources.rotate_title
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
+import space.opensensor.strings.load
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_reconnect
+import space.opensensor.strings.resources.device_refresh
+import space.opensensor.strings.resources.device_screen_title
+import space.opensensor.strings.text
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -289,7 +259,7 @@ fun DeviceConfigEffects(
     val reconnect by rememberUpdatedState(reconnectOverBluetooth)
     LaunchedEffect(controller) {
         controller.notices.collect { notice ->
-            if (notice == DeviceConfigNotice.SecretNeedsBluetooth) {
+            if ((notice as? DeviceConfigNotice.Device)?.message == DeviceMessage.SecretNeedsBluetooth) {
                 val result = snackbar.showSnackbar(deviceConfigNoticeText(notice), actionLabel = getString(Res.string.lan_reconnect_ble))
                 if (result == SnackbarResult.ActionPerformed) reconnect()
             } else {
@@ -343,56 +313,8 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
     is DeviceConfigNotice.SensorSaved -> getString(if (notice.batchEstimate) Res.string.msg_sensor_saved_on else Res.string.msg_sensor_saved_off)
     DeviceConfigNotice.SensorNotConfirmed -> getString(Res.string.msg_sensor_not_confirmed)
     DeviceConfigNotice.SensorFailed -> getString(Res.string.msg_sensor_failed)
-    DeviceConfigNotice.Busy -> getString(Res.string.msg_busy)
+    is DeviceConfigNotice.Device -> notice.message.text().load()
     DeviceConfigNotice.BoardActionSent -> getString(Res.string.msg_board_action_sent)
-    is DeviceConfigNotice.Saved -> {
-        val line = getString(
-            when (notice.change) {
-                DeviceConfigChange.PAIRING -> Res.string.msg_pairing_saved
-                DeviceConfigChange.WIFI_SENT -> Res.string.msg_wifi_sent
-                DeviceConfigChange.WIFI_ON -> Res.string.msg_wifi_on
-                DeviceConfigChange.WIFI_OFF -> Res.string.msg_wifi_off
-                DeviceConfigChange.LAN_ON -> Res.string.msg_lan_on
-                DeviceConfigChange.LAN_OFF -> Res.string.msg_lan_off
-                DeviceConfigChange.BONDS_CLEARED -> Res.string.msg_bonds_cleared
-            },
-        )
-        if (notice.rebootRequired) getString(Res.string.msg_saved_after_reboot, line) else line
-    }
-    // Names the card, never the wire key.
-    is DeviceConfigNotice.KeyRejected -> getString(
-        when (ConfigFields.groupOf(notice.key)) {
-            ConfigGroup.PAIRING -> Res.string.msg_config_rejected_pairing
-            ConfigGroup.WIFI -> Res.string.msg_config_rejected_wifi
-            ConfigGroup.LAN -> Res.string.msg_config_rejected_lan
-            ConfigGroup.LOCATION -> Res.string.msg_config_rejected_location
-            ConfigGroup.SITE -> Res.string.msg_config_rejected_site
-            ConfigGroup.SENSOR -> Res.string.msg_config_rejected_sensor
-            ConfigGroup.OTHER -> Res.string.msg_config_rejected_other
-        },
-    )
-    DeviceConfigNotice.SecretNeedsBluetooth -> getString(Res.string.msg_secret_needs_bluetooth)
-    is DeviceConfigNotice.Rejected -> getString(
-        when (notice.command) {
-            DeviceConfigCommand.GET_CONFIG -> Res.string.msg_rejected_get_config
-            DeviceConfigCommand.SET_CONFIG -> Res.string.msg_rejected_set_config
-            DeviceConfigCommand.REBOOT -> Res.string.msg_rejected_reboot
-            DeviceConfigCommand.GET_TOKEN -> Res.string.msg_rejected_get_token
-            DeviceConfigCommand.ROTATE_TOKEN -> Res.string.msg_rejected_rotate_token
-        },
-    )
-    is DeviceConfigNotice.Failed -> getString(
-        when (notice.command) {
-            DeviceConfigCommand.GET_CONFIG -> Res.string.msg_failed_get_config
-            DeviceConfigCommand.SET_CONFIG -> Res.string.msg_failed_set_config
-            DeviceConfigCommand.REBOOT -> Res.string.msg_failed_reboot
-            DeviceConfigCommand.GET_TOKEN -> Res.string.msg_failed_get_token
-            DeviceConfigCommand.ROTATE_TOKEN -> Res.string.msg_failed_rotate_token
-        },
-    )
-    DeviceConfigNotice.Rebooting -> getString(Res.string.msg_rebooting)
-    DeviceConfigNotice.TokenStored -> getString(Res.string.msg_lan_token_stored)
-    is DeviceConfigNotice.TokenRotated -> getString(if (notice.stored) Res.string.msg_token_rotated_stored else Res.string.msg_token_rotated_fetch)
     DeviceConfigNotice.WifiStillJoining -> getString(Res.string.msg_wifi_still_joining)
 }
 
@@ -434,16 +356,16 @@ fun DeviceConfigScreen(
             ThingTopBar(
                 onBack = onBack,
                 backLabel = stringResource(Res.string.device_back),
-                title = { Text(stringResource(Res.string.device_screen_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
+                title = { Text(stringResource(SharedRes.string.device_screen_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
                 // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                 transport = state.snapshot.transport.takeIf { state.level.detailed },
                 subtitle = state.snapshot.name?.let { name -> { Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
                 actions = {
                     if (state.snapshot.thing.offersReconnect) {
-                        TextButton(onClick = taps::reconnect) { Text(stringResource(Res.string.action_reconnect)) }
+                        TextButton(onClick = taps::reconnect) { Text(stringResource(SharedRes.string.action_reconnect)) }
                     }
                     IconButton(onClick = { onAction(DeviceConfigAction.Refresh) }, enabled = state.ready && state.isV2) {
-                        Icon(AppIcons.Refresh, contentDescription = stringResource(Res.string.device_refresh))
+                        Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.device_refresh))
                     }
                 },
             )

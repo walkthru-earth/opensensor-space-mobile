@@ -84,10 +84,13 @@ import space.opensensor.model.Datastream
 import space.opensensor.model.ThingDatastream
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resources.batch_value
+import space.opensensor.strings.resources.device_unnamed
+import space.opensensor.strings.resources.now_waiting
+import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.batch_explain
 import space.opensensor.today.resources.batch_title
-import space.opensensor.today.resources.batch_value
 import space.opensensor.today.resources.batch_waiting
 import space.opensensor.today.resources.board_ambient_note
 import space.opensensor.today.resources.board_battery_critical
@@ -129,7 +132,6 @@ import space.opensensor.today.resources.device_schema
 import space.opensensor.today.resources.device_schema_cols
 import space.opensensor.today.resources.device_thing
 import space.opensensor.today.resources.device_title
-import space.opensensor.today.resources.device_unnamed
 import space.opensensor.today.resources.env_title
 import space.opensensor.today.resources.env_unsupported
 import space.opensensor.today.resources.flush
@@ -141,7 +143,6 @@ import space.opensensor.today.resources.now_live_value
 import space.opensensor.today.resources.now_right_now
 import space.opensensor.today.resources.now_sample_number
 import space.opensensor.today.resources.now_unrated_simple
-import space.opensensor.today.resources.now_waiting
 import space.opensensor.today.resources.particles_title
 import space.opensensor.today.resources.readings_absent
 import space.opensensor.today.resources.readings_cf1
@@ -193,7 +194,6 @@ import space.opensensor.today.resources.sync_estimated_detail
 import space.opensensor.today.resources.sync_explain
 import space.opensensor.today.resources.sync_ready
 import space.opensensor.today.resources.sync_running
-import space.opensensor.today.resources.sync_some_failed
 import space.opensensor.today.resources.sync_stop
 import space.opensensor.today.resources.sync_title
 import space.opensensor.today.resources.sync_unplaced_detail
@@ -205,6 +205,7 @@ import space.opensensor.today.resources.today_of_the_day
 import space.opensensor.today.resources.today_readings_since_midnight
 import space.opensensor.today.resources.today_so_far
 import space.opensensor.units.UnitFormatter
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** The display units for Today's readings, provided by [TodayScreen] from its `units` parameter. */
 internal val LocalTodayUnits = staticCompositionLocalOf { UnitFormatter.Metric }
@@ -361,7 +362,7 @@ internal fun MetricHeroCard(
                         }
                     }
                     NowReading.Waiting -> BodyText(
-                        stringResource(Res.string.now_waiting),
+                        stringResource(SharedRes.string.now_waiting),
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = bodyModifier,
                         heading = true,
@@ -439,7 +440,7 @@ internal fun EnvironmentCard(
         Spacer(Modifier.height(12.dp))
         when (support) {
             LiveSupport.PENDING -> {
-                Text(stringResource(Res.string.now_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@BrandCard
             }
             LiveSupport.UNSUPPORTED -> {
@@ -456,7 +457,7 @@ internal fun EnvironmentCard(
         }
         if (live == null) {
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(Res.string.now_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -524,7 +525,7 @@ internal fun SmartSyncCard(
                     when (mood) {
                         SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
                         SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
-                        SyncMood.SOME_FAILED -> pluralStringResource(Res.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
+                        SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
                         SyncMood.STOPPED, SyncMood.FAILED -> stringResource((syncEndLine(sync, level) ?: SyncEndLine.OTHER).text)
                         SyncMood.READY -> pluralStringResource(Res.plurals.sync_ready, archive.files, archive.files)
                         SyncMood.EMPTY -> stringResource(Res.string.sync_empty)
@@ -671,7 +672,7 @@ internal fun BatchEstimateCard(live: LiveReading?, receivedAtEpochMs: Long?, con
         val title = stringResource(Res.string.batch_title)
         CardHeader(title, info = InfoContent(title, stringResource(Res.string.batch_explain, PlantowerBatchCandidate.FACTOR.toString())))
         Text(
-            if (estimate != null) stringResource(Res.string.batch_value, fmt(estimate)) else stringResource(Res.string.batch_waiting),
+            if (estimate != null) stringResource(SharedRes.string.batch_value, fmt(estimate)) else stringResource(Res.string.batch_waiting),
             style = MaterialTheme.typography.titleLarge,
         )
     }
@@ -700,7 +701,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
             val state = live?.pmState
             Text(
                 when {
-                    live == null -> stringResource(Res.string.now_waiting)
+                    live == null -> stringResource(SharedRes.string.now_waiting)
                     state == null || state.valid -> stringResource(Res.string.readings_absent)
                     else -> state.titleText()
                 },
@@ -772,7 +773,7 @@ internal fun BoardCard(
                     BodyText(
                         stringResource(
                             when {
-                                support == LiveSupport.PENDING -> Res.string.now_waiting
+                                support == LiveSupport.PENDING -> SharedRes.string.now_waiting
                                 temperature == null -> Res.string.board_temp_unsupported
                                 capabilities.ambientTemperature -> Res.string.board_ambient_note
                                 else -> Res.string.board_temp
@@ -962,7 +963,7 @@ internal fun DeviceInfoCard(
     BrandCard(modifier = modifier) {
         Eyebrow(stringResource(Res.string.device_title), heading = true)
         Spacer(Modifier.height(6.dp))
-        Text(name ?: stringResource(Res.string.device_unnamed), style = MaterialTheme.typography.titleLarge)
+        Text(name ?: stringResource(SharedRes.string.device_unnamed), style = MaterialTheme.typography.titleLarge)
         Text(
             if (connection.isReady && transport != null) {
                 stringResource(Res.string.device_connected_over, transport.labelText())

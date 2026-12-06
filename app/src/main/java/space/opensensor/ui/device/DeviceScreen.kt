@@ -19,9 +19,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import space.opensensor.app.R
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.ScreenPadding
@@ -32,9 +31,16 @@ import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.device.LanAccess
 import space.opensensor.device.StickerScan
 import space.opensensor.device.deviceSettingsItems
+import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_reconnect
+import space.opensensor.strings.resources.device_refresh
+import space.opensensor.strings.resources.device_screen_title
+import space.opensensor.strings.resources.device_unnamed
+import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.device.cards.AutoSyncCard
 import space.opensensor.ui.device.cards.DeviceInfoCard
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** Everything the Device screen can ask for. Device-changing ones are confirmed by the shared controller. */
 sealed interface DeviceAction {
@@ -80,22 +86,22 @@ fun DeviceScreen(
         topBar = {
             ThingTopBar(
                 onBack = { onAction(DeviceAction.Back) },
-                backLabel = stringResource(R.string.nav_back),
-                title = { Text(stringResource(R.string.device_screen_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
+                backLabel = stringResource(SharedRes.string.action_back),
+                title = { Text(stringResource(SharedRes.string.device_screen_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
                 // The pipe is a detail. Simple never names Bluetooth or Wi-Fi.
                 transport = state.transport.takeIf { state.detailLevel.detailed },
                 subtitle = {
-                    Text(state.name ?: stringResource(R.string.device_unnamed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(state.name ?: stringResource(SharedRes.string.device_unnamed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 actions = {
                     IconButton(onClick = { onAction(DeviceAction.RefreshConfig) }, enabled = state.ready && state.isV2) {
-                        Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.device_refresh))
+                        Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.device_refresh))
                     }
                     // Reconnect and Disconnect live only here, in the thing header, as on Today.
                     if (state.thing.offersReconnect) {
-                        TextButton(onClick = { onAction(DeviceAction.Reconnect) }) { Text(stringResource(R.string.action_reconnect)) }
+                        TextButton(onClick = { onAction(DeviceAction.Reconnect) }) { Text(stringResource(SharedRes.string.action_reconnect)) }
                     } else {
-                        IconButton(onClick = { onAction(DeviceAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(R.string.nav_disconnect)) }
+                        IconButton(onClick = { onAction(DeviceAction.Disconnect) }) { Icon(AppIcons.LinkOff, contentDescription = stringResource(SharedRes.string.nav_disconnect)) }
                     }
                 },
             )
