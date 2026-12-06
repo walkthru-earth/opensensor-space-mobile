@@ -9,6 +9,7 @@ import space.opensensor.data.history.LocationSource
 import space.opensensor.data.history.TrackRow
 import space.opensensor.designsystem.BrandDarkScheme
 import space.opensensor.designsystem.BrandLightScheme
+import space.opensensor.designsystem.ReportedLocationColors
 import space.opensensor.publicfeed.H3Grid
 import space.opensensor.publicfeed.LatLng
 import kotlin.test.Test
@@ -113,12 +114,12 @@ class HistoryTrackTest {
                 assertTrue(contrastRatio(colours.of(source), colours.ground) >= LARGE_TEXT_CONTRAST, "$source on ${colours.ground}")
             }
         }
-        assertTrue(relativeLuminance(TrackColours.PHONE) - relativeLuminance(TrackColours.GPS) > 0.05)
+        assertTrue(relativeLuminance(ReportedLocationColors.Phone) - relativeLuminance(ReportedLocationColors.Gps) > 0.05)
     }
 
     @Test
     fun theReportedColoursStayClearOfTheBrandBlueAndPurple() {
-        for (colour in listOf(TrackColours.GPS, TrackColours.PHONE)) {
+        for (colour in listOf(ReportedLocationColors.Gps, ReportedLocationColors.Phone)) {
             val h = hue(colour)
             assertFalse(h in 200.0..320.0, "hue $h of $colour")
         }

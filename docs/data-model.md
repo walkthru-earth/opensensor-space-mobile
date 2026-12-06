@@ -129,7 +129,7 @@ erDiagram
     boolean moving "cell is the last GNSS cell, empty before a fix"
   }
   known_device ||--o{ archived_file : "thing"
-  known_device ||--o{ thing_epoch : "address (logical association, no cascade)"
+  known_device ||--o{ thing_epoch : "address (no foreign key, Forget deletes both)"
   archived_file }o--o{ metric_bucket : "derived per thing-day"
   archived_file }o--|| derived_day : "signature over sources"
   known_device ||--o{ pruned_file : "thing"
@@ -212,7 +212,9 @@ is a separate Parquet field and History metric. It never replaces the shown PMâ‚
 
 `known_device.thing` is the latest accepted thing UUID for an enrolled Bluetooth endpoint.
 `thing_epoch` retains each observed generation under that endpoint. `recordIfAbsent` preserves
-its first observation; there is no foreign-key cascade when the owner forgets a device.
+its first observation. There is no foreign key, since an epoch can be recorded before its row. Forget
+on both phones deletes the `known_device` row and then calls `ThingEpochDao.forget`, which drops every
+epoch at that address, so a sensor enrolled again lists no older things (#351).
 History can select these thing generations independently. They are associations, not permission
 to replace a device or merge measurements from different things.
 

@@ -112,6 +112,23 @@ val BrandDarkScheme = brandColorScheme(BrandTokens.Dark, dark = true)
  */
 val CardShape: RoundedCornerShape = RoundedCornerShape(32.dp)
 
+/** A map or picture inside a card's padding. A smaller curve than [CardShape], so it reads as content, not a nested card. */
+val CardInsetShape: RoundedCornerShape = RoundedCornerShape(16.dp)
+
+/** A legend swatch beside a map or chart label. A small key shape, not a card. */
+val SwatchShape: RoundedCornerShape = RoundedCornerShape(3.dp)
+
+/**
+ * Where a Thing's location came from when the sensor or the phone reported it, on a map, a strip
+ * or a legend (#263). A teal and an ochre. Neither is the brand blue, which marks selection only,
+ * nor purple. Each reaches 3:1 on `surfaceContainerLow` in light and dark, and they differ in
+ * lightness (`HistoryTrackTest`). A picked place takes the scheme's muted ink instead.
+ */
+object ReportedLocationColors {
+    val Gps: Color = Color(0xFF00806F)
+    val Phone: Color = Color(0xFFB8803A)
+}
+
 /**
  * Large rounded corners like the website's cards (`.brand-panel` is 2rem, `.brand-icon` 1.15rem).
  * Buttons, chips and badges use the `FloatingControl` card curves, never a full pill or circle.
