@@ -13,7 +13,7 @@ androidxRoom = "2.8.5"
 # The androidx.sqlite that Room 2.8.5 requires. 2.7 waits for a stable Room that names it.
 androidxSqlite = "2.6.2"
 coroutines = "1.11.0"
-hilt = "2.60.1"
+hilt = "2.61"
 junit = "4.13.2"
 # The ktlint the pre-commit hook downloads (tools/hooks/ktlint.sh). Listed here so Dependabot sees it.
 # KtlintPinTest (:tools:pins) fails until the script carries the same version and its SHA-256.
@@ -40,10 +40,10 @@ kotlinxSerialization = "1.13.0"
 kotlinxDatetime = "0.8.0"
 androidxDatastore = "1.3.0"
 androidxWork = "2.12.0"
-zstdJni = "1.5.7-28"
+zstdJni = "1.6.0-1"
 googleCodeScanner = "16.1.0"
 # Discover map (docs/devices-and-discovery.md). maplibre-compose pins its own Kotlin, Compose Multiplatform and maplibre-native-ffi versions.
-maplibreCompose = "0.20.0"
+maplibreCompose = "0.21.0"
 h3 = "4.5.1"
 # HTTP range reads on Android and the JVM (:core:net, issue #62). Latest stable 5.x on Maven Central.
 okhttp = "5.5.1"
