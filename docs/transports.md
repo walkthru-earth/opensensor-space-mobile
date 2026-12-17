@@ -42,7 +42,7 @@ where `xxxx` is the last four hex digits of `device_id`. Both phones find boards
 service UUID alone (Android `ScanFilter.setServiceUuid`, iOS `scanForPeripherals(withServices:)`)
 and Wi-Fi boards by the `_ossync._tcp` service type, so the app has no name prefix. The advertised
 name and the DNS-SD instance name are display data only. Identity comes from INFO `dev` and
-`thing`.
+`thing`. A Wi-Fi service is matched to a known Thing by its TXT `thash` alone (`LanServiceMatch`).
 
 `DeviceConnectionManager` owns one controller per enrolled public Bluetooth endpoint. Each has
 its own session, reconnect, manifest and sync state; selecting another device does not close it.
@@ -103,7 +103,7 @@ the pairing phase, and a lost bond shows as a failed link until the next connect
 
 | | Bluetooth LE (`BleLinkDriver`) | LAN (`TcpLinkDriver`) |
 | --- | --- | --- |
-| Discovery | GATT scan for the service UUID (`BleScanner`), any advertised name, timeboxed by `ScanPlan`: `LOW_LATENCY` until 2 s after the first result or 10 s, then `BALANCED`, stop at 45 s; initial starts and restarts share a process-local five-starts-per-30-s budget with `AdvertFlagScan`. Exhausted discovery returns a scan failure without a radio start. Step down and flag re-registration reserve one slot for discovery. The policy is conservative, Android vendor limits and process restarts can differ. My devices folds adverts in `NearbyAdverts` (seen map at most every 250 ms, Room `touch` at most once per device per 60 s) | mDNS `_ossync._tcp` via `NsdManager` (`LanDiscovery`), TXT `thing`/`dev`/`fw`/`proto`; browsed only while the app is started and the permission is held |
+| Discovery | GATT scan for the service UUID (`BleScanner`), any advertised name, timeboxed by `ScanPlan`: `LOW_LATENCY` until 2 s after the first result or 10 s, then `BALANCED`, stop at 45 s; initial starts and restarts share a process-local five-starts-per-30-s budget with `AdvertFlagScan`. Exhausted discovery returns a scan failure without a radio start. Step down and flag re-registration reserve one slot for discovery. The policy is conservative, Android vendor limits and process restarts can differ. My devices folds adverts in `NearbyAdverts` (seen map at most every 250 ms, Room `touch` at most once per device per 60 s) | mDNS `_ossync._tcp` via `NsdManager` (`LanDiscovery`), TXT `proto`/`thash`/`fw`. `thash` is matched against the hash of each known Thing (`LanServiceMatch`), and a service with no valid `thash` is skipped; browsed only while the app is started and the permission is held |
 | Auth | LE Secure Connections bond; passkey/PIN modes require encrypted, authenticated access; explicit lab `none` mode uses encrypted Just Works without MITM authentication | `"OSS1"` + 32-byte token, obtainable **only** over BLE; the socket itself is unencrypted by contract and does not authenticate server identity |
 | Framing | one notification per frame; `payload_max = min(MTU − 3, 512)`, Android silently drops notifications above the 512-byte GATT attribute limit; control requests ≤ 512 B | `len` u16 LE + frame; `payload_max` from `HELLO` (1024), `mtu` reports `payload_max + 3` |
 | Pushes | `status` / `live` characteristics. The firmware omits a snapshot notification larger than `MTU − 3` (snapshots are at most 480 B), so below MTU 483 the phone also long reads both every 10 s (`SnapshotPoller` on Android, `BleSnapshotReads` on iOS). Reads start once setup is done and stop with the link. On Android a tick skips while a transfer holds or borrows the link, and otherwise queues behind other GATT ops on `opMutex`. It runs whenever the session is open, also with the app in the background while a link the UI opened stays up. On iOS a tick skips while a run, command, lease, token request or any GATT op holds the link, and runs only while the link is kept for on screen or running work | `STATUS` 0x48 / `LIVE` 0x49 frames, **demultiplexed by type byte in the transport's single reader loop**, they may sit between two `CHUNK`s; `DeviceSession` is byte-for-byte identical for both pipes |
@@ -136,7 +136,7 @@ nobody can answer. MTU < 247 is refused.
 
 ### Reset, reflash and identity continuity
 
-The wire INFO has no cryptographic fingerprint. `dev` is the full 12-hex Wi-Fi hardware MAC,
+The wire INFO has no cryptographic fingerprint. `dev` is a salted 12 lowercase hex id the board makes once (#172),
 `thing` is a random UUID persisted in NVS `parquet/thing`, `boot` is a fresh random identifier per boot,
 `fw` is a text label and `dict` hashes the telemetry dictionary, not the firmware binary. `desc`
 is the first 16 hex of the SHA-256 of the board template the firmware serves over
@@ -149,9 +149,10 @@ plaintext bearer-token handshake authenticates the phone rather than the server.
 | Observed change | Implemented app policy |
 | --- | --- |
 | Same enrolled endpoint/full hardware ID/thing; new boot, firmware or dictionary | Accept the connection; refresh the manifest and use the normal resume policy |
+| Same enrolled BLE endpoint and thing; changed hardware ID and an INFO `fw` other than the last session's | The reflash that salts `dev`. Pin the new hardware ID quietly (`hardwareRepinned`) over bonded BLE only |
 | Same enrolled BLE endpoint/full hardware ID; changed thing | Preserve old history, record a new thing epoch, clear old LAN token/port and refetch over BLE |
 | Changed thing learned over LAN | Reject; reconnect over the enrolled BLE link before accepting a generation |
-| Changed full hardware ID, missing previously pinned ID, malformed ID or changed endpoint | Reject automatic continuity; replacement needs explicit enrollment/ownership handling |
+| Changed full hardware ID otherwise or over LAN, missing previously pinned ID, malformed ID or changed endpoint | Reject automatic continuity; replacement needs explicit enrollment/ownership handling |
 | Legacy optional `dev` absent; same thing | Allow generic collection; a new thing cannot be automatically linked without a previously matching full hardware ID |
 
 Normal reset and uploads that preserve NVS should retain thing, BLE bonds, LAN token and Wi-Fi
@@ -278,7 +279,7 @@ them, but a runtime permission can be missing while its group is granted, and be
 constant does not exist. `LanPermission` returns "granted" below 37 and asks above; a denial hides
 LAN with an explanation while BLE keeps working. `INTERNET` covers these local sockets
 and the anonymous, read-only GETs of the public feed, the basemap and a board template behind
-the "Show public sensors" switch. Nothing uploads
+the "Show public sensors" switch. The phone uploads nothing
 ([devices-and-discovery.md](devices-and-discovery.md#network-boundary)).
 
 ## `NsdManager` two code paths
@@ -296,7 +297,7 @@ API 34+: `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31�
 | `WIFI_SCAN_END.status` ≠ 0 | The scan's error (15 → "Wi-Fi unavailable"), not partial success; APs received before it are discarded. |
 | `LOG` slices | Kept as bytes, decoded after concatenation (a boundary may split UTF-8). `LOG_END.returned` ≠ bytes received → "a slice may be missing" but the text is shown (for humans, not data). |
 | `SET_CONFIG` recording | Recorded as opcode only (PSK is a secret); `Frame.Token` redacted. |
-| Secrets on LAN | A patch with `wifi.psk` or `ble.pin` (`ConfigPatch.carriesSecret`) goes over Bluetooth only, which is encrypted. The check is the pipe kind, not the pairing mode, so pair mode `none` (encrypted, no MITM protection) is lab only per the firmware docs. `DeviceSession.setConfig` reads the real driver kind (`LinkSession.kind`), not the screen label, and throws `SecretNeedsBluetoothException` before writing on LAN. iOS borrows the Bluetooth link alone for such a patch (`bluetoothLinkFor`). The snackbar offers Reconnect over Bluetooth (#155). |
+| Secrets on LAN | A patch with `wifi.psk`, `ble.pin` or an upload key (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`, `up.az.sas.add`, all `ConfigPatch.carriesSecret`) goes over Bluetooth only, which is encrypted. The check is the pipe kind, not the pairing mode, so pair mode `none` (encrypted, no MITM protection) is lab only per the firmware docs. `DeviceSession.setConfig` reads the real driver kind (`LinkSession.kind`), not the screen label, and throws `SecretNeedsBluetoothException` before writing on LAN. iOS borrows the Bluetooth link alone for such a patch (`bluetoothLinkFor`). The snackbar offers Reconnect over Bluetooth (#155). |
 | Fake "LAN" | `FakeTransport(simulateLan = true)` is not a socket: `payload_max` 1024 and `GET_TOKEN` → `ERROR` 13. The real pipe is unit-tested over loopback (`TcpLinkDriverTest`) and otherwise only on hardware. |
 
 ## Uses → affects
@@ -309,7 +310,7 @@ API 34+: `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31�
 | `LanTokenPolicy` | `DeviceLinkOwner.tryLan`, token refetch after Ready, snackbar copy |
 | `DeviceContinuityPolicy` / `DeviceIdentityClaims` | INFO acceptance, thing epochs, credential renewal and prevention of duplicate physical-device owners |
 | `DeviceConnectionManager` | per-device ownership and snapshots; selection must not close another controller |
-| `LanDiscovery` TXT parsing | `BackgroundSyncPolicy.linksFor` (thing match), Device screen LAN card |
+| `LanDiscovery` TXT parsing, `LanServiceMatch` | `BackgroundSyncPolicy.linksFor` (thing match), Device screen LAN card, iOS `LanDiscovery.swift` through `CompanionState.lanThing` |
 | `DeviceFacade.activeTransport` | the top-bar chip on four screens |
 
 ## Automatic UTC on connection

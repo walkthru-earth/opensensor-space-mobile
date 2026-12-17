@@ -132,15 +132,20 @@ class PlanFlowTest {
 
     @Test
     fun `a thing switch plans against the new thing only`() = runTest {
-        val h = Harness(thing, listing(name))
-        h.archive("thing-b").value = listOf(ArchivedFileIdentity("thing-b", name, size, 7))
+        // A path that names no Thing is planned under the session's Thing.
+        val neutral = "benchmarks/boot=0a0b0c0d/run_0001.parquet"
+        val h = Harness(thing, listing(name, neutral))
+        h.archive("thing-b").value = listOf(ArchivedFileIdentity("thing-b", neutral, size, 7))
         h.plan.test {
-            assertEquals(FileSyncState.NOT_SYNCED, awaitItem()!!.entries.single().state)
+            assertEquals(listOf(FileSyncState.NOT_SYNCED, FileSyncState.NOT_SYNCED), awaitItem()!!.entries.map { it.state })
             h.info.value = DeviceInfo(thing = "thing-b")
-            assertEquals(FileSyncState.SYNCED, awaitItem()!!.entries.single().state)
+            val switched = awaitItem()!!
+            assertEquals(FileSyncState.SYNCED, switched.entries.single().state)
+            // The old Thing's file is left out after the switch.
+            assertEquals(listOf(name), switched.otherThing)
             assertEquals(listOf(thing, "thing-b"), h.observed)
             val plans = h.plans
-            h.archive(thing).value = listOf(ArchivedFileIdentity(thing, name, size, 8))
+            h.archive(thing).value = listOf(ArchivedFileIdentity(thing, neutral, size, 8))
             runCurrent()
             expectNoEvents()
             assertEquals(plans, h.plans)

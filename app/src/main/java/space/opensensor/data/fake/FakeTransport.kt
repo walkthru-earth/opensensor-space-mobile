@@ -571,7 +571,7 @@ class FakeTransport(
         private const val LAN_PORT = 47390
 
         /** The bundled CoreS3 dictionary, so the fake board resolves like a current CoreS3. */
-        private const val CORES3_DICT = "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"
+        private const val CORES3_DICT = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
 
         /** `PAR1` + random body + 4-byte footer length + `PAR1`. Not a real Parquet file, but passes the head/tail check. */
         fun fakeParquet(rnd: Random, size: Int): ByteArray {

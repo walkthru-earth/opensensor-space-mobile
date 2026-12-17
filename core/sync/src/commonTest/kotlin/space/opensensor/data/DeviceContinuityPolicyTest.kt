@@ -40,6 +40,57 @@ class DeviceContinuityPolicyTest {
     }
 
     @Test
+    fun aChangedHardwareIdAfterAReflashIsRepinnedOverBondedBluetooth() {
+        val saved = known.copy(firmware = "fw-old")
+        val reflashed = saved.copy(deviceId = "a4cb8fd77500", firmware = "fw-new")
+        assertEquals(Decision.Accept(hardwareRepinned = true), DeviceContinuityPolicy.evaluate(saved, reflashed, authenticatedBle = true))
+    }
+
+    @Test
+    fun aChangedHardwareIdIsNeverRepinnedOverLan() {
+        val saved = known.copy(firmware = "fw-old")
+        val reflashed = saved.copy(deviceId = "a4cb8fd77500", firmware = "fw-new")
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, reflashed, authenticatedBle = false))
+    }
+
+    @Test
+    fun aChangedHardwareIdUnderTheSameFirmwareStaysRejected() {
+        val saved = known.copy(firmware = "fw-old")
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, saved.copy(deviceId = "a4cb8fd77500"), authenticatedBle = true))
+    }
+
+    @Test
+    fun aChangedHardwareIdWithoutAKnownFirmwareStaysRejected() {
+        val changed = known.copy(deviceId = "a4cb8fd77500", firmware = "fw-new")
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(known, changed, authenticatedBle = true))
+        val saved = known.copy(firmware = "fw-old")
+        for (fw in listOf(null, "", " ")) {
+            assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, changed.copy(firmware = fw), authenticatedBle = true))
+        }
+    }
+
+    @Test
+    fun aChangedHardwareIdWithAnotherThingStaysRejected() {
+        val saved = known.copy(firmware = "fw-old")
+        val reset = saved.copy(deviceId = "a4cb8fd77500", thing = "thing-new", firmware = "fw-new")
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, reset, authenticatedBle = true))
+    }
+
+    @Test
+    fun aRepinStillChecksTheEndpointAndTheNewId() {
+        val saved = known.copy(firmware = "fw-old")
+        val reflashed = saved.copy(deviceId = "a4cb8fd77500", firmware = "fw-new")
+        assertEquals(Decision.Reject(Reason.ENDPOINT_CHANGED), DeviceContinuityPolicy.evaluate(saved, reflashed.copy(address = "AA:BB:CC:DD:EE:02"), authenticatedBle = true))
+        assertEquals(Decision.Reject(Reason.HARDWARE_MALFORMED), DeviceContinuityPolicy.evaluate(saved, reflashed.copy(deviceId = "6b40"), authenticatedBle = true))
+    }
+
+    @Test
+    fun aFirmwareChangeAloneIsNotAnIdentityChange() {
+        val saved = known.copy(firmware = "fw-old")
+        assertEquals(Decision.Accept(), DeviceContinuityPolicy.evaluate(saved, saved.copy(firmware = "fw-new"), authenticatedBle = false))
+    }
+
+    @Test
     fun aChangedEndpointCannotBeSilentlyReassignedEvenWithTheSameReportedHardware() {
         assertEquals(Decision.Reject(Reason.ENDPOINT_CHANGED), decide(known.copy(address = "AA:BB:CC:DD:EE:02"), ble = true))
     }
