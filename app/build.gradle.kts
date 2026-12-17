@@ -226,7 +226,7 @@ dependencies {
     // Board templates the device serves or a file footer links to (BoardDescriptors, TemplateHrefs).
     implementation(project(":core:templates"))
     // The demo sensor, debug builds and host tests only. The release classpath must not hold it
-    // (checkReleaseHasNoDemo, #310).
+    // (checkNoDemoShipped, #310).
     debugImplementation(project(":core:demo"))
     testImplementation(project(":core:demo"))
     implementation(project(":core:storage"))

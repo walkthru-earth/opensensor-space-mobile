@@ -9,8 +9,10 @@ import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.protocol.ConfigPatch
+import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.data.protocol.LiveSample
+import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.ThingMobility
@@ -137,6 +139,17 @@ class DemoSensorTest {
         assertEquals(TransportKind.LAN, demo.kind)
         val refused = assertFailsWith<DeviceErrorException> { session.getToken() }
         assertEquals(ProtocolError.NOT_ALLOWED_ON_LINK, refused.protocolError)
+    }
+
+    /** Pins the wire answer itself, since a null upload target also follows a page 8 CONFIG without `up`. */
+    @Test
+    fun pageEightAndALongBodyAnswerErrorOnePage() = runTest {
+        val session = open(sensor(), backgroundScope)
+        for (request in listOf(byteArrayOf(Opcode.GET_CONFIG.toByte(), 8), byteArrayOf(Opcode.GET_CONFIG.toByte(), 0, 0))) {
+            val error = session.rawCommand(request).last().second as Frame.Error
+            assertEquals(ProtocolError.MALFORMED_REQUEST.code, error.code)
+            assertEquals("page", error.detail)
+        }
     }
 
     @Test
