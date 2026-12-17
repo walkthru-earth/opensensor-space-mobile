@@ -29,6 +29,8 @@ data class SyncPlan(
     val toDownload: List<ManifestEntry>,
     /** Removed records of this thing whose name the listing no longer has. See [SyncPlanner]. */
     val unlistedRemoved: List<PrunedFile> = emptyList(),
+    /** Listed names whose Hive path names another Thing. Not in [entries], see [SyncPlanner]. */
+    val otherThing: List<String> = emptyList(),
 ) {
     val missingBytes: Long get() = toDownload.sumOf { it.bytes - it.partialBytes }
     val missingCount: Int get() = toDownload.size
@@ -45,15 +47,30 @@ data class SyncPlan(
  * listing no longer has goes to [SyncPlan.unlistedRemoved]. The device dropped that file, so a later
  * file under the same name is new even at the same size, and a caller with a whole listing forgets
  * the record.
+ *
+ * After a factory reset the card still holds the earlier Thing's files under `thing=<old>/`, and
+ * LIST names them next to the new ones. Files belong to the Thing their path names, never to the
+ * Thing of this session, so an entry whose Hive path ([HivePartition.Dated] or
+ * [HivePartition.Unsynced]) names a Thing other than [plan]'s `thing` is left out of the plan. It is
+ * neither downloaded nor shown, and it is not an error. Its name goes to [SyncPlan.otherThing].
+ * Files the phone already holds keep their place and are never relabelled.
  */
 object SyncPlanner {
+    /** True when [name] is a Hive path of a Thing other than [thing]. */
+    fun namesOtherThing(thing: String, name: String): Boolean = when (val partition = HivePartition.of(name)) {
+        is HivePartition.Dated -> partition.thing != thing
+        is HivePartition.Unsynced -> partition.thing != thing
+        else -> false
+    }
+
     fun plan(
         thing: String,
-        manifest: List<Frame.File>,
+        listed: List<Frame.File>,
         archived: Collection<ArchivedIdentity>,
         partials: Map<String, Long> = emptyMap(),
         pruned: Collection<PrunedFile> = emptyList(),
     ): SyncPlan {
+        val (otherThing, manifest) = listed.partition { namesOtherThing(thing, it.name) }
         val byName = archived.filter { it.thing == thing }.associateBy { it.name }
         val prunedByName = pruned.filter { it.thing == thing }.associateBy { it.name }
         val entries = manifest.map { file ->
@@ -93,8 +110,8 @@ object SyncPlanner {
         }
         val toDownload = entries.filter { it.state == FileSyncState.NOT_SYNCED || it.state == FileSyncState.PARTIAL }
             .sortedWith(compareBy<ManifestEntry> { it.partition !is HivePartition.Dated }.thenBy { it.name })
-        val listed = manifest.mapTo(HashSet()) { it.name }
-        val unlisted = prunedByName.values.filter { it.name !in listed }.sortedBy { it.name }
-        return SyncPlan(entries, toDownload, unlisted)
+        val names = manifest.mapTo(HashSet()) { it.name }
+        val unlisted = prunedByName.values.filter { it.name !in names }.sortedBy { it.name }
+        return SyncPlan(entries, toDownload, unlisted, otherThing.map { it.name })
     }
 }

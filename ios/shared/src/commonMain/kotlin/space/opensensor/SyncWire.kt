@@ -44,7 +44,7 @@ class SyncWire {
         // Android ReadWindow.kt:21 uses 4096 when max_read is absent. Never above the advertised value.
         val maxRead = info.maxRead ?: DEFAULT_MAX_READ
         require(maxRead > 0)
-        SyncIdentity(thing, device.lowercase(), maxRead.coerceIn(1, MAX_READ_CAP), info.boot, info.dict, info.desc)
+        SyncIdentity(thing, device.lowercase(), maxRead.coerceIn(1, MAX_READ_CAP), info.boot, info.dict, info.desc, info.fw)
     }.getOrNull()
 
     /** INFO that parses but reports a `proto` below 3. The adapter closes with an update notice. */
@@ -247,7 +247,8 @@ enum class HandshakeRefusal {
 
 /**
  * Validated fields used by native storage and connection continuity. [dict] and [desc] name the
- * board's column dictionary and the template it serves (#191), both unvalidated here.
+ * board's column dictionary and the template it serves (#191), both unvalidated here. [firmware]
+ * is INFO `fw`, which the continuity check compares with the last session's (#172).
  */
 class SyncIdentity(
     val thing: String,
@@ -256,4 +257,5 @@ class SyncIdentity(
     val boot: String? = null,
     val dict: String? = null,
     val desc: String? = null,
+    val firmware: String? = null,
 )

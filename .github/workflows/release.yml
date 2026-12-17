@@ -57,10 +57,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: walkthru-earth/opensensor-space-firmware
-          ref: b6c84e0f638603956b7829b62ebb77d33f163554
+          ref: 8d418c778f2dc0727cd8abfb2dabe97694b258bc
           path: opensensor-space-firmware
           persist-credentials: false
-          sparse-checkout: docs/shared/templates
+          sparse-checkout: |
+            /docs/shared/templates/
+            /firmware/common/src/os_notices.h
+          sparse-checkout-cone-mode: false
 
       # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
       - id: jdk

@@ -121,7 +121,7 @@ the CONFIG `ntp.*` keys.
 
 | Constant | Value |
 | --- | --- |
-| mDNS service | `_ossync._tcp` (TXT: `thing`, `dev`, `fw`, `proto`) |
+| mDNS service | `_ossync._tcp` (TXT: `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
 | `DEFAULT_PORT` | 47390 |
 | Handshake | unframed `"OSS1"` + 32-byte token, phone → device within `HANDSHAKE_TIMEOUT_MS` 5 s; answer is framed `HELLO(payload_max, proto)` or `ERROR` 14 / 7 |
 | Frame | `len` u16 LE + frame; `PAYLOAD_MAX` 1024 device→phone, `REQUEST_MAX` 512 phone→device |
@@ -230,10 +230,11 @@ from the column and its label from the app profile. The thing joins the bundled 
 under `core/model/bundled/templates/` with the app profile under `core/model/bundled/profiles/`
 (`BundledCatalog.thing`). The templates are opensensor-space-firmware `docs/shared/templates` copied byte for
 byte, `<board>/<dict>.json` and `index.json`, and their `live_keys` list the keys in board LIVE order.
-Only the current digest of each board is bundled, copied from opensensor-space-firmware `b6c84e0`. CoreS3 (`f4f81218…`)
+Only the current digest of each board is bundled, copied from opensensor-space-firmware `8d418c7`. CoreS3 (`336d7e6c…`)
 sends `imu_t`, the IMU die temperature, shown as board temperature, and `lst`, the light sensor state. Its profile hides `t` and `rh`
-because they are always null on CoreS3. Waveshare (`a8605aaf…`) sends `t`, ambient air
-temperature, `rh` and `bstate`, the battery health code. CrowPanel e-paper SEN63C (`e7279c4e…`) sends
+because they are always null on CoreS3. Waveshare (`c99e8c95…`) sends `t`, ambient air
+temperature, `rh` and `bstate`, the battery health code. CrowPanel e-paper SEN63C (`c0d0e077…`) and
+Waveshare ePaper-3.97 SEN63C (`ebe7a1c2…`) send
 `sen`, `m1`, `m25`, `m4`, `m10`, `t`, `rh` and `co2`. A new firmware digest is a copy of the
 published templates and a fixture refresh, with no code change. A board whose template it served,
 or a file footer href fetched, has a LIVE view as soon as the bytes verify against the desc, with

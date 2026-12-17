@@ -113,6 +113,12 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-17, firmware #277 (salted `device_id`, mDNS `thash`, factory reset). The bundled templates
+  are byte copies of opensensor-space-firmware `8d418c7` `docs/shared/templates`, with new `dict`s for
+  every board and a fourth board, Waveshare ESP32-S3-ePaper-3.97 SEN63C, shown with a derived profile.
+  The old digests are retired. LAN discovery matches TXT `thash` against each known Thing id, and the
+  app re-pins `dev` only over a bonded BLE link when the Thing id is unchanged and `fw` changed. No
+  board has run this firmware with this app yet.
 - 2026-12-17, STATUS notices. `DeviceStatus.noticeBits` reads STATUS `nt`, and `StatusNotices` returns
   the raised bits the app knows in the firmware priority, bit 5, 0, 1, 3, 2, 4. The Station page shows
   the top one at every level while the link is ready, with the board's words. `battery_low` and the

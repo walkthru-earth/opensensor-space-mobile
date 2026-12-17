@@ -150,4 +150,29 @@ class SyncPlannerTest {
         )
         assertEquals(FileSyncState.NOT_SYNCED, plan.entries.single().state)
     }
+
+    @Test
+    fun filesListedUnderAnotherThingAreLeftOutOfThePlan() {
+        val old = "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0"
+        val oldDated = "thing=$old/year=2026/month=09/day=15/data_1800_b41d37a48c04031e9397e28ce48c2f43_1-2-1.parquet"
+        val oldUnsynced = "thing=$old/unsynced/boot=b41d37a48c04031e9397e28ce48c2f43/data_unsynced_b41d37a48c04031e9397e28ce48c2f43_0-1-0.parquet"
+        val listed = listOf(Frame.File(10, oldDated), Frame.File(20, dated), Frame.File(30, oldUnsynced), Frame.File(40, bench), Frame.File(50, legacy))
+        // Held under the old Thing, and under the new one with the old path from before this rule.
+        val archived = listOf(ArchivedIdentity(old, oldDated, 10, null))
+        val plan = SyncPlanner.plan(thing, listed, archived)
+        assertEquals(listOf(dated, bench, legacy), plan.entries.map { it.name })
+        assertEquals(listOf(dated, bench, legacy), plan.toDownload.map { it.name })
+        assertEquals(listOf(oldDated, oldUnsynced), plan.otherThing)
+        assertTrue(plan.entries.none { it.state == FileSyncState.INVALID_NAME || it.state == FileSyncState.MISMATCH })
+    }
+
+    @Test
+    fun onlyAHivePathNamesAThing() {
+        assertTrue(SyncPlanner.namesOtherThing(thing, "thing=other/year=2026/month=09/day=15/a.parquet"))
+        assertTrue(SyncPlanner.namesOtherThing(thing, "thing=other/unsynced/boot=b/a.parquet"))
+        assertFalse(SyncPlanner.namesOtherThing(thing, dated))
+        assertFalse(SyncPlanner.namesOtherThing(thing, unsynced))
+        assertFalse(SyncPlanner.namesOtherThing(thing, bench))
+        assertFalse(SyncPlanner.namesOtherThing(thing, legacy))
+    }
 }

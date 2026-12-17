@@ -69,7 +69,8 @@ class AppAutoSyncGateway @Inject constructor(
                 lanDiscovery.discover().collect { ev ->
                     when (ev) {
                         is LanDiscovery.Event.Devices -> {
-                            latest = ev.devices.values.filter { it.isConnectable }.associateBy { it.thing!! }
+                            // TXT names no Thing, so each service is matched by its thash to the wanted Things.
+                            latest = ev.devices.values.mapNotNull { it.matched(things) }.filter { it.isConnectable }.associateBy { it.thing!! }
                             // Everything we came for is resolved: stop browsing early.
                             if (things.all { it in latest }) throw BrowseDone()
                         }

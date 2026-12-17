@@ -323,7 +323,7 @@ class PublishGateTest {
 
     private fun cleared(check: PublishCheck): Publication = assertIs<PublishCheck.Cleared>(check, "cleared, not $check").publication
 
-    private val template = checkNotNull(BundledCatalog.template("f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"))
+    private val template = checkNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
 
     private fun footer(thing: String) = OpenSensorFooter(sampleIntervalMs = 10_000, thingId = thing, mobility = OpenSensorFooter.Mobility.FIXED, purpose = "telemetry", rotationIntervalS = 900)
 

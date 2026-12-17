@@ -197,18 +197,23 @@ final class LanDiscovery {
         }
     }
 
-    /// The sensors in a browse result, by service name. Thing and hardware id come from TXT.
+    /// The sensors in a browse result, by service name. TXT holds only `proto`, `thash` and `fw`
+    /// (#172). The shared matcher finds the known Thing whose hash is `thash`, and the hardware id
+    /// comes from the saved credential of that Thing. A malformed `thash` is skipped. An unmatched
+    /// service stays listed with an empty thing and hardware id, which no connect path accepts.
     private func sensors(in results: Set<NWBrowser.Result>) -> [String: Device] {
+        let saved = credentials.list()
         var devices: [String: Device] = [:]
         for result in results {
             guard case .service(let name, let type, let domain, _) = result.endpoint,
                 type.trimmingCharacters(in: CharacterSet(charactersIn: ".")) == state.lanServiceType,
                 domain == "local.", case .bonjour(let txt) = result.metadata,
-                case .string(let thing)? = txt.getEntry(for: "thing"),
-                case .string(let device)? = txt.getEntry(for: "dev"),
+                case .string(let thash)? = txt.getEntry(for: "thash"), state.isThingHash(thash: thash),
                 case .string(let proto)? = txt.getEntry(for: "proto"), (Int(proto) ?? 0) >= 3
             else { continue }
-            devices[name] = Device(endpoint: result.endpoint, thing: thing, device: device.lowercased())
+            let thing = state.lanThing(thash: thash) ?? ""
+            let device = thing.isEmpty ? "" : (saved.first { $0.thing == thing }?.device ?? "")
+            devices[name] = Device(endpoint: result.endpoint, thing: thing, device: device)
         }
         return devices
     }
