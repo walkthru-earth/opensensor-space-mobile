@@ -42,6 +42,8 @@ import space.opensensor.device.DeviceConfigCommand
 import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
 import space.opensensor.device.DeviceConfigSource
+import space.opensensor.device.UploadLink
+import space.opensensor.device.boundUploadLink
 import kotlin.time.Clock
 
 /** The Swift verbs Device settings uses. Only ids cross, the token stays in the Keychain. */
@@ -323,17 +325,31 @@ internal class IosDeviceConfigSource(
     }
 
     /**
-     * One upload request in its own `SET_CONFIG`. With [bluetoothOnly], and always for a request
-     * carrying a key, it borrows the Bluetooth link alone, so every request of a plan with a key
-     * reaches the draft the board opened there, and [DeviceSession.setConfig] checks the link again.
-     * Only a user action in the Cloud upload card calls this. The values are never logged.
+     * Borrows one link for a whole upload plan and holds it to the commit or discard, as the board
+     * binds a draft to the link that opened it. With [bluetoothOnly], set for a plan with a key, only
+     * the Bluetooth link is lent. Before each request the plan asks which link a new request would take
+     * now, Wi-Fi first, and stops when that is not the held one, so it never follows a Wi-Fi link that
+     * opened and never goes on over Bluetooth after its Wi-Fi link closed. [DeviceSession.setConfig]
+     * checks the lent link again. Only a user action in the Cloud upload card calls this. The values
+     * are never logged.
      */
-    override suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean) {
-        require(patch.isUpload) { "only upload keys" }
+    override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T {
         if (state.syncBusy || working.value) throw IllegalStateException("link busy")
         working.value = true
         try {
-            borrow(bluetoothOnly = bluetoothOnly || patch.carriesSecret) { config.value = it.setConfig(patch) } ?: throw IllegalStateException("link busy")
+            val held = lent.withLock {
+                val id = device() ?: return@withLock null
+                val pick: suspend () -> IosLink? = { withContext(Dispatchers.Main) { configLinkFor(id, bluetoothOnly, links.openConfigLink, links.openBluetoothLink) } }
+                val link = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else return@withLock null
+                try {
+                    link.leased(LeaseKind.CONFIG) { session ->
+                        Held(block(boundUploadLink(link, pick) { _, patch -> config.value = session.setConfig(patch) }))
+                    }
+                } catch (_: LeaseRefusedException) {
+                    null
+                }
+            } ?: throw IllegalStateException("link busy")
+            return held.value
         } finally { working.value = false }
     }
 
@@ -466,6 +482,9 @@ internal fun shouldReopenAfterRestart(address: String, selectedId: String?, coll
 
 private val LOCATION_UNSUPPORTED = DeviceConfig()
 private val UPLOAD_UNSUPPORTED = space.opensensor.data.protocol.UploadTarget()
+
+/** The answer of a borrowed block, so a null answer is not read as busy. */
+private class Held<T>(val value: T)
 
 /** Stands for a board without site keys inside [DeviceConfigBridge.borrow], whose null means busy. */
 private val SITE_UNSUPPORTED = space.opensensor.model.ThingSite()

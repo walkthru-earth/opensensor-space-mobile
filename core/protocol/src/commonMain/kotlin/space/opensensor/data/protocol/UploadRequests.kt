@@ -179,12 +179,23 @@ object UploadRequests {
     }
 
     /**
+     * Whether [draft] asks for every key again against [stored]. A target that [startsFresh] does, and
+     * so does another endpoint host, as a key belongs to one provider. The CA and the other fields
+     * stay as [startsFresh] says.
+     */
+    fun keysRenewed(draft: UploadDraft, stored: UploadTarget?): Boolean =
+        startsFresh(draft, stored) || (draft.kind == UploadKind.S3 && authority(draft.endpoint) != authority(stored?.endpoint))
+
+    /** The host and port of [endpoint], case folded, empty when there is none. */
+    private fun authority(endpoint: String?): String = endpoint.orEmpty().substringAfter("://").substringBefore('/').lowercase()
+
+    /**
      * The checks of the commit, run on the phone. [ownerProvider] is `owner.provider` from page 5,
      * used to tell a mirror from the owner's own bucket. [nowEpochS] is the phone clock for the SAS
      * expiry, null to skip that check.
      */
     fun problems(draft: UploadDraft, stored: UploadTarget?, ownerProvider: String?, nowEpochS: Long?): Map<UploadField, UploadProblem> {
-        val fresh = startsFresh(draft, stored)
+        val renew = keysRenewed(draft, stored)
         val used = draft.fields
         val out = LinkedHashMap<UploadField, UploadProblem>()
         fun check(field: UploadField, problem: UploadProblem?) {
@@ -195,7 +206,7 @@ object UploadRequests {
         /** A secret: a new value is checked, a kept one needs a stored one of this same target. */
         fun secret(field: UploadField, value: String?, storedSet: Boolean?, rule: (String) -> UploadProblem?) {
             when {
-                value == null -> check(field, if (fresh || storedSet != true) UploadProblem.REQUIRED else null)
+                value == null -> check(field, if (renew || storedSet != true) UploadProblem.REQUIRED else null)
                 value.isEmpty() -> check(field, UploadProblem.REQUIRED)
                 else -> check(field, rule(value))
             }

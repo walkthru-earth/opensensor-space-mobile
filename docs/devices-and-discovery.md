@@ -578,13 +578,20 @@ This changes the earlier rule that the phone never holds write credentials. The 
 access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to
 `DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is
 never stored, synced, logged, copied or read back, and the field has no reveal, so a key is always
-masked. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
+masked. A Save the phone stops on a field problem or a missing pairing keeps the typed keys, so the
+owner fixes that field only. Another kind, flavour or endpoint host asks for every key again, as a key
+belongs to one provider. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
 switcher snapshot and keeps the mask on while the screen is recorded or mirrored, but it cannot
 block a still screenshot, which then shows the masked field. A request carrying a key goes only over
 a bonded Bluetooth link in pairing mode random or fixed. `DeviceSession.setConfig` refuses it on any
 other pipe (`SecretNeedsBluetoothException`). The board binds a draft to the link that opened it, so
-every request of a plan that carries a key, its draft and its discard included, goes over that
-Bluetooth link too. Every other `up.` key may go over LAN. Each preset links to its
+one plan holds one link from its first request to its commit or discard (`DeviceConfigSource.onUploadLink`),
+the Bluetooth link alone when the plan carries a key. Before each request the plan checks that a new
+request would still take that link (`boundUploadLink`). When the link closed, or another one opened
+that a new request would take first, the plan stops, sends nothing on any other link, discards its
+draft on the held link as best effort, shows *not confirmed* and reads the pages again. A request
+that gets no answer counts the same way, as the board may have taken it, so a commit with no answer
+is never shown as kept. Every other `up.` key may go over LAN. Each preset links to its
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 

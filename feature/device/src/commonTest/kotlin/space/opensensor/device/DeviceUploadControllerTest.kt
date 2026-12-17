@@ -15,6 +15,7 @@ import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.protocol.BleConfig
+import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnlyOutcome
@@ -68,14 +69,26 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     var status = UploadStatus(state = UploadState.NO_TARGET)
     val sent = mutableListOf<Map<String, String>>()
 
-    /** Whether each request reached [writeUpload] bound to the Bluetooth link, sent or refused. */
+    /** Whether each request reached a link held for a plan bound to Bluetooth, sent or refused. */
     val bluetoothOnly = mutableListOf<Boolean>()
+
+    /** The links open now. A new request takes Wi-Fi first, as both phones order them. */
+    val open = mutableListOf(transport)
+
+    /** The link each request went out on. */
+    val sentOn = mutableListOf<TransportKind>()
+
+    /** Runs after each request the board took, as a link that opens or closes mid plan. */
+    var afterWrite: ((Map<String, String>) -> Unit)? = null
 
     /** The target reads after this many more fail, null never. */
     var readsBeforeFailure: Int? = null
 
-    /** The next request whose keys hold this key fails with this error. */
+    /** The next request whose keys hold this key fails with this error, before the board takes it. */
     var failOn: Pair<String, Exception>? = null
+
+    /** The next request whose keys hold this key is taken by the board, then its answer never comes. */
+    var silentOn: String? = null
 
     /** Statuses page 11 answers in turn after a test starts, the last one repeats. */
     var testStatuses: List<UploadStatus> = emptyList()
@@ -96,9 +109,16 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     /** Holds each write until completed, when set. */
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-    override suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean) {
+    override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T {
+        val pick = { if (bluetoothOnly) open.firstOrNull { it == TransportKind.BLE } else open.minByOrNull { if (it == TransportKind.LAN) 0 else 1 } }
+        val held = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else throw IllegalStateException("link busy")
+        return block(boundUploadLink(held, { pick() }) { kind, patch -> write(kind, patch, bluetoothOnly) })
+    }
+
+    private suspend fun write(kind: TransportKind, patch: ConfigPatch, bluetoothOnly: Boolean) {
         this.bluetoothOnly += bluetoothOnly
         gate?.await()
+        if (kind !in open) throw IllegalStateException("closed")
         val lines = patch.encode().lines().filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
         failOn?.let { (key, e) ->
             if (key in lines) {
@@ -106,13 +126,21 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
                 throw e
             }
         }
-        if ((bluetoothOnly || patch.carriesSecret) && snapshot.value.transport != TransportKind.BLE) throw SecretNeedsBluetoothException(TransportKind.LAN)
+        if (patch.carriesSecret && kind != TransportKind.BLE) throw SecretNeedsBluetoothException(kind)
         sent += lines
+        sentOn += kind
         if (ConfigFields.UP_COMMIT in lines) {
             target = UploadTarget(on = false, kind = UploadKind.S3, kindText = "s3", complete = true, gen = 1, s3 = S3Target(flavor = S3Flavor.AWS, bucket = "things", keyIdSet = true, secretSet = true), prefix = "dev")
         }
         if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
         if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = 2)
+        afterWrite?.invoke(lines)
+        silentOn?.let { key ->
+            if (key in lines) {
+                silentOn = null
+                throw IllegalStateException("no answer")
+            }
+        }
     }
 
     override fun refreshConfig() = Unit
@@ -151,6 +179,20 @@ class DeviceUploadControllerTest {
     }
 
     private val keys = UploadSecrets(keyId = KEY_ID, secret = SECRET)
+
+    /**
+     * Saves the AWS target with its keys, then opens it again with a long CA replaced. Its plan holds
+     * no key and takes several requests, the first CA part in the draft and each add alone.
+     */
+    private fun DeviceConfigController.caReplaceForm(source: UploadSource) {
+        awsForm()
+        saveUpload(keys)
+        source.sent.clear()
+        source.sentOn.clear()
+        source.bluetoothOnly.clear()
+        openUploadForm()
+        editUploadCa(CaChange.Replace("-----BEGIN CERTIFICATE-----\n${"TUlJQkV4YW1wbGVPbmx5".repeat(40)}\n-----END CERTIFICATE-----\n"))
+    }
 
     @Test
     fun aBoardWithoutUploadShowsNoCard() = runTest {
@@ -448,6 +490,96 @@ class DeviceUploadControllerTest {
         assertTrue(source.sent.none { ConfigFields.UP_DISCARD in it })
         assertNull(c.state.value.upload.result)
         assertFalse(c.state.value.upload.working)
+    }
+
+    @Test
+    fun aCaReplaceSplitsAPlanWithoutKeysThatStaysOnTheLinkItTook() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.open.add(0, TransportKind.LAN)
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertTrue(source.sent.size > 2)
+        assertTrue(ConfigFields.UP_COMMIT in source.sent.last())
+        assertTrue(source.sentOn.all { it == TransportKind.LAN })
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+    }
+
+    @Test
+    fun wifiOpeningMidPlanStopsItAndTheDraftIsDiscardedOnBluetooth() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.afterWrite = { if (source.sent.size == 1) source.open.add(0, TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(listOf(TransportKind.BLE, TransportKind.BLE), source.sentOn, "the draft and its discard")
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.sent.none { ConfigFields.UP_COMMIT in it })
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertFalse(upload.stale, "the pages were read again")
+        assertTrue(upload.form != null)
+    }
+
+    @Test
+    fun wifiClosingMidPlanStopsItAndNothingGoesOverBluetooth() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.open.add(0, TransportKind.LAN)
+        source.afterWrite = { if (source.sent.size == 1) source.open.remove(TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        // Bluetooth stays ready, yet the rest of the plan and its discard never take it.
+        assertEquals(listOf(TransportKind.LAN), source.sentOn)
+        assertEquals(1, source.sent.size)
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertFalse(upload.stale)
+        assertTrue(upload.hasTarget)
+    }
+
+    @Test
+    fun aCommitWithNoAnswerIsNotConfirmedAndReadsBack() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.silentOn = ConfigFields.UP_COMMIT
+        assertTrue(c.saveUpload(keys))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertTrue(upload.hasTarget, "the read back shows what the board stored")
+        assertFalse(upload.stale)
+        // As best effort, since a discard without a draft is no error.
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+    }
+
+    @Test
+    fun aFirstRequestWithNoAnswerCountsAsAnOpenDraft() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.silentOn = ConfigFields.UP_KIND
+        assertTrue(c.saveUpload(keys))
+        assertEquals(2, source.sent.size)
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertEquals(listOf(true, true), source.bluetoothOnly)
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.hasTarget)
+    }
+
+    @Test
+    fun onlyASaveThatLeftForTheBoardDropsTheTypedKeys() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.AWS)
+        assertFalse(c.saveUpload(keys), "a field problem stops it on the phone")
+        assertEquals(0, c.state.value.upload.plansSent)
+        c.editUpload(UploadField.BUCKET, "things")
+        c.editUpload(UploadField.PREFIX, "dev")
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, c.state.value.upload.plansSent)
     }
 
     @Test

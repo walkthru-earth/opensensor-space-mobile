@@ -469,7 +469,8 @@ private fun UploadResultLine(upload: DeviceUploadState) {
 
 /**
  * The target form. The provider first, then the values of its kind. Keys are held here in memory
- * only, never in saved instance state, and dropped on Save, Cancel and when the card leaves.
+ * only, never in saved instance state, and dropped once a Save leaves for the board, on Cancel and
+ * when the card leaves. A Save the phone stops keeps them, so the owner fixes the field only.
  */
 @Composable
 private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onAction: (DeviceConfigAction) -> Unit) {
@@ -477,8 +478,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
     val editable = state.canEdit && !upload.working && !upload.testing
     var secrets by remember { mutableStateOf(UploadSecrets.NONE) }
     var replacing by remember { mutableStateOf(emptySet<UploadField>()) }
-    // A new provider starts with no keys typed.
-    LaunchedEffect(form.preset) {
+    // A new provider starts with no keys typed, and so does the form after a plan left with them.
+    LaunchedEffect(form.preset, upload.plansSent) {
         secrets = UploadSecrets.NONE
         replacing = emptySet()
     }
@@ -550,7 +551,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 if (allowed) rememberCredentialCaptureGuard(onScreenshot = {})
                 secretFields.forEach { field ->
                     val stored = upload.secretStored(field)
-                    if (stored && field !in replacing) {
+                    // A kept key the board refused opens its field, marked, so the owner sees which one.
+                    if (stored && field !in replacing && upload.rejected != field) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatLine(stringResource(fieldLabel(field)), stringResource(Res.string.upload_secret_stored), modifier = Modifier.weight(1f))
                             TextButton(onClick = { replacing = replacing + field }, enabled = editable && allowed) { Text(stringResource(Res.string.upload_secret_replace)) }
@@ -608,11 +610,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(
                     stringResource(Res.string.upload_save),
-                    onClick = {
-                        onAction(DeviceConfigAction.UploadSave(secrets))
-                        secrets = UploadSecrets.NONE
-                        replacing = emptySet()
-                    },
+                    onClick = { onAction(DeviceConfigAction.UploadSave(secrets)) },
                     enabled = editable && !state.snapshot.syncRunning,
                 )
                 TextButton(onClick = {

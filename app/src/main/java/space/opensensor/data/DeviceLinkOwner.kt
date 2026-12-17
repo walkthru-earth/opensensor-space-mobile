@@ -1642,19 +1642,31 @@ class DeviceLinkOwner @Inject constructor(
     }
 
     /**
-     * Sends one upload request in its own `SET_CONFIG`. Only a user action in the Cloud upload card
-     * calls this. With [bluetoothOnly], and always for a request carrying a key, it is refused unless
-     * the link is Bluetooth, before anything is written. The values are never logged.
+     * Runs [block] for one upload plan on the session open now, under the command guard from the first
+     * request to the commit or discard, since the board binds a draft to the link that opened it.
+     * [block] gets that session and a reader of the session a new request would take now, which the
+     * plan checks before each request. With [bluetoothOnly], set for a plan with a key, a session that
+     * is not Bluetooth throws before anything is written. Only a user action in the Cloud upload card
+     * calls this.
      */
-    suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean = patch.carriesSecret) {
-        require(patch.isUpload) { "only upload keys" }
+    suspend fun <T> withUploadSession(bluetoothOnly: Boolean, block: suspend (held: DeviceSession, current: () -> DeviceSession?) -> T): T {
         val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
-        // Every request of a plan with a key stays on Bluetooth, where the board opened its draft.
-        if ((bluetoothOnly || patch.carriesSecret) && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        if (bluetoothOnly && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
         if (!tryBeginCommand()) throw IllegalStateException("link busy")
         try {
-            _config.value = session.setConfig(patch)
+            return block(session) { _session.value.takeUnless { collectionActive.value } }
         } finally { endCommand() }
+    }
+
+    /**
+     * One upload request on [session], the one [withUploadSession] holds, in its own `SET_CONFIG`.
+     * A request carrying a key is refused unless the link is Bluetooth, before anything is written.
+     * The values are never logged.
+     */
+    suspend fun writeUploadOn(session: DeviceSession, patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        if (patch.carriesSecret && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        _config.value = session.setConfig(patch)
     }
 
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */

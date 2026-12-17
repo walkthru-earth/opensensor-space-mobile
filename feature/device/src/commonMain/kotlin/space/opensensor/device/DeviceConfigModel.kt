@@ -13,12 +13,45 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.UploadAction
+import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
+
+/** The link one upload plan holds from its first request to its commit or discard. */
+interface UploadLink {
+    /**
+     * One upload request ([ConfigPatch.isUpload]) in its own `SET_CONFIG`. Throws the board's
+     * `ERROR`, or [UploadLinkLostException] before writing when the held link closed or a new request
+     * would now take another one. The values are never logged.
+     */
+    suspend fun write(patch: ConfigPatch)
+
+    /** `up.discard=1` on the held link even when another one opened, as its draft lives there. */
+    suspend fun discard()
+}
+
+/** The link an upload plan held closed, or a new request would take another link. Nothing was written. */
+class UploadLinkLostException : IllegalStateException("the upload plan's link closed or changed")
+
+/**
+ * The [UploadLink] of a plan that holds [held]. Before each request it asks [pick] which link a new
+ * request would take now and refuses when that is not [held], so a plan never follows a link that
+ * opened meanwhile and never goes on after its own link closed.
+ */
+fun <L : Any> boundUploadLink(held: L, pick: suspend () -> L?, write: suspend (L, ConfigPatch) -> Unit): UploadLink = object : UploadLink {
+    override suspend fun write(patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        if (pick() !== held) throw UploadLinkLostException()
+        write(held, patch)
+    }
+
+    override suspend fun discard() = write(held, UploadRequests.action(UploadAction.DISCARD))
+}
 
 /** The sensor module this phone recorded for the device, for the sticker card. Android only today. */
 data class SensorRecord(val serial: String?, val count: Int)
@@ -207,13 +240,13 @@ interface DeviceConfigSource {
     suspend fun readUploadStatus(): UploadStatus? = null
 
     /**
-     * Sends one upload request ([ConfigPatch.isUpload]) under the platform command guard. With
-     * [bluetoothOnly] it goes over the Bluetooth link alone and throws
-     * [space.opensensor.data.ble.SecretNeedsBluetoothException] when that link is not open. The caller
-     * sets it for every request of a plan that carries a key, since the board binds a draft to the link
-     * that opened it. Throws the board's `ERROR`, the caller reads the target back.
+     * Runs [block] on one link held under the platform command guard, for every request of one upload
+     * plan and its discard, since the board binds a draft to the link that opened it. With
+     * [bluetoothOnly] that link is Bluetooth alone, and a sensor without it open throws
+     * [space.opensensor.data.ble.SecretNeedsBluetoothException] before anything is written. Throws
+     * when the link is busy or closed before [block] starts. The caller reads the target back.
      */
-    suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean): Unit = throw UnsupportedOperationException("upload is not wired on this platform")
+    suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T = throw UnsupportedOperationException("upload is not wired on this platform")
 
     /** `GET_CONFIG`. */
     fun refreshConfig()

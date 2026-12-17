@@ -50,6 +50,39 @@ class UploadTargetTest {
     }
 
     @Test
+    fun `a gcs page 8 keeps the path style and the aws field order`() {
+        val gcs = UploadTarget.parse(
+            """{"up":{"on":0,"kind":"s3","complete":1,"draft":0,"gen":4,"create_only":"auto","ca_set":0,"ca_sha256":"",""" +
+                """"s3":{"flavor":"gcs","region":"auto","bucket":"example-things","style":"path","http_lan":0,"key_id_set":1,"secret_set":1}}}""",
+            page9 = """{"up":{"endpoint":""}}""",
+        )
+        assertEquals(S3Flavor.GCS, gcs.flavor)
+        assertEquals(S3Style.PATH, gcs.s3?.style)
+        assertEquals("auto", gcs.s3?.region)
+        assertEquals("example-things", gcs.s3?.bucket)
+        assertEquals(false, gcs.s3?.httpLan)
+        assertEquals(true, gcs.s3?.secretSet)
+        assertTrue(gcs.hasTarget)
+        assertEquals(S3Flavor.GCS, UploadDraft.of(gcs)?.flavor)
+    }
+
+    @Test
+    fun `a stored bucket reads back by the rule of its flavour`() {
+        fun bucket(flavor: String, name: String) = UploadTarget.parse(
+            """{"up":{"on":0,"kind":"s3","complete":1,"draft":0,"gen":1,"create_only":"auto","ca_set":0,"ca_sha256":"",""" +
+                """"s3":{"flavor":"$flavor","region":"us-east-1","bucket":"$name","style":"path","http_lan":0,"key_id_set":1,"secret_set":1}}}""",
+        ).s3?.bucket
+        // Not a whole IPv4 literal, so the board takes them, and the phone reads them back.
+        assertEquals("999.999.999.999", bucket("generic", "999.999.999.999"))
+        assertEquals("010.0.0.1", bucket("aws", "010.0.0.1"))
+        // A name only another flavour keeps for itself reads back too.
+        assertEquals("google-things", bucket("generic", "google-things"))
+        assertEquals("things-s3alias", bucket("gcs", "things-s3alias"))
+        assertNull(bucket("aws", "10.0.0.1"))
+        assertNull(bucket("gcs", "google-things"))
+    }
+
+    @Test
     fun `no committed target reads as no target`() {
         val none = UploadTarget.parse("""{"up":{"on":0,"kind":null,"complete":0,"draft":0,"gen":0,"create_only":"auto","ca_set":0,"ca_sha256":""}}""")
         assertFalse(none.hasTarget)

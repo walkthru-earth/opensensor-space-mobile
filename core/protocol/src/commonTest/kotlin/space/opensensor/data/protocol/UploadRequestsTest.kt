@@ -139,6 +139,28 @@ class UploadRequestsTest {
     }
 
     @Test
+    fun `another endpoint host needs the keys again and keeps the CA rules of the same target`() {
+        val stored = UploadTarget(
+            kind = UploadKind.S3,
+            endpoint = "https://s3.eu-central-003.backblazeb2.com",
+            s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true),
+            caSet = true,
+        )
+        val same = UploadDraft(UploadKind.S3, endpoint = "https://s3.eu-central-003.backblazeb2.com", region = "eu-central-003", bucket = "things", prefix = "dev")
+        assertFalse(UploadRequests.keysRenewed(same, stored), "the same host keeps the keys")
+        assertFalse(ready(same, stored).carriesSecret)
+
+        val moved = same.copy(endpoint = "https://s3.eu-central-1.wasabisys.com", region = "eu-central-1")
+        assertTrue(UploadRequests.keysRenewed(moved, stored))
+        assertFalse(UploadRequests.startsFresh(moved, stored), "the board keeps its CA, so a clear is still sent")
+        val invalid = assertIs<UploadPlan.Invalid>(UploadRequests.plan(moved, stored, null, NOW))
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.SECRET])
+        val cleared = ready(moved.copy(keyId = "EXAMPLEKEYID", secret = "example-secret", ca = CaChange.Clear), stored)
+        assertEquals("", cleared.requests.first().encode().lines().first { it.startsWith("up.ca=") }.substringAfter('='))
+    }
+
+    @Test
     fun `an empty secret is never sent`() {
         val stored = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.AWS, keyIdSet = true, secretSet = true))
         val invalid = assertIs<UploadPlan.Invalid>(UploadRequests.plan(UploadDraft(UploadKind.S3, S3Flavor.AWS, bucket = "example-bucket", secret = ""), stored, null, NOW))
@@ -178,7 +200,7 @@ class UploadRequestsTest {
 
     @Test
     fun `clearing the CA sends an empty up ca`() {
-        val stored = UploadTarget(kind = UploadKind.S3, caSet = true, s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true))
+        val stored = UploadTarget(kind = UploadKind.S3, endpoint = "https://s3.example.org", caSet = true, s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true))
         val plan = ready(UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", ca = CaChange.Clear), stored)
         assertTrue(plan.requests.any { "up.ca=" in lines(it) })
     }

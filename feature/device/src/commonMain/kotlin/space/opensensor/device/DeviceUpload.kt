@@ -185,6 +185,11 @@ data class DeviceUploadState(
      * The card asks for a refresh and keeps the switch off limits until one succeeds.
      */
     val stale: Boolean = false,
+    /**
+     * Counts the saves whose plan left for the board. The card drops the keys typed for one when it
+     * changes, and keeps them after a save the phone stopped, so the owner fixes the field only.
+     */
+    val plansSent: Int = 0,
 ) {
     val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
 
@@ -200,8 +205,14 @@ data class DeviceUploadState(
     /** Whether the form starts a new target, so every key is entered again. */
     val startsFresh: Boolean get() = form?.draft?.let { UploadRequests.startsFresh(it, stored) } ?: true
 
-    /** Whether the stored target holds [field], a secret the board reports only as set or not. */
-    fun secretStored(field: UploadField): Boolean = !startsFresh && when (field) {
+    /** Whether the form asks for every key again, for a new provider or endpoint host. */
+    val keysRenewed: Boolean get() = form?.draft?.let { UploadRequests.keysRenewed(it, stored) } ?: true
+
+    /**
+     * Whether the stored target holds [field], a secret the board reports only as set or not, and the
+     * form may keep it.
+     */
+    fun secretStored(field: UploadField): Boolean = !keysRenewed && when (field) {
         UploadField.KEY_ID -> stored?.s3?.keyIdSet == true
         UploadField.SECRET -> stored?.s3?.secretSet == true
         UploadField.SC_KEY -> stored?.sourceCoop?.keySet == true
