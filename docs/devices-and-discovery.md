@@ -591,7 +591,13 @@ request would still take that link (`boundUploadLink`). When the link closed, or
 that a new request would take first, the plan stops, sends nothing on any other link, discards its
 draft on the held link as best effort, shows *not confirmed* and reads the pages again. A request
 that gets no answer counts the same way, as the board may have taken it, so a commit with no answer
-is never shown as kept. Every other `up.` key may go over LAN. Each preset links to its
+is never shown as kept. Every other `up.` key may go over LAN. When a commit from a link that may not
+carry keys (LAN, serial or a Bluetooth link outside random or fixed pairing) changes the endpoint
+of a generic S3 target, the board erases its key id and secret (firmware #284). Page 8 then reads
+`complete` 0 with `key_id_set` and `secret_set` 0, so the card offers no *Keep stored* and Save
+asks for both keys, which only bonded Bluetooth may send. A pasted CA is one or two PEM
+`CERTIFICATE` blocks, each header ending its line with at most one space and one CR before the line
+feed, as the board's mbedtls reader needs (`UploadRules.caPem`). Each preset links to its
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 

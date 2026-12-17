@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The upload request shapes, order and size limits of the firmware "Request shapes" rules. */
@@ -158,6 +159,29 @@ class UploadRequestsTest {
         assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.SECRET])
         val cleared = ready(moved.copy(keyId = "EXAMPLEKEYID", secret = "example-secret", ca = CaChange.Clear), stored)
         assertEquals("", cleared.requests.first().encode().lines().first { it.startsWith("up.ca=") }.substringAfter('='))
+    }
+
+    /**
+     * Firmware #284. A generic endpoint change over LAN, serial or a link that may not carry secrets
+     * erases the stored keys, and page 8 reads back incomplete. The form then asks for both keys,
+     * which only bonded Bluetooth may send.
+     */
+    @Test
+    fun `a generic target whose keys the board dropped asks for both keys again`() {
+        val dropped = UploadTarget.parse(
+            """{"up":{"on":1,"kind":"s3","complete":0,"draft":0,"gen":5,"create_only":"auto","ca_set":0,"ca_sha256":"",""" +
+                """"s3":{"flavor":"generic","region":"eu-central-1","bucket":"things","style":"path","http_lan":0,"key_id_set":0,"secret_set":0}}}""",
+            page9 = """{"up":{"endpoint":"https://s3.eu-central-1.wasabisys.com"}}""",
+        )
+        assertEquals(false, dropped.complete)
+        val draft = assertNotNull(UploadDraft.of(dropped))
+        assertFalse(UploadRequests.keysRenewed(draft, dropped), "the endpoint is the stored one")
+        val invalid = assertIs<UploadPlan.Invalid>(UploadRequests.plan(draft, dropped, null, NOW))
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.SECRET])
+        val keyed = ready(draft.copy(keyId = keyId, secret = secret), dropped)
+        assertTrue(keyed.carriesSecret)
+        assertShapes(keyed.requests)
     }
 
     @Test

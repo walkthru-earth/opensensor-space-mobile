@@ -287,8 +287,9 @@ object UploadRules {
 
     /**
      * A CA as the owner pastes it, PEM text of one or two `CERTIFICATE` blocks and nothing else but
-     * whitespace, at most 4096 bytes. The board also parses each certificate as X.509, the phone
-     * checks the shape only.
+     * whitespace, at most 4096 bytes. Each header ends its line, with at most one space and one CR
+     * before the line feed, as the board's mbedtls PEM reader needs (firmware `os_upload_config.cpp`,
+     * #284). The board also parses each certificate as X.509, the phone checks the shape only.
      */
     fun caPem(pem: String): UploadProblem? {
         val bytes = pem.encodeToByteArray().size
@@ -308,7 +309,7 @@ object UploadRules {
     /** The `up.ca` value for a PEM, standard base64 with `=` padding. */
     fun caBase64(pem: String): String = Base64.encode(pem.encodeToByteArray())
 
-    private val PEM_BLOCK = Regex("-----BEGIN CERTIFICATE-----([A-Za-z0-9+/=\\s]*)-----END CERTIFICATE-----")
+    private val PEM_BLOCK = Regex("-----BEGIN CERTIFICATE----- ?\\r?\\n([A-Za-z0-9+/=\\s]*)-----END CERTIFICATE-----")
 
     /** Splits [endpoint] into scheme, host and port text (null without a port), or null without a scheme. */
     private fun endpointParts(endpoint: String): Triple<String, String, String?>? {
