@@ -121,7 +121,7 @@ the CONFIG `ntp.*` keys.
 
 | Constant | Value |
 | --- | --- |
-| mDNS service | `_ossync._tcp` (TXT: `thing`, `dev`, `fw`, `proto`) |
+| mDNS service | `_ossync._tcp` (TXT: `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
 | `DEFAULT_PORT` | 47390 |
 | Handshake | unframed `"OSS1"` + 32-byte token, phone → device within `HANDSHAKE_TIMEOUT_MS` 5 s; answer is framed `HELLO(payload_max, proto)` or `ERROR` 14 / 7 |
 | Frame | `len` u16 LE + frame; `PAYLOAD_MAX` 1024 device→phone, `REQUEST_MAX` 512 phone→device |
