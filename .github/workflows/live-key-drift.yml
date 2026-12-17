@@ -72,7 +72,9 @@ jobs:
         run: ./gradlew --no-daemon :core:model:jvmTest --tests space.opensensor.model.FirmwareTemplatesTest
         env:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
+      # Runs even when the template step above fails, so notice drift is always checked.
       - name: Compare the notice bits and priority with firmware main
+        if: ${{ !cancelled() }}
         run: |
           test -f opensensor-space-firmware/firmware/common/src/os_notices.h
           ./gradlew --no-daemon :core:protocol:jvmTest --tests space.opensensor.data.protocol.FirmwareNoticesTest
