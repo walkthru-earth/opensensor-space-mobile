@@ -65,7 +65,7 @@ audits through `verify`; release-only APK optimization and signer checks remain 
 `FirmwareTemplatesTest` (`:core:model`) compares `core/model/bundled/templates` with
 opensensor-space-firmware `docs/shared/templates` byte for byte (#261). The `verify.yml` gradle job
 and the `release.yml` `apk` job check the firmware out at the commit the bundle was copied from, a
-literal `ref` in each workflow (opensensor-space-firmware `8d418c7`, the merge of firmware #277), and set
+literal `ref` in each workflow (opensensor-space-firmware `dc55ab8`, firmware main after #283, whose templates are those of the #277 merge `8d418c7` and whose `os_notices.h` adds bit 6 `UploadStopped`), and set
 `OPENSENSOR_FIRMWARE_DIR`. The `ref` stays a literal because CodeQL reports a checkout ref read
 from a repository file as cache poisoning. With that variable set, a missing checkout fails the test. Locally the
 test finds an `opensensor-space-firmware` folder beside the repository and skips without one. The
