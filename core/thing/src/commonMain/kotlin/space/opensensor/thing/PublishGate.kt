@@ -252,12 +252,16 @@ class PublishGate(
         }
     }
 
-    /** The first stac-opensensor URL in the `stac_extensions` of [item] that is not a v0.1.0 one, or null. */
+    /**
+     * The first stac-opensensor `schema.json` or `profile.json` URL in the `stac_extensions` of [item]
+     * that is not the v0.1.0 one, or null. Any other stac-opensensor URL, such as a stray
+     * `template.json`, is no version of the profile, so the comparison refuses it as a difference.
+     */
     private fun otherProfileVersion(item: JsonObject): String? {
         val extensions = item["stac_extensions"] as? JsonArray ?: return null
         return extensions.asSequence()
             .mapNotNull(::stringOf)
-            .firstOrNull { it.startsWith(FileItems.OPENSENSOR_BASE) && it != FileItems.OPENSENSOR_SCHEMA && it != FileItems.OPENSENSOR_PROFILE }
+            .firstOrNull { PROFILE_URL.matches(it) && it != FileItems.OPENSENSOR_SCHEMA && it != FileItems.OPENSENSOR_PROFILE }
     }
 
     /** The refusal every path shares, consent withdrawn after the ticket or a footer of another Thing. */
@@ -268,3 +272,6 @@ class PublishGate(
         else -> null
     }
 }
+
+/** A stac-opensensor schema or profile URL of any version, `<base>v<version>/schema.json` or `profile.json`. */
+private val PROFILE_URL = Regex("^" + Regex.escape(FileItems.OPENSENSOR_BASE) + "v[^/]+/(schema|profile)\\.json$")
