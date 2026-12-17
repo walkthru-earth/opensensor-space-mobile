@@ -268,6 +268,8 @@ dependencies {
     // Hilt Dependency Injection
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Lets Hilt read Kotlin 2.5 metadata, see kotlin-metadata-jvm in libs.versions.toml.
+    ksp(libs.kotlin.metadata.jvm)
 
     // Arch Components
     implementation(libs.androidx.lifecycle.runtime.compose)
