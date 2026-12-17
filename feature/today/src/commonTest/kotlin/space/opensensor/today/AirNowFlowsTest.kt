@@ -210,6 +210,6 @@ class AirNowFlowsTest {
     }
 
     private companion object {
-        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809")
+        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
     }
 }

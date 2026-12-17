@@ -375,7 +375,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs).copy(indexedAtEpochMs = null)
         val s = setup(files = arrayOf(a to nanos))
         val plan = s.cleanup.plan()
-        val repair = ArchiveIndexRepair(s.store, s.index, io = Dispatchers.Unconfined, coordinator = s.coordinator)
+        val repair = ArchiveIndexRepair(s.store, s.index, io = Dispatchers.Unconfined, writers = s.coordinator)
         val inside = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         s.index.duringUpdate = {

@@ -5,13 +5,26 @@ package space.opensensor.data
  * Addresses and hardware IDs correlate an enrolled peer; neither is a cryptographic fingerprint.
  * [authenticatedBle] means the caller has completed the enrolled/owner-approved BLE connection.
  * A LAN HELLO and discovery records cannot authorize enrollment or a thing-generation change.
- * Boot, firmware and dictionary changes are deliberately not identity inputs.
+ * Boot and dictionary changes are deliberately not identity inputs. Firmware is one only for the
+ * hardware id re-pin below.
+ *
+ * The hardware id (`dev`) is a salted id the firmware makes once (#172). The reflash that
+ * creates the salt changes it while the Thing stays. So a changed `dev` is re-pinned quietly
+ * ([Decision.Accept.hardwareRepinned]) only over authenticated Bluetooth, only with the same
+ * Thing, and only when INFO `fw` differs from the [Identity.firmware] of the last session. Any
+ * other changed `dev` is [Reason.HARDWARE_CHANGED], and over LAN it always is.
  */
 object DeviceContinuityPolicy {
-    data class Identity(val address: String, val deviceId: String?, val thing: String?)
+    /** [firmware] is INFO `fw`, for the saved side the one of the last accepted session. */
+    data class Identity(val address: String, val deviceId: String?, val thing: String?, val firmware: String? = null)
 
     sealed interface Decision {
-        data class Accept(val thingChanged: Boolean = false, val invalidateLanToken: Boolean = false) : Decision
+        /** [hardwareRepinned] means the caller saves the observed hardware id in place of the old one. */
+        data class Accept(
+            val thingChanged: Boolean = false,
+            val invalidateLanToken: Boolean = false,
+            val hardwareRepinned: Boolean = false,
+        ) : Decision
         data class Reject(val reason: Reason) : Decision
     }
 
@@ -42,7 +55,13 @@ object DeviceContinuityPolicy {
         val previousId = expected?.deviceId
         if (previousId != null) {
             if (observed.deviceId == null) return Decision.Reject(Reason.HARDWARE_MISSING)
-            if (!previousId.equals(observed.deviceId, ignoreCase = true)) return Decision.Reject(Reason.HARDWARE_CHANGED)
+            if (!previousId.equals(observed.deviceId, ignoreCase = true)) {
+                return if (reflashed(expected, observed, authenticatedBle)) {
+                    Decision.Accept(hardwareRepinned = true)
+                } else {
+                    Decision.Reject(Reason.HARDWARE_CHANGED)
+                }
+            }
         }
         val previousThing = expected?.thing
         if (previousThing == null) {
@@ -54,6 +73,15 @@ object DeviceContinuityPolicy {
             return Decision.Reject(Reason.THING_CHANGE_REQUIRES_HARDWARE)
         }
         return Decision.Accept(thingChanged = true, invalidateLanToken = true)
+    }
+
+    /** The salt making reflash: bonded Bluetooth, the same Thing, and a firmware other than last time. */
+    private fun reflashed(expected: Identity, observed: Identity, authenticatedBle: Boolean): Boolean {
+        if (!authenticatedBle) return false
+        if (expected.thing.isNullOrBlank() || expected.thing != observed.thing) return false
+        val before = expected.firmware?.takeIf { it.isNotBlank() } ?: return false
+        val now = observed.firmware?.takeIf { it.isNotBlank() } ?: return false
+        return before != now
     }
 
     private val hardwareId = Regex("[0-9a-fA-F]{12}")

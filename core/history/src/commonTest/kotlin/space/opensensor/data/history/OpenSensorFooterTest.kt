@@ -114,7 +114,7 @@ class OpenSensorFooterTest {
         val current = footer.copy(dictionarySha256 = coreS3Template.dict, templateSha256 = coreS3Template.key.desc)
         assertSame(coreS3Template, FileTemplates.BUNDLED.of(current).template)
         // The href a CoreS3 board writes is one TemplateHrefs would fetch.
-        assertTrue(TemplateHrefs.isFirmwareTemplate(assertNotNull(footer.templateHref)))
+        assertTrue(TemplateLink.isFirmwareTemplate(assertNotNull(footer.templateHref)))
     }
 
     @Test
@@ -260,7 +260,7 @@ class OpenSensorFooterTest {
     @Test
     fun aRealFirmwareTemplateDigestResolvesWithoutADict() {
         // The template.sha256 firmware writes for the CoreS3 template, with no dictionary member.
-        val real = "4e010301a21f994c2bf73c70922ee155657928afaa1603b8bff6ecfd8ff3778f"
+        val real = "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319"
         assertSame(coreS3Template, FileTemplates.BUNDLED.template(null, real))
         assertSame(coreS3Template, resolve(null, real))
     }

@@ -20,7 +20,8 @@ class BackgroundSyncRunnerTest {
     private class FakeGateway(
         val auto: List<Dev> = emptyList(),
         val all: List<Dev> = auto,
-        val lan: Map<String, Target> = emptyMap(),
+        /** What the next browse resolves. A test may change it between runs. */
+        var lan: Map<String, Target> = emptyMap(),
         val bonded: Set<String> = emptySet(),
     ) : BackgroundSyncGateway<Dev, Target> {
         var owned: String? = null
@@ -106,6 +107,27 @@ class BackgroundSyncRunnerTest {
         assertEquals("2 loggers", report.summaryDeviceName)
         assertFalse(report.transientFailure)
         assertTrue(log.any { it == "auto-sync OS-6b40 over LAN: connect failed" })
+    }
+
+    @Test
+    fun aMissedBrowseFallsBackToBluetoothAndTheNextRunBrowsesAgain() = runTest {
+        // An mDNS flood can drop the board's deferred PTR answer (firmware #261, mDNS TX queue cap),
+        // so one browse misses it. That run uses the bond, nothing remembers the miss, and the next
+        // run browses again and takes LAN once the board answers.
+        val gw = FakeGateway(auto = listOf(Dev("a")), bonded = setOf("a"))
+        val runner = BackgroundSyncRunner(gw, lanBrowseMs = 10)
+
+        val first = runner.run()
+        assertEquals(listOf("BLE"), gw.calls.map { it.second })
+        assertEquals(listOf<BackgroundSyncLink<*>>(BackgroundSyncLink.Ble), first.devices.single().tried)
+
+        gw.lan = mapOf("st-a" to Target("st-a"))
+        gw.calls.clear()
+        val second = runner.run()
+        assertEquals(listOf(setOf("st-a"), setOf("st-a")), gw.browsed)
+        assertEquals(listOf("LAN"), gw.calls.map { it.second })
+        assertTrue(second.devices.single().tried.single() is BackgroundSyncLink.Lan)
+        assertEquals(1, second.newFiles)
     }
 
     @Test

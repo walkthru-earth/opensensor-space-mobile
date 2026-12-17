@@ -24,3 +24,19 @@ dependencies {
     // Real device Parquet files for the CRC-32 and verification equivalence test.
     "jvmTestImplementation"(testFixtures(project(":core:parquet")))
 }
+
+// FirmwareNoticesTest reads the firmware notice header from outside the build, so a cached result
+// never stands in for a run against other firmware bytes. The candidates are the
+// OPENSENSOR_FIRMWARE_DIR checkout and every sibling folder the test looks for, missing ones included.
+val firmwareDir = providers.environmentVariable("OPENSENSOR_FIRMWARE_DIR")
+val firmwareNotices = files(
+    firmwareDir.map { listOf(File(it, "firmware/common/src/os_notices.h")) }.orElse(emptyList()),
+    generateSequence(projectDir) { it.parentFile }.map { File(it, "opensensor-space-firmware/firmware/common/src/os_notices.h") }.toList(),
+)
+
+tasks.withType<Test>().configureEach {
+    inputs.property("firmwareDirSet", firmwareDir.map { true }.orElse(false))
+    inputs.files(firmwareNotices)
+        .withPropertyName("firmwareNotices")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

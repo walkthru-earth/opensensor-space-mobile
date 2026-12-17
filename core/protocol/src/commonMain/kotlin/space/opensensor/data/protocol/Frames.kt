@@ -267,6 +267,24 @@ sealed interface Request {
              * firmware PR that builds it. The app reads page 7, the number the contract sketch uses.
              */
             const val BOARD_SETTINGS = 7
+
+            /**
+             * The upload target (decision 0006). A board without upload answers `ERROR` 1 `page` here,
+             * and the app then hides its Cloud upload card.
+             */
+            const val UPLOAD_TARGET = 8
+
+            /** `up.endpoint`. */
+            const val UPLOAD_ENDPOINT = 9
+
+            /** `up.prefix` and `up.source_url`. */
+            const val UPLOAD_PREFIX = 10
+
+            /** The uploader status and the last test result. */
+            const val UPLOAD_STATUS = 11
+
+            /** `up.host_name` and `up.host_url`. */
+            const val UPLOAD_HOST = 12
         }
     }
 

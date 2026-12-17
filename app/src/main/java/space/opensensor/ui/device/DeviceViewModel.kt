@@ -57,6 +57,8 @@ import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
 import space.opensensor.device.DeviceConfigSource
 import space.opensensor.device.SensorRecord
+import space.opensensor.device.UploadLink
+import space.opensensor.device.boundUploadLink
 import space.opensensor.ui.components.ScreenMessage
 
 data class DeviceUiState(
@@ -254,6 +256,11 @@ class DeviceViewModel @AssistedInject constructor(
         override suspend fun writeSite(patch: ConfigPatch) = repository.writeSite(patch)
         override suspend fun readBoardSettings() = repository.readBoardSettings()
         override suspend fun writeBoardSettings(patch: ConfigPatch) = repository.writeBoardSettings(patch)
+        override suspend fun readUploadTarget() = repository.readUploadTarget()
+        override suspend fun readUploadStatus() = repository.readUploadStatus()
+        override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T = repository.withUploadSession(bluetoothOnly) { held, current ->
+            block(boundUploadLink(held, { current() }) { session, patch -> repository.writeUploadOn(session, patch) })
+        }
 
         override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = repository.applyConfig(patch, change)
 

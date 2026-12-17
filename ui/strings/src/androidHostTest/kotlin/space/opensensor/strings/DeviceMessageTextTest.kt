@@ -14,6 +14,7 @@ import space.opensensor.strings.resources.msg_config_rejected_location
 import space.opensensor.strings.resources.msg_config_rejected_other
 import space.opensensor.strings.resources.msg_config_rejected_pairing
 import space.opensensor.strings.resources.msg_config_rejected_sensor
+import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.msg_config_rejected_wifi
 import space.opensensor.strings.resources.msg_file_check_failed
 import space.opensensor.strings.resources.msg_finalized
@@ -55,6 +56,7 @@ class DeviceMessageTextTest {
         assertEquals(UiText.Resource(Res.string.msg_config_rejected_lan), DeviceMessage.ConfigKeyRejected("lan.on").text())
         assertEquals(UiText.Resource(Res.string.msg_config_rejected_location), DeviceMessage.ConfigKeyRejected("location.cell").text())
         assertEquals(UiText.Resource(Res.string.msg_config_rejected_sensor), DeviceMessage.ConfigKeyRejected("sensor.serial").text())
+        assertEquals(UiText.Resource(Res.string.msg_config_rejected_upload), DeviceMessage.ConfigKeyRejected("up.on").text())
         assertEquals(UiText.Resource(Res.string.msg_config_rejected_other), DeviceMessage.ConfigKeyRejected("debug.level").text())
         assertEquals(
             UiText.Resource(Res.string.msg_file_check_failed, listOf("data_0900.parquet")),

@@ -1,0 +1,448 @@
+package space.opensensor.device
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.DeviceMessage
+import space.opensensor.data.ble.DeviceBusyException
+import space.opensensor.data.ble.DeviceErrorException
+import space.opensensor.data.ble.InvalidConfigException
+import space.opensensor.data.ble.NotAllowedOnLinkException
+import space.opensensor.data.ble.SecretNeedsBluetoothException
+import space.opensensor.data.protocol.CaChange
+import space.opensensor.data.protocol.ConfigFields
+import space.opensensor.data.protocol.ConfigPatch
+import space.opensensor.data.protocol.CreateOnly
+import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.UploadAction
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
+import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadTest
+import space.opensensor.data.protocol.UploadTestState
+
+/**
+ * The Cloud upload card's logic, hosted by [DeviceConfigController]. It reads pages 8 to 12, keeps
+ * the open form, sends each request of an [UploadPlan] in order and reads the target back, and runs
+ * the test, retry, on and forget actions. `up.on=1` and `up.forget=1` reach it only after the
+ * controller's confirmation. A secret reaches it only on Save, from the card's memory, and is never
+ * kept in [state].
+ */
+internal class DeviceUploadController(
+    private val scope: CoroutineScope,
+    private val source: DeviceConfigSource,
+    private val ui: () -> DeviceConfigUiState,
+    private val ownerProvider: () -> String?,
+    private val nowEpochS: () -> Long,
+    private val notify: (DeviceConfigNotice) -> Unit,
+) {
+    private val _state = MutableStateFlow(DeviceUploadState())
+    val state: StateFlow<DeviceUploadState> = _state.asStateFlow()
+
+    private var testJob: Job? = null
+    private val jobs = mutableListOf<Job>()
+
+    /**
+     * Counts links. A job started on one link writes its outcome, and cleans up its draft, only
+     * while [generation] is still the one it started with, so a late answer never reaches a new link.
+     */
+    private var generation = 0
+
+    /** A new link, or none. Nothing read from the last one is kept. */
+    fun reset() {
+        generation++
+        testJob?.cancel()
+        testJob = null
+        jobs.forEach { it.cancel() }
+        jobs.clear()
+        _state.value = DeviceUploadState()
+    }
+
+    /** Runs [block] on [scope] for the current link only. Its state writes go through [update]. */
+    private fun launchOnLink(block: suspend (gen: Int) -> Unit): Job {
+        val gen = generation
+        val job = scope.launch { block(gen) }
+        jobs += job
+        job.invokeOnCompletion { jobs.remove(job) }
+        return job
+    }
+
+    /** Writes [change] to the state only while [gen] is the current link. */
+    private inline fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
+        if (gen == generation) _state.value = change(_state.value)
+    }
+
+    /** Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. */
+    suspend fun refresh() {
+        val s = _state.value
+        if (s.working || s.testing) return
+        val gen = generation
+        _state.value = s.copy(working = true, result = null)
+        try {
+            val target = source.readWhenFree { source.readUploadTarget() }
+            if (target == null) {
+                update(gen) { DeviceUploadState(supported = false) }
+                return
+            }
+            val status = source.readWhenFree { source.readUploadStatus() }
+            update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            update(gen) { it.copy(working = false, result = DeviceUploadResult.READ_FAILED) }
+        }
+    }
+
+    /** Opens the target form, on the stored target when the app knows its kind. */
+    fun open() {
+        val s = _state.value
+        if (s.supported != true || s.working || s.form != null) return
+        val stored = s.stored?.takeIf { it.hasTarget }
+        val preset = UploadPreset.of(stored)
+        val draft = if (preset == null) null else stored?.let(UploadDraft::of)
+        _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), nowEpochS = nowEpochS())
+    }
+
+    fun choosePreset(preset: UploadPreset) {
+        val s = _state.value
+        val form = s.form ?: return
+        if (s.working || preset == form.preset) return
+        var draft = preset.applyTo(form.draft, s.stored)
+        if (preset == UploadPreset.AWS && '.' in draft.bucket) draft = draft.copy(style = S3Style.PATH)
+        _state.value = s.copy(form = form.copy(preset = preset, draft = draft), rejected = null)
+    }
+
+    /** Drafts one value as typed. Nothing is trimmed, a stray space shows as a problem instead. */
+    fun edit(field: UploadField, value: String) {
+        val s = _state.value
+        val form = s.form ?: return
+        val draft = form.draft ?: return
+        if (s.working) return
+        var next = draft.with(field, value)
+        // AWS takes the virtual style unless a dot in the bucket name breaks its certificate.
+        if (form.preset == UploadPreset.AWS && field == UploadField.BUCKET) next = next.copy(style = if ('.' in value) S3Style.PATH else S3Style.VIRTUAL)
+        _state.value = s.copy(form = form.copy(draft = next), rejected = s.rejected?.takeIf { it != field })
+    }
+
+    fun editCa(change: CaChange) {
+        val s = _state.value
+        val form = s.form ?: return
+        val draft = form.draft ?: return
+        if (s.working) return
+        _state.value = s.copy(form = form.copy(draft = draft.copy(ca = change)), rejected = s.rejected?.takeIf { it != UploadField.CA })
+    }
+
+    /**
+     * Leaves the form. No draft outlives its plan, as a plan discards its own on the link it held,
+     * and the board drops one it could not reach with that link or after five minutes.
+     */
+    fun close() {
+        val s = _state.value
+        if (s.form == null || s.working) return
+        _state.value = s.copy(form = null, rejected = null, result = null)
+    }
+
+    /**
+     * Save. Checks the form with the firmware rules, then sends each request of the plan in order,
+     * the commit last, and reads the target back. A refusal before the commit discards the draft, so
+     * the stored target stays as it was. A request with no answer, or a failed read after the commit,
+     * leaves the outcome unknown, [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card
+     * [DeviceUploadState.stale]. True when the plan left for the board, so the card drops the typed
+     * keys, false when the phone stopped it and they stay for the owner to fix the field.
+     */
+    fun save(secrets: UploadSecrets): Boolean {
+        val s = _state.value
+        val form = s.form ?: return false
+        val base = form.draft ?: return false
+        val link = ui()
+        if (s.working || s.testing || !link.canEdit || link.snapshot.syncRunning) {
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return false
+        }
+        val now = nowEpochS()
+        val provider = ownerProvider()
+        val plan = UploadRequests.plan(secrets.applyTo(base), s.stored, provider, now)
+        if (plan is UploadPlan.Invalid) {
+            _state.value = s.copy(form = form.copy(checked = true), ownerProvider = provider, nowEpochS = now)
+            return false
+        }
+        plan as UploadPlan.Ready
+        if (plan.carriesSecret && !link.uploadSecretsAllowed) {
+            _state.value = s.copy(result = if (link.overBle) DeviceUploadResult.NEEDS_PAIRING else DeviceUploadResult.NEEDS_BLUETOOTH)
+            return false
+        }
+        _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now, plansSent = s.plansSent + 1)
+        launchOnLink { gen ->
+            val unanswered = try {
+                send(plan, gen)
+                false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: UnansweredException) {
+                true
+            } catch (e: Exception) {
+                val (result, field) = failure(e)
+                update(gen) { it.copy(working = false, result = result, rejected = field, form = it.form?.copy(checked = true)) }
+                return@launchOnLink
+            }
+            val target = readTargetQuietly()
+            val confirmed = !unanswered && target != null && target.complete == true && target.kind == base.kind &&
+                (base.kind != UploadKind.S3 || target.flavor == base.flavor)
+            val status = readStatusQuietly()
+            update(gen) {
+                it.copy(
+                    working = false,
+                    stale = target == null,
+                    stored = target ?: it.stored,
+                    status = status ?: it.status,
+                    form = if (confirmed) null else it.form,
+                    // The test belonged to the target it ran on.
+                    test = null,
+                    result = if (confirmed) DeviceUploadResult.SAVED else DeviceUploadResult.NOT_CONFIRMED,
+                )
+            }
+        }
+        return true
+    }
+
+    /**
+     * Sends each request of [plan] in order, the commit last, all on the one link held for the plan,
+     * Bluetooth alone when it carries a key. The board binds a draft to the link that opened it, so a
+     * link that closes, or another that would take the next request, stops the plan there and nothing
+     * goes on any other link. Any failure discards the draft on the held link, so the stored target
+     * stays as it was, and is thrown again. A request with no answer throws [UnansweredException].
+     */
+    private suspend fun send(plan: UploadPlan.Ready, gen: Int) = source.onUploadLink(plan.carriesSecret) { link ->
+        // Marked before each draft request, as one with no answer may still have opened the draft. A
+        // request the board refused with `ERROR` was not applied, so it opened none.
+        var draft = false
+        try {
+            for (request in plan.requests) {
+                if (gen != generation) return@onUploadLink
+                val commit = ConfigFields.UP_COMMIT in request.keys
+                val before = draft
+                if (!commit) draft = true
+                try {
+                    answered { link.write(request) }
+                } catch (e: DeviceErrorException) {
+                    draft = before
+                    throw e
+                }
+                if (commit) draft = false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A commit with no answer may have stored the target, and a discard without a draft is no error.
+            if (draft && gen == generation) discardQuietly(link)
+            throw e
+        }
+    }
+
+    /** One request on a link of its own, as it opens no draft. */
+    private suspend fun writeOne(patch: ConfigPatch) = source.onUploadLink(bluetoothOnly = false) { link -> answered { link.write(patch) } }
+
+    /**
+     * Commits `up.create_only=off` on the stored target, keys kept, after a test found the store
+     * refuses the create only header. Reaches the board over any link, as it holds no secret.
+     */
+    fun turnOffCreateOnly() {
+        val stored = _state.value.stored ?: return
+        val draft = UploadDraft.of(stored)?.copy(createOnly = CreateOnly.OFF) ?: return
+        val plan = UploadRequests.plan(draft, stored, ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return
+        run(DeviceUploadResult.SAVED, clearTest = true) { gen -> send(plan, gen) }
+    }
+
+    /** `up.on`. Turning it on reaches here only after the consent dialog. */
+    fun sendOn(on: Boolean) = run(if (on) DeviceUploadResult.TURNED_ON else DeviceUploadResult.TURNED_OFF) {
+        writeOne(UploadRequests.on(on))
+    }
+
+    /** `up.retry`, after the uploader stopped and the owner fixed the cause. */
+    fun retry() = run(DeviceUploadResult.RETRYING) { writeOne(UploadRequests.action(UploadAction.RETRY)) }
+
+    /** `up.forget=1`, after its dialog. No draft of this phone is open then, as each plan ends its own. */
+    fun forget() = run(DeviceUploadResult.FORGOTTEN, closeForm = true, clearTest = true) {
+        writeOne(UploadRequests.action(UploadAction.FORGET))
+    }
+
+    /**
+     * `up.test`, then page 11 every [TEST_POLL_MS] until the test reports done or [TEST_WAIT_MS]
+     * passes. Each read shows the steps as they come.
+     */
+    fun test() {
+        val s = _state.value
+        if (s.working || s.testing || !ui().canEdit || !s.hasTarget) {
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return
+        }
+        val before = s.status?.test?.at
+        _state.value = s.copy(testing = true, test = null, result = null, rejected = null)
+        testJob = launchOnLink { gen ->
+            try {
+                writeOne(UploadRequests.action(UploadAction.TEST))
+                var sawRunning = false
+                val done = withTimeoutOrNull(TEST_WAIT_MS) {
+                    var finished: UploadTest? = null
+                    while (finished == null) {
+                        delay(TEST_POLL_MS)
+                        val status = readStatusQuietly() ?: continue
+                        val test = status.test
+                        if (test?.state == UploadTestState.RUNNING) sawRunning = true
+                        update(gen) { it.copy(status = status, test = test) }
+                        if (test?.state == UploadTestState.DONE && (sawRunning || test.at != before)) finished = test
+                    }
+                    finished
+                }
+                update(gen) { it.copy(testing = false, result = if (done == null) DeviceUploadResult.TEST_TIMEOUT else null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val (result, field) = failure(e)
+                update(gen) { it.copy(testing = false, result = result, rejected = field) }
+            }
+        }
+    }
+
+    /**
+     * One action, then the target and status read back. The write's success stands, and a failed
+     * read back marks the card [DeviceUploadState.stale], so it never shows the old target as the
+     * board's state. A request with no answer ends [DeviceUploadResult.NOT_CONFIRMED] with the same
+     * read back. [clearTest] drops a test that belonged to the target before the action.
+     */
+    private fun run(done: DeviceUploadResult, closeForm: Boolean = false, clearTest: Boolean = false, block: suspend (gen: Int) -> Unit) {
+        val s = _state.value
+        if (s.working || s.testing || !ui().canEdit) {
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return
+        }
+        _state.value = s.copy(working = true, result = null, rejected = null)
+        launchOnLink { gen ->
+            val result = try {
+                block(gen)
+                done
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: UnansweredException) {
+                DeviceUploadResult.NOT_CONFIRMED
+            } catch (e: Exception) {
+                val (result, field) = failure(e)
+                update(gen) { it.copy(working = false, result = result, rejected = field) }
+                return@launchOnLink
+            }
+            val target = readTargetQuietly()
+            val status = readStatusQuietly()
+            update(gen) {
+                it.copy(
+                    working = false,
+                    stale = target == null,
+                    stored = target ?: it.stored,
+                    status = status ?: it.status,
+                    form = if (closeForm && result == done) null else it.form,
+                    test = if (clearTest) null else it.test,
+                    result = result,
+                )
+            }
+        }
+    }
+
+    private suspend fun readTargetQuietly() = try {
+        source.readUploadTarget()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun readStatusQuietly() = try {
+        source.readUploadStatus()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Discards the plan's draft on the link that holds it, as best effort. */
+    private suspend fun discardQuietly(link: UploadLink) {
+        try {
+            link.discard()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The board drops the draft with its link, or by itself after five minutes.
+        }
+    }
+
+    /**
+     * Runs [write]. A failure that is neither the board's `ERROR` nor the phone's own refusal leaves
+     * it unknown whether the board took the request, and throws [UnansweredException].
+     */
+    private suspend inline fun answered(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DeviceErrorException) {
+            throw e
+        } catch (e: SecretNeedsBluetoothException) {
+            throw e
+        } catch (e: Exception) {
+            throw UnansweredException(e)
+        }
+    }
+
+    /** No answer came to a request, so the board may have taken it. */
+    private class UnansweredException(cause: Exception) : Exception(cause)
+
+    /** The result line of a refused request, and the field the board named when the app knows it. */
+    private fun failure(e: Exception): Pair<DeviceUploadResult, UploadField?> = when (e) {
+        is SecretNeedsBluetoothException -> {
+            notify(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth))
+            DeviceUploadResult.NEEDS_BLUETOOTH to null
+        }
+        is InvalidConfigException -> DeviceUploadResult.REJECTED to UploadField.ofDetail(e.key)
+        is DeviceBusyException -> if (e.frame.detail == DETAIL_DRAFT_HELD) {
+            DeviceUploadResult.DRAFT_HELD to null
+        } else {
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            DeviceUploadResult.FAILED to null
+        }
+        is NotAllowedOnLinkException -> (if (e.frame.detail == DETAIL_BLE_AUTH) DeviceUploadResult.NEEDS_PAIRING else DeviceUploadResult.NEEDS_BLUETOOTH) to null
+        else -> DeviceUploadResult.FAILED to null
+    }
+
+    companion object {
+        const val TEST_POLL_MS = 2_000L
+        const val TEST_WAIT_MS = 150_000L
+        const val DETAIL_DRAFT_HELD = "up-draft"
+        const val DETAIL_BLE_AUTH = "ble-auth"
+    }
+}
+
+/** [this] with one non secret value as typed. Kind, flavour, secrets and the CA have their own paths. */
+internal fun UploadDraft.with(field: UploadField, value: String): UploadDraft = when (field) {
+    UploadField.ENDPOINT -> copy(endpoint = value)
+    UploadField.HTTP_LAN -> copy(httpLan = value == "1")
+    UploadField.REGION -> copy(region = value)
+    UploadField.BUCKET -> copy(bucket = value)
+    UploadField.STYLE -> S3Style.of(value)?.let { copy(style = it) } ?: this
+    UploadField.PREFIX -> copy(prefix = value)
+    UploadField.CREATE_ONLY -> CreateOnly.of(value)?.let { copy(createOnly = it) } ?: this
+    UploadField.SOURCE_URL -> copy(sourceUrl = value)
+    UploadField.HOST_NAME -> copy(hostName = value)
+    UploadField.HOST_URL -> copy(hostUrl = value)
+    UploadField.SC_ACCOUNT -> copy(scAccount = value)
+    UploadField.SC_PRODUCT -> copy(scProduct = value)
+    UploadField.SC_SERVICE_ACCOUNT -> copy(scServiceAccount = value)
+    UploadField.AZ_ACCOUNT -> copy(azAccount = value)
+    UploadField.AZ_CONTAINER -> copy(azContainer = value)
+    UploadField.KIND, UploadField.FLAVOR, UploadField.KEY_ID, UploadField.SECRET, UploadField.SC_KEY, UploadField.AZ_SAS, UploadField.CA -> this
+}

@@ -35,7 +35,7 @@ import space.opensensor.data.sync.ThingSources
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.LinkClosedException
 import space.opensensor.link.TimeoutPhase
-import space.opensensor.storage.FakeStorageBudget
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
 import kotlin.coroutines.CoroutineContext

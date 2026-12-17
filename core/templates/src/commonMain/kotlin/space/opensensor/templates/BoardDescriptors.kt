@@ -1,18 +1,17 @@
-package space.opensensor.data.history
+package space.opensensor.templates
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.NoDescriptorException
+import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
@@ -20,37 +19,6 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.TemplateKey
 import space.opensensor.net.BlockStore
-
-/**
- * Board templates the firmware served over `GET_DESCRIPTOR` (#191), verified and keyed by their full
- * SHA-256. [DeviceCapabilities] hands them to the catalog resolver ahead of the bundled ones. Holds at
- * most [limit], the oldest goes first, so a board that keeps serving fresh templates cannot grow it.
- */
-class ServedTemplates(
-    private val limit: Int = BoardDescriptors.MAX_TEMPLATES,
-    /** The metric union each added template joins, so its columns chart and aggregate with no app change. */
-    val catalog: MetricCatalog = MetricCatalog(),
-) {
-    private val _all = MutableStateFlow<List<BoardTemplate>>(emptyList())
-    val all: StateFlow<List<BoardTemplate>> = _all.asStateFlow()
-
-    /** Holds [template], the newest of at most [limit], and adds its metrics to [catalog]. */
-    fun add(template: BoardTemplate) {
-        requireNotNull(template.key.desc) { "a served template carries its desc" }
-        _all.update { held -> if (held.any { it.key.desc == template.key.desc }) held else (held + template).takeLast(limit) }
-        catalog.adopt(template)
-    }
-
-    /** Drops the template whose full desc is [desc], if held. */
-    fun remove(desc: String) {
-        _all.update { held -> held.filterNot { it.key.desc == desc } }
-    }
-
-    companion object {
-        /** The app's one set, shared by Android and iOS, growing [MetricCatalog.shared]. */
-        val shared = ServedTemplates(catalog = MetricCatalog.shared)
-    }
-}
 
 /** What [BoardDescriptors.ensure] did for one device. */
 sealed interface DescriptorOutcome {
@@ -239,8 +207,8 @@ class BoardDescriptors(
     }
 
     companion object {
-        /** Most templates kept on disk and in [ServedTemplates]. A real fleet has a handful of boards. */
-        const val MAX_TEMPLATES = 16
+        /** Most templates kept on disk and in [ServedTemplates]. */
+        const val MAX_TEMPLATES = ServedTemplates.MAX_TEMPLATES
 
         private const val SUFFIX = ".json"
         private val SHA256_HEX = Regex("^[0-9a-f]{64}$")

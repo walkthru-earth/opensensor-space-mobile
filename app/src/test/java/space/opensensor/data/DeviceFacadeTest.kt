@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -59,12 +60,12 @@ import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.DeviceTransport
 import space.opensensor.data.ble.FrameDirection
 import space.opensensor.data.ble.RawCommandRefusedException
+import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.ble.SnapshotPoller
 import space.opensensor.data.ble.TransportException
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.ble.TransportUnavailableException
 import space.opensensor.data.fake.FakeTransport
-import space.opensensor.data.history.BoardDescriptors
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.history.HistoryRefresher
@@ -85,6 +86,10 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.LanFraming
 import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
+import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
@@ -103,8 +108,9 @@ import space.opensensor.link.LinkState
 import space.opensensor.link.UnavailableKind
 import space.opensensor.link.retryable
 import space.opensensor.net.MemoryBlockStore
-import space.opensensor.storage.FakeStorageBudget
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.testkit.FakeStorageBudget
+import space.opensensor.templates.BoardDescriptors
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -448,6 +454,24 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a new hardware id after a reflash is pinned again over Bluetooth`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(deviceId = "000000000001", firmware = "fw-before-salt"))
+        h.repo.connect(ADDRESS, "OS-6b40", fake = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        assertEquals(h.device.deviceId, h.knownDao.get(ADDRESS)?.deviceId)
+        assertTrue(h.events.none { it is DeviceEvent.Error })
+    }
+
+    @Test
+    fun `a new hardware id under the same firmware is refused`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(deviceId = "000000000001", firmware = FAKE_FIRMWARE))
+        h.repo.connect(ADDRESS, "OS-6b40", fake = true)
+        h.until { h.events.any { it is DeviceEvent.Error } }
+        assertTrue(h.events.contains(DeviceEvent.Error(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED))))
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    @Test
     fun `forgetting a Thing removes the saved cells of its older epochs`() = harnessTest { h ->
         h.device.locationCell = "8828308281fffff"
         h.repo.connect(ADDRESS, "OS-6b40", fake = true)
@@ -457,6 +481,7 @@ class DeviceFacadeTest {
         h.places.put(ThingPlace("older-thing", "85283472fffffff", 1L))
         assertEquals(2, h.places.all.size)
         h.repo.forget(ADDRESS)
+        assertTrue("no epoch of a forgotten Thing stays", h.thingEpochs.forDevice(ADDRESS).isEmpty())
         assertTrue("no cell of an older epoch stays on the phone", h.places.all.isEmpty())
     }
 
@@ -1133,6 +1158,47 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `an upload key refused on LAN throws before any write and a plain upload key goes`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN))
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+        h.factory.lanOpens = true
+        h.repo.connect(ADDRESS, "AQ-6b40", preference = TransportPreference.LAN_ONLY)
+        h.until { h.repo.connectionState.value.isReady && h.repo.config.value != null && !h.repo.busy.value }
+        assertEquals(TransportKind.LAN, h.repo.activeTransport.value)
+        val configWrites = h.factory.requests.count { it == Opcode.SET_CONFIG }
+
+        // Placeholders only. Each request that holds a key, from the plans of every kind.
+        val secrets = listOf(
+            UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", keyId = "EXAMPLEKEYID", secret = "example-secret"),
+            UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"),
+            UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
+        ).flatMap { (UploadRequests.plan(it, null, null, null) as UploadPlan.Ready).requests }.filter { it.carriesSecret }
+        assertTrue(secrets.isNotEmpty())
+        // Even on a session held for a plan without keys, a request with a key is refused there.
+        h.repo.withUploadSession(bluetoothOnly = false) { held, _ ->
+            for (patch in secrets) {
+                try {
+                    h.repo.writeUploadOn(held, patch)
+                    fail("an upload key must not ride LAN")
+                } catch (_: SecretNeedsBluetoothException) {
+                }
+            }
+        }
+        // A plan with keys holds no LAN session at all, so its plain draft and discard stay off LAN too.
+        try {
+            h.repo.withUploadSession(bluetoothOnly = true) { _, _ -> fail("a plan bound to Bluetooth must not hold LAN") }
+        } catch (_: SecretNeedsBluetoothException) {
+        }
+        assertEquals("nothing reaches the LAN socket", configWrites, h.factory.requests.count { it == Opcode.SET_CONFIG })
+        // The fake board has no upload keys and refuses this one, which shows it went over LAN.
+        h.repo.withUploadSession(bluetoothOnly = false) { held, current ->
+            assertSame("the held session is the one a new request takes", held, current())
+            runCatching { h.repo.writeUploadOn(held, UploadRequests.on(false)) }
+        }
+        assertEquals("a plain upload key goes over LAN", configWrites + 1, h.factory.requests.count { it == Opcode.SET_CONFIG })
+    }
+
+    @Test
     fun `raw command refuses REBOOT and SET_CONFIG in the data layer`() = runTest {
         val device = FakeTransport(chunkDelayMs = 0, liveIntervalMs = 3_600_000, dispatcher = StandardTestDispatcher(testScheduler))
         val session = DeviceSession.over(device, backgroundScope)
@@ -1665,9 +1731,9 @@ class DeviceFacadeTest {
             serviceName = "OS-6b40",
             host = InetAddress.getLoopbackAddress(),
             port = 47390,
-            txt = mapOf(LanFraming.TXT_THING to device.thing, LanFraming.TXT_DEV to device.deviceId),
+            txt = mapOf(LanFraming.TXT_THASH to LanFraming.thingHash(device.thing)),
             lastSeenEpochMs = 0,
-        )
+        ).matched(listOf(device.thing))!!
 
         fun advance(ms: Long) {
             test.advanceTimeBy(ms)
@@ -1987,6 +2053,7 @@ class DeviceFacadeTest {
         }
         override suspend fun forDevice(address: String) = rows.filter { it.address == address }
         override fun observeForDevice(address: String): Flow<List<ThingEpoch>> = flowOf(forDeviceNow(address))
+        override suspend fun forget(address: String) { rows.removeAll { it.address == address } }
         private fun forDeviceNow(address: String) = rows.filter { it.address == address }
     }
 
@@ -1996,5 +2063,8 @@ class DeviceFacadeTest {
         val NEW_TOKEN = "1e".repeat(32)
         const val ADDRESS = "E0:5A:1B:F6:6B:40"
         const val STEP_MS = 50L
+
+        /** The INFO `fw` of [FakeTransport]. */
+        const val FAKE_FIRMWARE = "idf-cores3-parquet-v6.15 (fake)"
     }
 }

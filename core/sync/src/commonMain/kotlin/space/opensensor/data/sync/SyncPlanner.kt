@@ -1,56 +1,9 @@
 package space.opensensor.data.sync
 
+import space.opensensor.archive.HivePartition
 import space.opensensor.archive.PrunedFile
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.SafeName
-
-/**
- * Where a manifest entry sits in the device's Hive tree.
- *
- * Names are the relative paths the firmware prints:
- * `thing=…/year=…/month=…/day=…/data_HHMM_<boot>_<first>-<last>-<n>.parquet`,
- * `thing=…/unsynced/boot=…/…`, `benchmarks/boot=…/…`, or `legacy-parquet/…`.
- */
-sealed interface HivePartition {
-    /** Rows with UTC: `thing=…/year=YYYY/month=MM/day=DD/`. */
-    data class Dated(val thing: String, val year: Int, val month: Int, val day: Int) : HivePartition {
-        val isoDate: String get() = "${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}"
-    }
-
-    /** Rows sampled before the clock was set: `thing=…/unsynced/boot=<id>/`. */
-    data class Unsynced(val thing: String, val boot: String) : HivePartition
-
-    /** `benchmarks/boot=<id>/…` */
-    data class Benchmarks(val boot: String?) : HivePartition
-
-    /** `legacy-parquet/…` */
-    data object Legacy : HivePartition
-
-    /** Anything that does not match the documented shapes; still synced verbatim. */
-    data class Other(val directory: String) : HivePartition
-
-    companion object {
-        private fun pad(value: Int, width: Int): String = value.toString().padStart(width, '0')
-
-        private val DATED = Regex("""^thing=([^/]+)/year=(\d{4})/month=(\d{1,2})/day=(\d{1,2})/[^/]+$""")
-        private val UNSYNCED = Regex("""^thing=([^/]+)/unsynced/boot=([^/]+)/[^/]+$""")
-        private val BENCH = Regex("""^benchmarks/(?:boot=([^/]+)/)?[^/]+$""")
-
-        fun of(name: String): HivePartition {
-            DATED.matchEntire(name)?.let {
-                val (thing, y, m, d) = it.destructured
-                return Dated(thing, y.toInt(), m.toInt(), d.toInt())
-            }
-            UNSYNCED.matchEntire(name)?.let {
-                val (thing, boot) = it.destructured
-                return Unsynced(thing, boot)
-            }
-            BENCH.matchEntire(name)?.let { return Benchmarks(it.groupValues[1].ifEmpty { null }) }
-            if (name.startsWith("legacy-parquet/")) return Legacy
-            return Other(name.substringBeforeLast('/', missingDelimiterValue = ""))
-        }
-    }
-}
 
 /** Identity of a file already held in the local archive. */
 data class ArchivedIdentity(val thing: String, val name: String, val bytes: Long, val crc32: Long?)
@@ -76,6 +29,8 @@ data class SyncPlan(
     val toDownload: List<ManifestEntry>,
     /** Removed records of this thing whose name the listing no longer has. See [SyncPlanner]. */
     val unlistedRemoved: List<PrunedFile> = emptyList(),
+    /** Listed names whose Hive path names another Thing. Not in [entries], see [SyncPlanner]. */
+    val otherThing: List<String> = emptyList(),
 ) {
     val missingBytes: Long get() = toDownload.sumOf { it.bytes - it.partialBytes }
     val missingCount: Int get() = toDownload.size
@@ -92,15 +47,30 @@ data class SyncPlan(
  * listing no longer has goes to [SyncPlan.unlistedRemoved]. The device dropped that file, so a later
  * file under the same name is new even at the same size, and a caller with a whole listing forgets
  * the record.
+ *
+ * After a factory reset the card still holds the earlier Thing's files under `thing=<old>/`, and
+ * LIST names them next to the new ones. Files belong to the Thing their path names, never to the
+ * Thing of this session, so an entry whose Hive path ([HivePartition.Dated] or
+ * [HivePartition.Unsynced]) names a Thing other than [plan]'s `thing` is left out of the plan. It is
+ * neither downloaded nor shown, and it is not an error. Its name goes to [SyncPlan.otherThing].
+ * Files the phone already holds keep their place and are never relabelled.
  */
 object SyncPlanner {
+    /** True when [name] is a Hive path of a Thing other than [thing]. */
+    fun namesOtherThing(thing: String, name: String): Boolean = when (val partition = HivePartition.of(name)) {
+        is HivePartition.Dated -> partition.thing != thing
+        is HivePartition.Unsynced -> partition.thing != thing
+        else -> false
+    }
+
     fun plan(
         thing: String,
-        manifest: List<Frame.File>,
+        listed: List<Frame.File>,
         archived: Collection<ArchivedIdentity>,
         partials: Map<String, Long> = emptyMap(),
         pruned: Collection<PrunedFile> = emptyList(),
     ): SyncPlan {
+        val (otherThing, manifest) = listed.partition { namesOtherThing(thing, it.name) }
         val byName = archived.filter { it.thing == thing }.associateBy { it.name }
         val prunedByName = pruned.filter { it.thing == thing }.associateBy { it.name }
         val entries = manifest.map { file ->
@@ -140,8 +110,8 @@ object SyncPlanner {
         }
         val toDownload = entries.filter { it.state == FileSyncState.NOT_SYNCED || it.state == FileSyncState.PARTIAL }
             .sortedWith(compareBy<ManifestEntry> { it.partition !is HivePartition.Dated }.thenBy { it.name })
-        val listed = manifest.mapTo(HashSet()) { it.name }
-        val unlisted = prunedByName.values.filter { it.name !in listed }.sortedBy { it.name }
-        return SyncPlan(entries, toDownload, unlisted)
+        val names = manifest.mapTo(HashSet()) { it.name }
+        val unlisted = prunedByName.values.filter { it.name !in names }.sortedBy { it.name }
+        return SyncPlan(entries, toDownload, unlisted, otherThing.map { it.name })
     }
 }

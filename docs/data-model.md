@@ -129,7 +129,7 @@ erDiagram
     boolean moving "cell is the last GNSS cell, empty before a fix"
   }
   known_device ||--o{ archived_file : "thing"
-  known_device ||--o{ thing_epoch : "address (logical association, no cascade)"
+  known_device ||--o{ thing_epoch : "address (no foreign key, Forget deletes both)"
   archived_file }o--o{ metric_bucket : "derived per thing-day"
   archived_file }o--|| derived_day : "signature over sources"
   known_device ||--o{ pruned_file : "thing"
@@ -212,25 +212,28 @@ is a separate Parquet field and History metric. It never replaces the shown PMâ‚
 
 `known_device.thing` is the latest accepted thing UUID for an enrolled Bluetooth endpoint.
 `thing_epoch` retains each observed generation under that endpoint. `recordIfAbsent` preserves
-its first observation; there is no foreign-key cascade when the owner forgets a device.
+its first observation. There is no foreign key, since an epoch can be recorded before its row. Forget
+on both phones deletes the `known_device` row and then calls `ThingEpochDao.forget`, which drops every
+epoch at that address, so a sensor enrolled again lists no older things (#351).
 History can select these thing generations independently. They are associations, not permission
 to replace a device or merge measurements from different things.
 
 The current enrollment key remains the public Bluetooth address. A future durable phone-local
 physical-device ID and endpoint reassignment need a separate migration and explicit ownership
-policy. `info.dev` is a full hardware MAC identifier, not a cryptographic fingerprint; the wire
+policy. `info.dev` is a salted 12 hex id the board makes once, not a cryptographic fingerprint; the wire
 contract contains no device public key or signed firmware-image identity. Changes to `boot`, `fw`
 or the dictionary hash are normal metadata changes. A changed or missing previously recorded
-full hardware ID is rejected before identity is overwritten. An accepted thing change requires
+full hardware ID is rejected before identity is overwritten, except the one reflash that salts it.
+Over bonded BLE, with the same thing and an INFO `fw` other than the last session's (`known_device.firmware`),
+the new ID is pinned quietly. An accepted thing change requires
 the same full hardware ID over the enrolled BLE link; it adds an epoch, clears the old LAN token
 and port, and fetches a replacement token over BLE. See [transports](transports.md#reset-reflash-and-identity-continuity).
 
 Thing lineage never rewrites existing archive paths, database archive identities or file bytes.
 An SD card can still contain older thing trees after NVS erase; firmware LIST traverses the
-whole output tree. The protocol's archive namespace remains the thing from the collecting
-session's INFO, while the original Hive path and Parquet thing metadata describe the file's
-own generation. These can differ. Do not silently reparent old files or relabel their rows as
-the current generation. Collection routing and history interpretation must preserve that distinction
+whole output tree. `SyncPlanner` leaves out every listed file whose Hive path names another thing
+than the session's INFO, so a file is never collected under a thing it does not belong to. Do not
+silently reparent old files or relabel their rows as the current generation. Collection routing and history interpretation must preserve that distinction
 ([canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md#phone-sync-algorithm)).
 
 No destructive fallback. Every version's JSON is exported to `core/database/schemas/`. Token encryption does

@@ -133,6 +133,7 @@ core/storage/     storage classes, atomic files, budget, retention
 core/archive/     archive layout, verifier, ArchiveStore and ArchiveIndex ports
 core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, clock and token policy
 core/history/     metric registry, file index, tiers, daily Parquet, time estimate
+core/templates/   board templates a device serves or a file footer links to
 core/database/    the Room KMP database of both phones
 core/publicfeed/  Discover feed port, sample and OpenAQ feeds, H3
 core/units/       display units

@@ -21,9 +21,11 @@ import space.opensensor.data.protocol.Advertisement
 /**
  * The known records in the Room `known_device` table Android uses (#303). Names, things and ids
  * only. The LAN token stays in the Keychain, so its column stays empty on iOS. Earlier things are
- * the table's thing epochs. Writes leave the main thread in order, and only the newest list waits.
+ * the table's thing epochs. A sensor that leaves the list loses its row and its epochs, so one
+ * enrolled again after Forget lists no older things. Writes leave the main thread in order, and
+ * only the newest list waits.
  */
-private class RoomKnownRecords(private val devices: KnownDeviceDao, private val epochs: ThingEpochDao) : KnownRecordStorage {
+internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val epochs: ThingEpochDao) : KnownRecordStorage {
     private val writes = Channel<List<KnownRecord>>(Channel.CONFLATED)
 
     init {
@@ -47,7 +49,7 @@ private class RoomKnownRecords(private val devices: KnownDeviceDao, private val 
                 val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
                 val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
                 val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
-                KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older)
+                KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
             }
         }
     } catch (e: CancellationException) {
@@ -61,9 +63,12 @@ private class RoomKnownRecords(private val devices: KnownDeviceDao, private val 
         writes.trySend(records)
     }
 
-    private suspend fun write(list: List<KnownRecord>) {
+    internal suspend fun write(list: List<KnownRecord>) {
         val keep = list.mapTo(HashSet()) { it.peripheral.uppercase() }
-        devices.allByLastConnected().filter { it.address !in keep }.forEach { devices.delete(it.address) }
+        devices.allByLastConnected().filter { it.address !in keep }.forEach {
+            devices.delete(it.address)
+            epochs.forget(it.address)
+        }
         for (r in list) {
             val address = r.peripheral.uppercase()
             val seen = r.lastSeenMs ?: 0L
@@ -74,7 +79,7 @@ private class RoomKnownRecords(private val devices: KnownDeviceDao, private val 
                     name = r.name,
                     thing = r.thing,
                     deviceId = r.device,
-                    firmware = old?.firmware,
+                    firmware = r.firmware ?: old?.firmware,
                     lastSeenEpochMs = seen,
                     lastConnectedEpochMs = r.lastSeenMs,
                 ),

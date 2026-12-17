@@ -240,4 +240,6 @@
     <string name="ago_minutes">قبل %1$d د</string>
     <string name="ago_hours">قبل %1$d س</string>
     <string name="ago_days">قبل %1$d يوم</string>
+    <string name="msg_config_rejected_upload">رفض المستشعر إعدادات الرفع. لم يتغيّر شيء.</string>
+    <string name="upload_title">الرفع إلى السحابة</string>
 </resources>

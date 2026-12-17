@@ -26,7 +26,7 @@ import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.openSession
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.link.LinkEvent
-import space.opensensor.storage.FakeStorageBudget
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

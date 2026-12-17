@@ -15,7 +15,7 @@ class AirFamilyTest {
         AirFamily.install()
     }
 
-    private val waveshare = assertNotNull(BundledCatalog.template("a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809"))
+    private val waveshare = assertNotNull(BundledCatalog.template("c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40"))
 
     @Test
     fun `a template with CF1 PM2_5 and RH derives the corrected PM2_5`() {
@@ -63,7 +63,7 @@ class AirFamilyTest {
         assertTrue(AirFamily.derive(crowpanel).isEmpty())
         assertEquals(false, AirColumns.of(crowpanel)?.epa)
         assertEquals(true, AirColumns.of(waveshare)?.epa)
-        val cores3 = assertNotNull(BundledCatalog.template("f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"))
+        val cores3 = assertNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
         assertEquals(AirFamily.PM25_ATMOSPHERIC, AirFamily.derive(cores3).single().viewOf)
     }
 
@@ -97,7 +97,7 @@ class AirFamilyTest {
 
     @Test
     fun `the air columns are found by property in size order`() {
-        val air = assertNotNull(AirColumns.of(assertNotNull(BundledCatalog.template("f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"))))
+        val air = assertNotNull(AirColumns.of(assertNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))))
         assertEquals(AirFamily.PARTICLE_BINS, air.bins.map { it.name })
         assertEquals(AirFamily.PARTICLE_BINS.first(), air.gt03?.name)
         assertEquals(listOf(">0.3", ">0.5", ">1", ">2.5", ">5", ">10"), air.bins.map { AirProperty.binLabel(it.property!!.id) })

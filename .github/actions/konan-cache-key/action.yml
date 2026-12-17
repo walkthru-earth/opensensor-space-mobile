@@ -15,7 +15,7 @@ inputs:
     default: ""
 outputs:
   kotlin:
-    description: The Kotlin version, for example 2.4.21.
+    description: The Kotlin version, for example 2.5.0.
     value: ${{ steps.read.outputs.kotlin }}
   key:
     description: The exact cache key.

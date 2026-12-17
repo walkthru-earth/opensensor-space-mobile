@@ -59,8 +59,6 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
 import space.opensensor.data.coroutines.suspendRunCatching
 import space.opensensor.data.fake.FakeTransport
-import space.opensensor.data.history.BoardDescriptors
-import space.opensensor.data.history.DescriptorOutcome
 import space.opensensor.data.history.HistoryRefresher
 import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.lan.LanConnectException
@@ -101,6 +99,8 @@ import space.opensensor.link.LinkLog
 import space.opensensor.link.LinkState
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.describe
+import space.opensensor.templates.BoardDescriptors
+import space.opensensor.templates.DescriptorOutcome
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -542,7 +542,7 @@ class DeviceLinkOwner @Inject constructor(
         val seen = target ?: lanDevices.value[thing] ?: return LanAttempt.Skipped
         if (seen.thing != thing) return LanAttempt.Skipped
         val host = seen.host ?: return LanAttempt.Skipped
-        val port = TransportSelector.lanPort(known.hasLanToken, known.deviceId, seen.dev, seen.port, known.lanPort) ?: return LanAttempt.Skipped
+        val port = TransportSelector.lanPort(known.hasLanToken, seen.port, known.lanPort) ?: return LanAttempt.Skipped
         val key = lanKey(address) ?: return LanAttempt.Skipped
         val transport = try {
             transportFactory.lan(address, name, host, port, key.token)
@@ -733,8 +733,10 @@ class DeviceLinkOwner @Inject constructor(
             val now = clock.nowEpochMs()
             val previous = knownDeviceDao.get(address)
             val authenticatedBle = transport.kind == TransportKind.BLE || fake
-            val expected = previous?.let { DeviceContinuityPolicy.Identity(it.address, it.deviceId, it.thing) }
-            val continuity = DeviceContinuityPolicy.evaluate(expected, DeviceContinuityPolicy.Identity(address, info.dev, info.thing), authenticatedBle)
+            // The saved firmware is the last session's, read before recordConnection replaces it, so
+            // the policy can tell the salt making reflash that re-pins `dev` (#172).
+            val expected = previous?.let { DeviceContinuityPolicy.Identity(it.address, it.deviceId, it.thing, it.firmware) }
+            val continuity = DeviceContinuityPolicy.evaluate(expected, DeviceContinuityPolicy.Identity(address, info.dev, info.thing, info.fw), authenticatedBle)
             if (continuity is DeviceContinuityPolicy.Decision.Reject) {
                 Log.w(TAG, "identity rejected (${continuity.reason})")
                 lastOpenFailure = DisconnectCause.Rejected("identity ${continuity.reason.name}")
@@ -766,6 +768,10 @@ class DeviceLinkOwner @Inject constructor(
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
             }
+            // The reflash that salts `dev` (#172), logged once the new id is saved above. The LAN token
+            // is kept: it is stored by address, the board keeps it in NVS over the reflash, and HELLO
+            // checks the new `dev`. No id goes into the line.
+            if (continuity.hardwareRepinned) recordDiagnostic("identity", "hardware id pinned again after reflash")
             verifiedSessionInfo = session to info
             _info.value = info
             if (!collectionActive.value) synchronizeClockQuietly(session)
@@ -1627,6 +1633,48 @@ class DeviceLinkOwner @Inject constructor(
         } finally { endCommand() }
     }
 
+    /** The upload target from pages 8, 9, 10 and 12, or null when the board offers no upload. */
+    suspend fun readUploadTarget(): space.opensensor.data.protocol.UploadTarget? {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadTarget() } finally { endCommand() }
+    }
+
+    /** Page 11, the uploader status and the last test. */
+    suspend fun readUploadStatus(): space.opensensor.data.protocol.UploadStatus {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadStatus() } finally { endCommand() }
+    }
+
+    /**
+     * Runs [block] for one upload plan on the session open now, under the command guard from the first
+     * request to the commit or discard, since the board binds a draft to the link that opened it.
+     * [block] gets that session and a reader of the session a new request would take now, which the
+     * plan checks before each request. With [bluetoothOnly], set for a plan with a key, a session that
+     * is not Bluetooth throws before anything is written. Only a user action in the Cloud upload card
+     * calls this.
+     */
+    suspend fun <T> withUploadSession(bluetoothOnly: Boolean, block: suspend (held: DeviceSession, current: () -> DeviceSession?) -> T): T {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (bluetoothOnly && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try {
+            return block(session) { _session.value.takeUnless { collectionActive.value } }
+        } finally { endCommand() }
+    }
+
+    /**
+     * One upload request on [session], the one [withUploadSession] holds, in its own `SET_CONFIG`.
+     * A request carrying a key is refused unless the link is Bluetooth, before anything is written.
+     * The values are never logged.
+     */
+    suspend fun writeUploadOn(session: DeviceSession, patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        if (patch.carriesSecret && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        _config.value = session.setConfig(patch)
+    }
+
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */
     private suspend fun recordPlace(page: space.opensensor.data.protocol.DeviceConfig?): space.opensensor.data.protocol.DeviceConfig? {
         val thing = _info.value?.thing
@@ -1826,6 +1874,7 @@ class DeviceLinkOwner @Inject constructor(
                 (listOfNotNull(known?.thing) + thingEpochDao.forDevice(address).map { it.thing }).distinct().forEach { places.remove(it) }
                 sensorSettings.forget(address)
                 knownDeviceDao.delete(address)
+                thingEpochDao.forget(address)
                 true
             }
         } finally {

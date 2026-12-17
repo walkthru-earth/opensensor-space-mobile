@@ -42,6 +42,7 @@ feature/debug/debug_clear feature/device/bonds_forget_button feature/settings/st
 feature/debug/debug_log_retry feature/device/site_retry feature/files/files_retry feature/files/fm_rows_retry feature/setup/setup_retry
 feature/debug/scan_files/one feature/devices/scan_files/one feature/files/scan_files/one feature/settings/storage_old_files_count/one
 feature/debug/scan_files/other feature/devices/scan_files/other feature/files/scan_files/other feature/settings/storage_old_files_count/other
+feature/device/autosync_off feature/device/upload_create_only_off
 feature/device/board_save feature/device/location_save
 feature/device/board_title feature/setup/setup_board_title
 feature/device/bonds_title feature/setup/setup_bonds_title

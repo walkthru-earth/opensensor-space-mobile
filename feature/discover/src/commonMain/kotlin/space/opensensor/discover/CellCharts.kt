@@ -94,7 +94,6 @@ private const val ANIM_MS = 350
 
 /** A test hook that receives where each frame draws a chart's marker, as a fraction of its track. Null in the app. */
 internal val LocalMarkerDrawRecorder = staticCompositionLocalOf<((Float) -> Unit)?> { null }
-private val GUIDE_DASH = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))
 
 /** The window's name. A [daily] feed's DAY window is its latest day, not the last 24 hours. */
 internal fun windowLabel(window: FeedWindow, strings: DiscoverStrings, daily: Boolean = false): String = when (window) {
@@ -286,7 +285,7 @@ internal fun SpreadChart(
                     )
                     if (guideline != null) {
                         val gx = (domain.fraction(guideline) * size.width).coerceIn(1f, size.width - 1f)
-                        drawLine(ink, Offset(gx, 0f), Offset(gx, axisTop + axisH), strokeWidth = 1.5.dp.toPx(), pathEffect = GUIDE_DASH)
+                        drawLine(ink, Offset(gx, 0f), Offset(gx, axisTop + axisH), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
                     }
                     if (offScaleMax != null) offScaleCap(Offset(size.width, axisTop + axisH / 2), ink, 5.dp.toPx())
                 } else {
@@ -397,7 +396,7 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
             }
             if (guideX != null) {
                 val gx = r + guideX * w
-                drawLine(ink, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1.5.dp.toPx(), pathEffect = GUIDE_DASH)
+                drawLine(ink, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
             }
             if (offScale) offScaleCap(Offset(size.width, y), ink, 4.dp.toPx())
             recorder?.invoke(meanX)

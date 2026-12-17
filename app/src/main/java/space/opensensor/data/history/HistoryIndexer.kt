@@ -13,6 +13,8 @@ import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
+import space.opensensor.templates.BoardDescriptors
+import space.opensensor.templates.TemplateHrefs
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,7 +58,7 @@ class HistoryIndexer internal constructor(
         index = RoomArchiveIndex(archivedFileDao),
         io = Dispatchers.IO,
         clockAnchors = clockAnchors,
-        coordinator = coordinator,
+        writers = coordinator,
         log = { Log.i(TAG, it) },
         templates = templates,
         onTemplateDigest = onTemplateDigest,

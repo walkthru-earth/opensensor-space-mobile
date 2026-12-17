@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 
 /**
  * The digests and LIVE keys frozen in opensensor-space-firmware `tools/fixtures/live_keys/cores3.json`,
- * `waveshare.json` and `crowpanel.json`, copied as test data in board key order. The app bundles one template per board,
+ * `waveshare.json`, `crowpanel.json` and `epaper397.json`, copied as test data in board key order. The app bundles one template per board,
  * for its current digest, and its `live_keys` list the keys in the same order (opensensor-space-firmware#86). When
  * firmware ships a new digest, copy opensensor-space-firmware `docs/shared/templates` again, move the old digest to
  * [retired] and copy the new build here. The weekly `live-key-drift` workflow fails while opensensor-space-firmware
@@ -18,9 +18,10 @@ class LiveKeyFixturesTest {
     private data class FixtureBuild(val board: String, val digest: String, val keys: List<String>)
 
     private val current = listOf(
-        FixtureBuild("cores3", "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "n5", "n10", "imu_t", "als", "lst", "vbus", "bat", "pct", "chg", "t", "rh")),
-        FixtureBuild("waveshare", "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "t", "rh", "bat", "pct", "bstate")),
-        FixtureBuild("crowpanel", "e7279c4edbe87071e4a51889124a43d7ffcd1977c79c8575887ae35bdee10903", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
+        FixtureBuild("cores3", "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "n5", "n10", "imu_t", "als", "lst", "vbus", "bat", "pct", "chg", "t", "rh")),
+        FixtureBuild("waveshare", "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "t", "rh", "bat", "pct", "bstate")),
+        FixtureBuild("crowpanel", "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
+        FixtureBuild("epaper397", "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
     )
 
     /** Released digests the app no longer bundles. Boards on them get no LIVE view until reflashed. */
@@ -38,6 +39,9 @@ class LiveKeyFixturesTest {
         "d0d0129440e04108d8ca1f9b9555f1b45316ee0ccf3af0fcf7c3a88c8c0796b8", // first Waveshare v2.7, LIVE keys outside the digest
         "67688d0fd2e86053c1c66b961a1446ad3c225ee71823e0fadb771b645c7183ff", // Waveshare v2.7, waveshare-sim7670g-telemetry-v5
         "6f567b38fecc165f544626168931b3dc3d674482da87ed78cb0bec5bf3dc6ceb", // Waveshare waveshare-sim7670g-telemetry-v6, dictionary v6
+        "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370", // CoreS3 dictionary cores3-telemetry-v8, before the salted dev
+        "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809", // Waveshare dictionary waveshare-sim7670g-telemetry-v8, before the salted dev
+        "e7279c4edbe87071e4a51889124a43d7ffcd1977c79c8575887ae35bdee10903", // CrowPanel dictionary crowpanel-epaper-telemetry-v1, before the salted dev
     )
 
     /** The CoreS3 contract maps `t` and `rh` but they are always null there, so its profile hides them. */

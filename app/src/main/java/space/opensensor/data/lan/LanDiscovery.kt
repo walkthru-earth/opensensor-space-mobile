@@ -22,16 +22,24 @@ data class LanDevice(
     val serviceName: String,
     val host: InetAddress?,
     val port: Int,
-    /** Parsed TXT records. */
+    /** Parsed TXT records, `proto`, `thash` and `fw`. */
     val txt: Map<String, String>,
     val lastSeenEpochMs: Long,
+    /**
+     * The known Thing whose hash is the TXT `thash` ([LanServiceMatch]), or null. TXT carries no
+     * Thing id, so this is set only once matched, and HELLO confirms it after the token.
+     */
+    val thing: String? = null,
 ) : BackgroundLanTarget {
-    val thing: String? get() = txt[LanFraming.TXT_THING]
-    val dev: String? get() = txt[LanFraming.TXT_DEV]
+    /** The TXT `thash` when well formed, else null. */
+    val thash: String? get() = LanServiceMatch.thash(txt)
     val fw: String? get() = txt[LanFraming.TXT_FW]
     val proto: Int? get() = txt[LanFraming.TXT_PROTO]?.toIntOrNull()
 
-    /** Usable as a connect target: resolved address, sane port, and a thing to match a known device. */
+    /** This service matched to one of [knownThings], or null when none matches. */
+    fun matched(knownThings: Collection<String>): LanDevice? = LanServiceMatch.match(txt, knownThings)?.let { copy(thing = it) }
+
+    /** Usable as a connect target: resolved address, sane port, and a matched known thing. */
     override val isConnectable: Boolean get() = host != null && port in 1..65535 && thing != null
 }
 
