@@ -16,6 +16,7 @@ import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.TransportFactory
 import space.opensensor.data.lan.LanDevice
 import space.opensensor.data.lan.LanDiscovery
+import space.opensensor.data.lan.LanServiceMatch
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.ui.permissions.LanPermission
@@ -63,14 +64,20 @@ class AppAutoSyncGateway @Inject constructor(
             Log.i(TAG, "no Wi-Fi network; skipping the LAN browse, Bluetooth only")
             return emptyMap()
         }
+        // TXT names no Thing, so each service is matched by its thash against every known Thing, the
+        // same set LanDiscoveryState uses, and only then narrowed to the wanted ones. A thash that two
+        // known Things give then matches nothing here too.
+        val known = knownDeviceDao.allByLastConnected().mapNotNull { it.thing }
         var latest: Map<String, LanDevice> = emptyMap()
         try {
             withTimeoutOrNull(timeoutMs) {
                 lanDiscovery.discover().collect { ev ->
                     when (ev) {
                         is LanDiscovery.Event.Devices -> {
-                            // TXT names no Thing, so each service is matched by its thash to the wanted Things.
-                            latest = ev.devices.values.mapNotNull { it.matched(things) }.filter { it.isConnectable }.associateBy { it.thing!! }
+                            latest = ev.devices.values
+                                .mapNotNull { d -> LanServiceMatch.matchWanted(d.thash, known, things)?.let { d.copy(thing = it) } }
+                                .filter { it.isConnectable }
+                                .associateBy { it.thing!! }
                             // Everything we came for is resolved: stop browsing early.
                             if (things.all { it in latest }) throw BrowseDone()
                         }

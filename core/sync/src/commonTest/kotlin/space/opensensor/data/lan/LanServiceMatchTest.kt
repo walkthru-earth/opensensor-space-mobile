@@ -47,6 +47,13 @@ class LanServiceMatchTest {
     }
 
     @Test
+    fun aWantedThingMatchesOnlyWhenNoOtherKnownThingGivesTheSameHash() {
+        assertEquals(thing, LanServiceMatch.matchWanted("7f346482", knownThings = listOf(other), wanted = setOf(thing)))
+        assertNull(LanServiceMatch.matchWanted("bb8d19f2", knownThings = listOf(other, thing), wanted = setOf(thing)))
+        assertNull(LanServiceMatch.matchWanted(null, knownThings = listOf(thing), wanted = setOf(thing)))
+    }
+
+    @Test
     fun aThingListedTwiceStillMatchesOnce() {
         assertEquals(thing, LanServiceMatch.matchHash("7f346482", listOf(thing, thing, "")))
     }

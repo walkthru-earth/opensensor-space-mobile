@@ -745,6 +745,10 @@ class DeviceLinkOwner @Inject constructor(
                 return false
             }
             continuity as DeviceContinuityPolicy.Decision.Accept
+            // The reflash that salts `dev` (#172). recordConnection below saves the new id. The LAN
+            // token is kept: it is stored by address, the board keeps it in NVS over the reflash, and
+            // HELLO checks the new `dev`. No id goes into the line.
+            if (continuity.hardwareRepinned) recordDiagnostic("identity", "hardware id pinned again after reflash")
             if (identityLease == null && info.dev != null) {
                 identityLease = identityClaims.claim(info.dev!!, this)
                 if (identityLease == null) {
