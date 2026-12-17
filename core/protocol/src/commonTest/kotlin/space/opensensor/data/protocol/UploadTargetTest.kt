@@ -59,7 +59,7 @@ class UploadTargetTest {
     }
 
     @Test
-    fun `an absent page or field stays null, never a default`() {
+    fun `an absent page or field stays null never a default`() {
         val empty = UploadTarget.parse("{}")
         assertNull(empty.on)
         assertNull(empty.kind)
@@ -78,7 +78,7 @@ class UploadTargetTest {
     }
 
     @Test
-    fun `an azure SAS without se is a stored policy, not an unknown expiry`() {
+    fun `an azure SAS without se is a stored policy not an unknown expiry`() {
         val policy = UploadTarget.parse("""{"up":{"kind":"azure_sas","az":{"sas_set":1,"se":null}}}""")
         assertNull(policy.azure?.sasExpiry)
         assertTrue(policy.azure!!.sasExpiryReported)
@@ -110,7 +110,7 @@ class UploadTargetTest {
     }
 
     @Test
-    fun `values over the contract limits read as null, never trimmed`() {
+    fun `values over the contract limits read as null never trimmed`() {
         val long = "a".repeat(129)
         val t = UploadTarget.parse(
             """{"up":{"kind":"s3","gen":4294967296,"ca_sha256":"XYZ","s3":{"region":"${"r".repeat(33)}","bucket":"Bad_Bucket"}}}""",

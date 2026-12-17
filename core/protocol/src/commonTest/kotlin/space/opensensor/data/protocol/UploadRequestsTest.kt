@@ -31,7 +31,7 @@ class UploadRequestsTest {
     }
 
     @Test
-    fun `an AWS target sends kind and flavour first, then the secrets with the commit`() {
+    fun `an AWS target sends kind and flavour first then the secrets with the commit`() {
         val plan = ready(UploadDraft(UploadKind.S3, S3Flavor.AWS, region = "eu-central-1", bucket = "example-bucket", style = S3Style.VIRTUAL, prefix = "dev", keyId = keyId, secret = secret))
         assertShapes(plan.requests)
         assertEquals(2, plan.requests.size)
@@ -71,7 +71,7 @@ class UploadRequestsTest {
     }
 
     @Test
-    fun `a long SAS goes in parts, one add per request, before a bare commit`() {
+    fun `a long SAS goes in parts one add per request before a bare commit`() {
         val sas = "sv=2025-01-05&sr=c&si=thing-1&spr=https&sig=" + "A".repeat(400)
         val plan = ready(UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = sas))
         assertShapes(plan.requests)
@@ -83,7 +83,7 @@ class UploadRequestsTest {
     }
 
     @Test
-    fun `a CA goes as base64 parts, the first in a draft and each add alone`() {
+    fun `a CA goes as base64 parts the first in a draft and each add alone`() {
         val body = "TUlJQkV4YW1wbGVPbmx5".repeat(40)
         val pem = "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
         val plan = ready(UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", ca = CaChange.Replace(pem), keyId = keyId, secret = secret))
@@ -119,7 +119,7 @@ class UploadRequestsTest {
     }
 
     @Test
-    fun `secrets of the same target can be kept, a new kind or flavour needs them again`() {
+    fun `secrets of the same target can be kept a new kind or flavour needs them again`() {
         val stored = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.AWS, keyIdSet = true, secretSet = true))
         val same = UploadDraft(UploadKind.S3, S3Flavor.AWS, region = "eu-central-1", bucket = "example-bucket", prefix = "dev")
         val plan = ready(same, stored)

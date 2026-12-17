@@ -81,11 +81,15 @@ class UploadRulesTest {
     }
 
     @Test
-    fun `access keys are printable ASCII without space, never trimmed`() {
+    fun `access keys are printable ASCII without space never trimmed`() {
         assertNull(UploadRules.keyId("EXAMPLEKEYID"))
         assertEquals(UploadProblem.LENGTH, UploadRules.keyId("ab"))
         assertEquals(UploadProblem.CHARSET, UploadRules.keyId("EXAMPLE KEY"))
         assertEquals(UploadProblem.CHARSET, UploadRules.keyId("EXAMPLEKEY "))
+        assertEquals(UploadProblem.KEY_ID_SEPARATOR, UploadRules.keyId("EXAMPLE/KEYID"))
+        assertEquals(UploadProblem.KEY_ID_SEPARATOR, UploadRules.keyId("EXAMPLE,KEYID"))
+        assertEquals(UploadProblem.KEY_ID_SEPARATOR, UploadRules.keyId("/EXAMPLEKEYID"))
+        assertNull(UploadRules.keyId("EXAMPLE-KEY_ID.+=@!~"))
         assertNull(UploadRules.secret("example-secret-placeholder"))
         assertEquals(UploadProblem.LENGTH, UploadRules.secret("short"))
         assertEquals(UploadProblem.LENGTH, UploadRules.secret("x".repeat(129)))

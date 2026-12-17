@@ -15,6 +15,9 @@ enum class UploadProblem {
     /** A character the key does not allow. */
     CHARSET,
 
+    /** An access key ID with `/` or `,`, which break the SigV4 `Authorization` header. */
+    KEY_ID_SEPARATOR,
+
     /** The value breaks the key's shape, such as a `-` at an end, `..` or an empty prefix segment. */
     FORMAT,
 
@@ -139,8 +142,12 @@ object UploadRules {
     fun style(style: S3Style, bucket: String, endpoint: String): UploadProblem? =
         if (style == S3Style.VIRTUAL && ('.' in bucket || endpointIsIpv4(endpoint))) UploadProblem.VIRTUAL_REFUSED else null
 
-    /** `up.s3.key_id`, 3 to 128 bytes of printable ASCII without space. */
+    /**
+     * `up.s3.key_id`, 3 to 128 bytes of printable ASCII without space, `/` or `,`. Those two break the
+     * SigV4 `Authorization` header, and the board answers `ERROR` 12 `up.s3.key_id` for either.
+     */
     fun keyId(value: String): UploadProblem? = printable(value, KEY_ID_MIN, KEY_ID_MAX)
+        ?: if (value.any { it == '/' || it == ',' }) UploadProblem.KEY_ID_SEPARATOR else null
 
     /** `up.s3.secret`, 8 to 128 bytes of printable ASCII without space. */
     fun secret(value: String): UploadProblem? = printable(value, SECRET_MIN, SECRET_MAX)
