@@ -206,6 +206,12 @@ Feature gates use `info.proto` / `info.fw`, never guesses. The one exception is 
 `status.ls` (`DeviceStatus.listSinceEpoch`, the card's FAT serial, 0 with no card, absent on older
 firmware) as the firmware contract says.
 
+`status.nt` is the u16 of notice bits (`DeviceStatus.noticeBits`, null on older firmware). Bit 0
+`setup_needed`, 1 `storage_stopped`, 2 `time_needed`, 3 `hold_full`, 4 `flash_fallback`, 5
+`battery_low` (`StatusNotice`). `StatusNotices.raised` lists the raised bits in the firmware priority,
+bit 5, 0, 1, 3, 2, 4, and `StatusNotices.top` is the first, the one the board screen shows. Other bits
+are ignored. Today shows that one notice (see [screens.md](screens.md)).
+
 `LiveSample` parses LIVE as a map by key name, in any order. `seq` and `mono` are typed
 header fields. Every other key is a number or null, `utc` included. The template `live_keys` map
 `utc` to the column `event_time_utc_us`, microseconds since the epoch, and `LiveReading.utc` reads

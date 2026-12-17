@@ -1,9 +1,11 @@
 package space.opensensor.thing
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import space.opensensor.data.history.OpenSensorFooter
@@ -21,6 +23,7 @@ import space.opensensor.publicfeed.H3Index
 import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.stac.FileItemResult
 import space.opensensor.stac.FileItems
+import space.opensensor.stac.ItemForm
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -78,6 +81,88 @@ class PublishGateTest {
     }
 
     @Test
+    fun aSidecarOfEitherFormIsClearedByItsOwnParentLink() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        for (form in ItemForm.entries) {
+            val sidecar = Json.parseToJsonElement(boardItem(bytes, cell, form).json).jsonObject
+            val publication = cleared(boardCheck(bytes, sidecar))
+            assertEquals(sidecar.toString(), publication.itemJson, "$form")
+        }
+    }
+
+    @Test
+    fun aSidecarThatMixesTheFormsIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i1 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I1_COLLECTION_PARENT).json).jsonObject
+        val i2 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I2_CATALOG_PARENT).json).jsonObject
+        // The catalog parent with no asset title, and the collection parent with one, as profile.json refuses them.
+        val untitled = withParent(i1, ItemForm.I2_CATALOG_PARENT.parentHref)
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, untitled))
+        val titled = withParent(i2, ItemForm.I1_COLLECTION_PARENT.parentHref)
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I1_COLLECTION_PARENT), boardCheck(bytes, titled))
+        // Half of the pair is mixed too, in either direction.
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, withData(i2) { JsonObject(it - "description") }))
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, withData(i2) { JsonObject(it - "title") }))
+        val described = withData(i1) { JsonObject(it + ("description" to JsonPrimitive(FileItems.DATA_DESCRIPTION))) }
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I1_COLLECTION_PARENT), boardCheck(bytes, described))
+        // The keys of the form but another title is not mixed, only different.
+        val retitled = withData(i2) { JsonObject(it + ("title" to JsonPrimitive("Data"))) }
+        assertEquals(PublishCheck.SidecarDiffers("$.assets.data.title"), boardCheck(bytes, retitled))
+    }
+
+    @Test
+    fun aSidecarWithTwoParentLinksIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i2 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I2_CATALOG_PARENT).json).jsonObject
+        val links = i2["links"]!!.jsonArray
+        val parent = links.single { it.jsonObject["rel"]!!.jsonPrimitive.content == "parent" }.jsonObject
+        val earlier = JsonObject(parent + ("href" to JsonPrimitive(ItemForm.I1_COLLECTION_PARENT.parentHref)))
+        // One parent of each form, and the same parent twice.
+        assertEquals(PublishCheck.ManyParentLinks(2), boardCheck(bytes, JsonObject(i2 + ("links" to JsonArray(links + earlier)))))
+        assertEquals(PublishCheck.ManyParentLinks(2), boardCheck(bytes, JsonObject(i2 + ("links" to JsonArray(links + parent)))))
+    }
+
+    @Test
+    fun aSidecarWithAnUnknownParentIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i2 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I2_CATALOG_PARENT).json).jsonObject
+        assertEquals(PublishCheck.UnknownItemParent("../../catalog.json"), boardCheck(bytes, withParent(i2, "../../catalog.json")))
+        assertEquals(PublishCheck.UnknownItemParent(null), boardCheck(bytes, withParent(i2, null)))
+        assertEquals(PublishCheck.UnknownItemParent(null), boardCheck(bytes, JsonObject(i2 - "links")))
+    }
+
+    @Test
+    fun aSidecarOfAnotherProfileVersionIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i1 = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
+        val next = "https://walkthru-earth.github.io/stac-opensensor/v0.2.0/profile.json"
+        val extensions = i1["stac_extensions"]!!.jsonArray.map { if (it.jsonPrimitive.content == FileItems.OPENSENSOR_PROFILE) JsonPrimitive(next) else it }
+        val sidecar = JsonObject(i1 + ("stac_extensions" to JsonArray(extensions)))
+        assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, sidecar))
+        // The version is checked before the parent link, so an unknown parent does not hide it.
+        assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, withParent(sidecar, "../../catalog.json")))
+    }
+
+    @Test
+    fun oldFirmwareSidecarsGetNoItemAndStayLocal() {
+        // Firmware before 2a467cd could write a sidecar for a file named after another window or rotated every 300 s.
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val sidecar = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
+        val wrongName = FILE_NAME.replace("_1300_", "_1315_")
+        assertEquals(PublishCheck.NoItem(FileItemResult.WindowMismatch("1315", "1300")), boardCheck(bytes, sidecar, name = wrongName))
+        val rotated = footer(thing).copy(rotationIntervalS = 300)
+        assertEquals(PublishCheck.NoItem(FileItemResult.NoRotationWindow), boardCheck(bytes, sidecar, footer = rotated))
+        // Whatever the sidecar holds, the file's own reason comes first.
+        assertEquals(PublishCheck.NoItem(FileItemResult.NoRotationWindow), boardCheck(bytes, withParent(sidecar, "../../catalog.json"), footer = rotated))
+    }
+
+    @Test
     fun aBoardSidecarThatDiffersIsNotCleared() {
         val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
         val bytes = deviceFile(cell)
@@ -122,7 +207,7 @@ class PublishGateTest {
     /** What the gate says about a fixed board file whose rows sit in [cell], with the board's own sidecar. */
     private fun boardCheck(cell: Long): PublishCheck {
         val bytes = deviceFile(cell)
-        val sidecar = (FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(thing), template, 8) as? FileItemResult.Item)?.json
+        val sidecar = (FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(thing), template, 8, ItemForm.I1_COLLECTION_PARENT) as? FileItemResult.Item)?.json
         return boardGate().boardFile(boardTicket(), FILE_NAME, ByteArrayReader(bytes), footer(thing), template, sidecar)
     }
 
@@ -162,7 +247,12 @@ class PublishGateTest {
         val ticket = assertNotNull(gate.ticket(phoneKind.id, PHONE.uuid))
         val publication = cleared(gate.phoneFile(ticket, FILE_NAME, ByteArrayReader(deviceFile(cell)), footer(PHONE.uuid), template))
         assertEquals(ItemWriter.PHONE, publication.writer)
-        assertEquals(PHONE.uuid, Json.parseToJsonElement(publication.itemJson).jsonObject["collection"]!!.jsonPrimitive.content)
+        val item = Json.parseToJsonElement(publication.itemJson).jsonObject
+        assertEquals(PHONE.uuid, item["collection"]!!.jsonPrimitive.content)
+        // The phone writes its own Items in the catalog parent form.
+        val parent = item["links"]!!.jsonArray.single { it.jsonObject["rel"]!!.jsonPrimitive.content == "parent" }
+        assertEquals(ItemForm.I2_CATALOG_PARENT.parentHref, parent.jsonObject["href"]!!.jsonPrimitive.content)
+        assertEquals(FileItems.DATA_TITLE, item["assets"]!!.jsonObject["data"]!!.jsonObject["title"]!!.jsonPrimitive.content)
         assertTrue(publication.sidecarPath.startsWith("thing=${PHONE.uuid}/"))
     }
 
@@ -193,9 +283,32 @@ class PublishGateTest {
 
     private fun boardTicket() = assertNotNull(boardGate().ticket(OpenSensorBoardKind.id, thing))
 
-    /** The Item the board writes for its file [bytes], all rows in [cell]. */
-    private fun boardItem(bytes: ByteArray, cell: Long): FileItemResult.Item =
-        assertIs<FileItemResult.Item>(FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(thing), template, 8), "cell ${H3Index.toHex(cell)}")
+    /** The Item the board writes in [form] for its file [bytes], all rows in [cell]. */
+    private fun boardItem(bytes: ByteArray, cell: Long, form: ItemForm = ItemForm.I1_COLLECTION_PARENT): FileItemResult.Item =
+        assertIs<FileItemResult.Item>(FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(thing), template, 8, form), "cell ${H3Index.toHex(cell)}")
+
+    /** What the gate says about the fixed board file [bytes] with [sidecar], the board's Item as JSON. */
+    private fun boardCheck(bytes: ByteArray, sidecar: JsonObject, name: String = FILE_NAME, footer: OpenSensorFooter = footer(thing)): PublishCheck =
+        boardGate().boardFile(boardTicket(), name, ByteArrayReader(bytes), footer, template, sidecar.toString())
+
+    /** [item] with its `parent` link pointing at [href], or with no `parent` link when [href] is null. */
+    private fun withParent(item: JsonObject, href: String?): JsonObject {
+        val links = item["links"]!!.jsonArray.mapNotNull { link ->
+            val rel = link.jsonObject["rel"]!!.jsonPrimitive.content
+            when {
+                rel != "parent" -> link
+                href == null -> null
+                else -> JsonObject(link.jsonObject + ("href" to JsonPrimitive(href)))
+            }
+        }
+        return JsonObject(item + ("links" to JsonArray(links)))
+    }
+
+    /** [item] with its data asset changed by [change]. */
+    private fun withData(item: JsonObject, change: (JsonObject) -> JsonObject): JsonObject {
+        val assets = item["assets"]!!.jsonObject
+        return JsonObject(item + ("assets" to JsonObject(assets + ("data" to change(assets["data"]!!.jsonObject)))))
+    }
 
     private fun cleared(check: PublishCheck): Publication = assertIs<PublishCheck.Cleared>(check, "cleared, not $check").publication
 
