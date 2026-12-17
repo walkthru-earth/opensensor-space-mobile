@@ -49,6 +49,8 @@ include(":core:storage:testkit")
 include(":core:settings")
 // The STAC File Item of a synced device file, regenerated to check the board's own sidecar (#190).
 include(":core:stac")
+// Board templates a board serves over BLE or a file footer links to, fetched, verified and cached (#191, #260).
+include(":core:templates")
 // The Thing kinds each app lists, the opensensor board kind and the PublishGate in front of FileItems (#219).
 include(":core:thing")
 // The ThingKindContract every kind passes from its own tests.

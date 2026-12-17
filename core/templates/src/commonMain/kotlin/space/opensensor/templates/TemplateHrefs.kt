@@ -1,4 +1,4 @@
-package space.opensensor.data.history
+package space.opensensor.templates
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import space.opensensor.data.history.TemplateLink
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.model.BoardTemplate
@@ -24,21 +25,6 @@ import space.opensensor.net.HttpRangeResponse
 import space.opensensor.net.HttpTransportException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/**
- * A file footer's link to its board template, the full [desc] (`template.sha256`) the bytes must hash
- * to, the footer [dict] (`dictionary.sha256`) and the [href] (`template.href`) to fetch them from.
- */
-data class TemplateLink(val desc: String, val dict: String?, val href: String) {
-    companion object {
-        /** The link of [footer], null for no footer or an href that is not a non empty string. */
-        fun of(footer: OpenSensorFooter?): TemplateLink? {
-            val desc = footer?.templateSha256 ?: return null
-            val href = footer.templateHref ?: return null
-            return TemplateLink(desc.lowercase(), footer.dictionarySha256?.lowercase(), href)
-        }
-    }
-}
 
 /** What [TemplateHrefs.fetch] did for one [TemplateLink]. Only [Failed] and [Rejected] sent a request that did not bind. */
 sealed interface HrefOutcome {
@@ -72,15 +58,15 @@ sealed interface HrefOutcome {
  * - Only while [allowed] is true, the Settings switch that already gates the public Discover feed and
  *   the basemap. Off, no request is made.
  * - Only an https href on the firmware template host, a commit pinned path under
- *   `opensensor-space-firmware/docs/shared/templates/` ([isFirmwareTemplate]). No redirect is followed,
- *   a 3xx answer fails. The app builds [engine] with redirects off as well.
+ *   `opensensor-space-firmware/docs/shared/templates/` ([TemplateLink.isFirmwareTemplate]). No
+ *   redirect is followed, a 3xx answer fails. The app builds [engine] with redirects off as well.
  * - At most [maxBytes] of body and [timeout] for the GET. Binding is not timed, it may wait while a
  *   board serves a template over BLE.
  * - Each desc at most once per app run, and a failure is remembered, so a bad desc never loops. At most
  *   [MAX_DESCS] descs per run.
  * - The bytes bind only when their SHA-256 is the desc. [BoardDescriptors.adopt] checks it again,
- *   parses them and caches them next to the served templates, so [FileTemplates] and LIVE resolve them
- *   and [TemplateRederive] derives History again. A tampered body is dropped and [log] gets the desc,
+ *   parses them and caches them next to the served templates, so `FileTemplates` and LIVE resolve them
+ *   and `TemplateRederive` derives History again. A tampered body is dropped and [log] gets the desc,
  *   never the body or the href.
  *
  * Nothing here blocks sync. [request] only queues a link, and [run] fetches in the History start.
@@ -132,7 +118,7 @@ class TemplateHrefs(
     /** Fetches [link] once, under the rules above. Never throws, except to cancel. */
     suspend fun fetch(link: TemplateLink): HrefOutcome {
         val desc = link.desc.lowercase()
-        if (!SHA256_HEX.matches(desc) || !isFirmwareTemplate(link.href)) return HrefOutcome.Refused
+        if (!SHA256_HEX.matches(desc) || !TemplateLink.isFirmwareTemplate(link.href)) return HrefOutcome.Refused
         if (!allowed.first()) return HrefOutcome.Off
         var claimed = false
         val outcome = try {
@@ -193,27 +179,12 @@ class TemplateHrefs(
         /** The largest template body read. The bundled templates are under 30 KiB. */
         const val MAX_BYTES: Long = 256L * 1024
 
-        /** The most descs one app run fetches. A real fleet has a handful of templates. */
-        const val MAX_DESCS = 64
+        /** The most descs one app run fetches. */
+        const val MAX_DESCS = TemplateLink.MAX_DESCS
 
         private const val QUEUE = 64
         private const val OK = 200
         private val REDIRECTS = 300..399
         private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
-
-        /**
-         * The firmware template host and path, `https://raw.githubusercontent.com/walkthru-earth/
-         * opensensor-space-firmware/<40 hex commit>/docs/shared/templates/<board>/<dict>.json`, as the
-         * firmware footer writes it (`kTemplateHref`, firmware `tools/pinned_uris.py`). The file is named
-         * by the 64 hex dict, and its bytes hash to the desc. No port, user, query, fragment, escape or
-         * dot segment fits.
-         */
-        private val FIRMWARE_TEMPLATE = Regex(
-            "^https://raw\\.githubusercontent\\.com/walkthru-earth/opensensor-space-firmware/[0-9a-f]{40}" +
-                "/docs/shared/templates/[a-z0-9][a-z0-9-]*/[0-9a-f]{64}\\.json$",
-        )
-
-        /** True when [href] is an https link on the firmware template host, the only one fetched. */
-        fun isFirmwareTemplate(href: String): Boolean = FIRMWARE_TEMPLATE.matches(href)
     }
 }

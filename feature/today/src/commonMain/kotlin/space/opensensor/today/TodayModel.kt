@@ -15,6 +15,7 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.data.protocol.LiveSample
+import space.opensensor.data.protocol.StatusNotice
 import space.opensensor.designsystem.LinkRetry
 import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.Pm25NowCast
@@ -151,6 +152,12 @@ data class TodayUiState(
     val power: BoardPower = BoardPower.of(capabilities.thing)
 
     val cards: List<TodayCard> get() = todayCards(this)
+
+    /**
+     * The one STATUS `nt` notice to show at every level, the raised bit of highest priority, as the board
+     * screen shows it. Only while the link is ready, so a STATUS from an earlier link never shows as current.
+     */
+    val notice: StatusNotice? get() = snapshot.status?.topNotice?.takeIf { snapshot.connection.isReady }
 }
 
 /**

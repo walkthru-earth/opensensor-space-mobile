@@ -25,7 +25,7 @@ Never show or log a stored PIN, Wi-Fi PSK or LAN token.
 | Value | Meaning | After a reset or reflash |
 | --- | --- | --- |
 | BLE address | Public, stable transport address. The enrollment key | Scan filters and the Android presence association use it |
-| `info.dev` | Full 12-hex Wi-Fi thing MAC | Normally stable. Correlation evidence, not a credential |
+| `info.dev` | Salted 12 lowercase hex id, made once on the board (#172) | Stable across boots. The reflash that adds the salt changes it once. Correlation evidence, not a credential |
 | `info.thing` | Random Thing UUID in NVS `parquet/thing` | Survives a normal reset, recreated after an NVS erase |
 | `info.boot` | Random 128-bit boot ID | Changes every boot, never means a new device |
 | `info.fw` | Firmware version text | Supported versions are accepted automatically |
@@ -43,22 +43,30 @@ history stays reachable after a thing change. Missing identity fields never matc
 | Firmware or dictionary change | Refreshes the profile. Unknown interpretation stays unavailable |
 | Device away longer than the retries | Three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), then the device waits for presence, periodic work or an explicit connect |
 | Same device and `dev`, new thing | Adds an epoch, drops the stale LAN token and fetches a new one over bonded BLE |
+| Same device and thing, new `dev` and new `fw`, over bonded BLE | The reflash that salts the id. Pins the new `dev` quietly (`Decision.Accept.hardwareRepinned`). iOS keys its Keychain credential by `dev`, so it drops the credential of the old `dev` and fetches a new token. Android keys the LAN token by the Bluetooth address and keeps it, because the board keeps its token in NVS over the reflash and HELLO checks the new `dev`. Android writes the diagnostic line "hardware id pinned again after reflash", with no id |
 | Token refused or unreadable ciphertext | Clears only that device's token and refreshes it over BLE |
 | Firmware lost its bond keys | `BleStaleBondDetector` stops retries and the page shows the pairing repair message. Other devices keep collecting |
-| `dev` changes, or a changed address without continuity | Rejected as an identity mismatch. The user enrolls the replacement |
+| `dev` changes any other way, over LAN, or a changed address without continuity | Rejected as an identity mismatch. The user enrolls the replacement |
 
 The app never re-pairs silently, never uses hidden bond APIs, never forgets a bond on its own and
 never sends configuration or reset commands to recover. A name, its `OS-xxxx` suffix, advert boot
-field or mDNS TXT never authorises replacing trust. The LAN bearer token authenticates the phone
-to the device, not the reverse, so TXT and INFO comparisons are consistency checks only.
+field or mDNS TXT never authorises replacing trust. TXT carries only `proto`, `thash` and `fw`.
+`thash` is the first 8 lowercase hex of the SHA-256 of `opensensor-mdns-thing-v1` followed by the
+Thing id. The phone hashes each Thing it knows (`LanProtocol.thingHash`) and dials only a service whose
+`thash` matches one of them (`LanServiceMatch`). A missing or malformed `thash`, or one that matches
+two known Things, is skipped. HELLO after the token still confirms the Thing and `dev`. The LAN bearer
+token authenticates the phone to the device, not the reverse, so TXT and INFO comparisons are
+consistency checks only.
 
 ## Files from another thing on the same SD card
 
-After an NVS erase the card can hold thing A files while INFO reports thing B. The contract
-places every listed file under `archive/<INFO.thing>/`. The app keeps earlier epochs, and
-`DailyParquetBuilder` refuses a source whose Parquet metadata names another thing, so it never
-joins the new thing's daily files. The verified file stays in the archive for export. Raw paths and bytes never move. Changing the outer namespace or
-deduplicating old copies needs a firmware contract change first.
+After an NVS erase the card can hold thing A files while INFO reports thing B. `SyncPlanner` leaves
+out every LIST entry whose Hive path names another Thing than INFO (`SyncPlan.otherThing`). Such a
+file is not downloaded, not shown as an error or as invalid, and does not hold back the all synced
+state (`ManifestState.confirmsAllSynced`). Files of thing A already on the phone stay under
+`archive/<A>/` and are never relabeled. Files of thing A not collected before the reset stay on the
+card. The app keeps earlier epochs, and `DailyParquetBuilder` refuses a source whose Parquet metadata
+names another thing, so it never joins the new thing's daily files. Raw paths and bytes never move.
 
 ## Measurement capabilities
 

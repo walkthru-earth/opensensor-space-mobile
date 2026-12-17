@@ -31,14 +31,12 @@ import space.opensensor.archive.forgetEvictedDays
 import space.opensensor.data.archive.IosArchiveDatabase
 import space.opensensor.data.history.ArchiveHistoryTiers
 import space.opensensor.data.history.ArchiveIndexRepair
-import space.opensensor.data.history.BoardDescriptors
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistorySeriesReader
 import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.history.IosDailyDerivedStore
 import space.opensensor.data.history.IosFileTierStore
 import space.opensensor.data.history.LegacyFileCleanup
-import space.opensensor.data.history.TemplateHrefs
 import space.opensensor.data.history.TemplateRederive
 import space.opensensor.data.history.TimeEstimate
 import space.opensensor.data.history.UtcDayRange
@@ -47,6 +45,7 @@ import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.ListCursors
+import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSources
 import space.opensensor.map.MapCache
@@ -66,10 +65,11 @@ import space.opensensor.storage.IosStorageTree
 import space.opensensor.storage.QuotaEnforcer
 import space.opensensor.storage.StorageBudget
 import space.opensensor.storage.StorageClass
-import space.opensensor.storage.StorageJanitor
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.trimOnMemoryPressure
+import space.opensensor.templates.BoardDescriptors
+import space.opensensor.templates.TemplateHrefs
 import kotlin.time.Clock
 
 /**
@@ -161,7 +161,7 @@ internal object IosArchive {
                 store,
                 index,
                 clockAnchors = clockAnchors,
-                coordinator = coordinator,
+                writers = coordinator,
                 onTemplateDigest = boardDescriptors::confirm,
                 onTemplateLink = templateHrefs::request,
             ),
@@ -189,7 +189,7 @@ internal object IosArchive {
      * then [rebuildDerived], and again whenever a record waits for its index. [startIndexRepair]
      * starts it once.
      */
-    val historyStartup by lazy { HistoryStartup(history, janitor, feedBlocks, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs) }
+    val historyStartup by lazy { HistoryStartup(history, { janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
 
     /** The one template gate of the process, shared by [tiers] and [historyStartup]. */
     private val templateRederive by lazy { TemplateRederive(index, log = ::println) }
@@ -301,7 +301,7 @@ internal object IosArchive {
             index = index,
             roots = roots,
             tree = IosStorageTree(),
-            coordinator = coordinator,
+            writers = coordinator,
             io = Dispatchers.IO,
             afterRemoval = { days -> rebuildDerived(days.keys) },
             log = ::println,

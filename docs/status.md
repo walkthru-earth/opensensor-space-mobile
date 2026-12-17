@@ -96,8 +96,8 @@ Other checks owed, with no issue of their own.
   Wi-Fi browsing after an iOS update.
 - Templates. LIVE, History and Today so far for each board on firmware at the bundled template
   commit, and a CrowPanel file in History and Files.
-- Station page. Forget during Collect all, the battery state on both boards, and the iPhone day
-  lines.
+- Station page. Forget during Collect all, the battery state on both boards, the iPhone day
+  lines, and the notice line against boards on the battery stop and flash fallback firmware.
 - History of each board after the template rebuild, and its default metric.
 - The corrected PM2.5 default, the long read on a small MTU, and an export of selected records.
 - The iOS daily zip after a sync, and again after Clear History cache.
@@ -113,6 +113,30 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-17, firmware #144 `upload_stopped` notice. `StatusNotice.UPLOAD_STOPPED` reads STATUS `nt`
+  bit 6, the lowest priority (bit 5, 0, 1, 3, 2, 4, 6). It is not a fault, every row is still on the
+  card, so the Station page shows it as a quiet note with the board's words and a Cloud upload button
+  that opens the device settings, where the Cloud upload card is. CI now checks out
+  opensensor-space-firmware `dc55ab8`, whose templates are those of `8d418c7`, so
+  `FirmwareNoticesTest` checks bit 6 too. No board raises the bit yet.
+- 2026-12-17, firmware #277 (salted `device_id`, mDNS `thash`, factory reset). The bundled templates
+  are byte copies of opensensor-space-firmware `8d418c7` `docs/shared/templates`, with new `dict`s for
+  every board and a fourth board, Waveshare ESP32-S3-ePaper-3.97 SEN63C, shown with a derived profile.
+  The old digests are retired. LAN discovery matches TXT `thash` against each known Thing id, and the
+  app re-pins `dev` only over a bonded BLE link when the Thing id is unchanged and `fw` changed. No
+  board has run this firmware with this app yet.
+- 2026-12-17, STATUS notices. `DeviceStatus.noticeBits` reads STATUS `nt`, and `StatusNotices` returns
+  the raised bits the app knows in the firmware priority, bit 5, 0, 1, 3, 2, 4. The Station page shows
+  the top one at every level while the link is ready, with the board's words. `battery_low` and the
+  other faults show as a warning, `flash_fallback` as a quiet note. Unknown bits are ignored, and
+  firmware without `nt` shows none. A background run whose LAN browse misses a board uses its bond,
+  and the next run browses again (`BackgroundSyncRunnerTest`).
+- 2026-12-17, Cloud upload settings (firmware pages 8 to 12, contract only on firmware main, the
+  board still answers page 8 with `ERROR` 1). `UploadTarget` and `UploadStatus` parse the pages with
+  every value nullable, `UploadRules` mirrors the firmware key checks, `UploadRequests` builds the
+  draft, part and commit requests within 511 bytes. The Device settings Cloud upload card sets the
+  target, tests it, turns it on after consent and forgets it. The Bluetooth only guard covers every
+  upload key on both phones. Host tests only. No board answers the pages yet, so no phone run.
 - 2026-11-18, metrics from template hints and the registry. `AppProfile.derive` builds labels,
   decimals, display units, scales and the primary from the template hints, the Thing Collection and
   the bundled property and scale registries. Bundled profiles only overlay the family, hero and

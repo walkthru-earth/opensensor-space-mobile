@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.FieldType
@@ -28,6 +27,7 @@ import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.SwitchRow
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.board_failed
 import space.opensensor.device.resources.board_not_confirmed
@@ -53,7 +53,7 @@ val DeviceConfigUiState.canEditBoard: Boolean get() = canEdit && !snapshot.syncR
 fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAction: (DeviceConfigAction) -> Unit) {
     val board = state.board
     val enabled = state.canEditBoard
-    val language = Locale.current.language
+    val language = preferredLanguage()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         fields.forEach { planField ->
             val field = planField.field
@@ -115,7 +115,7 @@ fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAct
 fun BoardSettingsCard(state: DeviceConfigUiState, section: DeviceSection.Board, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
     val fields = section.fields
     BrandCard(modifier = modifier) {
-        CardHeader(section.title(Locale.current.language) ?: stringResource(Res.string.board_title))
+        CardHeader(section.title(preferredLanguage()) ?: stringResource(Res.string.board_title))
         Spacer(Modifier.height(8.dp))
         GenericFieldsForm(state, fields, onAction)
         if (fields.any { it.field.type != FieldType.Action }) {

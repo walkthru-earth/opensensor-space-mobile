@@ -40,13 +40,18 @@ sealed interface ManifestState {
     /** The failure of the most recent refresh, if it failed; null after a success or before any attempt. */
     val error: String? get() = (this as? Error)?.message
 
-    /** A success banner requires verified or user removed entries from this exact successful listing. */
+    /**
+     * A success banner requires verified or user removed entries from this exact successful listing.
+     * Files of another Thing ([SyncPlan.otherThing]) are not this Thing's to collect and do not count.
+     */
     fun confirmsAllSynced(plan: SyncPlan?): Boolean {
-        if (this !is Loaded || plan == null || files.isEmpty() || files.size != plan.entries.size) return false
+        if (this !is Loaded || plan == null) return false
+        val own = if (plan.otherThing.isEmpty()) files else plan.otherThing.toHashSet().let { other -> files.filter { it.name !in other } }
+        if (own.isEmpty() || own.size != plan.entries.size) return false
         // SyncPlanner preserves FILE order. Compare directly without allocating a second index;
         // manifest and derived plan flows may reach a screen on different coroutine turns.
-        return files.indices.all { index ->
-            val file = files[index]
+        return own.indices.all { index ->
+            val file = own[index]
             val entry = plan.entries[index]
             (entry.state == FileSyncState.SYNCED || entry.state == FileSyncState.REMOVED) && entry.name == file.name && entry.bytes == file.bytes
         }

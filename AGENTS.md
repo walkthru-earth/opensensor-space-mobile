@@ -35,10 +35,14 @@ concern you are changing in `docs/README.md`.
   GETs of the public discover feed and basemap, and of a file's board template from
   its footer href on the firmware template host when nothing on the phone resolves it
   (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings
-  switch turns all of them off (`docs/devices-and-discovery.md`). Nothing uploads. Upload is not
-  built, and `:core:thing` holds only its gate (`PublishGate`, `UploadConsent`). When it lands it
-  stays off by default and is enabled only per device, from that device's settings, with
-  confirmation, under CC BY 4.0. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
+  switch turns all of them off (`docs/devices-and-discovery.md`). The phone uploads nothing itself.
+  The board uploads to the owner's own object storage (firmware pages 8 to 12), set and changed
+  only from the Cloud upload card of that device's settings (`:feature:device`). It is off by
+  default, turned on per device only after a confirmation that states CC BY 4.0, and
+  `:core:thing` keeps the publishing gate (`PublishGate`, `UploadConsent`). Write keys (`up.s3.key_id`,
+  `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on their way to the board.
+  They are typed by the owner, held in memory, sent only over bonded Bluetooth in pairing mode
+  random or fixed, and never stored, logged or read back. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
   Discover or on the area map of setup and Device settings. The coarse fix becomes
   a resolution 8 cell in the platform adapter. It moves the map, and when no cell is chosen yet it
   becomes the drafted cell. The app sends only the drafted cell on explicit Save. Never persist,
@@ -61,7 +65,7 @@ concern you are changing in `docs/README.md`.
   one Room KMP schema on the bundled SQLite driver for both phones, and it targets Android and iOS
   (`opensensor.kmp.android-library`). Every other `:core` module
   (`model`, `protocol`, `parquet`, `history`, `publicfeed`, `units`, `archive`,
-  `storage`, `storage:testkit`, `net`, `sync`, `settings`, `stac`, `thing`, `thing:testkit`) compiles for JVM and iOS from `commonMain`.
+  `storage`, `storage:testkit`, `net`, `sync`, `settings`, `stac`, `templates`, `thing`, `thing:testkit`) compiles for JVM and iOS from `commonMain`.
   Platform adapters stay in `jvmMain` and `iosMain` (streams, positional file reads, zlib,
   H3). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
   are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through

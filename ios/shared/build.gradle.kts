@@ -15,6 +15,7 @@ kotlin {
             implementation(project(":core:units"))
             implementation(project(":core:settings"))
             implementation(project(":core:sync"))
+            implementation(project(":core:templates"))
             implementation(project(":core:archive"))
             // The Thing kinds the app lists at launch (ThingKindsIos.kt).
             implementation(project(":core:thing"))

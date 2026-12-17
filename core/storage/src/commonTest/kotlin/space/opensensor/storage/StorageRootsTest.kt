@@ -1,6 +1,7 @@
 package space.opensensor.storage
 
 import kotlinx.coroutines.test.runTest
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

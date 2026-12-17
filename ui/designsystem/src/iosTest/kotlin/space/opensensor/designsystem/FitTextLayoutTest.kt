@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -76,8 +77,9 @@ class FitTextLayoutTest {
      * The size the text was drawn at, in px. The layout input keeps the style's own size under
      * autoSize, so the first line's width is compared with the same words measured at 100 px.
      */
+    @Suppress("DEPRECATION") // The process locale, as the constructor without a LocaleList used.
     private fun TextLayoutResult.fontPx(): Float {
-        val measurer = TextMeasurer(createFontFamilyResolver(), layoutInput.density, layoutInput.layoutDirection)
+        val measurer = TextMeasurer(createFontFamilyResolver(), LocaleList.current, layoutInput.density, layoutInput.layoutDirection)
         val firstLine = layoutInput.text.subSequence(0, getLineEnd(0, visibleEnd = true))
         val ref = with(layoutInput.density) {
             measurer.measure(firstLine, layoutInput.style.copy(fontSize = 100f.toSp()), softWrap = false)

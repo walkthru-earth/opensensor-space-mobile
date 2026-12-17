@@ -18,6 +18,7 @@ kotlin {
             api(project(":family:air"))
             implementation(project(":core:history"))
             // ConnectionBanner takes the link state of :core:sync in its public API.
+            // TransportChip and ThingTopBar also name the link of a Thing by its TransportKind.
             api(project(":core:sync"))
             // The link words both apps share (connecting, ready, pairing repair) come from that catalogue.
             implementation(project(":ui:strings"))

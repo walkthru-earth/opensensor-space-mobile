@@ -50,7 +50,7 @@ class AppStorageControls @Inject constructor(
         index = index,
         roots = roots,
         tree = tree,
-        coordinator = coordinator,
+        writers = coordinator,
         io = io,
         afterRemoval = { days -> deriver.deriveStale(days.keys) },
         log = { Log.i(TAG, it) },

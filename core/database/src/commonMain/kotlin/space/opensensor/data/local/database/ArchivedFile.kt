@@ -12,7 +12,6 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
-import space.opensensor.data.history.IndexedFileInfo
 
 /**
  * One verified Parquet file in the local archive. The row key is `(thing, name)`. The file is
@@ -82,9 +81,6 @@ data class ArchivedFile(
 ) {
     /** The same test as [space.opensensor.archive.ArchiveRecord.isIndexed]. */
     val isIndexed: Boolean get() = indexedAtEpochMs != null && indexError == null
-
-    /** The plain record the pure history module works with. */
-    fun info() = IndexedFileInfo(name, bootId, purpose, isIndexed, rows, utcRows, firstUtcNs, lastUtcNs, firstMonoUs, lastMonoUs)
 
     /** The file has real UTC rows. */
     val hasUtc: Boolean get() = (utcRows ?: 0L) > 0L

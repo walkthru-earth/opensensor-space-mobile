@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.data.WifiScanState
 import space.opensensor.data.history.ServedTemplates
+import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigField
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
@@ -37,6 +38,7 @@ import space.opensensor.data.protocol.FieldType
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.SetupAck
 import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.WifiState
 import space.opensensor.data.sync.PlanField
 import space.opensensor.data.sync.SetupPlan
@@ -49,6 +51,7 @@ import space.opensensor.model.SetupManifest
 import space.opensensor.model.SiteField
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
+import kotlin.time.Clock
 
 /** A question the Device section asks before it changes the device. Only one is open at a time. */
 sealed interface DeviceConfigDialog {
@@ -80,6 +83,18 @@ sealed interface DeviceConfigDialog {
         override val value = PairMode.NONE.wire
     }
 
+    /** `up.on=1`. The consent, what the board publishes and under which licence. */
+    data object UploadOn : Field {
+        override val key = ConfigFields.UP_ON
+        override val value = "1"
+    }
+
+    /** `up.forget=1`. The board deletes the target and its keys. */
+    data object ForgetUpload : Field {
+        override val key = ConfigFields.UP_FORGET
+        override val value = "1"
+    }
+
     /**
      * A board key of type action, declared by the template. It always confirms and needs a quiet
      * link, whatever the template says ([ConfigFields.merge]).
@@ -89,7 +104,7 @@ sealed interface DeviceConfigDialog {
     }
 
     companion object {
-        val FIELDS: List<Field> = listOf(RotateToken, ForgetBonds, PairingNone)
+        val FIELDS: List<Field> = listOf(RotateToken, ForgetBonds, PairingNone, UploadOn, ForgetUpload)
 
         /** The dialog for sending [value] to [key], or null when the table asks for none. */
         fun forField(key: String, value: String): Field? =
@@ -118,6 +133,7 @@ class DeviceConfigController(
     readOnReady: Boolean = false,
     templates: StateFlow<List<BoardTemplate>> = ServedTemplates.shared.all,
     private val manifestOf: (DeviceInfo?, List<BoardTemplate>) -> SetupManifest = SetupPlan::manifestOf,
+    private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
     private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
@@ -150,18 +166,33 @@ class DeviceConfigController(
     /** Counts the board form resets, as [linkEpoch] does for location and site. */
     private var boardEpoch = 0
 
-    private class Forms(val location: DeviceLocationState, val site: DeviceSiteState, val board: DeviceBoardState, val phoneFix: PhoneFixState)
+    private val _notices = MutableSharedFlow<DeviceConfigNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    private val forms = combine(location, site, board, phoneFix, ::Forms)
+    private val upload = DeviceUploadController(
+        scope = scope,
+        source = source,
+        ui = { now },
+        ownerProvider = { site.value.stored.provider?.ifEmpty { null } },
+        nowEpochS = nowEpochS,
+        notify = { _notices.tryEmit(it) },
+    )
+
+    private class Forms(
+        val location: DeviceLocationState,
+        val site: DeviceSiteState,
+        val board: DeviceBoardState,
+        val phoneFix: PhoneFixState,
+        val upload: DeviceUploadState,
+    )
+
+    private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
     val state: StateFlow<DeviceConfigUiState> = combine(source.snapshot, detailLevel, forms, manifest) { snapshot, level, f, declared ->
-        DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix)
+        DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload)
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     private val _dialog = MutableStateFlow<DeviceConfigDialog?>(null)
     val dialog: StateFlow<DeviceConfigDialog?> = _dialog.asStateFlow()
-
-    private val _notices = MutableSharedFlow<DeviceConfigNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Outcomes to show as a snackbar, from this controller and from the platform. */
     val notices: SharedFlow<DeviceConfigNotice> = _notices.asSharedFlow()
@@ -178,9 +209,11 @@ class DeviceConfigController(
                     countryJob = null
                     location.value = DeviceLocationState()
                     site.value = DeviceSiteState()
+                    upload.reset()
                     if (ready) {
                         refreshLocation()
                         refreshSite()
+                        upload.refresh()
                     }
                 }
         }
@@ -230,6 +263,7 @@ class DeviceConfigController(
             scope.launch {
                 refreshLocation()
                 refreshSite()
+                upload.refresh()
                 if (board.value.supported != null || board.value.result == DeviceBoardResult.READ_FAILED) refreshBoard()
             }
         }
@@ -240,34 +274,13 @@ class DeviceConfigController(
         if (now.ready && now.isV2) scope.launch { refreshSite() }
     }
 
-    /**
-     * Runs [read], and when it fails tries again up to [READ_TRIES] times in all. Before each new try
-     * it waits a moment and then until the link is free, because a Refresh starts the page 0 read
-     * first and that read holds the link (Android answers "link busy" until it ends).
-     */
-    private suspend fun <T> readWhenFree(read: suspend () -> T): T {
-        var tries = 1
-        while (true) {
-            try {
-                return read()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (tries >= READ_TRIES) throw e
-                tries++
-                delay(READ_RETRY_MS)
-                withTimeoutOrNull(BUSY_WAIT_MS) { source.snapshot.first { !it.busy } }
-            }
-        }
-    }
-
     /** Reads pages 5 and 6. The draft follows the board, so a refresh drops unsaved typing. */
     private suspend fun refreshSite() {
         if (site.value.working) return
         site.value = site.value.copy(working = true, result = null)
         val epoch = linkEpoch
         val read = try {
-            val stored = readWhenFree { source.readSite() }
+            val stored = source.readWhenFree { source.readSite() }
             if (stored == null) DeviceSiteState(supported = false) else DeviceSiteState(supported = true, stored = stored, draft = stored)
         } catch (e: CancellationException) {
             throw e
@@ -382,7 +395,7 @@ class DeviceConfigController(
         board.value = board.value.copy(working = true, result = null)
         val epoch = boardEpoch
         val read = try {
-            val stored = readWhenFree { source.readBoardSettings() }
+            val stored = source.readWhenFree { source.readBoardSettings() }
             if (stored == null) DeviceBoardState(supported = false) else DeviceBoardState(supported = true, stored = stored)
         } catch (e: CancellationException) {
             throw e
@@ -481,7 +494,7 @@ class DeviceConfigController(
         location.value = location.value.copy(working = true, result = null)
         val epoch = linkEpoch
         try {
-            val page = readWhenFree { source.readLocation() }
+            val page = source.readWhenFree { source.readLocation() }
             if (epoch == linkEpoch) location.value = if (page == null) DeviceLocationState(supported = false) else DeviceLocationState.of(page)
         } catch (e: CancellationException) {
             throw e
@@ -702,6 +715,8 @@ class DeviceConfigController(
         DeviceConfigDialog.RotateToken -> source.rotateToken()
         DeviceConfigDialog.ForgetBonds -> source.clearBonds()
         DeviceConfigDialog.PairingNone -> apply(DeviceConfigChange.PAIRING) { blePair(PairMode.NONE) }
+        DeviceConfigDialog.UploadOn -> upload.sendOn(true)
+        DeviceConfigDialog.ForgetUpload -> upload.forget()
     }
 
     /** Cancel, or a tap outside. Nothing is sent. */
@@ -792,6 +807,40 @@ class DeviceConfigController(
         }
     }
 
+    /** Reads the upload pages again, from the card's Retry. Nothing is sent to the board. */
+    fun retryUploadRead() {
+        if (now.ready && now.isV2) scope.launch { upload.refresh() }
+    }
+
+    fun openUploadForm() = upload.open()
+
+    fun chooseUploadPreset(preset: UploadPreset) = upload.choosePreset(preset)
+
+    fun editUpload(field: UploadField, value: String) = upload.edit(field, value)
+
+    fun editUploadCa(change: CaChange) = upload.editCa(change)
+
+    fun closeUploadForm() = upload.close()
+
+    /** Save with the secrets the card held. [secrets] prints no value. */
+    fun saveUpload(secrets: UploadSecrets) = upload.save(secrets)
+
+    /** Turning upload on opens the consent first. Turning it off is sent as it is. */
+    fun setUploadOn(on: Boolean) {
+        if (!now.canEdit) return
+        if (on) open(ConfigFields.UP_ON, "1") else upload.sendOn(false)
+    }
+
+    fun requestForgetUpload() {
+        open(ConfigFields.UP_FORGET, "1")
+    }
+
+    fun testUpload() = upload.test()
+
+    fun retryUpload() = upload.retry()
+
+    fun turnOffUploadCreateOnly() = upload.turnOffCreateOnly()
+
     private fun apply(change: DeviceConfigChange, block: ConfigPatch.Builder.() -> Unit) {
         val patch = try {
             ConfigPatch.build(block)
@@ -824,3 +873,24 @@ class DeviceConfigController(
 private const val READ_TRIES = 3
 private const val READ_RETRY_MS = 400L
 private const val BUSY_WAIT_MS = 10_000L
+
+/**
+ * Runs [read], and when it fails tries again up to [READ_TRIES] times in all. Before each new try
+ * it waits a moment and then until the link is free, because a Refresh starts the page 0 read
+ * first and that read holds the link (Android answers "link busy" until it ends).
+ */
+internal suspend fun <T> DeviceConfigSource.readWhenFree(read: suspend () -> T): T {
+    var tries = 1
+    while (true) {
+        try {
+            return read()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (tries >= READ_TRIES) throw e
+            tries++
+            delay(READ_RETRY_MS)
+            withTimeoutOrNull(BUSY_WAIT_MS) { snapshot.first { !it.busy } }
+        }
+    }
+}

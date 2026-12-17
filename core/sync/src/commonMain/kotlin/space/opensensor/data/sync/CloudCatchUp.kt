@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.FileIdentity
+import space.opensensor.archive.HivePartition
 import space.opensensor.archive.PrunedFile
 import space.opensensor.data.protocol.SafeName
 import space.opensensor.model.FileChecksum
