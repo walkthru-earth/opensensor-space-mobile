@@ -21,8 +21,8 @@ ktlint = "1.8.0"
 jsonSchemaValidator = "3.0.9"
 # Android framework on the host for :ui:designsystem window and font scale tests (#170, #115).
 robolectric = "4.18.1"
-kotlin = "2.4.21"
-ksp = "2.3.14"
+kotlin = "2.5.0"
+ksp = "2.3.15"
 # Must equal the runtime that the JetBrains navigation3-ui POM names (docs/adr/0001-shared-navigation.md).
 nav3Core = "1.2.0"
 # Multiplatform Navigation 3 UI, the version the CMP 1.13.0 release notes name. Pins nav3Core 1.2.0.
@@ -60,6 +60,9 @@ compose-material3 = { module = "org.jetbrains.compose.material3:material3", vers
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 # Compile-only for build-logic convention plugins; the root build applies the plugin itself.
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+# The Hilt processor reads Kotlin metadata, and Dagger 2.61 still ships kotlin-metadata-jvm 2.3.21, which stops at
+# 2.4.0 (google/dagger#5415). Drop this, and its ksp line in app/build.gradle.kts, once Dagger ships a newer one.
+kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "androidGradlePlugin" }
 compose-gradle-plugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "composeMultiplatform" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
