@@ -257,7 +257,7 @@ class DeviceViewModel @AssistedInject constructor(
         override suspend fun writeBoardSettings(patch: ConfigPatch) = repository.writeBoardSettings(patch)
         override suspend fun readUploadTarget() = repository.readUploadTarget()
         override suspend fun readUploadStatus() = repository.readUploadStatus()
-        override suspend fun writeUpload(patch: ConfigPatch) = repository.writeUpload(patch)
+        override suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean) = repository.writeUpload(patch, bluetoothOnly)
 
         override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = repository.applyConfig(
             patch,

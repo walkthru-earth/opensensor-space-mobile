@@ -178,7 +178,13 @@ data class DeviceUploadState(
     val test: UploadTest? = null,
     /** The owner provider from the site, to tell a mirror from the first host. */
     val ownerProvider: String? = null,
+    /** The time the form's checks use, taken at refresh, open and Save. Shown ages tick on their own. */
     val nowEpochS: Long? = null,
+    /**
+     * An action reached the board but its read back failed, so [stored] may not be the board's state.
+     * The card asks for a refresh and keeps the switch off limits until one succeeds.
+     */
+    val stale: Boolean = false,
 ) {
     val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
 
@@ -203,12 +209,8 @@ data class DeviceUploadState(
         else -> false
     }
 
-    /** Seconds until the stored SAS expires, null when the board did not say. Negative once expired. */
-    val sasLeftS: Long? get() {
-        val expiry = stored?.azure?.sasExpiry ?: return null
-        val now = nowEpochS ?: return null
-        return expiry - now
-    }
+    /** Seconds from [nowS] until the stored SAS expires, null when the board did not say. Negative once expired. */
+    fun sasLeftS(nowS: Long): Long? = stored?.azure?.sasExpiry?.let { it - nowS }
 }
 
 /** The SAS expiry warning shows from this many seconds before the end, 14 days. */

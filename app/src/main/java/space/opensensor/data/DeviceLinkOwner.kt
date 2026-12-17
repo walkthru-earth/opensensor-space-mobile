@@ -1643,12 +1643,14 @@ class DeviceLinkOwner @Inject constructor(
 
     /**
      * Sends one upload request in its own `SET_CONFIG`. Only a user action in the Cloud upload card
-     * calls this. A request carrying a key is refused by [DeviceSession.setConfig] unless the link is
-     * Bluetooth, and the values are never logged.
+     * calls this. With [bluetoothOnly], and always for a request carrying a key, it is refused unless
+     * the link is Bluetooth, before anything is written. The values are never logged.
      */
-    suspend fun writeUpload(patch: ConfigPatch) {
+    suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean = patch.carriesSecret) {
         require(patch.isUpload) { "only upload keys" }
         val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        // Every request of a plan with a key stays on Bluetooth, where the board opened its draft.
+        if ((bluetoothOnly || patch.carriesSecret) && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
         if (!tryBeginCommand()) throw IllegalStateException("link busy")
         try {
             _config.value = session.setConfig(patch)

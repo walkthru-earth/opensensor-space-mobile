@@ -280,7 +280,14 @@
     <string name="upload_last_error">آخر مشكلة</string>
     <string name="upload_error_detail">رمز الخطأ</string>
     <string name="upload_retry_in">المحاولة التالية بعد %1$d ث</string>
-    <string name="upload_sas_expires">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</string>
+    <plurals name="upload_sas_expires">
+        <item quantity="zero">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>
+        <item quantity="one">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>
+        <item quantity="two">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>
+        <item quantity="few">ينتهي SAS بعد %1$d أيام. أنشئ واحدًا جديدًا واستبدله.</item>
+        <item quantity="many">ينتهي SAS بعد %1$d يومًا. أنشئ واحدًا جديدًا واستبدله.</item>
+        <item quantity="other">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>
+    </plurals>
     <string name="upload_sas_expired">انتهى SAS. أنشئ واحدًا جديدًا واستبدله.</string>
     <string name="upload_set_up">إعداد التخزين</string>
     <string name="upload_edit">تغيير التخزين</string>
@@ -384,7 +391,9 @@
     <string name="upload_err_clock">لا يعرف المستشعر الوقت بعد</string>
     <string name="upload_result_saved">حُفظ التخزين. أجرِ اختبارًا قبل تشغيل الرفع.</string>
     <string name="upload_result_not_confirmed">لم يؤكد المستشعر التخزين. حدّث وتحقّق.</string>
-    <string name="upload_result_failed">تعذّر الإرسال إلى المستشعر. لم يتغيّر شيء.</string>
+    <string name="upload_result_failed">تعذّر الإرسال إلى المستشعر. بقي التخزين الذي كان لديه.</string>
+    <string name="upload_stale">قبل المستشعر التغيير لكنه لم يجب عن التحقق. حدّث لترى ما لديه.</string>
+    <string name="upload_problem_hidden">%1$s. %2$s. اختر مستوى أعلى في الإعدادات لتغييره.</string>
     <string name="upload_result_rejected">رفض المستشعر إعدادات الرفع. لم يتغيّر شيء.</string>
     <string name="upload_result_rejected_field">رفض المستشعر %1$s. لم يتغيّر شيء.</string>
     <string name="upload_result_draft_held">هاتف آخر يغيّر التخزين الآن. حاول بعد دقائق.</string>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -31,13 +32,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.CreateOnly
@@ -54,6 +59,7 @@ import space.opensensor.data.protocol.UploadTestState
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
@@ -64,6 +70,7 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
+import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.upload_ca_remove
@@ -136,6 +143,7 @@ import space.opensensor.device.resources.upload_problem_ca
 import space.opensensor.device.resources.upload_problem_charset
 import space.opensensor.device.resources.upload_problem_checksum
 import space.opensensor.device.resources.upload_problem_format
+import space.opensensor.device.resources.upload_problem_hidden
 import space.opensensor.device.resources.upload_problem_http_private
 import space.opensensor.device.resources.upload_problem_key_id_separator
 import space.opensensor.device.resources.upload_problem_length
@@ -177,6 +185,7 @@ import space.opensensor.device.resources.upload_secret_stored
 import space.opensensor.device.resources.upload_secrets_need_ble
 import space.opensensor.device.resources.upload_secrets_need_pairing
 import space.opensensor.device.resources.upload_set_up
+import space.opensensor.device.resources.upload_stale
 import space.opensensor.device.resources.upload_state_backoff
 import space.opensensor.device.resources.upload_state_idle
 import space.opensensor.device.resources.upload_state_no_target
@@ -212,7 +221,6 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
     val stored = upload.stored
     val status = upload.status
     val busy = upload.working || upload.testing
-    val ago = rememberAgoFormatter(seconds = false)
 
     BrandCard(modifier = modifier.testTag("upload-card")) {
         val title = stringResource(Res.string.upload_title)
@@ -231,9 +239,14 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             stringResource(Res.string.upload_switch),
             checked = stored?.on == true,
             onCheckedChange = { onAction(DeviceConfigAction.UploadOn(it)) },
-            enabled = state.canEdit && !busy && upload.hasTarget,
+            enabled = state.canEdit && !busy && upload.hasTarget && !upload.stale,
         )
         UploadStatusLine(upload)
+        if (upload.stale) {
+            WarningNote(stringResource(Res.string.upload_stale))
+            Spacer(Modifier.height(8.dp))
+            OutlinePillButton(stringResource(Res.string.upload_retry_read), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+        }
         if (busy) {
             Spacer(Modifier.height(6.dp))
             androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -247,7 +260,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
-            st.lastOk?.let { at -> upload.nowEpochS?.let { now -> StatLine(stringResource(Res.string.upload_last_ok), ago((now - at) * 1000)) } }
+            st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
                 StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err)), valueColor = MaterialTheme.colorScheme.error)
                 if (state.level.developer) {
@@ -256,12 +269,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             }
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
         }
-        upload.sasLeftS?.let { left ->
-            when {
-                left <= 0 -> WarningNote(stringResource(Res.string.upload_sas_expired))
-                left < SAS_WARN_S -> WarningNote(stringResource(Res.string.upload_sas_expires, (left / 86_400L).toInt()))
-            }
-        }
+        SasExpiryNote(upload)
 
         UploadTestPanel(upload, state.canEdit && !busy, onAction)
         UploadResultLine(upload)
@@ -291,6 +299,31 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         }
     }
 }
+
+/** "Last upload" with an age that keeps moving while the card is open. */
+@Composable
+private fun LastUploadLine(atEpochS: Long) {
+    val ago = rememberAgoFormatter(seconds = false)
+    val nowMs = rememberNowMillis(periodMs = AGE_TICK_MS)
+    StatLine(stringResource(Res.string.upload_last_ok), ago(nowMs - atEpochS * 1000))
+}
+
+/** The SAS end warning, from a clock that keeps moving, so an open card sees the SAS expire. */
+@Composable
+private fun SasExpiryNote(upload: DeviceUploadState) {
+    if (upload.stored?.azure?.sasExpiry == null) return
+    val nowS = rememberNowMillis(periodMs = AGE_TICK_MS) / 1000
+    val left = upload.sasLeftS(nowS) ?: return
+    when {
+        left <= 0 -> WarningNote(stringResource(Res.string.upload_sas_expired))
+        left < SAS_WARN_S -> {
+            val days = ((left + 86_399L) / 86_400L).toInt()
+            WarningNote(pluralStringResource(Res.plurals.upload_sas_expires, days, days))
+        }
+    }
+}
+
+private const val AGE_TICK_MS = 30_000L
 
 @Composable
 private fun UploadStatusLine(upload: DeviceUploadState) {
@@ -509,7 +542,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 })
             }
 
-            // Keys. Input only on a paired Bluetooth link, the screen is kept out of captures meanwhile.
+            // Keys. Input only on a paired Bluetooth link. Always masked, and Android blocks captures meanwhile.
             val secretFields = fields.filter { it.secret }
             if (secretFields.isNotEmpty()) {
                 val allowed = state.uploadSecretsAllowed
@@ -559,6 +592,18 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             }
             if (UploadField.CA in fields && state.level.developer) CaBlock(upload, draft.ca, problems[UploadField.CA], editable, onAction)
 
+            // A problem whose control this level hides still blocks Save, so it is named here.
+            if (form.checked) {
+                val shown = buildSet {
+                    if (preset.editableStore || state.level.developer) addAll(listOf(UploadField.STYLE, UploadField.CREATE_ONLY))
+                    if (state.level.developer) addAll(listOf(UploadField.HTTP_LAN, UploadField.CA))
+                    if (state.level.detailed) addAll(listOf(UploadField.HOST_NAME, UploadField.HOST_URL, UploadField.SOURCE_URL))
+                }
+                problems.filterKeys { it in HIDEABLE && it !in shown }.forEach { (field, problem) ->
+                    WarningNote(stringResource(Res.string.upload_problem_hidden, stringResource(fieldLabel(field)), stringResource(problemText(problem))))
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(
                     stringResource(Res.string.upload_save),
@@ -579,13 +624,24 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
     }
 }
 
+/** The fields whose control a level can hide, see [UploadFormBlock]. */
+private val HIDEABLE = setOf(
+    UploadField.STYLE,
+    UploadField.CREATE_ONLY,
+    UploadField.HTTP_LAN,
+    UploadField.CA,
+    UploadField.HOST_NAME,
+    UploadField.HOST_URL,
+    UploadField.SOURCE_URL,
+)
+
 @Composable
 private fun PresetPicker(preset: UploadPreset?, enabled: Boolean, onPick: (UploadPreset) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
-        Text(stringResource(Res.string.upload_provider), style = MaterialTheme.typography.labelSmall)
+        FitText(stringResource(Res.string.upload_provider), style = MaterialTheme.typography.labelSmall)
         OutlinedButton(onClick = { open = true }, enabled = enabled, shape = FloatingControl.SmallShape) {
-            Text(preset?.let { presetName(it) } ?: stringResource(Res.string.upload_provider_choose))
+            FitText(preset?.let { presetName(it) } ?: stringResource(Res.string.upload_provider_choose))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             UploadPreset.entries.forEach { p ->
@@ -599,11 +655,22 @@ private fun PresetPicker(preset: UploadPreset?, enabled: Boolean, onPick: (Uploa
 }
 
 @Composable
-private fun <T> ChoiceRow(label: StringResource, choices: List<Pair<T, StringResource>>, selected: T, enabled: Boolean, onPick: (T) -> Unit) {
-    Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun <T> ChoiceRow(label: StringResource, choices: List<Pair<T, StringResource>>, current: T, enabled: Boolean, onPick: (T) -> Unit) {
+    FitText(stringResource(label), style = MaterialTheme.typography.labelMedium)
+    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         choices.forEach { (value, text) ->
-            FilterChip(selected = value == selected, onClick = { onPick(value) }, enabled = enabled, label = { Text(stringResource(text)) })
+            val isSelected = value == current
+            FilterChip(
+                selected = isSelected,
+                onClick = { onPick(value) },
+                enabled = enabled,
+                label = { FitText(stringResource(text)) },
+                shape = FloatingControl.SmallShape,
+                modifier = Modifier.semantics {
+                    role = Role.RadioButton
+                    selected = isSelected
+                },
+            )
         }
     }
 }

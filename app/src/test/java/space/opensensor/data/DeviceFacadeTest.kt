@@ -1161,6 +1161,12 @@ class DeviceFacadeTest {
             } catch (_: SecretNeedsBluetoothException) {
             }
         }
+        // A plain request of a plan with keys, such as its draft or discard, stays off LAN too.
+        try {
+            h.repo.writeUpload(UploadRequests.on(false), bluetoothOnly = true)
+            fail("a request bound to Bluetooth must not ride LAN")
+        } catch (_: SecretNeedsBluetoothException) {
+        }
         assertEquals("nothing reaches the LAN socket", configWrites, h.factory.requests.count { it == Opcode.SET_CONFIG })
         // The fake board has no upload keys and refuses this one, which shows it went over LAN.
         runCatching { h.repo.writeUpload(UploadRequests.on(false)) }

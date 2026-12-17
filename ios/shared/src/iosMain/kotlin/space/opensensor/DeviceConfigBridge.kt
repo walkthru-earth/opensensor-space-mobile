@@ -323,16 +323,17 @@ internal class IosDeviceConfigSource(
     }
 
     /**
-     * One upload request in its own `SET_CONFIG`. A request carrying a key borrows the Bluetooth link
-     * alone, so it never rides the LAN socket, and [DeviceSession.setConfig] checks the link again.
+     * One upload request in its own `SET_CONFIG`. With [bluetoothOnly], and always for a request
+     * carrying a key, it borrows the Bluetooth link alone, so every request of a plan with a key
+     * reaches the draft the board opened there, and [DeviceSession.setConfig] checks the link again.
      * Only a user action in the Cloud upload card calls this. The values are never logged.
      */
-    override suspend fun writeUpload(patch: ConfigPatch) {
+    override suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean) {
         require(patch.isUpload) { "only upload keys" }
         if (state.syncBusy || working.value) throw IllegalStateException("link busy")
         working.value = true
         try {
-            borrow(bluetoothOnly = patch.carriesSecret) { config.value = it.setConfig(patch) } ?: throw IllegalStateException("link busy")
+            borrow(bluetoothOnly = bluetoothOnly || patch.carriesSecret) { config.value = it.setConfig(patch) } ?: throw IllegalStateException("link busy")
         } finally { working.value = false }
     }
 

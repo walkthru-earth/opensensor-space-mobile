@@ -577,10 +577,14 @@ revoke the key at the provider.
 This changes the earlier rule that the phone never holds write credentials. The owner types the
 access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to
 `DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is
-never stored, synced, logged, copied or read back, the field has no reveal, and the screen is kept
-out of captures while it shows. A request carrying a key goes only over a bonded Bluetooth link in
-pairing mode random or fixed. `DeviceSession.setConfig` refuses it on any other pipe
-(`SecretNeedsBluetoothException`). Every other `up.` key may go over LAN. Each preset links to its
+never stored, synced, logged, copied or read back, and the field has no reveal, so a key is always
+masked. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
+switcher snapshot and keeps the mask on while the screen is recorded or mirrored, but it cannot
+block a still screenshot, which then shows the masked field. A request carrying a key goes only over
+a bonded Bluetooth link in pairing mode random or fixed. `DeviceSession.setConfig` refuses it on any
+other pipe (`SecretNeedsBluetoothException`). The board binds a draft to the link that opened it, so
+every request of a plan that carries a key, its draft and its discard included, goes over that
+Bluetooth link too. Every other `up.` key may go over LAN. Each preset links to its
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 

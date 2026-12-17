@@ -207,11 +207,13 @@ interface DeviceConfigSource {
     suspend fun readUploadStatus(): UploadStatus? = null
 
     /**
-     * Sends one upload request ([ConfigPatch.isUpload]) under the platform command guard. A request
-     * carrying a secret goes over Bluetooth only and throws [space.opensensor.data.ble.SecretNeedsBluetoothException]
-     * when that link is not open. Throws the board's `ERROR`, the caller reads the target back.
+     * Sends one upload request ([ConfigPatch.isUpload]) under the platform command guard. With
+     * [bluetoothOnly] it goes over the Bluetooth link alone and throws
+     * [space.opensensor.data.ble.SecretNeedsBluetoothException] when that link is not open. The caller
+     * sets it for every request of a plan that carries a key, since the board binds a draft to the link
+     * that opened it. Throws the board's `ERROR`, the caller reads the target back.
      */
-    suspend fun writeUpload(patch: ConfigPatch): Unit = throw UnsupportedOperationException("upload is not wired on this platform")
+    suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean): Unit = throw UnsupportedOperationException("upload is not wired on this platform")
 
     /** `GET_CONFIG`. */
     fun refreshConfig()

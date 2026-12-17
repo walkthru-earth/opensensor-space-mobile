@@ -134,7 +134,7 @@ object UploadRules {
     fun bucket(value: String): UploadProblem? = when {
         value.length !in 3..63 -> UploadProblem.LENGTH
         !value.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' } -> UploadProblem.CHARSET
-        !lowerAlnum(value.first()) || !lowerAlnum(value.last()) || ".." in value || isIpv4(value) -> UploadProblem.FORMAT
+        !lowerAlnum(value.first()) || !lowerAlnum(value.last()) || ".." in value || ipv4Shaped(value) -> UploadProblem.FORMAT
         else -> null
     }
 
@@ -299,6 +299,15 @@ object UploadRules {
         val rest = endpoint.substring(scheme.length + 3)
         val colon = rest.indexOf(':')
         return if (colon < 0) Triple(scheme, rest, null) else Triple(scheme, rest.substring(0, colon), rest.substring(colon + 1))
+    }
+
+    /**
+     * Four dot separated runs of digits, the shape the contract refuses for a bucket, whatever the
+     * values. `999.999.999.999` is no address but is still refused.
+     */
+    private fun ipv4Shaped(value: String): Boolean {
+        val parts = value.split('.')
+        return parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.all { it in '0'..'9' } }
     }
 
     private fun isIpv4(host: String): Boolean {

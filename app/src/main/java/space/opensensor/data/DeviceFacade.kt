@@ -449,7 +449,7 @@ class DeviceFacade internal constructor(
     suspend fun writeBoardSettings(patch: ConfigPatch) = linkOwner.writeBoardSettings(patch)
     suspend fun readUploadTarget() = linkOwner.readUploadTarget()
     suspend fun readUploadStatus() = linkOwner.readUploadStatus()
-    suspend fun writeUpload(patch: ConfigPatch) = linkOwner.writeUpload(patch)
+    suspend fun writeUpload(patch: ConfigPatch, bluetoothOnly: Boolean = patch.carriesSecret) = linkOwner.writeUpload(patch, bluetoothOnly)
     fun startWifiScan() = linkOwner.startWifiScan()
     fun clearWifiScan() = linkOwner.clearWifiScan()
     fun rebootAndReconnect() = linkOwner.rebootAndReconnect()

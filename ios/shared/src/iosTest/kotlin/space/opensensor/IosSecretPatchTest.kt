@@ -147,10 +147,41 @@ class IosSecretPatchTest {
         val ble = link(blePort, overWifi = false)
         val (source, _) = settings(wifi = wifi, bluetooth = ble)
         try {
-            val saving = async { source.writeUpload(uploadSecretPatches.first()) }
+            val saving = async { source.writeUpload(uploadSecretPatches.first(), true) }
             runCurrent()
             assertEquals(listOf(Opcode.SET_CONFIG), blePort.sent)
             assertTrue(wifiPort.sent.isEmpty(), "nothing reached the Wi-Fi socket")
+            ble.reply(Frame.Config(0, "{}"))
+            runCurrent()
+            saving.await()
+        } finally {
+            wifi.close()
+            ble.close()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun theDraftOfAPlanWithKeysOpensOnBluetoothWhenWifiIsAlsoOpen() = runTest {
+        val wifiPort = RecordingPort()
+        val blePort = RecordingPort()
+        val wifi = link(wifiPort, overWifi = true)
+        val ble = link(blePort, overWifi = false)
+        val (source, _) = settings(wifi = wifi, bluetooth = ble)
+        val plan = UploadRequests.plan(
+            UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", keyId = "EXAMPLEKEYID", secret = "example-secret"),
+            null,
+            null,
+            null,
+        ) as UploadPlan.Ready
+        try {
+            assertTrue(plan.carriesSecret)
+            val draft = plan.requests.first()
+            assertTrue(!draft.carriesSecret, "the first request opens the draft without a key")
+            val saving = async { source.writeUpload(draft, plan.carriesSecret) }
+            runCurrent()
+            assertEquals(listOf(Opcode.SET_CONFIG), blePort.sent)
+            assertTrue(wifiPort.sent.isEmpty(), "the draft never opens on the Wi-Fi socket")
             ble.reply(Frame.Config(0, "{}"))
             runCurrent()
             saving.await()
@@ -167,7 +198,7 @@ class IosSecretPatchTest {
         val wifi = link(port, overWifi = true)
         val (source, _) = settings(wifi = wifi, bluetooth = null)
         try {
-            val result = async { runCatching { source.writeUpload(uploadSecretPatches.first()) } }
+            val result = async { runCatching { source.writeUpload(uploadSecretPatches.first(), true) } }
             runCurrent()
             assertTrue(result.await().isFailure)
             assertTrue(port.sent.isEmpty(), "nothing reached the Wi-Fi socket")

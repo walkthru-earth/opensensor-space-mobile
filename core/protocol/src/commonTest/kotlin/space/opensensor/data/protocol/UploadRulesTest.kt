@@ -70,6 +70,9 @@ class UploadRulesTest {
         assertEquals(UploadProblem.FORMAT, UploadRules.bucket("-bucket"))
         assertEquals(UploadProblem.FORMAT, UploadRules.bucket("a..b"))
         assertEquals(UploadProblem.FORMAT, UploadRules.bucket("192.168.1.1"))
+        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("999.999.999.999"))
+        assertNull(UploadRules.bucket("1.2.3.4a"))
+        assertNull(UploadRules.bucket("1.2.3.4.5"))
     }
 
     @Test

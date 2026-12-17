@@ -272,7 +272,10 @@
     <string name="upload_last_error">Last problem</string>
     <string name="upload_error_detail">Error code</string>
     <string name="upload_retry_in">Next try in %1$d s</string>
-    <string name="upload_sas_expires">The SAS ends in %1$d days. Make a new one and replace it.</string>
+    <plurals name="upload_sas_expires">
+        <item quantity="one">The SAS ends in %1$d day. Make a new one and replace it.</item>
+        <item quantity="other">The SAS ends in %1$d days. Make a new one and replace it.</item>
+    </plurals>
     <string name="upload_sas_expired">The SAS has ended. Make a new one and replace it.</string>
     <string name="upload_set_up">Set up storage</string>
     <string name="upload_edit">Change storage</string>
@@ -376,7 +379,9 @@
     <string name="upload_err_clock">The sensor does not have the time yet</string>
     <string name="upload_result_saved">Storage saved. Run a test before you turn upload on.</string>
     <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Refresh and check.</string>
-    <string name="upload_result_failed">Could not send to the sensor. Nothing was changed.</string>
+    <string name="upload_result_failed">Could not send to the sensor. The storage it had is kept.</string>
+    <string name="upload_stale">The sensor took the change but did not answer the check. Refresh to see what it holds.</string>
+    <string name="upload_problem_hidden">%1$s. %2$s. Pick a higher level in Settings to change it.</string>
     <string name="upload_result_rejected">The sensor refused the upload settings. Nothing was changed.</string>
     <string name="upload_result_rejected_field">The sensor refused %1$s. Nothing was changed.</string>
     <string name="upload_result_draft_held">Another phone is changing the storage. Try again in a few minutes.</string>
