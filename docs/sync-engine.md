@@ -115,6 +115,10 @@ removed it in Settings, so it is not downloaded and counts as done. The FILE fra
 the size is the match. A phone copy always wins. A whole listing drops the records of names it no
 longer has, since the device dropped that file. A run for one selected file and an incremental
 listing keep them.
+A `Dated` or `Unsynced` entry whose Hive path names another Thing than the session INFO is left out
+of the plan (`SyncPlan.otherThing`). After a factory reset the card can still hold the old Thing's
+files. They are not downloaded, not an error and not invalid, and they do not hold back the all
+synced state. Files already on the phone keep their Thing and are never relabeled.
 `FileSyncState`: `NOT_SYNCED · PARTIAL · SYNCING · SYNCED · REMOVED · MISMATCH · INVALID_NAME`.
 
 ## Incremental listing
@@ -233,10 +237,9 @@ physical concurrent transfers remain unverified.
 The per-address controller reserves interactive/background ownership and the manager rejects
 competing full hardware IDs. Current proto 3 firmware has independent logical handles
 per BLE connection and LAN peer. Phone ownership policy remains per physical device.
-Raw Hive paths and outer INFO-thing namespaces remain unchanged. After thing regeneration,
-a retained inner Hive thing mismatch is archived/exportable but excluded from the new thing's
-history. Earlier epochs remain separately selectable. Richer producer provenance and duplicate
-old-thing downloads need an owner-contract decision ([device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card)).
+Raw Hive paths and outer INFO-thing namespaces remain unchanged. After thing regeneration the
+planner leaves out files whose Hive path names the old thing, so they are never collected under the
+new one. Earlier epochs remain separately selectable ([device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card)).
 
 ## Archive layout (`ArchiveLayout`)
 

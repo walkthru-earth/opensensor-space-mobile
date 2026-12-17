@@ -30,7 +30,7 @@ sealed interface FieldType {
 }
 
 /** The settings card a key belongs to, so a refusal names the card instead of the wire key. */
-enum class ConfigGroup { PAIRING, WIFI, LAN, LOCATION, SITE, SENSOR, OTHER }
+enum class ConfigGroup { PAIRING, WIFI, LAN, LOCATION, SITE, SENSOR, UPLOAD, OTHER }
 
 /** When the firmware applies a key. */
 enum class Applies { IMMEDIATELY, NEXT_SAMPLE, NEXT_BOOT, ONCE }
@@ -108,12 +108,47 @@ object ConfigFields {
     /** Page 1 `thing.setup_v`, the [SetupAck.version] of the step list the bits refer to. */
     const val THING_SETUP_V = "thing.setup_v"
 
+    // The upload target (firmware "Upload target", decision 0006). Read back on pages 8 to 12.
+    const val UP_ON = "up.on"
+    const val UP_KIND = "up.kind"
+    const val UP_PREFIX = "up.prefix"
+    const val UP_CREATE_ONLY = "up.create_only"
+    const val UP_ENDPOINT = "up.endpoint"
+    const val UP_SOURCE_URL = "up.source_url"
+    const val UP_HOST_NAME = "up.host_name"
+    const val UP_HOST_URL = "up.host_url"
+    const val UP_CA = "up.ca"
+    const val UP_CA_ADD = "up.ca.add"
+    const val UP_S3_FLAVOR = "up.s3.flavor"
+    const val UP_S3_REGION = "up.s3.region"
+    const val UP_S3_BUCKET = "up.s3.bucket"
+    const val UP_S3_STYLE = "up.s3.style"
+    const val UP_S3_HTTP_LAN = "up.s3.http_lan"
+    const val UP_S3_KEY_ID = "up.s3.key_id"
+    const val UP_S3_SECRET = "up.s3.secret"
+    const val UP_SC_ACCOUNT = "up.sc.account"
+    const val UP_SC_PRODUCT = "up.sc.product"
+    const val UP_SC_SERVICE_ACCOUNT = "up.sc.service_account"
+    const val UP_SC_KEY = "up.sc.key"
+    const val UP_AZ_ACCOUNT = "up.az.account"
+    const val UP_AZ_CONTAINER = "up.az.container"
+    const val UP_AZ_SAS = "up.az.sas"
+    const val UP_AZ_SAS_ADD = "up.az.sas.add"
+    const val UP_COMMIT = "up.commit"
+    const val UP_DISCARD = "up.discard"
+    const val UP_FORGET = "up.forget"
+    const val UP_TEST = "up.test"
+    const val UP_RETRY = "up.retry"
+
+    /** The prefix of every upload key. Such a key never shares a `SET_CONFIG` with another prefix. */
+    const val UPLOAD_PREFIX = "up."
+
     /**
      * Key prefixes that only the app allowlist may use. A board key under one of them is refused,
      * so a template can never add a pairing, Wi-Fi, LAN, location, Thing, owner, sensor or clock
-     * (`ntp.`) key. Firmware and the STAC profile reserve the same prefixes.
+     * (`ntp.`) or upload (`up.`) key. Firmware and the STAC profile reserve the same prefixes.
      */
-    val RESERVED_PREFIXES: List<String> = listOf("ble.", "wifi.", "lan.", "location.", "thing.", "owner.", "sensor.", "ntp.")
+    val RESERVED_PREFIXES: List<String> = listOf("ble.", "wifi.", "lan.", "location.", "thing.", "owner.", "sensor.", "ntp.", UPLOAD_PREFIX)
 
     /** The longest board key name the app accepts, in bytes. */
     const val DECLARED_KEY_MAX_BYTES = 48
@@ -165,6 +200,38 @@ object ConfigFields {
         ConfigField(THING_DEPLOYMENT_ID, FieldType.Text(0, SiteField.DEPLOYMENT_ID.maxBytes), Applies.NEXT_SAMPLE),
         ConfigField(THING_SETUP_ACK, FieldType.IntBetween(0, SetupAck.MASK_MAX), Applies.IMMEDIATELY),
         ConfigField(THING_SETUP_V, FieldType.IntBetween(1, SetupAck.MASK_MAX), Applies.IMMEDIATELY),
+        // Upload. UploadRules holds the value rules and UploadRequests the request shapes. `up.on=1`
+        // asks for the owner's consent, `up.forget` for a confirmation.
+        ConfigField(UP_ON, FieldType.Toggle, Applies.IMMEDIATELY, confirm = Confirm.When("1")),
+        ConfigField(UP_KIND, FieldType.Choice(UploadKind.entries.map { it.wire }), Applies.ONCE),
+        ConfigField(UP_PREFIX, FieldType.Text(0, UploadRules.PREFIX_MAX), Applies.ONCE),
+        ConfigField(UP_CREATE_ONLY, FieldType.Choice(CreateOnly.entries.map { it.wire }), Applies.ONCE),
+        ConfigField(UP_ENDPOINT, FieldType.Text(0, UploadRules.ENDPOINT_MAX), Applies.ONCE),
+        ConfigField(UP_SOURCE_URL, FieldType.Text(0, UploadRules.LINK_MAX), Applies.ONCE),
+        ConfigField(UP_HOST_NAME, FieldType.Text(0, UploadRules.HOST_NAME_MAX), Applies.ONCE),
+        ConfigField(UP_HOST_URL, FieldType.Text(0, UploadRules.LINK_MAX), Applies.ONCE),
+        ConfigField(UP_CA, FieldType.Text(0, UploadRules.PART_MAX), Applies.ONCE),
+        ConfigField(UP_CA_ADD, FieldType.Text(1, UploadRules.PART_MAX), Applies.ONCE),
+        ConfigField(UP_S3_FLAVOR, FieldType.Choice(S3Flavor.entries.map { it.wire }), Applies.ONCE),
+        ConfigField(UP_S3_REGION, FieldType.Text(1, UploadRules.REGION_MAX), Applies.ONCE),
+        ConfigField(UP_S3_BUCKET, FieldType.Text(3, 63), Applies.ONCE),
+        ConfigField(UP_S3_STYLE, FieldType.Choice(S3Style.entries.map { it.wire }), Applies.ONCE),
+        ConfigField(UP_S3_HTTP_LAN, FieldType.Toggle, Applies.ONCE),
+        ConfigField(UP_S3_KEY_ID, FieldType.Text(UploadRules.KEY_ID_MIN, UploadRules.KEY_ID_MAX), Applies.ONCE, secret = true),
+        ConfigField(UP_S3_SECRET, FieldType.Text(UploadRules.SECRET_MIN, UploadRules.SECRET_MAX), Applies.ONCE, secret = true),
+        ConfigField(UP_SC_ACCOUNT, FieldType.Text(3, 40), Applies.ONCE),
+        ConfigField(UP_SC_PRODUCT, FieldType.Text(1, 64), Applies.ONCE),
+        ConfigField(UP_SC_SERVICE_ACCOUNT, FieldType.Text(6, 82), Applies.ONCE),
+        ConfigField(UP_SC_KEY, FieldType.Text(UploadRules.SC_KEY_BYTES, UploadRules.SC_KEY_BYTES), Applies.ONCE, secret = true),
+        ConfigField(UP_AZ_ACCOUNT, FieldType.Text(3, 24), Applies.ONCE),
+        ConfigField(UP_AZ_CONTAINER, FieldType.Text(3, 63), Applies.ONCE),
+        ConfigField(UP_AZ_SAS, FieldType.Text(0, UploadRules.PART_MAX), Applies.ONCE, secret = true),
+        ConfigField(UP_AZ_SAS_ADD, FieldType.Text(1, UploadRules.PART_MAX), Applies.ONCE, secret = true),
+        ConfigField(UP_COMMIT, FieldType.Action, Applies.ONCE),
+        ConfigField(UP_DISCARD, FieldType.Action, Applies.ONCE),
+        ConfigField(UP_FORGET, FieldType.Action, Applies.ONCE, confirm = Confirm.Always),
+        ConfigField(UP_TEST, FieldType.Action, Applies.ONCE),
+        ConfigField(UP_RETRY, FieldType.Action, Applies.ONCE),
     )
 
     private val byKey: Map<String, ConfigField> = ALL.associateBy { it.key }
@@ -183,6 +250,7 @@ object ConfigFields {
             "lan" -> ConfigGroup.LAN
             "location", "thing" -> ConfigGroup.LOCATION
             "sensor" -> ConfigGroup.SENSOR
+            "up" -> ConfigGroup.UPLOAD
             else -> ConfigGroup.OTHER
         }
     }

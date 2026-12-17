@@ -67,8 +67,10 @@ class AutoSyncRunnerTest {
     private fun device(address: String = bleAddr, token: String? = TOKEN, autoSync: Boolean = true, thing: String? = gateway.fake.thing) =
         KnownDevice(address, "OS-6b40", thing, "441bf6e26b40", "v5", 1L, 1L, lanToken = token, lanPort = 47390, autoSync = autoSync)
 
+    private fun txt(thing: String) = mapOf(LanFraming.TXT_THASH to LanFraming.thingHash(thing))
+
     private fun onLan(thing: String = gateway.fake.thing) = mapOf(
-        thing to LanDevice("OS-6b40", InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 42)), 47390, mapOf(LanFraming.TXT_THING to thing), 0L)
+        thing to LanDevice("OS-6b40", InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 42)), 47390, txt(thing), 0L, thing)
     )
 
     private fun run(onlyAddress: String? = null, allKnown: Boolean = false, lanOnly: Boolean = false): AutoSyncReport {
@@ -100,7 +102,7 @@ class AutoSyncRunnerTest {
         // Discovered under another thing: not this device.
         assertEquals(listOf<AutoSyncLink>(BackgroundSyncLink.Ble), BackgroundSyncPolicy.linksFor(device(), onLan("other-thing"), bonded = true))
         // Unresolved address: not connectable.
-        val unresolved = mapOf(gateway.fake.thing to LanDevice("OS-6b40", null, 47390, mapOf(LanFraming.TXT_THING to gateway.fake.thing), 0L))
+        val unresolved = mapOf(gateway.fake.thing to LanDevice("OS-6b40", null, 47390, txt(gateway.fake.thing), 0L, gateway.fake.thing))
         assertTrue(BackgroundSyncPolicy.linksFor(device(), unresolved, bonded = false).isEmpty())
     }
 

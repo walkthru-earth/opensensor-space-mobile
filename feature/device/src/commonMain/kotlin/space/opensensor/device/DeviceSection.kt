@@ -23,6 +23,12 @@ sealed interface DeviceSection {
     /** The fitted sensor module and its sticker, for the `sensor` section. */
     data object Sensor : DeviceSection
 
+    /**
+     * Cloud upload, shown on a board that answers page 8, after the template's cards. Its keys are
+     * the firmware's own, never a template's.
+     */
+    data object Upload : DeviceSection
+
     /** A board section, a form of its declared page 7 keys under its template [label]. */
     data class Board(val id: StepId, val fields: List<PlanField>, val label: LocalizedText? = null) : DeviceSection {
         /** The template's title in [language], null when the section has none and keeps Sensor settings. */

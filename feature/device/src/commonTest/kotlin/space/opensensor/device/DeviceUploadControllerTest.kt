@@ -1,0 +1,612 @@
+package space.opensensor.device
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import space.opensensor.data.ble.ConfigSnapshot
+import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.ble.DeviceErrorException
+import space.opensensor.data.ble.SecretNeedsBluetoothException
+import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.protocol.BleConfig
+import space.opensensor.data.protocol.CaChange
+import space.opensensor.data.protocol.ConfigFields
+import space.opensensor.data.protocol.ConfigPatch
+import space.opensensor.data.protocol.CreateOnlyOutcome
+import space.opensensor.data.protocol.DeviceConfig
+import space.opensensor.data.protocol.DeviceInfo
+import space.opensensor.data.protocol.Frame
+import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.UploadTest
+import space.opensensor.data.protocol.UploadTestResult
+import space.opensensor.data.protocol.UploadTestState
+import space.opensensor.settings.DetailLevel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// Placeholders only, never a real key.
+private const val KEY_ID = "EXAMPLEKEYID"
+private const val SECRET = "example-secret-placeholder"
+private const val NOW_S = 1_900_000_000L
+
+private val info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
+
+private fun snapshotConfig(pair: String) = ConfigSnapshot(
+    config = DeviceConfig(ble = BleConfig(pair = pair, pinSet = 1, pinDefault = 0, bonds = 1, display = 1)),
+    rebootRequired = false,
+    rawJson = "{}",
+    atEpochMs = 1L,
+)
+
+private fun error(code: ProtocolError, detail: String) = DeviceErrorException.of(Frame.Error(Opcode.SET_CONFIG, code.code, detail))
+
+/** A board with upload pages. It keeps a committed target only when a request carries `up.commit`. */
+private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: String = "random") : DeviceConfigSource {
+    override val snapshot = MutableStateFlow(
+        DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = transport, info = info, config = snapshotConfig(pair)),
+    )
+    override val notices = MutableSharedFlow<DeviceConfigNotice>(extraBufferCapacity = 8)
+
+    /** Null is firmware without upload, page 8 `ERROR` 1. */
+    var target: UploadTarget? = UploadTarget(on = false, complete = false, gen = 0)
+    var status = UploadStatus(state = UploadState.NO_TARGET)
+    val sent = mutableListOf<Map<String, String>>()
+
+    /** Whether each request reached a link held for a plan bound to Bluetooth, sent or refused. */
+    val bluetoothOnly = mutableListOf<Boolean>()
+
+    /** The links open now. A new request takes Wi-Fi first, as both phones order them. */
+    val open = mutableListOf(transport)
+
+    /** The link each request went out on. */
+    val sentOn = mutableListOf<TransportKind>()
+
+    /** Runs after each request the board took, as a link that opens or closes mid plan. */
+    var afterWrite: ((Map<String, String>) -> Unit)? = null
+
+    /** The target reads after this many more fail, null never. */
+    var readsBeforeFailure: Int? = null
+
+    /** The next request whose keys hold this key fails with this error, before the board takes it. */
+    var failOn: Pair<String, Exception>? = null
+
+    /** The next request whose keys hold this key is taken by the board, then its answer never comes. */
+    var silentOn: String? = null
+
+    /** Statuses page 11 answers in turn after a test starts, the last one repeats. */
+    var testStatuses: List<UploadStatus> = emptyList()
+    private var statusReads = 0
+
+    override suspend fun readUploadTarget(): UploadTarget? {
+        readsBeforeFailure?.let { left ->
+            if (left <= 0) throw error(ProtocolError.BUSY, "busy")
+            readsBeforeFailure = left - 1
+        }
+        return target
+    }
+    override suspend fun readUploadStatus(): UploadStatus {
+        if (testStatuses.isEmpty()) return status
+        return testStatuses[minOf(statusReads++, testStatuses.lastIndex)]
+    }
+
+    /** Holds each write until completed, when set. */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T {
+        val pick = { if (bluetoothOnly) open.firstOrNull { it == TransportKind.BLE } else open.minByOrNull { if (it == TransportKind.LAN) 0 else 1 } }
+        val held = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else throw IllegalStateException("link busy")
+        return block(boundUploadLink(held, { pick() }) { kind, patch -> write(kind, patch, bluetoothOnly) })
+    }
+
+    private suspend fun write(kind: TransportKind, patch: ConfigPatch, bluetoothOnly: Boolean) {
+        this.bluetoothOnly += bluetoothOnly
+        gate?.await()
+        if (kind !in open) throw IllegalStateException("closed")
+        val lines = patch.encode().lines().filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        failOn?.let { (key, e) ->
+            if (key in lines) {
+                failOn = null
+                throw e
+            }
+        }
+        if (patch.carriesSecret && kind != TransportKind.BLE) throw SecretNeedsBluetoothException(kind)
+        sent += lines
+        sentOn += kind
+        if (ConfigFields.UP_COMMIT in lines) {
+            target = UploadTarget(on = false, kind = UploadKind.S3, kindText = "s3", complete = true, gen = 1, s3 = S3Target(flavor = S3Flavor.AWS, bucket = "things", keyIdSet = true, secretSet = true), prefix = "dev")
+        }
+        if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
+        if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = 2)
+        afterWrite?.invoke(lines)
+        silentOn?.let { key ->
+            if (key in lines) {
+                silentOn = null
+                throw IllegalStateException("no answer")
+            }
+        }
+    }
+
+    override fun refreshConfig() = Unit
+    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
+    override fun reboot() = Unit
+    override fun scanWifi() = Unit
+    override fun clearWifiScan() = Unit
+    override fun fetchToken() = Unit
+    override fun rotateToken() = Unit
+    override fun clearBonds() = Unit
+    override suspend fun applySensorConfig(patch: ConfigPatch): ConfigSnapshot = error("unused")
+    override suspend fun recordSensor(serial: String, vendor: String, model: String, batch: String, source: String) = Unit
+    override fun reconnect() = Unit
+    override fun reconnectOverBluetooth() = Unit
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DeviceUploadControllerTest {
+    private fun TestScope.controller(source: UploadSource, level: DetailLevel = DetailLevel.DETAILED): DeviceConfigController {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S })
+    }
+
+    private fun TestScope.notices(c: DeviceConfigController): MutableList<DeviceConfigNotice> {
+        val out = mutableListOf<DeviceConfigNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.notices.collect { out += it } }
+        return out
+    }
+
+    /** Opens the form on AWS with a bucket and prefix typed. */
+    private fun DeviceConfigController.awsForm() {
+        openUploadForm()
+        chooseUploadPreset(UploadPreset.AWS)
+        editUpload(UploadField.BUCKET, "things")
+        editUpload(UploadField.PREFIX, "dev")
+    }
+
+    private val keys = UploadSecrets(keyId = KEY_ID, secret = SECRET)
+
+    /**
+     * Saves the AWS target with its keys, then opens it again with a long CA replaced. Its plan holds
+     * no key and takes several requests, the first CA part in the draft and each add alone.
+     */
+    private fun DeviceConfigController.caReplaceForm(source: UploadSource) {
+        awsForm()
+        saveUpload(keys)
+        source.sent.clear()
+        source.sentOn.clear()
+        source.bluetoothOnly.clear()
+        openUploadForm()
+        editUploadCa(CaChange.Replace("-----BEGIN CERTIFICATE-----\n${"TUlJQkV4YW1wbGVPbmx5".repeat(40)}\n-----END CERTIFICATE-----\n"))
+    }
+
+    @Test
+    fun aBoardWithoutUploadShowsNoCard() = runTest {
+        val source = UploadSource().apply { target = null }
+        val c = controller(source)
+        assertEquals(false, c.state.value.upload.supported)
+        assertFalse(DeviceSection.Upload in c.state.value.sections)
+    }
+
+    @Test
+    fun aBoardWithUploadShowsTheCardOffWithNoTarget() = runTest {
+        val c = controller(UploadSource())
+        val upload = c.state.value.upload
+        assertEquals(true, upload.supported)
+        assertFalse(upload.hasTarget)
+        assertEquals(UploadState.NO_TARGET, upload.status?.state)
+        assertTrue(DeviceSection.Upload in c.state.value.sections)
+    }
+
+    @Test
+    fun saveSendsTheDraftThenTheKeysWithTheCommitAndReadsBack() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        val last = source.sent.last()
+        assertEquals("1", last[ConfigFields.UP_COMMIT])
+        assertEquals(KEY_ID, last[ConfigFields.UP_S3_KEY_ID])
+        assertEquals(listOf(ConfigFields.UP_KIND, ConfigFields.UP_S3_FLAVOR), source.sent.first().keys.take(2))
+        // A key never rides a request before the commit.
+        source.sent.dropLast(1).forEach { assertTrue(ConfigFields.UP_S3_SECRET !in it) }
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.SAVED, upload.result)
+        assertNull(upload.form)
+        assertTrue(upload.hasTarget)
+        assertFalse(upload.toString().contains(SECRET))
+        assertFalse(upload.toString().contains(KEY_ID))
+    }
+
+    @Test
+    fun keysOverWifiAreNotSentAndAskForBluetooth() = runTest {
+        val source = UploadSource(transport = TransportKind.LAN)
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.NEEDS_BLUETOOTH, c.state.value.upload.result)
+    }
+
+    @Test
+    fun keysWithPairingNoneAreNotSent() = runTest {
+        val source = UploadSource(pair = "none")
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.NEEDS_PAIRING, c.state.value.upload.result)
+    }
+
+    @Test
+    fun anIncompleteFormSendsNothingAndMarksItsFields() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.AWS)
+        c.saveUpload(UploadSecrets.NONE)
+        assertTrue(source.sent.isEmpty())
+        val upload = c.state.value.upload
+        assertEquals(true, upload.form?.checked)
+        assertTrue(UploadField.BUCKET in upload.problems(UploadSecrets.NONE))
+        assertTrue(UploadField.KEY_ID in upload.problems(UploadSecrets.NONE))
+    }
+
+    @Test
+    fun aRefusedCommitDiscardsTheDraftAndNamesTheField() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_SECRET)
+        c.saveUpload(keys)
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.REJECTED, upload.result)
+        assertEquals(UploadField.SECRET, upload.rejected)
+        assertTrue(upload.form != null)
+        assertFalse(upload.hasTarget)
+    }
+
+    @Test
+    fun aDraftHeldByAnotherLinkSaysSoAndDiscardsNothing() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.failOn = ConfigFields.UP_KIND to error(ProtocolError.BUSY, "up-draft")
+        c.saveUpload(keys)
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.DRAFT_HELD, c.state.value.upload.result)
+    }
+
+    @Test
+    fun uploadOnWaitsForTheConsentAndOffIsSentAsItIs() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.sent.clear()
+        c.setUploadOn(true)
+        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+        c.confirm()
+        assertEquals(listOf(mapOf(ConfigFields.UP_ON to "1")), source.sent)
+        assertEquals(true, c.state.value.upload.stored?.on)
+        c.setUploadOn(false)
+        assertNull(c.dialog.value)
+        assertEquals(mapOf(ConfigFields.UP_ON to "0"), source.sent.last())
+    }
+
+    @Test
+    fun forgetWaitsForItsDialogAndCancelSendsNothing() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.sent.clear()
+        c.requestForgetUpload()
+        c.dismiss()
+        assertTrue(source.sent.isEmpty())
+        c.requestForgetUpload()
+        assertEquals(DeviceConfigDialog.ForgetUpload, c.dialog.value)
+        c.confirm()
+        assertEquals(listOf(mapOf(ConfigFields.UP_FORGET to "1")), source.sent)
+        assertEquals(DeviceUploadResult.FORGOTTEN, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.hasTarget)
+    }
+
+    @Test
+    fun aTestPollsStatusUntilItIsDone() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        val done = UploadTest(state = UploadTestState.DONE, result = UploadTestResult.FAILED, createOnly = CreateOnlyOutcome.REJECTED, at = NOW_S)
+        source.testStatuses = listOf(
+            UploadStatus(state = UploadState.OFF, test = UploadTest(state = UploadTestState.RUNNING)),
+            UploadStatus(state = UploadState.OFF, test = done),
+        )
+        c.testUpload()
+        assertEquals(mapOf(ConfigFields.UP_TEST to "1"), source.sent.last())
+        assertTrue(c.state.value.upload.testing)
+        advanceTimeBy(DeviceUploadController.TEST_POLL_MS * 3)
+        val upload = c.state.value.upload
+        assertFalse(upload.testing)
+        assertEquals(done, upload.test)
+        assertNull(upload.result)
+    }
+
+    @Test
+    fun aTestThatNeverEndsStopsPolling() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.testStatuses = listOf(UploadStatus(test = UploadTest(state = UploadTestState.RUNNING)))
+        c.testUpload()
+        advanceTimeBy(DeviceUploadController.TEST_WAIT_MS + DeviceUploadController.TEST_POLL_MS)
+        assertFalse(c.state.value.upload.testing)
+        assertEquals(DeviceUploadResult.TEST_TIMEOUT, c.state.value.upload.result)
+    }
+
+    @Test
+    fun anotherKindStartsFreshAndAnotherGenericPresetKeepsTheBucket() = runTest {
+        val c = controller(UploadSource())
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.R2)
+        c.editUpload(UploadField.BUCKET, "things")
+        c.chooseUploadPreset(UploadPreset.B2)
+        assertEquals("things", c.state.value.upload.form?.draft?.bucket)
+        c.chooseUploadPreset(UploadPreset.AZURE)
+        val draft = c.state.value.upload.form?.draft
+        assertEquals(UploadKind.AZURE_SAS, draft?.kind)
+        assertEquals("", draft?.bucket)
+    }
+
+    @Test
+    fun awsPicksThePathStyleForADottedBucket() = runTest {
+        val c = controller(UploadSource())
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.AWS)
+        c.editUpload(UploadField.BUCKET, "my.things")
+        assertEquals(space.opensensor.data.protocol.S3Style.PATH, c.state.value.upload.form?.draft?.style)
+    }
+
+    @Test
+    fun aTestOnABusyLinkIsNotSent() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        val out = notices(c)
+        source.snapshot.value = source.snapshot.value.copy(busy = true)
+        c.testUpload()
+        assertTrue(source.sent.isEmpty())
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), out)
+    }
+
+    @Test
+    fun everyRequestOfAPlanWithKeysStaysOnBluetoothAndSoDoesItsDiscard() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_SECRET)
+        c.saveUpload(keys)
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.bluetoothOnly.size > 2)
+        assertTrue(source.bluetoothOnly.all { it })
+    }
+
+    @Test
+    fun aPlanWithoutKeysAndTheSwitchMayTakeEitherLink() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.bluetoothOnly.clear()
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "dev2")
+        c.saveUpload(UploadSecrets.NONE)
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+        c.setUploadOn(false)
+        assertTrue(source.bluetoothOnly.isNotEmpty())
+        assertTrue(source.bluetoothOnly.none { it })
+    }
+
+    @Test
+    fun aFailedReadAfterTheCommitIsNotConfirmedAndStale() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.readsBeforeFailure = 0
+        c.saveUpload(keys)
+        assertTrue(ConfigFields.UP_DISCARD !in source.sent.last())
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertTrue(upload.stale)
+        source.readsBeforeFailure = null
+        c.retryUploadRead()
+        assertFalse(c.state.value.upload.stale)
+        assertTrue(c.state.value.upload.hasTarget)
+    }
+
+    @Test
+    fun aFailedReadAfterTurningOnMarksTheCardStale() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.readsBeforeFailure = 0
+        c.setUploadOn(true)
+        c.confirm()
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.TURNED_ON, upload.result)
+        assertTrue(upload.stale)
+        assertEquals(false, upload.stored?.on)
+    }
+
+    @Test
+    fun aSaveDropsTheTestOfTheTargetBefore() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        val done = UploadTest(state = UploadTestState.DONE, result = UploadTestResult.OK, at = NOW_S)
+        source.testStatuses = listOf(UploadStatus(state = UploadState.OFF, test = done))
+        c.testUpload()
+        advanceTimeBy(DeviceUploadController.TEST_POLL_MS * 2)
+        assertEquals(done, c.state.value.upload.test)
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "dev2")
+        c.saveUpload(UploadSecrets.NONE)
+        assertNull(c.state.value.upload.test)
+    }
+
+    @Test
+    fun aSaveStartedOnOneLinkWritesNothingOnTheNext() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.gate = gate
+        c.saveUpload(keys)
+        assertTrue(c.state.value.upload.working)
+        // The link drops and comes back while the first request is on its way.
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Ready(247))
+        source.gate = null
+        gate.complete(Unit)
+        assertTrue(source.sent.none { ConfigFields.UP_DISCARD in it })
+        assertNull(c.state.value.upload.result)
+        assertFalse(c.state.value.upload.working)
+    }
+
+    @Test
+    fun aCaReplaceSplitsAPlanWithoutKeysThatStaysOnTheLinkItTook() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.open.add(0, TransportKind.LAN)
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertTrue(source.sent.size > 2)
+        assertTrue(ConfigFields.UP_COMMIT in source.sent.last())
+        assertTrue(source.sentOn.all { it == TransportKind.LAN })
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+    }
+
+    @Test
+    fun wifiOpeningMidPlanStopsItAndTheDraftIsDiscardedOnBluetooth() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.afterWrite = { if (source.sent.size == 1) source.open.add(0, TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(listOf(TransportKind.BLE, TransportKind.BLE), source.sentOn, "the draft and its discard")
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.sent.none { ConfigFields.UP_COMMIT in it })
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertFalse(upload.stale, "the pages were read again")
+        assertTrue(upload.form != null)
+    }
+
+    @Test
+    fun wifiClosingMidPlanStopsItAndNothingGoesOverBluetooth() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.open.add(0, TransportKind.LAN)
+        source.afterWrite = { if (source.sent.size == 1) source.open.remove(TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        // Bluetooth stays ready, yet the rest of the plan and its discard never take it.
+        assertEquals(listOf(TransportKind.LAN), source.sentOn)
+        assertEquals(1, source.sent.size)
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertFalse(upload.stale)
+        assertTrue(upload.hasTarget)
+    }
+
+    @Test
+    fun aCommitWithNoAnswerIsNotConfirmedAndReadsBack() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.silentOn = ConfigFields.UP_COMMIT
+        assertTrue(c.saveUpload(keys))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertTrue(upload.hasTarget, "the read back shows what the board stored")
+        assertFalse(upload.stale)
+        // As best effort, since a discard without a draft is no error.
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+    }
+
+    @Test
+    fun aFirstRequestWithNoAnswerCountsAsAnOpenDraft() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.silentOn = ConfigFields.UP_KIND
+        assertTrue(c.saveUpload(keys))
+        assertEquals(2, source.sent.size)
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertEquals(listOf(true, true), source.bluetoothOnly)
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.hasTarget)
+    }
+
+    @Test
+    fun onlyASaveThatLeftForTheBoardDropsTheTypedKeys() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.AWS)
+        assertFalse(c.saveUpload(keys), "a field problem stops it on the phone")
+        assertEquals(0, c.state.value.upload.plansSent)
+        c.editUpload(UploadField.BUCKET, "things")
+        c.editUpload(UploadField.PREFIX, "dev")
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, c.state.value.upload.plansSent)
+    }
+
+    @Test
+    fun pickingAwsAgainKeepsThePathStyleOfADottedBucket() = runTest {
+        val c = controller(UploadSource())
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.AWS)
+        c.editUpload(UploadField.BUCKET, "my.things")
+        c.chooseUploadPreset(UploadPreset.AWS)
+        assertEquals("my.things", c.state.value.upload.form?.draft?.bucket)
+        assertEquals(space.opensensor.data.protocol.S3Style.PATH, c.state.value.upload.form?.draft?.style)
+    }
+
+    @Test
+    fun secretsAreNeverPrinted() {
+        val secrets = UploadSecrets(keyId = KEY_ID, secret = SECRET)
+        assertFalse(secrets.toString().contains(KEY_ID))
+        assertFalse(secrets.toString().contains(SECRET))
+        assertFalse(DeviceConfigAction.UploadSave(secrets).toString().contains(SECRET))
+    }
+
+    @Test
+    fun presetsReadBackFromTheEndpointHost() {
+        val r2 = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.GENERIC), endpoint = "https://example0.r2.cloudflarestorage.com")
+        assertEquals(UploadPreset.R2, UploadPreset.of(r2))
+        assertEquals(UploadPreset.CUSTOM, UploadPreset.of(r2.copy(endpoint = "https://s3.example.org")))
+        assertEquals(UploadPreset.AZURE, UploadPreset.of(UploadTarget(kind = UploadKind.AZURE_SAS)))
+        assertNull(UploadPreset.of(UploadTarget(kindText = "future")))
+    }
+}

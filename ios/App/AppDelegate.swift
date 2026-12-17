@@ -115,9 +115,10 @@ final class AppServices {
             MainActor.assumeIsolated { self?.pausedWords = (title, body) }
         }
         bluetooth.peripheralFor = { [weak self] device in self?.devices.peripheralFor(device: device) }
-        bluetooth.onSensorOpened = { [weak self] peripheral, name, thing, device in
+        bluetooth.onSensorOpened = { [weak self] peripheral, name, thing, device, firmware in
             guard let self else { return SensorOpenResult(accepted: false, notice: .infoInvalid, credentialToRemove: nil) }
-            let result = self.devices.sensorOpened(peripheral: peripheral, name: name, thing: thing, device: device)
+            let result = self.devices.sensorOpened(
+                peripheral: peripheral, name: name, thing: thing, device: device, firmware: firmware)
             if let staleDevice = result.credentialToRemove {
                 self.lan.disconnect(device: staleDevice)
                 self.credentials.remove(device: staleDevice)

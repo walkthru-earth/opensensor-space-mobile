@@ -13,19 +13,20 @@ class BundledCatalogTest {
     private val indexFile = "templates/index.json"
 
     // The current digests, opensensor-space-firmware docs/shared/templates (#86). A desc move keeps them.
-    private val cores3Dict = "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"
-    private val waveshareDict = "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809"
+    private val cores3Dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
+    private val waveshareDict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40"
 
-    // CrowPanel is bundled with no reviewed profile, so it renders with a derived one.
-    private val crowpanelDict = "e7279c4edbe87071e4a51889124a43d7ffcd1977c79c8575887ae35bdee10903"
+    // CrowPanel and ePaper-3.97 are bundled with no reviewed profile, so they render with a derived one.
+    private val crowpanelDict = "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243"
+    private val epaper397Dict = "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db"
     private val unknownDict = "a".repeat(64)
     private val cores3File = "templates/m5stack-cores3/$cores3Dict.json"
     private val waveshareFile = "templates/waveshare-esp32-s3-sim7670g/$waveshareDict.json"
 
     @Test
     fun bundlesOnlyTheCurrentDigestOfEachBoard() {
-        assertEquals(setOf(cores3Dict, waveshareDict, crowpanelDict), BundledCatalog.templates.map { it.dict }.toSet())
-        assertEquals(3, BundledCatalog.templates.size)
+        assertEquals(setOf(cores3Dict, waveshareDict, crowpanelDict, epaper397Dict), BundledCatalog.templates.map { it.dict }.toSet())
+        assertEquals(4, BundledCatalog.templates.size)
         assertEquals(setOf(cores3Dict, waveshareDict), BundledCatalog.profiles.map { it.dict }.toSet())
         // A bundled profile is only an overlay. Labels, units, decimals, scales and primary come from the template.
         BundledCatalog.profiles.forEach {
@@ -44,7 +45,7 @@ class BundledCatalogTest {
             assertEquals(profile.hidden, joined.hidden, profile.dict)
         }
         val unreviewed = BundledCatalog.templates.filter { BundledCatalog.profile(it.dict) == null }
-        assertEquals(setOf(crowpanelDict), unreviewed.map { it.dict }.toSet())
+        assertEquals(setOf(crowpanelDict, epaper397Dict), unreviewed.map { it.dict }.toSet())
     }
 
     @Test
@@ -221,7 +222,7 @@ class BundledCatalogTest {
         val index = ModelJson.parseTemplateIndex(BundledFiles.files.getValue("templates/index.json")).associate { it.dict to it.desc }
         assertEquals(index.getValue(cores3Dict), BundledCatalog.template(cores3Dict)?.key?.desc)
         assertEquals(index.getValue(waveshareDict), BundledCatalog.template(waveshareDict)?.key?.desc)
-        assertEquals(listOf("waveshare-sim7670g-telemetry-v6", "crowpanel-epaper-telemetry-v1", "cores3-telemetry-v6"), BundledCatalog.templates.map { it.schema })
+        assertEquals(listOf("cores3-telemetry-v6", "crowpanel-epaper-telemetry-v1", "waveshare-sim7670g-telemetry-v6", "waveshare-epaper-397-telemetry-v1"), BundledCatalog.templates.map { it.schema })
     }
 
     @Test
@@ -262,7 +263,7 @@ class BundledCatalogTest {
     @Test
     fun aRealFirmwareDescResolvesWithoutADict() {
         // The desc firmware writes in template.sha256 for the CoreS3 template.
-        val desc = "4e010301a21f994c2bf73c70922ee155657928afaa1603b8bff6ecfd8ff3778f"
+        val desc = "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319"
         val template = assertNotNull(BundledCatalog.templateByDesc(desc))
         assertEquals(cores3Dict, template.dict)
         assertEquals(desc, template.key.desc)

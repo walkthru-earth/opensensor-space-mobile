@@ -108,7 +108,15 @@ data class DeviceStatus(
     val dr: Int? = null,
     /** Card state from walkthru-earth/opensensor-space-firmware#5, 0 ready, 1 degraded, 2 full, 3 retrying after an error. */
     @SerialName("sd_state") val sdState: Int? = null,
+    /** Notice bits, a u16 (decision record 0005), read through [StatusNotices]. Absent (null) on older firmware. */
+    @SerialName("nt") val noticeBits: Int? = null,
 ) {
+    /** Raised notices the app knows, highest priority first. */
+    val notices: List<StatusNotice> get() = StatusNotices.raised(noticeBits)
+
+    /** The one notice to show, the same one the board screen shows. */
+    val topNotice: StatusNotice? get() = StatusNotices.top(noticeBits)
+
     val utcSynced: Boolean get() = utc == 1
     val storageFailed: Boolean get() = fail == 1
     val sdMounted: Boolean get() = sd == 1
