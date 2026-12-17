@@ -309,6 +309,33 @@ internal class IosDeviceConfigSource(
         } finally { working.value = false }
     }
 
+    /** Pages 8, 9, 10 and 12, or null when the board offers no upload. */
+    override suspend fun readUploadTarget(): space.opensensor.data.protocol.UploadTarget? {
+        if (state.syncBusy) throw IllegalStateException("a sync holds the link")
+        val result = borrow { it.getUploadTarget() ?: UPLOAD_UNSUPPORTED } ?: throw IllegalStateException("link busy")
+        return result.takeUnless { it === UPLOAD_UNSUPPORTED }
+    }
+
+    /** Page 11, the uploader status and the last test. */
+    override suspend fun readUploadStatus(): space.opensensor.data.protocol.UploadStatus? {
+        if (state.syncBusy) throw IllegalStateException("a sync holds the link")
+        return borrow { it.getUploadStatus() } ?: throw IllegalStateException("link busy")
+    }
+
+    /**
+     * One upload request in its own `SET_CONFIG`. A request carrying a key borrows the Bluetooth link
+     * alone, so it never rides the LAN socket, and [DeviceSession.setConfig] checks the link again.
+     * Only a user action in the Cloud upload card calls this. The values are never logged.
+     */
+    override suspend fun writeUpload(patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        if (state.syncBusy || working.value) throw IllegalStateException("link busy")
+        working.value = true
+        try {
+            borrow(bluetoothOnly = patch.carriesSecret) { config.value = it.setConfig(patch) } ?: throw IllegalStateException("link busy")
+        } finally { working.value = false }
+    }
+
     /**
      * Keeps this sensor's Discover pin in step with the location [page] it returned, and tells the
      * setup watch what page 1 says now (#272).
@@ -437,6 +464,7 @@ internal fun shouldReopenAfterRestart(address: String, selectedId: String?, coll
     selectedId.equals(address, ignoreCase = true) || (selectedId == null && !collectAllRunning)
 
 private val LOCATION_UNSUPPORTED = DeviceConfig()
+private val UPLOAD_UNSUPPORTED = space.opensensor.data.protocol.UploadTarget()
 
 /** Stands for a board without site keys inside [DeviceConfigBridge.borrow], whose null means busy. */
 private val SITE_UNSUPPORTED = space.opensensor.model.ThingSite()

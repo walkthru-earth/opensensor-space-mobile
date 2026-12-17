@@ -20,6 +20,10 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
+import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigNotice
@@ -39,6 +43,13 @@ class IosSecretPatchTest {
     private val pskPatch = ConfigPatch.build { wifiSsid("<dev ssid>"); wifiPsk("<dev psk>"); wifiOn(true) }
     private val pinPatch = ConfigPatch.build { blePair(PairMode.FIXED); blePin("000000") }
     private val plainPatch = ConfigPatch.build { lanOn(true) }
+
+    /** Each upload request that holds a key, from the plans of every kind. Placeholders only. */
+    private val uploadSecretPatches: List<ConfigPatch> = listOf(
+        UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", keyId = "EXAMPLEKEYID", secret = "example-secret"),
+        UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"),
+        UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
+    ).flatMap { (UploadRequests.plan(it, null, null, null) as UploadPlan.Ready).requests }.filter { it.carriesSecret }
 
     private class RecordingPort : IosLinkPort {
         val sent = mutableListOf<Int>()
@@ -108,6 +119,60 @@ class IosSecretPatchTest {
             assertTrue(port.sent.isEmpty())
         } finally {
             link.close()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun anUploadKeyOnAWifiLinkIsRefusedWithNothingWritten() = runTest {
+        val port = RecordingPort()
+        val link = link(port, overWifi = true)
+        try {
+            assertTrue(uploadSecretPatches.isNotEmpty())
+            for (patch in uploadSecretPatches) {
+                assertFailsWith<SecretNeedsBluetoothException> { link.leased(LeaseKind.CONFIG) { it.setConfig(patch) } }
+            }
+            assertTrue(port.sent.isEmpty())
+        } finally {
+            link.close()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun anUploadKeyTakesTheBluetoothLinkWhenWifiIsAlsoOpen() = runTest {
+        val wifiPort = RecordingPort()
+        val blePort = RecordingPort()
+        val wifi = link(wifiPort, overWifi = true)
+        val ble = link(blePort, overWifi = false)
+        val (source, _) = settings(wifi = wifi, bluetooth = ble)
+        try {
+            val saving = async { source.writeUpload(uploadSecretPatches.first()) }
+            runCurrent()
+            assertEquals(listOf(Opcode.SET_CONFIG), blePort.sent)
+            assertTrue(wifiPort.sent.isEmpty(), "nothing reached the Wi-Fi socket")
+            ble.reply(Frame.Config(0, "{}"))
+            runCurrent()
+            saving.await()
+        } finally {
+            wifi.close()
+            ble.close()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun anUploadKeyWithOnlyWifiOpenIsNeverSent() = runTest {
+        val port = RecordingPort()
+        val wifi = link(port, overWifi = true)
+        val (source, _) = settings(wifi = wifi, bluetooth = null)
+        try {
+            val result = async { runCatching { source.writeUpload(uploadSecretPatches.first()) } }
+            runCurrent()
+            assertTrue(result.await().isFailure)
+            assertTrue(port.sent.isEmpty(), "nothing reached the Wi-Fi socket")
+        } finally {
+            wifi.close()
             runCurrent()
         }
     }

@@ -113,6 +113,12 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-17, Cloud upload settings (firmware pages 8 to 12, contract only on firmware main, the
+  board still answers page 8 with `ERROR` 1). `UploadTarget` and `UploadStatus` parse the pages with
+  every value nullable, `UploadRules` mirrors the firmware key checks, `UploadRequests` builds the
+  draft, part and commit requests within 511 bytes. The Device settings Cloud upload card sets the
+  target, tests it, turns it on after consent and forgets it. The Bluetooth only guard covers every
+  upload key on both phones. Host tests only. No board answers the pages yet, so no phone run.
 - 2026-11-18, metrics from template hints and the registry. `AppProfile.derive` builds labels,
   decimals, display units, scales and the primary from the template hints, the Thing Collection and
   the bundled property and scale registries. Bundled profiles only overlay the family, hero and

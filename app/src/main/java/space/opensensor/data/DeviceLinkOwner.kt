@@ -1627,6 +1627,34 @@ class DeviceLinkOwner @Inject constructor(
         } finally { endCommand() }
     }
 
+    /** The upload target from pages 8, 9, 10 and 12, or null when the board offers no upload. */
+    suspend fun readUploadTarget(): space.opensensor.data.protocol.UploadTarget? {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadTarget() } finally { endCommand() }
+    }
+
+    /** Page 11, the uploader status and the last test. */
+    suspend fun readUploadStatus(): space.opensensor.data.protocol.UploadStatus {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadStatus() } finally { endCommand() }
+    }
+
+    /**
+     * Sends one upload request in its own `SET_CONFIG`. Only a user action in the Cloud upload card
+     * calls this. A request carrying a key is refused by [DeviceSession.setConfig] unless the link is
+     * Bluetooth, and the values are never logged.
+     */
+    suspend fun writeUpload(patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try {
+            _config.value = session.setConfig(patch)
+        } finally { endCommand() }
+    }
+
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */
     private suspend fun recordPlace(page: space.opensensor.data.protocol.DeviceConfig?): space.opensensor.data.protocol.DeviceConfig? {
         val thing = _info.value?.thing

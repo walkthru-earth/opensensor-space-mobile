@@ -13,6 +13,8 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.model.SetupManifest
 import space.opensensor.model.ThingSite
@@ -62,12 +64,15 @@ data class DeviceConfigUiState(
     val board: DeviceBoardState = DeviceBoardState(),
     /** The picker's phone fix, see [DeviceConfigController.locate]. */
     val phoneFix: PhoneFixState = PhoneFixState(),
+    /** The Cloud upload target, pages 8 to 12. */
+    val upload: DeviceUploadState = DeviceUploadState(),
 ) {
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
 
     /** The Device settings cards, from the template's `settings` at this level, see [DeviceSection.of]. */
-    val sections: List<DeviceSection> get() = DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity)
+    val sections: List<DeviceSection> get() =
+        DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity) + listOfNotNull(DeviceSection.Upload.takeIf { upload.shown })
 
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)
@@ -191,6 +196,22 @@ interface DeviceConfigSource {
      * reads page 7 back.
      */
     suspend fun writeBoardSettings(patch: ConfigPatch): BoardSettings? = null
+
+    /**
+     * Pages 8, 9, 10 and 12 merged, or null when the board offers no upload (page 8 `ERROR` 1 or no
+     * `up` object). Throws when a page after 8 fails.
+     */
+    suspend fun readUploadTarget(): UploadTarget? = null
+
+    /** Page 11, the uploader status and the last test. Null when this platform cannot read it. */
+    suspend fun readUploadStatus(): UploadStatus? = null
+
+    /**
+     * Sends one upload request ([ConfigPatch.isUpload]) under the platform command guard. A request
+     * carrying a secret goes over Bluetooth only and throws [space.opensensor.data.ble.SecretNeedsBluetoothException]
+     * when that link is not open. Throws the board's `ERROR`, the caller reads the target back.
+     */
+    suspend fun writeUpload(patch: ConfigPatch): Unit = throw UnsupportedOperationException("upload is not wired on this platform")
 
     /** `GET_CONFIG`. */
     fun refreshConfig()

@@ -1,0 +1,219 @@
+package space.opensensor.device
+
+import space.opensensor.data.protocol.CreateOnly
+import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadProblem
+import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
+import space.opensensor.data.protocol.UploadTest
+
+/**
+ * A storage provider the form fills in, from the firmware's upload provider guide and the mobile
+ * preset table. [endpointPattern] is a placeholder the owner completes, never sent as it is. [region]
+ * is the first value, empty when the owner picks one. [guide] is the section of the guide.
+ */
+enum class UploadPreset(
+    val label: String?,
+    val kind: UploadKind,
+    val flavor: S3Flavor = S3Flavor.GENERIC,
+    val endpointPattern: String? = null,
+    val region: String = "",
+    val style: S3Style = S3Style.PATH,
+    val createOnly: CreateOnly = CreateOnly.AUTO,
+    val guide: String,
+) {
+    AWS("AWS S3", UploadKind.S3, S3Flavor.AWS, region = UploadDraft.DEFAULT_REGION, style = S3Style.VIRTUAL, guide = "aws-s3"),
+    R2("Cloudflare R2", UploadKind.S3, endpointPattern = "https://ACCOUNT.r2.cloudflarestorage.com", region = "auto", guide = "cloudflare-r2"),
+    B2("Backblaze B2", UploadKind.S3, endpointPattern = "https://s3.REGION.backblazeb2.com", createOnly = CreateOnly.OFF, guide = "backblaze-b2"),
+    WASABI("Wasabi", UploadKind.S3, endpointPattern = "https://s3.REGION.wasabisys.com", guide = "wasabi"),
+    SPACES("DigitalOcean Spaces", UploadKind.S3, endpointPattern = "https://REGION.digitaloceanspaces.com", guide = "digitalocean-spaces"),
+    HETZNER("Hetzner", UploadKind.S3, endpointPattern = "https://LOCATION.your-objectstorage.com", style = S3Style.VIRTUAL, guide = "hetzner-object-storage"),
+    MINIO("MinIO", UploadKind.S3, endpointPattern = "https://minio.example.org", region = UploadDraft.DEFAULT_REGION, guide = "minio-and-rustfs"),
+    RUSTFS("RustFS", UploadKind.S3, endpointPattern = "https://rustfs.example.org", region = UploadDraft.DEFAULT_REGION, guide = "minio-and-rustfs"),
+    CEPH("Ceph RGW", UploadKind.S3, endpointPattern = "https://rgw.example.org", region = "default", guide = "ceph-rgw"),
+    GARAGE("Garage", UploadKind.S3, endpointPattern = "https://garage.example.org", region = "garage", createOnly = CreateOnly.OFF, guide = "garage"),
+    SEAWEEDFS("SeaweedFS", UploadKind.S3, endpointPattern = "https://seaweedfs.example.org", region = UploadDraft.DEFAULT_REGION, guide = "seaweedfs"),
+    GCS("Google Cloud Storage", UploadKind.S3, S3Flavor.GCS, region = "auto", guide = "google-cloud-storage"),
+    AZURE("Azure Blob", UploadKind.AZURE_SAS, guide = "azure-blob-storage"),
+    SOURCE_COOP("source.coop", UploadKind.SOURCE_COOP, guide = "sourcecoop"),
+
+    /** Any other S3 compatible store. Every S3 value stays editable. Its name is translated. */
+    CUSTOM(null, UploadKind.S3, endpointPattern = "https://s3.example.org", region = UploadDraft.DEFAULT_REGION, guide = "what-a-key-needs"),
+    ;
+
+    /** The guide section, on the firmware repository's main branch. */
+    val guideUrl: String get() = "$GUIDE#$guide"
+
+    /** Whether the owner may change the style and the create only mode, which the preset otherwise fixes. */
+    val editableStore: Boolean get() = this == CUSTOM
+
+    /**
+     * The draft after picking this preset. A change of kind or S3 flavour starts a new target, every
+     * value resets and the keys are entered again, as the board resets them. A change between two
+     * generic S3 presets keeps the bucket, prefix and host values and takes the store values.
+     */
+    fun applyTo(current: UploadDraft?, stored: UploadTarget?): UploadDraft {
+        val base = UploadDraft(kind, flavor, region = region, style = style, createOnly = createOnly)
+        if (current == null) return if (stored?.kind == kind && stored.flavor == flavor) (UploadDraft.of(stored) ?: base).withStore(this) else base
+        if (current.kind != kind || (kind == UploadKind.S3 && current.flavor != flavor)) return base
+        return current.withStore(this).copy(endpoint = "")
+    }
+
+    private fun UploadDraft.withStore(p: UploadPreset) = copy(region = p.region.ifEmpty { region }, style = p.style, createOnly = p.createOnly)
+
+    companion object {
+        const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
+
+        /** The preset a stored target reads as, by kind, flavour and endpoint host. */
+        fun of(target: UploadTarget?): UploadPreset? {
+            target ?: return null
+            return when (target.kind) {
+                UploadKind.AZURE_SAS -> AZURE
+                UploadKind.SOURCE_COOP -> SOURCE_COOP
+                UploadKind.S3 -> when (target.flavor) {
+                    S3Flavor.AWS -> AWS
+                    S3Flavor.GCS -> GCS
+                    else -> {
+                        val host = target.endpoint.orEmpty().substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+                        HOST_SUFFIXES.firstOrNull { (suffix, _) -> host.endsWith(suffix) }?.second ?: CUSTOM
+                    }
+                }
+                null -> null
+            }
+        }
+
+        private val HOST_SUFFIXES = listOf(
+            ".r2.cloudflarestorage.com" to R2,
+            ".backblazeb2.com" to B2,
+            ".wasabisys.com" to WASABI,
+            ".digitaloceanspaces.com" to SPACES,
+            ".your-objectstorage.com" to HETZNER,
+        )
+    }
+}
+
+/**
+ * The secret values the owner typed, held by the card in memory only and handed over on Save. A
+ * null value keeps the board's stored secret. `toString` never prints a value.
+ */
+class UploadSecrets(val keyId: String? = null, val secret: String? = null, val scKey: String? = null, val sas: String? = null) {
+    operator fun get(field: UploadField): String? = when (field) {
+        UploadField.KEY_ID -> keyId
+        UploadField.SECRET -> secret
+        UploadField.SC_KEY -> scKey
+        UploadField.AZ_SAS -> sas
+        else -> null
+    }
+
+    fun with(field: UploadField, value: String?): UploadSecrets = when (field) {
+        UploadField.KEY_ID -> UploadSecrets(value, secret, scKey, sas)
+        UploadField.SECRET -> UploadSecrets(keyId, value, scKey, sas)
+        UploadField.SC_KEY -> UploadSecrets(keyId, secret, value, sas)
+        UploadField.AZ_SAS -> UploadSecrets(keyId, secret, scKey, value)
+        else -> this
+    }
+
+    fun applyTo(draft: UploadDraft): UploadDraft = draft.copy(keyId = keyId, secret = secret, scKey = scKey, sas = sas)
+
+    override fun toString(): String = "UploadSecrets(${listOf("keyId" to keyId, "secret" to secret, "scKey" to scKey, "sas" to sas).joinToString { (k, v) -> "$k=${if (v == null) "keep" else "<redacted>"}" }})"
+    override fun equals(other: Any?): Boolean = other is UploadSecrets && other.keyId == keyId && other.secret == secret && other.scKey == scKey && other.sas == sas
+    override fun hashCode(): Int = listOf(keyId, secret, scKey, sas).hashCode()
+
+    companion object {
+        val NONE = UploadSecrets()
+    }
+}
+
+/**
+ * The open target form. [draft] never holds a secret, the card keeps those and hands them over on
+ * Save. [checked] turns on the required field marks after a refused Save.
+ */
+data class UploadForm(val preset: UploadPreset?, val draft: UploadDraft?, val checked: Boolean = false)
+
+/** How the last upload request ended, for the line under the card. */
+enum class DeviceUploadResult {
+    SAVED,
+    NOT_CONFIRMED,
+    FAILED,
+    READ_FAILED,
+
+    /** `ERROR` 12, [DeviceUploadState.rejected] names the field when the app knows it. */
+    REJECTED,
+
+    /** `ERROR` 7 `up-draft`, another phone or link is editing the target. */
+    DRAFT_HELD,
+
+    /** The link was LAN, or `ERROR` 13 `ble-only`. */
+    NEEDS_BLUETOOTH,
+
+    /** `ERROR` 13 `ble-auth`, the pairing mode is `none`. */
+    NEEDS_PAIRING,
+    TURNED_ON,
+    TURNED_OFF,
+    FORGOTTEN,
+    RETRYING,
+    TEST_TIMEOUT,
+}
+
+/**
+ * The upload target of the sensor (firmware pages 8 to 12). [supported] is null until page 8
+ * answered, false when the board has no upload and the card stays hidden. [test] is the last test
+ * this screen started, while [testing] it polls page 11.
+ */
+data class DeviceUploadState(
+    val supported: Boolean? = null,
+    val working: Boolean = false,
+    val stored: UploadTarget? = null,
+    val status: UploadStatus? = null,
+    val form: UploadForm? = null,
+    val result: DeviceUploadResult? = null,
+    val rejected: UploadField? = null,
+    val testing: Boolean = false,
+    val test: UploadTest? = null,
+    /** The owner provider from the site, to tell a mirror from the first host. */
+    val ownerProvider: String? = null,
+    val nowEpochS: Long? = null,
+) {
+    val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
+
+    /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
+    val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)
+
+    /** Every problem of the form with the typed [secrets], the same check Save runs. */
+    fun problems(secrets: UploadSecrets): Map<UploadField, UploadProblem> {
+        val draft = form?.draft ?: return emptyMap()
+        return UploadRequests.problems(secrets.applyTo(draft), stored, ownerProvider, nowEpochS)
+    }
+
+    /** Whether the form starts a new target, so every key is entered again. */
+    val startsFresh: Boolean get() = form?.draft?.let { UploadRequests.startsFresh(it, stored) } ?: true
+
+    /** Whether the stored target holds [field], a secret the board reports only as set or not. */
+    fun secretStored(field: UploadField): Boolean = !startsFresh && when (field) {
+        UploadField.KEY_ID -> stored?.s3?.keyIdSet == true
+        UploadField.SECRET -> stored?.s3?.secretSet == true
+        UploadField.SC_KEY -> stored?.sourceCoop?.keySet == true
+        UploadField.AZ_SAS -> stored?.azure?.sasSet == true
+        else -> false
+    }
+
+    /** Seconds until the stored SAS expires, null when the board did not say. Negative once expired. */
+    val sasLeftS: Long? get() {
+        val expiry = stored?.azure?.sasExpiry ?: return null
+        val now = nowEpochS ?: return null
+        return expiry - now
+    }
+}
+
+/** The SAS expiry warning shows from this many seconds before the end, 14 days. */
+const val SAS_WARN_S = 14L * 86_400L
+
+/** Whether this link may carry an upload secret now, bonded Bluetooth in pairing mode random or fixed. */
+val DeviceConfigUiState.uploadSecretsAllowed: Boolean get() =
+    overBle && snapshot.config?.config?.ble?.pairMode.let { it == PairMode.RANDOM || it == PairMode.FIXED }
