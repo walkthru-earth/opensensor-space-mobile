@@ -235,4 +235,10 @@
     <string name="today_forget_bond_ios">يحتفظ iOS بإقران Bluetooth. أزله من الإعدادات ثم Bluetooth.</string>
     <string name="today_forget_button">إزالة المستشعر</string>
     <string name="today_forget_unnamed">هذا المستشعر</string>
+    <string name="notice_battery_low">البطارية منخفضة، التسجيل متوقف، وصّل الطاقة</string>
+    <string name="notice_setup_needed">التسجيل متوقف، أكمل الإعداد</string>
+    <string name="notice_storage_stopped">الحفظ متوقف، افحص بطاقة التخزين</string>
+    <string name="notice_hold_full">لا وقت بعد، حُذفت أقدم القراءات المنتظرة</string>
+    <string name="notice_time_needed">في انتظار الوقت، القراءات محفوظة في الذاكرة</string>
+    <string name="notice_flash_fallback">الحفظ في الذاكرة الداخلية، افحص بطاقة التخزين</string>
 </resources>

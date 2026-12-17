@@ -293,6 +293,10 @@ fun TodayContent(
                         )
                     }
                 }
+                // The sensor's own notice (STATUS `nt`), the one its screen shows, at every level.
+                state.notice?.let { notice ->
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { NoticeBanner(notice) }
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
