@@ -122,7 +122,7 @@ class ScanViewModel @Inject constructor(
         override val nearby: Flow<List<NearbySensor>> = seen.map { m -> m.values.map(ScannedDevice::toNearbySensor) }
         override val scanning: Flow<Boolean> = this@ScanViewModel.scanning
         override val scanProblem: Flow<ScanProblem?> = this@ScanViewModel.scanProblem
-        override val wifi: Flow<List<WifiSensor>> = manager.lanDevices.map { m -> m.values.map { WifiSensor(it.serviceName, it.thing) } }
+        override val wifi: Flow<List<WifiSensor>> = manager.lanServices.map { list -> list.map { WifiSensor(it.serviceName, it.thing) } }
         override val active: Flow<List<ActiveLink>> = manager.snapshots.map { list -> list.filter { it.isActive() }.map { it.toActiveLink() } }
         override fun startScan() = this@ScanViewModel.startScan()
         override fun stopScan() = this@ScanViewModel.stopScan()

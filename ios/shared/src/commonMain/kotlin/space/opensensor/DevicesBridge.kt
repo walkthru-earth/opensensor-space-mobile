@@ -41,7 +41,8 @@ import space.opensensor.devices.WifiSensor
 
 /**
  * One sensor this iPhone opened over Bluetooth, or holds a Wi-Fi credential for. [peripheral] is
- * the CoreBluetooth identifier, [device] the 12-hex hardware id from INFO. Never a token.
+ * the CoreBluetooth identifier, [device] the 12-hex hardware id from INFO. [firmware] is INFO `fw`
+ * of the last accepted Bluetooth session, null for a credential. Never a token.
  */
 internal data class KnownRecord(
     val peripheral: String,
@@ -50,6 +51,7 @@ internal data class KnownRecord(
     val device: String,
     val lastSeenMs: Long?,
     val olderThings: List<String> = emptyList(),
+    val firmware: String? = null,
 )
 
 /** Narrow result for the native BLE adapter. No secret material crosses this boundary. */
@@ -122,7 +124,7 @@ internal object IosKnown {
         for (link in active) {
             busy += link.id
             if (link.id.startsWith(WIFI_PREFIX)) {
-                val thing = lanThings[link.id.removePrefix(WIFI_PREFIX)] ?: continue
+                val thing = lanThings[link.id.removePrefix(WIFI_PREFIX)]?.takeIf(String::isNotEmpty) ?: continue
                 known.filter { it.thing == thing }.forEach { busy += it.id }
             } else {
                 known.filter { it.id.equals(link.id, ignoreCase = true) }.forEach { busy += it.id }
@@ -229,6 +231,11 @@ class DevicesBridge internal constructor(
 ) {
     private val records = MutableStateFlow(storage.load())
     private val credentials = MutableStateFlow<List<KnownRecord>>(emptyList())
+
+    init {
+        // Wi-Fi services carry only a hash of their Thing, matched against every Thing known here.
+        state.knownThings = { (records.value + credentials.value).map { it.thing } }
+    }
     private val collecting = MutableStateFlow(false)
     private var queue: CollectAllQueue? = null
 
@@ -269,14 +276,17 @@ class DevicesBridge internal constructor(
     /**
      * Validate BLE INFO before a link may expose readings, credentials or archive operations.
      * A new thing on the same hardware starts a new archive epoch; old files keep their thing.
+     * [firmware] is INFO `fw`. A changed hardware id is pinned again only when it differs from the
+     * saved record's, the reflash that salts the id (#172). The old credential then goes, since its
+     * hardware id no longer matches, and this link fetches a new token quietly.
      */
-    fun sensorOpened(peripheral: String, name: String?, thing: String, device: String): SensorOpenResult {
+    fun sensorOpened(peripheral: String, name: String?, thing: String, device: String, firmware: String? = null): SensorOpenResult {
         val previous = records.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val credential = credentials.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val expected = previous ?: credential
         val decision = DeviceContinuityPolicy.evaluate(
-            expected?.let { DeviceContinuityPolicy.Identity(it.peripheral, it.device, it.thing) },
-            DeviceContinuityPolicy.Identity(peripheral, device, thing),
+            expected?.let { DeviceContinuityPolicy.Identity(it.peripheral, it.device, it.thing, it.firmware) },
+            DeviceContinuityPolicy.Identity(peripheral, device, thing, firmware),
             authenticatedBle = true,
         )
         if (decision is DeviceContinuityPolicy.Decision.Reject) {
@@ -290,7 +300,7 @@ class DevicesBridge internal constructor(
         val staleCredential = credential?.takeIf { it.device != device.lowercase() || it.thing != thing || decision.invalidateLanToken }
         val older = (listOfNotNull(expected?.thing?.takeIf { it != thing }) + previous?.olderThings.orEmpty())
             .filter { it != thing }.distinct()
-        save(IosKnown.remember(records.value, KnownRecord(peripheral, name?.takeIf { it.isNotBlank() } ?: previous?.name, thing, device.lowercase(), now(), older)))
+        save(IosKnown.remember(records.value, KnownRecord(peripheral, name?.takeIf { it.isNotBlank() } ?: previous?.name, thing, device.lowercase(), now(), older, firmware)))
         return SensorOpenResult(true, null, staleCredential?.device)
     }
 
@@ -381,7 +391,7 @@ class DevicesBridge internal constructor(
                 it.device.equals(verified, ignoreCase = true)
             }?.peripheral
         }
-        val thing = state.lanInfo[name]?.thing ?: state.lanThings[name] ?: return null
+        val thing = state.lanInfo[name]?.thing ?: state.lanThings[name]?.takeIf(String::isNotEmpty) ?: return null
         return (credentials.value + records.value).firstOrNull { it.thing == thing }?.peripheral
     }
 
@@ -401,7 +411,7 @@ class DevicesBridge internal constructor(
 
     internal fun knownNow(): List<KnownSensor> = IosKnown.merge(records.value, credentials.value)
 
-    internal fun wifiNow(): List<WifiSensor> = state.lanDevices.map { WifiSensor(it, state.lanThings[it]) }
+    internal fun wifiNow(): List<WifiSensor> = state.lanDevices.map { WifiSensor(it, state.lanThings[it]?.takeIf(String::isNotEmpty)) }
 
     internal fun activeNow(): List<ActiveLink> {
         val name = (state.selectedId ?: state.reconnectingId ?: state.failedId)?.let { id ->

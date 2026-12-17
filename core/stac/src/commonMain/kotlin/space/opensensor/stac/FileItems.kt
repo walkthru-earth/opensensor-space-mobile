@@ -60,12 +60,16 @@ sealed interface FileItemResult {
     /**
      * The footer names no rotation window, or one the profile does not allow. It allows 600, 900, 1800
      * and 3600 seconds ([OpenSensorFooter.ROTATION_WINDOWS_S]), so the file's window cannot be placed.
+     * opensensor-space-firmware before 2a467cd (2026-11-19) could write a sidecar for such a file. It
+     * stays in the local archive and is never published.
      */
     data object NoRotationWindow : NoItem
 
     /**
      * The `HHMM` of the file name, [named], is not the UTC start of the rotation window that holds the
      * first row, [window]. The board names its files after that window, so the name and the rows disagree.
+     * opensensor-space-firmware before 2a467cd (2026-11-19) could write a sidecar for such a file. It
+     * stays in the local archive and is never published.
      */
     data class WindowMismatch(val named: String, val window: String) : NoItem
 
@@ -89,11 +93,41 @@ sealed interface FileItemResult {
 }
 
 /**
+ * The two File Item forms under the stac-opensensor v0.1.0 URLs, "File Item forms" in PROFILE.md at
+ * stac-opensensor dbcc4a41, which calls I1 the earlier form and I2 the current one. The Item's own
+ * `parent` link names its form, [parentHref]. Both have the same `root` and `collection` links and the
+ * same `stac_extensions`, and a file gets an Item in one form exactly when it gets one in the other.
+ */
+enum class ItemForm(val parentHref: String) {
+    /**
+     * I1. `parent` is the Thing Collection, `../../../collection.json`, and the data asset has no title
+     * or description. `scripts/canonical.mjs` builds identical Item bytes at stac-opensensor main
+     * commits 83787768, e9981360 and 204365f9.
+     */
+    I1_COLLECTION_PARENT("../../../collection.json"),
+
+    /**
+     * I2. `parent` is the month Catalog, `../catalog.json`, and the data asset carries
+     * [FileItems.DATA_TITLE] and [FileItems.DATA_DESCRIPTION] after `roles`, as `scripts/canonical.mjs`
+     * builds it at stac-opensensor commit dbcc4a41. The phone's own Items use it.
+     */
+    I2_CATALOG_PARENT("../catalog.json"),
+    ;
+
+    companion object {
+        /** The form whose `parent` link is [href], or null when [href] names neither. */
+        fun ofParent(href: String?): ItemForm? = entries.firstOrNull { it.parentHref == href }
+    }
+}
+
+/**
  * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.1.0
- * profile, as `scripts/canonical.mjs` builds it at main commit 204365f929e6f77bcaa6e70a0245c96cadc5c115.
- * The board writes this Item as a sidecar beside its file, and the phone is its transport and
- * validator. An Item built here must equal the board's Item as JSON values. Once upload exists, the
- * phone uploads the board's sidecar `.json` together with its `.parquet`.
+ * profile, in one of the two [ItemForm]s. The board writes this Item as a sidecar beside its file, and
+ * the phone is its transport and validator. An Item built here must equal the board's Item as JSON
+ * values. Once upload exists, the phone uploads the board's sidecar `.json` together with its `.parquet`.
+ * The [FileItemResult.NoItem] reasons follow `scripts/canonical.mjs` at 204365f9 and dbcc4a41, which
+ * refuse a rotation outside 600, 900, 1800 and 3600 s and a file name `HHMM` that is not the window of
+ * the earliest row since stac-opensensor 5fffd2a.
  * Pure. It reads the verified file bytes and never uploads, writes or logs.
  *
  * The geometry is H3 cells only, never a device position. A fixed Thing gets its one cell polygon
@@ -111,15 +145,30 @@ object FileItems {
     const val STAC_VERSION = "1.1.0"
     const val GRID_EXTENSION = "https://stac-extensions.github.io/grid/v1.1.0/schema.json"
 
+    /** Where every stac-opensensor schema and profile URL starts, of any version. */
+    const val OPENSENSOR_BASE = "https://walkthru-earth.github.io/stac-opensensor/"
+
+    /** The v0.1.0 extension schema and profile, the only stac-opensensor URLs a File Item lists. */
+    const val OPENSENSOR_SCHEMA = "${OPENSENSOR_BASE}v0.1.0/schema.json"
+    const val OPENSENSOR_PROFILE = "${OPENSENSOR_BASE}v0.1.0/profile.json"
+
     /** Every extension a File Item can list, in the profile's order. A moving Item leaves out [GRID_EXTENSION]. */
     val EXTENSIONS = listOf(
         "https://stac-extensions.github.io/table/v1.3.0/schema.json",
         "https://stac-extensions.github.io/file/v2.1.0/schema.json",
         GRID_EXTENSION,
         "https://stac-extensions.github.io/anonymized-location/v1.0.0/schema.json",
-        "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/schema.json",
-        "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/profile.json",
+        OPENSENSOR_SCHEMA,
+        OPENSENSOR_PROFILE,
     )
+
+    /** The `root` and `collection` links of every Item, either form. */
+    const val ROOT_HREF = "../../../../catalog.json"
+    const val COLLECTION_HREF = "../../../collection.json"
+
+    /** The data asset title and description of an [ItemForm.I2_CATALOG_PARENT] Item, the same for every file. */
+    const val DATA_TITLE = "Parquet data file"
+    const val DATA_DESCRIPTION = "One rotation window of the Thing samples, one row per sample, with a native GEOMETRY point column."
 
     /**
      * `anon:size` of every Item, fixed or moving. Twice the mean H3 edge at resolution 8 in degrees,
@@ -151,6 +200,8 @@ object FileItems {
      * policy (`PublishGate` in `:core:thing`). Any other cell gives [FileItemResult.WrongResolution],
      * so the Item only names cells the file itself holds and equals the one the board wrote.
      * [publishedRes] has no default, so every caller states the precision it publishes.
+     * [form] sets the `parent` link and whether the data asset has a title and description, nothing
+     * else. It has no default either, so every caller states which form it builds.
      */
     fun build(
         fileName: String,
@@ -158,6 +209,7 @@ object FileItems {
         footer: OpenSensorFooter?,
         template: BoardTemplate,
         publishedRes: Int,
+        form: ItemForm,
         h3: H3Grid = platformH3Grid(),
     ): FileItemResult {
         require(publishedRes in 0..H3Index.MAX_RES) { "publishedRes $publishedRes is not an H3 resolution" }
@@ -220,15 +272,19 @@ object FileItems {
                 }
             }
             putJsonArray("links") {
-                link("root", "../../../../catalog.json")
-                link("parent", "../../../collection.json")
-                link("collection", "../../../collection.json")
+                link("root", ROOT_HREF)
+                link("parent", form.parentHref)
+                link("collection", COLLECTION_HREF)
             }
             putJsonObject("assets") {
                 putJsonObject("data") {
                     put("href", "./$fileName")
                     put("type", PARQUET_MEDIA_TYPE)
                     putJsonArray("roles") { add("data") }
+                    if (form == ItemForm.I2_CATALOG_PARENT) {
+                        put("title", DATA_TITLE)
+                        put("description", DATA_DESCRIPTION)
+                    }
                     put("file:size", reader.size)
                     put("file:checksum", FileChecksum.multihash(sha256Hex(reader)))
                     put("table:row_count", rows)

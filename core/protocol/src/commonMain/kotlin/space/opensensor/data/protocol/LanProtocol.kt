@@ -24,11 +24,35 @@ object LanProtocol {
     const val DEVICE_IDLE_LIMIT_MS = 300_000L
     const val KEEPALIVE_AFTER_IDLE_MS = 120_000L
 
-    /** TXT keys advertised with the service. */
+    /**
+     * The TXT keys advertised with the service, and the only ones (#172). The Thing id and the
+     * hardware id are not on the LAN. `thash` is [thingHash] of the Thing id.
+     */
     const val TXT_PROTO = "proto"
-    const val TXT_THING = "thing"
-    const val TXT_DEV = "dev"
+    const val TXT_THASH = "thash"
     const val TXT_FW = "fw"
+
+    /** The ASCII bytes hashed in front of the Thing id for `thash`. */
+    const val THING_HASH_DOMAIN = "opensensor-mdns-thing-v1"
+
+    /** `thash` is this many lowercase hex digits, the first four bytes of the digest. */
+    const val THING_HASH_CHARS = 8
+
+    /**
+     * The TXT `thash` of [thing]: the first [THING_HASH_CHARS] lowercase hex digits of SHA-256 over
+     * [THING_HASH_DOMAIN] followed by the exact INFO `thing` string, with no prefix, separator or NUL.
+     * A phone computes it for each Thing it knows to pick the service, then confirms the Thing id
+     * from HELLO. It hides the id from the LAN, it does not make the service unlinkable to it.
+     */
+    fun thingHash(thing: String): String {
+        val bytes = (THING_HASH_DOMAIN + thing).encodeToByteArray()
+        val digest = Sha256().apply { update(bytes, 0, bytes.size) }.digest()
+        return digest.copyOf(THING_HASH_CHARS / 2).toHex()
+    }
+
+    /** True for a well formed `thash`, exactly [THING_HASH_CHARS] lowercase hex digits. */
+    fun isThingHash(value: String?): Boolean =
+        value != null && value.length == THING_HASH_CHARS && value.all { it in '0'..'9' || it in 'a'..'f' }
 
     fun handshake(token: ByteArray): ByteArray {
         require(token.size == LAN_TOKEN_BYTES) { "token must be $LAN_TOKEN_BYTES bytes" }

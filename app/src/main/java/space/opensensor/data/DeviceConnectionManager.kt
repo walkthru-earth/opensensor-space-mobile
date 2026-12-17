@@ -45,6 +45,9 @@ class DeviceConnectionManager @Inject constructor(
     }
 
     val lanDevices get() = discovery.devices
+
+    /** Every resolved Wi-Fi service, with its Thing once matched, for the Wi-Fi rows of My devices. */
+    val lanServices get() = discovery.services
     val lanDiscoveryError get() = discovery.error
     fun setLanDiscoveryActive(active: Boolean) = discovery.setActive(active)
 

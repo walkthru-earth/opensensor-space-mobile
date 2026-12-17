@@ -35,10 +35,14 @@ concern you are changing in `docs/README.md`.
   GETs of the public discover feed and basemap, and of a file's board template from
   its footer href on the firmware template host when nothing on the phone resolves it
   (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings
-  switch turns all of them off (`docs/devices-and-discovery.md`). Nothing uploads. Upload is not
-  built, and `:core:thing` holds only its gate (`PublishGate`, `UploadConsent`). When it lands it
-  stays off by default and is enabled only per device, from that device's settings, with
-  confirmation, under CC BY 4.0. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
+  switch turns all of them off (`docs/devices-and-discovery.md`). The phone uploads nothing itself.
+  The board uploads to the owner's own object storage (firmware pages 8 to 12), set and changed
+  only from the Cloud upload card of that device's settings (`:feature:device`). It is off by
+  default, turned on per device only after a confirmation that states CC BY 4.0, and
+  `:core:thing` keeps the publishing gate (`PublishGate`, `UploadConsent`). Write keys (`up.s3.key_id`,
+  `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on their way to the board.
+  They are typed by the owner, held in memory, sent only over bonded Bluetooth in pairing mode
+  random or fixed, and never stored, logged or read back. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
   Discover or on the area map of setup and Device settings. The coarse fix only moves
   the map. The user taps the selected H3 cell, and the app sends only that cell on
   explicit Save. Never persist, log or send the original fix.

@@ -175,6 +175,54 @@ class DevicesBridgeTest {
         assertEquals(listOf("st-c", "st-b", "st-a"), bridge.thingsFor(a))
     }
 
+    @Test fun aReflashWithANewHardwareIdIsPinnedAgainAndDropsTheOldCredential() {
+        val storage = MemoryStorage()
+        val bridge = bridge(storage = storage)
+        assertTrue(bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff", "fw-1").accepted)
+        bridge.credentialsChanged(listOf(a), listOf("st-a"), listOf("aabbccddeeff"))
+        val reflashed = bridge.sensorOpened(a, "Kitchen", "st-a", "112233445566", "fw-2")
+        assertTrue(reflashed.accepted)
+        assertEquals("aabbccddeeff", reflashed.credentialToRemove, "the credential names the old hardware id")
+        assertEquals("112233445566", bridge.deviceFor(a))
+        assertEquals("fw-2", storage.records.single().firmware)
+        assertEquals(listOf("st-a"), bridge.thingsFor(a), "the same Thing, no new epoch")
+    }
+
+    @Test fun aNewHardwareIdUnderTheSameFirmwareIsRefused() {
+        val bridge = bridge()
+        bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff", "fw-1")
+        val refused = bridge.sensorOpened(a, "Kitchen", "st-a", "112233445566", "fw-1")
+        assertFalse(refused.accepted)
+        assertEquals(CompanionNotice.HARDWARE_CHANGED, refused.notice)
+        assertEquals("aabbccddeeff", bridge.deviceFor(a))
+    }
+
+    @Test fun aKeychainOnlyRecordCannotRepinTheHardwareId() {
+        val bridge = bridge()
+        bridge.credentialsChanged(listOf(a), listOf("st-a"), listOf("aabbccddeeff"))
+        assertFalse(bridge.sensorOpened(a, "Kitchen", "st-a", "112233445566", "fw-2").accepted, "no firmware of a last session")
+    }
+
+    @Test fun wifiServicesMatchEveryKnownThingByItsHash() {
+        val thing = "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0"
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        assertNull(state.lanThing("7f346482"), "nothing known yet")
+        bridge.sensorOpened(a, "Kitchen", thing, "aabbccddeeff", "fw-1")
+        assertEquals(thing, state.lanThing("7f346482"))
+        bridge.credentialsChanged(listOf(b), listOf("fixture"), listOf("112233445566"))
+        assertEquals("fixture", state.lanThing("bb8d19f2"), "a Keychain-only Thing matches too")
+        assertNull(state.lanThing("00000000"))
+        assertNull(state.lanThing("7F346482"))
+        assertNull(state.lanThing(null))
+        assertFalse(state.isThingHash("7f34648"))
+        assertTrue(state.isThingHash("7f346482"))
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("aq-kitchen", "aq-unknown"), listOf(thing, ""))
+        assertEquals(listOf(thing, null), bridge.wifiNow().map { it.thing }, "an unmatched service has no thing")
+        assertNull(bridge.peripheralForLan("aq-unknown"))
+    }
+
     @Test fun keychainOnlyEnrollmentAlsoPinsHardwareAndThing() {
         val bridge = bridge()
         bridge.credentialsChanged(listOf(a), listOf("st-a"), listOf("aabbccddeeff"))

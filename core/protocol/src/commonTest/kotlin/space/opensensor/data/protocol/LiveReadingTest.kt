@@ -13,8 +13,8 @@ import kotlin.test.assertTrue
 class LiveReadingTest {
     private fun thing(dict: String): Thing = assertNotNull(BundledCatalog.thing("thing", dict))
 
-    private val cores3 = thing("f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370")
-    private val waveshare = thing("a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809")
+    private val cores3 = thing("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
+    private val waveshare = thing("c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
 
     @Test
     fun `CoreS3 reads its board temperature from imu_t and hides the always null t and rh`() {

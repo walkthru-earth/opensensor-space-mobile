@@ -56,8 +56,9 @@ Rules that hold across modules.
   a code branch or a schema string check in a screen. `:core:model` holds
   the data model (#183) and the bundled board templates and app profiles under
   `core/model/bundled/` (#184). `bundled/templates/` is opensensor-space-firmware `docs/shared/templates` copied
-  byte for byte at `b6c84e0`, three boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G and ELECROW
-  CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`), and `bundled/profiles/` holds the
+  byte for byte at `dc55ab8` (unchanged since `8d418c7`), four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
+  CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`, and Waveshare ESP32-S3-ePaper-3.97 SEN63C,
+  `waveshare-esp32-s3-epaper-397`), and `bundled/profiles/` holds the
   CoreS3 and Waveshare profiles (marked `-text`, excluded from the whitespace hooks), and `BundledTemplateBytesTest`
   checks each file's SHA-256 against its `index.json` desc and its pinned hash, `index.json`
   included, so never reformat it and update the pins with each copy. A re-copy is

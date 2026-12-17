@@ -24,6 +24,8 @@ import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.Request
+import space.opensensor.data.protocol.UploadStatus
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.siteOf
 import space.opensensor.data.sync.AdaptiveReadWindow
 import space.opensensor.data.sync.ClockSyncAction
@@ -59,7 +61,8 @@ open class DeviceErrorException(val frame: Frame.Error) : Exception(frame.descri
 }
 
 /**
- * A `SET_CONFIG` carrying `wifi.psk` or `ble.pin` was refused before it was written, because the
+ * A `SET_CONFIG` carrying a secret (`wifi.psk`, `ble.pin` or an upload access key id, secret,
+ * `sck_` key or SAS) was refused before it was written, because the
  * session runs on a pipe that may not carry secrets (plaintext LAN). Nothing was sent. The caller
  * offers the Bluetooth reconnect instead (#155).
  */
@@ -490,6 +493,30 @@ class DeviceSession(
         val page = config(Request.GetConfigPage(Request.GetConfigPage.BOARD_SETTINGS), "GET_CONFIG board settings")
         return BoardSettings.parse(page.rawJson)
     }
+
+    /**
+     * The committed upload target, `GET_CONFIG` page 8 merged with pages 9, 10 and 12, or null when
+     * the board offers no upload. Page 8 answering `ERROR` 1 (`page`) or an unknown opcode, or a
+     * page 8 without an `up` object, means no upload, and pages 9 to 12 are not asked. Once page 8
+     * answered, an `ERROR` from pages 9, 10 or 12 is thrown.
+     */
+    suspend fun getUploadTarget(): UploadTarget? {
+        val page8 = try {
+            config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_TARGET), "GET_CONFIG upload target")
+        } catch (e: DeviceErrorException) {
+            if (e.protocolError == ProtocolError.MALFORMED_REQUEST || e.protocolError == ProtocolError.UNKNOWN_OPCODE) return null
+            throw e
+        }
+        if (!UploadTarget.offered(page8.rawJson)) return null
+        val page9 = config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_ENDPOINT), "GET_CONFIG upload endpoint")
+        val page10 = config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_PREFIX), "GET_CONFIG upload prefix")
+        val page12 = config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_HOST), "GET_CONFIG upload host")
+        return UploadTarget.parse(page8.rawJson, page9.rawJson, page10.rawJson, page12.rawJson)
+    }
+
+    /** The uploader status and the last test result, `GET_CONFIG` page 11. An `ERROR` is thrown. */
+    suspend fun getUploadStatus(): UploadStatus =
+        UploadStatus.parse(config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_STATUS), "GET_CONFIG upload status").rawJson)
 
     /** One `CONFIG`, or `CONFIG_CHUNK` slices that end the reply once they add up. */
     private suspend fun config(request: Request, label: String): ConfigSnapshot {

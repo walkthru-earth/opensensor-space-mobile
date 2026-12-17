@@ -24,8 +24,8 @@ const val HOUR_S = 1_792_846_800L
 const val FILE_NAME = "data_1300_0f3a9c2e5b7d41e8a6c3f0b2d9e4a713_2881-3240-0.parquet"
 
 /** The bundled CoreS3 and Waveshare templates, pinned by dictionary. */
-val coreS3Template: BoardTemplate = checkNotNull(BundledCatalog.template("f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"))
-val waveshareTemplate: BoardTemplate = checkNotNull(BundledCatalog.template("a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809"))
+val coreS3Template: BoardTemplate = checkNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
+val waveshareTemplate: BoardTemplate = checkNotNull(BundledCatalog.template("c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40"))
 
 val h3: H3Grid = platformH3Grid()
 

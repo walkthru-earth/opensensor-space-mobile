@@ -8,6 +8,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** The upload secrets of the firmware Keys table, sent over bonded Bluetooth only. */
+private val UPLOAD_SECRETS = setOf("up.s3.key_id", "up.s3.secret", "up.sc.key", "up.az.sas", "up.az.sas.add")
+
 /** The app allowlist of SET_CONFIG keys and its floor rules (#225). */
 class ConfigFieldTest {
     /** Every builder method once, so the table and the builder cannot drift apart. */
@@ -18,6 +21,23 @@ class ConfigFieldTest {
         addAll(ConfigPatch.build { sensorIdentity("Acme", "X1", "X1-0042", batchCandidate = false) }.keys)
         addAll(ConfigPatch.build { site(SiteField.entries.associateWith { "" }) }.keys)
         addAll(ConfigPatch.build { setupAck(version = 7, ack = 0) }.keys)
+        addAll(UPLOAD_KEYS)
+    }
+
+    /** Every upload key, from the plans and actions of [UploadRequests]. */
+    private val UPLOAD_KEYS: Set<String> get() = buildSet {
+        val pem = "-----BEGIN CERTIFICATE-----\n${"TUlJ".repeat(80)}\n-----END CERTIFICATE-----\n"
+        val drafts = listOf(
+            UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", ca = CaChange.Replace(pem), keyId = "EXAMPLEKEYID", secret = "example-secret"),
+            UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"),
+            UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
+        )
+        for (d in drafts) {
+            val plan = UploadRequests.plan(d, null, null, null) as UploadPlan.Ready
+            plan.requests.forEach { addAll(it.keys) }
+        }
+        UploadAction.entries.forEach { addAll(UploadRequests.action(it).keys) }
+        addAll(UploadRequests.on(true).keys)
     }
 
     @Test
@@ -52,7 +72,8 @@ class ConfigFieldTest {
             "thing.deployment_id" to ConfigGroup.SITE,
             "thing.setup_ack" to ConfigGroup.OTHER,
             "thing.setup_v" to ConfigGroup.OTHER,
-        )
+        ) + UPLOAD_KEYS.associateWith { ConfigGroup.UPLOAD }
+        assertEquals(30, UPLOAD_KEYS.size)
         assertEquals(expected.keys, ConfigFields.ALL.map { it.key }.toSet())
         expected.forEach { (key, group) -> assertEquals(group, ConfigFields.groupOf(key), key) }
     }
@@ -68,7 +89,7 @@ class ConfigFieldTest {
 
     @Test
     fun `secret keys come from the table`() {
-        assertEquals(setOf("wifi.psk", "ble.pin"), ConfigFields.SECRET_KEYS)
+        assertEquals(setOf("wifi.psk", "ble.pin") + UPLOAD_SECRETS, ConfigFields.SECRET_KEYS)
         assertEquals(ConfigFields.SECRET_KEYS, ConfigPatch.SECRET_KEYS)
         assertTrue(ConfigPatch.build { wifiPsk("aaaaaaaa") }.carriesSecret)
         assertFalse(ConfigPatch.build { wifiSsid("home") }.carriesSecret)
@@ -117,7 +138,7 @@ class ConfigFieldTest {
             ConfigField("panel.code", FieldType.Text(0, 8), Applies.IMMEDIATELY, secret = true, page = BOARD),
         )
         assertTrue(ConfigFields.merge(secrets).isEmpty())
-        assertEquals(setOf("wifi.psk", "ble.pin"), ConfigFields.SECRET_KEYS)
+        assertEquals(setOf("wifi.psk", "ble.pin") + UPLOAD_SECRETS, ConfigFields.SECRET_KEYS)
     }
 
     @Test
@@ -125,7 +146,8 @@ class ConfigFieldTest {
         val reserved = ConfigFields.RESERVED_PREFIXES.map { prefix ->
             ConfigField("${prefix}extra", FieldType.Toggle, Applies.IMMEDIATELY, page = BOARD)
         } + ConfigField("location.phone_cell", FieldType.H3Cell, Applies.NEXT_SAMPLE, page = BOARD)
-        assertEquals(8, ConfigFields.RESERVED_PREFIXES.size)
+        assertEquals(9, ConfigFields.RESERVED_PREFIXES.size)
+        assertTrue("up." in ConfigFields.RESERVED_PREFIXES)
         assertTrue(ConfigFields.merge(reserved).isEmpty())
         assertTrue(ConfigFields.merge(listOfNotNull(ConfigFields.declared("wifi.extra", "boolean", emptyList(), "immediately", BOARD))).isEmpty())
         // The clock keys belong to the app too. A template's ntp. key is refused like the others.
