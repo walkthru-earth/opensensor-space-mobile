@@ -14,9 +14,10 @@ gate when a `:core` source names one. Open the doc of the module you change.
 | `net/` | HTTP range reads (`HttpRangeSource`) and the disk block cache (`CachedRangeSource`, `BlockCache`) | [parquet](../docs/parquet.md) |
 | `storage/` | `StorageClass`, `StorageRoots`, `AtomicFiles`, `StorageBudget`, `RetentionPolicy`, `QuotaEnforcer`, `MemoryPressure` | [data model](../docs/data-model.md) |
 | `storage/testkit/` | `FakeStorageBudget` for tests | [data model](../docs/data-model.md) |
-| `archive/` | The archive layout, the verifier, records and the `ArchiveStore` and `ArchiveIndex` ports | [data model](../docs/data-model.md) |
+| `archive/` | The archive layout, the verifier, records, `HivePartition`, the `ArchiveWriters` gates and the `ArchiveStore` and `ArchiveIndex` ports | [data model](../docs/data-model.md) |
 | `sync/` | `LinkSession`, `DeviceSession`, `SyncEngine`, `ArchiveCollector`, `CollectionController` in `collection/`, `DeviceCoordinator`, `StorageJanitor`, `SmartSyncPolicy` | [sync engine](../docs/sync-engine.md), [transports](../docs/transports.md) |
-| `history/` | Metrics, indexing, tiers, daily Parquet, `HistoryOrchestrator`, `DeviceCapabilities`, `BoardDescriptors`, `TemplateHrefs`, `LegacyFileCleanup` | [history pipeline](../docs/history-pipeline.md) |
+| `history/` | Metrics, indexing, tiers, daily Parquet, `HistoryOrchestrator`, `HistoryStartup`, `DeviceCapabilities`, `ServedTemplates`, `TemplateLink`, `LegacyFileCleanup` | [history pipeline](../docs/history-pipeline.md) |
+| `templates/` | `BoardDescriptors` (a template the board serves over `GET_DESCRIPTOR`) and `TemplateHrefs` (a template a file footer links to), both filling `ServedTemplates` | [history pipeline](../docs/history-pipeline.md) |
 | `database/` | The Room KMP database (`AppDatabase`), its DAOs, migrations and exported schemas | [data model](../docs/data-model.md) |
 | `publicfeed/` | The Discover feed port, H3 (`H3Grid`) and the viewport cover | [devices and discovery](../docs/devices-and-discovery.md) |
 | `units/` | Display units and the UCUM symbols (`UcumDisplay`) | [screens](../docs/screens.md) |
@@ -30,8 +31,13 @@ Rules that hold across modules.
 - Every file writer goes through `AtomicFiles`. `StorageJanitor` sweeps Scratch at start, enforces
   the derived quota and never deletes Durable data. Only the user's old format cleanup in Settings
   (`LegacyFileCleanup`) removes archive files, phone only, and leaves a `PrunedFiles` record.
-- One `DeviceCoordinator` per archive owns thing admission, writer leases, thing gates and
-  tombstones. Every archive index write takes its thing gate, lease first then gate, readers never.
+- One `DeviceCoordinator` per archive owns thing admission and tombstones, and delegates the writer
+  leases and thing gates to `ArchiveGates` in `:core:archive`, which `:core:history` sees as
+  `ArchiveWriters`. Every archive index write takes its thing gate, lease first then gate, readers never.
+- `:core:history` main code never depends on `:core:sync` or `:core:net`. Steps that need them come
+  in as lambdas to `HistoryStartup`, and template fetching lives in `:core:templates`.
+  `:core:database` exposes no History type. No package is declared in two `:core` modules
+  (`CorePackagesAreNotSplitTest`).
 - `ParquetFile` and `ByteReader` are `AutoCloseable`, open them with `use`.
 - Each app builds the `ThingKinds` registry as a plain list, Android in `data/di/ThingModule` and
   iOS in `ThingKindsIos.kt`, with no self registration, and hands `ThingKinds.metricProviders` to
@@ -50,8 +56,9 @@ Rules that hold across modules.
   a code branch or a schema string check in a screen. `:core:model` holds
   the data model (#183) and the bundled board templates and app profiles under
   `core/model/bundled/` (#184). `bundled/templates/` is opensensor-space-firmware `docs/shared/templates` copied
-  byte for byte at `b6c84e0`, three boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G and ELECROW
-  CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`), and `bundled/profiles/` holds the
+  byte for byte at `dc55ab8` (unchanged since `8d418c7`), four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
+  CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`, and Waveshare ESP32-S3-ePaper-3.97 SEN63C,
+  `waveshare-esp32-s3-epaper-397`), and `bundled/profiles/` holds the
   CoreS3 and Waveshare profiles (marked `-text`, excluded from the whitespace hooks), and `BundledTemplateBytesTest`
   checks each file's SHA-256 against its `index.json` desc and its pinned hash, `index.json`
   included, so never reformat it and update the pins with each copy. A re-copy is

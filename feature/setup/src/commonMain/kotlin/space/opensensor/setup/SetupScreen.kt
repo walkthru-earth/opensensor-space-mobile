@@ -41,7 +41,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -60,6 +59,7 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.device.BondsCard
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigController
@@ -198,7 +198,7 @@ fun SetupScreen(
 
 /** A board step's template label in the app language, else the page's own title. */
 @Composable
-private fun pageTitle(s: SetupUiState): String = s.title(Locale.current.language) ?: stringResource(pageTitleRes(s))
+private fun pageTitle(s: SetupUiState): String = s.title(preferredLanguage()) ?: stringResource(pageTitleRes(s))
 
 private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.page) {
     SetupPage.Find, SetupPage.Loading -> Res.string.setup_title

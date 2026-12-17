@@ -316,7 +316,7 @@ fun PairingCard(state: DeviceConfigUiState, onSave: (PairingChoice) -> Unit, onR
                 label = { Text(stringResource(if (current == PairMode.FIXED) Res.string.pairing_new_pin else Res.string.pairing_pin)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+                visualTransformation = secretMask(revealed),
                 trailingIcon = {
                     IconButton(onClick = { showPin = !showPin }, enabled = !captured) {
                         Icon(
@@ -631,7 +631,7 @@ fun WifiCard(
                         onValueChange = { psk = it },
                         label = { Text(stringResource(Res.string.wifi_passphrase_label)) },
                         singleLine = true,
-                        visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+                        visualTransformation = secretMask(revealed),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
                             IconButton(onClick = { showPsk = !showPsk }, enabled = !captured) {
@@ -849,3 +849,10 @@ fun SensorIdentityCard(
         }
     }
 }
+
+/**
+ * The mask of the PIN and Wi-Fi passphrase fields. Compose 1.13 deprecates VisualTransformation in
+ * favour of SecureTextField, a move of both fields to TextFieldState that needs its own phone checks.
+ */
+@Suppress("DEPRECATION")
+private fun secretMask(revealed: Boolean): VisualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation()

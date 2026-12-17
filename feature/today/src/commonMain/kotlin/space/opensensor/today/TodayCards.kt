@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -69,6 +68,7 @@ import space.opensensor.designsystem.nowEpochMillis
 import space.opensensor.designsystem.peacockExpressionFor
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.pm25Label
+import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
 import space.opensensor.family.air.AirProperty
@@ -220,7 +220,7 @@ private fun LiveReading?.column(ds: Datastream?): ThingDatastream? = ds?.let { t
 
 /** The column's label from the app profile in the app's language. */
 @Composable
-internal fun ThingDatastream.localLabel(): String = label(Locale.current.language)
+internal fun ThingDatastream.localLabel(): String = label(preferredLanguage())
 
 /** A temperature in the reader's units, the unit from the column. */
 @Composable
@@ -469,7 +469,7 @@ internal fun EnvironmentCard(
 internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: DetailLevel, modifier: Modifier = Modifier) {
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Eyebrow(stringResource(Res.string.today_so_far), heading = true)
-        today?.let { FitText(it.metric.basis?.let { basis -> pm25Label(basis) } ?: it.metric.label(Locale.current.language), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        today?.let { FitText(it.metric.basis?.let { basis -> pm25Label(basis) } ?: it.metric.label(preferredLanguage()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
         if (today == null) {
             // The Clock card is Developer only, so every level reads here why no timed readings show yet.

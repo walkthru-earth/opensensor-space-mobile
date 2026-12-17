@@ -37,8 +37,8 @@ import space.opensensor.link.LinkState
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.UnavailableKind
 import space.opensensor.model.ThingId
-import space.opensensor.storage.FakeStorageBudget
 import space.opensensor.storage.StorageClass
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

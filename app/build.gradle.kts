@@ -223,6 +223,8 @@ dependencies {
     implementation(project(":family:air"))
     // Request session, sync policies, planner and progress maths, shared with iOS.
     implementation(project(":core:sync"))
+    // Board templates the device serves or a file footer links to (BoardDescriptors, TemplateHrefs).
+    implementation(project(":core:templates"))
     implementation(project(":core:storage"))
     // The Thing kinds the app lists (data/di/ThingModule) and the PublishGate in front of FileItems.
     implementation(project(":core:thing"))
@@ -266,6 +268,11 @@ dependencies {
     // Hilt Dependency Injection
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Lets Hilt read Kotlin 2.5 metadata, see kotlin-metadata-jvm in libs.versions.toml. A constraint,
+    // so it only raises the version Dagger already pulls in and adds nothing of its own.
+    constraints {
+        ksp(libs.kotlin.metadata.jvm) { because("Dagger 2.61 ships kotlin-metadata-jvm 2.3.21, google/dagger#5415") }
+    }
 
     // Arch Components
     implementation(libs.androidx.lifecycle.runtime.compose)

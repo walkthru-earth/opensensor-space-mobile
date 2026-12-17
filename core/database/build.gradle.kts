@@ -14,9 +14,7 @@ kotlin {
         commonMain.dependencies {
             // ArchiveIndex, PrunedFiles and ArchiveRecord are the ports this module adapts.
             api(project(":core:archive"))
-            // IndexedFileInfo (ArchivedFile.info) for the Android History passes.
-            api(project(":core:history"))
-            // KnownDevice is a BackgroundSyncDevice.
+            // Public adapters implement its ports (KnownDevice, RoomListCursors, RoomThingPlaces, RoomThingSources).
             api(project(":core:sync"))
             api(libs.androidx.room.runtime)
             implementation(libs.androidx.sqlite.bundled)

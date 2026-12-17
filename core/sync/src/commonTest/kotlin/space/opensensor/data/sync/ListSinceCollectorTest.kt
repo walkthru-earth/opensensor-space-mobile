@@ -16,7 +16,7 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ListCursor
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ProtocolError
-import space.opensensor.storage.FakeStorageBudget
+import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

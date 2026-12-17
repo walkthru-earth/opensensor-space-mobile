@@ -8,22 +8,12 @@ package space.opensensor.data
  */
 object TransportSelector {
     /**
-     * The port to try over LAN, or null when Bluetooth must be used.
-     *
-     * [knownDeviceId] is the pinned hardware id and [advertisedDev] the mDNS `dev` TXT value. A
-     * pinned id that differs from the advertisement means another board answers under this
-     * thing, so LAN is skipped. A missing or out-of-range [advertisedPort] falls back to the
-     * port stored with the token.
+     * The port to try over LAN, or null when Bluetooth must be used. A missing or out-of-range
+     * [advertisedPort] falls back to the port stored with the token. The TXT record carries no
+     * hardware id (#172), so HELLO after the token is where the Thing and hardware ids are checked.
      */
-    fun lanPort(
-        hasLanToken: Boolean,
-        knownDeviceId: String?,
-        advertisedDev: String?,
-        advertisedPort: Int,
-        knownPort: Int?,
-    ): Int? {
+    fun lanPort(hasLanToken: Boolean, advertisedPort: Int, knownPort: Int?): Int? {
         if (!hasLanToken) return null
-        if (knownDeviceId != null && !knownDeviceId.equals(advertisedDev, ignoreCase = true)) return null
         return advertisedPort.takeIf { it in 1..65535 } ?: knownPort
     }
 }

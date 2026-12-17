@@ -40,7 +40,7 @@ class ThingKindsTest {
     }
 
     /** The CoreS3 dictionary, pinned. */
-    private val coreS3Dict = "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370"
+    private val coreS3Dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
 
     @Test
     fun theBoardSourceIsTheOneTheVersion3MigrationWrites() {

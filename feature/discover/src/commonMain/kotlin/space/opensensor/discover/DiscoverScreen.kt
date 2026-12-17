@@ -40,7 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -194,7 +194,7 @@ private fun DiscoverContent(
     val ink = MaterialTheme.colorScheme.onSurface
     val styleJson = rememberMapStyle(networkAllowed, paper)
     val scope = rememberCoroutineScope()
-    val sheet = rememberBottomSheetScaffoldState(rememberStandardBottomSheetState(initialValue = SheetValue.PartiallyExpanded))
+    val sheet = rememberBottomSheetScaffoldState(rememberBottomSheetState(SheetValue.PartiallyExpanded, setOf(SheetValue.PartiallyExpanded, SheetValue.Expanded)))
     var showAll by rememberSaveable { mutableStateOf(false) }
     // The chart bar being touched or pinned. It filters the map and the list (a cross filter).
     var highlight by remember { mutableStateOf<ValueBand?>(null) }
