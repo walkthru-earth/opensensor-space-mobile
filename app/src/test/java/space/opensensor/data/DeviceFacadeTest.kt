@@ -454,6 +454,24 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a new hardware id after a reflash is pinned again over Bluetooth`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(deviceId = "000000000001", firmware = "fw-before-salt"))
+        h.repo.connect(ADDRESS, "OS-6b40", fake = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        assertEquals(h.device.deviceId, h.knownDao.get(ADDRESS)?.deviceId)
+        assertTrue(h.events.none { it is DeviceEvent.Error })
+    }
+
+    @Test
+    fun `a new hardware id under the same firmware is refused`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(deviceId = "000000000001", firmware = FAKE_FIRMWARE))
+        h.repo.connect(ADDRESS, "OS-6b40", fake = true)
+        h.until { h.events.any { it is DeviceEvent.Error } }
+        assertTrue(h.events.contains(DeviceEvent.Error(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED))))
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    @Test
     fun `forgetting a Thing removes the saved cells of its older epochs`() = harnessTest { h ->
         h.device.locationCell = "8828308281fffff"
         h.repo.connect(ADDRESS, "OS-6b40", fake = true)
@@ -1712,9 +1730,9 @@ class DeviceFacadeTest {
             serviceName = "OS-6b40",
             host = InetAddress.getLoopbackAddress(),
             port = 47390,
-            txt = mapOf(LanFraming.TXT_THING to device.thing, LanFraming.TXT_DEV to device.deviceId),
+            txt = mapOf(LanFraming.TXT_THASH to LanFraming.thingHash(device.thing)),
             lastSeenEpochMs = 0,
-        )
+        ).matched(listOf(device.thing))!!
 
         fun advance(ms: Long) {
             test.advanceTimeBy(ms)
@@ -2043,5 +2061,8 @@ class DeviceFacadeTest {
         val NEW_TOKEN = "1e".repeat(32)
         const val ADDRESS = "E0:5A:1B:F6:6B:40"
         const val STEP_MS = 50L
+
+        /** The INFO `fw` of [FakeTransport]. */
+        const val FAKE_FIRMWARE = "idf-cores3-parquet-v6.15 (fake)"
     }
 }

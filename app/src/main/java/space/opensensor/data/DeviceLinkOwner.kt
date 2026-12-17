@@ -542,7 +542,7 @@ class DeviceLinkOwner @Inject constructor(
         val seen = target ?: lanDevices.value[thing] ?: return LanAttempt.Skipped
         if (seen.thing != thing) return LanAttempt.Skipped
         val host = seen.host ?: return LanAttempt.Skipped
-        val port = TransportSelector.lanPort(known.hasLanToken, known.deviceId, seen.dev, seen.port, known.lanPort) ?: return LanAttempt.Skipped
+        val port = TransportSelector.lanPort(known.hasLanToken, seen.port, known.lanPort) ?: return LanAttempt.Skipped
         val key = lanKey(address) ?: return LanAttempt.Skipped
         val transport = try {
             transportFactory.lan(address, name, host, port, key.token)
@@ -733,8 +733,10 @@ class DeviceLinkOwner @Inject constructor(
             val now = clock.nowEpochMs()
             val previous = knownDeviceDao.get(address)
             val authenticatedBle = transport.kind == TransportKind.BLE || fake
-            val expected = previous?.let { DeviceContinuityPolicy.Identity(it.address, it.deviceId, it.thing) }
-            val continuity = DeviceContinuityPolicy.evaluate(expected, DeviceContinuityPolicy.Identity(address, info.dev, info.thing), authenticatedBle)
+            // The saved firmware is the last session's, read before recordConnection replaces it, so
+            // the policy can tell the salt making reflash that re-pins `dev` (#172).
+            val expected = previous?.let { DeviceContinuityPolicy.Identity(it.address, it.deviceId, it.thing, it.firmware) }
+            val continuity = DeviceContinuityPolicy.evaluate(expected, DeviceContinuityPolicy.Identity(address, info.dev, info.thing, info.fw), authenticatedBle)
             if (continuity is DeviceContinuityPolicy.Decision.Reject) {
                 Log.w(TAG, "identity rejected (${continuity.reason})")
                 lastOpenFailure = DisconnectCause.Rejected("identity ${continuity.reason.name}")
