@@ -208,8 +208,8 @@ firmware) as the firmware contract says.
 
 `status.nt` is the u16 of notice bits (`DeviceStatus.noticeBits`, null on older firmware). Bit 0
 `setup_needed`, 1 `storage_stopped`, 2 `time_needed`, 3 `hold_full`, 4 `flash_fallback`, 5
-`battery_low` (`StatusNotice`). `StatusNotices.raised` lists the raised bits in the firmware priority,
-bit 5, 0, 1, 3, 2, 4, and `StatusNotices.top` is the first, the one the board screen shows. Other bits
+`battery_low`, 6 `upload_stopped` (`StatusNotice`). `StatusNotices.raised` lists the raised bits in the
+firmware priority, bit 5, 0, 1, 3, 2, 4, 6, and `StatusNotices.top` is the first, the one the board screen shows. Other bits
 are ignored. Today shows that one notice (see [screens.md](screens.md)).
 
 `LiveSample` parses LIVE as a map by key name, in any order. `seq` and `mono` are typed
@@ -230,7 +230,7 @@ from the column and its label from the app profile. The thing joins the bundled 
 under `core/model/bundled/templates/` with the app profile under `core/model/bundled/profiles/`
 (`BundledCatalog.thing`). The templates are opensensor-space-firmware `docs/shared/templates` copied byte for
 byte, `<board>/<dict>.json` and `index.json`, and their `live_keys` list the keys in board LIVE order.
-Only the current digest of each board is bundled, copied from opensensor-space-firmware `8d418c7`. CoreS3 (`336d7e6c…`)
+Only the current digest of each board is bundled, copied from opensensor-space-firmware `dc55ab8` (unchanged since `8d418c7`). CoreS3 (`336d7e6c…`)
 sends `imu_t`, the IMU die temperature, shown as board temperature, and `lst`, the light sensor state. Its profile hides `t` and `rh`
 because they are always null on CoreS3. Waveshare (`c99e8c95…`) sends `t`, ambient air
 temperature, `rh` and `bstate`, the battery health code. CrowPanel e-paper SEN63C (`c0d0e077…`) and

@@ -209,4 +209,6 @@
     <string name="notice_hold_full">Still no time, oldest waiting readings dropped</string>
     <string name="notice_time_needed">Waiting for time, connect Wi-Fi or open the app</string>
     <string name="notice_flash_fallback">Saving to internal memory, check the storage card</string>
+    <string name="notice_upload_stopped">Upload stopped, fix it in the OpenSensor app</string>
+    <string name="notice_upload_open">Cloud upload</string>
 </resources>

@@ -241,4 +241,6 @@
     <string name="notice_hold_full">لا وقت بعد، حُذفت أقدم القراءات المنتظرة</string>
     <string name="notice_time_needed">في انتظار الوقت، وصّل شبكة Wi-Fi أو افتح التطبيق</string>
     <string name="notice_flash_fallback">الحفظ في الذاكرة الداخلية، افحص بطاقة التخزين</string>
+    <string name="notice_upload_stopped">الرفع متوقف، أصلحه في تطبيق OpenSensor</string>
+    <string name="notice_upload_open">الرفع إلى السحابة</string>
 </resources>

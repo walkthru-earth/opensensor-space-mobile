@@ -23,15 +23,21 @@ enum class StatusNotice(val bit: Int) {
 
     /** A critical battery on no external power, nothing is recorded until it recovers. */
     BATTERY_LOW(5),
+
+    /**
+     * The uploader stopped and waits for the owner to fix its target (firmware #144). Every row is still
+     * on the card, so it is not a fault. The lowest priority.
+     */
+    UPLOAD_STOPPED(6),
     ;
 
-    /** True when this notice says rows are not being saved as they should. [FLASH_FALLBACK] is the one that is not. */
-    val isFault: Boolean get() = this != FLASH_FALLBACK
+    /** True when this notice says rows are not being saved as they should. [FLASH_FALLBACK] and [UPLOAD_STOPPED] are not. */
+    val isFault: Boolean get() = this != FLASH_FALLBACK && this != UPLOAD_STOPPED
 }
 
 /** Reads the STATUS `nt` u16. The same order as the firmware `notice::kAll`, so the phone shows what the board screen shows. */
 object StatusNotices {
-    /** Highest first. Bit 5, 0, 1, 3, 2, 4. */
+    /** Highest first. Bit 5, 0, 1, 3, 2, 4, 6. */
     val PRIORITY: List<StatusNotice> = listOf(
         StatusNotice.BATTERY_LOW,
         StatusNotice.SETUP_NEEDED,
@@ -39,6 +45,7 @@ object StatusNotices {
         StatusNotice.HOLD_FULL,
         StatusNotice.TIME_NEEDED,
         StatusNotice.FLASH_FALLBACK,
+        StatusNotice.UPLOAD_STOPPED,
     )
 
     /** Every raised notice the app knows, highest priority first. Null (older firmware) and 0 give an empty list. */
