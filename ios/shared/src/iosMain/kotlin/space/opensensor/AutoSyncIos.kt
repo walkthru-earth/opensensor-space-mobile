@@ -11,7 +11,6 @@ private class UserDefaultsAutoSync(private val defaults: NSUserDefaults) : AutoS
     override fun save(text: String) = defaults.setObject(text, KEY)
 
     private companion object {
-        // Separate from devices.known.v1, so the known record format stays five fields.
         const val KEY = "devices.autosync.v1"
     }
 }

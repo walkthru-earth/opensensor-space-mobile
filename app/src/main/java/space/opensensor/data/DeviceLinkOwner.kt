@@ -1874,6 +1874,7 @@ class DeviceLinkOwner @Inject constructor(
                 (listOfNotNull(known?.thing) + thingEpochDao.forDevice(address).map { it.thing }).distinct().forEach { places.remove(it) }
                 sensorSettings.forget(address)
                 knownDeviceDao.delete(address)
+                thingEpochDao.forget(address)
                 true
             }
         } finally {

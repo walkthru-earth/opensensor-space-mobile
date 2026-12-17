@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -84,9 +83,9 @@ internal fun CalendarHeatmap(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val (border, empty) = markColors(MaterialTheme.colorScheme)
-    val labelPx = with(LocalDensity.current) { 10.sp.toPx() }
-    val measurer = rememberTextMeasurer()
     val labelStyle = remember(muted) { chartTextStyle(muted, 10) }
+    val labelPx = with(LocalDensity.current) { labelStyle.fontSize.toPx() }
+    val measurer = rememberTextMeasurer()
     val recorder = LocalChartDrawRecorder.current
 
     // Whole weeks: the first column starts on the Monday on or before `fromS`.
