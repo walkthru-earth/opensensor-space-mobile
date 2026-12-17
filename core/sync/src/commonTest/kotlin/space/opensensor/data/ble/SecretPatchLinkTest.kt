@@ -10,6 +10,11 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.UploadAction
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
+import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.link.LinkSession
 import space.opensensor.link.ScriptedLinkDriver
 import kotlin.test.Test
@@ -19,13 +24,20 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A `SET_CONFIG` carrying `wifi.psk` or `ble.pin` never reaches a LAN driver (#155). Every patch
+ * A `SET_CONFIG` carrying `wifi.psk`, `ble.pin` or an upload secret never reaches a LAN driver (#155). Every patch
  * value here is an obvious placeholder, never a real credential.
  */
 class SecretPatchLinkTest {
     private val pskPatch = ConfigPatch.build { wifiSsid("<dev ssid>"); wifiPsk("<dev psk>"); wifiOn(true) }
     private val pinPatch = ConfigPatch.build { blePair(PairMode.FIXED); blePin("000000") }
     private val plainPatch = ConfigPatch.build { wifiOn(false); lanOn(true) }
+
+    /** Each upload request that holds a secret, from the plans of every kind. Placeholders only. */
+    private val uploadSecretPatches: List<ConfigPatch> = listOf(
+        UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", keyId = "EXAMPLEKEYID", secret = "example-secret"),
+        UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"),
+        UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
+    ).flatMap { (UploadRequests.plan(it, null, null, null) as UploadPlan.Ready).requests }.filter { it.carriesSecret }
 
     /**
      * A driver of [driverKind] behind a transport that claims [label]. iOS can label a connection
@@ -60,6 +72,28 @@ class SecretPatchLinkTest {
         val (driver, session) = session(TransportKind.LAN, label = TransportKind.BLE)
         assertFailsWith<SecretNeedsBluetoothException> { session.setConfig(pskPatch) }
         assertTrue(driver.sent.isEmpty())
+    }
+
+    @Test
+    fun everyUploadSecretNeverReachesALanDriver() = runTest {
+        val secretKeys = uploadSecretPatches.flatMap { it.keys }.filter { it in ConfigPatch.SECRET_KEYS }.toSet()
+        assertEquals(setOf("up.s3.key_id", "up.s3.secret", "up.sc.key", "up.az.sas", "up.az.sas.add"), secretKeys)
+        for (patch in uploadSecretPatches) {
+            val (driver, session) = session(TransportKind.LAN, label = TransportKind.BLE)
+            assertFailsWith<SecretNeedsBluetoothException>(patch.describe()) { session.setConfig(patch) }
+            assertTrue(driver.sent.isEmpty(), patch.describe())
+        }
+    }
+
+    @Test
+    fun uploadSecretsGoOverBluetoothAndPlainUploadKeysOverLan() = runTest {
+        val (ble, bleSession) = session(TransportKind.BLE)
+        uploadSecretPatches.forEach { bleSession.setConfig(it) }
+        assertEquals(uploadSecretPatches.size, ble.sent.size)
+        val (lan, lanSession) = session(TransportKind.LAN)
+        lanSession.setConfig(UploadRequests.on(true))
+        lanSession.setConfig(UploadRequests.action(UploadAction.TEST))
+        assertEquals(listOf(Opcode.SET_CONFIG, Opcode.SET_CONFIG), lan.sent)
     }
 
     @Test
