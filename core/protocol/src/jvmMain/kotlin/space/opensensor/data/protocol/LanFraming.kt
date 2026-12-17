@@ -30,9 +30,10 @@ object LanFraming {
 
     /** TXT keys advertised with the service. */
     const val TXT_PROTO = LanProtocol.TXT_PROTO
-    const val TXT_THING = LanProtocol.TXT_THING
-    const val TXT_DEV = LanProtocol.TXT_DEV
+    const val TXT_THASH = LanProtocol.TXT_THASH
     const val TXT_FW = LanProtocol.TXT_FW
+
+    fun thingHash(thing: String): String = LanProtocol.thingHash(thing)
 
     fun handshake(token: ByteArray): ByteArray = LanProtocol.handshake(token)
 
