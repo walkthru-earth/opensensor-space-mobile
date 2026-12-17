@@ -349,6 +349,7 @@
     <string name="upload_problem_charset">يحوي حرفًا غير مسموح</string>
     <string name="upload_problem_key_id_separator">لا يقبل معرّف مفتاح الوصول الرمز / أو ,</string>
     <string name="upload_problem_format">ليس بالشكل المتوقع</string>
+    <string name="upload_problem_bucket_reserved">يحتفظ هذا المزوّد باسم الحاوية هذا لنفسه</string>
     <string name="upload_problem_scheme">استخدم رابط https</string>
     <string name="upload_problem_http_private">يعمل HTTP العادي فقط مع عنوان خاص على هذه الشبكة</string>
     <string name="upload_problem_virtual">تحتاج هذه الحاوية إلى نمط المسار</string>

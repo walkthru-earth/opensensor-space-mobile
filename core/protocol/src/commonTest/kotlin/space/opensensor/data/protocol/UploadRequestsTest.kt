@@ -159,6 +159,16 @@ class UploadRequestsTest {
     }
 
     @Test
+    fun `the bucket check takes the draft flavour`() {
+        val aws = assertIs<UploadPlan.Invalid>(UploadRequests.plan(UploadDraft(UploadKind.S3, S3Flavor.AWS, bucket = "xn--things", keyId = keyId, secret = secret), null, null, NOW))
+        assertEquals(UploadProblem.BUCKET_RESERVED, aws.problems[UploadField.BUCKET])
+        val gcs = assertIs<UploadPlan.Invalid>(UploadRequests.plan(UploadDraft(UploadKind.S3, S3Flavor.GCS, region = "auto", bucket = "my-google-air", keyId = keyId, secret = secret), null, null, NOW))
+        assertEquals(UploadProblem.BUCKET_RESERVED, gcs.problems[UploadField.BUCKET])
+        ready(UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "xn--things", keyId = keyId, secret = secret))
+        ready(UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "999.999.999.999", keyId = keyId, secret = secret))
+    }
+
+    @Test
     fun `the owner hosting the bucket is not a mirror`() {
         assertFalse(UploadRequests.isMirror("", "Example Org"))
         assertFalse(UploadRequests.isMirror(" example org ", "Example Org"))

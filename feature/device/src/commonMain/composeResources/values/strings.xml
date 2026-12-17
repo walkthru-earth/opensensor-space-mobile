@@ -337,6 +337,7 @@
     <string name="upload_problem_charset">Has a character that is not allowed</string>
     <string name="upload_problem_key_id_separator">An access key ID cannot hold / or ,</string>
     <string name="upload_problem_format">Not in the expected form</string>
+    <string name="upload_problem_bucket_reserved">This provider keeps this bucket name for itself</string>
     <string name="upload_problem_scheme">Use an https link</string>
     <string name="upload_problem_http_private">Plain HTTP works only for a private address on this network</string>
     <string name="upload_problem_virtual">This bucket needs the path style</string>

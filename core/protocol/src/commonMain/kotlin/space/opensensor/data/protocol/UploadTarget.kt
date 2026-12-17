@@ -263,10 +263,11 @@ data class UploadTarget(
                 caSet = up.flag("ca_set"),
                 caSha256 = up.text("ca_sha256")?.takeIf { it.isEmpty() || CA_SHA.matches(it) },
                 s3 = s3?.let {
+                    val flavor = S3Flavor.of(it.text("flavor"))
                     S3Target(
-                        flavor = S3Flavor.of(it.text("flavor")),
+                        flavor = flavor,
                         region = it.text("region")?.takeIf { v -> v.isEmpty() || UploadRules.region(v) == null },
-                        bucket = it.text("bucket")?.takeIf { v -> v.isEmpty() || UploadRules.bucket(v) == null },
+                        bucket = it.text("bucket")?.takeIf { v -> v.isEmpty() || UploadRules.bucket(v, flavor ?: S3Flavor.GENERIC) == null },
                         style = S3Style.of(it.text("style")),
                         httpLan = it.flag("http_lan"),
                         keyIdSet = it.flag("key_id_set"),

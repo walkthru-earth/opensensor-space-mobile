@@ -44,6 +44,27 @@ class UploadRulesTest {
     }
 
     @Test
+    fun `an endpoint host of digits and dots must be a whole IPv4 literal as firmware parse_endpoint asks`() {
+        assertNull(UploadRules.endpoint("http://10.0.0.1"))
+        assertNull(UploadRules.endpoint("https://0.0.0.0"))
+        assertNull(UploadRules.endpoint("https://255.255.255.255:9000"))
+        // The firmware test_target bad list.
+        for (bad in listOf("https://10.1", "https://256.1.1.1", "https://01.1.1.1", "https://1.2.3.4.5", "https://1.2.3.4.", "https://.1.2.3")) {
+            assertEquals(UploadProblem.FORMAT, UploadRules.endpoint(bad), bad)
+        }
+        // Not only digits and dots, so a DNS name with numeric labels.
+        assertNull(UploadRules.endpoint("https://10.0.0.1a"))
+    }
+
+    @Test
+    fun `an endpoint port has no leading zero`() {
+        assertNull(UploadRules.endpoint("https://s3.example.org:8443"))
+        assertEquals(UploadProblem.FORMAT, UploadRules.endpoint("https://s3.example.org:08"))
+        assertEquals(UploadProblem.FORMAT, UploadRules.endpoint("https://s3.example.org:0443"))
+        assertEquals(UploadProblem.FORMAT, UploadRules.endpoint("https://s3.example.org:00"))
+    }
+
+    @Test
     fun `plain http only to a private IPv4 literal with the flag`() {
         assertNull(UploadRules.endpointScheme("https://example.org", httpLan = false))
         assertNull(UploadRules.endpointScheme("http://10.0.0.5", httpLan = true))
@@ -56,6 +77,13 @@ class UploadRulesTest {
         assertEquals(UploadProblem.HTTP_NOT_PRIVATE, UploadRules.endpointScheme("http://minio.lan", httpLan = true))
         assertTrue(UploadRules.isPrivateHttp("http://10.1.2.3:9000"))
         assertFalse(UploadRules.isPrivateHttp("https://10.1.2.3"))
+        // Firmware rfc1918_ipv4 reads the strict literal only.
+        assertFalse(UploadRules.isPrivateHttp("http://010.0.0.1"))
+        assertFalse(UploadRules.isPrivateHttp("http://192.168.01.1"))
+        assertEquals(UploadProblem.HTTP_NOT_PRIVATE, UploadRules.endpointScheme("http://010.0.0.1", httpLan = true))
+        for (wan in listOf("http://127.0.0.1", "http://169.254.1.1", "http://100.64.0.1", "http://11.0.0.1", "http://172.15.0.1")) {
+            assertEquals(UploadProblem.HTTP_NOT_PRIVATE, UploadRules.endpointScheme(wan, httpLan = true), wan)
+        }
     }
 
     @Test
@@ -64,15 +92,51 @@ class UploadRulesTest {
         assertNull(UploadRules.region("auto"))
         assertEquals(UploadProblem.LENGTH, UploadRules.region(""))
         assertEquals(UploadProblem.CHARSET, UploadRules.region("EU"))
-        assertNull(UploadRules.bucket("my-bucket.data"))
-        assertEquals(UploadProblem.LENGTH, UploadRules.bucket("ab"))
-        assertEquals(UploadProblem.CHARSET, UploadRules.bucket("my_bucket"))
-        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("-bucket"))
-        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("a..b"))
-        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("192.168.1.1"))
-        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("999.999.999.999"))
-        assertNull(UploadRules.bucket("1.2.3.4a"))
-        assertNull(UploadRules.bucket("1.2.3.4.5"))
+        val g = S3Flavor.GENERIC
+        assertNull(UploadRules.bucket("my-bucket.data", g))
+        assertEquals(UploadProblem.LENGTH, UploadRules.bucket("ab", g))
+        assertEquals(UploadProblem.CHARSET, UploadRules.bucket("my_bucket", g))
+        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("-bucket", g))
+        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("a..b", g))
+        assertEquals(UploadProblem.FORMAT, UploadRules.bucket("192.168.1.1", g))
+        assertNull(UploadRules.bucket("1.2.3.4a", g))
+        assertNull(UploadRules.bucket("1.2.3.4.5", g))
+    }
+
+    @Test
+    fun `a bucket is refused only as a true IPv4 literal as firmware bucket_ok does`() {
+        for (flavor in S3Flavor.entries) {
+            assertEquals(UploadProblem.FORMAT, UploadRules.bucket("192.168.1.1", flavor))
+            assertEquals(UploadProblem.FORMAT, UploadRules.bucket("0.0.0.0", flavor))
+            // No IPv4 literal, so the board takes these.
+            assertNull(UploadRules.bucket("999.999.999.999", flavor))
+            assertNull(UploadRules.bucket("256.1.1.1", flavor))
+            assertNull(UploadRules.bucket("01.1.1.1", flavor))
+            assertNull(UploadRules.bucket("10.0.0", flavor))
+        }
+    }
+
+    @Test
+    fun `AWS refuses its reserved bucket prefixes and suffixes`() {
+        val reserved = listOf("xn--abc", "sthree-abc", "amzn-s3-demo-abc", "abc-s3alias", "abc--ol-s3", "abc.mrap", "abc--x-s3", "abc--table-s3")
+        for (name in reserved) {
+            assertEquals(UploadProblem.BUCKET_RESERVED, UploadRules.bucket(name, S3Flavor.AWS), name)
+            assertNull(UploadRules.bucket(name, S3Flavor.GENERIC), name)
+        }
+        assertNull(UploadRules.bucket("abc-xn--x", S3Flavor.AWS))
+        assertNull(UploadRules.bucket("s3alias-abc", S3Flavor.AWS))
+        assertNull(UploadRules.bucket("open.sensor", S3Flavor.AWS))
+    }
+
+    @Test
+    fun `GCS refuses a bucket that starts with goog or holds google`() {
+        for (name in listOf("goog-air", "googair", "my-google-air", "google")) {
+            assertEquals(UploadProblem.BUCKET_RESERVED, UploadRules.bucket(name, S3Flavor.GCS), name)
+            assertNull(UploadRules.bucket(name, S3Flavor.GENERIC), name)
+            assertNull(UploadRules.bucket(name, S3Flavor.AWS), name)
+        }
+        assertNull(UploadRules.bucket("air-goog", S3Flavor.GCS))
+        assertNull(UploadRules.bucket("opensensor", S3Flavor.GCS))
     }
 
     @Test
@@ -163,6 +227,36 @@ class UploadRulesTest {
         assertEquals(UploadProblem.SAS_POLICY, UploadRules.sas("sv=1&sr=c&sp=w&sig=x", now))
         assertEquals(UploadProblem.SAS_PROTOCOL, UploadRules.sas("sv=1&sr=c&si=a&sig=x&spr=http", now))
         assertNull(UploadRules.sas("sv=1&sr=c&sp=w&se=2020-01-01&sig=x", null))
+    }
+
+    @Test
+    fun `every SAS part is a name and a value as firmware validate_sas splits it`() {
+        val now = 1_800_000_000L
+        assertNull(UploadRules.sas("sv=1&sr=c&si=a&sig=x", now))
+        // A part without = or with an empty side, which the board refuses.
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&sr=c&si=a&sig=x&foo", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&sr=c&si=a&sig", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&sr=c&si=a&sig=", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&sr=c&si=&sig=x", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&sr=c&si=a&sig=x&", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&&sr=c&si=a&sig=x", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("=1&sv=1&sr=c&si=a&sig=x", now))
+        assertEquals(UploadProblem.FORMAT, UploadRules.sas("sv=1&st=1&st=2&sr=c&si=a&sig=x", now))
+        // A value may hold = itself, such as a raw base64 sig.
+        assertNull(UploadRules.sas("sv=1&sr=c&sp=cw&se=2030-01-01&sip=10.0.0.1-10.0.0.9&spr=https&sig=ab+c/d=", now))
+    }
+
+    @Test
+    fun `a SAS end is a year from 2020 to 2099 as firmware parse_iso8601 takes`() {
+        assertNull(UploadRules.sas("sv=1&sr=c&sp=w&se=2099-12-31T23:59:59Z&sig=x", null))
+        assertNull(UploadRules.sas("sv=1&sr=c&sp=w&se=2020-01-01&sig=x", null))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2100-01-01&sig=x", null))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2019-12-31&sig=x", null))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2030-02-29&sig=x", null))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2030-01-01T23%3B59Z&sig=x", null))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2026-12-31T23:59:59&sig=x", null))
+        assertNull(UploadRules.sas("sv=1&sr=c&sp=w&se=2028-02-29T23%3a59Z&sig=x", null))
+        assertNull(UploadRules.sasExpiryOf("sv=1&se=2100-01-01"))
     }
 
     @Test

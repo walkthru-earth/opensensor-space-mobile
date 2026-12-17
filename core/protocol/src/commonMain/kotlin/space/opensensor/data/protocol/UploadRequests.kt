@@ -210,7 +210,7 @@ object UploadRequests {
         }
         check(UploadField.REGION, UploadRules.region(draft.region))
         required(UploadField.BUCKET, draft.bucket)
-        check(UploadField.BUCKET, UploadRules.bucket(draft.bucket))
+        check(UploadField.BUCKET, UploadRules.bucket(draft.bucket, draft.flavor))
         check(UploadField.STYLE, UploadRules.style(draft.style, draft.bucket, if (draft.flavor == S3Flavor.GENERIC) draft.endpoint else ""))
         secret(UploadField.KEY_ID, draft.keyId, stored?.s3?.keyIdSet, UploadRules::keyId)
         secret(UploadField.SECRET, draft.secret, stored?.s3?.secretSet, UploadRules::secret)

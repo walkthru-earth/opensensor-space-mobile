@@ -21,6 +21,9 @@ enum class UploadProblem {
     /** The value breaks the key's shape, such as a `-` at an end, `..` or an empty prefix segment. */
     FORMAT,
 
+    /** A bucket name the provider keeps for itself, an `xn--` or `-s3alias` name on AWS or a `goog` name on GCS. */
+    BUCKET_RESERVED,
+
     /** A link that is not `https://`, or an endpoint that is neither `https://` nor `http://`. */
     SCHEME,
 
@@ -90,7 +93,9 @@ object UploadRules {
 
     /**
      * `up.endpoint`, `https://` or `http://`, a lower case host or an IPv4 literal, an optional port
-     * 1 to 65535, nothing after. Empty passes, the commit check asks for it on `generic`.
+     * 1 to 65535 without a leading zero, nothing after. A host of only digits and dots must be a whole
+     * IPv4 literal, so `10.1`, `256.1.1.1` and `01.1.1.1` are refused, as firmware `parse_endpoint`
+     * refuses them. Empty passes, the commit check asks for it on `generic`.
      */
     fun endpoint(value: String): UploadProblem? {
         if (value.encodeToByteArray().size > ENDPOINT_MAX) return UploadProblem.LENGTH
@@ -98,12 +103,12 @@ object UploadRules {
         val parts = endpointParts(value) ?: return UploadProblem.SCHEME
         val (_, host, port) = parts
         if (port != null) {
-            if (port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' }) return UploadProblem.FORMAT
+            if (port.isEmpty() || port.length > 5 || !port.all { it in '0'..'9' } || port[0] == '0') return UploadProblem.FORMAT
             if (port.toInt() !in 1..65535) return UploadProblem.FORMAT
         }
         if (host.isEmpty()) return UploadProblem.FORMAT
         if (!host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) return UploadProblem.CHARSET
-        if (isIpv4(host)) return null
+        if (host.all { it in '0'..'9' || it == '.' }) return if (isIpv4(host)) null else UploadProblem.FORMAT
         return if (host.split('.').all(::isLabel)) null else UploadProblem.FORMAT
     }
 
@@ -130,13 +135,23 @@ object UploadRules {
         else -> null
     }
 
-    /** `up.s3.bucket`, 3 to 63 bytes of `[a-z0-9.-]`, a letter or digit at each end, no `..`, not an IPv4 shape. */
-    fun bucket(value: String): UploadProblem? = when {
+    /**
+     * `up.s3.bucket` for [flavor], firmware `s3_bucket_ok`. 3 to 63 bytes of `[a-z0-9.-]`, a letter or
+     * digit at each end, no `..`, not an IPv4 literal (four octets 0 to 255 without a leading zero, so
+     * `999.999.999.999` passes as the board takes it). AWS also refuses its reserved prefixes and
+     * suffixes, GCS a name that starts with `goog` or holds `google`.
+     */
+    fun bucket(value: String, flavor: S3Flavor): UploadProblem? = when {
         value.length !in 3..63 -> UploadProblem.LENGTH
         !value.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' } -> UploadProblem.CHARSET
-        !lowerAlnum(value.first()) || !lowerAlnum(value.last()) || ".." in value || ipv4Shaped(value) -> UploadProblem.FORMAT
+        !lowerAlnum(value.first()) || !lowerAlnum(value.last()) || ".." in value || isIpv4(value) -> UploadProblem.FORMAT
+        flavor == S3Flavor.AWS && (AWS_BUCKET_PREFIXES.any(value::startsWith) || AWS_BUCKET_SUFFIXES.any(value::endsWith)) -> UploadProblem.BUCKET_RESERVED
+        flavor == S3Flavor.GCS && (value.startsWith("goog") || "google" in value) -> UploadProblem.BUCKET_RESERVED
         else -> null
     }
+
+    private val AWS_BUCKET_PREFIXES = listOf("xn--", "sthree-", "amzn-s3-demo-")
+    private val AWS_BUCKET_SUFFIXES = listOf("-s3alias", "--ol-s3", ".mrap", "--x-s3", "--table-s3")
 
     /** `up.s3.style` against the bucket and endpoint it serves. */
     fun style(style: S3Style, bucket: String, endpoint: String): UploadProblem? =
@@ -206,15 +221,18 @@ object UploadRules {
 
     /**
      * `up.az.sas`, the query string without a leading `?`, 1 to 512 bytes, then the commit rules of
-     * "SAS rules". [nowEpochS] is the phone clock, so a SAS that has already expired is refused here,
-     * as the board refuses it against its own UTC.
+     * "SAS rules". Every `&` part is `name=value` with both sides non empty and the name unique, as
+     * firmware `validate_sas` reads it. [nowEpochS] is the phone clock, so a SAS that has already
+     * expired is refused here, as the board refuses it against its own UTC.
      */
     fun sas(value: String, nowEpochS: Long?): UploadProblem? {
         if (value.isEmpty() || value.length > SAS_MAX) return UploadProblem.LENGTH
         if (!value.all { asciiAlnum(it) || it in SAS_CHARS }) return UploadProblem.CHARSET
-        val pairs = value.split('&').map { it.substringBefore('=', missingDelimiterValue = it) to it.substringAfter('=', "") }
+        val parts = value.split('&')
+        if (parts.any { val eq = it.indexOf('='); eq <= 0 || eq == it.length - 1 }) return UploadProblem.FORMAT
+        val pairs = parts.map { it.substringBefore('=') to it.substringAfter('=') }
         val names = pairs.map { it.first }
-        if (names.any { it.isEmpty() } || names.toSet().size != names.size) return UploadProblem.FORMAT
+        if (names.toSet().size != names.size) return UploadProblem.FORMAT
         val q = pairs.toMap()
         if (q["sv"].isNullOrEmpty() || q["sig"].isNullOrEmpty() || q["sr"] != "c") return UploadProblem.SAS_SCOPE
         if ("ss" in q || "srt" in q || "skoid" in q) return UploadProblem.SAS_SCOPE
@@ -234,7 +252,10 @@ object UploadRules {
     /** `a`, `c` and `w` in that order, each at most once, with `w` among them. */
     private fun sasPermissionsOk(sp: String): Boolean = sp.isNotEmpty() && 'w' in sp && Regex("a?c?w").matches(sp)
 
-    /** `YYYY-MM-DD`, `YYYY-MM-DDThh:mmZ` or `YYYY-MM-DDThh:mm:ssZ`, with `%3A` for `:`, as Unix seconds. */
+    /**
+     * `YYYY-MM-DD`, `YYYY-MM-DDThh:mmZ` or `YYYY-MM-DDThh:mm:ssZ`, with `%3A` for `:`, as Unix seconds.
+     * The year is 2020 to 2099, the range firmware `parse_iso8601` takes.
+     */
     private fun sasExpiry(raw: String): Long? {
         val v = raw.replace("%3A", ":").replace("%3a", ":")
         val m = SE.matchEntire(v) ?: return null
@@ -242,7 +263,7 @@ object UploadRules {
         val h = m.groupValues[4].ifEmpty { "0" }.toInt()
         val mi = m.groupValues[5].ifEmpty { "0" }.toInt()
         val s = m.groupValues[6].ifEmpty { "0" }.toInt()
-        if (mo !in 1..12 || d !in 1..daysIn(y, mo) || h > 23 || mi > 59 || s > 59) return null
+        if (y !in 2020..2099 || mo !in 1..12 || d !in 1..daysIn(y, mo) || h > 23 || mi > 59 || s > 59) return null
         return daysFromCivil(y, mo, d) * 86_400L + h * 3600L + mi * 60L + s
     }
 
@@ -301,18 +322,11 @@ object UploadRules {
         return if (colon < 0) Triple(scheme, rest, null) else Triple(scheme, rest.substring(0, colon), rest.substring(colon + 1))
     }
 
-    /**
-     * Four dot separated runs of digits, the shape the contract refuses for a bucket, whatever the
-     * values. `999.999.999.999` is no address but is still refused.
-     */
-    private fun ipv4Shaped(value: String): Boolean {
-        val parts = value.split('.')
-        return parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.all { it in '0'..'9' } }
-    }
-
+    /** Firmware `ipv4_literal`, four dot separated octets 0 to 255, each `0` or without a leading zero. */
     private fun isIpv4(host: String): Boolean {
         val parts = host.split('.')
-        return parts.size == 4 && parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it in '0'..'9' } && p.toInt() <= 255 }
+        return parts.size == 4 &&
+            parts.all { p -> p.length in 1..3 && p.all { it in '0'..'9' } && (p.length == 1 || p[0] != '0') && p.toInt() <= 255 }
     }
 
     private fun isPrivateIpv4(host: String): Boolean {

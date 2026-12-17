@@ -139,6 +139,7 @@ import space.opensensor.device.resources.upload_overwrite_denied
 import space.opensensor.device.resources.upload_overwrite_denied_note
 import space.opensensor.device.resources.upload_overwrite_ok
 import space.opensensor.device.resources.upload_place
+import space.opensensor.device.resources.upload_problem_bucket_reserved
 import space.opensensor.device.resources.upload_problem_ca
 import space.opensensor.device.resources.upload_problem_charset
 import space.opensensor.device.resources.upload_problem_checksum
@@ -768,6 +769,7 @@ internal fun problemText(problem: UploadProblem): StringResource = when (problem
     UploadProblem.CHARSET -> Res.string.upload_problem_charset
     UploadProblem.KEY_ID_SEPARATOR -> Res.string.upload_problem_key_id_separator
     UploadProblem.FORMAT -> Res.string.upload_problem_format
+    UploadProblem.BUCKET_RESERVED -> Res.string.upload_problem_bucket_reserved
     UploadProblem.SCHEME -> Res.string.upload_problem_scheme
     UploadProblem.HTTP_NOT_PRIVATE -> Res.string.upload_problem_http_private
     UploadProblem.VIRTUAL_REFUSED -> Res.string.upload_problem_virtual
