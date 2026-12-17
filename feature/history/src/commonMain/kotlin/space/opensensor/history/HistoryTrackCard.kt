@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -43,10 +42,13 @@ import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import space.opensensor.data.history.LocationSource
+import space.opensensor.designsystem.CardInsetShape
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.ReportedLocationColors
 import space.opensensor.designsystem.SectionCard
+import space.opensensor.designsystem.SwatchShape
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.history_track
 import space.opensensor.history.resources.history_track_areas
@@ -69,9 +71,9 @@ import space.opensensor.publicfeed.platformH3Grid
 
 /**
  * The colours of the track by `location_source` (#263). A picked area takes the neutral muted ink,
- * the two reported sources a teal and an ochre. Neither is the brand blue, which marks selection
- * only, nor purple. [ground] is what the strip and the legend draw them on, the card's own colour,
- * and each reaches 3:1 on it in light and dark (`HistoryTrackTest`). [frame] outlines the strip.
+ * the two reported sources the design system's [ReportedLocationColors]. [ground] is what the strip
+ * and the legend draw them on, the card's own colour, and each reaches 3:1 on it in light and dark
+ * (`HistoryTrackTest`). [frame] outlines the strip.
  */
 @Immutable
 internal data class TrackColours(val picked: Color, val gps: Color, val phone: Color, val ground: Color, val frame: Color) {
@@ -82,14 +84,11 @@ internal data class TrackColours(val picked: Color, val gps: Color, val phone: C
     }
 
     companion object {
-        val GPS = Color(0xFF00806F)
-        val PHONE = Color(0xFFB8803A)
-
         /** [SectionCard] draws on `surfaceContainerLow`, so the strip does too. */
         fun of(scheme: ColorScheme) = TrackColours(
             picked = scheme.onSurfaceVariant,
-            gps = GPS,
-            phone = PHONE,
+            gps = ReportedLocationColors.Gps,
+            phone = ReportedLocationColors.Phone,
             ground = scheme.surfaceContainerLow,
             frame = scheme.outlineVariant,
         )
@@ -135,7 +134,7 @@ private fun TrackMap(track: HistoryTrack, colours: TrackColours, description: St
     val style = rememberMapStyle(networkAllowed)
     val shape = remember(track, colours) { HistoryTrackMap.shape(h3, track) { colours.of(it).toArgb() } } ?: return
     val ink = MaterialTheme.colorScheme.onSurface
-    Box(Modifier.fillMaxWidth().height(MAP_HEIGHT).clip(RoundedCornerShape(16.dp)).semantics { contentDescription = description }) {
+    Box(Modifier.fillMaxWidth().height(MAP_HEIGHT).clip(CardInsetShape).semantics { contentDescription = description }) {
         if (style == null) return@Box
         // A new span is a new map. Within one, the still map fits its cells again as a sync adds more
         // (BaseMap). A track across the antimeridian has no bounds to fit, so its map opens again on
@@ -190,9 +189,9 @@ private fun TrackLegend(track: HistoryTrack, colours: TrackColours, modifier: Mo
     val outline = MaterialTheme.colorScheme.outline
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (source in track.sources) {
-            LegendItem(sourceLabel(source)) { Modifier.background(colours.of(source), SWATCH_SHAPE) }
+            LegendItem(sourceLabel(source)) { Modifier.background(colours.of(source), SwatchShape) }
         }
-        if (track.noFix) LegendItem(stringResource(Res.string.history_track_no_fix)) { Modifier.border(1.dp, outline, SWATCH_SHAPE) }
+        if (track.noFix) LegendItem(stringResource(Res.string.history_track_no_fix)) { Modifier.border(1.dp, outline, SwatchShape) }
     }
 }
 
@@ -215,7 +214,6 @@ private fun sourceLabel(source: LocationSource): String = stringResource(
 )
 
 private val MAP_HEIGHT = 220.dp
-private val SWATCH_SHAPE = RoundedCornerShape(3.dp)
 
 /** The zoom the map opens on before it fits the cells, about a town. */
 private const val OPEN_ZOOM = 12.0

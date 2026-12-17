@@ -82,20 +82,15 @@ internal class IosDeviceFiles(
      */
     val chrome: StateFlow<FilesChrome> = snapshotFlow {
         val thing = devices.thingFor(address)
-        val lan = devices.state.connectedLanForThing(thing)
-        val ble = devices.state.connected && devices.state.selectedId.equals(address, ignoreCase = true)
+        val transport = devices.transportFor(address)
         val connection = SensorLink.state(
-            ready = lan != null || ble,
+            ready = transport != null,
             pairingLost = devices.state.failedId.equals(address, ignoreCase = true),
             connecting = devices.state.reconnectingId.equals(address, ignoreCase = true) ||
                 devices.state.selectedId.equals(address, ignoreCase = true),
         )
         FilesChrome(
-            transport = when {
-                lan != null -> TransportKind.LAN
-                ble -> TransportKind.BLE
-                else -> null
-            },
+            transport = transport,
             status = ThingStatus(connection, heldInBackground = devices.state.heldInBackground(address, thing)),
             pairingRepair = SensorLink.needsRepair(connection),
         )
