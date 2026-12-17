@@ -459,7 +459,8 @@ One in-process board, `DemoSensor` in `:core:demo` `commonMain`, drives both app
 every screen run over it as over a radio. It speaks proto 3 with three small `PAR1…PAR1` files plus
 one **1 MiB** benchmark file (about 8 s at its chunk pace, enough to watch the notification, Stop
 and a `.partial` resume), correct CRCs, `live` JSON every **10 s** built from the bundled CoreS3
-board template (`DemoLive`, so it names no sensor), a configuration (pairing, Wi-Fi, LAN), a Wi-Fi
+board template (`DemoLive`, so it names no sensor), a configuration (pairing, Wi-Fi, LAN) on `GET_CONFIG` pages 0 to 7, where pages 8 to 12 and any
+longer body answer `ERROR` 1 `page` like a board without the upload layer (firmware `dc55ab8`), a Wi-Fi
 scan list (`home`, `walkthru-field` and `CoffeeShop Guest` can be joined, anything else `failed`), a
 token, an 8 KiB serial log, and a `REBOOT` that drops the link and applies pending `ble.*` changes.
 It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChunks(readIndex)` and

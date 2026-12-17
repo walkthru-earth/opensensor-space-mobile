@@ -21,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The demo board through the same link driver and typed session both phones use. */
@@ -136,6 +137,18 @@ class DemoSensorTest {
         assertEquals(TransportKind.LAN, demo.kind)
         val refused = assertFailsWith<DeviceErrorException> { session.getToken() }
         assertEquals(ProtocolError.NOT_ALLOWED_ON_LINK, refused.protocolError)
+    }
+
+    @Test
+    fun theUploadPagesAnswerErrorOneLikeABoardWithoutTheUploadLayer() = runTest {
+        val session = open(sensor(), backgroundScope)
+        // Page 8 answering ERROR 1 means the board offers no upload, so pages 9 to 12 are not asked.
+        assertNull(session.getUploadTarget())
+        val refused = assertFailsWith<DeviceErrorException> { session.getUploadStatus() }
+        assertEquals(ProtocolError.MALFORMED_REQUEST, refused.protocolError)
+        assertEquals("page", refused.frame.detail)
+        // Pages up to 7 still answer.
+        assertNotNull(session.getConfig())
     }
 
     @Test

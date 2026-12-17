@@ -342,7 +342,14 @@ class DemoSensor(
             Opcode.STATUS -> _status.tryEmit(statusJson().encodeToByteArray())
 
             // ---------------------------------------------- config, Wi-Fi, log, token
-            Opcode.GET_CONFIG -> send(Frame.Config(configFlags(), if (body.remaining > 0 && body.u8() == 1) locationJson() else configJson()))
+            Opcode.GET_CONFIG -> {
+                // A board without the upload layer, as firmware at the pin: a body longer than the page
+                // byte, or a page above 7 (the planned upload pages 8 to 12 among them), is ERROR 1 `page`.
+                if (body.remaining > 1) return error(op, ProtocolError.MALFORMED_REQUEST, "page")
+                val page = if (body.remaining > 0) body.u8() else 0
+                if (page > LAST_CONFIG_PAGE) return error(op, ProtocolError.MALFORMED_REQUEST, "page")
+                send(Frame.Config(configFlags(), if (page == 1) locationJson() else configJson()))
+            }
             Opcode.SET_CONFIG -> {
                 val bad = applyConfigLines(body.rest().decodeToString())
                 if (bad != null) return error(op, ProtocolError.INVALID_CONFIG, bad)
@@ -609,6 +616,9 @@ class DemoSensor(
         private const val SD_KIB = 31_166_976L
         private const val LOG_RING = DeviceSession.LOG_RING_BYTES
         private const val LAN_PORT = 47390
+
+        /** The last `GET_CONFIG` page the demo answers. Firmware without the upload layer stops at 7. */
+        private const val LAST_CONFIG_PAGE = 7
         private val CELL = Regex("[0-9a-f]{15}")
         private val COUNTRY = Regex("[A-Z]{2}")
 
