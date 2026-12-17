@@ -28,10 +28,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigGroup
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.sync.PlanField
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
@@ -108,9 +110,16 @@ import space.opensensor.device.resources.reboot_title
 import space.opensensor.device.resources.rotate_button
 import space.opensensor.device.resources.rotate_confirm
 import space.opensensor.device.resources.rotate_title
+import space.opensensor.device.resources.upload_forget_button
+import space.opensensor.device.resources.upload_forget_confirm
+import space.opensensor.device.resources.upload_forget_title
+import space.opensensor.device.resources.upload_on_button
+import space.opensensor.device.resources.upload_on_consent
+import space.opensensor.device.resources.upload_on_title
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -174,6 +183,34 @@ sealed interface DeviceConfigAction {
     /** Sends the changed values of one settings section, then reads page 7 back. */
     data class SaveBoard(val fields: List<PlanField>) : DeviceConfigAction
     data class SaveSensor(val sticker: String, val batchEstimate: Boolean, val source: String) : DeviceConfigAction
+
+    /** Reads the upload pages again after a failed read. */
+    data object UploadRetryRead : DeviceConfigAction
+
+    /** Opens the upload target form. Nothing is sent until [UploadSave]. */
+    data object UploadOpen : DeviceConfigAction
+    data class UploadPresetChosen(val preset: UploadPreset) : DeviceConfigAction
+
+    /** Drafts one non secret upload value as typed. */
+    data class UploadValue(val field: UploadField, val value: String) : DeviceConfigAction
+    data class UploadCa(val change: CaChange) : DeviceConfigAction
+
+    /** Leaves the form, and discards a draft this phone left open on the board. */
+    data object UploadClose : DeviceConfigAction
+
+    /** Sends the target, the typed keys included. [UploadSecrets] prints no value. */
+    data class UploadSave(val secrets: UploadSecrets) : DeviceConfigAction
+
+    /** `up.on`. On opens the consent first. */
+    data class UploadOn(val on: Boolean) : DeviceConfigAction
+
+    /** Opens the confirmation of `up.forget`. */
+    data object UploadForget : DeviceConfigAction
+    data object UploadTest : DeviceConfigAction
+    data object UploadRetry : DeviceConfigAction
+
+    /** Commits `up.create_only=off` after a test found the store refuses the header. */
+    data object UploadCreateOnlyOff : DeviceConfigAction
 }
 
 /**
@@ -209,6 +246,18 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.BoardValue -> editBoard(action.key, action.value)
         is DeviceConfigAction.BoardAction -> requestBoardAction(action.action)
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
+        DeviceConfigAction.UploadRetryRead -> retryUploadRead()
+        DeviceConfigAction.UploadOpen -> openUploadForm()
+        is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
+        is DeviceConfigAction.UploadValue -> editUpload(action.field, action.value)
+        is DeviceConfigAction.UploadCa -> editUploadCa(action.change)
+        DeviceConfigAction.UploadClose -> closeUploadForm()
+        is DeviceConfigAction.UploadSave -> saveUpload(action.secrets)
+        is DeviceConfigAction.UploadOn -> setUploadOn(action.on)
+        DeviceConfigAction.UploadForget -> requestForgetUpload()
+        DeviceConfigAction.UploadTest -> testUpload()
+        DeviceConfigAction.UploadRetry -> retryUpload()
+        DeviceConfigAction.UploadCreateOnlyOff -> turnOffUploadCreateOnly()
         DeviceConfigAction.RequestLanAccess, DeviceConfigAction.ScanSticker -> return false
     }
     return true
@@ -271,6 +320,7 @@ fun LazyListScope.deviceSettingsItems(
                 )
             }
             is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
+            DeviceSection.Upload -> item(key = "upload") { CloudUploadCard(state, onAction) }
         }
     }
 }
@@ -308,6 +358,8 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onDis
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
+        DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_title, Res.string.upload_on_consent, Res.string.upload_on_button)
+        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget_title, Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
     // A board action is named by its template label, else its key.
@@ -368,6 +420,7 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
             ConfigGroup.LOCATION -> Res.string.msg_config_rejected_location
             ConfigGroup.SITE -> Res.string.msg_config_rejected_site
             ConfigGroup.SENSOR -> Res.string.msg_config_rejected_sensor
+            ConfigGroup.UPLOAD -> SharedRes.string.msg_config_rejected_upload
             ConfigGroup.OTHER -> Res.string.msg_config_rejected_other
         },
     )

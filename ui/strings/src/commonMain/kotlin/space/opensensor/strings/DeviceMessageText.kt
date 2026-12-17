@@ -27,6 +27,7 @@ import space.opensensor.strings.resources.msg_config_rejected_other
 import space.opensensor.strings.resources.msg_config_rejected_pairing
 import space.opensensor.strings.resources.msg_config_rejected_sensor
 import space.opensensor.strings.resources.msg_config_rejected_site
+import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.msg_config_rejected_wifi
 import space.opensensor.strings.resources.msg_failed_flush
 import space.opensensor.strings.resources.msg_failed_get_config
@@ -197,6 +198,7 @@ private fun configRejected(key: String): StringResource = when (ConfigFields.gro
     ConfigGroup.LOCATION -> Res.string.msg_config_rejected_location
     ConfigGroup.SITE -> Res.string.msg_config_rejected_site
     ConfigGroup.SENSOR -> Res.string.msg_config_rejected_sensor
+    ConfigGroup.UPLOAD -> Res.string.msg_config_rejected_upload
     ConfigGroup.OTHER -> Res.string.msg_config_rejected_other
 }
 

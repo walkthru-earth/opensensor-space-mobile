@@ -513,6 +513,48 @@ class DeviceSessionTest {
     }
 
     @Test
+    fun uploadTargetReadsPage8Then9And10And12() = runTest {
+        val p = peer()
+        p.answerPages(
+            mapOf(
+                8 to Frame.Config(0, """{"up":{"on":0,"kind":"s3","complete":1,"gen":1,"s3":{"flavor":"generic","bucket":"things","key_id_set":1,"secret_set":1}}}"""),
+                9 to Frame.Config(0, """{"up":{"endpoint":"https://s3.example.org"}}"""),
+                10 to Frame.Config(0, """{"up":{"prefix":"dev","source_url":""}}"""),
+                12 to Frame.Config(0, """{"up":{"host_name":"","host_url":""}}"""),
+            ),
+        )
+        val target = p.view().getUploadTarget()!!
+        assertEquals("https://s3.example.org", target.endpoint)
+        assertEquals("dev", target.prefix)
+        assertEquals("things", target.s3?.bucket)
+        assertEquals(4, p.bodies.size)
+    }
+
+    @Test
+    fun uploadPage8Error1MeansNoUploadAndNoOtherPageIsAsked() = runTest {
+        for (error in listOf(ProtocolError.MALFORMED_REQUEST, ProtocolError.UNKNOWN_OPCODE)) {
+            val p = peer()
+            p.answerPages(mapOf(8 to Frame.Error(Opcode.GET_CONFIG, error.code, "page")))
+            assertNull(p.view().getUploadTarget(), "$error")
+            assertEquals(1, p.bodies.size, "$error")
+        }
+        val legacy = peer()
+        legacy.answerPages(mapOf(8 to Frame.Config(0, """{"ble":{"pair":"random"}}""")))
+        assertNull(legacy.view().getUploadTarget())
+        assertEquals(1, legacy.bodies.size)
+    }
+
+    @Test
+    fun uploadStatusReadsPage11AndThrowsItsErrors() = runTest {
+        val p = peer()
+        p.answerPages(mapOf(11 to Frame.Config(0, """{"up":{"state":"idle","queued":0}}""")))
+        assertEquals(0L, p.view().getUploadStatus().queued)
+        val busy = peer()
+        busy.answerPages(mapOf(11 to Frame.Error(Opcode.GET_CONFIG, ProtocolError.BUSY.code, "")))
+        assertFailsWith<DeviceErrorException> { busy.view().getUploadStatus() }
+    }
+
+    @Test
     fun sitePage5Error1MeansNoSiteKeysAndPage6IsNotAsked() = runTest {
         for (error in listOf(ProtocolError.MALFORMED_REQUEST, ProtocolError.UNKNOWN_OPCODE)) {
             val p = peer()

@@ -1627,6 +1627,48 @@ class DeviceLinkOwner @Inject constructor(
         } finally { endCommand() }
     }
 
+    /** The upload target from pages 8, 9, 10 and 12, or null when the board offers no upload. */
+    suspend fun readUploadTarget(): space.opensensor.data.protocol.UploadTarget? {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadTarget() } finally { endCommand() }
+    }
+
+    /** Page 11, the uploader status and the last test. */
+    suspend fun readUploadStatus(): space.opensensor.data.protocol.UploadStatus {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try { return session.getUploadStatus() } finally { endCommand() }
+    }
+
+    /**
+     * Runs [block] for one upload plan on the session open now, under the command guard from the first
+     * request to the commit or discard, since the board binds a draft to the link that opened it.
+     * [block] gets that session and a reader of the session a new request would take now, which the
+     * plan checks before each request. With [bluetoothOnly], set for a plan with a key, a session that
+     * is not Bluetooth throws before anything is written. Only a user action in the Cloud upload card
+     * calls this.
+     */
+    suspend fun <T> withUploadSession(bluetoothOnly: Boolean, block: suspend (held: DeviceSession, current: () -> DeviceSession?) -> T): T {
+        val session = interactiveSession() ?: throw IllegalStateException("Connect to the device first")
+        if (bluetoothOnly && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        if (!tryBeginCommand()) throw IllegalStateException("link busy")
+        try {
+            return block(session) { _session.value.takeUnless { collectionActive.value } }
+        } finally { endCommand() }
+    }
+
+    /**
+     * One upload request on [session], the one [withUploadSession] holds, in its own `SET_CONFIG`.
+     * A request carrying a key is refused unless the link is Bluetooth, before anything is written.
+     * The values are never logged.
+     */
+    suspend fun writeUploadOn(session: DeviceSession, patch: ConfigPatch) {
+        require(patch.isUpload) { "only upload keys" }
+        if (patch.carriesSecret && !session.link.kind.carriesSecrets) throw SecretNeedsBluetoothException(session.link.kind)
+        _config.value = session.setConfig(patch)
+    }
+
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */
     private suspend fun recordPlace(page: space.opensensor.data.protocol.DeviceConfig?): space.opensensor.data.protocol.DeviceConfig? {
         val thing = _info.value?.thing

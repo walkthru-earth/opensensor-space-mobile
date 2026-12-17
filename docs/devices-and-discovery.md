@@ -467,7 +467,8 @@ from the kept index. "Sample, bundled with the app" with the day its data runs t
 Snapping a home to a hexagon does not make its data anonymous. Temperature, humidity, CO2 and
 particle series reveal occupancy, cooking and even how many people are home. The rules below
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
-opensensor publisher and per-device sharing, which are not built. Nothing uploads today. The
+opensensor publisher and per-device sharing, which are not built. The phone uploads nothing, and
+the board uploads only to the owner's own storage ([Cloud upload from the board](#cloud-upload-from-the-board)). The
 Real feed on screen is OpenAQ, public licensed stations with one or more per cell
 (`crowd_rule = none` in its metadata).
 
@@ -556,11 +557,43 @@ one plain Parquet file per H3 resolution.
 - **Real.** `OpenAqAggregatesFeed` reads the OpenAQ aggregates on source.coop (below).
 
 The opensensor feed is not built. No publisher, ingest endpoint, device list file or per-device
-series file exists, and the phone has no upload code. When it lands it is static files on
+series file exists. When it lands it is static files on
 source.coop with no server for reading, written by a publisher outside this repo that applies
-the privacy rules above, and the phone never holds source.coop write credentials. Uploads are
+the privacy rules above. Uploads are
 signed and go hourly to an ingest endpoint the publisher owns, which checks each signature against
 the device's registered public key and keeps raw rows private until the hourly run aggregates them.
+
+### Cloud upload from the board
+
+The board, not the phone, uploads its own files to object storage the owner holds (firmware
+decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
+the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
+It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
+uploads (every 10 second row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
+sensor serial and the owner fields), states CC BY 4.0 and says a public bucket cannot be taken
+back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+revoke the key at the provider.
+
+This changes the earlier rule that the phone never holds write credentials. The owner types the
+access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to
+`DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is
+never stored, synced, logged, copied or read back, and the field has no reveal, so a key is always
+masked. A Save the phone stops on a field problem or a missing pairing keeps the typed keys, so the
+owner fixes that field only. Another kind, flavour or endpoint host asks for every key again, as a key
+belongs to one provider. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
+switcher snapshot and keeps the mask on while the screen is recorded or mirrored, but it cannot
+block a still screenshot, which then shows the masked field. A request carrying a key goes only over
+a bonded Bluetooth link in pairing mode random or fixed. `DeviceSession.setConfig` refuses it on any
+other pipe (`SecretNeedsBluetoothException`). The board binds a draft to the link that opened it, so
+one plan holds one link from its first request to its commit or discard (`DeviceConfigSource.onUploadLink`),
+the Bluetooth link alone when the plan carries a key. Before each request the plan checks that a new
+request would still take that link (`boundUploadLink`). When the link closed, or another one opened
+that a new request would take first, the plan stops, sends nothing on any other link, discards its
+draft on the held link as best effort, shows *not confirmed* and reads the pages again. A request
+that gets no answer counts the same way, as the board may have taken it, so a commit with no answer
+is never shown as kept. Every other `up.` key may go over LAN. Each preset links to its
+section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
+Thing prefix.
 
 ```
 discover-sample/v1/

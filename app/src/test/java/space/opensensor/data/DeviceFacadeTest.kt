@@ -32,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -59,6 +60,7 @@ import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.DeviceTransport
 import space.opensensor.data.ble.FrameDirection
 import space.opensensor.data.ble.RawCommandRefusedException
+import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.ble.SnapshotPoller
 import space.opensensor.data.ble.TransportException
 import space.opensensor.data.ble.TransportKind
@@ -84,6 +86,10 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.LanFraming
 import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.protocol.UploadDraft
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
+import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
@@ -1130,6 +1136,47 @@ class DeviceFacadeTest {
 
         assertEquals(listOf(DeviceEvent.Error(DeviceMessage.SecretNeedsBluetooth)), h.events.filterIsInstance<DeviceEvent.Error>())
         assertEquals("nothing reaches the LAN socket", configWrites, h.factory.requests.count { it == Opcode.SET_CONFIG })
+    }
+
+    @Test
+    fun `an upload key refused on LAN throws before any write and a plain upload key goes`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN))
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+        h.factory.lanOpens = true
+        h.repo.connect(ADDRESS, "AQ-6b40", preference = TransportPreference.LAN_ONLY)
+        h.until { h.repo.connectionState.value.isReady && h.repo.config.value != null && !h.repo.busy.value }
+        assertEquals(TransportKind.LAN, h.repo.activeTransport.value)
+        val configWrites = h.factory.requests.count { it == Opcode.SET_CONFIG }
+
+        // Placeholders only. Each request that holds a key, from the plans of every kind.
+        val secrets = listOf(
+            UploadDraft(UploadKind.S3, endpoint = "https://s3.example.org", bucket = "things", keyId = "EXAMPLEKEYID", secret = "example-secret"),
+            UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"),
+            UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
+        ).flatMap { (UploadRequests.plan(it, null, null, null) as UploadPlan.Ready).requests }.filter { it.carriesSecret }
+        assertTrue(secrets.isNotEmpty())
+        // Even on a session held for a plan without keys, a request with a key is refused there.
+        h.repo.withUploadSession(bluetoothOnly = false) { held, _ ->
+            for (patch in secrets) {
+                try {
+                    h.repo.writeUploadOn(held, patch)
+                    fail("an upload key must not ride LAN")
+                } catch (_: SecretNeedsBluetoothException) {
+                }
+            }
+        }
+        // A plan with keys holds no LAN session at all, so its plain draft and discard stay off LAN too.
+        try {
+            h.repo.withUploadSession(bluetoothOnly = true) { _, _ -> fail("a plan bound to Bluetooth must not hold LAN") }
+        } catch (_: SecretNeedsBluetoothException) {
+        }
+        assertEquals("nothing reaches the LAN socket", configWrites, h.factory.requests.count { it == Opcode.SET_CONFIG })
+        // The fake board has no upload keys and refuses this one, which shows it went over LAN.
+        h.repo.withUploadSession(bluetoothOnly = false) { held, current ->
+            assertSame("the held session is the one a new request takes", held, current())
+            runCatching { h.repo.writeUploadOn(held, UploadRequests.on(false)) }
+        }
+        assertEquals("a plain upload key goes over LAN", configWrites + 1, h.factory.requests.count { it == Opcode.SET_CONFIG })
     }
 
     @Test

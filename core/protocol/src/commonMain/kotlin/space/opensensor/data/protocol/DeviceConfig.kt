@@ -211,11 +211,15 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
     val changesBle: Boolean get() = lines.any { it.first == KEY_BLE_PAIR || it.first == KEY_BLE_PIN }
 
     /**
-     * Whether the patch carries a secret (`wifi.psk` or `ble.pin`). Such a patch goes only over the
+     * Whether the patch carries a secret (`wifi.psk`, `ble.pin` or an upload key, access key id,
+     * secret, `sck_` key or SAS, see [ConfigFields.SECRET_KEYS]). Such a patch goes only over the
      * Bluetooth link, which is encrypted, never the plaintext LAN socket (#155). Pair mode `none`
      * is encrypted without MITM protection and is lab only per the firmware docs.
      */
     val carriesSecret: Boolean get() = lines.any { it.first in SECRET_KEYS }
+
+    /** Whether this patch holds upload (`up.`) keys, and so nothing else. */
+    val isUpload: Boolean get() = lines.isNotEmpty() && lines.all { it.first.startsWith(ConfigFields.UPLOAD_PREFIX) }
 
     /** Whether this patch holds owner site keys, and so nothing else. */
     val isSite: Boolean get() = lines.isNotEmpty() && lines.all { it.first in ConfigFields.SITE_KEYS }
@@ -355,6 +359,17 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
             }
         }
 
+        /**
+         * One upload line, already checked by [UploadRules] in [UploadRequests], which also orders the
+         * lines into the firmware request shapes. Here only the key and its [FieldType] are checked.
+         */
+        internal fun upload(key: String, value: String): Builder {
+            val field = requireNotNull(ConfigFields.of(key)) { "$key is not an upload key" }
+            require(key.startsWith(ConfigFields.UPLOAD_PREFIX)) { "$key is not an upload key" }
+            require(fits(field.type, value)) { "$key refused a value" }
+            return add(key, value)
+        }
+
         /** Every value of [changes], the fields [ThingSite.changesFrom] found. */
         fun site(changes: Map<SiteField, String>): Builder {
             for ((field, value) in changes) site(field, value)
@@ -362,13 +377,16 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
         }
 
         /**
-         * The patch. A patch that mixes owner site keys with any other key is refused, because old
-         * firmware refuses the whole request on an unknown key and the firmware keeps the site in its
+         * The patch. A patch that mixes upload (`up.`) keys with any other key is refused, the firmware
+         * answers it `ERROR` 12 `up-mixed`. A patch that mixes owner site keys with any other key is
+         * refused, because old firmware refuses the whole request on an unknown key and the firmware keeps the site in its
          * own record. A site write must never cost a location or a name write.
          */
         fun build(): ConfigPatch {
             val site = lines.count { it.first in ConfigFields.SITE_KEYS }
             check(site == 0 || site == lines.size) { "owner site keys go in their own SET_CONFIG" }
+            val upload = lines.count { it.first.startsWith(ConfigFields.UPLOAD_PREFIX) }
+            check(upload == 0 || upload == lines.size) { "upload keys go in their own SET_CONFIG" }
             return ConfigPatch(lines.toList())
         }
 

@@ -19,7 +19,9 @@ import space.opensensor.stac.ItemForm
 
 /**
  * Whether the owner opted a Thing in to publishing, from that Thing's settings with confirmation.
- * Off for every Thing by default ([NONE]).
+ * Off for every Thing by default ([NONE]). The board's own upload to the owner's storage (firmware
+ * `up.on`) follows the same rule from the Device settings Cloud upload card. Its write keys pass
+ * through the phone only on their way to the board, over bonded Bluetooth, and are never kept.
  */
 fun interface UploadConsent {
     fun optedIn(thing: String): Boolean
