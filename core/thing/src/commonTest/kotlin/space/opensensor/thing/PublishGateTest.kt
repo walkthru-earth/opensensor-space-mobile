@@ -97,14 +97,32 @@ class PublishGateTest {
         val bytes = deviceFile(cell)
         val i1 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I1_COLLECTION_PARENT).json).jsonObject
         val i2 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I2_CATALOG_PARENT).json).jsonObject
-        // The catalog parent with no asset title, and the collection parent with one.
+        // The catalog parent with no asset title, and the collection parent with one, as profile.json refuses them.
         val untitled = withParent(i1, ItemForm.I2_CATALOG_PARENT.parentHref)
-        assertEquals(PublishCheck.SidecarDiffers("$.assets.data"), boardCheck(bytes, untitled))
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, untitled))
         val titled = withParent(i2, ItemForm.I1_COLLECTION_PARENT.parentHref)
-        assertEquals(PublishCheck.SidecarDiffers("$.assets.data"), boardCheck(bytes, titled))
-        // A title alone, without the description, is neither form either.
-        val halfTitled = withData(i2) { JsonObject(it - "description") }
-        assertEquals(PublishCheck.SidecarDiffers("$.assets.data"), boardCheck(bytes, halfTitled))
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I1_COLLECTION_PARENT), boardCheck(bytes, titled))
+        // Half of the pair is mixed too, in either direction.
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, withData(i2) { JsonObject(it - "description") }))
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I2_CATALOG_PARENT), boardCheck(bytes, withData(i2) { JsonObject(it - "title") }))
+        val described = withData(i1) { JsonObject(it + ("description" to JsonPrimitive(FileItems.DATA_DESCRIPTION))) }
+        assertEquals(PublishCheck.MixedItemForm(ItemForm.I1_COLLECTION_PARENT), boardCheck(bytes, described))
+        // The keys of the form but another title is not mixed, only different.
+        val retitled = withData(i2) { JsonObject(it + ("title" to JsonPrimitive("Data"))) }
+        assertEquals(PublishCheck.SidecarDiffers("$.assets.data.title"), boardCheck(bytes, retitled))
+    }
+
+    @Test
+    fun aSidecarWithTwoParentLinksIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i2 = Json.parseToJsonElement(boardItem(bytes, cell, ItemForm.I2_CATALOG_PARENT).json).jsonObject
+        val links = i2["links"]!!.jsonArray
+        val parent = links.single { it.jsonObject["rel"]!!.jsonPrimitive.content == "parent" }.jsonObject
+        val earlier = JsonObject(parent + ("href" to JsonPrimitive(ItemForm.I1_COLLECTION_PARENT.parentHref)))
+        // One parent of each form, and the same parent twice.
+        assertEquals(PublishCheck.ManyParentLinks(2), boardCheck(bytes, JsonObject(i2 + ("links" to JsonArray(links + earlier)))))
+        assertEquals(PublishCheck.ManyParentLinks(2), boardCheck(bytes, JsonObject(i2 + ("links" to JsonArray(links + parent)))))
     }
 
     @Test

@@ -27,7 +27,7 @@ import kotlin.test.assertNull
 /**
  * A phone Item rebuilt from each row fixture of stac-opensensor v0.1.0 equals the board's example Item
  * as JSON values, the canonical form of PROFILE.md, in both [ItemForm]s. The I1 examples are from
- * commit e9981360c2229a98d5659ef0038a3b6114953f73, the I2 examples from 7af9be2, and both forms are
+ * commit e9981360c2229a98d5659ef0038a3b6114953f73, the I2 examples from dbcc4a41, and both forms are
  * rebuilt from the same rows. It runs on the JVM and on iOS, so both H3 bindings and both ways of
  * printing a double are checked against the examples. The JVM test also validates the rebuilt Items
  * against the schemas.
@@ -85,7 +85,7 @@ class ProfileExampleTest {
 const val FIXED_EXAMPLE = "item-fixed.json"
 const val MOVING_EXAMPLE = "item-moving.json"
 
-/** The same Items in the I2 form, [ItemForm.I2_CATALOG_PARENT], from stac-opensensor 7af9be2. */
+/** The same Items in the I2 form, [ItemForm.I2_CATALOG_PARENT], from stac-opensensor dbcc4a41. */
 const val FIXED_EXAMPLE_I2 = "item-fixed-i2.json"
 const val MOVING_EXAMPLE_I2 = "item-moving-i2.json"
 private const val FIXED_PARTITION = "thing=3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13/year=2026/month=10/day=24"

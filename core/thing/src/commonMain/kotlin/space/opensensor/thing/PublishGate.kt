@@ -3,6 +3,7 @@ package space.opensensor.thing
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import space.opensensor.data.history.OpenSensorFooter
@@ -85,10 +86,23 @@ sealed interface PublishCheck {
     data class UnknownProfileVersion(val url: String) : PublishCheck
 
     /**
-     * The `parent` link of the board's sidecar, [href], names neither [ItemForm]. Null when the sidecar
-     * has no `parent` link or its `href` is not a string. The phone checks only the two forms.
+     * The board's sidecar has [count] `parent` links, more than one. A File Item has exactly one, and
+     * stac-opensensor `itemFormOf` finds no form for any other count.
+     */
+    data class ManyParentLinks(val count: Int) : PublishCheck
+
+    /**
+     * The one `parent` link of the board's sidecar, [href], names neither [ItemForm]. Null when the
+     * sidecar has no `parent` link or its `href` is not a string. The phone checks only the two forms.
      */
     data class UnknownItemParent(val href: String?) : PublishCheck
+
+    /**
+     * The board's sidecar mixes the two forms. Its `parent` names [form], but its data asset breaks that
+     * form's rule: an [ItemForm.I2_CATALOG_PARENT] Item without the asset `title` or `description`, or an
+     * [ItemForm.I1_COLLECTION_PARENT] Item with either. stac-opensensor `profile.json` refuses both.
+     */
+    data class MixedItemForm(val form: ItemForm) : PublishCheck
 
     /**
      * The board's sidecar is not the File Item its file, footer and template give. [at] is the first
@@ -141,10 +155,12 @@ class PublishGate(
      *
      * The form changes only the `parent` link and the data asset title and description, never whether
      * a file gets an Item, so a [PublishCheck.NoItem] reason comes first whatever the sidecar holds.
-     * Then a missing or unreadable sidecar, then a stac-opensensor URL of another version
-     * ([PublishCheck.UnknownProfileVersion]) and a `parent` of neither form
-     * ([PublishCheck.UnknownItemParent]). A sidecar that mixes the forms, such as the I2 `parent` with
-     * no asset title, differs from the Item its `parent` names and gives [PublishCheck.SidecarDiffers].
+     * Then a missing or unreadable sidecar, then the form rules of stac-opensensor dbcc4a41 in this
+     * order: a stac-opensensor URL of another version ([PublishCheck.UnknownProfileVersion]), more than
+     * one `parent` link ([PublishCheck.ManyParentLinks]), a `parent` of neither form or none
+     * ([PublishCheck.UnknownItemParent]) and a data asset title or description that breaks the form
+     * ([PublishCheck.MixedItemForm]). Any other difference from the Item of that form gives
+     * [PublishCheck.SidecarDiffers].
      */
     fun boardFile(
         ticket: PublishTicket,
@@ -158,8 +174,9 @@ class PublishGate(
         if (sourceOf(ticket) !is DataSource.PullSync) return PublishCheck.NotABoard
         precheck(ticket, footer)?.let { return it }
         val board = sidecar?.let(::jsonObjectOf)
-        val parent = board?.let(::parentHref)
-        val form = ItemForm.ofParent(parent)
+        val parents = board?.let(::parentLinks).orEmpty()
+        val parent = parents.singleOrNull()?.let(::hrefOf)
+        val form = if (parents.size == 1) ItemForm.ofParent(parent) else null
         // Any form gives the same NoItem reasons, so an unknown sidecar still gets the file's own reason.
         val built = when (val result = FileItems.build(fileName, reader, footer, template, ticket.policy.publishedRes, form ?: ItemForm.I1_COLLECTION_PARENT, h3)) {
             is FileItemResult.Item -> result
@@ -168,7 +185,9 @@ class PublishGate(
         if (sidecar == null) return PublishCheck.NoSidecar
         if (board == null) return PublishCheck.SidecarUnreadable
         otherProfileVersion(board)?.let { return PublishCheck.UnknownProfileVersion(it) }
+        if (parents.size > 1) return PublishCheck.ManyParentLinks(parents.size)
         if (form == null) return PublishCheck.UnknownItemParent(parent)
+        if (mixesForms(board, form)) return PublishCheck.MixedItemForm(form)
         CanonicalJson.difference(Json.parseToJsonElement(built.json), board)?.let { return PublishCheck.SidecarDiffers(it) }
         return PublishCheck.Cleared(Publication(ticket.thing, fileName, built.sidecarPath, sidecar, ItemWriter.BOARD))
     }
@@ -207,18 +226,35 @@ class PublishGate(
         null
     }
 
-    /** The `href` of the first `parent` link of [item], or null when it has none or it is not a string. */
-    private fun parentHref(item: JsonObject): String? {
-        val links = item["links"] as? JsonArray ?: return null
-        val parent = links.firstOrNull { ((it as? JsonObject)?.get("rel") as? JsonPrimitive)?.takeIf { rel -> rel.isString }?.content == "parent" }
-        return ((parent as? JsonObject)?.get("href") as? JsonPrimitive)?.takeIf { it.isString }?.content
+    /** Every `parent` link of [item], in order. Empty when it has no `links` array. */
+    private fun parentLinks(item: JsonObject): List<JsonObject> {
+        val links = item["links"] as? JsonArray ?: return emptyList()
+        return links.filterIsInstance<JsonObject>().filter { stringOf(it["rel"]) == "parent" }
+    }
+
+    /** The `href` of [link], or null when it is not a string. */
+    private fun hrefOf(link: JsonObject): String? = stringOf(link["href"])
+
+    private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    /**
+     * True when the data asset of [item] breaks the rule of [form], as stac-opensensor `profile.json`
+     * holds it: an I2 Item needs both `title` and `description`, an I1 Item has neither. Only the keys
+     * count here, their values are left to the comparison.
+     */
+    private fun mixesForms(item: JsonObject, form: ItemForm): Boolean {
+        val data = ((item["assets"] as? JsonObject)?.get("data") as? JsonObject) ?: return false
+        return when (form) {
+            ItemForm.I2_CATALOG_PARENT -> "title" !in data || "description" !in data
+            ItemForm.I1_COLLECTION_PARENT -> "title" in data || "description" in data
+        }
     }
 
     /** The first stac-opensensor URL in the `stac_extensions` of [item] that is not a v0.1.0 one, or null. */
     private fun otherProfileVersion(item: JsonObject): String? {
         val extensions = item["stac_extensions"] as? JsonArray ?: return null
         return extensions.asSequence()
-            .mapNotNull { (it as? JsonPrimitive)?.takeIf { url -> url.isString }?.content }
+            .mapNotNull(::stringOf)
             .firstOrNull { it.startsWith(FileItems.OPENSENSOR_BASE) && it != FileItems.OPENSENSOR_SCHEMA && it != FileItems.OPENSENSOR_PROFILE }
     }
 

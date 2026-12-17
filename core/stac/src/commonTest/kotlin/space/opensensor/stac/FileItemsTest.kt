@@ -477,7 +477,7 @@ class FileItemsTest {
         assertFalse("title" in data1 || "description" in data1)
         assertEquals(FileItems.DATA_TITLE, data2["title"]!!.jsonPrimitive.content)
         assertEquals(FileItems.DATA_DESCRIPTION, data2["description"]!!.jsonPrimitive.content)
-        // Printed after roles and before file:size, as stac-opensensor 7af9be2 orders them.
+        // Printed after roles and before file:size, as stac-opensensor dbcc4a41 orders them.
         assertEquals(listOf("href", "type", "roles", "title", "description", "file:size"), data2.keys.take(6))
         assertEquals(data1, JsonObject(data2 - "title" - "description"))
         assertEquals(i1 - "links" - "assets", i2 - "links" - "assets")

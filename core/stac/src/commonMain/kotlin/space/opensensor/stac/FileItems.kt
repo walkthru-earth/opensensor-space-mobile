@@ -93,9 +93,10 @@ sealed interface FileItemResult {
 }
 
 /**
- * The two File Item forms under the stac-opensensor v0.1.0 URLs. The Item's own `parent` link names
- * its form, [parentHref]. Both have the same `root` and `collection` links and the same
- * `stac_extensions`, and a file gets an Item in one form exactly when it gets one in the other.
+ * The two File Item forms under the stac-opensensor v0.1.0 URLs, "File Item forms" in PROFILE.md at
+ * stac-opensensor dbcc4a41, which calls I1 the earlier form and I2 the current one. The Item's own
+ * `parent` link names its form, [parentHref]. Both have the same `root` and `collection` links and the
+ * same `stac_extensions`, and a file gets an Item in one form exactly when it gets one in the other.
  */
 enum class ItemForm(val parentHref: String) {
     /**
@@ -108,7 +109,7 @@ enum class ItemForm(val parentHref: String) {
     /**
      * I2. `parent` is the month Catalog, `../catalog.json`, and the data asset carries
      * [FileItems.DATA_TITLE] and [FileItems.DATA_DESCRIPTION] after `roles`, as `scripts/canonical.mjs`
-     * builds it at stac-opensensor commit 7af9be2. The phone's own Items use it.
+     * builds it at stac-opensensor commit dbcc4a41. The phone's own Items use it.
      */
     I2_CATALOG_PARENT("../catalog.json"),
     ;
@@ -124,7 +125,7 @@ enum class ItemForm(val parentHref: String) {
  * profile, in one of the two [ItemForm]s. The board writes this Item as a sidecar beside its file, and
  * the phone is its transport and validator. An Item built here must equal the board's Item as JSON
  * values. Once upload exists, the phone uploads the board's sidecar `.json` together with its `.parquet`.
- * The [FileItemResult.NoItem] reasons follow `scripts/canonical.mjs` at 204365f9 and 7af9be2, which
+ * The [FileItemResult.NoItem] reasons follow `scripts/canonical.mjs` at 204365f9 and dbcc4a41, which
  * refuse a rotation outside 600, 900, 1800 and 3600 s and a file name `HHMM` that is not the window of
  * the earliest row since stac-opensensor 5fffd2a.
  * Pure. It reads the verified file bytes and never uploads, writes or logs.
