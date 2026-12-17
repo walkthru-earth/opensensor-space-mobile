@@ -24,8 +24,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FileItemsTest {
-    private fun item(bytes: ByteArray, mobility: Mobility?, template: space.opensensor.model.BoardTemplate = coreS3Template, name: String = FILE_NAME) =
-        FileItems.build(name, ByteArrayReader(bytes), footer(mobility), template, PUBLISHED_RES, h3)
+    private fun item(
+        bytes: ByteArray,
+        mobility: Mobility?,
+        template: space.opensensor.model.BoardTemplate = coreS3Template,
+        name: String = FILE_NAME,
+        form: ItemForm = ItemForm.I1_COLLECTION_PARENT,
+    ) = FileItems.build(name, ByteArrayReader(bytes), footer(mobility), template, PUBLISHED_RES, form, h3)
 
     private fun json(result: FileItemResult): JsonObject = Json.parseToJsonElement(assertIs<FileItemResult.Item>(result).json).jsonObject
 
@@ -61,7 +66,7 @@ class FileItemsTest {
     fun aPublishedResOutsideH3IsRefused() {
         val bytes = deviceFile(rowsIn(OSU_CELL, 6))
         for (res in listOf(-1, H3Index.MAX_RES + 1)) {
-            assertFailsWith<IllegalArgumentException> { FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED), coreS3Template, res, h3) }
+            assertFailsWith<IllegalArgumentException> { FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED), coreS3Template, res, ItemForm.I1_COLLECTION_PARENT, h3) }
         }
     }
 
@@ -311,10 +316,10 @@ class FileItemsTest {
         assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_1300_0F3A9C2E5B7D41E8A6C3F0B2D9E4A713_2881-3240-0.parquet"))
         assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_1300_0f3a_2881-3240-0.parquet"))
         assertEquals(FileItemResult.NoMobility, item(bytes, null))
-        assertEquals(FileItemResult.NoThingId, FileItems.build(FILE_NAME, ByteArrayReader(bytes), null, coreS3Template, PUBLISHED_RES, h3))
+        assertEquals(FileItemResult.NoThingId, FileItems.build(FILE_NAME, ByteArrayReader(bytes), null, coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3))
         assertEquals(
             FileItemResult.NoThingId,
-            FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED, thing = "not-a-uuid"), coreS3Template, PUBLISHED_RES, h3),
+            FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED, thing = "not-a-uuid"), coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3),
         )
         assertEquals(FileItemResult.NoRows, item(deviceFile(emptyList()), Mobility.FIXED))
     }
@@ -323,7 +328,7 @@ class FileItemsTest {
     fun onlyTelemetryFilesGetAnItem() {
         // A benchmark copy repeats rows of a telemetry file, so even a dated name and a located row give none.
         val bytes = deviceFile(rowsIn(OSU_CELL))
-        fun purpose(value: String?) = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(purpose = value), coreS3Template, PUBLISHED_RES, h3)
+        fun purpose(value: String?) = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(purpose = value), coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3)
         assertIs<FileItemResult.Item>(purpose("telemetry"))
         assertEquals(FileItemResult.NotTelemetry("codec-comparison-duplicate-rows"), purpose("codec-comparison-duplicate-rows"))
         assertEquals(FileItemResult.NotTelemetry("Telemetry"), purpose("Telemetry"))
@@ -435,6 +440,7 @@ class FileItemsTest {
             footer(Mobility.FIXED).copy(rotationIntervalS = null),
             coreS3Template,
             PUBLISHED_RES,
+            ItemForm.I1_COLLECTION_PARENT,
             h3,
         )
         assertEquals(FileItemResult.NoRotationWindow, result)
@@ -448,6 +454,7 @@ class FileItemsTest {
             footer(Mobility.FIXED).copy(rotationIntervalS = rotationS),
             coreS3Template,
             PUBLISHED_RES,
+            ItemForm.I1_COLLECTION_PARENT,
             h3,
         )
         // 300 divides an hour but is not one of 600, 900, 1800 or 3600, so stac and the board refuse it.
@@ -455,5 +462,40 @@ class FileItemsTest {
         // Checked right after the Thing and mobility, before the rows, as `scripts/canonical.mjs` does.
         assertEquals(FileItemResult.NoRotationWindow, build(300, rows = emptyList()))
         assertIs<FileItemResult.Item>(build(3600))
+    }
+
+    @Test
+    fun theTwoFormsDifferOnlyInTheParentLinkAndTheAssetTitle() {
+        val bytes = deviceFile(rowsIn(OSU_CELL))
+        val i1 = json(item(bytes, Mobility.FIXED))
+        val i2 = json(item(bytes, Mobility.FIXED, form = ItemForm.I2_CATALOG_PARENT))
+        fun hrefs(item: JsonObject) = item["links"]!!.jsonArray.map { it.jsonObject["rel"]!!.jsonPrimitive.content to it.jsonObject["href"]!!.jsonPrimitive.content }
+        assertEquals(listOf("root" to "../../../../catalog.json", "parent" to "../../../collection.json", "collection" to "../../../collection.json"), hrefs(i1))
+        assertEquals(listOf("root" to "../../../../catalog.json", "parent" to "../catalog.json", "collection" to "../../../collection.json"), hrefs(i2))
+        val data1 = i1["assets"]!!.jsonObject["data"]!!.jsonObject
+        val data2 = i2["assets"]!!.jsonObject["data"]!!.jsonObject
+        assertFalse("title" in data1 || "description" in data1)
+        assertEquals(FileItems.DATA_TITLE, data2["title"]!!.jsonPrimitive.content)
+        assertEquals(FileItems.DATA_DESCRIPTION, data2["description"]!!.jsonPrimitive.content)
+        // Printed after roles and before file:size, as stac-opensensor 7af9be2 orders them.
+        assertEquals(listOf("href", "type", "roles", "title", "description", "file:size"), data2.keys.take(6))
+        assertEquals(data1, JsonObject(data2 - "title" - "description"))
+        assertEquals(i1 - "links" - "assets", i2 - "links" - "assets")
+        assertEquals(ItemForm.I1_COLLECTION_PARENT, ItemForm.ofParent("../../../collection.json"))
+        assertEquals(ItemForm.I2_CATALOG_PARENT, ItemForm.ofParent("../catalog.json"))
+        assertNull(ItemForm.ofParent("../../catalog.json"))
+        assertNull(ItemForm.ofParent(null))
+    }
+
+    @Test
+    fun oldFirmwareFilesGetNoItemInEitherForm() {
+        // Firmware before 2a467cd could name a file after another window or rotate every 300 s.
+        val bytes = deviceFile(rowsIn(OSU_CELL))
+        val wrongName = FILE_NAME.replace("_1300_", "_1315_")
+        for (form in ItemForm.entries) {
+            assertEquals(FileItemResult.WindowMismatch("1315", "1300"), item(bytes, Mobility.FIXED, name = wrongName, form = form), "$form")
+            val rotated = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(rotationIntervalS = 300), coreS3Template, PUBLISHED_RES, form, h3)
+            assertEquals(FileItemResult.NoRotationWindow, rotated, "$form")
+        }
     }
 }

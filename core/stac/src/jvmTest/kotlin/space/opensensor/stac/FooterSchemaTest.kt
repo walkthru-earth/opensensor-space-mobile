@@ -90,7 +90,7 @@ class FooterSchemaTest {
         val parsed = parse(footer)
         assertNotNull(parsed)
         assertEquals(BENCHMARK, parsed!!.purpose)
-        val result = FileItems.build(FILE_NAME, ByteArrayReader(deviceFile(rowsIn(OSU_CELL))), parsed, coreS3Template, PUBLISHED_RES, h3)
+        val result = FileItems.build(FILE_NAME, ByteArrayReader(deviceFile(rowsIn(OSU_CELL))), parsed, coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3)
         assertEquals(FileItemResult.NotTelemetry(BENCHMARK), result)
     }
 

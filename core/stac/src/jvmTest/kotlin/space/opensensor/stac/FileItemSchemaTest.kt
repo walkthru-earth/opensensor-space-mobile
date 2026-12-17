@@ -22,8 +22,9 @@ import kotlin.test.assertIs
  *
  * - The stac-opensensor v0.1.0 profile and extension schemas, its fixed and moving example Items, the
  *   row fixtures behind them and the footers they name, copied byte for byte from main
- *   (commit e9981360c2229a98d5659ef0038a3b6114953f73) into `src/commonTest/fixtures/stac-opensensor`.
- *   The examples validate too, so a failure points at the writer, not at the copy.
+ *   (commit e9981360c2229a98d5659ef0038a3b6114953f73) into `src/commonTest/fixtures/stac-opensensor`,
+ *   and the same example Items in the I2 form from commit 7af9be2. The examples validate too, so a
+ *   failure points at the writer, not at the copy.
  * - The core STAC 1.1.0 Item schema with the GeoJSON Feature and Geometry schemas it references, and
  *   the Grid v1.1.0, Anonymized Location v1.0.0, Table v1.3.0 and File v2.1.0 extension schemas.
  *   They are copied from their `$id` URLs on 2026-11-04 into `src/jvmTest/resources/schemas/`, one
@@ -78,8 +79,9 @@ class FileItemSchemaTest {
         template: space.opensensor.model.BoardTemplate,
         name: String = FILE_NAME,
         thing: String = THING,
+        form: ItemForm = ItemForm.I1_COLLECTION_PARENT,
     ): String {
-        val result = FileItems.build(name, ByteArrayReader(deviceFile(rows)), footer(mobility, thing), template, PUBLISHED_RES, h3)
+        val result = FileItems.build(name, ByteArrayReader(deviceFile(rows)), footer(mobility, thing), template, PUBLISHED_RES, form, h3)
         return (result as FileItemResult.Item).json
     }
 
@@ -95,8 +97,15 @@ class FileItemSchemaTest {
 
     @Test
     fun theExampleItemsOfTheProfileValidate() {
-        assertEquals(emptyList<String>(), errors(example(FIXED_EXAMPLE)))
-        assertEquals(emptyList<String>(), errors(example(MOVING_EXAMPLE)))
+        for (name in listOf(FIXED_EXAMPLE, MOVING_EXAMPLE, FIXED_EXAMPLE_I2, MOVING_EXAMPLE_I2)) {
+            assertEquals(name, emptyList<String>(), errors(example(name)))
+        }
+    }
+
+    @Test
+    fun catalogParentItemsValidate() {
+        assertEquals(emptyList<String>(), errors(itemJson(rowsIn(OSU_CELL), Mobility.FIXED, coreS3Template, form = ItemForm.I2_CATALOG_PARENT)))
+        assertEquals(emptyList<String>(), errors(itemJson(movingRows(), Mobility.MOVING, waveshareTemplate, form = ItemForm.I2_CATALOG_PARENT)))
     }
 
     @Test
@@ -156,7 +165,9 @@ class FileItemSchemaTest {
     @Test
     fun theItemsRebuiltFromTheRowFixturesValidate() {
         for (rows in listOf(FIXED_ROWS, MOVING_ROWS)) {
-            assertEquals(rows, emptyList<String>(), errors(assertIs<FileItemResult.Item>(rebuildExample(rows)).json))
+            for (form in ItemForm.entries) {
+                assertEquals("$rows $form", emptyList<String>(), errors(assertIs<FileItemResult.Item>(rebuildExample(rows, form)).json))
+            }
         }
     }
 
