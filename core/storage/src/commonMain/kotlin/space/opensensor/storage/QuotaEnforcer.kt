@@ -10,8 +10,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Keeps the `derived/v1` day files under a byte quota (#61). It runs after each derive pass and at
- * janitor time, and evicts day files least recently written first until the derived root is under
- * the quota. Manifests stay, so a derive pass can tell an evicted day from a stale one and does not
+ * janitor time, and evicts day files least recently written first until their bytes are under the
+ * quota. Only day files count toward it. Manifests stay, so a derive pass can tell an evicted day from a stale one and does not
  * rebuild it. The day is rebuilt when something reads it.
  *
  * Only paths under a [StorageClass.Rebuildable] root are ever deleted. A path that classifies as
@@ -36,12 +36,14 @@ class QuotaEnforcer(
 
     fun enforce(quotaBytes: Long): Report {
         val dir = roots[StorageRole.Derived] ?: return Report()
-        val files = tree.list(dir).filter { !it.isDirectory }
+        // Only the day files count, the one kind it can evict. A manifest, a temp or a file an older
+        // build left (an iOS `.tiers` file) never keeps the total over the quota.
+        val files = tree.list(dir).filter { !it.isDirectory && it.path.endsWith(DAY_SUFFIX) }
         val before = files.sumOf { it.bytes }
         var report = Report(bytesBefore = before, bytesAfter = before)
         if (before <= quotaBytes) return report
         // Least recently written first. The path breaks ties so the order is stable.
-        val candidates = files.filter { it.path.endsWith(DAY_SUFFIX) }.sortedWith(compareBy({ it.modifiedEpochMs }, { it.path }))
+        val candidates = files.sortedWith(compareBy({ it.modifiedEpochMs }, { it.path }))
         var current = before
         for (entry in candidates) {
             if (current <= quotaBytes) break

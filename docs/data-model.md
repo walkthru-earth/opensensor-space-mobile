@@ -336,10 +336,13 @@ of map tiles and 16 MiB of feed blocks by default. Inside the OS cache allowance
 what is left after the map cap and the 16 MiB block cap (`derivedQuotaWithin`). Durable data has no cap. The policy is stored in the shared settings DataStore
 (`derived_quota_bytes`, `map_cache_bytes`, `SettingsRepository.setRetention`), and a missing or negative
 value reads as the default. Both apps read the derived quota from it at each enforcement and the map cap
-once at process start. No screen edits the quotas yet. `QuotaEnforcer` deletes only derived `.parquet` files, the
-oldest written first, until the total is under the cap, and keeps the manifests. A missing day file
-with a matching manifest is rebuilt when something reads it. On both phones the daily export calls
-`HistoryDeriver.ensureDailyFiles()` first, and lists and zips the day files inside
+once at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
+oldest written first, until their total is under the cap, and keeps the manifests. A manifest, a temp
+or a file an older build left never counts, so it cannot hold the total over the cap. A missing day
+file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
+and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
+the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
+sources changed since its record, with its tiers, and gives an evicted day its file back, and lists and zips the day files inside
 `DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does it through
 `IosArchive.dailyFiles` and lists `derived/v1` with the iOS `directoryEntries` (#301). A day that
 fails to build is not listed, and the other days of that thing still build.

@@ -122,12 +122,13 @@ class HistoryDeriverTest {
         val atomic: AtomicFiles = platformAtomicFiles("$tmp/${AtomicFiles.TEMP_DIR}"),
         templates: FileTemplates = CoreS3Files,
         backfill: DeriveBackfill = DeriveBackfill {},
+        derivedFiles: DerivedFileSystem = derivedFileSystem(tmp),
     ) {
         val store = Store()
         val index = Index()
         val days = Days()
         val anchors = Anchors()
-        val derived = DerivedStore(tmp, atomic)
+        val derived = DerivedStore(tmp, atomic, derivedFiles)
         val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, clockAnchors = anchors, templates = templates)
         val orchestrator = HistoryOrchestrator(repair, index)
         val quota = DerivedQuota(QuotaEnforcer(StorageRoots(mapOf(StorageRole.Derived to derived.root)), platformStorageTree()))
@@ -340,6 +341,82 @@ class HistoryDeriverTest {
                 assertTrue(days.rows.single().dailyFile != null)
                 assertEquals(0, deriver.deriveStale().daysRebuilt)
             }
+        }
+    }
+
+    @Test
+    fun aFailedRebuildOfAChangedDayLeavesNoOlderFileAndTheExportBringsItCurrent() = runTest {
+        val tmp = newTestDir("changed-day")
+        var failing = false
+        val delegate = platformAtomicFiles("$tmp/${AtomicFiles.TEMP_DIR}")
+        val atomic = object : AtomicFiles by delegate {
+            override fun commitReplace(from: String, to: String, cls: StorageClass) {
+                if (failing) throw IllegalStateException("commit unavailable")
+                delegate.commitReplace(from, to, cls)
+            }
+        }
+        withRig(Rig(tmp, atomic)) {
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(isDayFile(SEP_17))
+
+            // A new file changes the day and its rebuild fails. The file of the older source set is gone.
+            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            failing = true
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertFalse(isDayFile(SEP_17))
+            assertNull(text(derived.manifestFile(thing, SEP_17)))
+            assertNull(days.rows.single().dailyFile)
+
+            // The export brings the day current, with its tiers, before it lists the tree.
+            failing = false
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(2, days.rows.single().sourceFiles)
+            assertEquals(2, manifest(SEP_17).sources.size)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun theExportRebuildsADayWhoseSourcesChangedAfterItsFileWasEvicted() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(derived.files.delete(derived.dayFile(thing, SEP_17)))
+            // A new source arrives and no derive pass runs before the export.
+            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(2, manifest(SEP_17).sources.size)
+            assertEquals(deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun aDroppedDayKeepsItsRecordUntilItsFilesAreGone() = runTest {
+        val tmp = newTestDir("drop-day")
+        var refuse = false
+        val delegate = derivedFileSystem(tmp)
+        val files = object : DerivedFileSystem by delegate {
+            override fun delete(path: String): Boolean = if (refuse && path.endsWith(".manifest.json")) false else delegate.delete(path)
+        }
+        withRig(Rig(tmp, derivedFiles = files)) {
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            index.rows.value = emptyList()
+
+            refuse = true
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(listOf(SEP_17), days.rows.map { it.epochDay })
+
+            refuse = false
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.rows.isEmpty())
+            assertFalse(isDayFile(SEP_17))
+            assertNull(text(derived.manifestFile(thing, SEP_17)))
         }
     }
 

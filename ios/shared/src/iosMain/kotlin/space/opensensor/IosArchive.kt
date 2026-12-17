@@ -300,8 +300,9 @@ internal object IosArchive {
     }
 
     /**
-     * The daily export's listing (#301), the same steps as Android. One derive pass builds again every
-     * current day the quota or iOS evicted, then the `derived/v1` files are listed under the zip names
+     * The daily export's listing (#301), the same steps as Android. One derive pass builds every day
+     * whose sources changed and every current day the quota or iOS evicted, so no day is missing or
+     * older than its sources, then the `derived/v1` files are listed under the zip names
      * Android uses. Files runs it inside [holdingDailyFiles], so nothing it listed is evicted until the
      * zip is staged.
      */

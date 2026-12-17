@@ -216,6 +216,12 @@ class DailyDerivedBuilder(
         var tmp: String? = null
         var decoded: DayPassResult? = null
         try {
+            // The old file and its receipt go first, so a rebuild that fails or finds no rows leaves no
+            // daily file of an earlier source set for the export to list.
+            store.commitLock.withLock {
+                check(files.delete(manifestFile)) { "cannot invalidate derived manifest" }
+                check(files.delete(target)) { "cannot remove the old derived file" }
+            }
             files.makeDirs(target.substringBeforeLast('/'))
             val temporary = atomic.createTemp(".parquet")
             tmp = temporary

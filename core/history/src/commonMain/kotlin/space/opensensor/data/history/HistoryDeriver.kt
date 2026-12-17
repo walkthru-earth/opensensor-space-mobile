@@ -140,12 +140,23 @@ class HistoryDeriver(
                 // Days that no longer have any source (files deleted) lose their tiers too. A day a file
                 // still waiting for its index holds stays in History, the shared rule of ThingDays.kept.
                 val kept = ThingDays.kept(known.keys, thingDays, ThingDays.held(files))
+                // The files go first and the record last, so a failed delete keeps the record and the next
+                // pass tries again. Both deletes run, and an absent file counts as gone.
                 for (stale in known.keys - thingDays - kept) {
-                    days.delete(thing, stale)
-                    derived.commitLock.withLock {
-                        derived.files.delete(derived.dayFile(thing, stale))
-                        derived.files.delete(derived.manifestFile(thing, stale))
+                    val gone = try {
+                        derived.commitLock.withLock {
+                            derived.files.delete(derived.dayFile(thing, stale)) and derived.files.delete(derived.manifestFile(thing, stale))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
                     }
+                    if (!gone) {
+                        log("stale day file kept for the next pass")
+                        continue
+                    }
+                    days.delete(thing, stale)
                     rebuilt++
                 }
             }
@@ -158,29 +169,41 @@ class HistoryDeriver(
     }
 
     /**
-     * Rebuilds the daily file of every derived day whose file is gone, evicted by the quota or cleared
-     * by the OS. The daily export calls it before it reads the derived tree. The quota is not enforced
-     * here, so the export sees every day, the next derive pass or janitor run trims it again. Returns
-     * how many files it rebuilt.
+     * Brings every derived day the daily export lists up to its current sources. The daily export
+     * calls it before it reads the derived tree. A day whose sources changed since its record is built
+     * again with its tiers, as the next derive pass would, so the export never lists a missing or an
+     * older file of a day. A day whose file the quota or the OS evicted under a current signature gets
+     * its daily file back. A day with no source left is the derive pass's to drop. The quota is not
+     * enforced here, so the export sees every day, the next derive pass or janitor run trims it again.
+     * Returns how many daily files it wrote.
      */
     suspend fun ensureDailyFiles(thing: String? = null): Int = orchestrator.derivePass {
         withContext(io) {
             var rebuilt = 0
             val things = if (thing != null) listOf(thing) else days.things()
             for (s in things) {
-                val missing = days.forThing(s).filter { it.dailyFile != null && !derived.files.isFile(derived.dayFile(s, it.epochDay)) }
-                if (missing.isEmpty()) continue
                 val files = index.observeThing(s).first()
-                val anchors = anchorsOf(s, files)
                 val sourcesByDay = sourcesByDay(files)
-                for (day in missing) {
-                    val sources = sourcesByDay[day.epochDay].orEmpty()
+                val work = days.forThing(s).mapNotNull { day ->
+                    val sources = sourcesByDay[day.epochDay] ?: return@mapNotNull null
                     val sig = signature(sources)
+                    when {
+                        day.sourceSignature != sig -> DayWork(day.epochDay, sources, sig, stale = true)
+                        day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, day.epochDay)) -> DayWork(day.epochDay, sources, sig, stale = false)
+                        else -> null
+                    }
+                }
+                if (work.isEmpty()) continue
+                val anchors = anchorsOf(s, files)
+                for (w in work) {
                     try {
-                        // The signature check keeps a stale day for the next derive pass, which rebuilds its tiers too.
-                        if (day.sourceSignature != sig) continue
-                        withContext(cpu) { dailyBuilder.build(s, day.epochDay, sources, sig, anchors, nowEpochMs() / 1000) } ?: continue
-                        rebuilt++
+                        if (w.stale) {
+                            buildDay(s, w.epochDay, w.sources, anchors)
+                            if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
+                        } else {
+                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, anchors, nowEpochMs() / 1000) } ?: continue
+                            rebuilt++
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -188,10 +211,13 @@ class HistoryDeriver(
                     }
                 }
             }
-            if (rebuilt > 0) log("rebuilt $rebuilt evicted daily files")
+            if (rebuilt > 0) log("rebuilt $rebuilt daily files for the export")
             rebuilt
         }
     }
+
+    /** One day [ensureDailyFiles] writes, [stale] when its sources changed since its record. */
+    private class DayWork(val epochDay: Long, val sources: List<ArchiveRecord>, val signature: String, val stale: Boolean)
 
     private suspend fun anchorsOf(thing: String, files: List<ArchiveRecord>): Map<String, TimeEstimate.Anchor> =
         TimeEstimate.anchors(files.map { it.info() }, clockAnchors.anchors(thing))
