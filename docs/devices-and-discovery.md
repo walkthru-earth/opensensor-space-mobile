@@ -79,9 +79,9 @@ Rules.
    `core/model/bundled/templates/`, byte for byte, with
    `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/` from the
    repo root. Set the firmware checkout `ref` in `.github/workflows/verify.yml` to the commit copied,
-   so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `b6c84e0` and holds
-   three boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G and ELECROW CrowPanel e-paper SEN63C
-   (`elecrow-crowpanel-epaper-42`). Labels, decimals, scales and the primary come from the
+   so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `8d418c7` and holds
+   four boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW CrowPanel e-paper SEN63C
+   (`elecrow-crowpanel-epaper-42`) and Waveshare ESP32-S3-ePaper-3.97 SEN63C (`waveshare-esp32-s3-epaper-397`). Labels, decimals, scales and the primary come from the
    template hints and the registry. Add an `AppProfile` overlay for that `dict` under
    `core/model/bundled/profiles/` only for a family, a hero or hidden columns. `BundledCatalog` reads the
    templates through `index.json`, which gives each its `desc`. `BundledTemplateBytesTest` checks each
