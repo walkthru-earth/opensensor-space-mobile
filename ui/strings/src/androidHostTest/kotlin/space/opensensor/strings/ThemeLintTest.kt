@@ -30,10 +30,6 @@ class ThemeLintTest {
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverScreen.kt shape",
         // A colour the sensor declares in its template, parsed from its hex string.
         "feature/today/src/commonMain/kotlin/space/opensensor/today/GenericCards.kt colour",
-        // The History chart card and list. Another open change edits this file now (#369, #351).
-        "$HISTORY_SCREEN card",
-        "$HISTORY_SCREEN gap",
-        "$HISTORY_SCREEN padding",
     )
 
     @Test
@@ -100,9 +96,5 @@ class ThemeLintTest {
             }
         }
         return null
-    }
-
-    private companion object {
-        const val HISTORY_SCREEN = "feature/history/src/commonMain/kotlin/space/opensensor/history/HistoryScreen.kt"
     }
 }
