@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import space.opensensor.collection.SyncEndReason
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.DeviceCapabilities
+import space.opensensor.data.lan.LanServiceMatch
 import space.opensensor.data.protocol.DeviceGatt
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
@@ -121,9 +122,25 @@ class CompanionState {
     internal var lanDevices by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** The thing of each Wi-Fi service name, from its TXT record. */
+    /**
+     * The known thing of each Wi-Fi service name, matched by its TXT `thash` ([lanThing]). An
+     * unmatched service maps to an empty text.
+     */
     internal var lanThings by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+
+    /** The Things this phone knows, saved records and Keychain credentials. [DevicesBridge] sets it. */
+    internal var knownThings: () -> Collection<String> = { emptyList() }
+
+    /**
+     * The known Thing whose hash is the TXT [thash] of a `_ossync._tcp` service, or null. TXT carries
+     * only `proto`, `thash` and `fw` (#172), and HELLO confirms the Thing after the token. Null also
+     * for a missing or malformed [thash], which Swift then skips.
+     */
+    fun lanThing(thash: String?): String? = LanServiceMatch.matchHash(thash, knownThings())
+
+    /** True for a well formed TXT `thash`, eight lowercase hex digits. */
+    fun isThingHash(thash: String?): Boolean = LanProtocol.isThingHash(thash)
     internal var lanScanning by mutableStateOf(false)
         private set
     internal var lanMessage by mutableStateOf<UiText>(UiText.None)
@@ -398,7 +415,7 @@ class CompanionState {
         lanMessage = UiText.of(Res.string.companion_lan_looking)
     }
 
-    /** Like [lanDevicesFound], with the TXT thing of each name, in the same order. */
+    /** Like [lanDevicesFound], with the matched thing of each name, in the same order, empty when unmatched. */
     fun lanSensorsFound(names: List<String>, things: List<String>) {
         if (!lanScanning) return
         lanThings = names.zip(things).toMap()

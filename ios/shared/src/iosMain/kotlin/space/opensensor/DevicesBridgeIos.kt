@@ -47,7 +47,7 @@ private class RoomKnownRecords(private val devices: KnownDeviceDao, private val 
                 val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
                 val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
                 val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
-                KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older)
+                KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
             }
         }
     } catch (e: CancellationException) {
@@ -74,7 +74,7 @@ private class RoomKnownRecords(private val devices: KnownDeviceDao, private val 
                     name = r.name,
                     thing = r.thing,
                     deviceId = r.device,
-                    firmware = old?.firmware,
+                    firmware = r.firmware ?: old?.firmware,
                     lastSeenEpochMs = seen,
                     lastConnectedEpochMs = r.lastSeenMs,
                 ),
