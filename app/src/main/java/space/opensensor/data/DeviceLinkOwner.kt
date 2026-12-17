@@ -768,6 +768,10 @@ class DeviceLinkOwner @Inject constructor(
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
             }
+            // The reflash that salts `dev` (#172), logged once the new id is saved above. The LAN token
+            // is kept: it is stored by address, the board keeps it in NVS over the reflash, and HELLO
+            // checks the new `dev`. No id goes into the line.
+            if (continuity.hardwareRepinned) recordDiagnostic("identity", "hardware id pinned again after reflash")
             verifiedSessionInfo = session to info
             _info.value = info
             if (!collectionActive.value) synchronizeClockQuietly(session)

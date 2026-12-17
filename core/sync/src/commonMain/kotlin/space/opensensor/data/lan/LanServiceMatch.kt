@@ -24,4 +24,12 @@ object LanServiceMatch {
         val matches = knownThings.filter { it.isNotEmpty() }.distinct().filter { LanProtocol.thingHash(it) == thash }
         return matches.singleOrNull()
     }
+
+    /**
+     * The Thing of [wanted] whose hash is [thash], matched against [knownThings] and [wanted] together, so
+     * a background browse that looks for a few Things refuses the same ambiguous `thash` the foreground
+     * browse over every known Thing refuses. Null when it matches nothing, two Things, or a Thing not wanted.
+     */
+    fun matchWanted(thash: String?, knownThings: Collection<String>, wanted: Collection<String>): String? =
+        matchHash(thash, knownThings + wanted)?.takeIf { it in wanted }
 }

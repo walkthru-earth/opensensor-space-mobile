@@ -6,6 +6,7 @@ import space.opensensor.data.protocol.StatusNotice
 import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class NoticeBannerTest {
@@ -19,6 +20,14 @@ class NoticeBannerTest {
         // Battery low (bit 5) outranks setup needed (bit 0) and the flash fallback (bit 4).
         assertEquals(StatusNotice.BATTERY_LOW, state(0b110001).notice)
         assertEquals(StatusNotice.FLASH_FALLBACK, state(0b010000).notice)
+    }
+
+    @Test
+    fun aStoppedUploadShowsOnlyWhenNothingElseIsRaised() {
+        // Bit 6 is the lowest priority, below the flash fallback (bit 4).
+        assertEquals(StatusNotice.UPLOAD_STOPPED, state(0b1000000).notice)
+        assertEquals(StatusNotice.FLASH_FALLBACK, state(0b1010000).notice)
+        assertFalse(StatusNotice.UPLOAD_STOPPED.isFault)
     }
 
     @Test

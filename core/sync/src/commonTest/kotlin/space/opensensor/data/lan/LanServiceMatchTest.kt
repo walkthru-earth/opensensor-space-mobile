@@ -47,6 +47,25 @@ class LanServiceMatchTest {
     }
 
     @Test
+    fun aWantedThingMatchesOnlyWhenNoOtherKnownThingGivesTheSameHash() {
+        assertEquals(thing, LanServiceMatch.matchWanted("7f346482", knownThings = listOf(other), wanted = setOf(thing)))
+        assertNull(LanServiceMatch.matchWanted("bb8d19f2", knownThings = listOf(other, thing), wanted = setOf(thing)))
+        assertNull(LanServiceMatch.matchWanted(null, knownThings = listOf(thing), wanted = setOf(thing)))
+    }
+
+    @Test
+    fun aBackgroundBrowseRefusesAHashThatAnUnwantedKnownThingAlsoGives() {
+        // A real 32 bit thash collision, found by a birthday search. Matching against the wanted Thing
+        // alone would accept it, the known set refuses it, as the foreground browse does.
+        val wanted = "collide-132458"
+        val twin = "collide-134967"
+        assertEquals("6ac38bd3", LanProtocol.thingHash(wanted))
+        assertEquals("6ac38bd3", LanProtocol.thingHash(twin))
+        assertEquals(wanted, LanServiceMatch.matchHash("6ac38bd3", listOf(wanted)))
+        assertNull(LanServiceMatch.matchWanted("6ac38bd3", knownThings = listOf(twin, wanted), wanted = setOf(wanted)))
+    }
+
+    @Test
     fun aThingListedTwiceStillMatchesOnce() {
         assertEquals(thing, LanServiceMatch.matchHash("7f346482", listOf(thing, thing, "")))
     }
