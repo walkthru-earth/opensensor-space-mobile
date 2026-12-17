@@ -149,6 +149,17 @@ class PublishGateTest {
     }
 
     @Test
+    fun aStrayStacOpensensorUrlIsADifferenceNotAnotherVersion() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val i1 = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
+        val stray = "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/template.json"
+        val sidecar = JsonObject(i1 + ("stac_extensions" to JsonArray(i1["stac_extensions"]!!.jsonArray + JsonPrimitive(stray))))
+        val check = boardCheck(bytes, sidecar)
+        assertTrue(check is PublishCheck.SidecarDiffers, "$check")
+    }
+
+    @Test
     fun oldFirmwareSidecarsGetNoItemAndStayLocal() {
         // Firmware before 2a467cd could write a sidecar for a file named after another window or rotated every 300 s.
         val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
