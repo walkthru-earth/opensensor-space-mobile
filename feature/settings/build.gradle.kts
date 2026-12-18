@@ -17,6 +17,8 @@ kotlin {
             api(project(":core:settings"))
             api(project(":core:units"))
             api(project(":ui:designsystem"))
+            // Reads the generated library list of Third-party notices (LibraryList.kt).
+            implementation(libs.kotlinx.serialization.json)
         }
     }
 }

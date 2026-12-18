@@ -1,6 +1,6 @@
-// Convention plugins. The Kotlin, Android and Compose Gradle plugins are compileOnly: the root build
-// declares them once (`apply false`), so every module and these conventions share the same plugin
-// classloader.
+// Convention plugins. The Kotlin, Android, Compose and AboutLibraries Gradle plugins are
+// compileOnly: the root build declares them once (`apply false`), so every module and these
+// conventions share the same plugin classloader.
 plugins {
     `kotlin-dsl`
 }
@@ -9,6 +9,7 @@ dependencies {
     compileOnly(libs.kotlin.gradle.plugin)
     compileOnly(libs.android.gradle.api)
     compileOnly(libs.compose.gradle.plugin)
+    compileOnly(libs.aboutlibraries.gradle.plugin)
 }
 
 gradlePlugin {

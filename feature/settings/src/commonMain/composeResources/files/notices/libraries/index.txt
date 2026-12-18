@@ -1,0 +1,47 @@
+# The own notices of the libraries under MIT or BSD licences, whose copyright lines name the project,
+# and of the libraries whose binaries carry code under other licences (LibraryNotices.ALWAYS_NEEDS_NOTICE).
+# One line per group or library id: the id, the version the texts come from, an optional
+# from=<folder>/,<folder>/ list of the folders in the library's own AAR, jar or klib the files copy,
+# then the files. The checkLibraryNotices task of :app and :ios:shared fails when a library of the
+# generated list needs a line here, or its version moved, or a from= folder of the resolved archive
+# holds a file this line does not ship byte for byte. Both apps show these files under Third-party
+# notices. Git keeps their bytes (.gitattributes -text, and the end-of-file and large-file hooks skip
+# this folder).
+#
+# MapLibre Native FFI: the 13 files under META-INF/licenses/maplibre-native-c/ of
+# maplibre-native-ffi-runtime-opengl-android-0.202611.0.aar, MapLibre Native's own notices for its
+# binaries. rust-std.html is the Rust standard library's, shown as text. The iOS
+# metal-iosArm64Cinterop klib holds 9 of them under resources/licenses/maplibre-native-c/, all but
+# cxx-runtime.txt, jni.hpp.txt, rust.md and rust-std.html.
+org.maplibre.nativeffi 0.202611.0 from=META-INF/licenses/maplibre-native-c/,resources/licenses/maplibre-native-c/ org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/maplibre-native.md org.maplibre.nativeffi/icu.txt org.maplibre.nativeffi/fastpfor.txt org.maplibre.nativeffi/maplibre-tile-spec-apache.txt org.maplibre.nativeffi/maplibre-tile-spec-mit.txt org.maplibre.nativeffi/nunicode.txt org.maplibre.nativeffi/pmtiles.txt org.maplibre.nativeffi/unordered_dense.txt org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/rust-std.html org.maplibre.nativeffi/jni.hpp.txt org.maplibre.nativeffi/cxx-runtime.txt
+# LICENSE of github.com/maplibre/maplibre-compose at tag v0.21.0.
+org.maplibre.compose 0.21.0 org.maplibre.compose/LICENSE.txt
+# LICENSE of github.com/maplibre/spatial-k at tag v0.8.0.
+org.maplibre.spatialk 0.8.0 org.maplibre.spatialk/LICENSE.txt
+# The LICENSE.txt inside datastore-preferences-external-protobuf-1.3.0.jar, and the LICENSE of
+# github.com/protocolbuffers/protobuf at tag v37.0 with Google's copyright line for the repackaged code.
+androidx.datastore:datastore-preferences-external-protobuf 1.3.0 from=META-INF/androidx/datastore/datastore-preferences-external-protobuf/ androidx.datastore/LICENSE.txt androidx.datastore/protobuf-LICENSE.txt
+# LICENSE.md of github.com/protomaps/basemaps at 3ea8293a, the gitHead of @protomaps/basemaps 5.7.2,
+# for the light and dark map styles (tools/discover-fixture/make_basemap_style.mjs).
+@protomaps/basemaps 5.7.2 protomaps-basemaps/LICENSE.md
+# Skiko 0.156.1 links Skia and its third-party libraries statically into the iOS app
+# (skiko-iosArm64Main-0.156.1.klib, default/targets/ios_arm64/included/*.a), and the klib carries
+# no notices. Skiko v0.156.1 builds Skia m156-6416302ae5 (skiko/gradle.properties), the release of
+# github.com/JetBrains/skia at 6416302ae5e66d164eb51100efb06c9eee332b99. The texts are at that
+# commit, Skia's LICENSE and modules/skcms/LICENSE, and for the rest at the commit its DEPS pins:
+#   wuffs-LICENSE       skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c @ e3f919ccfe3ef542cfc983a82146070258fb57f8 LICENSE (GIF decoder)
+#   harfbuzz-COPYING    chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz @ 9cb1fee51069b206effb4736e443b038d230789d COPYING
+#   icu-LICENSE         chromium.googlesource.com/chromium/deps/icu @ d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738 LICENSE
+#   libjpeg-turbo-*     chromium.googlesource.com/chromium/deps/libjpeg_turbo @ e14cbfaa85529d47f9f55b0f104a579c1061f9ad LICENSE.md and README.ijg
+#   libpng-LICENSE      skia.googlesource.com/third_party/libpng @ d5515b5b8be3901aac04e5bd8bd5c89f287bcd33 LICENSE
+#   libwebp-*           chromium.googlesource.com/webm/libwebp @ 845d5476a866141ba35ac133f856fa62f0b7445f COPYING and PATENTS
+#   expat-COPYING       chromium.googlesource.com/external/github.com/libexpat/libexpat @ 6154446fccefbf3ca644894f598969113b0c7bcd COPYING
+#   zlib-LICENSE        chromium.googlesource.com/chromium/src/third_party/zlib @ 646b7f569718921d7d4b5b8e22572ff6c76f2596 LICENSE
+#   dng_sdk-*           android.googlesource.com/platform/external/dng_sdk @ dbe0a676450d9b8c71bf00688bb306409b779e90 LICENSE and NOTICE
+#   piex-LICENSE        android.googlesource.com/platform/external/piex @ bb217acdca1cc0c16b704669dd6f91a1b509c406 LICENSE (its NOTICE is the same bytes)
+org.jetbrains.skiko 0.156.1 org.jetbrains.skiko/skia-LICENSE org.jetbrains.skiko/skcms-LICENSE org.jetbrains.skiko/wuffs-LICENSE org.jetbrains.skiko/harfbuzz-COPYING org.jetbrains.skiko/icu-LICENSE org.jetbrains.skiko/libjpeg-turbo-LICENSE.md org.jetbrains.skiko/libjpeg-turbo-README.ijg org.jetbrains.skiko/libpng-LICENSE org.jetbrains.skiko/libwebp-COPYING org.jetbrains.skiko/libwebp-PATENTS org.jetbrains.skiko/expat-COPYING org.jetbrains.skiko/zlib-LICENSE org.jetbrains.skiko/dng_sdk-LICENSE org.jetbrains.skiko/dng_sdk-NOTICE org.jetbrains.skiko/piex-LICENSE
+# okhttp-android 5.5.1, listed under its root id com.squareup.okhttp3:okhttp, ships
+# assets/PublicSuffixDatabase.list, built from the Public Suffix List (publicsuffix.org, MPL-2.0). Its source form is okhttp/src/androidMain/assets/PublicSuffixDatabase.list
+# of github.com/square/okhttp at tag parent-5.5.1 (NOTICE). MPL-2.0.txt is text/MPL-2.0.txt of
+# github.com/spdx/license-list-data at tag v3.29.0.
+com.squareup.okhttp3:okhttp 5.5.1 com.squareup.okhttp3/MPL-2.0.txt

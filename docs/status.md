@@ -113,6 +113,17 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-18, every shipped library in the app notices. The AboutLibraries Gradle plugin 15.3.0
+  lists the resolved runtime libraries of the Android app and the iOS framework at build time, and
+  *Third-party notices* shows that list, the licence texts and the own notices of the MIT and BSD
+  libraries, among them MapLibre Native's notices for its binaries (BSD-2-Clause). `NOTICE` and the
+  README list `@protomaps/basemaps` 5.7.2 for the map styles. `checkLibraryNotices` fails `verify`
+  and `verifyIos` for a library without a licence or its notices. `FocusContrastTest` reads each
+  colour from the named layer only. Review of #399 added the Rust standard library notice of the
+  MapLibre AAR, Skia and the libraries Skiko links into the iOS app at the revisions Skia m156 pins,
+  and the MPL-2.0 text for OkHttp's Public Suffix List. The check now compares the MapLibre and
+  DataStore notices byte for byte with their resolved archives, the iOS list reads only
+  `iosArm64CompileKlibraries`, and the section rows say whether they are expanded.
 - 2026-12-18, third-party notices in the apps. Settings, About, *Third-party notices* shows `NOTICE`,
   the Apache License 2.0 and the OFL texts on both phones. `NOTICE` and the README table list the
   vendored Uber H3 v4.5.0 with its upstream `NOTICE`. The map info credits GeoNames with the licence

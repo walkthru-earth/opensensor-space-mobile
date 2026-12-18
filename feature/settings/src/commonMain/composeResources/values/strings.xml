@@ -77,5 +77,8 @@
     <string name="settings_fonts">Quicksand and Cairo fonts under the SIL Open Font License 1.1. Peacock mascot from opensensor.space.</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">Third-party notices</string>
-    <string name="settings_notices_body">The licences and notices of the code, fonts and map data inside this app. The texts are in English.</string>
+    <string name="settings_notices_body">The licences and notices listed below, for the libraries, fonts and map data this app is built with. Tap a heading to read it. The texts are in English.</string>
+    <!-- A font licence heading in Third-party notices, the argument is the font name. -->
+    <string name="settings_notices_font">%1$s font, SIL Open Font License 1.1</string>
+    <string name="settings_notices_libraries">Libraries in this app</string>
 </resources>

@@ -67,6 +67,7 @@ import space.opensensor.history.HistoryScreen
 import space.opensensor.history.HistoryTopBar
 import space.opensensor.history.archiveThings
 import space.opensensor.history.historyTitle
+import space.opensensor.ios.resources.Res
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.net.UrlSessionRangeEngine
 import space.opensensor.permissions.AccessDialogs
@@ -331,6 +332,8 @@ internal fun AppRoot(
                             controller = settings,
                             appVersion = version,
                             automaticUnits = systemUnits,
+                            // Generated at build time into the iOS resources (ios/shared/build.gradle.kts).
+                            libraryList = { Res.readBytes("files/aboutlibraries.json").decodeToString() },
                         )
                     }
                 },

@@ -135,13 +135,16 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  *
  * [appVersion] is the host's version name. [automaticUnits] is what Automatic resolves to on this
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
- * [infoButton] lets the host reuse its own info affordance.
+ * [libraryList] returns the library list the host app's build generated, shown under About,
+ * *Third-party notices* (build-logic LibraryNotices.kt). [infoButton] lets the host reuse its own
+ * info affordance.
  */
 @Composable
 fun SettingsScreen(
     controller: SettingsController,
     appVersion: String,
     automaticUnits: UnitSystem,
+    libraryList: suspend () -> String,
     modifier: Modifier = Modifier,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
 ) {
@@ -195,7 +198,7 @@ fun SettingsScreen(
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
-            About(appVersion)
+            About(appVersion, libraryList)
         }
     }
 }
@@ -495,7 +498,7 @@ private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onCl
 }
 
 @Composable
-private fun About(appVersion: String) {
+private fun About(appVersion: String, libraryList: suspend () -> String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val about = stringResource(Res.string.settings_about)
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -516,7 +519,7 @@ private fun About(appVersion: String) {
         TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
             Text(stringResource(Res.string.settings_notices))
         }
-        if (notices) NoticesSheet(onDismiss = { notices = false })
+        if (notices) NoticesSheet(libraryList, onDismiss = { notices = false })
     }
 }
 

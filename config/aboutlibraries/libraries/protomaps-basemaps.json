@@ -1,0 +1,10 @@
+{
+  "uniqueId": "@protomaps/basemaps",
+  "artifactVersion": "5.7.2",
+  "name": "Protomaps basemaps",
+  "description": "The light and dark map styles bundled in ui/map, written by tools/discover-fixture/make_basemap_style.mjs. Code BSD-3-Clause, visual design CC0 1.0.",
+  "website": "https://github.com/protomaps/basemaps",
+  "licenses": [
+    "BSD-3-Clause"
+  ]
+}

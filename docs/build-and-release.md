@@ -509,6 +509,49 @@ pinned values, and writes it again with DuckDB spatial on PATH. `CountryIndexTes
 checks small, coastal, inland and border places. It is the one file the pre-commit
 `check-added-large-files` hook (600 KB) excludes, since that test guards its size.
 
+## Third-party notices
+
+Settings, About, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
+`:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
+that list names, the own notices of its MIT and BSD libraries and of the libraries whose binaries
+carry code under other licences, and the two font licences. Each section opens on a tap, so the
+494 KB Android NDK notice and the Rust standard library notice (HTML in the AAR, shown as text) are
+laid out only when read. A heading row says whether it is expanded or collapsed.
+
+The library list comes from the [AboutLibraries](https://github.com/mikepenz/AboutLibraries)
+Gradle plugin 15.3.0, applied to `:app` and `:ios:shared` and configured once in
+`build-logic/src/main/kotlin/LibraryNotices.kt`. It reads the resolved runtime dependencies at build
+time, offline, with the SPDX licence texts and the extra entries of `config/aboutlibraries/`
+(license-list-data v3.29.0 texts, and `@protomaps/basemaps`, which npm and not Gradle supplies).
+Android generates one list per variant into its resources as `R.raw.aboutlibraries`
+(`prepareLibraryDefinitions<Variant>`). The iOS framework writes the iosArm64 list into its Compose
+resources as `files/aboutlibraries.json`. The plugin's per target task (`exportLibraryDefinitionsIosArm64`)
+finds no library on a native target, as it looks for a `<target>RuntimeClasspath` configuration, so
+`:ios:shared` uses the module task filtered to `iosArm64CompileKlibraries`, the klibs the device
+framework links.
+
+Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
+licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
+ML Kit terms are allowed for the Google Play services and ML Kit groups of the code scanner only.
+`checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
+iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
+licence has neither text nor address, or when an MIT or BSD library has no line at its resolved
+version in `files/notices/libraries/index.txt` of `:feature:settings`. The Android SDK License and the
+ML Kit terms come with an address and no text, so the sheet shows their name and address. The check
+does not require their text.
+MapLibre Native FFI, Skiko and OkHttp need a line whatever licence the list names, because
+their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and every line that matches a
+listed library must be at its resolved version. A line with `from=` folders names where the
+library's own archive keeps its notices, the MapLibre runtime AAR and iOS klib and the DataStore
+protobuf jar. The check opens the resolved archive and fails for a file in those folders that the
+line does not ship, or ships with other bytes. Git keeps the folder's bytes (`-text` in
+`.gitattributes`), and the end-of-file, whitespace and large-file hooks skip it. Skiko's klib carries
+no notices, so its line lists the licence files of Skia and the libraries it links at the commits
+Skia's `DEPS` pins, with the sources in the comments of `index.txt`. A dependency bump that moves
+one of those libraries therefore fails the gate until its notices are copied again from the new
+artifact or tag, as the comments in `index.txt` say. To add a library, add it, run
+`./gradlew :app:checkLibraryNotices`, and follow what it reports.
+
 ## Uses → affects
 
 | Edit… | Affects… |
@@ -517,6 +560,7 @@ checks small, coastal, inland and border places. It is the one file the pre-comm
 | `verify` task in root `build.gradle.kts`, `build-logic/src/main/kotlin/Gates.kt` | pre-push hook and `verify.yml` (both call it) |
 | manifest permissions | AGENTS.md non-negotiables; `LanPermission`, `NotificationPermission`, `RuntimeAccess` |
 | `DemoSensor` behaviour | `DemoSensorTest`, `DeviceFacadeTest`, `AutoSyncRunnerTest`, `ConcurrentArchiveTest`, `IosDemoTest` and the debug demo on both phones |
+| a dependency in `libs.versions.toml` or a module's dependencies | the generated library lists of both apps; `checkLibraryNotices` in `verify` and `verifyIos` |
 | `.editorconfig` ktlint rules | the pre-commit hook and CI's `pre-commit --all-files` |
 | `app/src/main/keepRules/*.keep` or the release `optimization` block | the published APK; needs a host `-Popensensor.localRelease=true` build and a phone run |
 | `app/lint-baseline.xml` | `lintDebug` in `verify`; new warnings fail the gate |

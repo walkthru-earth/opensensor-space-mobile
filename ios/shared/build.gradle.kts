@@ -5,7 +5,32 @@
 // `verifyIos`.
 plugins {
     id("opensensor.kmp.ios-framework")
+    alias(libs.plugins.aboutlibraries)
 }
+
+// The library list under Settings, About, Third-party notices (build-logic LibraryNotices.kt). It
+// is generated from iosArm64CompileKlibraries, the klibs the device framework links, into the iOS
+// Compose resources as files/aboutlibraries.json. The plugin's per target task matches no native
+// configuration (it looks for <target>RuntimeClasspath), so the whole-module task takes the
+// configurations whose name contains that one, which is only itself. checkLibraryNotices in
+// `verifyIos` fails for a library without a licence or its notices, and compares the MapLibre
+// notices with those of its klib.
+val iosLibraryDir = layout.buildDirectory.dir("generated/aboutLibraries/ios")
+configureLibraryNotices {
+    collect.all.set(true)
+    collect.filterVariants.add("iosArm64CompileKlibraries")
+    export.outputFile.set(iosLibraryDir.map { it.file("files/aboutlibraries.json") })
+}
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "space.opensensor.ios.resources"
+    customDirectory("iosMain", tasks.named("exportLibraryDefinitions").map { iosLibraryDir.get() })
+}
+checkLibraryNotices(
+    files(iosLibraryDir.map { it.file("files/aboutlibraries.json") }).builtBy("exportLibraryDefinitions"),
+    noticeArchives("iosArm64CompileKlibraries", null),
+    ios = true,
+)
 
 // The debug demo sensor (#310) is in the framework of the Xcode Debug configuration only. Xcode's
 // build phase runs embedAndSignAppleFrameworkForXcode with CONFIGURATION set, and any value but

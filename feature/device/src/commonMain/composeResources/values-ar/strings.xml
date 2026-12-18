@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="action_hide">إخفاء</string>
     <string name="bonds_confirm">سينسى المستشعر كل الهواتف، ومنها هذا الهاتف. ستُدخل الرمز مرة أخرى.</string>
     <string name="bonds_count">الهواتف المقترنة بالجهاز</string>
     <string name="bonds_explain">يتذكر المستشعر حتى 3 هواتف وينسى الأقدم. مسحها ينسى هذا الهاتف أيضًا، لذا سيطلب اتصال Bluetooth التالي الرمز مرة أخرى.</string>
