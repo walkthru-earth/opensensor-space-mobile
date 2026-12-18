@@ -91,6 +91,12 @@ class PublishPreviewTest {
     }
 
     @Test
+    fun aBoardWithoutSiteKeysShowsNoPreview() {
+        val base = state()
+        assertNull(base.copy(site = DeviceSiteState(supported = false)).publishPreview)
+    }
+
+    @Test
     fun aMissingOrganisationShowsTheNoProviderReason() {
         val preview = assertIs<CollectionPreview.Refused>(state(site = SITE.copy(provider = "")).publishPreview)
         assertEquals(CollectionState.NO_PROVIDER, preview.reason)
@@ -147,6 +153,43 @@ class PublishPreviewTest {
     }
 
     @Test
+    fun anUnreadOrFailedSiteSaveHidesThePreviewUntilASaveIsConfirmed() = runTest {
+        val source = PreviewSource()
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()))
+        c.editSite(SiteField.TITLE, "Osu yard air")
+
+        source.write = PreviewSource.Write.NO_READBACK
+        c.saveSite()
+        assertEquals(DeviceSiteResult.NOT_CONFIRMED, c.state.value.site.result)
+        assertNull(c.state.value.publishPreview, "no readback says what the board holds")
+
+        source.write = PreviewSource.Write.THROW
+        c.saveSite()
+        assertEquals(DeviceSiteResult.FAILED, c.state.value.site.result)
+        assertNull(c.state.value.publishPreview, "the board may hold the new title")
+
+        source.write = PreviewSource.Write.KEEP
+        c.saveSite()
+        assertEquals("Osu yard air", assertIs<CollectionPreview.Ready>(c.state.value.publishPreview).title)
+    }
+
+    @Test
+    fun anUnconfirmedSaveWithAReadbackShowsTheBoardSite() = runTest {
+        val source = PreviewSource()
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()))
+        c.editSite(SiteField.TITLE, "Osu yard air")
+        source.write = PreviewSource.Write.THROW
+        c.saveSite()
+        assertNull(c.state.value.publishPreview)
+        source.write = PreviewSource.Write.IGNORE
+        c.saveSite()
+        assertEquals(DeviceSiteResult.NOT_CONFIRMED, c.state.value.site.result)
+        assertEquals("Osu roof air", assertIs<CollectionPreview.Ready>(c.state.value.publishPreview).title, "the readback is the board's site")
+    }
+
+    @Test
     fun theFileNeverHoldsAKey() {
         val ready = assertIs<CollectionPreview.Ready>(state().publishPreview)
         val typed = UploadSecrets(keyId = "EXAMPLEKEYID", secret = "example-secret-placeholder")
@@ -180,9 +223,19 @@ private class PreviewSource : DeviceConfigSource {
     override val notices = MutableSharedFlow<DeviceConfigNotice>()
     private var site = SITE
 
+    /** How the next site writes end, kept by the board and read back unless said otherwise. */
+    enum class Write { KEEP, THROW, NO_READBACK, IGNORE }
+
+    var write = Write.KEEP
+
     override suspend fun readSite(): ThingSite = site
 
-    override suspend fun writeSite(patch: ConfigPatch): ThingSite {
+    override suspend fun writeSite(patch: ConfigPatch): ThingSite? {
+        when (write) {
+            Write.THROW -> error("the link dropped")
+            Write.IGNORE -> return site
+            Write.KEEP, Write.NO_READBACK -> Unit
+        }
         patch.encode().lines().filter { it.isNotEmpty() }.forEach { line ->
             val value = line.substringAfter('=')
             site = when (line.substringBefore('=')) {
@@ -193,7 +246,7 @@ private class PreviewSource : DeviceConfigSource {
                 else -> site
             }
         }
-        return site
+        return if (write == Write.NO_READBACK) null else site
     }
 
     override suspend fun readUploadTarget(): UploadTarget = TARGET

@@ -49,8 +49,8 @@ sealed interface CollectionPreview {
         val license: String,
         val json: JsonObject,
     ) : CollectionPreview {
-        /** [json] as indented text, for the owner to read or copy. */
-        val text: String get() = PRETTY.encodeToString(JsonObject.serializer(), json)
+        /** [json] as indented text, for the owner to read or copy, encoded once on first use. */
+        val text: String by lazy { PRETTY.encodeToString(JsonObject.serializer(), json) }
     }
 
     companion object {

@@ -298,7 +298,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                 }
             }
             // Read only, from the saved site and target, so it stays out of the form and its Save.
-            state.publishPreview?.let {
+            rememberPublishPreview(state)?.let {
                 Spacer(Modifier.height(12.dp))
                 PublishPreviewPanel(it)
             }

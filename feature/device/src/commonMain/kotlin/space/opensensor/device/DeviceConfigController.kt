@@ -335,9 +335,9 @@ class DeviceConfigController(
                 val matches = confirmed != null && changes.all { (field, value) -> confirmed[field].orEmpty() == value }
                 if (epoch == linkEpoch) {
                     site.value = when {
-                        confirmed == null -> current.copy(working = false, result = DeviceSiteResult.NOT_CONFIRMED)
+                        confirmed == null -> current.copy(working = false, result = DeviceSiteResult.NOT_CONFIRMED, stale = true)
                         matches -> DeviceSiteState(supported = true, stored = confirmed, draft = confirmed, result = DeviceSiteResult.SAVED)
-                        else -> current.copy(working = false, stored = confirmed, result = DeviceSiteResult.NOT_CONFIRMED)
+                        else -> current.copy(working = false, stored = confirmed, result = DeviceSiteResult.NOT_CONFIRMED, stale = false)
                     }
                 }
                 if (rereadAfterFailure) {
@@ -350,7 +350,7 @@ class DeviceConfigController(
                 throw e
             } catch (_: Exception) {
                 rereadAfterFailure = true
-                if (epoch == linkEpoch) site.value = current.copy(working = false, result = DeviceSiteResult.FAILED)
+                if (epoch == linkEpoch) site.value = current.copy(working = false, result = DeviceSiteResult.FAILED, stale = true)
                 DeviceSiteResult.FAILED
             }
         }

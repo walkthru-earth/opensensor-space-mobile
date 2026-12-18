@@ -32,6 +32,7 @@ import space.opensensor.data.protocol.CollectionState
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
@@ -66,18 +67,40 @@ import space.opensensor.stac.ThingOwner
  * What the board will publish as its Thing Collection (#266), from the owner site of pages 5 and 6
  * and the committed upload target of pages 8 to 12 the card already read, the `INFO` Thing id and the
  * page 1 mobility. Saved values only, since the board writes from those. Null while the card shows no
- * stored target, while that target may not be the board's ([DeviceUploadState.stale]), or the site was
- * not read, and when the app cannot name the board's storage
- * ([ThingOwner.of]). It reads nothing and sends nothing.
+ * stored target, while the target or the site may not be the board's ([DeviceUploadState.stale],
+ * [DeviceSiteState.stale]), while the site was not read, and when the app cannot name the board's
+ * storage ([ThingOwner.of]). Null too when the board has no site keys. Firmware stored the site keys
+ * (#148) before the `up.` keys (#144), so such a board has no uploader and writes no Collection, and
+ * there is no Site card to point at. It reads nothing and sends nothing.
  */
 val DeviceConfigUiState.publishPreview: CollectionPreview?
     get() {
-        if (!upload.hasTarget || upload.stale || site.supported == null) return null
+        if (!upload.hasTarget || upload.stale || site.supported != true || site.stale) return null
         val target = upload.stored ?: return null
         val owner = ThingOwner.of(site.stored, target) ?: return null
         val mobility = location.mobility?.let { OpenSensorFooter.Mobility.of(it.wire) }
         return CollectionPreview.of(owner, snapshot.info?.thing, mobility)
     }
+
+/**
+ * [publishPreview] built once per change of what it reads, so a recomposition of the card neither
+ * builds the Collection nor encodes its file again.
+ */
+@Composable
+internal fun rememberPublishPreview(state: DeviceConfigUiState): CollectionPreview? {
+    val upload = state.upload
+    val site = state.site
+    return remember(
+        upload.hasTarget,
+        upload.stale,
+        upload.stored,
+        site.supported,
+        site.stale,
+        site.stored,
+        state.snapshot.info?.thing,
+        state.location.mobility,
+    ) { state.publishPreview }
+}
 
 /** The plain words for why the board publishes no Collection. */
 internal fun CollectionPreview.Refused.words(): StringResource = when (reason) {
@@ -121,7 +144,7 @@ private fun ReadyPreview(preview: CollectionPreview.Ready) {
         )
     }
     var open by rememberSaveable { mutableStateOf(false) }
-    var copied by remember(preview.text) { mutableStateOf(false) }
+    var copied by remember(preview) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     Spacer(Modifier.height(10.dp))
@@ -160,7 +183,7 @@ private fun ReadyPreview(preview: CollectionPreview.Ready) {
 @Composable
 private fun Fact(label: String, value: String) {
     Column(Modifier.fillMaxWidth().cardSemantics()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FitText(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
