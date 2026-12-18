@@ -48,17 +48,17 @@ class ThingCollectionsTest {
             description = fixture.description,
             deploymentId = "osu-roof-1",
         )
-        val owner = ThingOwner.of(site, fixture.prefix, HOST)
+        val owner = ThingOwner.of(site, fixture.storage, HOST)
         assertEquals(fixture, owner.copy(columns = fixture.columns, scales = fixture.scales))
     }
 
     @Test
     fun anOwnerUrlIsTheProducersLinkAndEmptyValuesAreLeftOut() {
-        val owner = ThingOwner.of(ThingSite(title = "", provider = "Osu school", url = "https://example.org/osu"), PREFIX, HOST)
+        val owner = ThingOwner.of(ThingSite(title = "", provider = "Osu school", url = "https://example.org/osu"), CollectionStorage.s3(PREFIX), HOST)
         assertNull(owner.title)
         assertNull(owner.description)
         assertEquals(listOf(StacProvider("Osu school", listOf("producer", "licensor"), "https://example.org/osu"), HOST), owner.providers)
-        assertEquals(listOf(HOST), ThingOwner.of(ThingSite(provider = " "), PREFIX, HOST).providers)
+        assertEquals(listOf(HOST), ThingOwner.of(ThingSite(provider = " "), CollectionStorage.s3(PREFIX), HOST).providers)
         val collection = build(owner)
         assertFalse("title" in collection)
         assertFalse("description" in collection)
@@ -67,18 +67,18 @@ class ThingCollectionsTest {
     @Test
     fun contactsAddTheContactsExtension() {
         val contact = buildJsonObject { put("name", "Osu school") }
-        val collection = build(ThingOwner.of(ThingSite(provider = "Osu school"), PREFIX, HOST).copy(contacts = JsonArray(listOf(contact))))
+        val collection = build(ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST).copy(contacts = JsonArray(listOf(contact))))
         val extensions = collection["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
         assertEquals(ThingCollections.EXTENSIONS, extensions)
         assertEquals(JsonArray(listOf(contact)), collection["contacts"])
-        val none = build(ThingOwner.of(ThingSite(provider = "Osu school"), PREFIX, HOST))
+        val none = build(ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST))
         assertEquals(ThingCollections.EXTENSIONS - ThingCollections.CONTACTS_EXTENSION, none["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertFalse("contacts" in none)
     }
 
     @Test
     fun scalesAreListedOnlyWhenAColumnNamesOne() {
-        val titled = ThingOwner.of(ThingSite(provider = "Osu school"), PREFIX, HOST)
+        val titled = ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST)
             .copy(columns = mapOf("ambient_temperature_c" to ColumnLabel(title = "Air temperature")), scales = buildJsonObject { put("x", 1) })
         val collection = build(titled)
         assertFalse("opensensor:scales" in collection)
@@ -90,7 +90,7 @@ class ThingCollectionsTest {
     @Test
     fun onlyTheScalesAColumnNamesAreListedTheOwnersOverTheTemplates() {
         fun scale(title: String) = buildJsonObject { put("title", title) }
-        val scaled = ThingOwner.of(ThingSite(provider = "Osu school"), PREFIX, HOST)
+        val scaled = ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST)
             .copy(columns = mapOf("ambient_temperature_c" to ColumnLabel(scale = "heat"), "relative_humidity_percent" to ColumnLabel(scale = "damp")))
         // A named scale that neither gives still lists the key, as buildCollection does.
         assertEquals(JsonObject(emptyMap()), build(scaled)["opensensor:scales"])
@@ -114,7 +114,7 @@ class ThingCollectionsTest {
 
     @Test
     fun theOwnersPrimaryWinsOverTheTemplates() {
-        val owner = ThingOwner.of(ThingSite(provider = "Osu school"), PREFIX, HOST)
+        val owner = ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST)
         assertFalse("opensensor:primary" in build(owner))
         val fromTemplate = build(owner) { put(ThingCollections.PRIMARY, "ambient_temperature_c") }
         assertEquals("ambient_temperature_c", fromTemplate["opensensor:primary"]!!.jsonPrimitive.content)
@@ -166,7 +166,7 @@ class ThingCollectionsTest {
             assertFailsWith<IllegalArgumentException>(provider) { ThingOwner.parse("""{"prefix":"p","providers":[$provider]}""") }
         }
         assertFailsWith<IllegalArgumentException> { StacProvider("") }
-        assertNull(ThingOwner.of(ThingSite(provider = "Osu", url = "example.org"), PREFIX, HOST).providers.first().url)
+        assertNull(ThingOwner.of(ThingSite(provider = "Osu", url = "example.org"), CollectionStorage.s3(PREFIX), HOST).providers.first().url)
     }
 
     @Test
@@ -272,7 +272,7 @@ class ThingCollectionsTest {
         }
         val missing = ThingOwner.parse("""{"prefix":"p"}""")
         val nulls = ThingOwner.parse("""{"prefix":"p","providers":null,"columns":null,"scales":null,"contacts":null}""")
-        assertEquals(ThingOwner(null, null, emptyList(), "p"), missing)
+        assertEquals(ThingOwner(null, null, emptyList(), CollectionStorage.s3("p")), missing)
         assertEquals(missing, nulls)
     }
 
@@ -343,6 +343,29 @@ class ThingCollectionsTest {
         assertNull(at, "rebuilt Collection differs at $at\n$built\nfrom the example\n$expected")
     }
 
+    @Test
+    fun theUploadTargetGivesTheGlobSchemesAndStorageExtension() {
+        FirmwareStorageCases.cases.forEach { case ->
+            val storage = assertNotNull(CollectionStorage.of(case.target), case.name)
+            val collection = build(ThingOwner.of(ThingSite(provider = "Osu school"), storage, HOST))
+            assertEquals("${case.glob}/thing=$THING/year=*/month=*/day=*/*.parquet", collection["partition:glob"]!!.jsonPrimitive.content, case.name)
+            assertEquals(FirmwareStorageCases.parse(case.schemes), collection["storage:schemes"], case.name)
+            val extensions = collection["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content }
+            // The board lists the Storage extension right after the Partition extension, and only with a scheme.
+            val expected = ThingCollections.EXTENSIONS.filter { it != ThingCollections.CONTACTS_EXTENSION }.flatMap {
+                if (it == ThingCollections.PARTITION_EXTENSION && case.schemes != null) listOf(it, CollectionStorage.EXTENSION) else listOf(it)
+            }
+            assertEquals(expected, extensions, case.name)
+        }
+    }
+
+    @Test
+    fun theV010PrefixFormNamesNoStorage() {
+        val collection = build(ThingOwner.of(ThingSite(provider = "Osu school"), CollectionStorage.s3(PREFIX), HOST))
+        assertNull(collection["storage:schemes"])
+        assertFalse(collection["stac_extensions"]!!.jsonArray.any { it.jsonPrimitive.content == CollectionStorage.EXTENSION })
+    }
+
     /** A Collection of the fixed example Thing for [owner], from its template with the members [template] adds. */
     private fun build(owner: ThingOwner, template: JsonObjectBuilder.() -> Unit = {}): JsonObject {
         val footerJson = json("footers/m5stack-cores3.json")
@@ -351,7 +374,8 @@ class ThingCollectionsTest {
         val collectionFooter = assertNotNull(CollectionFooter.of(footer))
         val board = JsonObject(json(stacTemplatePath(footerJson)) + buildJsonObject(template))
         return ThingCollections.build(board, collectionFooter, owner, ledger).also {
-            assertTrue(it["partition:glob"]!!.jsonPrimitive.content.startsWith("s3://$PREFIX/thing=$THING/"))
+            val storage = owner.storage
+            assertTrue(it["partition:glob"]!!.jsonPrimitive.content.startsWith("${storage.globScheme}://${storage.location}/thing=$THING/"))
         }
     }
 
