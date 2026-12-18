@@ -93,7 +93,10 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 - **My devices.** `DevicesBridge` feeds the shared list from `CompanionState`, known records in
   the Room `known_device` and `thing_epoch` tables Android uses (never a credential), the Keychain
-  credential list (ids only) and the Room index.
+  credential list (ids only) and the Room index. The saved records are read once at start off the
+  main thread (#351). A sensor whose INFO arrives before that read answered is refused with
+  Verification failed, and opens on the next try. Saves only add or refresh rows, and only Forget
+  removes one (#394).
 - **Today.** `CompanionTodaySource` reads INFO, STATUS and LIVE for the open link. Forget, in
   the Today menu after confirmation, drops the Discover cells, then the record, the Keychain
   access and Auto-sync (`DevicesBridge.forgetLater`). It runs in a scope that outlives Today, and a
