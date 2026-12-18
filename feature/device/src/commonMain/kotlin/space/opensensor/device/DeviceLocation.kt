@@ -14,6 +14,11 @@ data class DeviceLocationDraft(
     val resolution: Int = RESOLUTION,
     val country: String = "",
     val needsFix: Boolean = false,
+    /**
+     * [country] was found offline for [cell], not typed by the owner or read from the board. A new
+     * cell looks its country up again, and Clear removes it with the cell.
+     */
+    val countryFound: Boolean = false,
 ) {
     /**
      * The draft at [value], which must be [RESOLUTION]. A finer cell is coarsened to it. A coarser cell
@@ -74,6 +79,16 @@ data class DeviceLocationState(
     /** The draft replaces a stored cell, so new rows take the new cell and the current file splits. */
     val cellChanges: Boolean get() = storedCell.isNotEmpty() && draft.cell != storedCell
 
+    /**
+     * The draft cell or country is not what the board stores, so only Save sends it. Setup's Next waits
+     * for it. A moving Thing takes no configured cell and shows no draft.
+     */
+    val unsaved: Boolean get() {
+        if (supported != true || mobility == ThingMobility.MOVING) return false
+        val stored = DeviceLocationDraft.from(page?.location ?: LocationConfig())
+        return draft.cell != stored.cell || draft.country != stored.country
+    }
+
     /** This state with everything a read or saved [page] says, keeping the [draft] and [result]. */
     fun withPage(page: DeviceConfig): DeviceLocationState {
         val loc = page.location ?: LocationConfig()
@@ -108,9 +123,9 @@ fun LocationConfig.hasCell(): Boolean {
 }
 
 /**
- * The picker's one shot phone fix, run by [DeviceConfigController.locate]. [cell] is already coarse and
- * only moves the map. [serial] counts the fixes that found a cell, so each one moves the map once.
- * Nothing here is sent, stored or logged.
+ * The picker's one shot phone fix, run by [DeviceConfigController.locate]. [cell] is already coarse. It
+ * moves the map, and the controller drafts it when no cell is drafted. [serial] counts the fixes that
+ * found a cell, so each one moves the map once. Nothing here is sent, stored or logged.
  */
 data class PhoneFixState(
     val locating: Boolean = false,

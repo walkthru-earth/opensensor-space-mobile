@@ -43,9 +43,10 @@ concern you are changing in `docs/README.md`.
   `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on their way to the board.
   They are typed by the owner, held in memory, sent only over bonded Bluetooth in pairing mode
   random or fixed, and never stored, logged or read back. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
-  Discover or on the area map of setup and Device settings. The coarse fix only moves
-  the map. The user taps the selected H3 cell, and the app sends only that cell on
-  explicit Save. Never persist, log or send the original fix.
+  Discover or on the area map of setup and Device settings. The coarse fix becomes
+  a resolution 8 cell in the platform adapter. It moves the map, and when no cell is chosen yet it
+  becomes the drafted cell. The app sends only the drafted cell on explicit Save. Never persist,
+  log or send the original fix.
   Device resolution is fixed at 8, with no resolution menu.
   Public data carries H3 cells, never coordinates. See `docs/device-location.md`.
 - A downloaded file becomes synced only after size, CRC-32 and `PAR1` head/tail
