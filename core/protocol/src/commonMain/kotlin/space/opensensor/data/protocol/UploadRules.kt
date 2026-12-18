@@ -286,30 +286,84 @@ object UploadRules {
     }
 
     /**
-     * A CA as the owner pastes it, PEM text of one or two `CERTIFICATE` blocks and nothing else but
-     * whitespace, at most 4096 bytes. Each header ends its line, with at most one space and one CR
-     * before the line feed, as the board's mbedtls PEM reader needs (firmware `os_upload_config.cpp`,
-     * #284). The board also parses each certificate as X.509, the phone checks the shape only.
+     * A CA as the owner pastes it, PEM text of one or two `CERTIFICATE` blocks with only space, tab,
+     * CR and LF around them, at most 4096 bytes. Each header ends its line, with at most one space
+     * and one CR before the line feed, as the board's mbedtls PEM reader needs (firmware
+     * `os_upload_config.cpp`, #284). Each body follows [pemBodyBytes]. The board also parses each
+     * certificate as X.509, the phone checks the shape only.
      */
     fun caPem(pem: String): UploadProblem? {
         val bytes = pem.encodeToByteArray().size
         if (bytes == 0 || bytes > CA_PEM_MAX) return UploadProblem.LENGTH
         if (caBase64(pem).length > CA_BASE64_MAX) return UploadProblem.LENGTH
-        val blocks = PEM_BLOCK.findAll(pem).toList()
-        if (blocks.size !in 1..2) return UploadProblem.CA_FORMAT
-        val rest = PEM_BLOCK.replace(pem, "")
-        if (rest.any { !it.isWhitespace() }) return UploadProblem.CA_FORMAT
-        val bodiesOk = blocks.all { block ->
-            val body = block.groupValues[1].filterNot { it.isWhitespace() }
-            body.isNotEmpty() && runCatching { Base64.decode(body) }.isSuccess
+        var rest = pem
+        var blocks = 0
+        while (true) {
+            rest = rest.trimStart { it == ' ' || it == '\t' || it == '\r' || it == '\n' }
+            if (rest.isEmpty()) break
+            if (!rest.startsWith(PEM_BEGIN) || ++blocks > 2) return UploadProblem.CA_FORMAT
+            rest = rest.removePrefix(PEM_BEGIN).removePrefix(" ").removePrefix("\r")
+            if (!rest.startsWith('\n')) return UploadProblem.CA_FORMAT
+            rest = rest.substring(1)
+            val end = rest.indexOf(PEM_END)
+            if (end < 0) return UploadProblem.CA_FORMAT
+            val decoded = pemBodyBytes(rest.substring(0, end))
+            if (decoded == null || decoded == 0) return UploadProblem.CA_FORMAT
+            rest = rest.substring(end + PEM_END.length)
         }
-        return if (bodiesOk) null else UploadProblem.CA_FORMAT
+        return if (blocks == 0) UploadProblem.CA_FORMAT else null
+    }
+
+    /**
+     * The bytes one PEM body decodes to, or null when the board refuses it. Firmware
+     * `pem_body_decode` (#285), which accepts exactly what the pinned mbedtls `mbedtls_base64_decode`
+     * accepts (`tf-psa-crypto/utilities/base64.c`, Mbed TLS 4.1.1 in ESP-IDF 6.1.1). Lines end in LF
+     * or CRLF, and spaces may stand only right before a line end or at the end of the body. A tab, a
+     * bare CR, a space inside or at the start of a line and any other character outside the base64
+     * alphabet are refused, as are more than two `=`, a digit after `=` and a body that is not whole
+     * groups of four. Bits below the last byte are ignored.
+     */
+    fun pemBodyBytes(body: String): Int? {
+        var count = 0
+        var equals = 0
+        var digits = 0
+        var i = 0
+        while (i < body.length) {
+            var spaces = false
+            while (i < body.length && body[i] == ' ') {
+                i++
+                spaces = true
+            }
+            if (i == body.length) break
+            val c = body[i]
+            if (c == '\r' && i + 1 < body.length && body[i + 1] == '\n') {
+                i += 2
+                continue
+            }
+            if (c == '\n') {
+                i++
+                continue
+            }
+            if (spaces) return null
+            count++
+            if (c == '=') {
+                if (++equals > 2) return null
+            } else {
+                if (equals != 0 || !isBase64Digit(c)) return null
+                digits++
+            }
+            i++
+        }
+        return if (count % 4 == 0) digits * 6 / 8 else null
     }
 
     /** The `up.ca` value for a PEM, standard base64 with `=` padding. */
     fun caBase64(pem: String): String = Base64.encode(pem.encodeToByteArray())
 
-    private val PEM_BLOCK = Regex("-----BEGIN CERTIFICATE----- ?\\r?\\n([A-Za-z0-9+/=\\s]*)-----END CERTIFICATE-----")
+    private const val PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
+    private const val PEM_END = "-----END CERTIFICATE-----"
+
+    private fun isBase64Digit(c: Char) = asciiAlnum(c) || c == '+' || c == '/'
 
     /** Splits [endpoint] into scheme, host and port text (null without a port), or null without a scheme. */
     private fun endpointParts(endpoint: String): Triple<String, String, String?>? {
