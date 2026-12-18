@@ -300,4 +300,74 @@ class UploadRulesTest {
         // A second block is held to the same rule.
         assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("\n") + pem("")))
     }
+
+    /** Firmware #285 reads each body as the pinned mbedtls `mbedtls_base64_decode` does. */
+    @Test
+    fun `a CA body takes LF or CRLF and spaces only before a line end`() {
+        fun body(text: String) = UploadRules.pemBodyBytes(text)
+        // "TWFu" is three bytes, "TWE=" two.
+        assertEquals(5, body("TWFu\nTWE=\n"))
+        assertEquals(5, body("TWFu\r\nTWE=\r\n"))
+        assertEquals(3, body("\n\r\n\nTWFu\n\n"))
+        assertEquals(5, body("TWFuTWE="))
+        assertEquals(3, body("TW\nFu"))
+        assertEquals(2, body("TWE\n="))
+        assertEquals(5, body("TWFu \nTWE="))
+        assertEquals(5, body("TWFu  \r\nTWE="))
+        assertEquals(5, body("TWFu\nTWE=   "))
+        assertEquals(0, body("   "))
+        assertEquals(5, body("TWFu\n  \nTWE="))
+        assertEquals(5, body("TWFu\n \r\nTWE="))
+        assertEquals(0, body(""))
+        // A space inside a line, at the start of a line or of the body.
+        assertNull(body("TW Fu"))
+        assertNull(body("TWFu\n TWE="))
+        assertNull(body(" TWFu"))
+        assertNull(body("TWFu\r\n TWE="))
+        // A tab anywhere.
+        assertNull(body("TW\tFu"))
+        assertNull(body("TWFu\t\nTWE="))
+        assertNull(body("\tTWFu"))
+        assertNull(body("TWFu\t"))
+        assertNull(body("TWFu \t\n"))
+        // A bare CR, inside, before another CR, at the end and after spaces.
+        assertNull(body("TWFu\rTWE="))
+        assertNull(body("TWFu\r\r\nTWE="))
+        assertNull(body("TWFu\r"))
+        assertNull(body("TWFu \r"))
+        assertNull(body("\rTWFu"))
+        // Other whitespace and characters outside the alphabet.
+        assertNull(body("TWFu\u000C"))
+        assertNull(body("TWFu\u000B"))
+        assertNull(body("TWFu\u00A0"))
+        assertNull(body("TW-u"))
+        assertNull(body("TWF\u00E9"))
+        // Padding and whole groups of four. Bits below the last byte are ignored.
+        assertEquals(1, body("TQ=="))
+        assertEquals(1, body("TR=="))
+        assertNull(body("TQ==="))
+        assertNull(body("T==="))
+        assertNull(body("TQ==TWFu"))
+        assertNull(body("TQ=a"))
+        assertNull(body("TWF"))
+        assertNull(body("TWFuT"))
+        assertNull(body("TWFuTQ="))
+    }
+
+    @Test
+    fun `a CA with a tab or a bare CR or a space inside a body line is refused`() {
+        val line = "TUlJQkV4YW1wbGVPbmx5"
+        fun pem(body: String) = "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
+        assertNull(UploadRules.caPem(pem("$line\n$line")))
+        assertNull(UploadRules.caPem(pem("$line\n$line").replace("\n", "\r\n")))
+        assertNull(UploadRules.caPem(pem("$line  \n$line  ")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("$line\t\n$line")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("${line.dropLast(4)}\r${line.takeLast(4)}")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("${line.dropLast(4)} ${line.takeLast(4)}")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("$line\n $line")))
+        // Only space, tab, CR and LF may stand around the blocks, as on the board.
+        assertNull(UploadRules.caPem("\t\r\n " + pem(line) + "\t" + pem(line) + " \r\n"))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem(line) + "\u000C"))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem("\u00A0" + pem(line)))
+    }
 }
