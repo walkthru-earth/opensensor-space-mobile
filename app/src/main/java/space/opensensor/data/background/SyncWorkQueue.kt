@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,8 +26,11 @@ internal interface SyncWorkQueue {
     /** Unique one-time work with `KEEP`. */
     fun enqueue(uniqueName: String, request: OneTimeWorkRequest)
 
-    /** Unique one-time work with `APPEND_OR_REPLACE`: after the unfinished requests of [uniqueName], or a new chain. */
-    fun append(uniqueName: String, request: OneTimeWorkRequest)
+    /**
+     * Unique one-time work with `APPEND_OR_REPLACE`: after the unfinished requests of [uniqueName], or a
+     * new chain. Returns once WorkManager stored it, so a [waiting] after it sees the request.
+     */
+    suspend fun append(uniqueName: String, request: OneTimeWorkRequest)
 
     /** Unique periodic work with `KEEP`, so an update or restart does not reset the schedule. */
     fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest)
@@ -49,8 +53,8 @@ internal class WorkManagerQueue(private val context: Context) : SyncWorkQueue {
         workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
     }
 
-    override fun append(uniqueName: String, request: OneTimeWorkRequest) {
-        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    override suspend fun append(uniqueName: String, request: OneTimeWorkRequest) {
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
     }
 
     override fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest) {

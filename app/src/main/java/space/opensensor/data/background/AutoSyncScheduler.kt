@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import space.opensensor.data.history.DeriveBackfill
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.model.ThingId
@@ -64,12 +66,19 @@ class AutoSyncScheduler internal constructor(
      * One backfill that starts after this call. A backfill that has not started yet reads the index
      * when it does, so it is enough, and many syncs before the next charge queue one. A running one
      * may have read the index before the files that asked for this one, so the new request waits
-     * behind it (`APPEND_OR_REPLACE`) instead of being dropped as `KEEP` would.
+     * behind it (`APPEND_OR_REPLACE`) instead of being dropped as `KEEP` would. The check and the
+     * append run as one step under [backfillAsk], and the append returns only once WorkManager stored
+     * it, so two asks at once (two workers following up together) queue one request, not two.
      */
     suspend fun scheduleDeriveBackfill() {
-        if (queue.waiting(DERIVE_NAME)) return
-        queue.append(DERIVE_NAME, deriveBackfillRequest())
+        backfillAsk.withLock {
+            if (queue.waiting(DERIVE_NAME)) return
+            queue.append(DERIVE_NAME, deriveBackfillRequest())
+        }
     }
+
+    /** Makes [scheduleDeriveBackfill]'s check and append one step in this process, where every ask is made. */
+    private val backfillAsk = Mutex()
 
     /** Keep the periodic registration in step with the `autoSync` rows for the life of [scope]. */
     fun start(scope: CoroutineScope) {

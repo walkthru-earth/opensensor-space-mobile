@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,7 +29,12 @@ class AutoSyncSchedulerTest {
 
         override suspend fun pending(uniqueName: String) = entries.value.any { it.name == uniqueName && !it.finished }
 
-        override suspend fun waiting(uniqueName: String) = entries.value.any { it.name == uniqueName && !it.finished && !it.running }
+        override suspend fun waiting(uniqueName: String): Boolean {
+            val waiting = entries.value.any { it.name == uniqueName && !it.finished && !it.running }
+            // WorkManager answers from a database read, so another ask can run before the answer arrives.
+            yield()
+            return waiting
+        }
 
         override fun enqueue(uniqueName: String, request: OneTimeWorkRequest) {
             requests += uniqueName to request
@@ -34,7 +42,7 @@ class AutoSyncSchedulerTest {
         }
 
         /** `APPEND_OR_REPLACE`: always added, behind any unfinished request of the name. */
-        override fun append(uniqueName: String, request: OneTimeWorkRequest) {
+        override suspend fun append(uniqueName: String, request: OneTimeWorkRequest) {
             requests += uniqueName to request
             entries.value = entries.value + Entry(uniqueName, request.tags, periodic = false)
         }
@@ -79,6 +87,16 @@ class AutoSyncSchedulerTest {
         queue.update(name) { finished = true }
         scheduler.schedule()
         assertEquals(1, queued())
+    }
+
+    @Test
+    fun `two backfill asks at once while one runs queue one request behind it`() = runTest {
+        val name = AutoSyncScheduler.DERIVE_NAME
+        scheduler.schedule()
+        queue.update(name) { running = true }
+        val asks = List(2) { launch { scheduler.schedule() } }
+        asks.joinAll()
+        assertEquals(2, queue.entries.value.count { it.name == name && !it.finished })
     }
 
     @Test

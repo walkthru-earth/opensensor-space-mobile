@@ -35,6 +35,9 @@ class SyncWorkerAttemptTest {
         val derivedSince = mutableListOf<Long>()
         var backfills = 0
         var rescans = 0
+
+        /** The touched-day derive itself, after its start was recorded. */
+        var derive: suspend () -> Unit = {}
         val transfers = mutableMapOf<String, suspend (KnownDevice, (BackgroundSyncResult) -> Unit) -> BackgroundSyncResult>()
 
         private val base = object : AutoSyncGateway {
@@ -53,8 +56,15 @@ class SyncWorkerAttemptTest {
             stopSource = { StopSource.SYSTEM },
             postSummary = { summaries += it },
             rescan = { rescans++ },
-            deriveAfterSync = { derivedSince += it },
-            backfill = DeriveBackfill { backfills++ },
+            deriveAfterSync = {
+                derivedSince += it
+                derive()
+            },
+            // Suspends as the real request does (it reads WorkManager's state first), so a cancelled caller loses it.
+            backfill = DeriveBackfill {
+                delay(1)
+                backfills++
+            },
             nowMs = { scope.testScheduler.currentTime },
             wallMs = { WALL_START + scope.testScheduler.currentTime },
             log = {},
@@ -109,6 +119,24 @@ class SyncWorkerAttemptTest {
         assertTrue(worker.isCancelled)
         assertEquals(2, attempt.summaries.single().newFiles)
         assertTrue("a stopped worker does not derive", attempt.derivedSince.isEmpty())
+        assertEquals(1, attempt.backfills)
+    }
+
+    @Test
+    fun `a WorkManager stop during the derive posts no second summary and queues the backfill`() = runTest {
+        val attempt = Attempt(this, listOf(a))
+        attempt.transfers[a.address] = finished(files = 1)
+        attempt.derive = { awaitCancellation() }
+        val worker = launch { runAttempt(periodic, attempt.ports) }
+        testScheduler.runCurrent()
+        assertEquals(listOf(WALL_START), attempt.derivedSince)
+        assertEquals(1, attempt.summaries.size)
+
+        worker.cancel(CancellationException("synthetic quota stop"))
+        worker.join()
+
+        assertTrue(worker.isCancelled)
+        assertEquals("the summary went out before the derive", 1, attempt.summaries.size)
         assertEquals(1, attempt.backfills)
     }
 
