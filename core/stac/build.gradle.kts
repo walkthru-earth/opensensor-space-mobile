@@ -33,6 +33,22 @@ tasks.withType<Test>().configureEach {
     systemProperty("stac.fixture.root", stacFixtureRoot.absolutePath)
     inputs.dir(stacFixtureRoot).withPropertyName("stacFixtures")
 }
+
+// FirmwareCollectionStorageTest reads the firmware Collection cases from outside the build, so a cached
+// result never stands in for a run against other firmware bytes. The candidates are the
+// OPENSENSOR_FIRMWARE_DIR checkout and every sibling folder the test looks for, missing ones included.
+val firmwareDir = providers.environmentVariable("OPENSENSOR_FIRMWARE_DIR")
+val firmwareCollectionCases = files(
+    firmwareDir.map { listOf(File(it, "tools/fixtures/stac/collection_cases.json")) }.orElse(emptyList()),
+    generateSequence(projectDir) { it.parentFile }.map { File(it, "opensensor-space-firmware/tools/fixtures/stac/collection_cases.json") }.toList(),
+)
+tasks.withType<Test>().configureEach {
+    inputs.property("firmwareDirSet", firmwareDir.map { true }.orElse(false))
+    inputs.files(firmwareCollectionCases)
+        .withPropertyName("firmwareCollectionCases")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     environment("SIMCTL_CHILD_STAC_FIXTURE_ROOT", stacFixtureRoot.absolutePath)
     inputs.dir(stacFixtureRoot).withPropertyName("stacFixtures")
