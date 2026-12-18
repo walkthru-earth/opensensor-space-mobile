@@ -1,12 +1,13 @@
 # History pipeline, index → tiers → derived day → charts
 
 **Scope:** everything between a verified file in the archive and a coloured column on screen: the file index, the metric registry, aggregation tiers, the derived daily Parquet, time estimation for unsynced boots, the friendly layer, chart binning.
-**Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `TimeEstimate.kt`, `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`.
+**Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `TimeEstimate.kt`, `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`, `HistoryDeriver.kt` (`HistoryDeriver`, `HistoryRefresher`, `DeriveBackfill`), `DeriveSignature.kt`, `DerivedStore.kt` (`DerivedStore`, `DailyManifest`, `DailyDerivedBuilder`, `DerivedDayReader`), `DerivedDays.kt`, `DerivedFileSystem.kt`.
 **Code (`:core:templates` `commonMain`, JVM and iOS):** `BoardDescriptors.kt`, `TemplateHrefs.kt`. History holds what they verify in `ServedTemplates` and names a footer link `TemplateLink`.
+**Code (`:core:database`):** `RoomDerivedDays` and `RoomHistoryTiers`, the Room adapters of both phones.
 **Code (`:family:air`):** `AirMood.kt` (with `NowReading`), `WhoGuidelines`, `EpaPm25Correction.kt`, `AirQc`.
-**Code (`:app`):** `data/history/HistoryIndexer.kt`, `HistoryDeriver.kt`, `DailyDerived.kt` (`DailyDerivedBuilder`, `DerivedStore`), `HistoryRepository.kt`, `ui/history/` (the Android host), `ui/files/FileChartCard.kt`.
+**Code (`:app`):** `data/history/HistoryModule.kt` (Hilt wiring of the shared deriver), `HistoryIndexer.kt`, `HistoryRepository.kt`, `ui/history/` (the Android host), `ui/files/FileChartCard.kt`.
 **Code (shared screen):** `feature/history/`.
-**Tests:** `AggregationTest`, `TimeEstimateTest`, `ColumnsTest`, `AirMoodTest`, `FileSummaryTest`, `ParquetIndexerTest`, `RealArchiveTest` (the real archive when the firmware repo is a sibling); `HistoryIndexerTest`, `HistoryDeriverTest`, `HistoryRepositoryTest`.
+**Tests:** `AggregationTest`, `TimeEstimateTest`, `ColumnsTest`, `AirMoodTest`, `FileSummaryTest`, `ParquetIndexerTest`, `RealArchiveTest` (the real archive when the firmware repo is a sibling), `HistoryDeriverTest` (`commonTest`, on the JVM and the iOS simulator over each platform's real derived files); `HistoryIndexerTest`, `HistoryRepositoryTest`.
 **Related:** [parquet.md](parquet.md) (the reader/writer underneath), [data-model.md](data-model.md) (the tables), [screens.md](screens.md) (what is drawn).
 
 ## Flow
@@ -43,8 +44,8 @@ from `OpenSensorApplication.onCreate` on Android and `IosArchive.startIndexRepai
 then `HistoryOrchestrator.run`. Beside it, it runs `TemplateRederive`, the one gate between served
 templates (a template the cache loads at start or a board serves) and History work. Both phones use
 it. It compares with the templates held when the gate is made, before any reader builds a day, so
-a template the cache loads while the janitor runs still counts as a change. `HistoryStartup` derives the things it names, and iOS's `ArchiveHistoryTiers` rebuilds only those
-things through `TemplateRederive.generation`.
+a template the cache loads while the janitor runs still counts as a change. `HistoryStartup` derives the things it names
+through `HistoryDeriver.deriveStale(things)`, the same call on both phones.
 
 1. Changes settle for `TemplateRederive.SETTLE` (2 s) and coalesce into one check.
 2. The check ends when no indexed file could resolve differently (`ArchiveIndex.anyIndexedNames`, one
@@ -54,7 +55,7 @@ things through `TemplateRederive.generation`.
    nothing.
 3. Otherwise every indexed file resolves over the templates before and after the change
    (`FileTemplates.at`). Only the things with a file whose resolved digest changed derive again
-   (`deriveStale(things)` on Android, a pass over those things on iOS).
+   (`deriveStale(things)`).
 4. After a check that read the index, whether it derived or not, the next one waits 30 s, then twice
    as long each time up to 10 min, and back to 30 s after 10 quiet minutes (`TemplateRederive.Cooldown`,
    one per process). A board that keeps a known dict and rotates its desc costs a bounded number of
@@ -115,11 +116,9 @@ flowchart LR
   follow-up calls `HistoryOrchestrator.afterClockReceipt`, which estimates as one pass and then
   derives. Android's SET_TIME saves the receipt on the link, then starts `deriveThing` off it, so a
   pass in flight never holds the link.
-- **Every derive is a pass.** Android's `HistoryDeriver.deriveStale` and `ensureDailyFiles` and iOS's
-  `IosArchive.rebuildDerived` and the daily export's `restoreDerived` each run inside one `derivePass`,
-  which is not reentrant. iOS builds both with `derivePassOf`, so its derive body has no entry point outside a pass. The iOS
-  History reader's own refresh of one thing takes only the derived lock, so History stays visible
-  during a back-fill.
+- **Every derive is a pass.** `HistoryDeriver.deriveStale` and `ensureDailyFiles` each run inside one
+  `derivePass`, which is not reentrant. Both phones call the same deriver, Android through Hilt
+  (`HistoryModule`) and iOS through `IosArchive`. The daily export calls `ensureDailyFiles` on both.
 - **Held days.** A day a waiting record holds stays in History, see below.
 - **Prune.** The old file cleanup writes its tombstone under the `DeviceCoordinator` writer lease,
   then its rebuild of the emptied things is a derive pass like any other.
@@ -310,8 +309,8 @@ row before any mean, min or max. A row without a valid RH yields no corrected va
 without humidity has no `pm25_epa` buckets and every screen falls back to `pm25`, labelled raw.
 Both PM2.5 specs carry `property = "pm25"` for the WHO scale and a `basis` (`CORRECTED` or `RAW`)
 for the label. Daily files keep the raw `pm25_cf1_ug_m3` and RH columns, so they need no change.
-A change to what a day holds bumps `HistoryDeriver.DERIVE_VERSION` on Android and `TierCodec.VERSION`
-on iOS. A change to the day file that its readers must know about bumps `DailyParquetBuilder.BUILDER`
+A change to what a day holds bumps `DeriveSignature.VERSION` in `:core:history`, the one derive
+version of both phones. The `derived_day` signature and the daily manifest start from it. A change to the day file that its readers must know about bumps `DailyParquetBuilder.BUILDER`
 and `DERIVED_VERSION` together, and both platforms check `BUILDER`, so cached days rebuild once. An
 optional key or column, such as the #91 checks, bumps neither.
 
@@ -387,12 +386,12 @@ and the thing is in the path. Metadata: the `app_day` key above, `derived_by`
 `time_estimate` note. Measured 188 B/row vs 512 B/row for device files (5–9× smaller). Validated by
 PyArrow 25 + DuckDB 1.5.5 (`TIMESTAMPTZ`, range pruning, `time_bucket`).
 
-Android commits through `DailyDerivedBuilder`; iOS uses `IosDailyDerivedStore`. Both use the
-same row-selection, deduplication and UTC partition algorithm. The writer provides row and column metadata directly. Temporary output is flushed,
+Both phones commit through the shared `DailyDerivedBuilder` in `:core:history`, over the platform
+`AtomicFiles` and `DerivedFileSystem`. The writer provides row and column metadata directly. Temporary output is flushed,
 and the old cache manifest is invalidated before replacement. A matching manifest and an
 opened file descriptor are acquired under the same short lock as replacement. A missing or
-stale manifest sends chart reads to immutable raw files. iOS rebuilds
-at startup, after index changes and after new clock receipts, without a History screen visit.
+stale manifest sends chart reads to immutable raw files (`DerivedDayReader`). Both phones rebuild
+at startup, after a sync and after a new clock receipt, without a History screen visit.
 
 Footer reuse. `DayPass` opens each source at most twice per derive, once to time it and once for the
 hours it fills, so a footer cache would save one parse per source. The repeats are on the read side. `HistorySeriesReader` opens a day's derived file again for
@@ -416,24 +415,23 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 
 ### When a day is rebuilt
 
-`derived_day.sourceSignature` = SHA-256 over `derive-v<DERIVE_VERSION>` + the day's sorted
-`ArchiveHistoryTiers.sourceLine`s, `name:crc32`, the anchor of an estimated file and `t<template>`,
+`derived_day.sourceSignature` = `DeriveSignature.of`, SHA-256 over `derive-v<VERSION>` + the day's sorted
+`DeriveSignature.sourceLine`s, `name:crc32`, the anchor of an estimated file and `t<template>`,
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
 `-` for none, then `q<check id>` when a row check reads the file. A rule change bumps
 `QcRules.VERSION`, so the check id changes and only the checked days rebuild, with no
-`DERIVE_VERSION` change. iOS tiers and day files use the same lines. `deriveStale()` rebuilds exactly the days
+`DeriveSignature.VERSION` change. `deriveStale()` rebuilds exactly the days
 whose set changed (late file, re-synced mismatch, deleted file, new anchor, a template that starts or
-stops resolving) and drops days with no sources. `ArchiveHistoryTiers` checks a thing's days again when
-`TemplateRederive` finds a template change that touched one of its files, and the Android derived day reader (`RoomDerivedDayFiles`) uses the deriver's
+stops resolving) and drops days with no sources. `HistoryStartup` derives a thing again when
+`TemplateRederive` finds a template change that touched one of its files, and the derived day reader (`DerivedDayReader`) uses the deriver's
 templates, so a reader never takes a day file built under another template. A day with no
 source is kept while a row of that thing awaits its index and may place itself there
 (`ThingDays.held`). A waiting row that kept a span holds the days of that span, one without a span
-holds every day of its thing, and a row with an index error holds nothing. Android's
-`HistoryDeriver`, iOS's `IosDailyDerivedStore` and the tier store retain in `ArchiveHistoryTiers` all
-use this rule, so a derive pass that runs before the back-fill never deletes a day the back-fill is
+holds every day of its thing, and a row with an index error holds nothing. `HistoryDeriver`
+uses this rule, so a derive pass that runs before the back-fill never deletes a day the back-fill is
 about to fill again. `ThingDays.kept` is the one rule for what History shows on those days, so both
 phones agree. A day that lost every source while a record holds it keeps what was derived for it,
-in Room on Android and from its saved tier file on iOS, until the record indexes again. Healthy log
+in Room, until the record indexes again. Healthy log
 line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)` (debug level).
 
 ## Time for rows logged before the clock (`TimeEstimate`)
@@ -541,7 +539,7 @@ info icon that lists the reasons (`QcFlagLine` in `:ui:designsystem`). Simple ch
 | --- | --- | --- |
 | Host | `HistoryViewModel` (Hilt, assisted by address) | `HistoryHolder` ViewModel in `AppRoot` |
 | Index | Room `archived_file` (`RoomArchiveIndex`) | Room `archived_file` (`RoomArchiveIndex` through `IosArchiveDatabase`), one instance shared with the sync runner (`IosArchive`) |
-| Tiers | Room `metric_bucket` (`RoomHistoryTiers`) | persisted signature-gated sidecars from the shared day pass (`ArchiveHistoryTiers`) |
+| Tiers | Room `metric_bucket` (`RoomHistoryTiers`) | Room `metric_bucket` (`RoomHistoryTiers` through `IosArchiveDatabase`) |
 | Current thing | the known device's thing | the archived thing with the latest reading |
 | Chips | the device's authenticated thing epochs | every archived thing, oldest latest reading first |
 | Index repair | `HistoryStartup.start` from `OpenSensorApplication`. The engine indexes each file in the same upsert, so a record waits only after a migration reopens it | `HistoryStartup.start` from `IosArchive.startIndexRepair`. The engine adds records without index columns, so a back-fill follows each new file. On both phones changes during a pass are conflated, and passes repeat until no record is waiting |
@@ -560,9 +558,9 @@ controller over a fake archive. It runs as the Android host test and on the iOS 
 
 | Edit… | Affects… |
 | --- | --- |
-| A bundled template or app profile, or `Metrics` | `metric_bucket.metricId` strings, picker chips and the default metric, `DailyDerivedBuilder` columns, the Today cards if PM2.5. Bump `DERIVE_VERSION` |
+| A bundled template or app profile, or `Metrics` | `metric_bucket.metricId` strings, picker chips and the default metric, `DailyDerivedBuilder` columns, the Today cards if PM2.5. Bump `DeriveSignature.VERSION` |
 | `WhoGuidelines` edges (`:family:air`) | `AirMood`, `MetricSpec.healthScale`, chart axis snap and colours, Home/Today moods, calendar colours, Discover |
-| `Aggregator` semantics | `DERIVE_VERSION`, `AggregationTest`, `HistoryDeriverTest` |
+| `Aggregator` semantics | `DeriveSignature.VERSION`, `AggregationTest`, `HistoryDeriverTest` |
 | `TimeEstimate` | day signatures (anchor), dashed drawing, daily file's estimated column |
 | `Columns.slotSeconds` / `axisMax` | every chart; `ColumnsTest` |
 | `HistoryRepository.observe` | History and Today (local-day fold), `HistoryRepositoryTest` |
@@ -577,18 +575,14 @@ and another thing cannot rebuild a plan. Byte progress updates only the sampled 
 and the Files progress card collects its own flow. Charts collect thing rows while visible.
 Scan summaries and index repair use aggregate queries instead of materializing every receipt.
 
-Android groups one archive listing into UTC thing-days and moves decoding to
+The deriver groups one archive listing into UTC thing-days and moves decoding to
 `Dispatchers.Default.limitedParallelism(2)`. Daily cache write failures keep valid tiers and
 leave the day eligible for retry. Sources are chosen by real first UTC and name consistently
 in tiers, daily output and raw chart fallback, including fractional chart windows, so duplicate
 identities with conflicting payloads resolve the same way everywhere.
 
-iOS persists versioned tier sidecars beside daily files. Its three tier observers share a
-thing snapshot containing summaries, while full buckets stay in the bounded LRU or disk
-store. Idle replay expires after five seconds. Critical memory pressure drops cached buckets.
-Sidecars participate in quota eviction and Clear History. A failed source pass is retried
-rather than persisted under a complete source signature. Receipt lookups and mutations use a
-keyed map. Publishing a pre-sorted immutable snapshot still requires an O(N) array copy.
+Both phones keep the tiers in Room (`metric_bucket`) and read them through `RoomHistoryTiers`. A
+failed daily file keeps its tiers under the `:no-daily-file` signature, so the next pass retries it.
 
 The host benchmark and its fixed synthetic corpus are documented in
 [`tools/history-benchmark`](../tools/history-benchmark/README.md). Its timing and allocation

@@ -187,7 +187,7 @@ class FilesViewModel @AssistedInject constructor(
         owner = archiveThing,
         daily = {
             deriver.ensureDailyFiles()
-            directoryEntries(derived.root, "derived/v1")
+            directoryEntries(File(derived.root), "derived/v1")
         },
         holdDaily = { block -> quota.holding { block() } },
     )

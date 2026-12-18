@@ -1,7 +1,7 @@
 # Data model, Room, DataStore, files on disk, backup
 
 **Scope:** what the phone stores, where, and how it moves between phones. Not how it is computed (see history-pipeline) or fetched (see sync-engine).
-**Code:** `core/database` commonMain `data/local/database/AppDatabase.kt`, `KnownDevice.kt`, `ThingEpoch.kt`, `SensorInstallation.kt`, `ArchivedFile.kt`, `History.kt`, `ListCursor.kt`, `ThingSource.kt`, `ThingPlace.kt`, `PrunedFile.kt`; `data/local/di/DatabaseModule.kt` (`opensensor.db`); `core/database/schemas/space.opensensor.data.local.database.AppDatabase/` (one JSON per version); `core/sync` commonMain `data/DeviceContinuityPolicy.kt`; `core/settings` `SettingsKeys.kt`, `SettingsRepository.kt`; `data/settings/AppSettings.kt`, `DiscoverStore.kt`; `data/sync/FileArchive.kt`; `data/history/DailyDerived.kt`; `res/xml/data_extraction_rules.xml`.
+**Code:** `core/database` commonMain `data/local/database/AppDatabase.kt`, `KnownDevice.kt`, `ThingEpoch.kt`, `SensorInstallation.kt`, `ArchivedFile.kt`, `History.kt`, `ListCursor.kt`, `ThingSource.kt`, `ThingPlace.kt`, `PrunedFile.kt`; `data/local/di/DatabaseModule.kt` (`opensensor.db`); `core/database/schemas/space.opensensor.data.local.database.AppDatabase/` (one JSON per version); `core/sync` commonMain `data/DeviceContinuityPolicy.kt`; `core/settings` `SettingsKeys.kt`, `SettingsRepository.kt`; `data/settings/AppSettings.kt`, `DiscoverStore.kt`; `data/sync/FileArchive.kt`; `core/history` `DerivedStore.kt`; `res/xml/data_extraction_rules.xml`.
 **Related:** [sync-engine.md](sync-engine.md) (who writes `archived_file`), [history-pipeline.md](history-pipeline.md) (who writes the tiers), [transports.md](transports.md#lan-token-lifecycle) (the token).
 
 ## Finding and exporting the mobile archive
@@ -97,7 +97,7 @@ erDiagram
     long id PK "UNIQUE (thing,epochDay)"
     string thing
     long epochDay
-    string sourceSignature "SHA-256 of derive-v<DERIVE_VERSION> + sorted name:crc32 + anchors"
+    string sourceSignature "DeriveSignature, SHA-256 of derive-v<VERSION> + sorted source lines"
     int sourceFiles
     int rows
     long builtAtEpochMs
@@ -338,15 +338,16 @@ of map tiles and 16 MiB of feed blocks by default. Inside the OS cache allowance
 what is left after the map cap and the 16 MiB block cap (`derivedQuotaWithin`). Durable data has no cap. The policy is stored in the shared settings DataStore
 (`derived_quota_bytes`, `map_cache_bytes`, `SettingsRepository.setRetention`), and a missing or negative
 value reads as the default. Both apps read the derived quota from it at each enforcement and the map cap
-once at process start. No screen edits the quotas yet. `QuotaEnforcer` deletes only derived `.parquet` files, the
-oldest written first, until the total is under the cap, and keeps the manifests. A missing day file
-with a matching manifest is rebuilt when something reads it. On Android the daily export calls
-`HistoryDeriver.ensureDailyFiles()` first, and lists and zips the day files inside
-`DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does the same through
-`IosArchive.dailyFiles`. It removes the manifest of each evicted day (`forgetEvictedDays`), so one
-derive pass builds those days again, and lists `derived/v1` with the iOS `directoryEntries` (#301).
-On iOS a day whose sources changed loses its old file and manifest before it builds again. A day
-that fails to build is then not listed, and the other days of that thing still build.
+once at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
+oldest written first, until their total is under the cap, and keeps the manifests. A manifest, a temp
+or a file an older build left never counts, so it cannot hold the total over the cap. A missing day
+file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
+and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
+the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
+sources changed since its record, with its tiers, and gives an evicted day its file back, and lists and zips the day files inside
+`DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does it through
+`IosArchive.dailyFiles` and lists `derived/v1` with the iOS `directoryEntries` (#301). A day that
+fails to build is not listed, and the other days of that thing still build.
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt
@@ -407,7 +408,7 @@ which is what Android 12 and newer read.
 | --- | --- |
 | any entity | a new explicit or auto migration, `core/database/schemas/<n+1>.json`, `exportSchema` check in CI |
 | `archived_file` index columns | `ArchivedFile.info()` → `IndexedFileInfo` (pure), `HistoryIndexer`, `withUtcBetween` (filters `purpose`) |
-| `metric_bucket` meaning | bump `HistoryDeriver.DERIVE_VERSION` (part of every day's signature) |
+| `metric_bucket` meaning | bump `DeriveSignature.VERSION` (part of every day's signature on both phones) |
 | `derived_day.sourceSignature` inputs | which days rebuild after a sync, keep `name:crc32` + anchor |
 | `known_device` columns | `insertIfAbsent` defaults and `recordConnection` in `openSession`; `KnownDevice.toString` redaction |
 | `thing_epoch` / continuity policy | History's generation picker, reset provenance, credential renewal; never archive path rewriting |
