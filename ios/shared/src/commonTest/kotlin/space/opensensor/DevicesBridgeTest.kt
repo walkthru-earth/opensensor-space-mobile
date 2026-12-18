@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
@@ -49,6 +50,8 @@ class DevicesBridgeTest {
         override suspend fun forget(peripheral: String) {
             records = records.filterNot { it.peripheral.equals(peripheral, ignoreCase = true) }
         }
+        override suspend fun things(peripheral: String): List<String> =
+            records.filter { it.peripheral.equals(peripheral, ignoreCase = true) }.flatMap { listOf(it.thing) + it.olderThings }
     }
 
     private class Calls {
@@ -162,6 +165,7 @@ class DevicesBridgeTest {
             }
             override fun save(records: List<KnownRecord>) = Unit
             override suspend fun forget(peripheral: String) = Unit
+            override suspend fun things(peripheral: String): List<String> = emptyList()
         }
         val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
         assertTrue(bridge.knownNow().isEmpty(), "the bridge is built before the read answers")
@@ -176,6 +180,70 @@ class DevicesBridgeTest {
         assertEquals(CompanionNotice.HARDWARE_CHANGED, bridge.sensorOpened(a, "Other", "st-other", "112233445566").notice)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theOpenWaitsForTheSavedRecordsThenChecksAgainstThem() = runTest {
+        val saved = KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10)
+        val answer = CompletableDeferred<Unit>()
+        val slow = object : KnownRecordStorage {
+            override suspend fun load(): Result<List<KnownRecord>> {
+                answer.await()
+                return Result.success(listOf(saved))
+            }
+            override fun save(records: List<KnownRecord>) = Unit
+            override suspend fun forget(peripheral: String) = Unit
+            override suspend fun things(peripheral: String): List<String> = emptyList()
+        }
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val opened = mutableListOf<SensorOpenResult>()
+        bridge.afterRecordsRead { opened += bridge.sensorOpened(a, "Other", "st-other", "112233445566") }
+        runCurrent()
+        assertTrue(opened.isEmpty(), "Swift holds INFO while the read is pending")
+
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(CompanionNotice.HARDWARE_CHANGED), opened.map { it.notice }, "the saved hardware id guards the open")
+
+        // Once read, the block runs at once.
+        var ranAtOnce = false
+        bridge.afterRecordsRead { ranAtOnce = true }
+        assertTrue(ranAtOnce)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aReadSlowerThanTheWaitStillRefusesTheOpen() = runTest {
+        val slow = object : KnownRecordStorage {
+            override suspend fun load(): Result<List<KnownRecord>> = awaitCancellation()
+            override fun save(records: List<KnownRecord>) = Unit
+            override suspend fun forget(peripheral: String) = Unit
+            override suspend fun things(peripheral: String): List<String> = emptyList()
+        }
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        val opened = mutableListOf<SensorOpenResult>()
+        bridge.afterRecordsRead { opened += bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff") }
+        advanceTimeBy(DevicesBridge.RECORDS_WAIT_MS - 1)
+        assertTrue(opened.isEmpty())
+        advanceTimeBy(2)
+        assertEquals(listOf(CompanionNotice.VERIFICATION_FAILED), opened.map { it.notice }, "after the wait the open fails closed")
+    }
+
+    @Test fun aForgetAfterAFailedReadDropsTheCellsOfEveryStoredThing() = runTest {
+        val storage = object : KnownRecordStorage {
+            override suspend fun load(): Result<List<KnownRecord>> = Result.failure(IllegalStateException("disk"))
+            override fun save(records: List<KnownRecord>) = Unit
+            override suspend fun forget(peripheral: String) = Unit
+            override suspend fun things(peripheral: String): List<String> = listOf("st-a", "st-a-old")
+        }
+        val calls = Calls()
+        val bridge = bridge(storage = storage, calls = calls)
+        assertTrue(bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff").accepted)
+
+        bridge.forgetNow(a)
+
+        assertEquals(setOf("st-a", "st-a-old"), calls.placesForgotten.single().toSet(), "the older Thing the read missed loses its cell too")
+    }
+
     @Test fun aFailedReadListsNoSavedSensorAndRemovesNone() = runTest {
         val storage = object : KnownRecordStorage {
             val saved = mutableListOf<List<KnownRecord>>()
@@ -187,6 +255,7 @@ class DevicesBridgeTest {
             override suspend fun forget(peripheral: String) {
                 forgotten += peripheral
             }
+            override suspend fun things(peripheral: String): List<String> = emptyList()
         }
         val bridge = bridge(storage = storage)
         assertTrue(bridge.knownNow().isEmpty())

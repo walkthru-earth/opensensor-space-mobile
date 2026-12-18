@@ -53,6 +53,7 @@ class IosDevicePlaceTest {
         override suspend fun load(): Result<List<KnownRecord>> = Result.success(emptyList())
         override fun save(records: List<KnownRecord>) = Unit
         override suspend fun forget(peripheral: String) = Unit
+        override suspend fun things(peripheral: String): List<String> = emptyList()
     }
 
     /** [ThingPlaces] in memory. */

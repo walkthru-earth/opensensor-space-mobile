@@ -115,6 +115,10 @@ final class AppServices {
             MainActor.assumeIsolated { self?.pausedWords = (title, body) }
         }
         bluetooth.peripheralFor = { [weak self] device in self?.devices.peripheralFor(device: device) }
+        bluetooth.afterRecordsRead = { [weak self] block in
+            guard let self else { return block() }
+            self.devices.afterRecordsRead(block: block)
+        }
         bluetooth.onSensorOpened = { [weak self] peripheral, name, thing, device, firmware in
             guard let self else { return SensorOpenResult(accepted: false, notice: .infoInvalid, credentialToRemove: nil) }
             let result = self.devices.sensorOpened(

@@ -47,6 +47,11 @@ final class BluetoothCompanion {
     var onCredentialSaved: (() -> Void)?
     /// INFO named the sensor the user opened: peripheral id, advertised name, thing, hardware id and firmware.
     var onSensorOpened: ((String, String?, String, String, String?) -> SensorOpenResult)?
+    /// Runs its block once the saved sensors were read, or after a short wait, so INFO right after
+    /// launch is checked against them.
+    var afterRecordsRead: ((@escaping () -> Void) -> Void)?
+    /// True once INFO waited on [afterRecordsRead] in this run of the app.
+    private var recordsWaited = false
     /// A Collect all step ended: the sensor id and whether every listed file is on this phone.
     var onCollectFinished: ((String, Bool) -> Void)?
     /// Set when access is already allowed, or when the user asks for it from My devices.
@@ -794,6 +799,21 @@ extension BluetoothCompanion {
     }
 
     private func sensorOpened(json: String, name: String?, mtu: Int32, canSync: Bool) {
+        // Right after launch the saved sensors may still be loading. This connection waits for them,
+        // then goes on only if it is still the same one. After the wait Kotlin still refuses an
+        // unread open.
+        if !recordsWaited, let after = afterRecordsRead, let id = current {
+            let number = connection
+            after { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.recordsWaited = true
+                    guard self.connection == number, self.current == id else { return }
+                    self.sensorOpened(json: json, name: name, mtu: mtu, canSync: canSync)
+                }
+            }
+            return
+        }
         // Old firmware closes here, before onSensorOpened writes a known record.
         guard let id = current, let observed = wire.identity(json: json) else {
             disconnect(notice: wire.outdated(json: json) ? .firmwareUpdate : .infoInvalid)

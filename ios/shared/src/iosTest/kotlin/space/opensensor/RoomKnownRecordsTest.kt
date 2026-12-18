@@ -60,8 +60,8 @@ class RoomKnownRecordsTest {
         val failing = RoomKnownRecords(unreadable, db.thingEpochDao())
         assertTrue(failing.load().isFailure, "a failed read is a failure, never an empty list")
 
-        // The app goes on with an empty list and saves the one sensor it opens next.
-        failing.write(listOf(KnownRecord(porch, "Porch", "st-porch", "112233445566", 30)))
+        // The app goes on with an empty list and saves the one sensor it opens next, through a read that works now.
+        records.write(listOf(KnownRecord(porch, "Porch", "st-porch", "112233445566", 30)))
 
         val loaded = records.load().getOrThrow().associateBy { it.peripheral }
         assertEquals(setOf(kitchen, porch), loaded.keys, "the kitchen row survives a save that did not name it")
@@ -77,5 +77,42 @@ class RoomKnownRecordsTest {
         records.write(read + KnownRecord(porch, "Porch", "st-porch", "112233445566", 10))
 
         assertEquals("not-hex", db.knownDeviceDao().get(kitchen)?.deviceId)
+    }
+
+    @Test
+    fun aSaveAfterAFailedReadKeepsTheStoredHardwareId() = runBlocking {
+        records.write(listOf(KnownRecord(kitchen, "Kitchen", "st-a", "aabbccddeeff", 10)))
+        val unreadable = object : KnownDeviceDao by db.knownDeviceDao() {
+            override suspend fun allByLastConnected(): List<KnownDevice> = error("disk")
+        }
+        val failing = RoomKnownRecords(unreadable, db.thingEpochDao())
+        assertTrue(failing.load().isFailure)
+
+        // With no saved record to compare, the bridge let a changed hardware id open (#407).
+        failing.write(listOf(KnownRecord(kitchen, "Kitchen", "st-a", "112233445566", 20)))
+        assertEquals("aabbccddeeff", db.knownDeviceDao().get(kitchen)?.deviceId, "the next start still checks the saved id")
+
+        // A store that read the row may pin a new id, the reflash that salts it (#172).
+        val reading = RoomKnownRecords(db.knownDeviceDao(), db.thingEpochDao())
+        assertEquals(listOf(kitchen), reading.load().getOrThrow().map { it.peripheral })
+        reading.write(listOf(KnownRecord(kitchen, "Kitchen", "st-a", "112233445566", 30)))
+        assertEquals("112233445566", db.knownDeviceDao().get(kitchen)?.deviceId)
+
+        // A sensor new to the store is saved with its id.
+        failing.write(listOf(KnownRecord(porch, "Porch", "st-porch", "665544332211", 40)))
+        assertEquals("665544332211", db.knownDeviceDao().get(porch)?.deviceId)
+    }
+
+    @Test
+    fun theStoreListsEveryThingOfASensorWhateverTheReadSaw() = runBlocking {
+        records.write(listOf(KnownRecord(kitchen, "Kitchen", "st-new", "aabbccddeeff", 20, olderThings = listOf("st-mid", "st-old"))))
+        val unreadable = object : KnownDeviceDao by db.knownDeviceDao() {
+            override suspend fun allByLastConnected(): List<KnownDevice> = error("disk")
+        }
+        val failing = RoomKnownRecords(unreadable, db.thingEpochDao())
+        assertTrue(failing.load().isFailure)
+
+        assertEquals(setOf("st-new", "st-mid", "st-old"), failing.things(kitchen.lowercase()).toSet())
+        assertEquals(emptyList(), failing.things(porch))
     }
 }
