@@ -180,14 +180,13 @@ object UploadRequests {
 
     /**
      * Whether [draft] asks for every key again against [stored]. A target that [startsFresh] does, and
-     * so does another endpoint host, as a key belongs to one provider. The CA and the other fields
-     * stay as [startsFresh] says.
+     * so does any other endpoint, as a key belongs to one provider. The endpoint is compared byte for
+     * byte, scheme, case, port and path included, as the board does (firmware 109afb3
+     * `os_upload_config.cpp` `Config::commit`), which drops the keys when a commit from a link that
+     * may not carry them moves the endpoint at all. The CA and the other fields stay as [startsFresh] says.
      */
     fun keysRenewed(draft: UploadDraft, stored: UploadTarget?): Boolean =
-        startsFresh(draft, stored) || (draft.kind == UploadKind.S3 && authority(draft.endpoint) != authority(stored?.endpoint))
-
-    /** The host and port of [endpoint], case folded, empty when there is none. */
-    private fun authority(endpoint: String?): String = endpoint.orEmpty().substringAfter("://").substringBefore('/').lowercase()
+        startsFresh(draft, stored) || (draft.kind == UploadKind.S3 && draft.endpoint != stored?.endpoint.orEmpty())
 
     /**
      * The checks of the commit, run on the phone. [ownerProvider] is `owner.provider` from page 5,

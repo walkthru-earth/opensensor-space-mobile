@@ -131,6 +131,7 @@ import space.opensensor.device.resources.upload_field_style
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
 import space.opensensor.device.resources.upload_key_advice
+import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
 import space.opensensor.device.resources.upload_last_error
 import space.opensensor.device.resources.upload_last_ok
@@ -271,6 +272,10 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
         }
         SasExpiryNote(upload)
+        if (upload.showsKeysDroppedWarning) {
+            Spacer(Modifier.height(8.dp))
+            WarningNote(stringResource(Res.string.upload_keys_dropped))
+        }
 
         UploadTestPanel(upload, state.canEdit && !busy, onAction)
         UploadResultLine(upload)
@@ -447,6 +452,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.DRAFT_HELD -> stringResource(Res.string.upload_result_draft_held)
         DeviceUploadResult.NEEDS_BLUETOOTH -> stringResource(Res.string.upload_secrets_need_ble)
         DeviceUploadResult.NEEDS_PAIRING -> stringResource(Res.string.upload_secrets_need_pairing)
+        DeviceUploadResult.KEYS_NEEDED -> stringResource(Res.string.upload_keys_dropped)
         DeviceUploadResult.TURNED_ON -> stringResource(Res.string.upload_result_on)
         DeviceUploadResult.TURNED_OFF -> stringResource(Res.string.upload_state_off)
         DeviceUploadResult.FORGOTTEN -> stringResource(Res.string.upload_result_forgotten)
@@ -460,6 +466,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.DRAFT_HELD,
         DeviceUploadResult.NEEDS_BLUETOOTH,
         DeviceUploadResult.NEEDS_PAIRING,
+        DeviceUploadResult.KEYS_NEEDED,
         DeviceUploadResult.NOT_CONFIRMED,
         DeviceUploadResult.TEST_TIMEOUT,
     )

@@ -303,6 +303,7 @@
     <string name="upload_secret_remove_note">لإزالة مفتاح، انسَ التخزين.</string>
     <string name="upload_secrets_need_ble">تُرسل المفاتيح عبر بلوتوث فقط. اتصل عبر بلوتوث لإدخالها.</string>
     <string name="upload_secrets_need_pairing">تحتاج المفاتيح إلى اتصال بلوتوث مقترن. اضبط الاقتران على عشوائي أو ثابت أولًا.</string>
+    <string name="upload_keys_dropped">حذف المستشعر مفاتيحه المحفوظة بعد تغيّر نقطة الوصول. اتصل عبر بلوتوث مقترن وأدخل معرّف مفتاح الوصول ومفتاح الوصول السري مرة أخرى.</string>
     <string name="upload_ca_stored">شهادة خادم محفوظة</string>
     <string name="upload_ca_removed">تُزال الشهادة عند الحفظ</string>
     <string name="upload_ca_remove">إزالة الشهادة</string>

@@ -291,6 +291,7 @@
     <string name="upload_secret_remove_note">To remove a key, forget the storage.</string>
     <string name="upload_secrets_need_ble">Keys go over Bluetooth only. Connect over Bluetooth to enter them.</string>
     <string name="upload_secrets_need_pairing">Keys need a paired Bluetooth link. Set pairing to random or fixed first.</string>
+    <string name="upload_keys_dropped">The sensor dropped its stored keys after its endpoint changed. Connect over paired Bluetooth and enter the access key ID and secret access key again.</string>
     <string name="upload_ca_stored">A server certificate is stored</string>
     <string name="upload_ca_removed">The certificate is removed on Save</string>
     <string name="upload_ca_remove">Remove certificate</string>
