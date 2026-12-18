@@ -168,11 +168,17 @@ class SyncWorker @AssistedInject constructor(
     }
 
     /**
-     * After collection, inside the run's last [FOLLOW_UP_RESERVE_MS]: the summary, then the tiers for
-     * the days that gained files. [report] is the runner's, or the tally of a run cut by its deadline or
+     * After collection, inside the run's last [FOLLOW_UP_RESERVE_MS]: the flag scan re-register of a
+     * periodic run and the summary, both quick, then the tiers for the days that gained files, the one
+     * step that can reach the deadline. [report] is the runner's, or the tally of a run cut by its deadline or
      * a failure, so files saved before the cut are still told and derived.
      */
     private suspend fun followUp(run: WorkerRun, startedMs: Long, report: AutoSyncReport) {
+        if (run.trigger == null) {
+            // Periodic run: the cheapest place to re-arm the offloaded flag scan, which a Bluetooth
+            // toggle silently drops (stop + start, de-duplicated by the receiver).
+            suspendRunCatching { advertScan.ensureRegisteredNow() }.onFailure { Log.w(TAG, "flag scan re-register failed: ${it::class.simpleName}") }
+        }
         if (report.shouldNotify) {
             notifications.postSummary(report.summaryDeviceName, report.newFiles, report.newBytes, report.failures)
         }
@@ -180,11 +186,6 @@ class SyncWorker @AssistedInject constructor(
             // Still inside the worker's run: the tiers for the days that just gained files. Older
             // stale days wait for the charging backfill.
             suspendRunCatching { historyDeriver.deriveAfterSync(startedMs) }.onFailure { Log.w(TAG, "derive failed: ${it::class.simpleName}") }
-        }
-        if (run.trigger == null) {
-            // Periodic run: the cheapest place to re-arm the offloaded flag scan, which a Bluetooth
-            // toggle silently drops (stop + start, de-duplicated by the receiver).
-            suspendRunCatching { advertScan.ensureRegisteredNow() }.onFailure { Log.w(TAG, "flag scan re-register failed: ${it::class.simpleName}") }
         }
     }
 

@@ -174,14 +174,16 @@ and the iOS 18 fallback.
 
 Each attempt has an eight-minute deadline covering foreground setup,
 discovery, collection, scan rearming, history derivation and summary. Collection gets all of it but
-the last minute (`SyncWorker.FOLLOW_UP_RESERVE_MS`). The follow-up, the summary first, then the
-touched-day derive, then scan rearming, runs in that minute after every collection, also one the
+the last minute (`SyncWorker.FOLLOW_UP_RESERVE_MS`). The follow-up, scan rearming and the summary first
+because both are quick, then the touched-day derive, runs in that minute after every collection, also one the
 deadline or a runner failure cut (`boundedRunThenFollowUp`,
 [#59](https://github.com/walkthru-earth/opensensor-space-mobile/issues/59)). A cut collection has no
 report, so the worker counts from `RunTally`. Each device result reaches it as the gateway returns it,
 and a device cut mid transfer hands over the files it verified before the stop through
 `DeviceFacade.syncInBackground`'s `onCancelled`. A derive the last minute cuts queues the charging
-backfill (`DeriveBackfill`), which rebuilds every stale day. Cancellation propagates,
+backfill (`DeriveBackfill`), which rebuilds every stale day. Such a run still ends by its report,
+success unless a failure was transient, because a retry would sync again and still not rebuild
+those days. Cancellation propagates,
 with cleanup joined before the job returns. PROCESS comes from this worker's own `setForeground`
 or its bounded ordinary job, never a second app service. Android 16 may stop it earlier for job
 quota; foreground work does not exempt it. User cancellation maps to USER, foreground timeout
