@@ -88,19 +88,25 @@ val DeviceConfigUiState.publishPreview: CollectionPreview?
  */
 @Composable
 internal fun rememberPublishPreview(state: DeviceConfigUiState): CollectionPreview? {
-    val upload = state.upload
-    val site = state.site
-    return remember(
+    val inputs = state.publishPreviewInputs
+    return remember(inputs) { state.publishPreview }
+}
+
+/**
+ * Every value [publishPreview] reads, the key of [rememberPublishPreview]. A value missing here would
+ * leave the card on an old preview, which `PublishPreviewTest` checks for each input.
+ */
+internal val DeviceConfigUiState.publishPreviewInputs: List<Any?>
+    get() = listOf(
         upload.hasTarget,
         upload.stale,
         upload.stored,
         site.supported,
         site.stale,
         site.stored,
-        state.snapshot.info?.thing,
-        state.location.mobility,
-    ) { state.publishPreview }
-}
+        snapshot.info?.thing,
+        location.mobility,
+    )
 
 /** The plain words for why the board publishes no Collection. */
 internal fun CollectionPreview.Refused.words(): StringResource = when (reason) {

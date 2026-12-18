@@ -35,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -70,6 +71,28 @@ class PublishPreviewTest {
         location = DeviceLocationState(mobility = mobility),
         upload = DeviceUploadState(supported = true, stored = target),
     )
+
+    @Test
+    fun eachInputThatChangesThePreviewChangesTheRememberKey() {
+        val base = state()
+        val changes = mapOf(
+            "site name" to base.copy(site = base.site.copy(stored = SITE.copy(title = "Osu yard air"))),
+            "organisation" to base.copy(site = base.site.copy(stored = SITE.copy(provider = ""))),
+            "site keys" to base.copy(site = DeviceSiteState(supported = false)),
+            "site stale" to base.copy(site = base.site.copy(stale = true)),
+            "target bucket" to base.copy(upload = base.upload.copy(stored = TARGET.copy(s3 = TARGET.s3?.copy(bucket = "osu-yard")))),
+            "target incomplete" to base.copy(upload = base.upload.copy(stored = TARGET.copy(complete = false))),
+            "target stale" to base.copy(upload = base.upload.copy(stale = true)),
+            "thing id" to base.copy(snapshot = base.snapshot.copy(info = INFO.copy(thing = null))),
+            "mobility" to base.copy(location = base.location.copy(mobility = ThingMobility.MOVING)),
+        )
+        for ((name, changed) in changes) {
+            assertNotEquals(base.publishPreview, changed.publishPreview, "$name does not change the preview")
+            assertNotEquals(base.publishPreviewInputs, changed.publishPreviewInputs, "$name is not a remember key")
+        }
+        val typing = base.copy(site = base.site.copy(draft = SITE.copy(title = "typed")))
+        assertEquals(base.publishPreviewInputs, typing.publishPreviewInputs, "a draft must not rebuild the preview")
+    }
 
     @Test
     fun noStoredTargetShowsNoPreview() {

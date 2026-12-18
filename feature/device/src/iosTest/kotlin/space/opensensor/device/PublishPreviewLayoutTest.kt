@@ -7,6 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -92,6 +95,24 @@ class PublishPreviewLayoutTest {
         onNodeWithTag("publish-json").assertExists()
         onNode(hasText("Copy the summary file")).assertExists()
         assertEveryTextFits(minTexts = 12)
+    }
+
+    @Test
+    fun aNewSavedSiteGivesTheCardANewPreview() = runComposeUiTest {
+        var state by mutableStateOf(
+            DeviceConfigUiState(
+                site = DeviceSiteState(supported = true, stored = site, draft = site),
+                upload = DeviceUploadState(supported = true, stored = target.copy(complete = true)),
+            ),
+        )
+        var shown: CollectionPreview? = null
+        setContent { shown = rememberPublishPreview(state) }
+        waitForIdle()
+        assertEquals("Osu school roof air", (shown as? CollectionPreview.Ready)?.title)
+
+        state = state.copy(site = state.site.copy(stored = site.copy(title = "Osu school yard air")))
+        waitForIdle()
+        assertEquals("Osu school yard air", (shown as? CollectionPreview.Ready)?.title, "the card kept the old site")
     }
 
     @Test
