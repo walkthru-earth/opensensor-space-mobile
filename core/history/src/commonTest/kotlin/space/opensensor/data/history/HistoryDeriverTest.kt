@@ -131,7 +131,10 @@ class HistoryDeriverTest {
         val derived = DerivedStore(tmp, atomic, derivedFiles)
         val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, clockAnchors = anchors, templates = templates)
         val orchestrator = HistoryOrchestrator(repair, index)
-        val quota = DerivedQuota(QuotaEnforcer(StorageRoots(mapOf(StorageRole.Derived to derived.root)), platformStorageTree()))
+
+        /** The derived quota in bytes, read at each enforcement. */
+        var quotaBytes = Long.MAX_VALUE
+        val quota = DerivedQuota(QuotaEnforcer(StorageRoots(mapOf(StorageRole.Derived to derived.root)), platformStorageTree()), quotaBytes = { quotaBytes })
         val deriver = HistoryDeriver(
             store, index, days, derived, repair, anchors, quota, orchestrator,
             templates = templates, backfill = backfill, io = Dispatchers.Default,
@@ -417,6 +420,62 @@ class HistoryDeriverTest {
             assertTrue(days.rows.isEmpty())
             assertFalse(isDayFile(SEP_17))
             assertNull(text(derived.manifestFile(thing, SEP_17)))
+        }
+    }
+
+    @Test
+    fun theExportBuildsADayIndexedAfterTheLastPass() = runTest {
+        withRig(Rig()) {
+            // A thing no pass has derived yet, right after its first sync (#395).
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(1, manifest(SEP_17).sources.size)
+            // Built with its tiers, as a pass would.
+            assertEquals(listOf(SEP_17), days.rows.map { it.epochDay })
+            assertTrue(days.buckets.isNotEmpty())
+
+            // A thing with derived days gains a new day before the next pass.
+            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 2)
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_08))
+            assertEquals("the pass finds both days current", 0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun theExportDropsADayWithNoSourceLeft() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            // Every source of the day leaves the index and no pass runs before the export (#395).
+            index.rows.value = emptyList()
+
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertFalse(isDayFile(SEP_17))
+            assertNull(text(derived.manifestFile(thing, SEP_17)))
+            assertTrue(days.rows.isEmpty())
+            assertTrue(days.buckets.isEmpty())
+        }
+    }
+
+    @Test
+    fun aRebuildOverTheQuotaEvictsTheOldestDayFile() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            val total = listOf(SEP_08, SEP_17).sumOf { derived.files.readBytes(derived.dayFile(thing, it), MAX_READ)!!.size.toLong() }
+
+            // Both days go stale and the quota now holds one byte less than their files.
+            for (day in days.rows.toList()) days.upsert(day.copy(sourceSignature = "old"))
+            quotaBytes = total - 1
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+
+            // The pass trims the quota, and the day written first goes. Its manifest stays, so a read rebuilds it.
+            assertFalse(isDayFile(SEP_08))
+            assertTrue(isDayFile(SEP_17))
+            assertNotNull(text(derived.manifestFile(thing, SEP_08)))
         }
     }
 

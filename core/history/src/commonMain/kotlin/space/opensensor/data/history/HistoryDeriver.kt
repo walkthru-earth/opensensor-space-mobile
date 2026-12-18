@@ -140,24 +140,8 @@ class HistoryDeriver(
                 // Days that no longer have any source (files deleted) lose their tiers too. A day a file
                 // still waiting for its index holds stays in History, the shared rule of ThingDays.kept.
                 val kept = ThingDays.kept(known.keys, thingDays, ThingDays.held(files))
-                // The files go first and the record last, so a failed delete keeps the record and the next
-                // pass tries again. Both deletes run, and an absent file counts as gone.
                 for (stale in known.keys - thingDays - kept) {
-                    val gone = try {
-                        derived.commitLock.withLock {
-                            derived.files.delete(derived.dayFile(thing, stale)) and derived.files.delete(derived.manifestFile(thing, stale))
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        false
-                    }
-                    if (!gone) {
-                        log("stale day file kept for the next pass")
-                        continue
-                    }
-                    days.delete(thing, stale)
-                    rebuilt++
+                    if (dropDay(thing, stale)) rebuilt++
                 }
             }
             // "derived 0 of N" is the healthy line after a pass with nothing new. A rebuild on every pass
@@ -169,27 +153,32 @@ class HistoryDeriver(
     }
 
     /**
-     * Brings every derived day the daily export lists up to its current sources. The daily export
-     * calls it before it reads the derived tree. A day whose sources changed since its record is built
-     * again with its tiers, as the next derive pass would, so the export never lists a missing or an
-     * older file of a day. A day whose file the quota or the OS evicted under a current signature gets
-     * its daily file back. A day with no source left is the derive pass's to drop. The quota is not
-     * enforced here, so the export sees every day, the next derive pass or janitor run trims it again.
-     * Returns how many daily files it wrote.
+     * Brings every derived day the daily export lists up to its current sources, the same days a
+     * derive pass would leave. The daily export calls it before it reads the derived tree. A day whose
+     * sources changed since its record, or that has sources and no record yet, is built with its
+     * tiers, so the export never misses a day indexed after the last pass (#395). A day whose file the
+     * quota or the OS evicted under a current signature gets its daily file back. A day with no source
+     * left loses its files and record, by the derive pass's rule ([dropDay]), so it is not listed. The
+     * quota is not enforced here, so the export sees every day, the next derive pass or janitor run
+     * trims it again. Returns how many daily files it wrote.
      */
     suspend fun ensureDailyFiles(thing: String? = null): Int = orchestrator.derivePass {
         withContext(io) {
             var rebuilt = 0
-            val things = if (thing != null) listOf(thing) else days.things()
+            val things = if (thing != null) listOf(thing) else (days.things() + index.things()).distinct()
             for (s in things) {
                 val files = index.observeThing(s).first()
                 val sourcesByDay = sourcesByDay(files)
-                val work = days.forThing(s).mapNotNull { day ->
-                    val sources = sourcesByDay[day.epochDay] ?: return@mapNotNull null
+                val known = days.forThing(s).associateBy { it.epochDay }
+                val kept = ThingDays.kept(known.keys, sourcesByDay.keys, ThingDays.held(files))
+                for (stale in known.keys - sourcesByDay.keys - kept) dropDay(s, stale)
+                val work = sourcesByDay.keys.sorted().mapNotNull { epochDay ->
+                    val sources = sourcesByDay.getValue(epochDay)
                     val sig = signature(sources)
+                    val day = known[epochDay]
                     when {
-                        day.sourceSignature != sig -> DayWork(day.epochDay, sources, sig, stale = true)
-                        day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, day.epochDay)) -> DayWork(day.epochDay, sources, sig, stale = false)
+                        day == null || day.sourceSignature != sig -> DayWork(epochDay, sources, sig, stale = true)
+                        day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, epochDay)) -> DayWork(epochDay, sources, sig, stale = false)
                         else -> null
                     }
                 }
@@ -216,7 +205,30 @@ class HistoryDeriver(
         }
     }
 
-    /** One day [ensureDailyFiles] writes, [stale] when its sources changed since its record. */
+    /**
+     * Drops a day no source touches any more, true once it is gone. The files go first and the record
+     * last, so a failed delete keeps the record and the next pass tries again. Both deletes run, and
+     * an absent file counts as gone. Archive files are never touched.
+     */
+    private suspend fun dropDay(thing: String, epochDay: Long): Boolean {
+        val gone = try {
+            derived.commitLock.withLock {
+                derived.files.delete(derived.dayFile(thing, epochDay)) and derived.files.delete(derived.manifestFile(thing, epochDay))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        if (!gone) {
+            log("stale day file kept for the next pass")
+            return false
+        }
+        days.delete(thing, epochDay)
+        return true
+    }
+
+    /** One day [ensureDailyFiles] writes, [stale] when its sources changed since its record or it has none. */
     private class DayWork(val epochDay: Long, val sources: List<ArchiveRecord>, val signature: String, val stale: Boolean)
 
     private suspend fun anchorsOf(thing: String, files: List<ArchiveRecord>): Map<String, TimeEstimate.Anchor> =

@@ -236,10 +236,26 @@ class ArchiveExportTest {
     fun dailyEntriesNeedAParquetFile() {
         assertEquals(null, ArchiveExport.dailyEntries(listOf(entry("derived/v1/A/x.manifest.json")), setOf("A")))
         val kept = ArchiveExport.dailyEntries(
-            listOf(entry("derived/v1/A/b.parquet"), entry("derived/v1/A/tmp.part"), entry("derived/v1/A/a.manifest.json")),
+            listOf(entry("derived/v1/A/b.parquet"), entry("derived/v1/A/tmp.part"), entry("derived/v1/A/b.manifest.json")),
             setOf("A"),
         )
-        assertEquals(listOf("derived/v1/A/a.manifest.json", "derived/v1/A/b.parquet"), kept?.map { it.path })
+        assertEquals(listOf("derived/v1/A/b.manifest.json", "derived/v1/A/b.parquet"), kept?.map { it.path })
+    }
+
+    @Test
+    fun aManifestWhoseDayFileIsMissingStaysOut() {
+        // 10-02 was evicted by the quota and its rebuild failed, so only its manifest is left (#395).
+        val derived = listOf(
+            entry("derived/v1/A/day=2026-10-01.parquet"),
+            entry("derived/v1/A/day=2026-10-01.manifest.json"),
+            entry("derived/v1/A/day=2026-10-02.manifest.json"),
+            // The same day name of another thing holds no day file of A.
+            entry("derived/v1/B/day=2026-10-02.parquet"),
+        )
+        assertEquals(
+            listOf("derived/v1/A/day=2026-10-01.manifest.json", "derived/v1/A/day=2026-10-01.parquet"),
+            ArchiveExport.dailyEntries(derived, setOf("A"))?.map { it.path },
+        )
     }
 
     @Test
