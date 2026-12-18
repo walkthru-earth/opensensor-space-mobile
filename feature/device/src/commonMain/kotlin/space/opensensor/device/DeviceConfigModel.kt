@@ -34,6 +34,13 @@ interface UploadLink {
 
     /** `up.discard=1` on the held link even when another one opened, as its draft lives there. */
     suspend fun discard()
+
+    /**
+     * `gen` of `GET_CONFIG` page 8 on the held link, null when the page holds none. Throws the board's
+     * `ERROR`, or [UploadLinkLostException] before asking when the held link closed or a new request
+     * would now take another one.
+     */
+    suspend fun gen(): Long?
 }
 
 /** The link an upload plan held closed, or a new request would take another link. Nothing was written. */
@@ -42,9 +49,9 @@ class UploadLinkLostException : IllegalStateException("the upload plan's link cl
 /**
  * The [UploadLink] of a plan that holds [held]. Before each request it asks [pick] which link a new
  * request would take now and refuses when that is not [held], so a plan never follows a link that
- * opened meanwhile and never goes on after its own link closed.
+ * opened meanwhile and never goes on after its own link closed. [readGen] reads page 8 on [held].
  */
-fun <L : Any> boundUploadLink(held: L, pick: suspend () -> L?, write: suspend (L, ConfigPatch) -> Unit): UploadLink = object : UploadLink {
+fun <L : Any> boundUploadLink(held: L, pick: suspend () -> L?, readGen: suspend (L) -> Long?, write: suspend (L, ConfigPatch) -> Unit): UploadLink = object : UploadLink {
     override suspend fun write(patch: ConfigPatch) {
         require(patch.isUpload) { "only upload keys" }
         if (pick() !== held) throw UploadLinkLostException()
@@ -52,6 +59,11 @@ fun <L : Any> boundUploadLink(held: L, pick: suspend () -> L?, write: suspend (L
     }
 
     override suspend fun discard() = write(held, UploadRequests.action(UploadAction.DISCARD))
+
+    override suspend fun gen(): Long? {
+        if (pick() !== held) throw UploadLinkLostException()
+        return readGen(held)
+    }
 }
 
 /** The sensor module this phone recorded for the device, for the sticker card. Android only today. */

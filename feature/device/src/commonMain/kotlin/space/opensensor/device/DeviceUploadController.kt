@@ -19,6 +19,7 @@ import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnly
+import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadDraft
@@ -26,8 +27,11 @@ import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestState
+import space.opensensor.data.protocol.sha256Hex
 
 /**
  * The Cloud upload card's logic, hosted by [DeviceConfigController]. It reads pages 8 to 12, keeps
@@ -153,10 +157,11 @@ internal class DeviceUploadController(
     /**
      * Save. Checks the form with the firmware rules, then sends each request of the plan in order,
      * the commit last, and reads the target back. A refusal before the commit discards the draft, so
-     * the stored target stays as it was. A request with no answer, or a failed read after the commit,
-     * leaves the outcome unknown, [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card
-     * [DeviceUploadState.stale]. True when the plan left for the board, so the card drops the typed
-     * keys, false when the phone stopped it and they stay for the owner to fix the field.
+     * the stored target stays as it was. A request with no answer that page 8 and one resend do not
+     * settle (see [send]), or a failed read after the commit, leaves the outcome unknown,
+     * [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card [DeviceUploadState.stale].
+     * True when the plan left for the board, so the card drops the typed keys, false when the phone
+     * stopped it and they stay for the owner to fix the field.
      */
     fun save(secrets: UploadSecrets): Boolean {
         val s = _state.value
@@ -180,9 +185,11 @@ internal class DeviceUploadController(
             return false
         }
         _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now, plansSent = s.plansSent + 1)
+        val sent = secrets.applyTo(base)
         launchOnLink { gen ->
+            var byGen = false
             val unanswered = try {
-                send(plan, gen)
+                byGen = send(plan, gen)
                 false
             } catch (e: CancellationException) {
                 throw e
@@ -204,8 +211,10 @@ internal class DeviceUploadController(
                 return@launchOnLink
             }
             val target = readTargetQuietly()
+            // A commit counted from `gen` alone is this Save's only when the target holds what it sent,
+            // as another link may have committed while the board held no draft of this phone.
             val confirmed = !unanswered && target != null && target.complete == true && target.kind == base.kind &&
-                (base.kind != UploadKind.S3 || target.flavor == base.flavor)
+                (base.kind != UploadKind.S3 || target.flavor == base.flavor) && (!byGen || target.holds(sent))
             val status = readStatusQuietly()
             update(gen) {
                 it.copy(
@@ -228,33 +237,82 @@ internal class DeviceUploadController(
      * Bluetooth alone when it carries a key. The board binds a draft to the link that opened it, so a
      * link that closes, or another that would take the next request, stops the plan there and nothing
      * goes on any other link. Any failure discards the draft on the held link, so the stored target
-     * stays as it was, and is thrown again. A request with no answer throws [UnansweredException].
+     * stays as it was, and is thrown again.
+     *
+     * A request with no answer on a link still held may mean the phone's response notifications were
+     * turned off and on again. The board then starts a new connection generation, drops the draft and
+     * a request it had not judged, and loses the reply of one it had (firmware `ble-sync-protocol.md`,
+     * Upload target rules and Response subscription, #403). The phone cannot tell that from a reply
+     * that was lost alone, so it treats both the same. It reads `gen` of page 8 on the held link, as it
+     * did before the first request. When the commit left and `gen` moved, a commit landed. Otherwise
+     * it discards what may be left of the draft and sends the whole plan again from its first request,
+     * once, on the same link, and a plan with a key only while that link may still carry one. Any
+     * other end throws [UnansweredException]. True when only `gen` says a commit landed. Another link
+     * may have made it, so the caller checks the target it reads back holds what the plan sent.
      */
-    private suspend fun send(plan: UploadPlan.Ready, gen: Int) = source.onUploadLink(plan.carriesSecret) { link ->
+    private suspend fun send(plan: UploadPlan.Ready, gen: Int): Boolean = source.onUploadLink(plan.carriesSecret) { link ->
+        val before = genQuietly(link)
+        val first = pass(link, plan, gen) ?: return@onUploadLink false
+        if (gen == generation && before != null && first.cause.cause !is UploadLinkLostException) {
+            val after = genQuietly(link)
+            if (after != null) {
+                if (first.commitSent && after != before) return@onUploadLink true
+                if (first.draftOpen) discardQuietly(link)
+                if (gen != generation) return@onUploadLink false
+                if (plan.carriesSecret && !ui().uploadSecretsAllowed) throw first.cause
+                val second = pass(link, plan, gen) ?: return@onUploadLink false
+                if (second.draftOpen && gen == generation) discardQuietly(link)
+                throw second.cause
+            }
+        }
+        // A commit with no answer may have stored the target, and a discard without a draft is no error.
+        if (first.draftOpen && gen == generation) discardQuietly(link)
+        throw first.cause
+    }
+
+    /**
+     * How one pass over a plan ended with no answer. [commitSent] when the request with no answer was
+     * the commit, [draftOpen] when a draft may be open on the board.
+     */
+    private class Unanswered(val cause: UnansweredException, val commitSent: Boolean, val draftOpen: Boolean)
+
+    /**
+     * Sends each request of [plan] in order on [link]. Null when every request was answered or a new
+     * link stopped the plan. A refusal with `ERROR` discards the draft and is thrown, a request with
+     * no answer ends the pass with [Unanswered] and leaves its draft to the caller.
+     */
+    private suspend fun pass(link: UploadLink, plan: UploadPlan.Ready, gen: Int): Unanswered? {
         // Marked before each draft request, as one with no answer may still have opened the draft. A
         // request the board refused with `ERROR` was not applied, so it opened none.
         var draft = false
-        try {
-            for (request in plan.requests) {
-                if (gen != generation) return@onUploadLink
-                val commit = ConfigFields.UP_COMMIT in request.keys
-                val before = draft
-                if (!commit) draft = true
-                try {
-                    answered { link.write(request) }
-                } catch (e: DeviceErrorException) {
-                    draft = before
-                    throw e
-                }
-                if (commit) draft = false
+        for (request in plan.requests) {
+            if (gen != generation) return null
+            val commit = ConfigFields.UP_COMMIT in request.keys
+            val before = draft
+            if (!commit) draft = true
+            try {
+                answered { link.write(request) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UnansweredException) {
+                return Unanswered(e, commitSent = commit, draftOpen = draft)
+            } catch (e: Exception) {
+                if (e is DeviceErrorException) draft = before
+                if (draft && gen == generation) discardQuietly(link)
+                throw e
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A commit with no answer may have stored the target, and a discard without a draft is no error.
-            if (draft && gen == generation) discardQuietly(link)
-            throw e
+            if (commit) draft = false
         }
+        return null
+    }
+
+    /** `gen` of page 8 on the held link, null when it cannot be read. */
+    private suspend fun genQuietly(link: UploadLink) = try {
+        link.gen()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** The `up.` keys the plan's requests carry, `.add` parts folded into their base key. */
@@ -271,7 +329,10 @@ internal class DeviceUploadController(
         val stored = _state.value.stored ?: return
         val draft = UploadDraft.of(stored)?.copy(createOnly = CreateOnly.OFF) ?: return
         val plan = UploadRequests.plan(draft, stored, ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return
-        run(DeviceUploadResult.SAVED, clearTest = true) { gen -> send(plan, gen) }
+        run(DeviceUploadResult.SAVED, clearTest = true) { gen ->
+            // A commit counted from `gen` alone is this one's only when the target holds what it sent.
+            if (send(plan, gen) && readTargetQuietly()?.holds(draft) != true) throw UnansweredException(IllegalStateException("gen only"))
+        }
     }
 
     /** `up.on`. Turning it on reaches here only after the consent dialog. */
@@ -453,6 +514,48 @@ internal class DeviceUploadController(
         const val DETAIL_BLE_AUTH = "ble-auth"
     }
 }
+
+/** The non secret value of [field] in [this], null for a secret and the CA. */
+internal fun UploadDraft.valueOf(field: UploadField): Any? = when (field) {
+    UploadField.KIND -> kind
+    UploadField.FLAVOR -> flavor
+    UploadField.ENDPOINT -> endpoint
+    UploadField.HTTP_LAN -> httpLan
+    UploadField.REGION -> region
+    UploadField.BUCKET -> bucket
+    UploadField.STYLE -> style
+    UploadField.PREFIX -> prefix
+    UploadField.CREATE_ONLY -> createOnly
+    UploadField.SOURCE_URL -> sourceUrl
+    UploadField.HOST_NAME -> hostName
+    UploadField.HOST_URL -> hostUrl
+    UploadField.SC_ACCOUNT -> scAccount
+    UploadField.SC_PRODUCT -> scProduct
+    UploadField.SC_SERVICE_ACCOUNT -> scServiceAccount
+    UploadField.AZ_ACCOUNT -> azAccount
+    UploadField.AZ_CONTAINER -> azContainer
+    UploadField.KEY_ID, UploadField.SECRET, UploadField.SC_KEY, UploadField.AZ_SAS, UploadField.CA -> null
+}
+
+/**
+ * Whether [this] committed target holds every value [draft] sends that page 8 to 12 show, as
+ * [UploadRequests.plan] writes them, and the CA by `ca_sha256`, the first 16 hex digits of the
+ * SHA-256 of the PEM. The keys are never read back, so no read tells whose keys the board holds.
+ */
+internal fun UploadTarget.holds(draft: UploadDraft): Boolean {
+    val read = UploadDraft.of(this) ?: return false
+    val sent = draft.copy(httpLan = draft.httpLan && UploadRules.isPrivateHttp(draft.endpoint))
+    if (!draft.fields.all { read.valueOf(it) == sent.valueOf(it) }) return false
+    if (UploadField.CA !in draft.fields) return true
+    return when (val ca = draft.ca) {
+        is CaChange.Replace -> caSet == true && caSha256 == ParquetVerify.sha256Hex(ca.pem.encodeToByteArray()).take(CA_SHA_HEX)
+        CaChange.Clear -> caSet == false
+        CaChange.Keep -> true
+    }
+}
+
+/** Hex digits of the SHA-256 that page 8 `ca_sha256` shows. */
+private const val CA_SHA_HEX = 16
 
 /** [this] with one non secret value as typed. Kind, flavour, secrets and the CA have their own paths. */
 internal fun UploadDraft.with(field: UploadField, value: String): UploadDraft = when (field) {

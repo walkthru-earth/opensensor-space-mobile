@@ -514,6 +514,14 @@ class DeviceSession(
         return UploadTarget.parse(page8.rawJson, page9.rawJson, page10.rawJson, page12.rawJson)
     }
 
+    /**
+     * `gen` of `GET_CONFIG` page 8 alone, the count of target commits, or null when the page holds
+     * none. An `ERROR` is thrown. An upload plan reads it before its first request and again after a
+     * request got no answer, to learn whether its commit landed (#403).
+     */
+    suspend fun getUploadGen(): Long? =
+        UploadTarget.parse(config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_TARGET), "GET_CONFIG upload target").rawJson).gen
+
     /** The uploader status and the last test result, `GET_CONFIG` page 11. An `ERROR` is thrown. */
     suspend fun getUploadStatus(): UploadStatus =
         UploadStatus.parse(config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_STATUS), "GET_CONFIG upload status").rawJson)
