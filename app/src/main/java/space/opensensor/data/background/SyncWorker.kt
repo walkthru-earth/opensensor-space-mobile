@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.collection.KeepAlive
 import space.opensensor.collection.KeepAliveKind
@@ -56,9 +58,9 @@ import java.util.UUID
  * PROCESS lease is supplied by this worker, including the bounded ordinary-job fallback; it never
  * starts [SyncForegroundService].
  *
- * All decisions live in [AutoSyncRunner]; this class is WorkManager plumbing: foreground info,
- * progress mirroring, the end-of-run summary and the retry policy (a broken-off transfer retries
- * with backoff; an absent device waits for the next period).
+ * All decisions live in [AutoSyncRunner] and [runAttempt]; this class is WorkManager plumbing:
+ * foreground info, progress mirroring, and the retry policy (a broken-off transfer retries with
+ * backoff; an absent device waits for the next period).
  */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -86,33 +88,31 @@ class SyncWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = dispatch(inputData) { run ->
-        val startedMs = System.currentTimeMillis()
-        val tally = RunTally<KnownDevice>()
-        val attempt = boundedRunThenFollowUp(
-            totalMs = MAX_RUN_MS,
-            reserveMs = FOLLOW_UP_RESERVE_MS,
+        val ports = AttemptPorts(
+            gateways = gateway,
+            owner = owner,
+            stopSource = { workerStopSource(stopReason) },
+            around = ::withForegroundAndProgress,
+            postSummary = { notifications.postSummary(it.summaryDeviceName, it.newFiles, it.newBytes, it.failures) },
+            rescan = { advertScan.ensureRegisteredNow() },
+            deriveAfterSync = { historyDeriver.deriveAfterSync(it) },
+            backfill = deriveBackfill,
             nowMs = SystemClock::elapsedRealtime,
-            collect = { protection -> collect(protection, run, tally) },
-            followUp = { collected -> followUp(run, startedMs, collected?.report ?: tally.report()) },
+            wallMs = System::currentTimeMillis,
+            log = { Log.i(TAG, it) },
+            warn = { Log.w(TAG, it) },
         )
-        if (!attempt.followedUp) {
-            // The days this run touched stay stale until a full pass. Queue it rather than wait for an unrelated one.
-            Log.i(TAG, "auto-sync follow-up deadline reached; derive left to the charging backfill")
-            suspendRunCatching { deriveBackfill.schedule() }.onFailure { Log.w(TAG, "backfill request failed: ${it::class.simpleName}") }
-        }
-        when (val collected = attempt.collected) {
-            null -> {
-                Log.i(TAG, "auto-sync deadline reached; releasing worker quota")
-                retryOrGiveUp()
-            }
-            else -> if (collected.failed || collected.report.transientFailure) retryOrGiveUp() else Result.success()
+        when (runAttempt(run, ports)) {
+            AttemptEnd.SUCCESS -> Result.success()
+            AttemptEnd.RETRY -> retryOrGiveUp()
         }
     }
 
-    /** What the collection part of a run ended with. [failed] when the runner itself threw, then [report] is the tally so far. */
-    private class Collected(val report: AutoSyncReport, val failed: Boolean)
-
-    private suspend fun collect(protection: KeepAlive, run: WorkerRun, tally: RunTally<KnownDevice>): Collected {
+    /**
+     * Runs [block] under this worker's foreground notification when Android allows one, and mirrors
+     * the progress of the devices this worker owns into it.
+     */
+    private suspend fun <T> withForegroundAndProgress(block: suspend () -> T): T {
         var foreground = false
         try {
             setForeground(getForegroundInfo())
@@ -125,9 +125,8 @@ class SyncWorker @AssistedInject constructor(
             Log.w(TAG, "foreground refused (${e::class.simpleName}); running as a plain job")
         }
         val notificationManager = applicationContext.getSystemService(NotificationManager::class.java)
-        val startedMs = System.currentTimeMillis()
-        val report = try {
-            coroutineScope {
+        try {
+            return coroutineScope {
                 val mirror = launch {
                     manager.snapshots.map { all ->
                         val owned = all.filter { it.backgroundOwner == owner }
@@ -144,13 +143,7 @@ class SyncWorker @AssistedInject constructor(
                         }
                 }
                 try {
-                    Log.i(TAG, "auto-sync run: trigger=${run.trigger ?: "PERIODIC"}")
-                    val runGateway = gateway.forRun(owner, protection, stopSource = { workerStopSource(stopReason) }, saved = tally::add)
-                    AutoSyncRunner(runGateway, log = { Log.i(TAG, it) }).run(
-                        onlyAddress = run.onlyAddress,
-                        allKnown = run.allKnown,
-                        lanOnly = run.lanOnly,
-                    )
+                    block()
                 } finally {
                     mirror.cancel()
                 }
@@ -158,34 +151,8 @@ class SyncWorker @AssistedInject constructor(
         } catch (e: CancellationException) {
             Log.i(TAG, "auto-sync cancelled, stopReason=$stopReason")
             throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "auto-sync run failed: ${e::class.simpleName}")
-            return Collected(tally.report(), failed = true)
         } finally {
             if (!foreground) runCatching { notificationManager.cancel(notificationId) }
-        }
-        return Collected(report, failed = false)
-    }
-
-    /**
-     * After collection, inside the run's last [FOLLOW_UP_RESERVE_MS]: the flag scan re-register of a
-     * periodic run and the summary, both quick, then the tiers for the days that gained files, the one
-     * step that can reach the deadline. [report] is the runner's, or the tally of a run cut by its deadline or
-     * a failure, so files saved before the cut are still told and derived.
-     */
-    private suspend fun followUp(run: WorkerRun, startedMs: Long, report: AutoSyncReport) {
-        if (run.trigger == null) {
-            // Periodic run: the cheapest place to re-arm the offloaded flag scan, which a Bluetooth
-            // toggle silently drops (stop + start, de-duplicated by the receiver).
-            suspendRunCatching { advertScan.ensureRegisteredNow() }.onFailure { Log.w(TAG, "flag scan re-register failed: ${it::class.simpleName}") }
-        }
-        if (report.shouldNotify) {
-            notifications.postSummary(report.summaryDeviceName, report.newFiles, report.newBytes, report.failures)
-        }
-        if (report.newFiles > 0) {
-            // Still inside the worker's run: the tiers for the days that just gained files. Older
-            // stale days wait for the charging backfill.
-            suspendRunCatching { historyDeriver.deriveAfterSync(startedMs) }.onFailure { Log.w(TAG, "derive failed: ${it::class.simpleName}") }
         }
     }
 
@@ -273,23 +240,148 @@ internal class FollowedUpRun<T : Any>(val collected: T?, val followedUp: Boolean
 
 /**
  * One worker attempt in two parts under one [totalMs] deadline. [collect] runs through
- * [boundedWorkerRun] with [totalMs] less [reserveMs]. [followUp] then always runs, with what collect
- * returned or null when its deadline came first, for the rest of [totalMs] by [nowMs]. A follow-up
- * cut by that bound is cancelled and reported as not done, so the attempt never outlasts [totalMs].
+ * [boundedWorkerRun] with [totalMs] less [reserveMs]. [settle] then always runs, with what collect
+ * returned or null when its deadline came first, even when collect's cleanup used the whole reserve.
+ * It cannot suspend, so it cannot hold the attempt past [totalMs]. [followUp] runs next with the same
+ * value for the rest of [totalMs] by [nowMs]. A follow-up cut by that bound is cancelled and reported
+ * as not done, so the attempt never outlasts [totalMs].
  */
 internal suspend fun <T : Any> boundedRunThenFollowUp(
     totalMs: Long,
     reserveMs: Long,
     nowMs: () -> Long,
     collect: suspend (KeepAlive) -> T,
+    settle: (T?) -> Unit = {},
     followUp: suspend (T?) -> Unit,
 ): FollowedUpRun<T> {
     require(reserveMs in 1 until totalMs)
     val start = nowMs()
     val collected = boundedWorkerRun(totalMs - reserveMs, collect)
+    settle(collected)
     val left = (totalMs - (nowMs() - start)).coerceIn(0L, totalMs)
     val done = withTimeoutOrNull(left) { followUp(collected) } != null
     return FollowedUpRun(collected, done)
+}
+
+/** How one [runAttempt] ended for WorkManager. */
+internal enum class AttemptEnd { SUCCESS, RETRY }
+
+/**
+ * Everything one [runAttempt] needs from the app. [SyncWorker] binds it to WorkManager, the
+ * notifications and the history, and host tests bind it to fakes.
+ */
+internal class AttemptPorts(
+    val gateways: WorkerRunGateways,
+    val owner: String,
+    val stopSource: () -> StopSource,
+    /** Wraps the collection, for the worker's foreground notification and progress mirror. */
+    val around: suspend (suspend () -> AutoSyncReport) -> AutoSyncReport = { it() },
+    val postSummary: (AutoSyncReport) -> Unit,
+    /** Re-arms the offloaded flag scan after a periodic run. */
+    val rescan: suspend () -> Unit,
+    /** The tiers of the days that files synced since the given wall time touch. */
+    val deriveAfterSync: suspend (Long) -> Unit,
+    val backfill: DeriveBackfill,
+    /** Monotonic time for the attempt deadline. */
+    val nowMs: () -> Long,
+    /** Wall time, the start mark [deriveAfterSync] filters synced files by. */
+    val wallMs: () -> Long,
+    val log: (String) -> Unit,
+    val warn: (String) -> Unit = log,
+)
+
+/**
+ * One [SyncWorker] attempt without the WorkManager plumbing. Collection gets [SyncWorker.MAX_RUN_MS]
+ * less [SyncWorker.FOLLOW_UP_RESERVE_MS]. Then the summary is posted, and in the rest of the attempt
+ * the flag scan is re-armed after a periodic run and the touched days are derived.
+ *
+ * A collection cut by its deadline or a runner failure has no report, so the summary and the derive
+ * count from a [RunTally] that hears every device result of the run (#59). A derive that does not
+ * finish queues the charging backfill when the run saved files. A WorkManager stop (quota, the user's
+ * Stop) still cancels the attempt, but first the summary of what was saved is posted and the backfill
+ * queued, both without waiting on the stopped work.
+ */
+internal suspend fun runAttempt(run: WorkerRun, ports: AttemptPorts): AttemptEnd {
+    val startedMs = ports.wallMs()
+    val tally = RunTally<KnownDevice>()
+    var told: AutoSyncReport? = null
+    var followedUp = false
+    fun tell(report: AutoSyncReport) {
+        told = report
+        if (report.shouldNotify) ports.postSummary(report)
+    }
+    val attempt = try {
+        boundedRunThenFollowUp(
+            totalMs = SyncWorker.MAX_RUN_MS,
+            reserveMs = SyncWorker.FOLLOW_UP_RESERVE_MS,
+            nowMs = ports.nowMs,
+            collect = { protection -> collectTallied(run, ports, protection, tally) },
+            settle = { collected -> tell(collected?.report ?: tally.report()) },
+            followUp = { collected ->
+                followUp(run, ports, startedMs, collected?.report ?: tally.report())
+                followedUp = true
+            },
+        )
+    } catch (e: CancellationException) {
+        // Every device's cleanup ran before the stop left the runner, so the tally is complete here.
+        val report = told ?: tally.report().also(::tell)
+        if (!followedUp && report.newFiles > 0) {
+            withContext(NonCancellable) { requestBackfill(ports, "auto-sync stopped; derive left to the charging backfill") }
+        }
+        throw e
+    }
+    if (!attempt.followedUp && (told?.newFiles ?: 0) > 0) {
+        // The days this run touched stay stale until a full pass. Queue it rather than wait for an unrelated one.
+        requestBackfill(ports, "auto-sync follow-up deadline reached; derive left to the charging backfill")
+    }
+    return when (val collected = attempt.collected) {
+        null -> {
+            ports.log("auto-sync deadline reached; releasing worker quota")
+            AttemptEnd.RETRY
+        }
+        else -> if (collected.failed || collected.report.transientFailure) AttemptEnd.RETRY else AttemptEnd.SUCCESS
+    }
+}
+
+/** What the collection part of a run ended with. [failed] when the runner itself threw, then [report] is the tally so far. */
+private class Collected(val report: AutoSyncReport, val failed: Boolean)
+
+private suspend fun collectTallied(run: WorkerRun, ports: AttemptPorts, protection: KeepAlive, tally: RunTally<KnownDevice>): Collected = try {
+    val report = ports.around {
+        ports.log("auto-sync run: trigger=${run.trigger ?: "PERIODIC"}")
+        val runGateway = ports.gateways.forRun(ports.owner, protection, ports.stopSource, saved = tally::add)
+        AutoSyncRunner(runGateway, log = ports.log).run(onlyAddress = run.onlyAddress, allKnown = run.allKnown, lanOnly = run.lanOnly)
+    }
+    Collected(report, failed = false)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    ports.warn("auto-sync run failed: ${e::class.simpleName}")
+    Collected(tally.report(), failed = true)
+}
+
+/**
+ * After collection, inside the run's last [SyncWorker.FOLLOW_UP_RESERVE_MS]: the flag scan re-register
+ * of a periodic run, then the tiers for the days that gained files, the one step that can reach the
+ * deadline. [report] is the runner's, or the tally of a run cut by its deadline or a failure, so files
+ * saved before the cut are still derived.
+ */
+private suspend fun followUp(run: WorkerRun, ports: AttemptPorts, startedMs: Long, report: AutoSyncReport) {
+    if (run.trigger == null) {
+        // Periodic run: the cheapest place to re-arm the offloaded flag scan, which a Bluetooth
+        // toggle silently drops (stop + start, de-duplicated by the receiver).
+        suspendRunCatching { ports.rescan() }.onFailure { ports.warn("flag scan re-register failed: ${it::class.simpleName}") }
+    }
+    if (report.newFiles > 0) {
+        // Still inside the worker's run: the tiers for the days that just gained files. Older
+        // stale days wait for the charging backfill.
+        suspendRunCatching { ports.deriveAfterSync(startedMs) }.onFailure { ports.warn("derive failed: ${it::class.simpleName}") }
+    }
+}
+
+private suspend fun requestBackfill(ports: AttemptPorts, why: String) {
+    ports.log(why)
+    suspendRunCatching { ports.backfill.schedule() }.onFailure { ports.warn("backfill request failed: ${it::class.simpleName}") }
 }
 
 /**

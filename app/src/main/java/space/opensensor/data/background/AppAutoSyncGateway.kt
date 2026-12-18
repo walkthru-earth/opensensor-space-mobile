@@ -36,7 +36,8 @@ class AppAutoSyncGateway @Inject constructor(
     private val knownDeviceDao: KnownDeviceDao,
     private val lanDiscovery: LanDiscovery,
     private val transportFactory: TransportFactory,
-) : AutoSyncGateway {
+) : AutoSyncGateway,
+    WorkerRunGateways {
 
     override suspend fun autoSyncDevices(): List<KnownDevice> = knownDeviceDao.autoSyncDevices()
 
@@ -48,18 +49,13 @@ class AppAutoSyncGateway @Inject constructor(
 
     override fun isDeviceOwned(address: String): Boolean = manager.hasInteractiveCollection() || manager.isOwned(address)
 
-    /**
-     * The gateway of one worker run. [saved] hears every device result of the run, a finished one when
-     * [sync] returns and a cut one when the run is cancelled mid transfer, so a deadline loses no count.
-     */
-    fun forRun(
+    override fun forRun(
         owner: String,
         protection: KeepAlive,
-        stopSource: () -> StopSource = { StopSource.SYSTEM },
-        saved: (KnownDevice, BackgroundSyncResult) -> Unit = { _, _ -> },
-    ): AutoSyncGateway = object : AutoSyncGateway by this {
-        override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult =
-            syncOwned(device, link, owner, protection, stopSource) { saved(device, it) }.also { saved(device, it) }
+        stopSource: () -> StopSource,
+        saved: (KnownDevice, BackgroundSyncResult) -> Unit,
+    ): AutoSyncGateway = workerRunGateway(this, saved) { device, link, onCancelled ->
+        syncOwned(device, link, owner, protection, stopSource, onCancelled)
     }
 
     override suspend fun browseLan(things: Set<String>, timeoutMs: Long): Map<String, LanDevice> {
@@ -164,4 +160,27 @@ class AppAutoSyncGateway @Inject constructor(
         /** A Wi-Fi network that exists answers a NetworkRequest at once; this only bounds the "none" case. */
         const val WIFI_PROBE_MS = 1_000L
     }
+}
+
+/** The gateway of each worker run, the seam [runAttempt] reaches the app through. */
+fun interface WorkerRunGateways {
+    /**
+     * The gateway of one worker run, which transfers under [owner], [protection] and [stopSource].
+     * [saved] hears every device result of the run, so a deadline loses no count (#59).
+     */
+    fun forRun(owner: String, protection: KeepAlive, stopSource: () -> StopSource, saved: (KnownDevice, BackgroundSyncResult) -> Unit): AutoSyncGateway
+}
+
+/**
+ * [base] with its transfer replaced by [transfer]. Every device result reaches [saved]: a finished one
+ * when [transfer] returns, and a cut one through `onCancelled` when the run is cancelled mid transfer,
+ * where [transfer] throws instead of returning.
+ */
+internal fun workerRunGateway(
+    base: AutoSyncGateway,
+    saved: (KnownDevice, BackgroundSyncResult) -> Unit,
+    transfer: suspend (KnownDevice, AutoSyncLink, onCancelled: (BackgroundSyncResult) -> Unit) -> BackgroundSyncResult,
+): AutoSyncGateway = object : AutoSyncGateway by base {
+    override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult =
+        transfer(device, link) { saved(device, it) }.also { saved(device, it) }
 }
