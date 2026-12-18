@@ -25,6 +25,7 @@ import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
+import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
@@ -39,7 +40,9 @@ import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestResult
 import space.opensensor.data.protocol.UploadTestState
+import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.settings.DetailLevel
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -164,15 +167,25 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
             if (key in lines) {
                 if (--dropsLeft <= 0) droppedOn = null
                 draft.clear()
+                draftCa = null
                 onDrop?.invoke()
                 throw IllegalStateException("no answer")
             }
         }
         val gen = target?.gen ?: 0
-        if (ConfigFields.UP_DISCARD in lines) draft.clear() else draft += lines.filterKeys { it.startsWith("up.") && it !in ConfigFields.SECRET_KEYS }
+        if (ConfigFields.UP_DISCARD in lines) {
+            draft.clear()
+            draftCa = null
+        } else {
+            draft += lines.filterKeys { it.startsWith("up.") && it !in ConfigFields.SECRET_KEYS }
+            lines[ConfigFields.UP_CA]?.let { draftCa = it }
+            lines[ConfigFields.UP_CA_ADD]?.let { draftCa = (draftCa ?: "") + it }
+        }
         if (ConfigFields.UP_COMMIT in lines) {
+            draftCa?.let { b64 -> caSha = if (b64.isEmpty()) "" else ParquetVerify.sha256Hex(Base64.decode(b64)).take(16) }
             target = committed(draft, gen + 1)
             draft.clear()
+            draftCa = null
         }
         if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
         if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = gen + 1)
@@ -188,6 +201,12 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     /** The open draft's non secret values, by key. */
     private val draft = mutableMapOf<String, String>()
 
+    /** The open draft's CA in base64, null when the draft keeps the stored one. */
+    private var draftCa: String? = null
+
+    /** `ca_sha256` of the committed CA, empty without one. */
+    private var caSha = ""
+
     /** The target a commit of [v] stores, its keys set. */
     private fun committed(v: Map<String, String>, gen: Long) = UploadTarget(
         on = false,
@@ -195,6 +214,8 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
         complete = true,
         gen = gen,
         createOnly = CreateOnly.of(v[ConfigFields.UP_CREATE_ONLY]),
+        caSet = caSha.isNotEmpty(),
+        caSha256 = caSha,
         s3 = S3Target(
             flavor = S3Flavor.of(v[ConfigFields.UP_S3_FLAVOR]),
             region = v[ConfigFields.UP_S3_REGION],
@@ -759,6 +780,35 @@ class DeviceUploadControllerTest {
         assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
         assertEquals("others", upload.stored?.s3?.bucket, "the card shows what the board holds")
         assertTrue(upload.form != null)
+    }
+
+    /** A CA counted from `gen` alone shows saved only when page 8 `ca_sha256` is the one sent. */
+    @Test
+    fun aCaCommitWithNoAnswerIsSavedOnlyWhenTheBoardHoldsThatCa() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.silentOn = ConfigFields.UP_COMMIT
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+        assertEquals(true, c.state.value.upload.stored?.caSet)
+    }
+
+    /**
+     * #404 review. Another link commits the same bucket, prefix and region with another CA while the
+     * board holds no draft of this phone. `gen` moves and the readable fields match, yet the CA does
+     * not, so the card never says saved.
+     */
+    @Test
+    fun matchingFieldsWithAnotherCaAreNotSaved() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.caReplaceForm(source)
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.target = source.target?.copy(gen = (source.target?.gen ?: 0) + 1, caSet = true, caSha256 = "0123456789abcdef") }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
     }
 
     /** The create only switch counts a commit from `gen` alone only when the board holds it. */

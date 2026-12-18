@@ -19,6 +19,7 @@ import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnly
+import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadDraft
@@ -30,6 +31,7 @@ import space.opensensor.data.protocol.UploadRules
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestState
+import space.opensensor.data.protocol.sha256Hex
 
 /**
  * The Cloud upload card's logic, hosted by [DeviceConfigController]. It reads pages 8 to 12, keeps
@@ -242,11 +244,11 @@ internal class DeviceUploadController(
      * a request it had not judged, and loses the reply of one it had (firmware `ble-sync-protocol.md`,
      * Upload target rules and Response subscription, #403). The phone cannot tell that from a reply
      * that was lost alone, so it treats both the same. It reads `gen` of page 8 on the held link, as it
-     * did before the first request. When the commit left and `gen` moved, the commit landed. Otherwise
+     * did before the first request. When the commit left and `gen` moved, a commit landed. Otherwise
      * it discards what may be left of the draft and sends the whole plan again from its first request,
      * once, on the same link, and a plan with a key only while that link may still carry one. Any
-     * other end throws [UnansweredException]. True when only `gen` says the commit landed, so the
-     * caller checks the target it reads back holds what the plan sent.
+     * other end throws [UnansweredException]. True when only `gen` says a commit landed. Another link
+     * may have made it, so the caller checks the target it reads back holds what the plan sent.
      */
     private suspend fun send(plan: UploadPlan.Ready, gen: Int): Boolean = source.onUploadLink(plan.carriesSecret) { link ->
         val before = genQuietly(link)
@@ -536,14 +538,24 @@ internal fun UploadDraft.valueOf(field: UploadField): Any? = when (field) {
 }
 
 /**
- * Whether [this] committed target holds every non secret value [draft] sends, as
- * [UploadRequests.plan] writes them. The CA and the keys are never read back, so they are left out.
+ * Whether [this] committed target holds every value [draft] sends that page 8 to 12 show, as
+ * [UploadRequests.plan] writes them, and the CA by `ca_sha256`, the first 16 hex digits of the
+ * SHA-256 of the PEM. The keys are never read back, so no read tells whose keys the board holds.
  */
 internal fun UploadTarget.holds(draft: UploadDraft): Boolean {
     val read = UploadDraft.of(this) ?: return false
     val sent = draft.copy(httpLan = draft.httpLan && UploadRules.isPrivateHttp(draft.endpoint))
-    return draft.fields.all { read.valueOf(it) == sent.valueOf(it) }
+    if (!draft.fields.all { read.valueOf(it) == sent.valueOf(it) }) return false
+    if (UploadField.CA !in draft.fields) return true
+    return when (val ca = draft.ca) {
+        is CaChange.Replace -> caSet == true && caSha256 == ParquetVerify.sha256Hex(ca.pem.encodeToByteArray()).take(CA_SHA_HEX)
+        CaChange.Clear -> caSet == false
+        CaChange.Keep -> true
+    }
 }
+
+/** Hex digits of the SHA-256 that page 8 `ca_sha256` shows. */
+private const val CA_SHA_HEX = 16
 
 /** [this] with one non secret value as typed. Kind, flavour, secrets and the CA have their own paths. */
 internal fun UploadDraft.with(field: UploadField, value: String): UploadDraft = when (field) {
