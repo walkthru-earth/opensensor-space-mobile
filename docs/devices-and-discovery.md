@@ -600,10 +600,11 @@ saved only when the target it reads back holds every value the plan sent that th
 CA by `ca_sha256` (`UploadTarget.holds`). Another link may have committed while the board held no
 draft of this phone, so a moved `gen` with another target shows *not confirmed*. The keys are never
 read back, so no read tells whose keys the board holds. A commit over LAN or serial of the same
-visible fields keeps the stored keys (firmware `ble-sync-protocol.md`, Upload target rules), so
-when one lands after this phone's draft was dropped the card can say saved while the board holds
-the earlier keys. That needs the owner's own LAN client to commit the same target within the
-seconds of the lost answer, so the risk is low. Otherwise the plan discards what may be left of its
+visible fields keeps the stored keys, as its draft opens with every stored secret marked unchanged
+(firmware `ble-sync-protocol.md`, Drafts and commit, step 1). So when one lands after this phone's
+draft was dropped the card can say saved while the board holds the earlier keys. That needs the
+owner's own LAN client to commit the same target within the seconds of the lost answer, so the risk
+is low. Otherwise the plan discards what may be left of its
 draft and sends every request again from the first, keys included, once and on the same link, a
 plan with a key only while that link is still bonded Bluetooth in pairing mode random or fixed. A
 commit that changes nothing keeps `gen` (page 8 notes), so saving the same target and keys again
