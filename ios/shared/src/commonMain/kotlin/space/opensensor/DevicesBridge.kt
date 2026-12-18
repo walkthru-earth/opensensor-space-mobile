@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.ble.TransportKind
@@ -72,6 +73,9 @@ internal interface KnownRecordStorage {
 
     /** Removes the record at [peripheral] and every Thing epoch saved for it, after the saves made before. */
     suspend fun forget(peripheral: String)
+
+    /** Every Thing saved for [peripheral], its record's and its epochs', even when the read failed (#407). */
+    suspend fun things(peripheral: String): List<String>
 }
 
 /** The pure rules behind the iOS known list, so the tests read them without CoreBluetooth. */
@@ -249,6 +253,23 @@ class DevicesBridge internal constructor(
      * deletes nothing, since a save never removes a record (#394).
      */
     private val read = CompletableDeferred<Unit>()
+
+    /**
+     * Runs [block] once the saved records were read, at once when they were, or after
+     * [RECORDS_WAIT_MS] if the read takes longer. Swift waits on it before it gives INFO to
+     * [sensorOpened], so a sensor opened in the first moments after launch is checked against its
+     * saved identity. After the wait [sensorOpened] still refuses until the read answers.
+     */
+    fun afterRecordsRead(block: () -> Unit) {
+        if (read.isCompleted) {
+            block()
+            return
+        }
+        forgetScope.launch {
+            withTimeoutOrNull(RECORDS_WAIT_MS) { read.await() }
+            block()
+        }
+    }
 
     init {
         // A store that answers at once is read before the constructor returns, without a thread switch.
@@ -516,7 +537,8 @@ class DevicesBridge internal constructor(
         read.await()
         val device = (records.value + credentials.value).firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.device
         val credentialThings = credentials.value.filter { it.peripheral.equals(id, ignoreCase = true) }.map { it.thing }
-        forgetPlaces((thingsFor(id) + credentialThings).distinct())
+        // The store's Things too, so a session whose read failed still drops older Things' cells (#407).
+        forgetPlaces((thingsFor(id) + storage.things(id) + credentialThings).distinct())
         forgetSettings(id)
         storage.forget(id)
         records.value = IosKnown.forget(records.value, id)
@@ -559,6 +581,11 @@ class DevicesBridge internal constructor(
     /** A controller for one My devices entry, cleared with its scope. */
     internal fun controller(scope: CoroutineScope): DevicesController =
         DevicesController(scope, store, radio, IosKnown.withDays(archive.map(IosKnown::glance), latestDay), collectPort, setup = setup)
+
+    internal companion object {
+        /** How long [afterRecordsRead] waits for the saved records before it gives up. */
+        const val RECORDS_WAIT_MS = 2_000L
+    }
 }
 
 /** The pipe up to the sensor at [address] for a Thing page chip, LAN before Bluetooth, null while no link is up. */

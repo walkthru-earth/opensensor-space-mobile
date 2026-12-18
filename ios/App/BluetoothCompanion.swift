@@ -47,6 +47,18 @@ final class BluetoothCompanion {
     var onCredentialSaved: (() -> Void)?
     /// INFO named the sensor the user opened: peripheral id, advertised name, thing, hardware id and firmware.
     var onSensorOpened: ((String, String?, String, String, String?) -> SensorOpenResult)?
+    /// Runs its block once the saved sensors were read, or after a short wait, so INFO right after
+    /// launch is checked against them.
+    var afterRecordsRead: ((@escaping () -> Void) -> Void)?
+    /// Set when the first INFO wait on [afterRecordsRead] ends. Until then every INFO waits, also one
+    /// that arrives while an earlier wait is still running. Later INFO goes on at once.
+    private var recordsWaited = false
+    /// The connection whose INFO waits on [afterRecordsRead]. Until it is handled, nothing settles
+    /// and its later events wait in [heldEvents], so none runs before the identity is known.
+    private var infoWaiting: UInt64?
+    /// Events of [infoWaiting] that came during the wait, replayed in order once INFO was handled.
+    /// A loss is not held.
+    private var heldEvents: [BleEvent] = []
     /// A Collect all step ended: the sensor id and whether every listed file is on this phone.
     var onCollectFinished: ((String, Bool) -> Void)?
     /// Set when access is already allowed, or when the user asks for it from My devices.
@@ -290,6 +302,8 @@ final class BluetoothCompanion {
         guard hasCentral else { return }
         stopScan()
         connection &+= 1
+        infoWaiting = nil
+        heldEvents = []
         current = id
         gattIdle = false
         state.connectionStarted(id: id)
@@ -338,6 +352,8 @@ final class BluetoothCompanion {
 
     private func teardown() {
         openRequested = nil
+        infoWaiting = nil
+        heldEvents = []
         closeWhenIdle = nil
         // A command ends with its link. A collection sees the link end and retries or fails itself.
         commandHandle?.cancel()
@@ -504,7 +520,7 @@ final class BluetoothCompanion {
     /// Runs what waits for an idle link once no write or read is queued or in flight. First the
     /// outcome of a command for Today, then a Collect all step or an Auto-sync step waiting for the link.
     private func settle() {
-        guard !linkBusy, gattIdle else { return }
+        guard !linkBusy, gattIdle, infoWaiting != connection else { return }
         // A run that reconnected holds the link at once. Its clock was set before it started.
         if let link = ioLink, link.isOpen, !upkeepStarted, run == nil {
             startUpkeep(link)
@@ -699,6 +715,14 @@ extension BluetoothCompanion {
         }
         // A late event from a connection that already ended answers nothing now.
         guard number == connection, current != nil else { return }
+        // While INFO waits for the saved sensors, the events after it wait too, so they run in the
+        // order they came. A loss ends the connection at once.
+        if infoWaiting == number {
+            if case .lost = event {} else {
+                heldEvents.append(event)
+                return
+            }
+        }
         switch event {
         case .connected:
             if !active { return disconnect() }
@@ -794,6 +818,27 @@ extension BluetoothCompanion {
     }
 
     private func sensorOpened(json: String, name: String?, mtu: Int32, canSync: Bool) {
+        // Right after launch the saved sensors may still be loading. This connection waits for them,
+        // then goes on only if it is still the same one. Events that came meanwhile, `.ready` among
+        // them, run after it. After the wait Kotlin still refuses an unread open.
+        if !recordsWaited, let after = afterRecordsRead, let id = current {
+            let number = connection
+            infoWaiting = number
+            after { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.recordsWaited = true
+                    guard self.connection == number, self.current == id else { return }
+                    self.infoWaiting = nil
+                    let held = self.heldEvents
+                    self.heldEvents = []
+                    self.sensorOpened(json: json, name: name, mtu: mtu, canSync: canSync)
+                    // A refused open already closed the link, so its held events answer nothing.
+                    for event in held { self.handle(event, connection: number) }
+                }
+            }
+            return
+        }
         // Old firmware closes here, before onSensorOpened writes a known record.
         guard let id = current, let observed = wire.identity(json: json) else {
             disconnect(notice: wire.outdated(json: json) ? .firmwareUpdate : .infoInvalid)
