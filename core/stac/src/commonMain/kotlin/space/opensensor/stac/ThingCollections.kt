@@ -31,16 +31,24 @@ data class CollectionFooter private constructor(
 ) {
     companion object {
         /**
-         * The Collection fields of a parsed [footer], or null when the footer has no Thing id, mobility,
-         * `template.href` or SHA-256 hex template hash. The href is the footer's own
+         * The Collection fields of a parsed [footer], or null where firmware `check_all` refuses them
+         * (`BadThing`, `BadTemplateLink`). That is no mobility, a Thing id that is not a lowercase UUID, a
+         * `template.href` that is not absolute (a scheme, a colon, more, all printable ASCII), or a
+         * template hash that is not lowercase SHA-256 hex. The href is the footer's own
          * [OpenSensorFooter.templateHref], so the Collection links the template the files name.
          */
         fun of(footer: OpenSensorFooter): CollectionFooter? = CollectionFooter(
-            thingId = footer.thingId ?: return null,
+            thingId = footer.thingId?.takeIf(THING_UUID::matches) ?: return null,
             mobility = footer.mobility ?: return null,
-            templateHref = footer.templateHref ?: return null,
-            templateSha256 = footer.templateSha256?.takeIf { FileChecksum.isSha256Hex(it.lowercase()) } ?: return null,
+            templateHref = footer.templateHref?.takeIf(ABSOLUTE_HREF::matches) ?: return null,
+            templateSha256 = footer.templateSha256?.takeIf(FileChecksum::isSha256Hex) ?: return null,
         )
+
+        /** Firmware `uuid`, 8-4-4-4-12 lowercase hex. */
+        private val THING_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+        /** Firmware `absolute_href`, the profile catalogLink scheme pattern over printable ASCII. */
+        private val ABSOLUTE_HREF = Regex("^[A-Za-z][A-Za-z0-9+.-]*:[!-~]+$")
     }
 }
 
@@ -241,8 +249,27 @@ object ThingCollections {
      * http or https `url` nor an `email`, and [CollectionState.NO_SOURCE_URL] for a mirror without an
      * https `source_url`. The first two are the profile's provider rules, which the board checks before
      * it writes (firmware `check_providers`). The last is the one owner config `buildCollection` refuses.
+     *
+     * The board decides "mirror" twice, with two trim rules, and both give `no_source_url`. Its page 11
+     * gate (firmware `os_upload_engine.cpp` `collection_state`, which skips the Collection unless it is
+     * `ok`) trims only space and tab from each name before the ASCII fold (`same_provider`), and asks
+     * for a non empty `up.source_url`. The Collection writer (`check_all`) trims like JavaScript `trim()`
+     * (`same_name`, [isMirror]) and asks for an https source. So a name that differs only by another
+     * JavaScript space, U+3000 for example, needs a source here, yet its Collection has no `via` link.
+     * Both are checked here. [build] checks only the writer's, as `check_all` does, so it matches the
+     * board's writer on every firmware case, and the board publishes a Collection only when this is null
+     * and [build] gives one.
      */
     fun refusal(owner: ThingOwner): CollectionState? {
+        val reason = writerRefusal(owner)
+        if (reason != null) return reason
+        val host = owner.providers.single { it.has(ThingOwner.HOST) }
+        val page11Mirror = owner.providers.none { it.has(ThingOwner.PRODUCER) && sameProvider(it.name, host.name) }
+        return if (page11Mirror && owner.sourceUrl.isNullOrEmpty()) CollectionState.NO_SOURCE_URL else null
+    }
+
+    /** What the Collection writer refuses, firmware `check_providers` and the mirror check of `check_all`. */
+    private fun writerRefusal(owner: ThingOwner): CollectionState? {
         val providers = owner.providers
         if (providers.none { it.has(ThingOwner.PRODUCER) }) return CollectionState.NO_PROVIDER
         val hosts = providers.filter { it.has(ThingOwner.HOST) }
@@ -250,6 +277,13 @@ object ThingCollections {
         if (host.url?.let(HOST_URL::matches) != true && host.email?.let(HOST_EMAIL::matches) != true) return CollectionState.NO_HOST_URL
         if (isMirror(providers) && owner.sourceUrl?.let { SOURCE_URL.containsMatchIn(it) } != true) return CollectionState.NO_SOURCE_URL
         return null
+    }
+
+    /** Firmware `same_provider`, the page 11 name rule, space and tab trimmed and ASCII letters folded. */
+    private fun sameProvider(a: String, b: String): Boolean {
+        val x = a.trim(' ', '\t')
+        val y = b.trim(' ', '\t')
+        return x.length == y.length && x.indices.all { x[it].asciiLower() == y[it].asciiLower() }
     }
 
     /**
@@ -266,7 +300,8 @@ object ThingCollections {
 
     /**
      * The Collection of the Thing the [footer] names, from its board [template] as the template file's
-     * JSON, the owner config [owner] and the upload [ledger], or null when [refusal] gives a reason.
+     * JSON, the owner config [owner] and the upload [ledger], or null when the board's Collection writer
+     * refuses the providers (the [refusal] reasons less the page 11 only name rule, see there).
      *
      * A blank owner title or description, empty or only the spaces JavaScript `trim()` drops, gives the
      * template title and the sentence of canonical.mjs `descriptionOf`. Providers keep the owner's order
@@ -277,14 +312,14 @@ object ThingCollections {
      * and one `child` link names the year Catalog of each UTC year from the ledger start through its end.
      * Throws [IllegalArgumentException] when [template] lacks a part the Collection copies.
      *
-     * Also null where the board's `check_all` refuses inputs that [refusal] does not report on page 11,
-     * so the phone never shows a Collection the board would not write. A title or description that is
+     * Also null where the board's `check_all` refuses inputs that page 11 does not report, so the
+     * phone never shows a Collection the board's writer would not write. A title or description that is
      * not blank yet holds a control character, a storage the board cannot describe (`storage_fits`), a
      * display hint for a column the template lacks, a scale a column names that neither the owner nor the
      * template gives, or a primary that is no template column. Firmware `os_stac_collection.cpp`.
      */
     fun build(template: JsonObject, footer: CollectionFooter, owner: ThingOwner, ledger: CollectionLedger): JsonObject? {
-        if (refusal(owner) != null) return null
+        if (writerRefusal(owner) != null) return null
         if (!fits(template, owner)) return null
         val data = requireNotNull((template["item_assets"] as? JsonObject)?.get("data") as? JsonObject) { "template has no item_assets.data" }
         val columns = requireNotNull(data["table:columns"] as? JsonArray) { "template has no table:columns" }.map { column ->
@@ -324,6 +359,9 @@ object ThingCollections {
             owner.contacts?.let { put("contacts", it) }
             put("updated", ledger.end)
             putJsonObject("extent") {
+                // Kotlin doubles, whose text (1.0E-5, 1.0) need not be the text firmware `real_value`
+                // writes. Equal as JSON values under CanonicalJson, which is all the phone compares today,
+                // but it matters if the phone ever writes these bytes itself.
                 putJsonObject("spatial") { putJsonArray("bbox") { addJsonArray { ledger.bbox.forEach { add(JsonPrimitive(it)) } } } }
                 putJsonObject("temporal") {
                     putJsonArray("interval") {

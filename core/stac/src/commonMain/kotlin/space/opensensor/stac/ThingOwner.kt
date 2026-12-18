@@ -41,7 +41,8 @@ data class StacProvider(
     fun json(): JsonObject = buildJsonObject {
         put("name", name)
         description?.let { put("description", it) }
-        roles?.let { putJsonArray("roles") { it.forEach { role -> add(JsonPrimitive(role)) } } }
+        // As firmware `write_provider`, an empty list is left out like no list.
+        roles?.takeIf { it.isNotEmpty() }?.let { putJsonArray("roles") { it.forEach { role -> add(JsonPrimitive(role)) } } }
         url?.let { put("url", it) }
         email?.let { put("email", it) }
     }

@@ -80,9 +80,34 @@ class ThingCollectionsTest {
         val hosted = target.copy(hostName = "Walkthru.Earth", hostUrl = "https://walkthru.earth")
         assertEquals(CollectionState.NO_SOURCE_URL, refusal(ThingSite(provider = "Osu school"), hosted))
         assertNull(refusal(ThingSite(provider = "Osu school"), hosted.copy(sourceUrl = "https://opensensor.space")))
-        // A host of the owner's own name, trimmed and case folded, is no mirror and needs no source.
-        assertNull(refusal(ThingSite(provider = " walkthru.EARTH\u3000"), hosted))
+        // A host of the owner's own name, space and tab trimmed and ASCII case folded, needs no source.
+        assertNull(refusal(ThingSite(provider = " \twalkthru.EARTH\t "), hosted))
         assertNull(ThingOwner.of(ThingSite(provider = "Osu school"), target.copy(prefix = null)))
+    }
+
+    @Test
+    fun page11TrimsOnlySpaceAndTabWhileTheViaLinkTrimsLikeJavaScript() {
+        // Firmware os_upload_engine.cpp same_provider trims only space and tab, so a provider name that
+        // ends in U+3000 differs from the host and page 11 reports no_source_url with no source, and the
+        // board never runs its writer. The writer alone trims U+3000 like JavaScript trim(), so it would
+        // write a Collection with no via link (firmware case "host named like the producer"). With a
+        // source both agree and the Collection has no via link.
+        val target = UploadTarget(
+            kind = UploadKind.SOURCE_COOP,
+            sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"),
+            prefix = "",
+            hostName = "Walkthru.Earth",
+            hostUrl = "https://walkthru.earth",
+            sourceUrl = "",
+        )
+        val site = ThingSite(provider = "Walkthru.Earth\u3000")
+        val owner = assertNotNull(ThingOwner.of(site, target))
+        assertFalse(ThingCollections.isMirror(owner.providers))
+        assertEquals(CollectionState.NO_SOURCE_URL, ThingCollections.refusal(owner))
+        assertTrue(build(owner).links().none { it["rel"]!!.jsonPrimitive.content == "via" })
+        val sourced = assertNotNull(ThingOwner.of(site, target.copy(sourceUrl = SOURCE)))
+        assertNull(ThingCollections.refusal(sourced))
+        assertTrue(build(sourced).links().none { it["rel"]!!.jsonPrimitive.content == "via" })
     }
 
     @Test
@@ -397,6 +422,33 @@ class ThingCollectionsTest {
     fun aTemplateHashThatIsNotSha256HexIsRefused() {
         val footer = assertNotNull(OpenSensorFooter.parse(Example.CORES3.footerJson().toString()))
         assertNull(CollectionFooter.of(footer.copy(templateSha256 = "zz".repeat(32))))
+        // Firmware check_all takes only lowercase hex (BadTemplateLink).
+        assertNull(CollectionFooter.of(footer.copy(templateSha256 = footer.templateSha256!!.uppercase())))
+    }
+
+    @Test
+    fun aFooterTheBoardWouldRefuseHasNoCollection() {
+        val footer = assertNotNull(OpenSensorFooter.parse(Example.CORES3.footerJson().toString()))
+        assertNotNull(CollectionFooter.of(footer))
+        // Firmware uuid, a lowercase 8-4-4-4-12 UUID (BadThing).
+        for (thing in listOf("", "3F2B9C1E-6A7D-4E58-9B1C-2D4F6A8E0C13", "3f2b9c1e6a7d4e589b1c2d4f6a8e0c13", "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c1", "osu-roof-1")) {
+            assertNull(CollectionFooter.of(footer.copy(thingId = thing)), thing)
+        }
+        // Firmware absolute_href, a scheme, a colon, more, all printable ASCII (BadTemplateLink).
+        for (href in listOf("templates/x.json", "./x.json", "/x.json", ":x", "https:", "1https://x", "https://example.org/a b", "https://例え.jp/x")) {
+            assertNull(CollectionFooter.of(footer.copy(templateHref = href)), href)
+        }
+        for (href in listOf("https://example.org/x.json", "urn:x:template", "git+https://example.org/x")) {
+            assertNotNull(CollectionFooter.of(footer.copy(templateHref = href)), href)
+        }
+    }
+
+    @Test
+    fun aProviderWithNoRolesHasNoRolesMember() {
+        val built = build(owner().copy(providers = listOf(PRODUCER, HOST, StacProvider("Friend", emptyList()))))
+        val friend = built["providers"]!!.jsonArray.map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content == "Friend" }
+        assertEquals(buildJsonObject { put("name", "Friend") }, friend)
+        assertEquals(buildJsonObject { put("name", "Friend") }, parse("""{"providers":[{"name":"Friend","roles":[]}]}""").providers.single().json())
     }
 
     @Test

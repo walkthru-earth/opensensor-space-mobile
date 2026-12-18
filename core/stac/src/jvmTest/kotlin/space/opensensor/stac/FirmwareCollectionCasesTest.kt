@@ -55,26 +55,14 @@ class FirmwareCollectionCasesTest {
         assertTrue(collections.size >= 29, "the firmware lists ${collections.size} Collection cases")
         collections.forEach { case ->
             val name = case.text("name")
-            val template = when (val t = case["template"]) {
-                is JsonPrimitive -> Json.parseToJsonElement(File(root, t.content).readText()).jsonObject
-                else -> assertNotNull(t as? JsonObject, "$name template")
-            }
-            val footer = assertNotNull(
-                CollectionFooter.of(
-                    OpenSensorFooter(
-                        thingId = case.text("thing"),
-                        mobility = assertNotNull(OpenSensorFooter.Mobility.of(case.text("mobility")), name),
-                        templateHref = case.text("template_href"),
-                        templateSha256 = case.text("template_sha256"),
-                    ),
-                ),
-                name,
-            )
+            val (template, footer) = board(root, case)
             val owner = owner(case)
             val files = case["files"]!!.jsonArray.map { file(it.jsonObject) }
             assertEquals(case["latest"]!!.jsonPrimitive.int, UploadedFile.latest(files), "$name latest file")
             val ledger = assertNotNull(CollectionLedger.ofFiles(files), name)
-            val built = assertNotNull(ThingCollections.build(template, footer, owner, ledger), "$name refused ${ThingCollections.refusal(owner)}")
+            // The cases run the board's writer alone, not its page 11 gate, so refusal may differ (see
+            // ThingCollections.refusal, the U+3000 host of "host named like the producer").
+            val built = assertNotNull(ThingCollections.build(template, footer, owner, ledger), "$name refused")
             val expected = case["collection"]!!.jsonObject
             val at = CanonicalJson.difference(expected, built)
             assertNull(at, "$name differs at $at\n$built\nfrom the board's\n$expected")
@@ -83,13 +71,20 @@ class FirmwareCollectionCasesTest {
 
     @Test
     fun everyRefusedFirmwareCaseGivesNoCollection() {
-        val (_, all) = cases()
+        val (root, all) = cases()
+        val bases = all["collections"]!!.jsonArray.map { it.jsonObject }.associateBy { it.text("name") }
         val refused = all["refused"]!!.jsonArray.map { it.jsonObject }
         assertTrue(refused.isNotEmpty())
         refused.forEach { case ->
             val name = case.text("name")
             assertEquals("no-source-url", case.text("error"), "$name firmware error")
-            assertEquals(CollectionState.NO_SOURCE_URL, ThingCollections.refusal(owner(case)), name)
+            val owner = owner(case)
+            assertEquals(CollectionState.NO_SOURCE_URL, ThingCollections.refusal(owner), name)
+            // The base case's template, footer and files, with this owner, give no Collection.
+            val base = assertNotNull(bases[case.text("base")], "$name base")
+            val (template, footer) = board(root, base)
+            val ledger = assertNotNull(CollectionLedger.ofFiles(base["files"]!!.jsonArray.map { file(it.jsonObject) }), name)
+            assertNull(ThingCollections.build(template, footer, owner, ledger), name)
         }
     }
 
@@ -102,6 +97,27 @@ class FirmwareCollectionCasesTest {
             val files = case["files"]!!.jsonArray.map { file(it.jsonObject, bbox = listOf(0.0, 0.0, 0.0, 0.0)) }
             assertEquals(case["latest"]!!.jsonPrimitive.int, UploadedFile.latest(files), files.toString())
         }
+    }
+
+    /** The board template of [case], a path under [root] or the JSON, and the footer of its latest file. */
+    private fun board(root: File, case: JsonObject): Pair<JsonObject, CollectionFooter> {
+        val name = case.text("name")
+        val template = when (val t = case["template"]) {
+            is JsonPrimitive -> Json.parseToJsonElement(File(root, t.content).readText()).jsonObject
+            else -> assertNotNull(t as? JsonObject, "$name template")
+        }
+        val footer = assertNotNull(
+            CollectionFooter.of(
+                OpenSensorFooter(
+                    thingId = case.text("thing"),
+                    mobility = assertNotNull(OpenSensorFooter.Mobility.of(case.text("mobility")), name),
+                    templateHref = case.text("template_href"),
+                    templateSha256 = case.text("template_sha256"),
+                ),
+            ),
+            name,
+        )
+        return template to footer
     }
 
     /** The owner config of [case], at the storage its `target` gives, checked against the case `target`. */
