@@ -87,15 +87,4 @@ class IosDailyFilesTest {
         assertFailsWith<ArchiveFileMissingException> { entries.first { b in it.path }.open() }
         assertEquals(1, ArchiveExport.writeZip(MemorySink(), entries))
     }
-
-    @Test
-    fun forgettingEvictedDaysDropsOnlyManifestsWithoutTheirDayFile() {
-        dayFile(a)
-        manifest(a)
-        manifest(b)
-        assertEquals(1, forgetEvictedDays(derived))
-        assertEquals(IosFiles.Kind.FILE, IosFiles.kind("$base/${ArchiveLayout.derivedManifestPath(a, day)}"))
-        assertEquals(IosFiles.Kind.ABSENT, IosFiles.kind("$base/${ArchiveLayout.derivedManifestPath(b, day)}"))
-        assertEquals(0, forgetEvictedDays(derived))
-    }
 }

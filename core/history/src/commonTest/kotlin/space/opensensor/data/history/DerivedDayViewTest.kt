@@ -123,7 +123,7 @@ class DerivedDayViewTest {
             derivedOpens++
             MemoryRangeSource(derivedBytes, "estimated/$includeRealRows")
         }
-        val tiers = ArchiveHistoryTiers(store, index, clockAnchors = clockAnchors, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, clockAnchors = clockAnchors, templates = CoreS3Files)
         val rawReader = HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, templates = CoreS3Files)
         val derivedReader = HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, derived = derived, templates = CoreS3Files)
         val windows = listOf(
@@ -207,7 +207,7 @@ class DerivedDayViewTest {
         val pass = DayPass.run(thing, day, sources, sink, nowEpochS = 0, templates = CoreS3Files)
         assertEquals(15f, pass.buckets.first { it.resolution == Resolution.DAY }.metrics.getValue(LightMetric.id).mean)
         val derived = DerivedDayFiles { _, _, _, _ -> MemoryRangeSource(sink.toByteArray(), "duplicates") }
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val rawReader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
         val derivedReader = HistorySeriesReader(store, index, tiers, derived = derived, templates = CoreS3Files)
         val windows = listOf(
@@ -292,7 +292,7 @@ class DerivedDayViewTest {
             index.put(r)
         }
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         var opened = 0
         val derived = DerivedDayFiles { s, epochDay, sources, anchors ->
             val sink = MemorySink()
@@ -339,7 +339,7 @@ class DerivedDayViewTest {
         store.files[r.key] = bytes
         index.put(r)
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val sink = MemorySink()
         val pass = DayPass.run(thing, humidDay, index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }, sink, emptyMap(), (humidDay + 2) * 86_400, tiers = false, templates = CoreS3Files)
         assertNotNull(pass.daily)
@@ -386,7 +386,7 @@ class DerivedDayViewTest {
         val derivedBytes = sink.toByteArray()
         val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid-checked") else null }
         val window = HistoryWindow(humidDay * 86_400, (humidDay + 1) * 86_400, TimeZone.UTC)
-        val reader = HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index, templates = CoreS3Files), derived = derived, templates = CoreS3Files)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index, templates = CoreS3Files), derived = derived, templates = CoreS3Files)
         store.reads = 0
         val series = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first()
         assertEquals(0, store.reads, "the day comes from its day file")
@@ -414,7 +414,7 @@ class DerivedDayViewTest {
             store.files[r.key] = bytes
             index.put(r)
             ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-            return HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index), templates = CoreS3Files)
+            return HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files)
         }
         val old = reader(nanos)
         val new = reader(micros)
@@ -439,7 +439,7 @@ class DerivedDayViewTest {
         store.files[r.key] = bytes
         index.put(r)
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val window = HistoryWindow.endingAt((day + 1) * 86_400 + 9 * 3_600, HistoryRange.DAY, TimeZone.UTC)
         val expected = HistorySeriesReader(store, index, tiers, templates = CoreS3Files).observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first()
         val broken = DerivedDayFiles { _, _, _, _ -> MemoryRangeSource(ByteArray(64), "broken") }
@@ -477,7 +477,7 @@ class DerivedDayViewTest {
         store.files[r.key] = bytes
         index.put(r)
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = ArchiveHistoryTiers(store, index, templates = CoreS3Files)
+        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val days = HashMap<Long, ByteArray>()
         for (epochDay in listOf(day, day + 1)) {
             val sink = MemorySink()

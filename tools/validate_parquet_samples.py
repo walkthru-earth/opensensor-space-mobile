@@ -3,8 +3,9 @@
 
     cd ../opensensor-space-firmware && pixi run python ../opensensor-space-mobile/tools/validate_parquet_samples.py [paths…]
 
-Without arguments it checks `app/build/parquet-samples/*.parquet` (written by `ParquetWriterTest`; run
-`./gradlew testDebugUnitTest` first), `core/parquet/build/geoparquet-samples/*.parquet` (written by
+Without arguments it checks `core/parquet/build/parquet-samples/*.parquet` (written by `ParquetWriterTest`),
+`core/history/build/parquet-samples/*.parquet` (derived days written by `HistoryDeriverTest`, run
+`./gradlew verify` first), `core/parquet/build/geoparquet-samples/*.parquet` (written by
 `GeoParquetFileTest`) and every derived daily file it can find under a device's `derived/v1/` copy
 passed on the command line. For each file: PyArrow reads every row group and column, DuckDB reads the
 whole table and a statistics-pruned range query, and the footer statistics are compared against the
@@ -215,7 +216,7 @@ def check_geoparquet(path: Path, pf: pq.ParquetFile, table: pa.Table, meta: dict
 def main() -> None:
     args = [Path(a) for a in sys.argv[1:]]
     paths: list[Path] = []
-    for a in args or [ANDROID / "app/build/parquet-samples", ANDROID / "core/parquet/build/geoparquet-samples"]:
+    for a in args or [ANDROID / "core/parquet/build/parquet-samples", ANDROID / "core/history/build/parquet-samples", ANDROID / "core/parquet/build/geoparquet-samples"]:
         paths += sorted(a.rglob("*.parquet")) if a.is_dir() else [a]
     if not paths:
         sys.exit("no files to validate (run ./gradlew verify first)")

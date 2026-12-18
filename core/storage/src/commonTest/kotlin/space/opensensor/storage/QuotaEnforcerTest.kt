@@ -76,25 +76,25 @@ class QuotaEnforcerTest {
 
         val report = QuotaEnforcer(roots, tree).enforce(260)
 
-        // 450 bytes over a 260 byte quota: the two oldest day files go, the manifest stays though it is oldest.
+        // 400 day file bytes over a 260 byte quota: the two oldest day files go. The manifest neither
+        // counts nor goes, though it is oldest.
         assertEquals(listOf("$derived/s1/2026-10-01.parquet", "$derived/s2/2026-10-01.parquet"), tree.deleted)
-        assertEquals(QuotaEnforcer.Report(bytesBefore = 450, bytesAfter = 250, evicted = 2), report)
+        assertEquals(QuotaEnforcer.Report(bytesBefore = 400, bytesAfter = 200, evicted = 2), report)
         assertTrue("$derived/s1/manifest.json" in tree.files)
         for (path in untouchable) assertTrue(path in tree.files, "kept $path")
     }
 
     @Test
-    fun tiersShareTheQuotaAndClearRemovesThem() = runTest {
+    fun clearRemovesEveryDayFileAndKeepsManifests() = runTest {
         val tree = FakeTree()
         val untouchable = tree.untouchable()
-        tree.file("$derived/s1/day=2026-10-01.tiers", 100, 10)
-        tree.file("$derived/s1/day=2026-10-02.tiers", 100, 20)
-        tree.file("$derived/s1/day=2026-10-02.parquet", 100, 30)
+        tree.file("$derived/s1/day=2026-10-01.parquet", 100, 10)
+        tree.file("$derived/s1/day=2026-10-02.parquet", 100, 20)
         tree.file("$derived/s1/day=2026-10-02.manifest.json", 10, 0)
-        val quota = DerivedQuota(QuotaEnforcer(roots, tree)) { 250 }
+        val quota = DerivedQuota(QuotaEnforcer(roots, tree)) { 150 }
         assertEquals(1, quota.enforce().evicted)
-        assertEquals(listOf("$derived/s1/day=2026-10-01.tiers"), tree.deleted)
-        assertEquals(2, quota.clear().evicted)
+        assertEquals(listOf("$derived/s1/day=2026-10-01.parquet"), tree.deleted)
+        assertEquals(1, quota.clear().evicted)
         assertEquals(listOf("$derived/s1/day=2026-10-02.manifest.json"), tree.files.keys.filter { it.startsWith(derived) })
         for (path in untouchable) assertTrue(path in tree.files)
     }
@@ -111,17 +111,22 @@ class QuotaEnforcerTest {
     }
 
     @Test
-    fun manifestsAndOtherFilesStayEvenWhenTheyAloneExceedTheQuota() {
+    fun onlyDayFilesCountSoFilesItCannotEvictNeverHoldTheQuota() {
         val tree = FakeTree()
         tree.file("$derived/s1/manifest.json", 500, 0)
         tree.file("$derived/s1/2026-10-01.parquet.tmp", 500, 0)
+        // A tier file an older iOS build left under the derived root.
+        tree.file("$derived/s1/2026-10-01.tiers", 500, 0)
         tree.file("$derived/s1/2026-10-01.parquet", 100, 10)
+
+        // The day file alone is within the quota, so nothing goes.
+        assertEquals(QuotaEnforcer.Report(bytesBefore = 100, bytesAfter = 100), QuotaEnforcer(roots, tree).enforce(100))
+        assertTrue(tree.deleted.isEmpty())
 
         val report = QuotaEnforcer(roots, tree).enforce(0)
 
         assertEquals(listOf("$derived/s1/2026-10-01.parquet"), tree.deleted)
-        assertEquals(1, report.evicted)
-        assertEquals(1000, report.bytesAfter)
+        assertEquals(QuotaEnforcer.Report(bytesBefore = 100, bytesAfter = 0, evicted = 1), report)
     }
 
     @Test
@@ -174,10 +179,10 @@ class QuotaEnforcerTest {
         tree.file("$derived/s1/2026-10-01.parquet", 100, 10)
         tree.file("$derived/s1/2026-10-02.parquet", 100, 20)
         tree.file("$derived/s1/manifest.json", 10, 0)
-        var quotaBytes = 200L
+        var quotaBytes = 150L
         val quota = DerivedQuota(QuotaEnforcer(roots, tree)) { quotaBytes }
 
-        assertEquals(200L, quota.bytes())
+        assertEquals(150L, quota.bytes())
         assertEquals(1, quota.enforce().evicted)
         assertEquals(listOf("$derived/s1/2026-10-01.parquet"), tree.deleted)
 
@@ -185,7 +190,8 @@ class QuotaEnforcerTest {
         val cleared = quota.clear()
 
         assertEquals(1, cleared.evicted)
-        assertEquals(10, cleared.bytesAfter)
+        // The manifest does not count, so nothing is left in the total.
+        assertEquals(0, cleared.bytesAfter)
         assertEquals(listOf("$derived/s1/manifest.json"), tree.list(derived).map { "$derived/${it.path}" })
         for (path in untouchable) assertTrue(path in tree.files, "kept $path")
     }

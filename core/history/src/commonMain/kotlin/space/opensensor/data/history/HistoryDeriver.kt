@@ -1,0 +1,275 @@
+package space.opensensor.data.history
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveRecord
+import space.opensensor.archive.ArchiveStore
+import space.opensensor.archive.ClockAnchor
+import space.opensensor.archive.ClockAnchorStore
+import space.opensensor.storage.DerivedQuota
+import kotlin.time.Clock
+
+/** Brings derived history up to date after new files arrive, [HistoryDeriver] on both phones. */
+fun interface HistoryRefresher {
+    suspend fun deriveStale(): HistoryDeriver.Result
+
+    /** After a sync, rebuilds only the days that files archived since [sinceEpochMs] touch. */
+    suspend fun deriveAfterSync(sinceEpochMs: Long): HistoryDeriver.Result = deriveStale()
+
+    /** Persist an accepted collection clock receipt without starting a history pass. */
+    suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {}
+
+    /** Re-dates and derives [thing] in one History pass, after a clock receipt was persisted. */
+    suspend fun deriveThing(thing: String) {}
+}
+
+/** Queues the stale days a post-sync pass skipped for a full pass under a charging constraint. */
+fun interface DeriveBackfill {
+    fun schedule()
+}
+
+/**
+ * The one derive pipeline of both phones. It keeps the aggregate tiers and the daily files in step
+ * with the archive, one UTC thing-day at a time. A day is (re)built when the set of verified, indexed,
+ * telemetry files that carry UTC rows overlapping it, or the template one of them resolves to, differs
+ * from the [DeriveSignature] recorded in [days]. A late file or a newly served template rebuilds exactly
+ * its days, and an unchanged day costs one string comparison.
+ *
+ * Pure caches. Dropping [days] and the derived tree and running [deriveStale] again gives the same rows.
+ * Nothing here writes to the archive. Passes come from several places (start, post-sync, worker,
+ * Settings, export), and each runs through [HistoryOrchestrator.derivePass], one at a time and never
+ * beside a backfill.
+ */
+class HistoryDeriver(
+    private val store: ArchiveStore,
+    private val index: ArchiveIndex,
+    private val days: DerivedDays,
+    private val derived: DerivedStore,
+    /** The shared repair, whose time estimates a pass refreshes first. */
+    private val repair: ArchiveIndexRepair,
+    private val clockAnchors: ClockAnchorStore,
+    private val quota: DerivedQuota,
+    /** Runs every pass of this class as one shared History pass, after any backfill in flight. */
+    private val orchestrator: HistoryOrchestrator,
+    private val templates: FileTemplates = FileTemplates.SERVED,
+    private val backfill: DeriveBackfill = DeriveBackfill {},
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val log: (String) -> Unit = {},
+    /** Lines a healthy pass writes, kept apart so a platform can log them at debug level. */
+    private val debug: (String) -> Unit = {},
+    private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) : HistoryRefresher {
+    /** [daysDeferred] counts stale days a post-sync pass left to [DeriveBackfill]. */
+    data class Result(val daysChecked: Int, val daysRebuilt: Int, val rowsAggregated: Long, val daysDeferred: Int = 0)
+
+    private val dailyBuilder = DailyDerivedBuilder(derived, store, templates)
+
+    /** The shared [DeriveSignature] of [files], under the templates this deriver reads with. */
+    fun signature(files: List<ArchiveRecord>): String = DeriveSignature.of(files, templates)
+
+    /** Only the accepted receipt. Collection reconciliation runs in its cancellable finalization. */
+    override suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
+        clockAnchors.put(ClockAnchor(thing, boot, utcNs, monotonicUs))
+    }
+
+    /**
+     * Re-dates and derives [thing] in one pass. The re-dating runs inside the pass ([deriveStale]
+     * estimates first), never beside a derive or a backfill that reads the estimates.
+     */
+    override suspend fun deriveThing(thing: String) {
+        deriveStale(listOf(thing))
+    }
+
+    override suspend fun deriveStale(): Result = deriveStale(null)
+
+    /**
+     * Rebuilds the days that files synced since [sinceEpochMs] touch, so a sync never pays for a
+     * backfill. Any other stale day of those things goes to [backfill].
+     */
+    override suspend fun deriveAfterSync(sinceEpochMs: Long): Result {
+        val result = deriveStale(null, touchedSinceEpochMs = sinceEpochMs)
+        if (result.daysDeferred > 0) {
+            log("deferred ${result.daysDeferred} stale thing-days to the charging backfill")
+            backfill.schedule()
+        }
+        return result
+    }
+
+    suspend fun deriveStale(things: Collection<String>? = null, touchedSinceEpochMs: Long? = null): Result = orchestrator.derivePass {
+        withContext(io) {
+            var checked = 0
+            var rebuilt = 0
+            var rows = 0L
+            var deferred = 0
+            // A file that just arrived may be the first timed file of a boot. Re-date that boot's unsynced files first.
+            repair.estimateTimes()
+            val all = index.observeAll().first()
+            val wanted = ThingDays.of(all)
+            val byThing = all.groupBy { it.thing }
+            // Things that only have derived days left (every dated file gone) must be visited too, to drop them.
+            // Read after the re-dating above, so a file that just got its time counts on its real days.
+            val touched = touchedSinceEpochMs?.let { since -> ThingDays.of(all.filter { it.syncedAtEpochMs >= since }) }
+            val allThings = (wanted.keys + days.things()).filter { (things == null || it in things) && (touched == null || it in touched) }
+            for (thing in allThings) {
+                val files = byThing[thing].orEmpty()
+                val thingDays = wanted[thing] ?: emptySet()
+                val known = days.forThing(thing).associateBy { it.epochDay }
+                val anchors = anchorsOf(thing, files)
+                // One listing for every day of the thing, not a time query per day (#63).
+                val sourcesByDay = sourcesByDay(files)
+                for (day in thingDays.sorted()) {
+                    checked++
+                    val sources = sourcesByDay[day].orEmpty()
+                    val cached = known[day]
+                    // A missing day file with a current signature was evicted by the quota or the OS. It is a
+                    // cache miss, rebuilt when the export reads it, not here, so eviction never churns.
+                    if (cached?.sourceSignature == signature(sources) && cached.dailyFile != null) continue
+                    if (touched != null && day !in touched.getValue(thing)) {
+                        deferred++
+                        continue
+                    }
+                    rows += buildDay(thing, day, sources, anchors)
+                    rebuilt++
+                }
+                // Days that no longer have any source (files deleted) lose their tiers too. A day a file
+                // still waiting for its index holds stays in History, the shared rule of ThingDays.kept.
+                val kept = ThingDays.kept(known.keys, thingDays, ThingDays.held(files))
+                // The files go first and the record last, so a failed delete keeps the record and the next
+                // pass tries again. Both deletes run, and an absent file counts as gone.
+                for (stale in known.keys - thingDays - kept) {
+                    val gone = try {
+                        derived.commitLock.withLock {
+                            derived.files.delete(derived.dayFile(thing, stale)) and derived.files.delete(derived.manifestFile(thing, stale))
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (!gone) {
+                        log("stale day file kept for the next pass")
+                        continue
+                    }
+                    days.delete(thing, stale)
+                    rebuilt++
+                }
+            }
+            // "derived 0 of N" is the healthy line after a pass with nothing new. A rebuild on every pass
+            // would mean a signature that never matches.
+            if (rebuilt > 0) log("derived $rebuilt of $checked thing-days ($rows rows)") else debug("derived 0 of $checked thing-days (nothing changed)")
+            if (rebuilt > 0) enforceQuota()
+            Result(checked, rebuilt, rows, deferred)
+        }
+    }
+
+    /**
+     * Brings every derived day the daily export lists up to its current sources. The daily export
+     * calls it before it reads the derived tree. A day whose sources changed since its record is built
+     * again with its tiers, as the next derive pass would, so the export never lists a missing or an
+     * older file of a day. A day whose file the quota or the OS evicted under a current signature gets
+     * its daily file back. A day with no source left is the derive pass's to drop. The quota is not
+     * enforced here, so the export sees every day, the next derive pass or janitor run trims it again.
+     * Returns how many daily files it wrote.
+     */
+    suspend fun ensureDailyFiles(thing: String? = null): Int = orchestrator.derivePass {
+        withContext(io) {
+            var rebuilt = 0
+            val things = if (thing != null) listOf(thing) else days.things()
+            for (s in things) {
+                val files = index.observeThing(s).first()
+                val sourcesByDay = sourcesByDay(files)
+                val work = days.forThing(s).mapNotNull { day ->
+                    val sources = sourcesByDay[day.epochDay] ?: return@mapNotNull null
+                    val sig = signature(sources)
+                    when {
+                        day.sourceSignature != sig -> DayWork(day.epochDay, sources, sig, stale = true)
+                        day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, day.epochDay)) -> DayWork(day.epochDay, sources, sig, stale = false)
+                        else -> null
+                    }
+                }
+                if (work.isEmpty()) continue
+                val anchors = anchorsOf(s, files)
+                for (w in work) {
+                    try {
+                        if (w.stale) {
+                            buildDay(s, w.epochDay, w.sources, anchors)
+                            if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
+                        } else {
+                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, anchors, nowEpochMs() / 1000) } ?: continue
+                            rebuilt++
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        log("daily file retry needed (${e::class.simpleName})")
+                    }
+                }
+            }
+            if (rebuilt > 0) log("rebuilt $rebuilt daily files for the export")
+            rebuilt
+        }
+    }
+
+    /** One day [ensureDailyFiles] writes, [stale] when its sources changed since its record. */
+    private class DayWork(val epochDay: Long, val sources: List<ArchiveRecord>, val signature: String, val stale: Boolean)
+
+    private suspend fun anchorsOf(thing: String, files: List<ArchiveRecord>): Map<String, TimeEstimate.Anchor> =
+        TimeEstimate.anchors(files.map { it.info() }, clockAnchors.anchors(thing))
+
+    private suspend fun enforceQuota() {
+        try {
+            val report = quota.enforce()
+            if (report.evicted > 0) log(report.describe())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("derived quota retry needed (${e::class.simpleName})")
+        }
+    }
+
+    /**
+     * Aggregates one thing-day from [sources], replaces its tiers and writes its daily file, from one
+     * decode of each source (#63). Returns the rows read.
+     */
+    suspend fun buildDay(thing: String, epochDay: Long, sources: List<ArchiveRecord>, anchors: Map<String, TimeEstimate.Anchor> = emptyMap()): Long {
+        val sig = signature(sources)
+        val run = withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, anchors, nowEpochMs() / 1000) }
+        val pass = run.pass
+        if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
+        // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.
+        val daily = run.daily
+        pass.dailyError?.let { log("daily file retry needed (${it::class.simpleName})") }
+        // The pass keeps only buckets that start inside this day. A file straddling midnight contributes
+        // its other rows when the neighbouring day is built (it is in that day's source set too).
+        days.replace(
+            DerivedDayRecord(
+                thing = thing,
+                epochDay = epochDay,
+                // A missing daily file marks the day stale so it is retried on the next pass.
+                sourceSignature = if (daily != null) sig else "$sig:no-daily-file",
+                sourceFiles = sources.size,
+                rows = pass.buckets.filter { it.resolution == Resolution.DAY }.sumOf { it.rows },
+                builtAtEpochMs = nowEpochMs(),
+                dailyFile = daily?.let { derived.relative(it.file) },
+            ),
+            pass.buckets,
+        )
+        return pass.rowsRead
+    }
+
+    companion object {
+        /** Decode and aggregation are CPU work, two at most so a derive never takes every core from the UI. */
+        private val cpu = Dispatchers.Default.limitedParallelism(2)
+
+        /** Each day's sources from one thing listing, the same files and order as `withUtcBetween`. */
+        fun sourcesByDay(files: List<ArchiveRecord>): Map<Long, List<ArchiveRecord>> = ThingDays.sourcesByDay(files) { it }
+
+        const val DAY_NS = ThingDays.DAY_NS
+    }
+}

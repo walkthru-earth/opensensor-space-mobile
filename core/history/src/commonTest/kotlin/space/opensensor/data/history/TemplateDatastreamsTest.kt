@@ -249,7 +249,7 @@ class TemplateDatastreamsTest {
         index.put(r)
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = soilFiles).backfillAll()
         assertTrue(index.rows.value.single().isIndexed)
-        val reader = HistorySeriesReader(store, index, ArchiveHistoryTiers(store, index, templates = soilFiles), templates = soilFiles)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index, templates = soilFiles), templates = soilFiles)
         val window = HistoryWindow(day * 86_400, (day + 1) * 86_400, TimeZone.UTC)
         val moisture = metric("soil_moisture_percent")
         val series = reader.observe(thing, moisture, HistoryRange.DAY, window).first()

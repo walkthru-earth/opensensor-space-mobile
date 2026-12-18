@@ -4,7 +4,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 
 /**
- * The writer against the app's own reader, plus sample files under `app/build/parquet-samples/` for
+ * The writer against the app's own reader, plus sample files under `core/parquet/build/parquet-samples/` for
  * the external oracle (`tools/validate_parquet_samples.py`, PyArrow + DuckDB in the firmware repo's
  * pixi environment). The samples are regenerated on every run, so the validator always sees the
  * current writer.
