@@ -79,4 +79,7 @@
     <string name="settings_about_body">opensensor.space %1$s</string>
     <string name="info_privacy">لا يصل Bluetooth وشبكة Wi-Fi المحلية إلا إلى مستشعراتك. لا حساب ولا تحليلات ولا رفع. يُستخدم الموقع التقريبي فقط عند النقر على بالقرب مني، لتحريك الخريطة. تبقى ملفاتك على هذا الهاتف ما لم تشاركها.</string>
     <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
+    <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
+    <string name="settings_notices">إشعارات الأطراف الثالثة</string>
+    <string name="settings_notices_body">رخص وإشعارات الشيفرة والخطوط وبيانات الخرائط المضمّنة في هذا التطبيق. النصوص باللغة الإنجليزية.</string>
 </resources>

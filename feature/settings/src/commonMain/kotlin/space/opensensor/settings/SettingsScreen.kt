@@ -73,6 +73,7 @@ import space.opensensor.settings.resources.settings_fonts
 import space.opensensor.settings.resources.settings_level_detailed
 import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_level_simple
+import space.opensensor.settings.resources.settings_notices
 import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
@@ -511,6 +512,11 @@ private fun About(appVersion: String) {
         Text(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
         Text(stringResource(Res.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
         Text(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
+        var notices by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+            Text(stringResource(Res.string.settings_notices))
+        }
+        if (notices) NoticesSheet(onDismiss = { notices = false })
     }
 }
 

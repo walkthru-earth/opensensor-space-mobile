@@ -113,6 +113,14 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-18, third-party notices in the apps. Settings, About, *Third-party notices* shows `NOTICE`,
+  the Apache License 2.0 and the OFL texts on both phones. `NOTICE` and the README table list the
+  vendored Uber H3 v4.5.0 with its upstream `NOTICE`. The map info credits GeoNames with the licence
+  link, a modified note and the as is notice, and the area picker credits Natural Earth.
+  `make_countries.py` fetches the versioned 5.1.1 zip and checks its SHA-256 and `VERSION.txt`.
+  The cell picker focus is `FloatingControl.focused(dark)`, a darker teal on the light basemap and a
+  lighter one on the dark basemap, 3:1 on land, water and paper (`FocusContrastTest`).
+  `ThemeLintTest` scans `ui/map` too.
 - 2026-12-17, firmware #144 `upload_stopped` notice. `StatusNotice.UPLOAD_STOPPED` reads STATUS `nt`
   bit 6, the lowest priority (bit 5, 0, 1, 3, 2, 4, 6). It is not a fault, every row is still on the
   card, so the Station page shows it as a quiet note with the board's words and a Cloud upload button

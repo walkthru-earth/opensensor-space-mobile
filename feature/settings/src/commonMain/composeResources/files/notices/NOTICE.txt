@@ -1,0 +1,63 @@
+opensensor.space mobile
+Copyright (c) 2025-2026 Walkthru.Earth
+
+Our code is licensed under the Creative Commons Attribution 4.0 International
+license (CC BY 4.0), see LICENSE. Attribute it to Walkthru.Earth. Third-party code
+and assets below keep their own licenses.
+
+This project started from the Android Studio architecture template, which carries
+this notice.
+
+  Copyright (C) 2022 The Android Open Source Project
+  Licensed under the Apache License, Version 2.0
+  https://www.apache.org/licenses/LICENSE-2.0
+
+The per-file template headers were replaced by this notice. Files derived from the
+template remain available under the Apache License 2.0 terms for those portions.
+
+Bundled fonts Quicksand and Cairo are licensed under the SIL Open Font License 1.1.
+Their licence texts ship in ui/designsystem/src/commonMain/composeResources/files/licenses/.
+
+  Cairo, Cairo[slnt,wght].ttf version 3.130, from https://github.com/google/fonts
+  ofl/cairo at commit a2c83daed9bc723922de8d0a9512990bd3d91df4 (upstream
+  https://github.com/Gue3bara/Cairo). Copyright 2009 The Cairo Project Authors.
+  Quicksand, the variable TTF from https://github.com/google/fonts ofl/quicksand.
+
+Uber H3 core library.
+
+  core/publicfeed/src/nativeInterop/h3c/, H3 version 4.5.0 from https://github.com/uber/h3
+  (src/h3lib only), compiled into the iOS app. The Android app uses the com.uber:h3
+  library, which carries the same C library. Licensed under the Apache License,
+  Version 2.0, whose text ships in that folder as LICENSE and in both apps under
+  Settings, Third-party notices. include/h3api.h is h3api.h.in with the version
+  filled in. The H3 NOTICE file, also in that folder, reads
+
+    Copyright 2017-2021 Uber Technologies, Inc.
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+Bundled map data.
+
+  Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz.
+  GeoNames cities15000, (c) GeoNames, https://www.geonames.org, downloaded from
+  https://download.geonames.org/export/dump/. Licensed under Creative Commons
+  Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
+  GeoNames provides the data "as is" without warranty or any representation of
+  accuracy, timeliness or completeness. Modified by tools/places/make_places.py,
+  which keeps fewer columns, rounds coordinates and population and adds curated
+  Arabic names.
+
+  Country boundaries, ui/map/src/commonMain/composeResources/files/places/countries.parquet.
+  Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
+  Admin 0 Countries 1:10m, version 5.1.1, in the public domain, simplified by
+  tools/places/make_countries.py.

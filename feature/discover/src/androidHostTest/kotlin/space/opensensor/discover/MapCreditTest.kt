@@ -5,6 +5,7 @@ import space.opensensor.map.searchMapInfo
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -20,7 +21,8 @@ class MapCreditTest {
     }
 
     private fun assertCredit(text: String?, where: String) {
-        assertTrue(text != null && "GeoNames" in text && "CC BY 4.0" in text, "GeoNames credit in $where")
+        // CC BY 4.0 section 3(a), the creator, the licence link, the warranty notice and a modified note.
+        assertTrue(text != null && "GeoNames" in text && "CC BY 4.0" in text && "creativecommons.org/licenses/by/4.0" in text, "GeoNames credit in $where")
     }
 
     @Test
@@ -37,5 +39,14 @@ class MapCreditTest {
         for (folder in listOf("values", "values-ar")) {
             assertCredit(catalogue("../../ui/map/src/commonMain/composeResources/$folder/strings.xml")["map_info_geonames"], "picker $folder")
         }
+    }
+
+    @Test
+    fun theCreditsSayModifiedAsIsAndNaturalEarth() {
+        val en = catalogue("../../ui/map/src/commonMain/composeResources/values/strings.xml")
+        val geonames = en["map_info_geonames"].orEmpty()
+        assertTrue("modified" in geonames && "as is" in geonames && "without warranty" in geonames, geonames)
+        assertEquals("Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.", en["map_info_naturalearth"])
+        assertTrue("naturalearthdata.com" in catalogue("../../ui/map/src/commonMain/composeResources/values-ar/strings.xml")["map_info_naturalearth"].orEmpty())
     }
 }

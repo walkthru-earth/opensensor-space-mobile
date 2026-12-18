@@ -35,6 +35,8 @@
     <string name="map_info_title">بيانات الخريطة</string>
     <string name="map_info_osm">بيانات الخريطة © المساهمون في OpenStreetMap، بموجب رخصة Open Database License. راجع openstreetmap.org/copyright.</string>
     <string name="map_info_protomaps">الخريطة الأساسية من Protomaps.</string>
-    <string name="map_info_geonames">أسماء الأماكن © GeoNames، بموجب رخصة CC BY 4.0. راجع geonames.org.</string>
+    <string name="map_info_geonames">أسماء الأماكن © GeoNames، معدّلة لهذا التطبيق، بموجب رخصة CC BY 4.0، creativecommons.org/licenses/by/4.0. تقدّم GeoNames البيانات كما هي دون أي ضمان. راجع geonames.org.</string>
+    <!-- Natural Earth countries.parquet fills the country of the area picker. Their suggested credit. -->
+    <string name="map_info_naturalearth">صُنعت باستخدام Natural Earth. بيانات خرائط متجهة ونقطية مجانية @ naturalearthdata.com.</string>
     <string name="map_info_grid">كل حدّ مرسوم هو منطقة مساحتها نحو 0.74 كم². تُرسل إلى المستشعر المنطقة التي تختارها فقط.</string>
 </resources>

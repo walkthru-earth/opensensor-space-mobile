@@ -19,6 +19,8 @@ class ThemeLintTest {
     private val sources: List<String> = listOf(
         "app/src/main/java/space/opensensor/ui",
         "ios/shared/src/commonMain/kotlin",
+        // The shared map, the cell picker and place search draw on screens too.
+        "ui/map/src/commonMain/kotlin",
     ) + File(Catalogues.root, "feature").listFiles().orEmpty().filter { it.isDirectory }.sorted()
         .map { "feature/${it.name}/src/commonMain/kotlin" }
 

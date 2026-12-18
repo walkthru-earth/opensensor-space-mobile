@@ -34,6 +34,8 @@
     <string name="map_info_title">Map data</string>
     <string name="map_info_osm">Map data © OpenStreetMap contributors, under the Open Database License. See openstreetmap.org/copyright.</string>
     <string name="map_info_protomaps">Basemap by Protomaps.</string>
-    <string name="map_info_geonames">Place names © GeoNames, under CC BY 4.0. See geonames.org.</string>
+    <string name="map_info_geonames">Place names © GeoNames, modified for this app, under CC BY 4.0, creativecommons.org/licenses/by/4.0. GeoNames gives the data as is, without warranty. See geonames.org.</string>
+    <!-- Natural Earth countries.parquet fills the country of the area picker. Their suggested credit. -->
+    <string name="map_info_naturalearth">Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.</string>
     <string name="map_info_grid">Each outline is one area of about 0.74 km². Only the area you choose is sent to the sensor.</string>
 </resources>

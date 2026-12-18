@@ -503,8 +503,9 @@ byte for byte the same for the same download. `BundledPlacesTest` keeps it under
 
 The offline country of the area map ships Natural Earth 10m Admin 0 countries (public domain) as
 `ui/map/src/commonMain/composeResources/files/places/countries.parquet`, 244 rows with 238 codes in
-1,362,312 bytes of GZIP GeoParquet. `uv run tools/places/make_countries.py` downloads the zip and
-writes it again with DuckDB spatial on PATH. `CountryIndexTest` keeps it under 1,500,000 bytes and
+1,362,312 bytes of GZIP GeoParquet. `uv run tools/places/make_countries.py` downloads the zip from the versioned
+`naciscdn.org/naturalearth/5.1.1/` path, stops when its SHA-256 or its `VERSION.txt` differ from the
+pinned values, and writes it again with DuckDB spatial on PATH. `CountryIndexTest` keeps it under 1,500,000 bytes and
 checks small, coastal, inland and border places. It is the one file the pre-commit
 `check-added-large-files` hook (600 KB) excludes, since that test guards its size.
 
