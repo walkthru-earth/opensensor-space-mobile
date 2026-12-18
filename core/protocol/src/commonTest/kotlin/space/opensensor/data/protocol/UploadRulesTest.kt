@@ -355,7 +355,7 @@ class UploadRulesTest {
     }
 
     @Test
-    fun `a CA with a tab, a bare CR or a space inside a body line is refused`() {
+    fun `a CA with a tab or a bare CR or a space inside a body line is refused`() {
         val line = "TUlJQkV4YW1wbGVPbmx5"
         fun pem(body: String) = "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
         assertNull(UploadRules.caPem(pem("$line\n$line")))
