@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nav_debug">تصحيح الأخطاء</string>
-    <string name="msg_background_owns_command">المزامنة في الخلفية تستخدم هذا المستشعر. انتظر حتى تنتهي.</string>
     <string name="debug_link_busy">الاتصال بهذا المستشعر مشغول. حاول مرة أخرى بعد قليل.</string>
 
     <plurals name="scan_files">

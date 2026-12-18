@@ -7,8 +7,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import space.opensensor.today.TodayCommand
-import space.opensensor.today.TodayNotice
+import space.opensensor.data.DeviceMessage
 
 /** A device-changing command Today sends after the user confirmed it. Swift sees `.flush`. */
 enum class SensorCommand {
@@ -16,8 +15,8 @@ enum class SensorCommand {
     FLUSH,
     ;
 
-    internal val today: TodayCommand get() = when (this) {
-        FLUSH -> TodayCommand.FLUSH
+    internal val device: DeviceMessage.Command get() = when (this) {
+        FLUSH -> DeviceMessage.Command.FLUSH
     }
 }
 
@@ -25,7 +24,7 @@ enum class SensorCommand {
  * How one command ended, from `SensorSync.command`. Swift hands it back to [TodayLink.commandEnded]
  * unread. A null [notice] means it was stopped, which Today does not report as a failure.
  */
-class CommandResult internal constructor(internal val notice: TodayNotice?) {
+class CommandResult internal constructor(internal val notice: DeviceMessage?) {
     val stopped: Boolean get() = notice == null
     override fun toString(): String = "CommandResult($notice)"
 }
@@ -41,8 +40,8 @@ class TodayLink {
     /** Native LAN adapter checks whether another Today command owns the shared action slot. */
     val commandBusy: Boolean get() = busy
 
-    private val _notices = MutableSharedFlow<TodayNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    internal val notices: SharedFlow<TodayNotice> = _notices.asSharedFlow()
+    private val _notices = MutableSharedFlow<DeviceMessage>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    internal val notices: SharedFlow<DeviceMessage> = _notices.asSharedFlow()
 
     /** The command was written to a fresh link. */
     fun commandStarted() {
@@ -51,11 +50,11 @@ class TodayLink {
 
     /** Nothing was sent: not connected, or the link is syncing or asking for Wi-Fi access. A refused sync reports it too. */
     fun commandRefused() {
-        _notices.tryEmit(TodayNotice.Busy)
+        _notices.tryEmit(DeviceMessage.Busy)
     }
 
     /** How the command ended, kept until [linkIdle]. Today stays busy until then. */
-    private var ended: TodayNotice? = null
+    private var ended: DeviceMessage? = null
     private var endedPending = false
 
     /**
@@ -89,6 +88,6 @@ class TodayLink {
         ended = null
         endedPending = false
         busy = false
-        _notices.tryEmit(TodayNotice.Failed(command.today))
+        _notices.tryEmit(DeviceMessage.CommandFailed(command.device))
     }
 }

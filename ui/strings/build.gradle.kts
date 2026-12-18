@@ -2,8 +2,8 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 
 // The shared copy of the iOS app and the shared screens, in English and Arabic, one Compose
-// resource catalogue for both apps (docs/screens.md, Copy and the info affordance). Keys that
-// Android `strings.xml` already has keep the same name and the same words.
+// resource catalogue for both apps (docs/screens.md, Copy and the info affordance). A word that
+// more than one module shows lives here once, and Android screens in :app read it from here too.
 // The host tests here are the repository copy lint. CopyLintTest reads every Compose resource and
 // Android `strings.xml` in the repository, and PresentationLiteralsTest keeps English literals out
 // of the shared presentation code (iOS, permissions, features). Both join `verify` through the convention plugin.
@@ -20,6 +20,8 @@ compose.resources {
 kotlin {
     // DeviceMessageText maps the shared device messages and sync endings, and a byte count, to this catalogue.
     sourceSets.commonMain.dependencies {
+        // UiText and every Res key hand out a StringResource, so readers such as :app get the type too.
+        api(libs.compose.components.resources)
         implementation(project(":core:sync"))
         implementation(project(":core:units"))
     }
@@ -43,6 +45,7 @@ val copyAuditInputs = rootProject.fileTree(rootProject.projectDir) {
         "ui/permissions/src/commonMain/kotlin/**/*.kt",
         "app/src/main/res/xml/locales_config.xml",
         "ui/strings/repeated-keys.txt",
+        "ui/strings/repeated-values.txt",
         "app/src/main/AndroidManifest.xml",
         "ios/App/Info.plist",
         "ios/App/InfoPlist.xcstrings",

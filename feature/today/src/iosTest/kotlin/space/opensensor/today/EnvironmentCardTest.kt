@@ -9,11 +9,12 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.now_waiting
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.board_temp_unsupported
 import space.opensensor.today.resources.env_unsupported
-import space.opensensor.today.resources.now_waiting
 import kotlin.test.Test
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** #152. The Environment and Board cards wait quietly before `INFO` and say unsupported only for an unknown dictionary. */
 @OptIn(ExperimentalTestApi::class)
@@ -25,7 +26,7 @@ class EnvironmentCardTest {
         setContent {
             MaterialTheme {
                 unsupported = stringResource(Res.string.env_unsupported)
-                waiting = stringResource(Res.string.now_waiting)
+                waiting = stringResource(SharedRes.string.now_waiting)
                 EnvironmentCard(state.liveSupport, state.capabilities, state.reading, receivedAtEpochMs = null, hero = true)
             }
         }
@@ -40,7 +41,7 @@ class EnvironmentCardTest {
         setContent {
             MaterialTheme {
                 unsupported = stringResource(Res.string.board_temp_unsupported)
-                waiting = stringResource(Res.string.now_waiting)
+                waiting = stringResource(SharedRes.string.now_waiting)
                 BoardCard(state.liveSupport, state.reading, state.capabilities, state.power, showTemperature = true, level = state.level)
             }
         }

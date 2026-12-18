@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.TodaySoFar
@@ -19,7 +20,6 @@ import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.today.SyncMood
 import space.opensensor.today.TodayArchive
-import space.opensensor.today.TodayNotice
 import space.opensensor.today.syncMood
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +47,7 @@ class CompanionTodaySourceTest {
     private fun TestScope.source(
         state: CompanionState,
         calls: Calls,
-        notices: MutableList<TodayNotice>,
+        notices: MutableList<DeviceMessage>,
         todaySoFar: Flow<TodaySoFar?> = flowOf(null),
         thingFor: (String) -> String? = { null },
     ): CompanionTodaySource {
@@ -167,7 +167,7 @@ class CompanionTodaySourceTest {
     @Test fun allClockQualitiesDelegateMaintenanceToTheSharedRunner() = runTest {
         for (json in listOf("{\"utc\":0,\"clk\":0}", "{\"utc\":1,\"clk\":2}", "{}")) {
             val calls = Calls()
-            val notices = mutableListOf<TodayNotice>()
+            val notices = mutableListOf<DeviceMessage>()
             val source = source(connected(json), calls, notices)
             source.sync()
             assertEquals(listOf("sync"), calls.list)
@@ -178,18 +178,18 @@ class CompanionTodaySourceTest {
     @Test fun aCommandNoticeWaitsForTheLastNativeWrite() = runTest {
         val state = connected("{\"utc\":0,\"clk\":0}")
         val calls = Calls()
-        val notices = mutableListOf<TodayNotice>()
+        val notices = mutableListOf<DeviceMessage>()
         val source = source(state, calls, notices)
         source.flush()
         state.today.commandStarted()
-        state.today.commandEnded(CommandResult(TodayNotice.Finalized(3, 1)))
+        state.today.commandEnded(CommandResult(DeviceMessage.Finalized(3, 1)))
         runCurrent()
         assertEquals(listOf("FLUSH"), calls.list)
         assertTrue(notices.isEmpty())
         assertTrue(state.today.busy)
         state.today.linkIdle()
         runCurrent()
-        assertEquals(listOf<TodayNotice>(TodayNotice.Finalized(3, 1)), notices)
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.Finalized(3, 1)), notices)
         assertFalse(state.today.busy)
         state.today.linkIdle()
         runCurrent()
@@ -199,29 +199,29 @@ class CompanionTodaySourceTest {
     @Test fun nothingIsSentWhileACommandOrSyncRuns() = runTest {
         val state = connected()
         val calls = Calls()
-        val notices = mutableListOf<TodayNotice>()
+        val notices = mutableListOf<DeviceMessage>()
         val source = source(state, calls, notices)
         state.today.commandStarted()
         source.flush()
         source.sync()
-        state.today.commandFinished(CommandResult(TodayNotice.Finalized(12, 1)))
+        state.today.commandFinished(CommandResult(DeviceMessage.Finalized(12, 1)))
         state.bluetoothSyncStarted()
         source.flush()
         runCurrent()
         assertTrue(calls.list.isEmpty())
         assertEquals(
-            listOf<TodayNotice>(TodayNotice.Busy, TodayNotice.Busy, TodayNotice.Finalized(12, 1), TodayNotice.Busy),
+            listOf<DeviceMessage>(DeviceMessage.Busy, DeviceMessage.Busy, DeviceMessage.Finalized(12, 1), DeviceMessage.Busy),
             notices,
         )
     }
 
     @Test fun aRefusedLinkReportsBusy() = runTest {
         val state = CompanionState()
-        val notices = mutableListOf<TodayNotice>()
+        val notices = mutableListOf<DeviceMessage>()
         source(state, Calls(), notices)
         state.today.commandRefused()
         runCurrent()
-        assertEquals(listOf<TodayNotice>(TodayNotice.Busy), notices)
+        assertEquals(listOf<DeviceMessage>(DeviceMessage.Busy), notices)
     }
 
     @Test fun reconnectAsksForTheSensorTodayWasOpenedFor() = runTest {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.DeviceErrorException
@@ -147,7 +148,7 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     }
 
     override fun refreshConfig() = Unit
-    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
+    override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
     override fun reboot() = Unit
     override fun scanWifi() = Unit
     override fun clearWifiScan() = Unit
@@ -478,7 +479,7 @@ class DeviceUploadControllerTest {
         source.snapshot.value = source.snapshot.value.copy(busy = true)
         c.testUpload()
         assertTrue(source.sent.isEmpty())
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), out)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.Busy)), out)
     }
 
     @Test

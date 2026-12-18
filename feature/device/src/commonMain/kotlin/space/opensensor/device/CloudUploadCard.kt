@@ -73,6 +73,8 @@ import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
+import space.opensensor.device.resources.rotate_button
+import space.opensensor.device.resources.site_retry
 import space.opensensor.device.resources.upload_ca_remove
 import space.opensensor.device.resources.upload_ca_removed
 import space.opensensor.device.resources.upload_ca_stored
@@ -138,8 +140,6 @@ import space.opensensor.device.resources.upload_last_ok
 import space.opensensor.device.resources.upload_overwrite
 import space.opensensor.device.resources.upload_overwrite_denied
 import space.opensensor.device.resources.upload_overwrite_denied_note
-import space.opensensor.device.resources.upload_overwrite_ok
-import space.opensensor.device.resources.upload_place
 import space.opensensor.device.resources.upload_problem_bucket_reserved
 import space.opensensor.device.resources.upload_problem_ca
 import space.opensensor.device.resources.upload_problem_charset
@@ -169,20 +169,17 @@ import space.opensensor.device.resources.upload_result_failed
 import space.opensensor.device.resources.upload_result_forgotten
 import space.opensensor.device.resources.upload_result_not_confirmed
 import space.opensensor.device.resources.upload_result_on
-import space.opensensor.device.resources.upload_result_rejected
 import space.opensensor.device.resources.upload_result_rejected_field
 import space.opensensor.device.resources.upload_result_retrying
 import space.opensensor.device.resources.upload_result_saved
 import space.opensensor.device.resources.upload_result_test_timeout
 import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_retry_in
-import space.opensensor.device.resources.upload_retry_read
 import space.opensensor.device.resources.upload_sas_expired
 import space.opensensor.device.resources.upload_sas_expires
 import space.opensensor.device.resources.upload_save
 import space.opensensor.device.resources.upload_secret_keep
 import space.opensensor.device.resources.upload_secret_remove_note
-import space.opensensor.device.resources.upload_secret_replace
 import space.opensensor.device.resources.upload_secret_stored
 import space.opensensor.device.resources.upload_secrets_need_ble
 import space.opensensor.device.resources.upload_secrets_need_pairing
@@ -205,10 +202,11 @@ import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_failed
 import space.opensensor.device.resources.upload_test_ok
 import space.opensensor.device.resources.upload_test_running
-import space.opensensor.device.resources.upload_title
 import space.opensensor.device.resources.upload_untested
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.msg_config_rejected_upload
+import space.opensensor.strings.resources.upload_title
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -225,7 +223,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
     val busy = upload.working || upload.testing
 
     BrandCard(modifier = modifier.testTag("upload-card")) {
-        val title = stringResource(Res.string.upload_title)
+        val title = stringResource(SharedRes.string.upload_title)
         CardHeader(
             title,
             info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
@@ -233,7 +231,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
             Spacer(Modifier.height(8.dp))
-            OutlinePillButton(stringResource(Res.string.upload_retry_read), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+            OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
             return@BrandCard
         }
 
@@ -247,7 +245,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         if (upload.stale) {
             WarningNote(stringResource(Res.string.upload_stale))
             Spacer(Modifier.height(8.dp))
-            OutlinePillButton(stringResource(Res.string.upload_retry_read), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+            OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
         }
         if (busy) {
             Spacer(Modifier.height(6.dp))
@@ -256,7 +254,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         if (upload.hasTarget) {
             val preset = UploadPreset.of(stored)
             StatLine(stringResource(Res.string.upload_provider), preset?.let { presetName(it) } ?: stored?.kindText ?: NO_VALUE)
-            uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_place), it) }
+            uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), it) }
             StatLine(stringResource(Res.string.upload_field_prefix), stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE)
         }
         status?.let { st ->
@@ -424,7 +422,7 @@ private fun TestOutcome(test: UploadTest) {
             stringResource(Res.string.upload_overwrite),
             stringResource(
                 when (outcome) {
-                    OverwriteOutcome.OK -> Res.string.upload_overwrite_ok
+                    OverwriteOutcome.OK -> Res.string.upload_create_only_honoured
                     OverwriteOutcome.DENIED -> Res.string.upload_overwrite_denied
                     OverwriteOutcome.UNTESTED -> Res.string.upload_untested
                 },
@@ -448,7 +446,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.FAILED -> stringResource(Res.string.upload_result_failed)
         DeviceUploadResult.READ_FAILED -> stringResource(Res.string.upload_read_failed)
         DeviceUploadResult.REJECTED -> upload.rejected?.let { stringResource(Res.string.upload_result_rejected_field, stringResource(fieldLabel(it))) }
-            ?: stringResource(Res.string.upload_result_rejected)
+            ?: stringResource(SharedRes.string.msg_config_rejected_upload)
         DeviceUploadResult.DRAFT_HELD -> stringResource(Res.string.upload_result_draft_held)
         DeviceUploadResult.NEEDS_BLUETOOTH -> stringResource(Res.string.upload_secrets_need_ble)
         DeviceUploadResult.NEEDS_PAIRING -> stringResource(Res.string.upload_secrets_need_pairing)
@@ -562,7 +560,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                     if (stored && field !in replacing && upload.rejected != field) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatLine(stringResource(fieldLabel(field)), stringResource(Res.string.upload_secret_stored), modifier = Modifier.weight(1f))
-                            TextButton(onClick = { replacing = replacing + field }, enabled = editable && allowed) { Text(stringResource(Res.string.upload_secret_replace)) }
+                            TextButton(onClick = { replacing = replacing + field }, enabled = editable && allowed) { Text(stringResource(Res.string.rotate_button)) }
                         }
                     } else {
                         val value = secrets[field].orEmpty()

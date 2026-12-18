@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -191,7 +192,7 @@ private class FakeSource(
         calls += "refresh"
     }
 
-    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) {
+    override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) {
         calls += "set $change ${patch.describe()}"
         wire += patch.encode()
     }
@@ -389,7 +390,7 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(syncRunning = true)
         c.confirm()
         assertEquals(emptyList(), source.calls)
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.Busy)), notices)
     }
 
     @Test
@@ -401,7 +402,7 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(busy = true)
         c.confirm()
         assertEquals(emptyList(), source.calls)
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.Busy)), notices)
     }
 
     @Test
@@ -1355,7 +1356,7 @@ class DeviceConfigControllerTest {
         val c = controller(source, manifest = board)
         val notices = collectNotices(c)
         assertFalse(c.ackSetup(listOf(StepId.NAME)))
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Failed(DeviceConfigCommand.SET_CONFIG)), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.CommandFailed(DeviceMessage.Command.SET_CONFIG))), notices)
     }
 
     @Test
@@ -1366,7 +1367,7 @@ class DeviceConfigControllerTest {
         source.snapshot.value = source.snapshot.value.copy(busy = true)
         assertFalse(c.ackSetup(listOf(StepId.NAME)))
         assertEquals(emptyList(), source.wire)
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.Busy)), notices)
     }
 
     @Test

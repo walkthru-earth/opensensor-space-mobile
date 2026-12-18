@@ -52,7 +52,7 @@ data class ConfigField(
 - Confirmations come from data. `ble.pair` is `Confirm.When("none")`. Clearing bonds and rotating the token are `Confirm.Always` and `disrupts`. Reboot stays its own action. `DeviceConfigController.confirm()` stays the single place that sends a confirmed write.
 - A key that needs a confirmation but has no `DeviceConfigDialog.FIELDS` row fails the table test in `:feature:device`.
 
-| Key | `Confirm` | `DeviceConfigDialog` | `DeviceConfigChange` |
+| Key | `Confirm` | `DeviceConfigDialog` | `DeviceMessage.ConfigChange` |
 | --- | --- | --- | --- |
 | `ble.pair` | `When("none")` | `PairingNone` | `PAIRING` |
 | `ble.clear_bonds` | `Always`, disrupts | `ForgetBonds` | `BONDS_CLEARED` |

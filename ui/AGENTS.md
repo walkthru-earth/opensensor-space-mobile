@@ -7,7 +7,7 @@ copy, permission timing and floating control rules in full.
 | Module | Owns |
 | --- | --- |
 | `designsystem/` | `BrandTokens`, `brandColorScheme`, `BrandShapes`, `rememberBrandTypography`, the components (`BrandCard`, `PillButton`, `CardHeader`, `StatLine`, `InfoButton`, `SignalBars`, `ConnectionBanner`, the bottom bar), `AppIcons`, `FitText`, `FloatingControl`, the peacock art, `ColorContrast` and the credential capture guard |
-| `strings/` | `UiText`, the shared string catalogue and the copy gates (`CopyLintTest`, `SemanticsLintTest`, `PresentationLiteralsTest`, `SimpleCopyTest`, `TranslationsTest`, `StringsMatchAndroidTest`) |
+| `strings/` | `UiText`, the shared string catalogue and the copy gates (`CopyLintTest`, `SemanticsLintTest`, `PresentationLiteralsTest`, `SimpleCopyTest`, `TranslationsTest`) |
 | `permissions/` | `RuntimeAccess`, `PermissionFlow`, the trigger table in `PermissionTriggers` and `AccessDialogs` |
 | `map/` | `BaseMap`, `CellPicker`, `NearMe`, the place search, the map cache and the bundled basemap styles and place list |
 
@@ -46,9 +46,13 @@ copy, permission timing and floating control rules in full.
   `CardHeader(title, info = InfoContent(...))`, radio option descriptions included.
 - User-facing copy has no em or en dashes, no colons in sentences and no semicolons. `CopyLintTest`
   checks every Android and Compose `strings.xml`, the `values-ar` copies included.
-- Shared copy lives in each module's `src/commonMain/composeResources/values/strings.xml` and in
-  `:ui:strings`. `app/src/main/res/values/strings.xml` keeps the copy only Android shows, and
-  `StringsMatchAndroidTest` holds a key that both have to the same words.
+- Each module's `src/commonMain/composeResources/values/strings.xml` holds the words only it shows.
+  Words that more than one module shows, the device messages included, live once in `:ui:strings`,
+  and `:app` screens read them from there. `app/src/main/res/values/strings.xml` keeps the copy only
+  Android shows, and notification and byte unit copy that Android builds outside composition.
+- `CopyLintTest` fails on a key or an English text repeated across catalogues unless
+  `ui/strings/repeated-keys.txt` or `repeated-values.txt` lists it. Both lists may only shrink.
+  A key that `:ui:strings` owns and another catalogue still repeats must say the same words there.
 - Every custom tap target names its role (`SemanticsLintTest`).
 
 ## Permissions

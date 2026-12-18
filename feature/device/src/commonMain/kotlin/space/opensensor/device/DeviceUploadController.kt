@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.DeviceBusyException
 import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.InvalidConfigException
@@ -163,7 +164,7 @@ internal class DeviceUploadController(
         val base = form.draft ?: return false
         val link = ui()
         if (s.working || s.testing || !link.canEdit || link.snapshot.syncRunning) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
         val now = nowEpochS()
@@ -293,7 +294,7 @@ internal class DeviceUploadController(
     fun test() {
         val s = _state.value
         if (s.working || s.testing || !ui().canEdit || !s.hasTarget) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return
         }
         val before = s.status?.test?.at
@@ -333,7 +334,7 @@ internal class DeviceUploadController(
     private fun run(done: DeviceUploadResult, closeForm: Boolean = false, clearTest: Boolean = false, block: suspend (gen: Int) -> Unit) {
         val s = _state.value
         if (s.working || s.testing || !ui().canEdit) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return
         }
         _state.value = s.copy(working = true, result = null, rejected = null)
@@ -429,7 +430,7 @@ internal class DeviceUploadController(
      */
     private fun failure(e: Exception, carried: Set<String> = emptySet()): Pair<DeviceUploadResult, UploadField?> = when (e) {
         is SecretNeedsBluetoothException -> {
-            notify(DeviceConfigNotice.SecretNeedsBluetooth)
+            notify(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth))
             DeviceUploadResult.NEEDS_BLUETOOTH to null
         }
         is InvalidConfigException -> UploadField.ofDetail(e.key).let { field ->
@@ -438,7 +439,7 @@ internal class DeviceUploadController(
         is DeviceBusyException -> if (e.frame.detail == DETAIL_DRAFT_HELD) {
             DeviceUploadResult.DRAFT_HELD to null
         } else {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             DeviceUploadResult.FAILED to null
         }
         is NotAllowedOnLinkException -> (if (e.frame.detail == DETAIL_BLE_AUTH) DeviceUploadResult.NEEDS_PAIRING else DeviceUploadResult.NEEDS_BLUETOOTH) to null
