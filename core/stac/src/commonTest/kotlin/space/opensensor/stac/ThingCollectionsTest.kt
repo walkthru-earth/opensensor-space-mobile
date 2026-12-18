@@ -106,6 +106,9 @@ class ThingCollectionsTest {
             "Walkthru\u3000Earth" to false,
             "Walkthru Earth Network" to false,
         )
+        // A hand copy of firmware tools/test_upload.cpp kMirrorNames at 60502ebc (the rule is
+        // os_js_text.h js::same_provider_name), 13 names. A dropped case fails here.
+        assertEquals(13, names.size)
         val target = UploadTarget(
             kind = UploadKind.SOURCE_COOP,
             sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"),

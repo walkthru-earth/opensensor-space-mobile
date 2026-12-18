@@ -462,7 +462,7 @@ object ThingCollections {
         else -> c in '\u2000'..'\u200A'
     }
 
-    /** Names trimmed as JavaScript trims and ASCII letters case folded, firmware `same_name`. */
+    /** Names trimmed as JavaScript trims and ASCII letters case folded, firmware `js::same_provider_name`. */
     private fun sameName(a: String, b: String): Boolean {
         val x = a.trimJs()
         val y = b.trimJs()
