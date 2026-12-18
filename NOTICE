@@ -22,3 +22,19 @@ Their licence texts ship in ui/designsystem/src/commonMain/composeResources/file
   ofl/cairo at commit a2c83daed9bc723922de8d0a9512990bd3d91df4 (upstream
   https://github.com/Gue3bara/Cairo). Copyright 2009 The Cairo Project Authors.
   Quicksand, the variable TTF from https://github.com/google/fonts ofl/quicksand.
+
+Bundled map data.
+
+  Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz.
+  GeoNames cities15000, (c) GeoNames, https://www.geonames.org, downloaded from
+  https://download.geonames.org/export/dump/. Licensed under Creative Commons
+  Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
+  GeoNames provides the data "as is" without warranty or any representation of
+  accuracy, timeliness or completeness. Modified by tools/places/make_places.py,
+  which keeps fewer columns, rounds coordinates and population and adds curated
+  Arabic names.
+
+  Country boundaries, ui/map/src/commonMain/composeResources/files/places/countries.parquet.
+  Made with Natural Earth. Free vector and raster map data at naturalearthdata.com.
+  Admin 0 Countries 1:10m, version 5.1.1, in the public domain, simplified by
+  tools/places/make_countries.py.
