@@ -545,6 +545,17 @@ class DeviceSessionTest {
     }
 
     @Test
+    fun uploadGenReadsPage8AloneAndThrowsItsErrors() = runTest {
+        val p = peer()
+        p.answerPages(mapOf(8 to Frame.Config(0, """{"up":{"on":0,"kind":null,"complete":0,"draft":0,"gen":7}}""")))
+        assertEquals(7L, p.view().getUploadGen())
+        assertEquals(listOf(listOf(Opcode.GET_CONFIG.toByte(), 8)), p.bodies.map { it.toList() })
+        val busy = peer()
+        busy.answerPages(mapOf(8 to Frame.Error(Opcode.GET_CONFIG, ProtocolError.BUSY.code, "")))
+        assertFailsWith<DeviceErrorException> { busy.view().getUploadGen() }
+    }
+
+    @Test
     fun uploadStatusReadsPage11AndThrowsItsErrors() = runTest {
         val p = peer()
         p.answerPages(mapOf(11 to Frame.Config(0, """{"up":{"state":"idle","queued":0}}""")))

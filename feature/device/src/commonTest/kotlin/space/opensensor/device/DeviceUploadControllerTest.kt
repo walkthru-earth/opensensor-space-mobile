@@ -94,6 +94,22 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     /** The next request whose keys hold this key is taken by the board, then its answer never comes. */
     var silentOn: String? = null
 
+    /**
+     * The next [dropsLeft] requests whose keys hold this key go out as the phone turns response
+     * notifications off and on. The board drops each unjudged with the draft, and no answer comes.
+     */
+    var droppedOn: String? = null
+    var dropsLeft = 1
+
+    /** Runs when a request is dropped, as the link changing with the resubscribe. */
+    var onDrop: (() -> Unit)? = null
+
+    /** The link each page 8 `gen` read of a plan went out on. */
+    val genReads = mutableListOf<TransportKind>()
+
+    /** Page 8 `gen` reads after this many more fail, null never. */
+    var genReadsBeforeFailure: Int? = null
+
     /** Statuses page 11 answers in turn after a test starts, the last one repeats. */
     var testStatuses: List<UploadStatus> = emptyList()
     private var statusReads = 0
@@ -116,7 +132,17 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T {
         val pick = { if (bluetoothOnly) open.firstOrNull { it == TransportKind.BLE } else open.minByOrNull { if (it == TransportKind.LAN) 0 else 1 } }
         val held = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else throw IllegalStateException("link busy")
-        return block(boundUploadLink(held, { pick() }) { kind, patch -> write(kind, patch, bluetoothOnly) })
+        return block(boundUploadLink(held, { pick() }, { kind -> readGen(kind) }) { kind, patch -> write(kind, patch, bluetoothOnly) })
+    }
+
+    private fun readGen(kind: TransportKind): Long? {
+        if (kind !in open) throw IllegalStateException("closed")
+        genReadsBeforeFailure?.let { left ->
+            if (left <= 0) throw IllegalStateException("no answer")
+            genReadsBeforeFailure = left - 1
+        }
+        genReads += kind
+        return target?.gen
     }
 
     private suspend fun write(kind: TransportKind, patch: ConfigPatch, bluetoothOnly: Boolean) {
@@ -133,11 +159,19 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
         if (patch.carriesSecret && kind != TransportKind.BLE) throw SecretNeedsBluetoothException(kind)
         sent += lines
         sentOn += kind
+        droppedOn?.let { key ->
+            if (key in lines) {
+                if (--dropsLeft <= 0) droppedOn = null
+                onDrop?.invoke()
+                throw IllegalStateException("no answer")
+            }
+        }
+        val gen = target?.gen ?: 0
         if (ConfigFields.UP_COMMIT in lines) {
-            target = UploadTarget(on = false, kind = UploadKind.S3, kindText = "s3", complete = true, gen = 1, s3 = S3Target(flavor = S3Flavor.AWS, bucket = "things", keyIdSet = true, secretSet = true), prefix = "dev")
+            target = UploadTarget(on = false, kind = UploadKind.S3, kindText = "s3", complete = true, gen = gen + 1, s3 = S3Target(flavor = S3Flavor.AWS, bucket = "things", keyIdSet = true, secretSet = true), prefix = "dev")
         }
         if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
-        if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = 2)
+        if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = gen + 1)
         afterWrite?.invoke(lines)
         silentOn?.let { key ->
             if (key in lines) {
@@ -624,20 +658,114 @@ class DeviceUploadControllerTest {
         assertTrue(upload.hasTarget)
     }
 
+    /**
+     * #403, commit landed. The board judged the commit, then the phone turned response notifications
+     * off and on, so its answer was lost. Page 8 `gen` moved past the value read before the plan.
+     */
     @Test
-    fun aCommitWithNoAnswerIsNotConfirmedAndReadsBack() = runTest {
+    fun aCommitWithNoAnswerWhoseGenMovedIsSavedAndNotSentAgain() = runTest {
         val source = UploadSource()
         val c = controller(source)
         c.awsForm()
         source.silentOn = ConfigFields.UP_COMMIT
         assertTrue(c.saveUpload(keys))
         val upload = c.state.value.upload
-        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertEquals(DeviceUploadResult.SAVED, upload.result)
         assertTrue(upload.hasTarget, "the read back shows what the board stored")
         assertFalse(upload.stale)
-        // As best effort, since a discard without a draft is no error.
-        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertNull(upload.form)
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it }, "never sent again")
+        assertTrue(source.sent.none { ConfigFields.UP_DISCARD in it })
+        assertEquals(listOf(TransportKind.BLE, TransportKind.BLE), source.genReads, "before the plan and after the lost answer")
         assertTrue(source.sentOn.all { it == TransportKind.BLE })
+    }
+
+    /**
+     * #403, commit lost. The commit went out as the phone turned response notifications off and on,
+     * so the board dropped it unjudged with the draft. `gen` stayed, and the whole plan goes again
+     * from its first request, keys included, on the same Bluetooth link.
+     */
+    @Test
+    fun aCommitLostToAResubscribeIsSentAgainWithItsKeysOnTheSameLink() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        assertTrue(c.saveUpload(keys))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.SAVED, upload.result)
+        assertTrue(upload.hasTarget)
+        val commits = source.sent.withIndex().filter { ConfigFields.UP_COMMIT in it.value }.map { it.index }
+        assertEquals(2, commits.size, "one resend")
+        val discard = source.sent.indexOfFirst { ConfigFields.UP_DISCARD in it }
+        assertEquals(commits[0] + 1, discard, "what may be left of the draft goes first")
+        assertEquals(listOf(ConfigFields.UP_KIND, ConfigFields.UP_S3_FLAVOR), source.sent[discard + 1].keys.take(2), "from the first key")
+        assertEquals(KEY_ID, source.sent[commits[1]][ConfigFields.UP_S3_KEY_ID])
+        assertTrue(ConfigFields.UP_S3_SECRET in source.sent[commits[1]])
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+        assertTrue(source.bluetoothOnly.all { it })
+    }
+
+    /** One resend only. A second loss ends unconfirmed, with the draft discarded. */
+    @Test
+    fun aCommitLostTwiceIsSentAgainOnceThenNotConfirmed() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.dropsLeft = 5
+        assertTrue(c.saveUpload(keys))
+        assertEquals(2, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.hasTarget)
+    }
+
+    /**
+     * #403, the link may no longer carry a key. Pairing turned to none with the resubscribe, so the
+     * keys never go again, and the save ends unconfirmed with the draft discarded.
+     */
+    @Test
+    fun aLostCommitIsNotSentAgainWhenTheLinkMayNoLongerCarryKeys() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.snapshot.value = source.snapshot.value.copy(config = snapshotConfig("none")) }
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(1, source.sent.count { ConfigFields.UP_S3_SECRET in it })
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+    }
+
+    /** #403. When the Bluetooth link closed with the lost answer, nothing goes again on any link. */
+    @Test
+    fun aLostCommitIsNotSentAgainWhenItsLinkClosed() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.open.clear() }
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(listOf(TransportKind.BLE), source.genReads)
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+    }
+
+    /** Without page 8 after the lost answer the phone cannot tell, so nothing goes again. */
+    @Test
+    fun aLostCommitWithPage8UnreadIsNotSentAgain() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.genReadsBeforeFailure = 1
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
     }
 
     @Test
@@ -646,12 +774,27 @@ class DeviceUploadControllerTest {
         val c = controller(source)
         c.awsForm()
         source.silentOn = ConfigFields.UP_KIND
+        source.genReadsBeforeFailure = 1
         assertTrue(c.saveUpload(keys))
         assertEquals(2, source.sent.size)
         assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
         assertEquals(listOf(true, true), source.bluetoothOnly)
         assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
         assertFalse(c.state.value.upload.hasTarget)
+    }
+
+    /** A draft request with no answer goes again from the first key, as its commit never left. */
+    @Test
+    fun aDraftRequestWithNoAnswerDiscardsAndSendsThePlanAgain() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.silentOn = ConfigFields.UP_KIND
+        assertTrue(c.saveUpload(keys))
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent[1])
+        assertEquals(source.sent[0], source.sent[2])
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
     }
 
     @Test

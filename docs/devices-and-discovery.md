@@ -590,8 +590,17 @@ the Bluetooth link alone when the plan carries a key. Before each request the pl
 request would still take that link (`boundUploadLink`). When the link closed, or another one opened
 that a new request would take first, the plan stops, sends nothing on any other link, discards its
 draft on the held link as best effort, shows *not confirmed* and reads the pages again. A request
-that gets no answer counts the same way, as the board may have taken it, so a commit with no answer
-is never shown as kept. Every other `up.` key may go over LAN. When a commit from a link that may not
+that gets no answer on a link still held may mean the phone turned its response notifications off
+and on. The board then starts a new connection generation, drops the draft and a request it had not
+judged, and loses the reply of one it had (firmware `ble-sync-protocol.md`, Upload target rules,
+#403). The phone cannot tell that from a lost reply, so it handles both alike. Each plan reads `gen`
+of page 8 on its held link before its first request and again after the request with no answer.
+When the commit had left and `gen` moved, the commit landed and the card says saved. Otherwise the
+plan discards what may be left of its draft and sends every request again from the first, keys
+included, once and on the same link, a plan with a key only while that link is still bonded
+Bluetooth in pairing mode random or fixed. When page 8 cannot be read, the link changed, or the
+resend gets no answer either, the card shows *not confirmed*, so a commit with no answer is never
+shown as kept without `gen`. Every other `up.` key may go over LAN. When a commit from a link that may not
 carry keys (LAN, serial or a Bluetooth link outside random or fixed pairing) changes the endpoint
 of a generic S3 target, the board erases its key id and secret (firmware #284). Page 8 then reads
 `complete` 0 with `key_id_set` and `secret_set` 0, so the card says the keys were dropped, offers

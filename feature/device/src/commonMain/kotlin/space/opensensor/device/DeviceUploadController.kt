@@ -153,10 +153,11 @@ internal class DeviceUploadController(
     /**
      * Save. Checks the form with the firmware rules, then sends each request of the plan in order,
      * the commit last, and reads the target back. A refusal before the commit discards the draft, so
-     * the stored target stays as it was. A request with no answer, or a failed read after the commit,
-     * leaves the outcome unknown, [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card
-     * [DeviceUploadState.stale]. True when the plan left for the board, so the card drops the typed
-     * keys, false when the phone stopped it and they stay for the owner to fix the field.
+     * the stored target stays as it was. A request with no answer that page 8 and one resend do not
+     * settle (see [send]), or a failed read after the commit, leaves the outcome unknown,
+     * [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card [DeviceUploadState.stale].
+     * True when the plan left for the board, so the card drops the typed keys, false when the phone
+     * stopped it and they stay for the owner to fix the field.
      */
     fun save(secrets: UploadSecrets): Boolean {
         val s = _state.value
@@ -228,33 +229,81 @@ internal class DeviceUploadController(
      * Bluetooth alone when it carries a key. The board binds a draft to the link that opened it, so a
      * link that closes, or another that would take the next request, stops the plan there and nothing
      * goes on any other link. Any failure discards the draft on the held link, so the stored target
-     * stays as it was, and is thrown again. A request with no answer throws [UnansweredException].
+     * stays as it was, and is thrown again.
+     *
+     * A request with no answer on a link still held may mean the phone's response notifications were
+     * turned off and on again. The board then starts a new connection generation, drops the draft and
+     * a request it had not judged, and loses the reply of one it had (firmware `ble-sync-protocol.md`,
+     * Upload target rules and Response subscription, #403). The phone cannot tell that from a reply
+     * that was lost alone, so it treats both the same. It reads `gen` of page 8 on the held link, as it
+     * did before the first request. When the commit left and `gen` moved, the commit landed. Otherwise
+     * it discards what may be left of the draft and sends the whole plan again from its first request,
+     * once, on the same link, and a plan with a key only while that link may still carry one. Any
+     * other end throws [UnansweredException].
      */
     private suspend fun send(plan: UploadPlan.Ready, gen: Int) = source.onUploadLink(plan.carriesSecret) { link ->
+        val before = genQuietly(link)
+        val first = pass(link, plan, gen) ?: return@onUploadLink
+        if (gen == generation && before != null && first.cause.cause !is UploadLinkLostException) {
+            val after = genQuietly(link)
+            if (after != null) {
+                if (first.commitSent && after != before) return@onUploadLink
+                if (first.draftOpen) discardQuietly(link)
+                if (gen != generation) return@onUploadLink
+                if (plan.carriesSecret && !ui().uploadSecretsAllowed) throw first.cause
+                val second = pass(link, plan, gen) ?: return@onUploadLink
+                if (second.draftOpen && gen == generation) discardQuietly(link)
+                throw second.cause
+            }
+        }
+        // A commit with no answer may have stored the target, and a discard without a draft is no error.
+        if (first.draftOpen && gen == generation) discardQuietly(link)
+        throw first.cause
+    }
+
+    /**
+     * How one pass over a plan ended with no answer. [commitSent] when the request with no answer was
+     * the commit, [draftOpen] when a draft may be open on the board.
+     */
+    private class Unanswered(val cause: UnansweredException, val commitSent: Boolean, val draftOpen: Boolean)
+
+    /**
+     * Sends each request of [plan] in order on [link]. Null when every request was answered or a new
+     * link stopped the plan. A refusal with `ERROR` discards the draft and is thrown, a request with
+     * no answer ends the pass with [Unanswered] and leaves its draft to the caller.
+     */
+    private suspend fun pass(link: UploadLink, plan: UploadPlan.Ready, gen: Int): Unanswered? {
         // Marked before each draft request, as one with no answer may still have opened the draft. A
         // request the board refused with `ERROR` was not applied, so it opened none.
         var draft = false
-        try {
-            for (request in plan.requests) {
-                if (gen != generation) return@onUploadLink
-                val commit = ConfigFields.UP_COMMIT in request.keys
-                val before = draft
-                if (!commit) draft = true
-                try {
-                    answered { link.write(request) }
-                } catch (e: DeviceErrorException) {
-                    draft = before
-                    throw e
-                }
-                if (commit) draft = false
+        for (request in plan.requests) {
+            if (gen != generation) return null
+            val commit = ConfigFields.UP_COMMIT in request.keys
+            val before = draft
+            if (!commit) draft = true
+            try {
+                answered { link.write(request) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UnansweredException) {
+                return Unanswered(e, commitSent = commit, draftOpen = draft)
+            } catch (e: Exception) {
+                if (e is DeviceErrorException) draft = before
+                if (draft && gen == generation) discardQuietly(link)
+                throw e
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A commit with no answer may have stored the target, and a discard without a draft is no error.
-            if (draft && gen == generation) discardQuietly(link)
-            throw e
+            if (commit) draft = false
         }
+        return null
+    }
+
+    /** `gen` of page 8 on the held link, null when it cannot be read. */
+    private suspend fun genQuietly(link: UploadLink) = try {
+        link.gen()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     /** The `up.` keys the plan's requests carry, `.add` parts folded into their base key. */
