@@ -607,8 +607,8 @@ always goes alone. A pasted CA is one or two PEM
 `CERTIFICATE` blocks, each header ending its line with at most one space and one CR before the line
 feed, as the board's mbedtls reader needs (`UploadRules.caPem`). Each body takes the board's rule
 (firmware #285, `UploadRules.pemBodyBytes`). Lines end in LF or CRLF, spaces stand only right before
-a line end, and a tab, a bare CR or a space followed by data on its line is refused. Only space, tab, CR and LF may
-stand around the blocks. Each preset links to its
+a line end or at the end of the body, and a tab, a bare CR or a space followed by data on its line is
+refused. Only space, tab, CR and LF may stand around the blocks. Each preset links to its
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 

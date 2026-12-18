@@ -320,8 +320,8 @@ object UploadRules {
      * accepts (`tf-psa-crypto/utilities/base64.c`, Mbed TLS 4.1.1 in ESP-IDF 6.1.1). Lines end in LF
      * or CRLF, and spaces may stand only right before a line end or at the end of the body, so a line
      * of only spaces is a line end. A space followed by base64 data on its line, a tab, a bare CR and
-     * any other character outside the base64 alphabet are refused, as are more than two `=`, a digit after `=` and a body that is not whole
-     * groups of four. Bits below the last byte are ignored.
+     * any other character outside the base64 alphabet are refused, as are more than two `=`, a digit
+     * after `=` and a body that is not whole groups of four. Bits below the last byte are ignored.
      */
     fun pemBodyBytes(body: String): Int? {
         var count = 0
