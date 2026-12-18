@@ -1,0 +1,125 @@
+package space.opensensor.stac
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadTarget
+
+/**
+ * Where a Thing Collection says its files are. [globScheme] and [location] make the start of
+ * `partition:glob`, `<globScheme>://<location>/thing=<uuid>/...`, and [upload] is the
+ * `storage:schemes.upload` entry, null when the Collection names no storage and lists no Storage
+ * extension.
+ */
+data class CollectionStorage(val globScheme: String, val location: String, val upload: JsonObject? = null) {
+    companion object {
+        /** The Storage extension a Collection lists when it has an [upload] scheme. */
+        const val EXTENSION = "https://stac-extensions.github.io/storage/v2.0.0/schema.json"
+
+        /** The form of the stac-opensensor v0.1.0 `owner.json` `prefix`, an `s3://` glob and no scheme. */
+        fun s3(location: String) = CollectionStorage("s3", location)
+
+        /**
+         * What the board writes in its Collection for the committed [target], as firmware
+         * `upload::glob_location` and `upload::storage_fields` build it for the Root tree the board
+         * uploads to (firmware decision 0006 and `ble-sync-protocol.md`, "Endpoint, style and platform").
+         *
+         * `s3` `aws` and `generic` give `s3://<bucket>[/<prefix>]`, `gcs` gives `gs://<bucket>[/<prefix>]`
+         * with no scheme, `sourcecoop` gives `s3://<account>/<product>[/<prefix>]` and `azure_sas` gives
+         * `az://<container>[/<prefix>]`. Null when the board did not report a value the result needs, or
+         * holds a kind this app does not know, so the phone never names a storage the board would not.
+         */
+        fun of(target: UploadTarget): CollectionStorage? {
+            val prefix = target.prefix ?: return null
+            return when (target.kind ?: return null) {
+                UploadKind.S3 -> s3Target(target, prefix)
+                UploadKind.SOURCE_COOP -> {
+                    val sc = target.sourceCoop ?: return null
+                    val account = sc.account.orNull() ?: return null
+                    val product = sc.product.orNull() ?: return null
+                    CollectionStorage(
+                        "s3",
+                        location(account, if (prefix.isEmpty()) product else "$product/$prefix"),
+                        scheme("custom-s3", SOURCE_COOP_PLATFORM, bucket = account, region = SOURCE_COOP_REGION, title = "Source Cooperative"),
+                    )
+                }
+                UploadKind.AZURE_SAS -> {
+                    val az = target.azure ?: return null
+                    val account = az.account.orNull() ?: return null
+                    val container = az.container.orNull() ?: return null
+                    CollectionStorage(
+                        "az",
+                        location(container, prefix),
+                        scheme("ms-azure", AZURE_PLATFORM, account = account, container = container, title = "Azure Blob Storage"),
+                    )
+                }
+            }
+        }
+
+        private fun s3Target(target: UploadTarget, prefix: String): CollectionStorage? {
+            val s3 = target.s3 ?: return null
+            val bucket = s3.bucket.orNull() ?: return null
+            return when (s3.flavor ?: return null) {
+                // GCS has no Storage scheme, so the Collection lists no Storage extension.
+                S3Flavor.GCS -> CollectionStorage("gs", location(bucket, prefix))
+                S3Flavor.AWS -> {
+                    // An empty up.s3.region means us-east-1, as the board resolves it.
+                    val region = (s3.region ?: return null).ifEmpty { AWS_DEFAULT_REGION }
+                    CollectionStorage("s3", location(bucket, prefix), scheme("aws-s3", AWS_PLATFORM, bucket = bucket, region = region, title = "Amazon S3"))
+                }
+                S3Flavor.GENERIC -> {
+                    val endpoint = target.endpoint.orNull() ?: return null
+                    val style = s3.style ?: return null
+                    val platform = genericPlatform(endpoint, style) ?: return null
+                    // A generic store names its region only when the owner set one.
+                    val region = s3.region ?: return null
+                    CollectionStorage(
+                        "s3",
+                        location(bucket, prefix),
+                        scheme("custom-s3", platform, bucket = bucket, region = region, title = "S3 compatible object storage"),
+                    )
+                }
+            }
+        }
+
+        /** `<scheme>://[{bucket}.]<host>[:port]`, the endpoint with no path, as `upload::storage_platform` writes it. */
+        private fun genericPlatform(endpoint: String, style: S3Style): String? {
+            val scheme = endpoint.substringBefore("://", missingDelimiterValue = "")
+            if (scheme != "https" && scheme != "http") return null
+            val authority = endpoint.substringAfter("://").substringBefore('/')
+            if (authority.isEmpty()) return null
+            return "$scheme://" + (if (style == S3Style.VIRTUAL) "{bucket}." else "") + authority
+        }
+
+        /** The bucket or container, then the key root when it is not empty, with no empty segment. */
+        private fun location(bucket: String, root: String) = if (root.isEmpty()) bucket else "$bucket/$root"
+
+        /** The `storage:schemes.upload` members in the firmware order, each left out when empty. */
+        private fun scheme(
+            type: String,
+            platform: String,
+            bucket: String = "",
+            region: String = "",
+            account: String = "",
+            container: String = "",
+            title: String,
+        ): JsonObject = buildJsonObject {
+            put("type", type)
+            put("platform", platform)
+            listOf("bucket" to bucket, "region" to region, "account" to account, "container" to container, "title" to title)
+                .filter { it.second.isNotEmpty() }
+                .forEach { (key, value) -> put(key, value) }
+        }
+
+        private fun String?.orNull(): String? = this?.takeIf { it.isNotEmpty() }
+
+        private const val AWS_DEFAULT_REGION = "us-east-1"
+        private const val AWS_PLATFORM = "https://{bucket}.s3.{region}.amazonaws.com"
+        private const val SOURCE_COOP_PLATFORM = "https://data.source.coop"
+        private const val SOURCE_COOP_REGION = "us-west-2"
+        private const val AZURE_PLATFORM = "https://{account}.blob.core.windows.net"
+    }
+}

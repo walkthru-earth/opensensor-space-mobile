@@ -193,9 +193,11 @@ private object ProfileRules {
  *
  * [title], [description] and the producer in [providers] come from the owner site the board keeps
  * (firmware #148), which the phone reads and edits as [ThingSite]. [of] maps one to the other, so the
- * site stays the one record of what the owner typed. [prefix], the host provider, [columns], [primary],
- * [scales] and [contacts] belong to the upload target and the owner's display hints, which no board key
- * holds yet. A null [title] or [description] is left out of the Collection. [providers] are copied as
+ * site stays the one record of what the owner typed. [storage] comes from the board's upload target
+ * ([CollectionStorage.of]), and `owner.json` gives it as `prefix`, an `s3://` glob with no storage scheme.
+ * The host provider, [columns], [primary], [scales] and [contacts] belong to the upload target and the
+ * owner's display hints, which no board key holds yet. A null [title] or [description] is left out of
+ * the Collection. [providers] are copied as
  * given. [primary] wins over the template's. [scales] overlay the template's, and only the ids a column
  * names are listed. [contacts] adds the Contacts extension when it is not null, even empty.
  */
@@ -203,7 +205,7 @@ data class ThingOwner(
     val title: String?,
     val description: String?,
     val providers: List<StacProvider>,
-    val prefix: String,
+    val storage: CollectionStorage,
     val columns: Map<String, ColumnLabel> = emptyMap(),
     val primary: String? = null,
     val scales: JsonObject? = null,
@@ -215,21 +217,21 @@ data class ThingOwner(
         const val HOST = "host"
 
         /**
-         * The owner config of a Thing whose owner [site] the board reported, published under the
-         * bucket and [prefix] of its upload target, which [host] runs. An empty or missing site value
+         * The owner config of a Thing whose owner [site] the board reported, published at the [storage]
+         * of its upload target, which [host] runs. An empty or missing site value
          * is left out, and so is an `owner.url` that is not an IRI. `owner.provider` is the producer
          * and licensor, with `owner.url` as its link, as the firmware `SET_CONFIG` table names them. A site with no provider lists only [host], and the
          * profile wants the owner as producer, so the Collection is complete once the owner names one.
          * `thing.deployment_id` stays in the file footers, a Collection never names it.
          */
-        fun of(site: ThingSite, prefix: String, host: StacProvider): ThingOwner {
+        fun of(site: ThingSite, storage: CollectionStorage, host: StacProvider): ThingOwner {
             val url = site.url.orBlank()?.takeIf(StacProvider::isUrl)
             val producer = site.provider.orBlank()?.let { StacProvider(it, listOf(PRODUCER, LICENSOR), url) }
             return ThingOwner(
                 title = site.title.orBlank(),
                 description = site.description.orBlank(),
                 providers = listOfNotNull(producer, host),
-                prefix = prefix,
+                storage = storage,
             )
         }
 
@@ -260,7 +262,7 @@ data class ThingOwner(
                 title = root.string("title"),
                 description = root.string("description"),
                 providers = providers,
-                prefix = requireNotNull(root.string("prefix")) { "owner config has no prefix" },
+                storage = CollectionStorage.s3(requireNotNull(root.string("prefix")) { "owner config has no prefix" }),
                 columns = columns,
                 primary = root.string("primary")?.also { require(it.isNotEmpty()) { "primary is empty" } },
                 scales = root.member<JsonObject>("scales", "an object")?.also { scales ->

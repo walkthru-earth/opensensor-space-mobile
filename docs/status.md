@@ -113,6 +113,14 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-18, part of #266. `ThingCollections.build` names the storage of the owner's upload target
+  as the board's Collection builder does (firmware decision 0006, stac-opensensor dbcc4a41).
+  `CollectionStorage.of` maps a committed `UploadTarget` to the `partition:glob` scheme and
+  location and the `storage:schemes.upload` entry, `s3://` for AWS, generic and source.coop,
+  `gs://` with no scheme for GCS and `az://` for Azure, and the Collection then lists the Storage
+  extension after the Partition extension. A target missing a value the board needs gives no
+  storage. The v0.1.0 `owner.json` `prefix` stays an `s3://` glob with no scheme. Nothing in the
+  app calls the builder yet, so no screen changes.
 - 2026-12-18, every shipped library in the app notices. The AboutLibraries Gradle plugin 15.3.0
   lists the resolved runtime libraries of the Android app and the iOS framework at build time, and
   *Third-party notices* shows that list, the licence texts and the own notices of the MIT and BSD

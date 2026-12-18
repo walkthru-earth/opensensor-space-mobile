@@ -80,24 +80,33 @@ data class CollectionLedger(val start: String, val bbox: List<Double>) {
  * Thing it records itself. A Collection built here must equal the writer's as JSON values
  * ([CanonicalJson.difference]). Pure. It never uploads, writes or logs, and names H3 derived boxes
  * only, never a device position.
+ *
+ * The one part newer than v0.1.0 is where the files are, [ThingOwner.storage]. `partition:glob` and
+ * `storage:schemes` follow the upload target as the board writes them (firmware decision 0006, at
+ * stac-opensensor dbcc4a41), and a Collection with a storage scheme lists [CollectionStorage.EXTENSION]
+ * right after the Partition extension, where the board lists it.
  */
 object ThingCollections {
     const val STAC_VERSION = FileItems.STAC_VERSION
     const val LICENSE = "CC-BY-4.0"
     const val CONTACTS_EXTENSION = "https://stac-extensions.github.io/contacts/v0.1.1/schema.json"
+    const val PARTITION_EXTENSION = "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json"
 
     /** The column key that names a scale, the scales by id, and the name of the column a client shows first. */
     const val SCALE = "opensensor:scale"
     const val SCALES = "opensensor:scales"
     const val PRIMARY = "opensensor:primary"
 
-    /** Every extension a Collection can list, in the profile's order. Without contacts it leaves out [CONTACTS_EXTENSION]. */
+    /**
+     * Every v0.1.0 extension a Collection can list, in the profile's order. Without contacts it leaves out
+     * [CONTACTS_EXTENSION]. A storage scheme adds [CollectionStorage.EXTENSION] after the Partition extension.
+     */
     val EXTENSIONS = listOf(
         "https://stac-extensions.github.io/table/v1.3.0/schema.json",
         "https://stac-extensions.github.io/cf/v1.0.0/schema.json",
         "https://stac-extensions.github.io/classification/v2.0.0/schema.json",
         "https://stac-extensions.github.io/file/v2.1.0/schema.json",
-        "https://schemas.portolan-sdi.org/incubating/partition/v1.0.0/schema.json",
+        PARTITION_EXTENSION,
         CONTACTS_EXTENSION,
         "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/schema.json",
         "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/profile.json",
@@ -141,7 +150,10 @@ object ThingCollections {
             put("type", "Collection")
             put("stac_version", STAC_VERSION)
             putJsonArray("stac_extensions") {
-                EXTENSIONS.filter { owner.contacts != null || it != CONTACTS_EXTENSION }.forEach { add(JsonPrimitive(it)) }
+                EXTENSIONS.filter { owner.contacts != null || it != CONTACTS_EXTENSION }.forEach {
+                    add(JsonPrimitive(it))
+                    if (it == PARTITION_EXTENSION && owner.storage.upload != null) add(JsonPrimitive(CollectionStorage.EXTENSION))
+                }
             }
             put("id", footer.thingId)
             owner.title?.let { put("title", it) }
@@ -176,7 +188,9 @@ object ThingCollections {
                     }
                 }
             }
-            put("partition:glob", "s3://${owner.prefix}/thing=${footer.thingId}/year=*/month=*/day=*/*.parquet")
+            val storage = owner.storage
+            put("partition:glob", "${storage.globScheme}://${storage.location}/thing=${footer.thingId}/year=*/month=*/day=*/*.parquet")
+            storage.upload?.let { upload -> putJsonObject("storage:schemes") { put("upload", upload) } }
             if (used.isNotEmpty()) put(SCALES, JsonObject(known.filterKeys { it in used }))
             putJsonObject("item_assets") { put("data", JsonObject(data + ("table:columns" to JsonArray(columns)))) }
             putJsonArray("links") {
