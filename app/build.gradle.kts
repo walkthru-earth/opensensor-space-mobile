@@ -5,7 +5,20 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.aboutlibraries)
 }
+
+// The library list under Settings, About, Third-party notices. Each variant's list is generated
+// into its resources as R.raw.aboutlibraries (build-logic LibraryNotices.kt), and
+// checkLibraryNotices in `verify` fails for a shipped library without a licence or its notices.
+configureLibraryNotices()
+checkLibraryNotices(
+    listOf("debug", "release").map { variant ->
+        files(layout.buildDirectory.file("generated/aboutLibraries/$variant/res/raw/aboutlibraries.json"))
+            .builtBy("prepareLibraryDefinitions${variant.replaceFirstChar(Char::uppercase)}")
+    },
+    ios = false,
+)
 
 // CI (.github/workflows/release.yml) stamps the build through the environment; a local build keeps
 // the defaults. Read through providers so the configuration cache stays valid. A variable that is

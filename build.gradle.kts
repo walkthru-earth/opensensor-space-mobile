@@ -10,6 +10,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform) apply false
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.androidx.room) apply false
+    alias(libs.plugins.aboutlibraries) apply false
     // Puts build-logic on this script's classpath for `iosBuildsEnabled` below.
     id("opensensor.kmp.library") apply false
 }

@@ -72,7 +72,7 @@ class SettingsRowSemanticsTest {
 
     @Test
     fun theOldFilesRowReadsAsOneSentenceWithItsStatus() = runComposeUiTest {
-        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC) } }
+        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
         onAllNodes(readsAs("Old format files")).assertCountEquals(1)
         // The buttons name what they act on. The dates button starts with the dates it shows, so voice
         // control finds it by its visible words.
@@ -86,7 +86,7 @@ class SettingsRowSemanticsTest {
 
     @Test
     fun storageRowsReadTheirNameWithTheirSize() = runComposeUiTest {
-        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC) } }
+        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
         onAllNodes(readsAs("Sensor files", "40.0 MB")).assertCountEquals(1)
         onAllNodes(readsAs("History cache", "3.0 MB")).assertCountEquals(1)
         onAllNodes(readsAs("Removed files", "2 files")).assertCountEquals(1)
@@ -96,7 +96,7 @@ class SettingsRowSemanticsTest {
 
     @Test
     fun eachMergedRowIsAtLeastATouchTargetTall() = runComposeUiTest {
-        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC) } }
+        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
         val rows = listOf(
             readsAs("Sensor files", "40.0 MB"),
             readsAs("History cache", "3.0 MB"),

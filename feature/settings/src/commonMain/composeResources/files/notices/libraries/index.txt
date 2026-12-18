@@ -1,0 +1,19 @@
+# The own notices of the libraries under MIT or BSD licences, whose copyright lines name the project.
+# One line per group or library id: the id, the version the texts come from, then the files.
+# The checkLibraryNotices task of :app and :ios:shared fails when a library of the generated list
+# needs a line here, or its version moved, and both apps show these files under Third-party notices.
+#
+# MapLibre Native FFI: the files under META-INF/licenses/maplibre-native-c/ of
+# maplibre-native-ffi-runtime-opengl-android-0.202611.0.aar, MapLibre Native's own notices for its
+# binaries. The iOS klib carries the same files except cxx-runtime.txt, jni.hpp.txt and rust.md.
+org.maplibre.nativeffi 0.202611.0 org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/maplibre-native.md org.maplibre.nativeffi/icu.txt org.maplibre.nativeffi/fastpfor.txt org.maplibre.nativeffi/maplibre-tile-spec-apache.txt org.maplibre.nativeffi/maplibre-tile-spec-mit.txt org.maplibre.nativeffi/nunicode.txt org.maplibre.nativeffi/pmtiles.txt org.maplibre.nativeffi/unordered_dense.txt org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/jni.hpp.txt org.maplibre.nativeffi/cxx-runtime.txt
+# LICENSE of github.com/maplibre/maplibre-compose at tag v0.21.0.
+org.maplibre.compose 0.21.0 org.maplibre.compose/LICENSE.txt
+# LICENSE of github.com/maplibre/spatial-k at tag v0.8.0.
+org.maplibre.spatialk 0.8.0 org.maplibre.spatialk/LICENSE.txt
+# The LICENSE.txt inside datastore-preferences-external-protobuf-1.3.0.jar, and the LICENSE of
+# github.com/protocolbuffers/protobuf at tag v37.0 with Google's copyright line for the repackaged code.
+androidx.datastore:datastore-preferences-external-protobuf 1.3.0 androidx.datastore/LICENSE.txt androidx.datastore/protobuf-LICENSE.txt
+# LICENSE.md of github.com/protomaps/basemaps at 3ea8293a, the gitHead of @protomaps/basemaps 5.7.2,
+# for the light and dark map styles (tools/discover-fixture/make_basemap_style.mjs).
+@protomaps/basemaps 5.7.2 protomaps-basemaps/LICENSE.md

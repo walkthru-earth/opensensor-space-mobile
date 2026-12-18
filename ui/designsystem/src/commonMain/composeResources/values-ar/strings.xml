@@ -5,6 +5,8 @@
     <string name="info_more">المزيد عن %1$s</string>
     <!-- Visible close button inside InfoSheet. -->
     <string name="info_close">إغلاق</string>
+    <string name="document_show">عرض</string>
+    <string name="document_hide">إخفاء</string>
     <!-- SignalBars content description, the argument is 1 to 4. -->
     <string name="signal_bars">الإشارة %1$d من 4</string>
     <string name="mood_fresh">هواء نقي</string>

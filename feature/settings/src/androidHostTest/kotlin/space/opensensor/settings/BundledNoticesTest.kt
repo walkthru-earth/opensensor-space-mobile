@@ -23,8 +23,8 @@ class BundledNoticesTest {
 
     @Test
     fun eachBundledNoticeIsAByteCopy() {
-        assertEquals(sources.keys.sorted(), bundled.list().orEmpty().sorted())
-        assertEquals(sources.keys.toList(), NOTICE_FILES)
+        assertEquals(sources.keys.sorted(), bundled.listFiles().orEmpty().filter { it.isFile }.map { it.name }.sorted())
+        assertEquals(sources.keys.toList(), NOTICE_FILES.map { it.first })
         for ((name, source) in sources) {
             assertContentEquals(File(root, source).readBytes(), File(bundled, name).readBytes(), "$name differs from $source")
         }

@@ -5,6 +5,9 @@
     <string name="info_more">More about %1$s</string>
     <!-- Visible close button inside InfoSheet. -->
     <string name="info_close">Close</string>
+    <!-- DocumentSheet, the action on a section heading that opens or closes its text. -->
+    <string name="document_show">Show</string>
+    <string name="document_hide">Hide</string>
     <!-- SignalBars content description, the argument is 1 to 4. -->
     <string name="signal_bars">Signal %1$d of 4</string>
     <!-- The six air moods, one per WHO step, cleanest first, and the word for no reading. -->

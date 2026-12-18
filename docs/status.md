@@ -113,6 +113,13 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-18, every shipped library in the app notices. The AboutLibraries Gradle plugin 15.3.0
+  lists the resolved runtime libraries of the Android app and the iOS framework at build time, and
+  *Third-party notices* shows that list, the licence texts and the own notices of the MIT and BSD
+  libraries, among them MapLibre Native's notices for its binaries (BSD-2-Clause). `NOTICE` and the
+  README list `@protomaps/basemaps` 5.7.2 for the map styles. `checkLibraryNotices` fails `verify`
+  and `verifyIos` for a library without a licence or its notices. `FocusContrastTest` reads each
+  colour from the named layer only.
 - 2026-12-18, third-party notices in the apps. Settings, About, *Third-party notices* shows `NOTICE`,
   the Apache License 2.0 and the OFL texts on both phones. `NOTICE` and the README table list the
   vendored Uber H3 v4.5.0 with its upstream `NOTICE`. The map info credits GeoNames with the licence
