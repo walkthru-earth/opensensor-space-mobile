@@ -150,7 +150,9 @@ class DevicesBridgeTest {
         assertFalse(rejected.accepted, "the saved hardware id guards the first open")
     }
 
-    @Test fun aSensorOpenedBeforeTheSavedRecordsAnswerIsRefusedAndTheStartNeverWaits() = runTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aSensorOpenedBeforeTheSavedRecordsAnswerIsRefusedAndTheStartNeverWaits() = runTest {
         val saved = KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10)
         val answer = CompletableDeferred<Unit>()
         val slow = object : KnownRecordStorage {
