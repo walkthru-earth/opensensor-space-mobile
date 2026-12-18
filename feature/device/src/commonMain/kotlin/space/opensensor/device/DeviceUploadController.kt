@@ -26,6 +26,8 @@ import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestState
 
@@ -181,9 +183,11 @@ internal class DeviceUploadController(
             return false
         }
         _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now, plansSent = s.plansSent + 1)
+        val sent = secrets.applyTo(base)
         launchOnLink { gen ->
+            var byGen = false
             val unanswered = try {
-                send(plan, gen)
+                byGen = send(plan, gen)
                 false
             } catch (e: CancellationException) {
                 throw e
@@ -205,8 +209,10 @@ internal class DeviceUploadController(
                 return@launchOnLink
             }
             val target = readTargetQuietly()
+            // A commit counted from `gen` alone is this Save's only when the target holds what it sent,
+            // as another link may have committed while the board held no draft of this phone.
             val confirmed = !unanswered && target != null && target.complete == true && target.kind == base.kind &&
-                (base.kind != UploadKind.S3 || target.flavor == base.flavor)
+                (base.kind != UploadKind.S3 || target.flavor == base.flavor) && (!byGen || target.holds(sent))
             val status = readStatusQuietly()
             update(gen) {
                 it.copy(
@@ -239,19 +245,20 @@ internal class DeviceUploadController(
      * did before the first request. When the commit left and `gen` moved, the commit landed. Otherwise
      * it discards what may be left of the draft and sends the whole plan again from its first request,
      * once, on the same link, and a plan with a key only while that link may still carry one. Any
-     * other end throws [UnansweredException].
+     * other end throws [UnansweredException]. True when only `gen` says the commit landed, so the
+     * caller checks the target it reads back holds what the plan sent.
      */
-    private suspend fun send(plan: UploadPlan.Ready, gen: Int) = source.onUploadLink(plan.carriesSecret) { link ->
+    private suspend fun send(plan: UploadPlan.Ready, gen: Int): Boolean = source.onUploadLink(plan.carriesSecret) { link ->
         val before = genQuietly(link)
-        val first = pass(link, plan, gen) ?: return@onUploadLink
+        val first = pass(link, plan, gen) ?: return@onUploadLink false
         if (gen == generation && before != null && first.cause.cause !is UploadLinkLostException) {
             val after = genQuietly(link)
             if (after != null) {
-                if (first.commitSent && after != before) return@onUploadLink
+                if (first.commitSent && after != before) return@onUploadLink true
                 if (first.draftOpen) discardQuietly(link)
-                if (gen != generation) return@onUploadLink
+                if (gen != generation) return@onUploadLink false
                 if (plan.carriesSecret && !ui().uploadSecretsAllowed) throw first.cause
-                val second = pass(link, plan, gen) ?: return@onUploadLink
+                val second = pass(link, plan, gen) ?: return@onUploadLink false
                 if (second.draftOpen && gen == generation) discardQuietly(link)
                 throw second.cause
             }
@@ -320,7 +327,10 @@ internal class DeviceUploadController(
         val stored = _state.value.stored ?: return
         val draft = UploadDraft.of(stored)?.copy(createOnly = CreateOnly.OFF) ?: return
         val plan = UploadRequests.plan(draft, stored, ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return
-        run(DeviceUploadResult.SAVED, clearTest = true) { gen -> send(plan, gen) }
+        run(DeviceUploadResult.SAVED, clearTest = true) { gen ->
+            // A commit counted from `gen` alone is this one's only when the target holds what it sent.
+            if (send(plan, gen) && readTargetQuietly()?.holds(draft) != true) throw UnansweredException(IllegalStateException("gen only"))
+        }
     }
 
     /** `up.on`. Turning it on reaches here only after the consent dialog. */
@@ -501,6 +511,38 @@ internal class DeviceUploadController(
         const val DETAIL_DRAFT_HELD = "up-draft"
         const val DETAIL_BLE_AUTH = "ble-auth"
     }
+}
+
+/** The non secret value of [field] in [this], null for a secret and the CA. */
+internal fun UploadDraft.valueOf(field: UploadField): Any? = when (field) {
+    UploadField.KIND -> kind
+    UploadField.FLAVOR -> flavor
+    UploadField.ENDPOINT -> endpoint
+    UploadField.HTTP_LAN -> httpLan
+    UploadField.REGION -> region
+    UploadField.BUCKET -> bucket
+    UploadField.STYLE -> style
+    UploadField.PREFIX -> prefix
+    UploadField.CREATE_ONLY -> createOnly
+    UploadField.SOURCE_URL -> sourceUrl
+    UploadField.HOST_NAME -> hostName
+    UploadField.HOST_URL -> hostUrl
+    UploadField.SC_ACCOUNT -> scAccount
+    UploadField.SC_PRODUCT -> scProduct
+    UploadField.SC_SERVICE_ACCOUNT -> scServiceAccount
+    UploadField.AZ_ACCOUNT -> azAccount
+    UploadField.AZ_CONTAINER -> azContainer
+    UploadField.KEY_ID, UploadField.SECRET, UploadField.SC_KEY, UploadField.AZ_SAS, UploadField.CA -> null
+}
+
+/**
+ * Whether [this] committed target holds every non secret value [draft] sends, as
+ * [UploadRequests.plan] writes them. The CA and the keys are never read back, so they are left out.
+ */
+internal fun UploadTarget.holds(draft: UploadDraft): Boolean {
+    val read = UploadDraft.of(this) ?: return false
+    val sent = draft.copy(httpLan = draft.httpLan && UploadRules.isPrivateHttp(draft.endpoint))
+    return draft.fields.all { read.valueOf(it) == sent.valueOf(it) }
 }
 
 /** [this] with one non secret value as typed. Kind, flavour, secrets and the CA have their own paths. */

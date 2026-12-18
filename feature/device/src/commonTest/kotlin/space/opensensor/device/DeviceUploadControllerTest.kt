@@ -19,6 +19,7 @@ import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
+import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
@@ -162,13 +163,16 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
         droppedOn?.let { key ->
             if (key in lines) {
                 if (--dropsLeft <= 0) droppedOn = null
+                draft.clear()
                 onDrop?.invoke()
                 throw IllegalStateException("no answer")
             }
         }
         val gen = target?.gen ?: 0
+        if (ConfigFields.UP_DISCARD in lines) draft.clear() else draft += lines.filterKeys { it.startsWith("up.") && it !in ConfigFields.SECRET_KEYS }
         if (ConfigFields.UP_COMMIT in lines) {
-            target = UploadTarget(on = false, kind = UploadKind.S3, kindText = "s3", complete = true, gen = gen + 1, s3 = S3Target(flavor = S3Flavor.AWS, bucket = "things", keyIdSet = true, secretSet = true), prefix = "dev")
+            target = committed(draft, gen + 1)
+            draft.clear()
         }
         if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
         if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = gen + 1)
@@ -179,6 +183,37 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
                 throw IllegalStateException("no answer")
             }
         }
+    }
+
+    /** The open draft's non secret values, by key. */
+    private val draft = mutableMapOf<String, String>()
+
+    /** The target a commit of [v] stores, its keys set. */
+    private fun committed(v: Map<String, String>, gen: Long) = UploadTarget(
+        on = false,
+        kind = UploadKind.S3,
+        complete = true,
+        gen = gen,
+        createOnly = CreateOnly.of(v[ConfigFields.UP_CREATE_ONLY]),
+        s3 = S3Target(
+            flavor = S3Flavor.of(v[ConfigFields.UP_S3_FLAVOR]),
+            region = v[ConfigFields.UP_S3_REGION],
+            bucket = v[ConfigFields.UP_S3_BUCKET],
+            style = S3Style.of(v[ConfigFields.UP_S3_STYLE]),
+            httpLan = v[ConfigFields.UP_S3_HTTP_LAN] == "1",
+            keyIdSet = true,
+            secretSet = true,
+        ),
+        endpoint = v[ConfigFields.UP_ENDPOINT],
+        prefix = v[ConfigFields.UP_PREFIX],
+        sourceUrl = v[ConfigFields.UP_SOURCE_URL],
+        hostName = v[ConfigFields.UP_HOST_NAME],
+        hostUrl = v[ConfigFields.UP_HOST_URL],
+    )
+
+    /** Another link's commit of an AWS target in bucket [bucket], as when this phone held no draft. */
+    fun commitFromAnotherLink(bucket: String) {
+        target = committed(mapOf(ConfigFields.UP_S3_FLAVOR to "aws", ConfigFields.UP_S3_BUCKET to bucket, ConfigFields.UP_PREFIX to "dev"), (target?.gen ?: 0) + 1)
     }
 
     override fun refreshConfig() = Unit
@@ -704,6 +739,43 @@ class DeviceUploadControllerTest {
         assertTrue(ConfigFields.UP_S3_SECRET in source.sent[commits[1]])
         assertTrue(source.sentOn.all { it == TransportKind.BLE })
         assertTrue(source.bluetoothOnly.all { it })
+    }
+
+    /**
+     * #403. The board dropped this phone's commit with the resubscribe, and another link committed
+     * its own target meanwhile, so `gen` moved. The target read back does not hold what this Save
+     * sent, so the card never says saved.
+     */
+    @Test
+    fun aMovedGenFromAnotherLinksCommitIsNotSaved() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.commitFromAnotherLink("others") }
+        assertTrue(c.saveUpload(keys))
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it }, "gen moved, so nothing goes again")
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, upload.result)
+        assertEquals("others", upload.stored?.s3?.bucket, "the card shows what the board holds")
+        assertTrue(upload.form != null)
+    }
+
+    /** The create only switch counts a commit from `gen` alone only when the board holds it. */
+    @Test
+    fun createOnlyOffWithNoAnswerIsSavedOnlyWhenTheBoardHoldsIt() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.awsForm()
+        c.saveUpload(keys)
+        source.silentOn = ConfigFields.UP_COMMIT
+        c.turnOffUploadCreateOnly()
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+        assertEquals(CreateOnly.OFF, c.state.value.upload.stored?.createOnly)
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.commitFromAnotherLink("others") }
+        c.turnOffUploadCreateOnly()
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
     }
 
     /** One resend only. A second loss ends unconfirmed, with the draft discarded. */

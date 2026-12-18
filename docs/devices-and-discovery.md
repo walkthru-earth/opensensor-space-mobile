@@ -595,13 +595,15 @@ and on. The board then starts a new connection generation, drops the draft and a
 judged, and loses the reply of one it had (firmware `ble-sync-protocol.md`, Upload target rules,
 #403). The phone cannot tell that from a lost reply, so it handles both alike. Each plan reads `gen`
 of page 8 on its held link before its first request and again after the request with no answer.
-When the commit had left and `gen` moved, the commit landed and the card says saved. Otherwise the
-plan discards what may be left of its draft and sends every request again from the first, keys
-included, once and on the same link, a plan with a key only while that link is still bonded
-Bluetooth in pairing mode random or fixed. When page 8 cannot be read, the link changed, or the
-resend gets no answer either, the card shows *not confirmed*, so a commit with no answer is never
-shown as kept without `gen`. Every other `up.` key may go over LAN. When a commit from a link that may not
-carry keys (LAN, serial or a Bluetooth link outside random or fixed pairing) changes the endpoint
+When the commit had left and `gen` moved, the commit landed, and the card says saved once the
+target it reads back holds every non secret value the plan sent. Another link may have committed
+while the board held no draft of this phone, so a moved `gen` with another target shows *not
+confirmed*. Otherwise the plan discards what may be left of its draft and sends every request
+again from the first, keys included, once and on the same link, a plan with a key only while that
+link is still bonded Bluetooth in pairing mode random or fixed. When page 8 cannot be read, the link
+changed, or the resend gets no answer either, the card shows *not confirmed*, so a commit with no
+answer is shown as kept only on `gen` and the target read back. Every other `up.` key may go over
+LAN. When a commit from a link that may not carry keys (LAN, serial or a Bluetooth link outside random or fixed pairing) changes the endpoint
 of a generic S3 target, the board erases its key id and secret (firmware #284). Page 8 then reads
 `complete` 0 with `key_id_set` and `secret_set` 0, so the card says the keys were dropped, offers
 no *Keep stored* and Save asks for both keys, which only bonded Bluetooth may send. Until then the
