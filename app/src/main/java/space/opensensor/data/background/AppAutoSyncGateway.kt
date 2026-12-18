@@ -48,8 +48,18 @@ class AppAutoSyncGateway @Inject constructor(
 
     override fun isDeviceOwned(address: String): Boolean = manager.hasInteractiveCollection() || manager.isOwned(address)
 
-    fun forRun(owner: String, protection: KeepAlive, stopSource: () -> StopSource = { StopSource.SYSTEM }): AutoSyncGateway = object : AutoSyncGateway by this {
-        override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult = syncOwned(device, link, owner, protection, stopSource)
+    /**
+     * The gateway of one worker run. [saved] hears every device result of the run, a finished one when
+     * [sync] returns and a cut one when the run is cancelled mid transfer, so a deadline loses no count.
+     */
+    fun forRun(
+        owner: String,
+        protection: KeepAlive,
+        stopSource: () -> StopSource = { StopSource.SYSTEM },
+        saved: (KnownDevice, BackgroundSyncResult) -> Unit = { _, _ -> },
+    ): AutoSyncGateway = object : AutoSyncGateway by this {
+        override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult =
+            syncOwned(device, link, owner, protection, stopSource) { saved(device, it) }.also { saved(device, it) }
     }
 
     override suspend fun browseLan(things: Set<String>, timeoutMs: Long): Map<String, LanDevice> {
@@ -129,15 +139,22 @@ class AppAutoSyncGateway @Inject constructor(
     override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult =
         BackgroundSyncResult(device.address, device.name, null, 0, 0, 0, skipped = "worker protection unavailable")
 
-    private suspend fun syncOwned(device: KnownDevice, link: AutoSyncLink, owner: String, protection: KeepAlive, stopSource: () -> StopSource): BackgroundSyncResult {
+    private suspend fun syncOwned(
+        device: KnownDevice,
+        link: AutoSyncLink,
+        owner: String,
+        protection: KeepAlive,
+        stopSource: () -> StopSource,
+        onCancelled: (BackgroundSyncResult) -> Unit,
+    ): BackgroundSyncResult {
         if (isDeviceOwned(device.address)) {
             return BackgroundSyncResult(device.address, device.name, null, 0, 0, 0, skipped = "interactive collection active")
         }
         // The facade repeats admission atomically. The chosen LAN target or bonded BLE policy is
         // attached to this request, so neither its first attempt nor a retry can scan or pair.
         return when (link) {
-            is BackgroundSyncLink.Lan -> manager.controller(device.address).syncInBackground(device.address, link.target, owner = owner, protection = protection, stopSource = stopSource)
-            BackgroundSyncLink.Ble -> manager.controller(device.address).syncInBackground(device.address, null, owner = owner, protection = protection, stopSource = stopSource)
+            is BackgroundSyncLink.Lan -> manager.controller(device.address).syncInBackground(device.address, link.target, owner = owner, protection = protection, stopSource = stopSource, onCancelled = onCancelled)
+            BackgroundSyncLink.Ble -> manager.controller(device.address).syncInBackground(device.address, null, owner = owner, protection = protection, stopSource = stopSource, onCancelled = onCancelled)
         }
     }
 
