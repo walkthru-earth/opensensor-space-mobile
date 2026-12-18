@@ -76,8 +76,9 @@ jobs:
           persist-credentials: false
       # FirmwareTemplatesTest compares core/model/bundled/templates with the firmware templates at the
       # commit pinned in `ref` below, the commit the bundle was copied from (#261). Bump it with each
-      # copy. FirmwareCollectionStorageTest reads tools/fixtures/stac/collection_cases.json from the
-      # same commit. OPENSENSOR_FIRMWARE_DIR on the verify step makes a missing checkout fail the test
+      # copy. FirmwareCollectionStorageTest and FirmwareCollectionCasesTest read
+      # tools/fixtures/stac/collection_cases.json and the templates it names from the same commit.
+      # OPENSENSOR_FIRMWARE_DIR on the verify step makes a missing checkout fail the test
       # instead of skipping it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,6 +90,7 @@ jobs:
             /docs/shared/templates/
             /firmware/common/src/os_notices.h
             /tools/fixtures/stac/collection_cases.json
+            /tools/fixtures/stac/templates/
           sparse-checkout-cone-mode: false
       # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
       - id: jdk

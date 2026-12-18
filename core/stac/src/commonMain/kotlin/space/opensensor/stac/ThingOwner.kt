@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.model.DisplayGroup
 import space.opensensor.model.ThingSite
 import space.opensensor.stac.ProfileRules.isI18n
@@ -18,16 +19,18 @@ import space.opensensor.stac.ProfileRules.isScale
 import space.opensensor.stac.ProfileRules.isText
 
 /**
- * One STAC provider of a Thing Collection, with the four fields STAC 1.1.0 defines. A null [roles],
- * [url] or [description] is left out, so a provider is copied as the owner gave it. It throws
- * [IllegalArgumentException] for a value STAC refuses, an empty [name], a role outside [ROLES] or a
- * [url] that is not an IRI.
+ * One STAC provider of a Thing Collection, with the four fields STAC 1.1.0 defines and the [email] the
+ * profile lets a host give instead of a [url] (stac-opensensor dbcc4a41 `profile.json`). A null
+ * [roles], [url], [description] or [email] is left out, so a provider is copied as the owner gave it.
+ * It throws [IllegalArgumentException] for a value STAC refuses, an empty [name], a role outside
+ * [ROLES] or a [url] that is not an IRI.
  */
 data class StacProvider(
     val name: String,
     val roles: List<String>? = null,
     val url: String? = null,
     val description: String? = null,
+    val email: String? = null,
 ) {
     init {
         require(name.isNotEmpty()) { "a provider has an empty name" }
@@ -40,11 +43,12 @@ data class StacProvider(
         description?.let { put("description", it) }
         roles?.let { putJsonArray("roles") { it.forEach { role -> add(JsonPrimitive(role)) } } }
         url?.let { put("url", it) }
+        email?.let { put("email", it) }
     }
 
     companion object {
         /** The keys a provider may have. [ThingOwner.parse] refuses any other, so none is dropped. */
-        val KEYS = setOf("name", "description", "roles", "url")
+        val KEYS = setOf("name", "description", "roles", "url", "email")
 
         /** The provider roles STAC 1.1.0 defines. */
         val ROLES = setOf("producer", "licensor", "processor", "host")
@@ -187,19 +191,20 @@ private object ProfileRules {
 
 /**
  * The owner config of one Thing, the `owner` input of `buildCollection` in stac-opensensor
- * `scripts/canonical.mjs` and the shape of `fixtures/thing=<uuid>/owner.json` (v0.1.0, commit
- * e9981360c2229a98d5659ef0038a3b6114953f73). Everything in a Thing Collection that is not fixed by the
- * profile, its template or its footer comes from here.
+ * `scripts/canonical.mjs` and the shape of `fixtures/thing=<uuid>/owner.json` at commit
+ * dbcc4a41050c13460b0f7c129f6e66f6e74c52be. Everything in a Thing Collection that is not fixed by the
+ * profile, its template, its footer or its upload ledger comes from here.
  *
  * [title], [description] and the producer in [providers] come from the owner site the board keeps
- * (firmware #148), which the phone reads and edits as [ThingSite]. [of] maps one to the other, so the
- * site stays the one record of what the owner typed. [storage] comes from the board's upload target
- * ([CollectionStorage.of]), and `owner.json` gives it as `prefix`, an `s3://` glob with no storage scheme.
- * The host provider, [columns], [primary], [scales] and [contacts] belong to the upload target and the
- * owner's display hints, which no board key holds yet. A null [title] or [description] is left out of
- * the Collection. [providers] are copied as
- * given. [primary] wins over the template's. [scales] overlay the template's, and only the ids a column
- * names are listed. [contacts] adds the Contacts extension when it is not null, even empty.
+ * (firmware #148), which the phone reads and edits as [ThingSite]. [storage], the host in [providers]
+ * and [sourceUrl] come from the board's upload target (`up.` keys, firmware #144), which `owner.json`
+ * gives as `target`, `providers` and `source_url`. [of] maps both, so the site and the target stay the
+ * one record of what the owner typed. [columns], [primary], [scales] and [contacts] are the owner's
+ * display hints, which no board key holds yet. A null or blank [title] or [description] gives the
+ * template's ([ThingCollections.build]). [providers] are copied as given, with the host moved last.
+ * [primary] wins over the template's. [scales] overlay the template's, and only the ids a column names
+ * are listed. [contacts] adds the Contacts extension when it is not null, even empty. [sourceUrl] is
+ * the `via` link of a mirror and is not published otherwise.
  */
 data class ThingOwner(
     val title: String?,
@@ -210,6 +215,7 @@ data class ThingOwner(
     val primary: String? = null,
     val scales: JsonObject? = null,
     val contacts: JsonArray? = null,
+    val sourceUrl: String? = null,
 ) {
     companion object {
         const val PRODUCER = "producer"
@@ -217,31 +223,44 @@ data class ThingOwner(
         const val HOST = "host"
 
         /**
-         * The owner config of a Thing whose owner [site] the board reported, published at the [storage]
-         * of its upload target, which [host] runs. An empty or missing site value
-         * is left out, and so is an `owner.url` that is not an IRI. `owner.provider` is the producer
-         * and licensor, with `owner.url` as its link, as the firmware `SET_CONFIG` table names them. A site with no provider lists only [host], and the
-         * profile wants the owner as producer, so the Collection is complete once the owner names one.
+         * The owner config the board builds its Collection from, for the owner [site] and the committed
+         * upload [target] it reported (firmware `os_logger_upload_render.cpp` and `ble-sync-protocol.md`,
+         * "Providers and mirrors"). Null when [CollectionStorage.of] names no storage for [target].
+         *
+         * `owner.provider` is the producer and licensor, with `owner.url` as its link, left out when it is
+         * not an IRI. When `up.host_name` is empty the owner also hosts the bucket and gets the `host`
+         * role, otherwise `up.host_name` with `up.host_url` is a second provider, the host. `up.source_url`
+         * is the `via` link of a mirror. An empty site or target value is left out. A site with no
+         * provider lists no producer, so [ThingCollections.refusal] gives
+         * [space.opensensor.data.protocol.CollectionState.NO_PROVIDER], as page 11 does.
          * `thing.deployment_id` stays in the file footers, a Collection never names it.
          */
-        fun of(site: ThingSite, storage: CollectionStorage, host: StacProvider): ThingOwner {
-            val url = site.url.orBlank()?.takeIf(StacProvider::isUrl)
-            val producer = site.provider.orBlank()?.let { StacProvider(it, listOf(PRODUCER, LICENSOR), url) }
+        fun of(site: ThingSite, target: UploadTarget): ThingOwner? {
+            val storage = CollectionStorage.of(target) ?: return null
+            val hostName = target.hostName.orNull()
+            val url = site.url.orNull()?.takeIf(StacProvider::isUrl)
+            val producer = site.provider.orNull()?.let {
+                StacProvider(it, if (hostName == null) listOf(PRODUCER, LICENSOR, HOST) else listOf(PRODUCER, LICENSOR), url)
+            }
+            val host = hostName?.let { StacProvider(it, listOf(HOST), target.hostUrl.orNull()?.takeIf(StacProvider::isUrl)) }
             return ThingOwner(
-                title = site.title.orBlank(),
-                description = site.description.orBlank(),
+                title = site.title.orNull(),
+                description = site.description.orNull(),
                 providers = listOfNotNull(producer, host),
                 storage = storage,
+                sourceUrl = target.sourceUrl.orNull(),
             )
         }
 
         /**
-         * The owner config [json] in the shape of `owner.json`. Throws [IllegalArgumentException] when it
-         * is not one, including a `providers`, `columns`, `primary`, `scales`, `contacts` or `roles` of
-         * another JSON type, a provider STAC refuses, a column key that is not a display hint, an empty
-         * `primary` or a scale the profile refuses. A member that is missing or JSON null counts as not given.
+         * The owner config [json] in the shape of `owner.json`, published at [storage], what its `target`
+         * gives through the board's upload target ([CollectionStorage.of]). Throws
+         * [IllegalArgumentException] when it is not one, including a `providers`, `columns`, `primary`,
+         * `scales`, `contacts`, `source_url` or `roles` of another JSON type, a provider STAC refuses, a
+         * column key that is not a display hint, an empty `primary` or a scale the profile refuses. A
+         * member that is missing or JSON null counts as not given.
          */
-        fun parse(json: String): ThingOwner {
+        fun parse(json: String, storage: CollectionStorage): ThingOwner {
             val root = Json.parseToJsonElement(json) as? JsonObject ?: throw IllegalArgumentException("owner config is not an object")
             val providers = root.member<JsonArray>("providers", "an array").orEmpty().map { p ->
                 val o = p as? JsonObject ?: throw IllegalArgumentException("a provider is not an object")
@@ -252,6 +271,7 @@ data class ThingOwner(
                         ?.map { requireNotNull((it as? JsonPrimitive)?.takeIf { r -> r.isString }?.content) { "a role is not a string" } },
                     url = o.string("url"),
                     description = o.string("description"),
+                    email = o.string("email"),
                 )
             }
             val columns = root.member<JsonObject>("columns", "an object").orEmpty().mapValues { (name, c) ->
@@ -262,7 +282,7 @@ data class ThingOwner(
                 title = root.string("title"),
                 description = root.string("description"),
                 providers = providers,
-                storage = CollectionStorage.s3(requireNotNull(root.string("prefix")) { "owner config has no prefix" }),
+                storage = storage,
                 columns = columns,
                 primary = root.string("primary")?.also { require(it.isNotEmpty()) { "primary is empty" } },
                 scales = root.member<JsonObject>("scales", "an object")?.also { scales ->
@@ -271,10 +291,11 @@ data class ThingOwner(
                     }
                 },
                 contacts = root.member<JsonArray>("contacts", "an array"),
+                sourceUrl = root.string("source_url"),
             )
         }
 
-        private fun String?.orBlank(): String? = this?.takeIf { it.isNotBlank() }
+        private fun String?.orNull(): String? = this?.takeIf { it.isNotEmpty() }
 
         /** The member [key] as a [T], null when it is missing or JSON null. Throws when it is another type. */
         private inline fun <reified T : JsonElement> JsonObject.member(key: String, kind: String): T? = when (val v = this[key]) {
