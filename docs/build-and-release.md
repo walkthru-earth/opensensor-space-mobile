@@ -65,8 +65,8 @@ audits through `verify`; release-only APK optimization and signer checks remain 
 `FirmwareTemplatesTest` (`:core:model`) compares `core/model/bundled/templates` with
 opensensor-space-firmware `docs/shared/templates` byte for byte (#261). The `verify.yml` gradle job
 and the `release.yml` `apk` job check the firmware out at the commit the bundle was copied from, a
-literal `ref` in each workflow (opensensor-space-firmware `d694170`, firmware main after #286, whose templates are those of the #277 merge `8d418c7` and whose `os_notices.h` adds bit 6 `UploadStopped`), and set
-`OPENSENSOR_FIRMWARE_DIR`. The sparse checkout also takes `tools/fixtures/stac/collection_cases.json` for `FirmwareCollectionStorageTest` (`:core:stac`, #266), which fails the same way when the file is missing. The `ref` stays a literal because CodeQL reports a checkout ref read
+literal `ref` in each workflow (opensensor-space-firmware `60502eb`, firmware main after #288, whose templates are those of the #277 merge `8d418c7` and whose `os_notices.h` adds bit 6 `UploadStopped`), and set
+`OPENSENSOR_FIRMWARE_DIR`. The sparse checkout also takes `tools/fixtures/stac/collection_cases.json` and `tools/fixtures/stac/templates/` for `FirmwareCollectionStorageTest` and `FirmwareCollectionCasesTest` (`:core:stac`, #266), which fail the same way when those files are missing. The `ref` stays a literal because CodeQL reports a checkout ref read
 from a repository file as cache poisoning. With that variable set, a missing checkout fails the test. Locally the
 test finds an `opensensor-space-firmware` folder beside the repository and skips without one. The
 weekly `live-key-drift.yml` `templates` job runs the same test against firmware `main`, so a
