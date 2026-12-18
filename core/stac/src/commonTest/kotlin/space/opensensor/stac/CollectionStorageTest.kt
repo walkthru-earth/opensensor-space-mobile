@@ -58,6 +58,8 @@ internal object FirmwareStorageCases {
             "s3://cairo-bike/opensensor/things",
             """{"upload":{"type":"custom-s3","platform":"https://minio.example.org:9000","bucket":"cairo-bike","region":"us-east-1","title":"S3 compatible object storage"}}""",
         ),
+        // A virtual style target with a dotted bucket, which the board refuses to commit (firmware
+        // `validate_target`, `BadStyle`). The case mirrors canonical.mjs, where only its output matters.
         Case(
             "s3 generic bucket host",
             s3(S3Flavor.GENERIC, "cairo.bike", "", style = S3Style.VIRTUAL, endpoint = "http://objects.example.net"),
@@ -85,6 +87,25 @@ class CollectionStorageTest {
             assertEquals(case.glob, "${storage.globScheme}://${storage.location}", case.name)
             assertEquals(FirmwareStorageCases.parse(case.schemes), FirmwareStorageCases.schemesOf(storage), case.name)
         }
+    }
+
+    @Test
+    fun aGenericPlatformLeavesOutTheDefaultPort() {
+        // Firmware `parse_endpoint` stores https :443 and http :80 as no port, and `storage_platform`
+        // writes a port only when there is one. `hosted` and `kMinioTarget` in `tools/test_upload.cpp`.
+        fun platform(endpoint: String, style: S3Style) = CollectionStorage.of(
+            UploadTarget(
+                kind = UploadKind.S3,
+                s3 = S3Target(flavor = S3Flavor.GENERIC, region = "", bucket = "opensensor", style = style),
+                endpoint = endpoint,
+                prefix = "",
+            ),
+        )?.upload?.get("platform")?.jsonPrimitive?.content
+        assertEquals("https://{bucket}.fsn1.your-objectstorage.com", platform("https://fsn1.your-objectstorage.com:443", S3Style.VIRTUAL))
+        assertEquals("http://192.168.1.20", platform("http://192.168.1.20:80", S3Style.PATH))
+        assertEquals("http://192.168.1.20:9000", platform("http://192.168.1.20:9000", S3Style.PATH))
+        assertEquals("http://192.168.1.20:443", platform("http://192.168.1.20:443", S3Style.PATH))
+        assertEquals("https://minio.example.org:80", platform("https://minio.example.org:80", S3Style.PATH))
     }
 
     @Test

@@ -85,13 +85,21 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
             }
         }
 
-        /** `<scheme>://[{bucket}.]<host>[:port]`, the endpoint with no path, as `upload::storage_platform` writes it. */
+        /**
+         * `<scheme>://[{bucket}.]<host>[:port]`, the endpoint with no path, as `upload::storage_platform`
+         * writes it. Firmware `parse_endpoint` stores `:443` on `https` and `:80` on `http` as no port, so
+         * the default port is left out.
+         */
         private fun genericPlatform(endpoint: String, style: S3Style): String? {
             val scheme = endpoint.substringBefore("://", missingDelimiterValue = "")
             if (scheme != "https" && scheme != "http") return null
             val authority = endpoint.substringAfter("://").substringBefore('/')
-            if (authority.isEmpty()) return null
-            return "$scheme://" + (if (style == S3Style.VIRTUAL) "{bucket}." else "") + authority
+            val host = authority.substringBefore(':')
+            if (host.isEmpty()) return null
+            val port = authority.substringAfter(':', missingDelimiterValue = "")
+            val defaultPort = (scheme == "https" && port == "443") || (scheme == "http" && port == "80")
+            val hostPort = if (port.isEmpty() || defaultPort) host else "$host:$port"
+            return "$scheme://" + (if (style == S3Style.VIRTUAL) "{bucket}." else "") + hostPort
         }
 
         /** The bucket or container, then the key root when it is not empty, with no empty segment. */
