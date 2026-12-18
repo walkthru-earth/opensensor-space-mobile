@@ -226,8 +226,8 @@ private fun PickerMap(
         zoom = if (start != null) CellPickerGrid.PICK_ZOOM else 3.0,
     ) {
         val focused = rememberGeoJsonSource(GeoJsonData.JsonString(focusedJson))
-        FillLayer(id = "picker-focused-fill", source = focused, color = const(FOCUS_COLOR), opacity = const(0.28f))
-        LineLayer(id = "picker-focused-outline", source = focused, color = const(FOCUS_COLOR), width = const(2.5.dp))
+        FillLayer(id = "picker-focused-fill", source = focused, color = const(FloatingControl.Focused), opacity = const(0.28f))
+        LineLayer(id = "picker-focused-outline", source = focused, color = const(FloatingControl.Focused), width = const(2.5.dp))
         val grid = rememberGeoJsonSource(GeoJsonData.JsonString(gridJson))
         // Transparent, so the whole cell takes the tap, not only its outline.
         FillLayer(
@@ -349,6 +349,3 @@ fun PickerLocateButton(onClick: () -> Unit, contentDescription: String, busy: Bo
 
 // A town fills the screen and the grid shows.
 private const val PLACE_ZOOM = 13.0
-
-// Distinct accent for the phone/GNSS reference cell before the user taps to select one.
-private val FOCUS_COLOR = Color(0xFF1B8A5A)

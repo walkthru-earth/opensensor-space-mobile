@@ -71,6 +71,13 @@ object FloatingControl {
     val Selected: Color = BrandTokens.Light.main
     val OnSelected: Color = BrandTokens.Light.ink
 
+    /**
+     * The focus tint on a map, for a place the app points at before the owner picks it, such as the
+     * phone or GNSS cell in the cell picker. The teal of [ReportedLocationColors.Gps], apart from the
+     * Signal blue [Selected].
+     */
+    val Focused: Color = ReportedLocationColors.Gps
+
     /** Badges and tags under 24dp tall (a transport tag, an eyebrow), still a card curve, not a pill. */
     val BadgeShape: Shape = RoundedCornerShape(8.dp)
 
