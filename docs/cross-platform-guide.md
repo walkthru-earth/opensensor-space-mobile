@@ -426,10 +426,11 @@ logs and diagnostics. A new field states its level in code, and screenshot tests
 Write user-facing text so both platforms say the same thing. Shared screens keep their copy in
 Compose resources, one catalogue per module for both apps
 (`feature/<name>/src/commonMain/composeResources/values/strings.xml`, except `:feature:shell`,
-which has none and reads `:ui:strings`). Copy for iOS only screens and shared screens without a module
-of their own lives in `:ui:strings`, and a key Android already has keeps its name and words. State
-code holds a `UiText` (a catalogue key with arguments) and the composable resolves it. Android-only
-screens still use `res/values*/strings.xml`. The `:ui:strings` host tests check every Android and
+which has none and reads `:ui:strings`). Copy for iOS only screens, shared screens without a module
+of their own and words that more than one module shows lives once in `:ui:strings`, and `:app`
+screens read those words from there too. State code holds a `UiText` (a catalogue key with
+arguments) and the composable resolves it. Device messages are `DeviceMessage` codes worded once by
+`DeviceMessageText.kt`. Android-only screens still use `res/values*/strings.xml`. The `:ui:strings` host tests check every Android and
 Compose `strings.xml` in the repository (`CopyLintTest`) and fail on a new `Text("…")` or English
 sentence literal in the `:ios:shared`, `:ui:map`, `:ui:permissions` and `feature/*` common presentation sources
 (`PresentationLiteralsTest`).
@@ -464,7 +465,7 @@ To add a language `xx`.
    `ios/App/InfoPlist.xcstrings` an `xx` value.
 3. Run `verify`. `TranslationsTest` fails on a missing or extra key, a placeholder that differs, a
    language missing from the Android picker or the iOS purpose strings. `CopyLintTest` lints the new
-   files, and `StringsMatchAndroidTest` and `CopyRulesTest` compare the shared keys in each language.
+   files and checks that a key `:ui:strings` owns says the same words wherever it is still repeated.
 4. Have a native speaker review the copy and check the screens on a phone, then record it in
    `status.md`.
 

@@ -27,18 +27,19 @@ import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.nav_debug
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.nav_debug
 import space.opensensor.today.resources.station_files
 import space.opensensor.today.resources.station_history
 import space.opensensor.today.resources.station_more
 import space.opensensor.today.resources.station_more_info
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** One row of the Station page's More card, the page it opens and the level that shows it. */
 internal enum class StationLink(val label: StringResource, val action: TodayAction) {
     HISTORY(Res.string.station_history, TodayAction.OpenHistory),
     FILES(Res.string.station_files, TodayAction.OpenFiles),
-    DEBUG(Res.string.nav_debug, TodayAction.OpenDebug),
+    DEBUG(SharedRes.string.nav_debug, TodayAction.OpenDebug),
     ;
 
     val icon: ImageVector

@@ -121,6 +121,14 @@ No phone run of these changes is recorded.
   The cell picker focus is `FloatingControl.focused(dark)`, a darker teal on the light basemap and a
   lighter one on the dark basemap, 3:1 on land, water and paper (`FocusContrastTest`).
   `ThemeLintTest` scans `ui/map` too.
+- 2026-12-18, firmware #284 (upload target keys, upload on every board). CI checks out
+  opensensor-space-firmware `109afb3`, whose templates and `os_notices.h` equal those of `dc55ab8`.
+  A pasted CA header must end its line, with at most one space and one CR before the line feed, as
+  the board's mbedtls reader needs. A generic endpoint change from LAN, serial or a link that may not
+  carry keys makes the board drop its keys, page 8 `complete` 0 with `key_id_set` and `secret_set` 0.
+  The Cloud upload card then says so and asks for both keys over paired Bluetooth, and a commit the
+  board refuses with `ERROR` 12 naming a key the request did not carry reads the pages again and
+  shows the same words (`DeviceUploadResult.KEYS_NEEDED`).
 - 2026-12-17, firmware #144 `upload_stopped` notice. `StatusNotice.UPLOAD_STOPPED` reads STATUS `nt`
   bit 6, the lowest priority (bit 5, 0, 1, 3, 2, 4, 6). It is not a fault, every row is still on the
   card, so the Station page shows it as a quiet note with the board's words and a Cloud upload button

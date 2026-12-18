@@ -15,10 +15,9 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Android and shared copy say the same words where both name one thing (docs/screens.md, Copy and
- * the info affordance). The copy rules themselves (no dashes, semicolons or sentence colons)
- * are checked for every catalogue in the repository by `:ui:strings` CopyLintTest, which runs
- * without this module.
+ * Words that come from the registry or the air family rather than a catalogue. They need the
+ * bundled registry and `:family:air`, which `:ui:strings` does not see. The copy rules, repeated
+ * keys and repeated words of every catalogue are checked by `:ui:strings` CopyLintTest.
  */
 class CopyRulesTest {
     init {

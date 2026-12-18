@@ -54,6 +54,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.FrameDirection
 import space.opensensor.data.ble.RawFrameRecord
@@ -105,8 +106,6 @@ import space.opensensor.debug.resources.debug_transport
 import space.opensensor.debug.resources.debug_transport_title
 import space.opensensor.debug.resources.debug_unplaced
 import space.opensensor.debug.resources.fm_rows_count
-import space.opensensor.debug.resources.msg_background_owns_command
-import space.opensensor.debug.resources.nav_debug
 import space.opensensor.debug.resources.scan_files
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
@@ -126,9 +125,12 @@ import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.mono
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_disconnected
+import space.opensensor.strings.resources.nav_debug
+import space.opensensor.strings.text
 import kotlin.time.Instant
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -171,7 +173,7 @@ fun DebugScreen(
             ThingTopBar(
                 onBack = onBack,
                 backLabel = stringResource(SharedRes.string.action_back),
-                title = { Text(stringResource(Res.string.nav_debug), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
+                title = { Text(stringResource(SharedRes.string.nav_debug), style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics()) },
                 transport = state.link.transport,
                 subtitle = {
                     Text(state.link.endpoint ?: address, style = MaterialTheme.typography.labelSmall.mono(), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -419,7 +421,7 @@ private fun RawCard(state: DebugUiState, ready: Boolean, onSend: (String) -> Uni
 
 @Composable
 private fun rawErrorText(e: RawError): String = when (e) {
-    RawError.BackgroundOwns -> stringResource(Res.string.msg_background_owns_command)
+    RawError.BackgroundOwns -> DeviceMessage.BackgroundOwnsCommand.text().resolve()
     RawError.LinkBusy -> stringResource(Res.string.debug_link_busy)
     RawError.InvalidHex -> stringResource(Res.string.debug_raw_invalid_hex)
     RawError.BadLength -> stringResource(Res.string.debug_raw_bad_length)

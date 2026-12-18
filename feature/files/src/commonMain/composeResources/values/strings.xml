@@ -161,10 +161,6 @@
     <string name="files_empty_title">No files yet</string>
     <string name="files_empty_body">Connect a sensor and sync to keep its files here.</string>
     <!-- Byte counts and transfer rates. The value is the number. -->
-    <string name="unit_bytes">%1$s B</string>
-    <string name="unit_kilobytes">%1$s KB</string>
-    <string name="unit_megabytes">%1$s MB</string>
-    <string name="unit_gigabytes">%1$s GB</string>
     <string name="unit_bytes_per_second">%1$s B/s</string>
     <string name="unit_kilobytes_per_second">%1$s KB/s</string>
     <string name="unit_megabytes_per_second">%1$s MB/s</string>

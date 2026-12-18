@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.DeviceMessage
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.today_forget_button
@@ -25,7 +26,7 @@ import kotlin.test.assertNull
 class ForgetConfirmTest {
     private object Source : TodaySource {
         override val snapshot: StateFlow<TodaySnapshot> = MutableStateFlow(TodaySnapshot(name = "Kitchen"))
-        override val notices = emptyFlow<TodayNotice>()
+        override val notices = emptyFlow<DeviceMessage>()
         override fun sync() = Unit
         override fun flush() = Unit
         override fun stopSync() = Unit

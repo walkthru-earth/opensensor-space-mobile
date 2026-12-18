@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.DeviceMessage
+import space.opensensor.data.DeviceMessage.Command
+import space.opensensor.data.DeviceMessage.ConfigChange
 import space.opensensor.data.WifiScanState
 import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.protocol.CaChange
@@ -366,7 +369,7 @@ class DeviceConfigController(
         val ack = plan.ackWith(ids) ?: return true
         val loc = location.value
         if (!now.canEdit || loc.working) {
-            _notices.tryEmit(DeviceConfigNotice.Busy)
+            _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
         val patch = ConfigPatch.build { setupAck(version, ack) }
@@ -385,7 +388,7 @@ class DeviceConfigController(
             if (epoch == linkEpoch) location.update { it.copy(working = false) }
             false
         }
-        if (!kept) _notices.tryEmit(DeviceConfigNotice.Failed(DeviceConfigCommand.SET_CONFIG))
+        if (!kept) _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.CommandFailed(Command.SET_CONFIG)))
         return kept
     }
 
@@ -422,7 +425,7 @@ class DeviceConfigController(
         val changes = current.changes(fields)
         if (changes.isEmpty()) return true
         if (!now.canEdit || now.snapshot.syncRunning || current.working) {
-            _notices.tryEmit(DeviceConfigNotice.Busy)
+            _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
         val patch = try {
@@ -483,7 +486,7 @@ class DeviceConfigController(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _notices.tryEmit(DeviceConfigNotice.Failed(DeviceConfigCommand.SET_CONFIG))
+                _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.CommandFailed(Command.SET_CONFIG)))
             }
         }
     }
@@ -663,7 +666,7 @@ class DeviceConfigController(
     fun savePairing(choice: PairingChoice) {
         if (!now.canEdit) return
         if (open(ConfigFields.BLE_PAIR, choice.mode.wire)) return
-        apply(DeviceConfigChange.PAIRING) {
+        apply(ConfigChange.PAIRING) {
             blePair(choice.mode)
             if (choice.mode == PairMode.FIXED && !choice.pin.isNullOrEmpty()) blePin(choice.pin)
         }
@@ -704,9 +707,9 @@ class DeviceConfigController(
         _dialog.value = null
         val s = now
         when (open) {
-            DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Busy)
-            is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Busy)
-            is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Busy)
+            DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
         }
     }
 
@@ -714,7 +717,7 @@ class DeviceConfigController(
     private fun send(dialog: DeviceConfigDialog.Field) = when (dialog) {
         DeviceConfigDialog.RotateToken -> source.rotateToken()
         DeviceConfigDialog.ForgetBonds -> source.clearBonds()
-        DeviceConfigDialog.PairingNone -> apply(DeviceConfigChange.PAIRING) { blePair(PairMode.NONE) }
+        DeviceConfigDialog.PairingNone -> apply(ConfigChange.PAIRING) { blePair(PairMode.NONE) }
         DeviceConfigDialog.UploadOn -> upload.sendOn(true)
         DeviceConfigDialog.ForgetUpload -> upload.forget()
     }
@@ -726,7 +729,7 @@ class DeviceConfigController(
 
     fun setWifiOn(on: Boolean) {
         if (now.canEdit && now.snapshot.config?.config?.wifi != null) {
-            apply(if (on) DeviceConfigChange.WIFI_ON else DeviceConfigChange.WIFI_OFF) { wifiOn(on) }
+            apply(if (on) ConfigChange.WIFI_ON else ConfigChange.WIFI_OFF) { wifiOn(on) }
         }
     }
 
@@ -739,7 +742,7 @@ class DeviceConfigController(
     /** SSID and passphrase in one `SET_CONFIG`, Wi-Fi on. An open network sends an empty passphrase. */
     fun joinWifi(join: WifiJoin) {
         if (!now.canEdit) return
-        apply(DeviceConfigChange.WIFI_SENT) {
+        apply(ConfigChange.WIFI_SENT) {
             wifiSsid(join.ssid)
             wifiPsk(if (join.open) "" else join.psk)
             wifiOn(true)
@@ -748,7 +751,7 @@ class DeviceConfigController(
 
     fun setLanOn(on: Boolean) {
         if (now.canEdit && now.snapshot.config?.config?.lan != null) {
-            apply(if (on) DeviceConfigChange.LAN_ON else DeviceConfigChange.LAN_OFF) { lanOn(on) }
+            apply(if (on) ConfigChange.LAN_ON else ConfigChange.LAN_OFF) { lanOn(on) }
         }
     }
 
@@ -841,7 +844,7 @@ class DeviceConfigController(
 
     fun turnOffUploadCreateOnly() = upload.turnOffCreateOnly()
 
-    private fun apply(change: DeviceConfigChange, block: ConfigPatch.Builder.() -> Unit) {
+    private fun apply(change: ConfigChange, block: ConfigPatch.Builder.() -> Unit) {
         val patch = try {
             ConfigPatch.build(block)
         } catch (e: ConfigValidationException) {

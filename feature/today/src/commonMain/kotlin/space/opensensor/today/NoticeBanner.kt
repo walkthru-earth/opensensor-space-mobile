@@ -23,6 +23,7 @@ import space.opensensor.data.protocol.StatusNotice
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.strings.resources.upload_title
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.notice_battery_low
 import space.opensensor.today.resources.notice_flash_fallback
@@ -30,8 +31,8 @@ import space.opensensor.today.resources.notice_hold_full
 import space.opensensor.today.resources.notice_setup_needed
 import space.opensensor.today.resources.notice_storage_stopped
 import space.opensensor.today.resources.notice_time_needed
-import space.opensensor.today.resources.notice_upload_open
 import space.opensensor.today.resources.notice_upload_stopped
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** The line of each STATUS `nt` notice, the board screen's words. */
 internal fun noticeText(notice: StatusNotice): StringResource = when (notice) {
@@ -63,7 +64,7 @@ internal fun NoticeBanner(notice: StatusNotice, modifier: Modifier = Modifier, o
             Icon(AppIcons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
             BodyText(text, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             if (notice == StatusNotice.UPLOAD_STOPPED && onOpenUpload != null) {
-                TextButton(onClick = onOpenUpload) { Text(stringResource(Res.string.notice_upload_open)) }
+                TextButton(onClick = onOpenUpload) { Text(stringResource(SharedRes.string.upload_title)) }
             }
         }
     }

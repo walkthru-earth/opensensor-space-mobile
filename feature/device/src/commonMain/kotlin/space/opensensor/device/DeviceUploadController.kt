@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.DeviceBusyException
 import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.InvalidConfigException
@@ -163,7 +164,7 @@ internal class DeviceUploadController(
         val base = form.draft ?: return false
         val link = ui()
         if (s.working || s.testing || !link.canEdit || link.snapshot.syncRunning) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
         val now = nowEpochS()
@@ -188,8 +189,18 @@ internal class DeviceUploadController(
             } catch (_: UnansweredException) {
                 true
             } catch (e: Exception) {
-                val (result, field) = failure(e)
-                update(gen) { it.copy(working = false, result = result, rejected = field, form = it.form?.copy(checked = true)) }
+                val (result, field) = failure(e, carried = plan.carriedKeys)
+                val reread = readAfter(result)
+                update(gen) {
+                    it.copy(
+                        working = false,
+                        result = result,
+                        rejected = field,
+                        form = it.form?.copy(checked = true),
+                        stored = reread?.first ?: it.stored,
+                        status = reread?.second ?: it.status,
+                    )
+                }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -246,6 +257,9 @@ internal class DeviceUploadController(
         }
     }
 
+    /** The `up.` keys the plan's requests carry, `.add` parts folded into their base key. */
+    private val UploadPlan.Ready.carriedKeys: Set<String> get() = requests.flatMap { it.keys }.mapTo(HashSet()) { it.removeSuffix(".add") }
+
     /** One request on a link of its own, as it opens no draft. */
     private suspend fun writeOne(patch: ConfigPatch) = source.onUploadLink(bluetoothOnly = false) { link -> answered { link.write(patch) } }
 
@@ -280,7 +294,7 @@ internal class DeviceUploadController(
     fun test() {
         val s = _state.value
         if (s.working || s.testing || !ui().canEdit || !s.hasTarget) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return
         }
         val before = s.status?.test?.at
@@ -320,7 +334,7 @@ internal class DeviceUploadController(
     private fun run(done: DeviceUploadResult, closeForm: Boolean = false, clearTest: Boolean = false, block: suspend (gen: Int) -> Unit) {
         val s = _state.value
         if (s.working || s.testing || !ui().canEdit) {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return
         }
         _state.value = s.copy(working = true, result = null, rejected = null)
@@ -334,7 +348,8 @@ internal class DeviceUploadController(
                 DeviceUploadResult.NOT_CONFIRMED
             } catch (e: Exception) {
                 val (result, field) = failure(e)
-                update(gen) { it.copy(working = false, result = result, rejected = field) }
+                val reread = readAfter(result)
+                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = reread?.second ?: it.status) }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -401,17 +416,30 @@ internal class DeviceUploadController(
     /** No answer came to a request, so the board may have taken it. */
     private class UnansweredException(cause: Exception) : Exception(cause)
 
-    /** The result line of a refused request, and the field the board named when the app knows it. */
-    private fun failure(e: Exception): Pair<DeviceUploadResult, UploadField?> = when (e) {
+    /**
+     * Pages 8 and 11 again after [DeviceUploadResult.KEYS_NEEDED], so the card shows the target without
+     * its keys and the form asks for them. Null for any other result, whose refusal changed nothing.
+     */
+    private suspend fun readAfter(result: DeviceUploadResult) =
+        if (result == DeviceUploadResult.KEYS_NEEDED) readTargetQuietly() to readStatusQuietly() else null
+
+    /**
+     * The result line of a refused request, and the field the board named when the app knows it. A
+     * secret the board names that is not among the [carried] keys was refused because the board holds
+     * none, as after it dropped them, so it is [DeviceUploadResult.KEYS_NEEDED].
+     */
+    private fun failure(e: Exception, carried: Set<String> = emptySet()): Pair<DeviceUploadResult, UploadField?> = when (e) {
         is SecretNeedsBluetoothException -> {
-            notify(DeviceConfigNotice.SecretNeedsBluetooth)
+            notify(DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth))
             DeviceUploadResult.NEEDS_BLUETOOTH to null
         }
-        is InvalidConfigException -> DeviceUploadResult.REJECTED to UploadField.ofDetail(e.key)
+        is InvalidConfigException -> UploadField.ofDetail(e.key).let { field ->
+            (if (field?.secret == true && field.wire !in carried) DeviceUploadResult.KEYS_NEEDED else DeviceUploadResult.REJECTED) to field
+        }
         is DeviceBusyException -> if (e.frame.detail == DETAIL_DRAFT_HELD) {
             DeviceUploadResult.DRAFT_HELD to null
         } else {
-            notify(DeviceConfigNotice.Busy)
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             DeviceUploadResult.FAILED to null
         }
         is NotAllowedOnLinkException -> (if (e.frame.detail == DETAIL_BLE_AUTH) DeviceUploadResult.NEEDS_PAIRING else DeviceUploadResult.NEEDS_BLUETOOTH) to null
