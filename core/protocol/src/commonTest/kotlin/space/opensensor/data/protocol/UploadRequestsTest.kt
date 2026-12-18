@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The upload request shapes, order and size limits of the firmware "Request shapes" rules. */
@@ -158,6 +159,44 @@ class UploadRequestsTest {
         assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.SECRET])
         val cleared = ready(moved.copy(keyId = "EXAMPLEKEYID", secret = "example-secret", ca = CaChange.Clear), stored)
         assertEquals("", cleared.requests.first().encode().lines().first { it.startsWith("up.ca=") }.substringAfter('='))
+    }
+
+    /**
+     * Firmware #284. A generic endpoint change over LAN, serial or a link that may not carry secrets
+     * erases the stored keys, and page 8 reads back incomplete. The form then asks for both keys,
+     * which only bonded Bluetooth may send.
+     */
+    @Test
+    fun `a generic target whose keys the board dropped asks for both keys again`() {
+        val dropped = UploadTarget.parse(
+            """{"up":{"on":1,"kind":"s3","complete":0,"draft":0,"gen":5,"create_only":"auto","ca_set":0,"ca_sha256":"",""" +
+                """"s3":{"flavor":"generic","region":"eu-central-1","bucket":"things","style":"path","http_lan":0,"key_id_set":0,"secret_set":0}}}""",
+            page9 = """{"up":{"endpoint":"https://s3.eu-central-1.wasabisys.com"}}""",
+        )
+        assertEquals(false, dropped.complete)
+        val draft = assertNotNull(UploadDraft.of(dropped))
+        assertFalse(UploadRequests.keysRenewed(draft, dropped), "the endpoint is the stored one")
+        val invalid = assertIs<UploadPlan.Invalid>(UploadRequests.plan(draft, dropped, null, NOW))
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, invalid.problems[UploadField.SECRET])
+        val keyed = ready(draft.copy(keyId = keyId, secret = secret), dropped)
+        assertTrue(keyed.carriesSecret)
+        assertShapes(keyed.requests)
+    }
+
+    /** Firmware 109afb3 `Config::commit` drops the keys when the endpoint text changes at all. */
+    @Test
+    fun `any change to the endpoint text asks for the keys again`() {
+        val endpoint = "https://10.0.0.5:9000"
+        val stored = UploadTarget(kind = UploadKind.S3, endpoint = endpoint, s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true))
+        val same = UploadDraft(UploadKind.S3, endpoint = endpoint, region = "us-east-1", bucket = "things", prefix = "dev")
+        assertFalse(UploadRequests.keysRenewed(same, stored))
+        for (moved in listOf("http://10.0.0.5:9000", "https://10.0.0.5:9001", "https://10.0.0.5:9000/", "HTTPS://10.0.0.5:9000")) {
+            assertTrue(UploadRequests.keysRenewed(same.copy(endpoint = moved, httpLan = moved.startsWith("http:")), stored), moved)
+        }
+        val http = assertIs<UploadPlan.Invalid>(UploadRequests.plan(same.copy(endpoint = "http://10.0.0.5:9000", httpLan = true), stored, null, NOW))
+        assertEquals(UploadProblem.REQUIRED, http.problems[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, http.problems[UploadField.SECRET])
     }
 
     @Test

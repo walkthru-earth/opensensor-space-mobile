@@ -27,7 +27,7 @@ class BundledTemplateBytesTest {
             "templates/" + e.getValue("href").jsonPrimitive.content to e.getValue("desc").jsonPrimitive.content
         }
 
-    /** opensensor-space-firmware dc55ab8 `docs/shared/templates`, unchanged since 8d418c7. The template pins equal their index desc. */
+    /** opensensor-space-firmware 109afb3 `docs/shared/templates`, unchanged since 8d418c7. The template pins equal their index desc. */
     private val pinned = mapOf(
         "templates/index.json" to "f53dc900f2395187096101854a2ef005d9f32a8a5ed2a283ee47083ac556cde6",
         "templates/elecrow-crowpanel-epaper-42/c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243.json" to

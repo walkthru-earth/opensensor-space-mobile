@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.TodaySoFar
@@ -22,7 +23,6 @@ import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.sync.FileOutcome
 import space.opensensor.today.TodayArchive
-import space.opensensor.today.TodayNotice
 import space.opensensor.today.TodaySnapshot
 import space.opensensor.today.TodaySource
 import space.opensensor.data.SyncProgress as RunProgress
@@ -163,9 +163,9 @@ internal class CompanionTodaySource(
         )
     }.stateIn(scope, SharingStarted.Eagerly, TodaySnapshot(address = address))
 
-    private val local = MutableSharedFlow<TodayNotice>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val local = MutableSharedFlow<DeviceMessage>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    override val notices: Flow<TodayNotice> = merge(state.today.notices, local)
+    override val notices: Flow<DeviceMessage> = merge(state.today.notices, local)
 
     /** The one Bluetooth link is open to this sensor. Nothing is sent to another one. */
     private val linked: Boolean get() = state.connectedLanForThing(thingFor(address)) != null || (state.selectedId == address && state.connected)
@@ -174,7 +174,7 @@ internal class CompanionTodaySource(
         // A closed link shows Reconnect, so a stale tap has nothing to send.
         if (!linked) return
         if (state.today.busy || state.syncBusy || lanBusy) {
-            local.tryEmit(TodayNotice.Busy)
+            local.tryEmit(DeviceMessage.Busy)
             return
         }
         // SensorSync checks a fresh STATUS through the common clock policy before LIST on either
@@ -187,7 +187,7 @@ internal class CompanionTodaySource(
     private fun send(command: SensorCommand) {
         if (!linked) return
         if (state.today.busy || state.syncBusy || lanBusy) {
-            local.tryEmit(TodayNotice.Busy)
+            local.tryEmit(DeviceMessage.Busy)
             return
         }
         actions.command(address, command)

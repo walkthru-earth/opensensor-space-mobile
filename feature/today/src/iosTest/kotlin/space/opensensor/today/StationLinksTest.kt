@@ -21,10 +21,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.DeviceMessage
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.nav_debug
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.nav_back
-import space.opensensor.today.resources.nav_debug
 import space.opensensor.today.resources.nav_device_settings
 import space.opensensor.today.resources.station_files
 import space.opensensor.today.resources.station_history
@@ -33,6 +34,7 @@ import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The Station page is the hub of one sensor (#117). Its More card opens History and Files at every
@@ -43,7 +45,7 @@ import kotlin.test.assertFailsWith
 class StationLinksTest {
     private object Source : TodaySource {
         override val snapshot: StateFlow<TodaySnapshot> = MutableStateFlow(TodaySnapshot(name = "Kitchen"))
-        override val notices = emptyFlow<TodayNotice>()
+        override val notices = emptyFlow<DeviceMessage>()
         override fun sync() = Unit
         override fun flush() = Unit
         override fun stopSync() = Unit
@@ -69,7 +71,7 @@ class StationLinksTest {
                 labels["more"] = stringResource(Res.string.station_more)
                 labels["history"] = stringResource(Res.string.station_history)
                 labels["files"] = stringResource(Res.string.station_files)
-                labels["debug"] = stringResource(Res.string.nav_debug)
+                labels["debug"] = stringResource(SharedRes.string.nav_debug)
                 StationLinksCard(DetailLevel.SIMPLE, onAction = { actions += it })
             }
         }
@@ -88,7 +90,7 @@ class StationLinksTest {
         var debug = ""
         setContent {
             MaterialTheme {
-                debug = stringResource(Res.string.nav_debug)
+                debug = stringResource(SharedRes.string.nav_debug)
                 StationLinksCard(DetailLevel.DEVELOPER, onAction = { actions += it })
             }
         }
@@ -107,7 +109,7 @@ class StationLinksTest {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
                 val c = controller ?: TodayController(scope, Source, MutableStateFlow(DetailLevel.SIMPLE)).also { controller = it }
-                back = stringResource(Res.string.nav_back)
+                back = stringResource(SharedRes.string.action_back)
                 gear = stringResource(Res.string.nav_device_settings)
                 history = stringResource(Res.string.station_history)
                 TodayScreen(c, UnitFormatter.Metric, onAction = { actions += it })

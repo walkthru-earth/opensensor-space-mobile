@@ -109,7 +109,6 @@ import space.opensensor.device.resources.lan_title
 import space.opensensor.device.resources.lan_token_explain
 import space.opensensor.device.resources.lan_token_held
 import space.opensensor.device.resources.lan_token_missing
-import space.opensensor.device.resources.msg_secret_needs_bluetooth
 import space.opensensor.device.resources.pairing_default_pin
 import space.opensensor.device.resources.pairing_display
 import space.opensensor.device.resources.pairing_fixed
@@ -200,6 +199,7 @@ import space.opensensor.device.resources.wifi_unknown
 import space.opensensor.family.air.PlantowerBatchCandidate
 import space.opensensor.family.air.SensorLabel
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.msg_secret_needs_bluetooth
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** Shown for a value the device did not report. Never a made up default. */
@@ -470,7 +470,7 @@ fun LanCard(
 fun ReconnectOverBluetooth(state: DeviceConfigUiState, onReconnectBle: () -> Unit, modifier: Modifier = Modifier) {
     if (!state.ready || state.overBle) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        InfoNote(stringResource(Res.string.msg_secret_needs_bluetooth))
+        InfoNote(stringResource(SharedRes.string.msg_secret_needs_bluetooth))
         OutlinePillButton(
             stringResource(Res.string.lan_reconnect_ble),
             onClick = onReconnectBle,

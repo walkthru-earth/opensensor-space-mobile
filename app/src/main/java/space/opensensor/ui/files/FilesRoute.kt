@@ -11,15 +11,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.app.R
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.files.DeviceFilesAction
 import space.opensensor.files.FileMetricsScreen
 import space.opensensor.files.FilesScreen
+import space.opensensor.strings.resources.nav_disconnect
 import space.opensensor.ui.components.CollectEvents
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.components.showScreenMessage
 import space.opensensor.ui.permissions.rememberNotificationPermission
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The Android host of the shared Files screen (`:feature:files`). It adds what only Android has
@@ -83,7 +86,7 @@ fun FilesRoute(
         idleHint = stringResource(R.string.files_connect_to_list),
         menuTail = { close ->
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.nav_disconnect)) },
+                text = { Text(stringResource(SharedRes.string.nav_disconnect)) },
                 leadingIcon = { Icon(AppIcons.LinkOff, contentDescription = null) },
                 onClick = {
                     close()

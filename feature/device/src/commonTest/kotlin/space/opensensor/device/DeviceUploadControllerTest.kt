@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.DeviceErrorException
@@ -25,9 +26,12 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadProblem
 import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
@@ -144,7 +148,7 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     }
 
     override fun refreshConfig() = Unit
-    override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = Unit
+    override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = Unit
     override fun reboot() = Unit
     override fun scanWifi() = Unit
     override fun clearWifiScan() = Unit
@@ -281,6 +285,88 @@ class DeviceUploadControllerTest {
         assertFalse(upload.hasTarget)
     }
 
+    /** A committed generic S3 target, with its keys or with the keys the board dropped (firmware #284). */
+    private fun generic(keys: Boolean) = UploadTarget(
+        on = false,
+        kind = UploadKind.S3,
+        kindText = "s3",
+        complete = keys,
+        gen = if (keys) 1 else 2,
+        s3 = S3Target(flavor = S3Flavor.GENERIC, region = "eu-central-1", bucket = "things", style = S3Style.PATH, httpLan = false, keyIdSet = keys, secretSet = keys),
+        endpoint = "https://s3.eu-central-1.wasabisys.com",
+        prefix = "dev",
+    )
+
+    @Test
+    fun aTargetWhoseKeysTheBoardDroppedAsksForThemOverBluetooth() = runTest {
+        val source = UploadSource(transport = TransportKind.LAN).apply { target = generic(keys = false) }
+        val c = controller(source)
+        val upload = c.state.value.upload
+        assertTrue(upload.keysDropped)
+        assertTrue(upload.showsKeysDroppedWarning)
+        assertFalse(upload.hasTarget)
+        c.openUploadForm()
+        val form = c.state.value.upload
+        assertEquals(S3Flavor.GENERIC, form.form?.draft?.flavor)
+        assertFalse(form.secretStored(UploadField.KEY_ID))
+        assertEquals(UploadProblem.REQUIRED, form.problems(UploadSecrets.NONE)[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, form.problems(UploadSecrets.NONE)[UploadField.SECRET])
+        assertFalse(c.saveUpload(keys))
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.NEEDS_BLUETOOTH, c.state.value.upload.result)
+
+        assertFalse(DeviceUploadState(stored = generic(keys = true)).keysDropped)
+        assertFalse(DeviceUploadState(stored = generic(keys = true)).showsKeysDroppedWarning)
+        assertFalse(DeviceUploadState(stored = UploadTarget(on = false, complete = false, gen = 0)).keysDropped)
+    }
+
+    /**
+     * Firmware #284. Another link changed the generic endpoint over LAN after this phone read page 8,
+     * so the board dropped the keys. Over bonded Bluetooth it keeps the endpoint and finds no stored
+     * key, so it refuses a commit that keeps them with `ERROR` 12 `up.s3.key_id`.
+     */
+    @Test
+    fun aCommitRefusedForKeysItDidNotCarryReadsTheTargetAgainAndAsksForThemOverBluetooth() = runTest {
+        val source = UploadSource().apply { target = generic(keys = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "field")
+        source.target = generic(keys = false)
+        source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_KEY_ID)
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.KEYS_NEEDED, upload.result)
+        assertEquals(UploadField.KEY_ID, upload.rejected)
+        assertTrue(upload.keysDropped)
+        assertEquals(UploadProblem.REQUIRED, upload.problems(UploadSecrets.NONE)[UploadField.KEY_ID])
+        assertFalse(upload.showsKeysDroppedWarning, "the result line says it")
+        assertEquals("field", upload.form?.draft?.prefix)
+    }
+
+    /**
+     * The same refusal when the owner renews only the secret and keeps the key id. The board names
+     * the key id, which the request did not carry, so it is still [DeviceUploadResult.KEYS_NEEDED].
+     */
+    @Test
+    fun aRefusalOfTheKeptKeyIdWhenOnlyTheSecretWasSentAsksForTheKeys() = runTest {
+        val source = UploadSource().apply { target = generic(keys = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        assertTrue(c.state.value.upload.secretStored(UploadField.KEY_ID))
+        val stopped = UploadStatus(state = UploadState.STOPPED, err = UploadError.CONFIG)
+        source.target = generic(keys = false)
+        source.status = stopped
+        source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_KEY_ID)
+        assertTrue(c.saveUpload(UploadSecrets(secret = SECRET)))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.KEYS_NEEDED, upload.result)
+        assertEquals(UploadField.KEY_ID, upload.rejected)
+        assertTrue(upload.keysDropped)
+        assertEquals(stopped, upload.status)
+        assertFalse(upload.secretStored(UploadField.KEY_ID))
+    }
+
     @Test
     fun aDraftHeldByAnotherLinkSaysSoAndDiscardsNothing() = runTest {
         val source = UploadSource()
@@ -393,7 +479,7 @@ class DeviceUploadControllerTest {
         source.snapshot.value = source.snapshot.value.copy(busy = true)
         c.testUpload()
         assertTrue(source.sent.isEmpty())
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Busy), out)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.Device(DeviceMessage.Busy)), out)
     }
 
     @Test

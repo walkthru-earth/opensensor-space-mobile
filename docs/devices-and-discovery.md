@@ -79,7 +79,7 @@ Rules.
    `core/model/bundled/templates/`, byte for byte, with
    `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/` from the
    repo root. Set the firmware checkout `ref` in `.github/workflows/verify.yml` to the commit copied,
-   so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `dc55ab8` (unchanged since `8d418c7`) and holds
+   so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `109afb3` (unchanged since `8d418c7`) and holds
    four boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW CrowPanel e-paper SEN63C
    (`elecrow-crowpanel-epaper-42`) and Waveshare ESP32-S3-ePaper-3.97 SEN63C (`waveshare-esp32-s3-epaper-397`). Labels, decimals, scales and the primary come from the
    template hints and the registry. Add an `AppProfile` overlay for that `dict` under
@@ -579,7 +579,7 @@ access key, secret, `sck_` key or SAS into the card. The card keeps it in memory
 `DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is
 never stored, synced, logged, copied or read back, and the field has no reveal, so a key is always
 masked. A Save the phone stops on a field problem or a missing pairing keeps the typed keys, so the
-owner fixes that field only. Another kind, flavour or endpoint host asks for every key again, as a key
+owner fixes that field only. Another kind, flavour or endpoint asks for every key again, as a key
 belongs to one provider. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
 switcher snapshot and keeps the mask on while the screen is recorded or mirrored, but it cannot
 block a still screenshot, which then shows the masked field. A request carrying a key goes only over
@@ -591,7 +591,21 @@ request would still take that link (`boundUploadLink`). When the link closed, or
 that a new request would take first, the plan stops, sends nothing on any other link, discards its
 draft on the held link as best effort, shows *not confirmed* and reads the pages again. A request
 that gets no answer counts the same way, as the board may have taken it, so a commit with no answer
-is never shown as kept. Every other `up.` key may go over LAN. Each preset links to its
+is never shown as kept. Every other `up.` key may go over LAN. When a commit from a link that may not
+carry keys (LAN, serial or a Bluetooth link outside random or fixed pairing) changes the endpoint
+of a generic S3 target, the board erases its key id and secret (firmware #284). Page 8 then reads
+`complete` 0 with `key_id_set` and `secret_set` 0, so the card says the keys were dropped, offers
+no *Keep stored* and Save asks for both keys, which only bonded Bluetooth may send. Until then the
+board refuses a commit that keeps the keys with `ERROR` 12 `up.s3.key_id`. When that comes for a
+key the request did not carry, as after another link changed the endpoint since the last read, the
+card reads the pages again and shows the same words (`DeviceUploadResult.KEYS_NEEDED`). That holds
+per key, so a refused key id is `KEYS_NEEDED` when the owner sent only a new secret. The endpoint
+counts as changed when its text differs at all, scheme, case, port or path, as on the board, so the
+form asks for the keys before such a Save rather than after the board dropped them. The board
+also refuses `up.on=1` in the request that drops the keys, which the app never sends, as `up.on`
+always goes alone. A pasted CA is one or two PEM
+`CERTIFICATE` blocks, each header ending its line with at most one space and one CR before the line
+feed, as the board's mbedtls reader needs (`UploadRules.caPem`). Each preset links to its
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 

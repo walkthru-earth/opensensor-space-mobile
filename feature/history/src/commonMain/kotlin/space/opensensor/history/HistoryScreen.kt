@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,9 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,6 +47,7 @@ import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
@@ -60,6 +58,8 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.localDateOf
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
+import space.opensensor.designsystem.BrandCard
+import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
@@ -69,8 +69,10 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
+import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
+import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.preferredLanguage
@@ -80,7 +82,6 @@ import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_touch
 import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
-import space.opensensor.history.resources.history_back
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
 import space.opensensor.history.resources.history_current
@@ -137,7 +138,9 @@ import space.opensensor.history.resources.info_history_body4
 import space.opensensor.history.resources.info_history_body5
 import space.opensensor.history.resources.info_history_body5_simple
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.action_back
 import space.opensensor.units.UnitFormatter
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * Day, Week, Month and Year of one thing from the phone archive, the same screen on Android and
@@ -163,8 +166,8 @@ fun HistoryScreen(
     Scaffold(topBar = topBar) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
             if (state.initializing) {
                 item(key = "loading") { HistoryStateMessage(stringResource(Res.string.history_loading), PeacockExpression.WORKING) }
@@ -254,17 +257,17 @@ fun HistoryScreen(
     }
 }
 
-/** The header on both phones, a back arrow to the Station page, the title and optional [actions]. */
+/**
+ * The header on both phones, the shared [ThingTopBar] of every page of one sensor. A back arrow to the
+ * Station page, the title, and the [transport] chip when the caller passes one (Detailed and up).
+ */
 @Composable
-fun HistoryTopBar(onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
-        actions = actions,
+fun HistoryTopBar(onBack: (() -> Unit)?, transport: TransportKind? = null) {
+    ThingTopBar(
         title = { Text(stringResource(Res.string.history_title), Modifier.semantics { heading() }) },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(AppIcons.ArrowBack, contentDescription = stringResource(Res.string.history_back)) }
-            }
-        },
+        onBack = onBack,
+        backLabel = stringResource(SharedRes.string.action_back),
+        transport = transport,
     )
 }
 
@@ -363,79 +366,77 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     val s = remember(state.series, level.detailed) { if (level.detailed) state.series else state.series?.withoutFlagged() }
     val zone = state.zone
     var selected by remember(state.range, state.toS, state.metric) { mutableStateOf<HistoryColumn?>(null) }
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Eyebrow(metricLabel(state.metric), heading = true)
-                Spacer(Modifier.width(6.dp))
-                Eyebrow(units.unit(state.metric.unit), uppercase = false)
-                Spacer(Modifier.weight(1f))
-                if (s != null && !s.isEmpty) Eyebrow(stringResource(Res.string.history_covered, (s.coverage * 100).toInt()), uppercase = false)
-            }
-            Spacer(Modifier.height(8.dp))
-            when {
-                state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
-                s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
-                s.isEmpty -> EmptySpan(state)
-                else -> {
-                    val columns = remember(s, zone) {
-                        when (state.range) {
-                            HistoryRange.DAY, HistoryRange.WEEK -> Columns.rebinHours(s)
-                            HistoryRange.MONTH -> Columns.rebinLocalDays(s, zone)
-                            HistoryRange.YEAR -> Columns.rebinLocalWeeks(s, zone)
-                        }
-                    }
+    BrandCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(metricLabel(state.metric), heading = true)
+            Spacer(Modifier.width(6.dp))
+            Eyebrow(units.unit(state.metric.unit), uppercase = false)
+            Spacer(Modifier.weight(1f))
+            if (s != null && !s.isEmpty) Eyebrow(stringResource(Res.string.history_covered, (s.coverage * 100).toInt()), uppercase = false)
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
+            s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
+            s.isEmpty -> EmptySpan(state)
+            else -> {
+                val columns = remember(s, zone) {
                     when (state.range) {
-                        HistoryRange.DAY -> {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                DayRing(
-                                    columns = columns,
-                                    metric = state.metric,
-                                    dayStartS = s.fromS,
-                                    dayEndS = s.toS,
-                                    mean = s.mean,
-                                    coverage = s.coverage,
-                                    nowS = nowS,
-                                    selected = selected,
-                                    zone = zone,
-                                    units = units,
-                                    showStep = level.detailed,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        HistoryRange.MONTH, HistoryRange.YEAR -> {
-                            val days = remember(s, zone) { Columns.rebinLocalDays(s, zone) }
-                            CalendarHeatmap(days, state.metric, s.fromS, s.toS, onPickDay = { onOpenDay(it.startS) }, zone = zone, units = units, showStep = level.detailed)
-                            InfoNote(stringResource(Res.string.history_tap_day))
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        HistoryRange.WEEK -> Unit
+                        HistoryRange.DAY, HistoryRange.WEEK -> Columns.rebinHours(s)
+                        HistoryRange.MONTH -> Columns.rebinLocalDays(s, zone)
+                        HistoryRange.YEAR -> Columns.rebinLocalWeeks(s, zone)
                     }
-                    BandColumnChart(
-                        columns = columns,
-                        metric = state.metric,
-                        range = state.range,
-                        fromS = s.fromS,
-                        toS = s.toS,
-                        selected = selected,
-                        onSelect = { selected = it },
-                        height = if (state.range == HistoryRange.DAY) 170.dp else 200.dp,
-                        zone = zone,
-                        units = units,
-                        level = level,
-                    )
-                    Text(
-                        averagingNote(state.range, state.metric, level),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    SelectedColumn(selected, state, units, level.detailed)
-                    Spacer(Modifier.height(8.dp))
-                    Summary(s, units, level.detailed)
-                    if (level.detailed && s.flaggedRows > 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
                 }
+                when (state.range) {
+                    HistoryRange.DAY -> {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            DayRing(
+                                columns = columns,
+                                metric = state.metric,
+                                dayStartS = s.fromS,
+                                dayEndS = s.toS,
+                                mean = s.mean,
+                                coverage = s.coverage,
+                                nowS = nowS,
+                                selected = selected,
+                                zone = zone,
+                                units = units,
+                                showStep = level.detailed,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    HistoryRange.MONTH, HistoryRange.YEAR -> {
+                        val days = remember(s, zone) { Columns.rebinLocalDays(s, zone) }
+                        CalendarHeatmap(days, state.metric, s.fromS, s.toS, onPickDay = { onOpenDay(it.startS) }, zone = zone, units = units, showStep = level.detailed)
+                        InfoNote(stringResource(Res.string.history_tap_day))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    HistoryRange.WEEK -> Unit
+                }
+                BandColumnChart(
+                    columns = columns,
+                    metric = state.metric,
+                    range = state.range,
+                    fromS = s.fromS,
+                    toS = s.toS,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    height = if (state.range == HistoryRange.DAY) 170.dp else 200.dp,
+                    zone = zone,
+                    units = units,
+                    level = level,
+                )
+                Text(
+                    averagingNote(state.range, state.metric, level),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                SelectedColumn(selected, state, units, level.detailed)
+                Spacer(Modifier.height(8.dp))
+                Summary(s, units, level.detailed)
+                if (level.detailed && s.flaggedRows > 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
             }
         }
     }

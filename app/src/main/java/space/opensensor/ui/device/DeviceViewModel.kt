@@ -41,7 +41,6 @@ import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ThingStatus
 import space.opensensor.data.ble.TransportKind
-import space.opensensor.data.fake.FakeTransport
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.lan.LanDevice
 import space.opensensor.data.local.database.KnownDevice
@@ -52,7 +51,6 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.settings.DetailLevel
-import space.opensensor.device.DeviceConfigChange
 import space.opensensor.device.DeviceConfigController
 import space.opensensor.device.DeviceConfigNotice
 import space.opensensor.device.DeviceConfigSnapshot
@@ -83,7 +81,7 @@ data class DeviceUiState(
     val syncRunning: Boolean = false,
     /** A background worker or Collect all holds this device, see [ThingStatus]. */
     val heldInBackground: Boolean = false,
-    val isFake: Boolean = false,
+    val isDemo: Boolean = false,
     val detailLevel: DetailLevel = DetailLevel.SIMPLE,
     /** The phone has the companion-device feature (the "wake when nearby" setup can be offered). */
     val companionSupported: Boolean = false,
@@ -144,7 +142,7 @@ class DeviceViewModel @AssistedInject constructor(
     val lanReconnectAvailable: StateFlow<Boolean> = combine(enrolledDevice, repository.lanDevices) { known, discovered ->
         hasLanReconnectTarget(known, discovered)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-    private val fakeEndpoint = deviceAddress == FakeTransport.FAKE_ADDRESS || deviceAddress == FakeTransport.FAKE_LAN_ADDRESS
+    private val demoEndpoint = repository.isDemoAddress(deviceAddress)
 
     val sensorInstallation: StateFlow<SensorInstallation?> = sensorInstallationDao.observeCurrent(deviceAddress)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -192,8 +190,8 @@ class DeviceViewModel @AssistedInject constructor(
             info = info,
             status = status,
             config = config,
-            isFake = repository.isFake || fakeEndpoint,
-            bonded = session?.address?.let { repository.isFake || transportFactory.isBonded(it) } == true,
+            isDemo = repository.isDemo || demoEndpoint,
+            bonded = session?.address?.let { repository.isDemo || transportFactory.isBonded(it) } == true,
         )
     }
     private val core = combine(sessionCore, enrolledDevice) { base, enrolled -> base.copy(name = base.name ?: enrolled?.name) }
@@ -224,7 +222,7 @@ class DeviceViewModel @AssistedInject constructor(
             syncRunning = activity.syncRunning,
             heldInBackground = activity.heldInBackground,
             detailLevel = level,
-            companionSupported = companionPresence.supported && !base.isFake,
+            companionSupported = companionPresence.supported && !base.isDemo,
             companionBusy = companionBusy,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceUiState())
@@ -263,18 +261,7 @@ class DeviceViewModel @AssistedInject constructor(
             block(boundUploadLink(held, { current() }) { session, patch -> repository.writeUploadOn(session, patch) })
         }
 
-        override fun applyConfig(patch: ConfigPatch, change: DeviceConfigChange) = repository.applyConfig(
-            patch,
-            when (change) {
-                DeviceConfigChange.PAIRING -> DeviceMessage.ConfigChange.PAIRING
-                DeviceConfigChange.WIFI_SENT -> DeviceMessage.ConfigChange.WIFI_SENT
-                DeviceConfigChange.WIFI_ON -> DeviceMessage.ConfigChange.WIFI_ON
-                DeviceConfigChange.WIFI_OFF -> DeviceMessage.ConfigChange.WIFI_OFF
-                DeviceConfigChange.LAN_ON -> DeviceMessage.ConfigChange.LAN_ON
-                DeviceConfigChange.LAN_OFF -> DeviceMessage.ConfigChange.LAN_OFF
-                DeviceConfigChange.BONDS_CLEARED -> DeviceMessage.ConfigChange.BONDS_CLEARED
-            },
-        )
+        override fun applyConfig(patch: ConfigPatch, change: DeviceMessage.ConfigChange) = repository.applyConfig(patch, change)
 
         override fun reboot() = repository.rebootAndReconnect()
         override fun scanWifi() = repository.startWifiScan()
@@ -394,7 +381,7 @@ class DeviceViewModel @AssistedInject constructor(
         localEvents.tryEmit(ScreenMessage.Text(message, isError = !ok))
         reconnectAfterCompanion?.let { (address, name) ->
             reconnectAfterCompanion = null
-            if (address == addr) repository.connect(address, name, fake = false, preference = TransportPreference.BLE_ONLY)
+            if (address == addr) repository.connect(address, name, demo = false, preference = TransportPreference.BLE_ONLY)
         }
     }
 
@@ -404,12 +391,12 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         val addr = s.address ?: return
         repository.disconnect()
-        repository.connect(addr, s.name, fake = s.isFake, preference = TransportPreference.BLE_ONLY)
+        repository.connect(addr, s.name, demo = s.isDemo, preference = TransportPreference.BLE_ONLY)
     }
 
     fun reconnect() {
         val s = uiState.value
-        repository.connect(deviceAddress, s.name, fake = fakeEndpoint)
+        repository.connect(deviceAddress, s.name, demo = demoEndpoint)
     }
 
     fun reconnectLanOnly() {
@@ -430,4 +417,4 @@ internal fun Flow<DeviceEvent>.screenMessages(): Flow<ScreenMessage> =
 
 /** The secret refused on LAN, as the shared controller's notice that offers the Bluetooth reconnect. */
 internal fun Flow<DeviceEvent>.configNotices(): Flow<DeviceConfigNotice> =
-    filter { it.isSecretNeedsBluetooth() }.map { DeviceConfigNotice.SecretNeedsBluetooth }
+    filter { it.isSecretNeedsBluetooth() }.map { DeviceConfigNotice.Device(DeviceMessage.SecretNeedsBluetooth) }

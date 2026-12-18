@@ -5,8 +5,6 @@
   Compose resources keep a plain apostrophe, there is no backslash escape here.
 -->
 <resources>
-    <string name="nav_debug">Debug</string>
-    <string name="msg_background_owns_command">Background sync is using this sensor. Wait for it to finish.</string>
     <string name="debug_link_busy">The link to this sensor is busy. Try again in a moment.</string>
 
     <plurals name="scan_files">

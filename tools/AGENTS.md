@@ -9,6 +9,7 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `hooks/ktlint.sh` | The pre-commit ktlint run on the staged Kotlin files, with a pinned binary |
 | `setup-signing.sh` | Creates the release keystore under `secrets/` and sets the GitHub Actions signing secrets. It never prints a password |
 | `check_apk_abis.py` | Fails when an APK ships native code for an ABI the app does not support. `verify.yml` and `release.yml` run it |
+| `check_no_demo.py` | Fails when a release APK, its R8 mapping or an iOS Release `.app` carries the debug demo sensor of `:core:demo`. `release.yml` runs it on the release APK. `verify.yml` runs it with `--expect-present` on the debug APK and the Debug simulator app, and on the device Release app |
 | `check_live_key_drift.py` | Fails when the firmware has a LIVE dictionary digest the app fixtures do not know. `live-key-drift.yml` runs it |
 | `check_discover_collection.py` | Fails when the live Discover Collection lists no cells file the app can draw. `live-key-drift.yml` runs it |
 | `make_parquet_fixtures.py` | Builds the Parquet reader fixtures of `:core:parquet` with PyArrow as the oracle |
@@ -19,13 +20,14 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `discover-fixture/make_openaq_fixture.py` | Writes the OpenAQ aggregates fixture of the `:core:publicfeed` tests |
 | `discover-fixture/make_basemap_style.mjs` | Writes the light and dark basemap styles of `:ui:map` |
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
+| `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 1.36 MB, with DuckDB spatial |
 | `history-benchmark/` | `:tools:history-benchmark`, a kotlinx-benchmark of the History derive on a synthetic day. Its README has the commands, and its results do not qualify phone latency |
 
 ## Rules
 
 - The `make_*_fixtures.py` builders and `validate_parquet_samples.py` run from the firmware
   checkout so its pixi environment supplies PyArrow and DuckDB. The `discover-fixture/` Python
-  scripts and `places/make_places.py` run with `uv run` from this repo. The header of each script
+  scripts, `places/make_places.py` and `places/make_countries.py` run with `uv run` from this repo. The header of each script
   gives the exact command.
 - A generated fixture is committed with the script that wrote it. Regenerate it with the script,
   never by hand.

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="history_title">History</string>
-    <string name="history_back">Back</string>
     <string name="history_loading">Loading archive…</string>
     <string name="history_from">History from</string>
     <string name="history_current">Current</string>

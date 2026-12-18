@@ -283,4 +283,21 @@ class UploadRulesTest {
         assertEquals(UploadProblem.LENGTH, UploadRules.caPem(cert + " ".repeat(4096)))
         assertEquals("LS0tLS1CRUdJTg==", UploadRules.caBase64("-----BEGIN"))
     }
+
+    /** Firmware #284 takes the header line as the pinned mbedtls PEM reader does. */
+    @Test
+    fun `a CA header ends its line with at most one space and one CR before it`() {
+        val body = "TUlJQkV4YW1wbGVPbmx5\n-----END CERTIFICATE-----\n"
+        fun pem(afterHeader: String) = "-----BEGIN CERTIFICATE-----$afterHeader$body"
+        assertNull(UploadRules.caPem(pem("\n")))
+        assertNull(UploadRules.caPem(pem("\r\n")))
+        assertNull(UploadRules.caPem(pem(" \n")))
+        assertNull(UploadRules.caPem(pem(" \r\n")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("  \n")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("\t\n")))
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("\r")))
+        // A second block is held to the same rule.
+        assertEquals(UploadProblem.CA_FORMAT, UploadRules.caPem(pem("\n") + pem("")))
+    }
 }

@@ -22,6 +22,7 @@ import space.opensensor.data.ArchiveTimeSummary
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceEvent
 import space.opensensor.data.DeviceFacade
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.DeviceOwnership
 import space.opensensor.data.ReconnectState
 import space.opensensor.data.SyncProgress
@@ -34,7 +35,6 @@ import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.coroutines.ApplicationScope
-import space.opensensor.data.fake.FakeTransport
 import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.TodaySoFar
 import space.opensensor.data.local.database.KnownDevice
@@ -44,7 +44,6 @@ import space.opensensor.data.settings.AppSettings
 import space.opensensor.designsystem.LinkRetry
 import space.opensensor.today.TodayArchive
 import space.opensensor.today.TodayController
-import space.opensensor.today.TodayNotice
 import space.opensensor.today.TodaySnapshot
 import space.opensensor.today.TodaySource
 import space.opensensor.today.pm25NowCast
@@ -141,7 +140,7 @@ private class RepositoryTodaySource(
     enrolled: Flow<KnownDevice?>,
     todaySoFar: Flow<TodaySoFar?>,
 ) : TodaySource {
-    private val fakeEndpoint = address == FakeTransport.FAKE_ADDRESS || address == FakeTransport.FAKE_LAN_ADDRESS
+    private val demoEndpoint = repository.isDemoAddress(address)
 
     override val snapshot: StateFlow<TodaySnapshot> = combine(
         repository.session, repository.connectionState, repository.info, repository.status, repository.live,
@@ -176,7 +175,7 @@ private class RepositoryTodaySource(
     }.stateIn(scope, SharingStarted.Eagerly, TodaySnapshot(address = address))
 
     /** Only the clock question. Info and error lines are shown from [DeviceFacade.events]. */
-    override val notices: Flow<TodayNotice> = emptyFlow()
+    override val notices: Flow<DeviceMessage> = emptyFlow()
 
     /** Collection applies the automatic clock rule. */
     override fun sync() = repository.syncAll()
@@ -186,7 +185,7 @@ private class RepositoryTodaySource(
     override fun stopSync() = repository.cancelSync()
 
     override fun reconnect() {
-        repository.connect(address, snapshot.value.name, fake = fakeEndpoint)
+        repository.connect(address, snapshot.value.name, demo = demoEndpoint)
     }
 
     override fun disconnect() = repository.disconnect()
