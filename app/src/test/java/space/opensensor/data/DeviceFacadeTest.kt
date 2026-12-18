@@ -1636,7 +1636,8 @@ class DeviceFacadeTest {
             // The 1 MiB benchmark file only slows the tests down.
             it.files.removeAll { f -> f.name.startsWith("benchmarks/") }
         }
-        val rawKnown = InMemoryKnownDeviceDao()
+        val thingEpochs = InMemoryThingEpochDao()
+        val rawKnown = InMemoryKnownDeviceDao(thingEpochs)
         val knownDao = SecureKnownDeviceDao(rawKnown, PrefixCipher())
         val archived = InMemoryArchivedFileDao()
         val lan = TestLanTargets()
@@ -1644,7 +1645,6 @@ class DeviceFacadeTest {
         val appScope = CoroutineScope(SupervisorJob() + dispatcher)
         val factory = TestTransports(device, appScope)
         val identityClaims = DeviceIdentityClaims()
-        val thingEpochs = InMemoryThingEpochDao()
         val places = MemoryThingPlaces()
         val setupWatch = ThingSetupWatch()
 
@@ -2003,7 +2003,7 @@ class DeviceFacadeTest {
         override fun markMigrationComplete() = Unit
     }
 
-    private class InMemoryKnownDeviceDao : KnownDeviceDao {
+    private class InMemoryKnownDeviceDao(private val epochs: InMemoryThingEpochDao) : KnownDeviceDao {
         private val state = MutableStateFlow<List<KnownDevice>>(emptyList())
         private val rows get() = state.value
         override fun observeAll(): Flow<List<KnownDevice>> = state
@@ -2054,6 +2054,7 @@ class DeviceFacadeTest {
         override suspend fun delete(address: String) {
             state.value = rows.filterNot { it.address == address }
         }
+        override suspend fun deleteThingEpochs(address: String) = epochs.drop(address)
 
         private fun replace(device: KnownDevice) {
             state.value = rows.filterNot { it.address == device.address } + device
@@ -2110,7 +2111,7 @@ class DeviceFacadeTest {
         }
         override suspend fun forDevice(address: String) = rows.filter { it.address == address }
         override fun observeForDevice(address: String): Flow<List<ThingEpoch>> = flowOf(forDeviceNow(address))
-        override suspend fun forget(address: String) { rows.removeAll { it.address == address } }
+        fun drop(address: String) { rows.removeAll { it.address == address } }
         private fun forDeviceNow(address: String) = rows.filter { it.address == address }
     }
 

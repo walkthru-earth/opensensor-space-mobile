@@ -29,9 +29,13 @@ class AutoSyncTest {
 
     private class Records : KnownRecordStorage {
         private var records = emptyList<KnownRecord>()
-        override fun load(): List<KnownRecord> = records
+        override suspend fun load(): Result<List<KnownRecord>> = Result.success(records)
         override fun save(records: List<KnownRecord>) {
-            this.records = records
+            val saved = records.mapTo(HashSet()) { it.peripheral.uppercase() }
+            this.records = records + this.records.filterNot { it.peripheral.uppercase() in saved }
+        }
+        override suspend fun forget(peripheral: String) {
+            records = records.filterNot { it.peripheral.equals(peripheral, ignoreCase = true) }
         }
     }
 
