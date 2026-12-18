@@ -100,6 +100,34 @@ class QuotaEnforcerTest {
     }
 
     @Test
+    fun clearAlsoRemovesTheTierFilesAnOlderBuildLeftAndATrimKeepsThem() = runTest {
+        val tree = FakeTree()
+        val untouchable = tree.untouchable()
+        // A .tiers name under the archive is not a leftover of the derived cache, so it stays.
+        tree.file("$base/archive/s1/day=2026-10-01.tiers", 10, 0)
+        tree.file("$derived/s1/day=2026-10-01.parquet", 100, 10)
+        tree.file("$derived/s1/day=2026-10-01.manifest.json", 10, 0)
+        tree.file("$derived/s1/day=2026-10-01.tiers", 500, 0)
+        val quota = DerivedQuota(QuotaEnforcer(roots, tree)) { 1L shl 40 }
+
+        // A trim never touches them, they do not count toward the quota.
+        quota.enforce()
+        quota.holding { }
+        assertTrue(tree.deleted.isEmpty())
+
+        // The Settings clear removes them with the day files, so the History cache size drops to the manifests (#395).
+        assertEquals(1, quota.clear().leftovers)
+        assertEquals(listOf("$derived/s1/day=2026-10-01.manifest.json"), tree.files.keys.filter { it.startsWith(derived) })
+        assertTrue("$base/archive/s1/day=2026-10-01.tiers" in tree.files)
+        for (path in untouchable) assertTrue(path in tree.files, "kept $path")
+
+        // A clear deferred by a hold removes them when the hold ends.
+        tree.file("$derived/s2/day=2026-10-02.tiers", 500, 0)
+        quota.holding { quota.clear() }
+        assertTrue("$derived/s2/day=2026-10-02.tiers" !in tree.files)
+    }
+
+    @Test
     fun aDerivedRootUnderTheQuotaIsLeftAlone() {
         val tree = FakeTree()
         tree.file("$derived/s1/2026-10-01.parquet", 100, 10)

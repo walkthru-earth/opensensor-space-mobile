@@ -352,8 +352,10 @@ then lists and zips the day files inside
 fails to build is not listed, and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
 no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
-are left for iOS to purge with the rest of Caches. No code reads, counts or exports them, so there is
-no migration (owner decision 14, no backward compatibility).
+are never read or exported, and the quota skips them. The History cache size in Settings counts
+them, so Clear History cache removes them with the day files (`DerivedQuota.clear`), and iOS may purge
+them with the rest of Caches before that. There is no startup migration (owner decision 14, no backward
+compatibility).
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt

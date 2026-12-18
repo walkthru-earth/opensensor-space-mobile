@@ -595,6 +595,10 @@ class HistoryDeriverTest {
             val indexed = put("thing=$thing/day=2026-09-17/raw.parquet", board)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             index.put(indexed.copy(indexedAtEpochMs = null))
+            // The export path keeps a day a waiting file holds, by the same rule as the pass (#395).
+            deriver.ensureDailyFiles()
+            assertEquals(listOf(SEP_17), days.rows.map { it.epochDay })
+            assertTrue(isDayFile(SEP_17))
             deriver.deriveStale()
             assertEquals(listOf(SEP_17), days.rows.map { it.epochDay })
             assertTrue(isDayFile(SEP_17))
