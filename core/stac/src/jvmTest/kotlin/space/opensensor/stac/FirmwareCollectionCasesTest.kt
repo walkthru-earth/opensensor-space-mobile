@@ -60,9 +60,7 @@ class FirmwareCollectionCasesTest {
             val files = case["files"]!!.jsonArray.map { file(it.jsonObject) }
             assertEquals(case["latest"]!!.jsonPrimitive.int, UploadedFile.latest(files), "$name latest file")
             val ledger = assertNotNull(CollectionLedger.ofFiles(files), name)
-            // The cases run the board's writer alone, not its page 11 gate, so refusal may differ (see
-            // ThingCollections.refusal, the U+3000 host of "host named like the producer").
-            val built = assertNotNull(ThingCollections.build(template, footer, owner, ledger), "$name refused")
+            val built = assertNotNull(ThingCollections.build(template, footer, owner, ledger), "$name refused ${ThingCollections.refusal(owner)}")
             val expected = case["collection"]!!.jsonObject
             val at = CanonicalJson.difference(expected, built)
             assertNull(at, "$name differs at $at\n$built\nfrom the board's\n$expected")
