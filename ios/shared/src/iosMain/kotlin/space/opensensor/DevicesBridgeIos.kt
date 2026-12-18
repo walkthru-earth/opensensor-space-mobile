@@ -1,12 +1,13 @@
 package space.opensensor
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
@@ -21,54 +22,73 @@ import space.opensensor.data.protocol.Advertisement
 /**
  * The known records in the Room `known_device` table Android uses (#303). Names, things and ids
  * only. The LAN token stays in the Keychain, so its column stays empty on iOS. Earlier things are
- * the table's thing epochs. A sensor that leaves the list loses its row and its epochs, so one
- * enrolled again after Forget lists no older things. Writes leave the main thread in order, and
- * only the newest list waits.
+ * the table's thing epochs. A save only adds or refreshes rows. Only [forget] removes a row and its
+ * epochs, as on Android, so a failed or partial read never leads to a delete (#394). Saves and
+ * forgets leave the main thread in the order they were made.
  */
 internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val epochs: ThingEpochDao) : KnownRecordStorage {
-    private val writes = Channel<List<KnownRecord>>(Channel.CONFLATED)
+    private sealed interface Op {
+        class Save(val list: List<KnownRecord>) : Op
+
+        class Forget(val address: String, val done: CompletableDeferred<Unit>) : Op
+    }
+
+    private val ops = Channel<Op>(Channel.UNLIMITED)
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-            for (list in writes) {
-                try {
-                    write(list)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    println("known sensors not saved: ${e::class.simpleName}")
+            for (op in ops) {
+                when (op) {
+                    is Op.Save -> try {
+                        write(op.list)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        println("known sensors not saved: ${e::class.simpleName}")
+                    }
+                    is Op.Forget -> try {
+                        devices.forget(op.address)
+                        op.done.complete(Unit)
+                    } catch (e: CancellationException) {
+                        op.done.completeExceptionally(e)
+                        throw e
+                    } catch (e: Exception) {
+                        op.done.completeExceptionally(e)
+                    }
                 }
             }
         }
     }
 
-    // Read once, before any sensor opens, so the continuity check always sees the saved sensors.
-    override fun load(): List<KnownRecord> = try {
-        runBlocking(Dispatchers.Default) {
-            devices.allByLastConnected().mapNotNull { row ->
-                val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
-                val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
-                val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
-                KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
-            }
-        }
+    // Off the main thread. A row with an invalid thing or hardware id is left out and left alone.
+    override suspend fun load(): Result<List<KnownRecord>> = try {
+        Result.success(withContext(Dispatchers.Default) { read() })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         println("known sensors not read: ${e::class.simpleName}")
-        emptyList()
+        Result.failure(e)
+    }
+
+    private suspend fun read(): List<KnownRecord> = devices.allByLastConnected().mapNotNull { row ->
+        val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
+        val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
+        val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
+        KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
     }
 
     override fun save(records: List<KnownRecord>) {
-        writes.trySend(records)
+        ops.trySend(Op.Save(records))
     }
 
+    override suspend fun forget(peripheral: String) {
+        val done = CompletableDeferred<Unit>()
+        ops.send(Op.Forget(peripheral.uppercase(), done))
+        done.await()
+    }
+
+    /** Adds or refreshes each of [list] and its epochs. Never removes a row. */
     internal suspend fun write(list: List<KnownRecord>) {
-        val keep = list.mapTo(HashSet()) { it.peripheral.uppercase() }
-        devices.allByLastConnected().filter { it.address !in keep }.forEach {
-            devices.delete(it.address)
-            epochs.forget(it.address)
-        }
         for (r in list) {
             val address = r.peripheral.uppercase()
             val seen = r.lastSeenMs ?: 0L

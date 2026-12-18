@@ -79,6 +79,11 @@ class SecureKnownDeviceDao(
 
     override suspend fun delete(address: String) = delegate.delete(address)
 
+    override suspend fun deleteThingEpochs(address: String) = delegate.deleteThingEpochs(address)
+
+    /** The delegate's own [KnownDeviceDao.forget], so the row and its epochs still go in one transaction. */
+    override suspend fun forget(address: String) = delegate.forget(address)
+
     /** Plaintext token hex for [address], see [lanCredential]. */
     suspend fun lanToken(address: String): String? = lanCredential(address)?.tokenHex
 

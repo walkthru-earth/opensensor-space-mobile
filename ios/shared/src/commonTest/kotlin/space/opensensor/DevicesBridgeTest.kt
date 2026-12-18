@@ -39,10 +39,15 @@ class DevicesBridgeTest {
     private val a = "11111111-1111-1111-1111-111111111111"
     private val b = "22222222-2222-2222-2222-222222222222"
 
+    /** Saves add or refresh, as Room does. Only [forget] removes a record. */
     private class MemoryStorage(var records: List<KnownRecord> = emptyList()) : KnownRecordStorage {
-        override fun load(): List<KnownRecord> = records
+        override suspend fun load(): Result<List<KnownRecord>> = Result.success(records)
         override fun save(records: List<KnownRecord>) {
-            this.records = records
+            val saved = records.mapTo(HashSet()) { it.peripheral.uppercase() }
+            this.records = records + this.records.filterNot { it.peripheral.uppercase() in saved }
+        }
+        override suspend fun forget(peripheral: String) {
+            records = records.filterNot { it.peripheral.equals(peripheral, ignoreCase = true) }
         }
     }
 
@@ -143,6 +148,49 @@ class DevicesBridgeTest {
         assertEquals(listOf("st-a", "st-old"), bridge.thingsFor(a))
         val rejected = bridge.sensorOpened(a, "Other", "st-other", "112233445566")
         assertFalse(rejected.accepted, "the saved hardware id guards the first open")
+    }
+
+    @Test fun aSensorOpenedBeforeTheSavedRecordsAnswerIsRefusedAndTheStartNeverWaits() = runTest {
+        val saved = KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10)
+        val answer = CompletableDeferred<Unit>()
+        val slow = object : KnownRecordStorage {
+            override suspend fun load(): Result<List<KnownRecord>> {
+                answer.await()
+                return Result.success(listOf(saved))
+            }
+            override fun save(records: List<KnownRecord>) = Unit
+            override suspend fun forget(peripheral: String) = Unit
+        }
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), slow, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        assertTrue(bridge.knownNow().isEmpty(), "the bridge is built before the read answers")
+
+        val early = bridge.sensorOpened(a, "Other", "st-other", "112233445566")
+        assertFalse(early.accepted, "no sensor opens before the continuity check can see the saved ones")
+        assertEquals(CompanionNotice.VERIFICATION_FAILED, early.notice)
+
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(a), bridge.knownNow().map { it.id })
+        assertEquals(CompanionNotice.HARDWARE_CHANGED, bridge.sensorOpened(a, "Other", "st-other", "112233445566").notice)
+    }
+
+    @Test fun aFailedReadListsNoSavedSensorAndRemovesNone() = runTest {
+        val storage = object : KnownRecordStorage {
+            val saved = mutableListOf<List<KnownRecord>>()
+            val forgotten = mutableListOf<String>()
+            override suspend fun load(): Result<List<KnownRecord>> = Result.failure(IllegalStateException("disk"))
+            override fun save(records: List<KnownRecord>) {
+                saved += records
+            }
+            override suspend fun forget(peripheral: String) {
+                forgotten += peripheral
+            }
+        }
+        val bridge = bridge(storage = storage)
+        assertTrue(bridge.knownNow().isEmpty())
+        assertTrue(bridge.sensorOpened(b, "Porch", "st-b", "112233445566").accepted, "a sensor still opens after a failed read")
+        assertEquals(listOf(b), storage.saved.last().map { it.peripheral }, "the save names only what this run saw")
+        assertTrue(storage.forgotten.isEmpty(), "only a Forget removes a record, so the sensors the read missed stay saved")
     }
 
     @Test fun changedHardwareCannotReplaceSavedIdentityOrItsArchiveThing() {

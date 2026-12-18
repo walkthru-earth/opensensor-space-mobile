@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.background.BackgroundSyncDevice
@@ -124,4 +125,18 @@ interface KnownDeviceDao {
 
     @Query("DELETE FROM known_device WHERE address = :address")
     suspend fun delete(address: String)
+
+    /** Every Thing epoch at [address], with or without a row. Only [forget] calls it. */
+    @Query("DELETE FROM thing_epoch WHERE address = :address")
+    suspend fun deleteThingEpochs(address: String)
+
+    /**
+     * Forget on both phones. Drops the row at [address] and every Thing epoch there, epochs left with
+     * no row included, in one transaction, so a failure keeps both and Forget can run again (#394).
+     */
+    @Transaction
+    suspend fun forget(address: String) {
+        delete(address)
+        deleteThingEpochs(address)
+    }
 }
