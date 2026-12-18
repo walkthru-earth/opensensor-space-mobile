@@ -367,4 +367,23 @@
     <string name="upload_on_button">بدء الرفع</string>
     <string name="upload_forget_confirm">يحذف المستشعر إعدادات التخزين ومفاتيحه ويتوقف عن الرفع. تبقى الملفات المرفوعة في مكانها. ألغِ المفتاح لدى المزوّد أيضًا.</string>
     <string name="upload_forget_button">نسيان</string>
+    <string name="publish_title">ما سينشره المستشعر</string>
+    <string name="publish_info">يرفع المستشعر مع ملفاته ملخصًا قصيرًا عنها يسمى المجموعة. هذا هو الملخص كما سيكتبه المستشعر من الإعدادات المحفوظة عليه.</string>
+    <string name="publish_info_more">يضيف المستشعر التواريخ والمنطقة وأعمدة القياس عند الرفع. لا تدخل المفاتيح فيه أبدًا.</string>
+    <string name="publish_name_board">اسم طراز المستشعر</string>
+    <string name="publish_by">الناشر</string>
+    <string name="publish_host">الاستضافة لدى</string>
+    <string name="publish_mirror">نسخة من</string>
+    <string name="publish_where">تذهب الملفات إلى</string>
+    <string name="publish_license">الترخيص</string>
+    <string name="publish_license_value">CC BY 4.0</string>
+    <string name="publish_show">اعرض ملف الملخص</string>
+    <string name="publish_hide">أخفِ ملف الملخص</string>
+    <string name="publish_copy">انسخ ملف الملخص</string>
+    <string name="publish_copied">تم النسخ</string>
+    <string name="publish_partial">يضيف المستشعر التواريخ والمنطقة والأعمدة.</string>
+    <string name="publish_no_provider">لن ينشر المستشعر ملخصًا بعد. أضف الجهة في بطاقة بيانات الموقع.</string>
+    <string name="publish_no_host_url">لن ينشر المستشعر ملخصًا بعد. يحتاج مستضيف البيانات إلى رابط. أضف الرابط في بطاقة بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
+    <string name="publish_no_source_url">لن ينشر المستشعر ملخصًا بعد. هذا التخزين نسخة من مصدر آخر. أضف رابط البيانات الأصلية في إعدادات التخزين.</string>
+    <string name="publish_not_written">لن ينشر المستشعر ملخصًا. تحقق من اسم الموقع والوصف بحثًا عن أحرف مخفية، وتحقق من إعدادات التخزين.</string>
 </resources>

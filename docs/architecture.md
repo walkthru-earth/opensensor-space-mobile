@@ -59,7 +59,7 @@ flowchart TB
   STR --> SY & UN
   DS --> HI & AQ & SY
   MP --> PF & DS & PM
-  FE --> SY & HI & PF & SE & UN & TH & DS & MP & PM & STR
+  FE --> SY & HI & PF & SE & UN & TH & DS & MP & PM & STR & SC
   APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & DS & MP & PM
   IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & DS & MP & PM & STR
   IOS --> IS
@@ -75,7 +75,7 @@ Each feature module takes only what its screen needs.
 | `:feature:today` | `:core:history`, `:core:settings`, `:core:sync`, `:core:units`, `:ui:designsystem` |
 | `:feature:history` | `:core:history`, `:core:settings`, `:core:units`, `:ui:designsystem`, `:ui:map` |
 | `:feature:files` | `:core:history`, `:core:settings`, `:core:sync`, `:ui:designsystem`, `:ui:strings` |
-| `:feature:device` | `:core:history`, `:core:publicfeed`, `:core:settings`, `:core:sync`, `:ui:designsystem`, `:ui:map`, `:ui:permissions` |
+| `:feature:device` | `:core:history`, `:core:publicfeed`, `:core:settings`, `:core:stac`, `:core:sync`, `:ui:designsystem`, `:ui:map`, `:ui:permissions` |
 | `:feature:setup` | `:core:thing`, `:feature:device`, `:ui:permissions` |
 | `:feature:settings` | `:core:settings`, `:core:units`, `:ui:designsystem` |
 | `:feature:debug` | `:core:sync`, `:ui:designsystem` |

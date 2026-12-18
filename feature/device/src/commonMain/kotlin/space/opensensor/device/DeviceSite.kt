@@ -10,7 +10,9 @@ enum class DeviceSiteResult { SAVED, FAILED, NOT_CONFIRMED, READ_FAILED }
 /**
  * The owner site of the sensor (firmware #148). [stored] is the board's last answer from pages 5 and
  * 6, [draft] what the user typed. [supported] is null until the board answered, false when page 5
- * says the board has no site keys, and then the fields stay hidden.
+ * says the board has no site keys, and then the fields stay hidden. [stale] is true after a save that
+ * failed or got no readback, when the board may hold a site [stored] does not show, until the next
+ * read or a confirmed save.
  */
 data class DeviceSiteState(
     val supported: Boolean? = null,
@@ -18,6 +20,7 @@ data class DeviceSiteState(
     val stored: ThingSite = ThingSite(),
     val draft: ThingSite = ThingSite(),
     val result: DeviceSiteResult? = null,
+    val stale: Boolean = false,
 ) {
     /** The first problem of each drafted value, shown under its field. */
     val problems: Map<SiteField, SiteProblem> get() = draft.problems()
