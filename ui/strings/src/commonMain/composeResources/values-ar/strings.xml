@@ -20,6 +20,8 @@
     <string name="batch_value">%1$s µg/m³</string>
     <string name="action_not_now">ليس الآن</string>
     <string name="action_back">رجوع</string>
+    <string name="action_show">عرض</string>
+    <string name="action_hide">إخفاء</string>
     <string name="perm_continue">متابعة</string>
     <string name="perm_open_settings">فتح الإعدادات</string>
     <string name="nav_settings">الإعدادات</string>

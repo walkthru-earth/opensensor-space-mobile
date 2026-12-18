@@ -2,7 +2,7 @@ package space.opensensor.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +22,7 @@ import space.opensensor.settings.SettingsScreen as SharedSettingsScreen
  */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val libraryList: suspend () -> String = remember(resources) {
         { withContext(Dispatchers.IO) { resources.openRawResource(R.raw.aboutlibraries).use { it.readBytes().decodeToString() } } }
     }

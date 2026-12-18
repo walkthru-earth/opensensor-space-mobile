@@ -21,6 +21,9 @@
     <string name="batch_value">%1$s µg/m³</string>
     <string name="action_not_now">Not now</string>
     <string name="action_back">Back</string>
+    <!-- Opens or closes a hidden value or a section of text. -->
+    <string name="action_show">Show</string>
+    <string name="action_hide">Hide</string>
     <string name="perm_continue">Continue</string>
     <string name="perm_open_settings">Open settings</string>
     <string name="nav_settings">Settings</string>

@@ -43,10 +43,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.resources.Res
-import space.opensensor.designsystem.resources.document_hide
-import space.opensensor.designsystem.resources.document_show
 import space.opensensor.designsystem.resources.info_close
 import space.opensensor.designsystem.resources.info_more
+import space.opensensor.strings.resources.action_hide
+import space.opensensor.strings.resources.action_show
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * One explanation behind a small "i". The default view of a card shows a title, its value and one
@@ -126,8 +127,8 @@ data class DocumentSection(val heading: String, val body: String)
 @Composable
 fun DocumentSheet(title: String, intro: String, sections: List<DocumentSection>, onDismiss: () -> Unit) {
     val close = stringResource(Res.string.info_close)
-    val show = stringResource(Res.string.document_show)
-    val hide = stringResource(Res.string.document_hide)
+    val show = stringResource(SharedRes.string.action_show)
+    val hide = stringResource(SharedRes.string.action_hide)
     val open = remember { mutableStateMapOf<Int, Boolean>() }
     val paragraphs = remember(sections) { sections.map { section -> section.body.split(Regex("\n[ \t]*\n")).filter(String::isNotBlank) } }
     ModalBottomSheet(

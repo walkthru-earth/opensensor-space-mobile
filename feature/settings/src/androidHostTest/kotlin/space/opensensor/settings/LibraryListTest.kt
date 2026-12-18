@@ -51,8 +51,8 @@ class LibraryListTest {
             LibraryNotice("org.maplibre.nativeffi", "0.202611.0", listOf("org.maplibre.nativeffi/maplibre-native.md")),
             LibraryNotice("org.maplibre.compose", "0.21.0", listOf("org.maplibre.compose/LICENSE.txt")),
         )
-        val files = NOTICE_FILES.associate { (name, _) -> name to "text of $name" }
-        val sections = noticeSections(files, list, index, { "text of $it" }, "Libraries in this app")
+        val files = NOTICE_FILES.associateWith { "text of $it" }
+        val sections = noticeSections(files, list, index, { "text of $it" }, "Libraries in this app") { "$it font" }
         val headings = sections.map(DocumentSection::heading)
         assertEquals("NOTICE", headings.first())
         assertEquals("Libraries in this app", headings[1])
@@ -60,7 +60,7 @@ class LibraryListTest {
         assertTrue("BSD 2-Clause License" in headings && "BSD 3-Clause License" in headings)
         assertTrue("org.maplibre.nativeffi 0.202611.0, maplibre-native.md" in headings)
         assertFalse(headings.any { it.startsWith("org.maplibre.compose") })
-        assertEquals(listOf("Cairo font, SIL Open Font License 1.1", "Quicksand font, SIL Open Font License 1.1"), headings.takeLast(2))
+        assertEquals(listOf("Cairo font", "Quicksand font"), headings.takeLast(2))
         assertTrue(sections.all { it.body.isNotBlank() })
     }
 

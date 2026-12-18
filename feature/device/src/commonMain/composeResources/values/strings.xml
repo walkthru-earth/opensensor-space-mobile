@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="action_hide">Hide</string>
     <string name="bonds_confirm">The sensor forgets every phone, including this one. You will enter the code again.</string>
     <string name="bonds_count">phones paired with the device</string>
     <string name="bonds_explain">The sensor remembers up to 3 phones and forgets the oldest. Clearing them also forgets this phone, so the next Bluetooth connection asks for the code again.</string>

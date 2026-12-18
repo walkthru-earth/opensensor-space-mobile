@@ -82,5 +82,6 @@
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>
     <string name="settings_notices_body">الرخص والإشعارات المذكورة أدناه، للمكتبات والخطوط وبيانات الخرائط التي بُني بها هذا التطبيق. اضغط على عنوان لقراءته. النصوص باللغة الإنجليزية.</string>
+    <string name="settings_notices_font">خط %1$s، رخصة SIL للخطوط المفتوحة 1.1</string>
     <string name="settings_notices_libraries">المكتبات في هذا التطبيق</string>
 </resources>

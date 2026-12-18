@@ -79,7 +79,6 @@ import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.switchRowSemantics
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.device.resources.Res
-import space.opensensor.device.resources.action_hide
 import space.opensensor.device.resources.bonds_count
 import space.opensensor.device.resources.bonds_explain
 import space.opensensor.device.resources.bonds_forget
@@ -199,6 +198,7 @@ import space.opensensor.device.resources.wifi_unknown
 import space.opensensor.family.air.PlantowerBatchCandidate
 import space.opensensor.family.air.SensorLabel
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_hide
 import space.opensensor.strings.resources.msg_secret_needs_bluetooth
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -587,7 +587,7 @@ fun WifiCard(
                     TextButton(onClick = {
                         onClearScan()
                         picked = null
-                    }) { Text(stringResource(Res.string.action_hide)) }
+                    }) { Text(stringResource(SharedRes.string.action_hide)) }
                 }
                 if (scan.accessPoints.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
