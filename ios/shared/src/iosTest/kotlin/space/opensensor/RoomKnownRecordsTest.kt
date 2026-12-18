@@ -3,11 +3,14 @@ package space.opensensor
 import androidx.room.Room
 import kotlinx.coroutines.runBlocking
 import space.opensensor.data.local.database.AppDatabase
+import space.opensensor.data.local.database.KnownDevice
+import space.opensensor.data.local.database.KnownDeviceDao
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
-/** The iOS known records in Room. Forget drops a sensor's row and its thing epochs (#351). */
+/** The iOS known records in Room. Only Forget drops a sensor's row and its thing epochs (#351, #394). */
 class RoomKnownRecordsTest {
     private val db = AppDatabase.configured(Room.inMemoryDatabaseBuilder<AppDatabase>())
     private val records = RoomKnownRecords(db.knownDeviceDao(), db.thingEpochDao())
@@ -25,10 +28,11 @@ class RoomKnownRecordsTest {
                 KnownRecord(porch, "Porch", "st-porch", "112233445566", 10, olderThings = listOf("st-porch-old")),
             ),
         )
-        assertEquals(listOf("st-old"), records.load().single { it.peripheral == kitchen }.olderThings)
+        assertEquals(listOf("st-old"), records.load().getOrThrow().single { it.peripheral == kitchen }.olderThings)
 
         // Forget the kitchen sensor, then enroll it again on a new thing.
-        records.write(listOf(KnownRecord(porch, "Porch", "st-porch", "112233445566", 10, olderThings = listOf("st-porch-old"))))
+        records.forget(kitchen.lowercase())
+        assertEquals(null, db.knownDeviceDao().get(kitchen))
         assertEquals(emptyList(), db.thingEpochDao().forDevice(kitchen))
         records.write(
             listOf(
@@ -37,8 +41,41 @@ class RoomKnownRecordsTest {
             ),
         )
 
-        val loaded = records.load().associateBy { it.peripheral }
+        val loaded = records.load().getOrThrow().associateBy { it.peripheral }
         assertEquals(emptyList(), loaded.getValue(kitchen).olderThings)
         assertEquals(listOf("st-porch-old"), loaded.getValue(porch).olderThings, "a sensor still on the list keeps its epochs")
+    }
+
+    @Test
+    fun aFailedReadThenASaveKeepsEveryRowAndEpoch() = runBlocking {
+        records.write(
+            listOf(
+                KnownRecord(kitchen, "Kitchen", "st-new", "aabbccddeeff", 20, olderThings = listOf("st-old")),
+                KnownRecord(porch, "Porch", "st-porch", "112233445566", 10),
+            ),
+        )
+        val unreadable = object : KnownDeviceDao by db.knownDeviceDao() {
+            override suspend fun allByLastConnected(): List<KnownDevice> = error("disk")
+        }
+        val failing = RoomKnownRecords(unreadable, db.thingEpochDao())
+        assertTrue(failing.load().isFailure, "a failed read is a failure, never an empty list")
+
+        // The app goes on with an empty list and saves the one sensor it opens next.
+        failing.write(listOf(KnownRecord(porch, "Porch", "st-porch", "112233445566", 30)))
+
+        val loaded = records.load().getOrThrow().associateBy { it.peripheral }
+        assertEquals(setOf(kitchen, porch), loaded.keys, "the kitchen row survives a save that did not name it")
+        assertEquals(listOf("st-old"), loaded.getValue(kitchen).olderThings, "and so do its epochs")
+    }
+
+    @Test
+    fun aRowTheReadLeavesOutSurvivesTheNextSave() = runBlocking {
+        // A row without a valid hardware id is left out of the read, a partial read.
+        db.knownDeviceDao().upsert(KnownDevice(kitchen, "Kitchen", "st-kitchen", "not-hex", null, 5, 5))
+        val read = records.load().getOrThrow()
+        assertTrue(read.none { it.peripheral == kitchen })
+        records.write(read + KnownRecord(porch, "Porch", "st-porch", "112233445566", 10))
+
+        assertEquals("not-hex", db.knownDeviceDao().get(kitchen)?.deviceId)
     }
 }
