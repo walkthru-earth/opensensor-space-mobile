@@ -17,6 +17,8 @@ checkLibraryNotices(
         files(layout.buildDirectory.file("generated/aboutLibraries/$variant/res/raw/aboutlibraries.json"))
             .builtBy("prepareLibraryDefinitions${variant.replaceFirstChar(Char::uppercase)}")
     },
+    // The release AARs and jars of the index.txt lines with from= folders, to compare notices.
+    noticeArchives("releaseRuntimeClasspath", "aar", "jar"),
     ios = false,
 )
 

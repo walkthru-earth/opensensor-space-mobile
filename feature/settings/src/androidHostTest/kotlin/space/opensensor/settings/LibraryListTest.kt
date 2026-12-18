@@ -83,4 +83,35 @@ class LibraryListTest {
         assertTrue("Copyright (c) 2021 MapLibre contributors" in text)
         assertTrue("Redistributions in binary form must reproduce the above copyright" in text)
     }
+
+    /** Skia's BSD notice and those of the libraries Skiko links into the iOS app ship with Skiko's line. */
+    @Test
+    fun theSkikoNativeNoticesAreBundled() {
+        val dir = File(notices, "libraries")
+        val skiko = parseNoticeIndex(File(dir, "index.txt").readText()).single { it.id == "org.jetbrains.skiko" }
+        val names = skiko.files.map { it.substringAfterLast('/') }
+        listOf("skia-LICENSE", "harfbuzz-COPYING", "icu-LICENSE", "libpng-LICENSE", "libjpeg-turbo-LICENSE.md", "libwebp-COPYING", "expat-COPYING", "zlib-LICENSE", "dng_sdk-LICENSE", "piex-LICENSE")
+            .forEach { assertTrue(it in names, "$it is not on the Skiko line") }
+        assertTrue("Copyright (c) 2011 Google Inc." in File(dir, "org.jetbrains.skiko/skia-LICENSE").readText())
+    }
+
+    /** The from= folders of a line are left out of its files. */
+    @Test
+    fun theIndexSkipsTheFromFolders() {
+        val index = parseNoticeIndex("a.b 1.0 from=META-INF/x/,resources/x/ a.b/one.txt a.b/two.txt\n")
+        assertEquals(listOf(LibraryNotice("a.b", "1.0", listOf("a.b/one.txt", "a.b/two.txt"))), index)
+    }
+
+    /** The Rust standard library notices are HTML, shown as text with their licence texts kept. */
+    @Test
+    fun anHtmlNoticeIsShownAsText() {
+        val path = "org.maplibre.nativeffi/rust-std.html"
+        val text = noticeAsText(path, File(notices, "libraries/$path").readText())
+        assertFalse('<' in text.substringBefore("Out-of-tree"), "markup is left in the head of the text")
+        assertTrue(text.startsWith("Copyright notices for The Rust Standard Library"), text.take(80))
+        assertTrue("hashbrown" in text)
+        assertTrue("Permission is hereby granted, free of charge" in text)
+        assertEquals("a \"b\" <c> & d", noticeAsText("x.html", "<head><title>t</title></head><p>a &#34;b&quot; &lt;c&gt; &amp; d</p>"))
+        assertEquals("plain <p>", noticeAsText("x.txt", "plain <p>"))
+    }
 }

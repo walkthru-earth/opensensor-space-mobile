@@ -5,3 +5,6 @@ core/model/bundled/templates/** -text
 core/stac/src/commonTest/fixtures/stac-opensensor/templates/** -text
 # The stac-opensensor property and scale registries, copied verbatim and pinned by SHA-256 in BundledRegistryBytesTest.
 core/model/bundled/registry/** -text
+# Third-party library notices, copied byte for byte from each library's archive or source and compared
+# with the archives by checkLibraryNotices, so git never converts line endings or adds a final newline.
+feature/settings/src/commonMain/composeResources/files/notices/libraries/** -text

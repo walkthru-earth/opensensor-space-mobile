@@ -37,8 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -47,6 +50,8 @@ import space.opensensor.designsystem.resources.info_close
 import space.opensensor.designsystem.resources.info_more
 import space.opensensor.strings.resources.action_hide
 import space.opensensor.strings.resources.action_show
+import space.opensensor.strings.resources.state_collapsed
+import space.opensensor.strings.resources.state_expanded
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -121,7 +126,8 @@ data class DocumentSection(val heading: String, val body: String)
  * the Close button of [InfoSheet]. Each section shows its heading and opens on a tap, so a long text
  * is laid out only when asked for, and then one paragraph at a time as it scrolls in. The bodies
  * keep their own line breaks and read left to right, as they are English legal text, and each
- * paragraph can be selected and copied.
+ * paragraph can be selected and copied. A heading row says whether its section is expanded or
+ * collapsed and offers the expand or collapse action, so a screen reader announces both.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +135,8 @@ fun DocumentSheet(title: String, intro: String, sections: List<DocumentSection>,
     val close = stringResource(Res.string.info_close)
     val show = stringResource(SharedRes.string.action_show)
     val hide = stringResource(SharedRes.string.action_hide)
+    val expandedState = stringResource(SharedRes.string.state_expanded)
+    val collapsedState = stringResource(SharedRes.string.state_collapsed)
     val open = remember { mutableStateMapOf<Int, Boolean>() }
     val paragraphs = remember(sections) { sections.map { section -> section.body.split(Regex("\n[ \t]*\n")).filter(String::isNotBlank) } }
     ModalBottomSheet(
@@ -156,7 +164,21 @@ fun DocumentSheet(title: String, intro: String, sections: List<DocumentSection>,
                             .fillMaxWidth()
                             .heightIn(min = MinTouchTarget)
                             .clickable(role = Role.Button, onClickLabel = if (expanded) hide else show) { open[index] = !expanded }
-                            .semantics(mergeDescendants = true) { heading() },
+                            .semantics(mergeDescendants = true) {
+                                heading()
+                                stateDescription = if (expanded) expandedState else collapsedState
+                                if (expanded) {
+                                    collapse(hide) {
+                                        open[index] = false
+                                        true
+                                    }
+                                } else {
+                                    expand(show) {
+                                        open[index] = true
+                                        true
+                                    }
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(section.heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))

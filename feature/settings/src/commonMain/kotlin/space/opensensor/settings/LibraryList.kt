@@ -75,16 +75,36 @@ internal fun LibraryList.summary(): String = libraries.joinToString("\n") { lib 
 internal fun LibraryLicence.document(): String = text ?: listOfNotNull(name, url).joinToString("\n")
 
 /**
- * `files/notices/libraries/index.txt`, the own notices of the MIT and BSD libraries, whose
- * copyright lines name the project. Each line is the library id or group, the version the texts come
- * from, then the files. `checkLibraryNotices` keeps it in step with the generated lists.
+ * `files/notices/libraries/index.txt`, the own notices of the libraries whose binaries need more
+ * than the generic licence text. Each line is the library id or group, the version the texts come
+ * from, an optional `from=` list of the folders in the library's own archive the files were copied
+ * from, then the files. `checkLibraryNotices` keeps it in step with the generated lists and with
+ * those archives.
  */
 internal data class LibraryNotice(val id: String, val version: String, val files: List<String>)
 
 internal fun parseNoticeIndex(text: String): List<LibraryNotice> = text.lineSequence()
     .map(String::trim)
     .filter { it.isNotEmpty() && !it.startsWith("#") }
-    .map { it.split(Regex("\\s+")) }
+    .map { line -> line.split(Regex("\\s+")).filterNot { it.startsWith("from=") } }
     .filter { it.size >= 3 }
     .map { LibraryNotice(it[0], it[1], it.drop(2)) }
     .toList()
+
+/**
+ * A notice file as plain text. An `.html` notice, such as the Rust standard library notices MapLibre
+ * Native ships, loses its markup: block ends become blank lines, the `head` and the tags go, and
+ * the character references are decoded. Other files are returned as they are.
+ */
+internal fun noticeAsText(path: String, text: String): String {
+    if (!path.endsWith(".html", ignoreCase = true)) return text
+    val body = text.replace(Regex("<head>[\\s\\S]*?</head>", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("</(p|h[1-6]|li|pre|summary|details|div|ul|table|tr)>|<br\\s*/?>", RegexOption.IGNORE_CASE), "\n\n")
+        .replace(Regex("<[^>]*>"), "")
+        .replace(Regex("&#(\\d+);")) { it.groupValues[1].toIntOrNull()?.takeIf { c -> c in 1..0xFFFF }?.toChar()?.toString() ?: it.value }
+        .replace(Regex("&#[xX]([0-9a-fA-F]+);")) { it.groupValues[1].toIntOrNull(16)?.takeIf { c -> c in 1..0xFFFF }?.toChar()?.toString() ?: it.value }
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&nbsp;", " ").replace("&amp;", "&")
+    return body.lines().joinToString("\n") { if (it.isBlank()) "" else it.trimEnd() }
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+}

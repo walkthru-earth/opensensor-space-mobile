@@ -513,8 +513,10 @@ checks small, coastal, inland and border places. It is the one file the pre-comm
 
 Settings, About, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
 `:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
-that list names, the own notices of its MIT and BSD libraries, and the two font licences. Each
-section opens on a tap, so the 494 KB Android NDK notice is laid out only when read.
+that list names, the own notices of its MIT and BSD libraries and of the libraries whose binaries
+carry code under other licences, and the two font licences. Each section opens on a tap, so the
+494 KB Android NDK notice and the Rust standard library notice (HTML in the AAR, shown as text) are
+laid out only when read. A heading row says whether it is expanded or collapsed.
 
 The library list comes from the [AboutLibraries](https://github.com/mikepenz/AboutLibraries)
 Gradle plugin 15.3.0, applied to `:app` and `:ios:shared` and configured once in
@@ -525,7 +527,8 @@ Android generates one list per variant into its resources as `R.raw.aboutlibrari
 (`prepareLibraryDefinitions<Variant>`). The iOS framework writes the iosArm64 list into its Compose
 resources as `files/aboutlibraries.json`. The plugin's per target task (`exportLibraryDefinitionsIosArm64`)
 finds no library on a native target, as it looks for a `<target>RuntimeClasspath` configuration, so
-`:ios:shared` uses the module task filtered by the target.
+`:ios:shared` uses the module task filtered to `iosArm64CompileKlibraries`, the klibs the device
+framework links.
 
 Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
@@ -533,9 +536,18 @@ ML Kit terms are allowed for the Google Play services and ML Kit groups of the c
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
 iOS list) then fails when an allowed licence has no text in the list, or when an MIT or BSD library
 has no line at its resolved version in `files/notices/libraries/index.txt` of `:feature:settings`.
-A dependency bump that moves one of those libraries therefore fails the gate until its notices are
-copied again from the new artifact or tag, as the comments in `index.txt` say. To add a library,
-add it, run `./gradlew :app:checkLibraryNotices`, and follow what it reports.
+MapLibre Native FFI, Skiko and OkHttp need a line whatever licence the list names, because
+their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and every line that matches a
+listed library must be at its resolved version. A line with `from=` folders names where the
+library's own archive keeps its notices, the MapLibre runtime AAR and iOS klib and the DataStore
+protobuf jar. The check opens the resolved archive and fails for a file in those folders that the
+line does not ship, or ships with other bytes. Git keeps the folder's bytes (`-text` in
+`.gitattributes`), and the end-of-file, whitespace and large-file hooks skip it. Skiko's klib carries
+no notices, so its line lists the licence files of Skia and the libraries it links at the commits
+Skia's `DEPS` pins, with the sources in the comments of `index.txt`. A dependency bump that moves
+one of those libraries therefore fails the gate until its notices are copied again from the new
+artifact or tag, as the comments in `index.txt` say. To add a library, add it, run
+`./gradlew :app:checkLibraryNotices`, and follow what it reports.
 
 ## Uses → affects
 

@@ -3,6 +3,8 @@ package space.opensensor.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.DocumentSection
 import space.opensensor.designsystem.DocumentSheet
@@ -17,14 +19,14 @@ import space.opensensor.settings.resources.settings_notices_libraries
  * notices*. They are byte copies of the repository `NOTICE`, the Apache License
  * 2.0 text of the vendored H3 library (Apache-2.0 section 4) and the OFL texts of the bundled fonts,
  * kept equal by `BundledNoticesTest`. `NOTICE` carries the GeoNames (CC BY 4.0) and Natural Earth
- * credits. The own notices of the MIT and BSD libraries live in `files/notices/libraries/`.
+ * credits. The own notices of the libraries live in `files/notices/libraries/`.
  */
 internal val NOTICE_FILES: List<String> = listOf("NOTICE.txt", "Apache-2.0.txt", "Cairo-OFL.txt", "Quicksand-OFL.txt")
 
 /**
  * The sections of the sheet, in order: `NOTICE`, the app's library list, the licence texts it
- * names (Apache-2.0 once, from the bundled copy), the own notices of the listed MIT and BSD
- * libraries, then the font licences.
+ * names (Apache-2.0 once, from the bundled copy), the own notices of the listed libraries, then
+ * the font licences.
  */
 internal fun noticeSections(
     files: Map<String, String>,
@@ -45,8 +47,8 @@ internal fun noticeSections(
 }
 
 /**
- * The third-party notices sheet, shown once its texts are read. [libraryList] returns the library
- * list the app's build generated (see [LibraryList]).
+ * The third-party notices sheet, shown once its texts are read and parsed off the main thread.
+ * [libraryList] returns the library list the app's build generated (see [LibraryList]).
  */
 @Composable
 internal fun NoticesSheet(libraryList: suspend () -> String, onDismiss: () -> Unit) {
@@ -54,12 +56,14 @@ internal fun NoticesSheet(libraryList: suspend () -> String, onDismiss: () -> Un
     val cairo = stringResource(Res.string.settings_notices_font, "Cairo")
     val quicksand = stringResource(Res.string.settings_notices_font, "Quicksand")
     val sections by produceState<List<DocumentSection>?>(null, librariesHeading, cairo, quicksand) {
-        suspend fun read(path: String) = Res.readBytes("files/notices/$path").decodeToString()
-        val files = NOTICE_FILES.associateWith { read(it) }
-        val list = LibraryList.parse(libraryList())
-        val index = parseNoticeIndex(read("libraries/index.txt"))
-        val texts = index.filter { list.has(it.id) }.flatMap { it.files }.associateWith { read("libraries/$it") }
-        value = noticeSections(files, list, index, texts::getValue, librariesHeading) { if (it == "Cairo") cairo else quicksand }
+        value = withContext(Dispatchers.Default) {
+            suspend fun read(path: String) = Res.readBytes("files/notices/$path").decodeToString()
+            val files = NOTICE_FILES.associateWith { read(it) }
+            val list = LibraryList.parse(libraryList())
+            val index = parseNoticeIndex(read("libraries/index.txt"))
+            val texts = index.filter { list.has(it.id) }.flatMap { it.files }.associateWith { noticeAsText(it, read("libraries/$it")) }
+            noticeSections(files, list, index, texts::getValue, librariesHeading) { if (it == "Cairo") cairo else quicksand }
+        }
     }
     DocumentSheet(
         title = stringResource(Res.string.settings_notices),

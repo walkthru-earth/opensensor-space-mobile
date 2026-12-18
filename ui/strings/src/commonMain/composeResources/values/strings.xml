@@ -24,6 +24,9 @@
     <!-- Opens or closes a hidden value or a section of text. -->
     <string name="action_show">Show</string>
     <string name="action_hide">Hide</string>
+    <!-- The spoken state of a section that opens and closes on a tap. -->
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
     <string name="perm_continue">Continue</string>
     <string name="perm_open_settings">Open settings</string>
     <string name="nav_settings">Settings</string>

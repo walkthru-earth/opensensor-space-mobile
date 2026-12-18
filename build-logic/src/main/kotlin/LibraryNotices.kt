@@ -4,8 +4,11 @@ import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.attributes.Attribute
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.InputDirectory
@@ -42,6 +45,15 @@ object LibraryNotices {
      */
     val NEEDS_OWN_NOTICE: Set<String> = setOf("MIT", "BSD-2-Clause", "BSD-3-Clause")
 
+    /**
+     * Groups or library ids that need an `index.txt` line whatever licence the list names, because
+     * their binaries carry code under other licences: MapLibre Native FFI links MapLibre Native, ICU,
+     * the C++ runtime and the Rust standard library, Skiko links Skia and its third-party libraries
+     * into the iOS app, and OkHttp's Android artifact ships the Public Suffix List (MPL-2.0) as an
+     * asset. The list names that artifact by its root id, `com.squareup.okhttp3:okhttp`.
+     */
+    val ALWAYS_NEEDS_NOTICE: Set<String> = setOf("org.maplibre.nativeffi", "org.jetbrains.skiko", "com.squareup.okhttp3:okhttp")
+
     /** The folder of the per project notices, read by both apps and by [CheckLibraryNotices]. */
     const val NOTICES_DIR: String = "feature/settings/src/commonMain/composeResources/files/notices/libraries"
 }
@@ -65,15 +77,39 @@ fun Project.configureLibraryNotices(configure: AboutLibrariesExtension.() -> Uni
 }
 
 /**
- * Registers `checkLibraryNotices` for the generated library lists [lists] (the tasks that write
- * them are their producers) and adds it to the host gate (`verify`) or, with [ios], to the iOS
- * gate (`verifyIos`).
+ * The archives (AAR, jar or klib) that resolve in [configuration] for the `index.txt` lines with a
+ * `from=` list, so `checkLibraryNotices` can compare the shipped notices with the library's own.
+ * [artifactTypes] are the `artifactType` values to ask for, `null` for the configuration's default.
  */
-fun Project.checkLibraryNotices(lists: Any, ios: Boolean) {
+fun Project.noticeArchives(configuration: String, vararg artifactTypes: String?): FileCollection {
+    val ids = NoticeIndex.read(rootProject.layout.projectDirectory.dir(LibraryNotices.NOTICES_DIR).asFile)
+        .entries.filterValues { it.from.isNotEmpty() }.keys.toSet()
+    val artifactType = Attribute.of("artifactType", String::class.java)
+    // Looked up when the task's inputs are read, as AGP adds its variant configurations late.
+    return files(
+        artifactTypes.map { type ->
+            provider {
+                configurations.getByName(configuration).incoming.artifactView {
+                    lenient(true)
+                    componentFilter { id -> id is ModuleComponentIdentifier && (id.group in ids || "${id.group}:${id.module}" in ids) }
+                    if (type != null) attributes { attribute(artifactType, type) }
+                }.files
+            }
+        },
+    )
+}
+
+/**
+ * Registers `checkLibraryNotices` for the generated library lists [lists] (the tasks that write
+ * them are their producers) and the library [archives] of [noticeArchives], and adds it to the host
+ * gate (`verify`) or, with [ios], to the iOS gate (`verifyIos`).
+ */
+fun Project.checkLibraryNotices(lists: Any, archives: FileCollection, ios: Boolean) {
     val check = tasks.register("checkLibraryNotices", CheckLibraryNotices::class.java) {
         group = "verification"
         description = "Checks that every library of the generated third-party lists has a licence and its own notice"
         libraries.from(lists)
+        this.archives.from(archives)
         notices.set(rootProject.layout.projectDirectory.dir(LibraryNotices.NOTICES_DIR))
         report.set(layout.buildDirectory.file("reports/libraryNotices/checkLibraryNotices.txt"))
     }
@@ -83,9 +119,12 @@ fun Project.checkLibraryNotices(lists: Any, ios: Boolean) {
 /**
  * Fails when a library of the generated lists has no licence, names a licence the list does not
  * define, uses one of [LibraryNotices.ALLOWED] without its text, or another licence with neither
- * its text nor its address. A library under a licence of [LibraryNotices.NEEDS_OWN_NOTICE] also
- * needs an `index.txt` line for its group or id, at the version it resolves to, whose files exist.
- * Every file in the folder must be listed.
+ * its text nor its address. A library under a licence of [LibraryNotices.NEEDS_OWN_NOTICE], or in
+ * [LibraryNotices.ALWAYS_NEEDS_NOTICE], also needs an `index.txt` line for its group or id, and any
+ * line that matches a listed library must be at the version it resolves to, with files that exist.
+ * A line with `from=` folders must ship every file the library's archives hold directly in them,
+ * byte for byte, so a notice the library adds or changes fails the check. Every file in the folder
+ * must be listed.
  */
 @CacheableTask
 abstract class CheckLibraryNotices : DefaultTask() {
@@ -97,6 +136,10 @@ abstract class CheckLibraryNotices : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val notices: DirectoryProperty
 
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val archives: ConfigurableFileCollection
+
     @get:OutputFile
     abstract val report: RegularFileProperty
 
@@ -105,6 +148,7 @@ abstract class CheckLibraryNotices : DefaultTask() {
         val index = NoticeIndex.read(notices.get().asFile)
         val problems = index.problems.toMutableList()
         var count = 0
+        val matched = mutableSetOf<String>()
         for (file in libraries.files) {
             val name = file.invariantSeparatorsPath.substringAfter("/generated/aboutLibraries/")
 
@@ -118,8 +162,10 @@ abstract class CheckLibraryNotices : DefaultTask() {
             val licences = json["licenses"] as? Map<String, Map<String, Any?>> ?: emptyMap()
             if (libs.isEmpty()) problems += "$name has no libraries"
             count += libs.size
-            for (lib in libs) problems += checkLibrary(lib, licences, index).map { "$name: $it" }
+            for (lib in libs) problems += checkLibrary(lib, licences, index, matched).map { "$name: $it" }
         }
+        val dir = notices.get().asFile
+        for (id in matched) problems += checkArchives(id, index.entries.getValue(id), dir)
         report.get().asFile.writeText(
             if (problems.isEmpty()) "$count library entries, all with a licence and their notices\n" else problems.joinToString("\n", postfix = "\n"),
         )
@@ -128,7 +174,7 @@ abstract class CheckLibraryNotices : DefaultTask() {
         }
     }
 
-    private fun checkLibrary(lib: Map<String, Any?>, licences: Map<String, Map<String, Any?>>, index: NoticeIndex): List<String> {
+    private fun checkLibrary(lib: Map<String, Any?>, licences: Map<String, Map<String, Any?>>, index: NoticeIndex, matched: MutableSet<String>): List<String> {
         val problems = mutableListOf<String>()
         val id = lib["uniqueId"] as? String ?: "?"
         val version = lib["artifactVersion"] as? String
@@ -147,23 +193,52 @@ abstract class CheckLibraryNotices : DefaultTask() {
             }
         }
         val spdx = keys.mapNotNull { licences[it]?.get("spdxId") as? String }
-        if (spdx.any { it in LibraryNotices.NEEDS_OWN_NOTICE }) {
-            val entry = index.entries[id] ?: index.entries[id.substringBeforeLast(':')]
-            when {
-                entry == null -> problems += "$id (${spdx.joinToString()}) has no line in ${LibraryNotices.NOTICES_DIR}/index.txt"
-                entry.version != version -> problems += "$id is $version but its notices in index.txt are from ${entry.version}"
+        val group = id.substringBeforeLast(':')
+        val key = listOf(id, group).firstOrNull { it in index.entries }
+        val required = spdx.any { it in LibraryNotices.NEEDS_OWN_NOTICE } ||
+            id in LibraryNotices.ALWAYS_NEEDS_NOTICE || group in LibraryNotices.ALWAYS_NEEDS_NOTICE
+        when {
+            key == null -> if (required) problems += "$id (${spdx.joinToString().ifEmpty { "no SPDX id" }}) has no line in ${LibraryNotices.NOTICES_DIR}/index.txt"
+            index.entries.getValue(key).version != version -> problems += "$id is $version but its notices in index.txt are from ${index.entries.getValue(key).version}"
+            else -> matched += key
+        }
+        return problems
+    }
+
+    /** Compares the files of [entry] with those its library's archives hold in the `from=` folders. */
+    private fun checkArchives(id: String, entry: NoticeIndex.Entry, dir: java.io.File): List<String> {
+        if (entry.from.isEmpty()) return emptyList()
+        val problems = mutableListOf<String>()
+        val shipped = entry.files.associateBy { it.substringAfterLast('/') }
+        var found = 0
+        for (archive in archives.files.filter { it.isFile }.sortedBy { it.name }) {
+            java.util.zip.ZipFile(archive).use { zip ->
+                for (zipEntry in zip.entries().asSequence().filterNot { it.isDirectory }) {
+                    val folder = entry.from.firstOrNull { zipEntry.name.startsWith(it) && '/' !in zipEntry.name.removePrefix(it) } ?: continue
+                    found++
+                    val name = zipEntry.name.removePrefix(folder)
+                    val path = shipped[name]
+                    when {
+                        path == null -> problems += "$id: ${archive.name} has $folder$name, which index.txt does not ship"
+                        !zip.getInputStream(zipEntry).use { it.readBytes() }.contentEquals(java.io.File(dir, path).readBytes()) ->
+                            problems += "$id: $path differs from $folder$name of ${archive.name}"
+                    }
+                }
             }
         }
+        if (found == 0) problems += "$id: no resolved archive holds ${entry.from.joinToString(" or ")}, so its notices cannot be compared"
         return problems
     }
 }
 
 /**
- * `index.txt` of the per project notices. Each line is `<group or library id> <version> <file>...`,
- * with `#` comments. The files are paths under the folder.
+ * `index.txt` of the per project notices. Each line is
+ * `<group or library id> <version> [from=<folder>,<folder>] <file>...`, with `#` comments. The files
+ * are paths under the folder. The `from=` folders, each ending in `/`, are where the library's own
+ * archives (AAR, jar or klib) hold the notices the files copy.
  */
 internal class NoticeIndex(val entries: Map<String, Entry>, val problems: List<String>) {
-    class Entry(val version: String, val files: List<String>)
+    class Entry(val version: String, val files: List<String>, val from: List<String>)
 
     companion object {
         fun read(dir: java.io.File): NoticeIndex {
@@ -175,16 +250,19 @@ internal class NoticeIndex(val entries: Map<String, Entry>, val problems: List<S
             for (raw in file.readLines()) {
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("#")) continue
-                val parts = line.split(Regex("\\s+"))
+                val tokens = line.split(Regex("\\s+"))
+                val from = tokens.filter { it.startsWith("from=") }.flatMap { it.removePrefix("from=").split(',') }.filter(String::isNotEmpty)
+                val parts = tokens.filterNot { it.startsWith("from=") }
                 if (parts.size < 3) {
                     problems += "index.txt line needs an id, a version and a file: $line"
                     continue
                 }
+                from.filterNot { it.endsWith("/") }.forEach { problems += "index.txt from= folder $it must end in /" }
                 val files = parts.drop(2)
                 files.filterNot { java.io.File(dir, it).let { f -> f.isFile && f.length() > 0 } }
                     .forEach { problems += "index.txt lists $it, which is missing or empty" }
                 listed += files
-                entries[parts[0]] = Entry(parts[1], files)
+                entries[parts[0]] = Entry(parts[1], files, from)
             }
             dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).invariantSeparatorsPath }
                 .filterNot { it in listed }
