@@ -213,8 +213,10 @@ is a separate Parquet field and History metric. It never replaces the shown PMâ‚
 `known_device.thing` is the latest accepted thing UUID for an enrolled Bluetooth endpoint.
 `thing_epoch` retains each observed generation under that endpoint. `recordIfAbsent` preserves
 its first observation. There is no foreign key, since an epoch can be recorded before its row. Forget
-on both phones deletes the `known_device` row and then calls `ThingEpochDao.forget`, which drops every
-epoch at that address, so a sensor enrolled again lists no older things (#351).
+on both phones calls `KnownDeviceDao.forget`, which deletes the `known_device` row and every epoch at
+that address, epochs with no row included, in one transaction, so a sensor enrolled again lists no
+older things (#351) and a failed Forget keeps both (#394). Nothing else deletes a row. On iOS a save
+only adds or refreshes rows, so a failed or partial read of the saved records never leads to a delete.
 History can select these thing generations independently. They are associations, not permission
 to replace a device or merge measurements from different things.
 
