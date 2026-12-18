@@ -34,6 +34,17 @@ class SecureKnownDeviceDaoTest {
     }
 
     @Test
+    fun `forget runs the delegate's own transaction`() = runTest {
+        val delegate = FakeKnownDeviceDao(device(null))
+        val secure = SecureKnownDeviceDao(delegate, FakeTokenCipher())
+
+        secure.forget(ADDRESS)
+
+        assertEquals("the row and its epochs go in the delegate's one transaction (#394)", listOf(ADDRESS), delegate.forgotten)
+        assertTrue(delegate.rows.isEmpty())
+    }
+
+    @Test
     fun `row reads never decrypt`() = runTest {
         val delegate = FakeKnownDeviceDao(device("enc1:tampered", autoSync = true))
         val cipher = FakeTokenCipher().apply { decryptFailure = AssertionError("row reads must not decrypt") }
@@ -273,6 +284,14 @@ class SecureKnownDeviceDaoTest {
         override suspend fun setCompanionAssociation(address: String, associationId: Int?) = Unit
         override suspend fun autoSyncLanCount(): Int = rows.count { it.autoSync && it.lanToken != null }
         override suspend fun delete(address: String) { state.value = rows.filterNot { it.address == address } }
+        override suspend fun deleteThingEpochs(address: String) = Unit
+
+        /** Addresses forgotten through this DAO's own forget, the one Room runs in a transaction. */
+        val forgotten = mutableListOf<String>()
+        override suspend fun forget(address: String) {
+            forgotten += address
+            delete(address)
+        }
 
         private fun replace(device: KnownDevice) {
             state.value = rows.filterNot { it.address == device.address } + device

@@ -213,8 +213,10 @@ is a separate Parquet field and History metric. It never replaces the shown PMâ‚
 `known_device.thing` is the latest accepted thing UUID for an enrolled Bluetooth endpoint.
 `thing_epoch` retains each observed generation under that endpoint. `recordIfAbsent` preserves
 its first observation. There is no foreign key, since an epoch can be recorded before its row. Forget
-on both phones deletes the `known_device` row and then calls `ThingEpochDao.forget`, which drops every
-epoch at that address, so a sensor enrolled again lists no older things (#351).
+on both phones calls `KnownDeviceDao.forget`, which deletes the `known_device` row and every epoch at
+that address, epochs with no row included, in one transaction, so a sensor enrolled again lists no
+older things (#351) and a failed Forget keeps both (#394). Nothing else deletes a row. On iOS a save
+only adds or refreshes rows, so a failed or partial read of the saved records never leads to a delete.
 History can select these thing generations independently. They are associations, not permission
 to replace a device or merge measurements from different things.
 
@@ -344,10 +346,18 @@ or a file an older build left never counts, so it cannot hold the total over the
 file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
 and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
 the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
-sources changed since its record, with its tiers, and gives an evicted day its file back, and lists and zips the day files inside
+sources changed since its record or that has sources and no record yet, with its tiers, gives an
+evicted day its file back and drops a day with no source left, by the derive pass's rule (#395). It
+then lists and zips the day files inside
 `DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does it through
 `IosArchive.dailyFiles` and lists `derived/v1` with the iOS `directoryEntries` (#301). A day that
-fails to build is not listed, and the other days of that thing still build.
+fails to build is not listed, and the other days of that thing still build. `ArchiveExport.dailyEntries`
+takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
+no manifest alone (#395). The `day=â€¦.tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
+are never read or exported, and the quota skips them. The History cache size in Settings counts
+them, so Clear History cache removes them with the day files (`DerivedQuota.clear`), and iOS may purge
+them with the rest of Caches before that. There is no startup migration (owner decision 14, no backward
+compatibility).
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt

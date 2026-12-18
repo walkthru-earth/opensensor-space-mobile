@@ -7,6 +7,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -19,8 +20,17 @@ internal interface SyncWorkQueue {
     /** True while [uniqueName] has a request that has not finished. */
     suspend fun pending(uniqueName: String): Boolean
 
+    /** True while [uniqueName] has a request that has not started yet (enqueued, or blocked behind another). */
+    suspend fun waiting(uniqueName: String): Boolean
+
     /** Unique one-time work with `KEEP`. */
     fun enqueue(uniqueName: String, request: OneTimeWorkRequest)
+
+    /**
+     * Unique one-time work with `APPEND_OR_REPLACE`: after the unfinished requests of [uniqueName], or a
+     * new chain. Returns once WorkManager stored it, so a [waiting] after it sees the request.
+     */
+    suspend fun append(uniqueName: String, request: OneTimeWorkRequest)
 
     /** Unique periodic work with `KEEP`, so an update or restart does not reset the schedule. */
     fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest)
@@ -36,8 +46,15 @@ internal class WorkManagerQueue(private val context: Context) : SyncWorkQueue {
     override suspend fun pending(uniqueName: String): Boolean =
         workManager.getWorkInfosForUniqueWorkFlow(uniqueName).first().any { !it.state.isFinished }
 
+    override suspend fun waiting(uniqueName: String): Boolean =
+        workManager.getWorkInfosForUniqueWorkFlow(uniqueName).first().any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+
     override fun enqueue(uniqueName: String, request: OneTimeWorkRequest) {
         workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
+    }
+
+    override suspend fun append(uniqueName: String, request: OneTimeWorkRequest) {
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
     }
 
     override fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest) {

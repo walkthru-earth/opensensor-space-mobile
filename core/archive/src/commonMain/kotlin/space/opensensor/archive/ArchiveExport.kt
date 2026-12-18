@@ -99,16 +99,20 @@ object ArchiveExport {
     /**
      * The daily export, `derived/v1/<thing>/...` Parquet files and their manifests of [things]
      * only, sorted. A derived file of any other thing stays out, the same scope as the thing's
-     * archive zip (#156). Null when no daily Parquet file is left, so the screen can say so instead
-     * of sharing an empty zip.
+     * archive zip (#156). A manifest goes only beside its own day's Parquet file, so a day the quota
+     * evicted and whose rebuild failed adds no manifest alone (#395). Null when no daily Parquet file
+     * is left, so the screen can say so instead of sharing an empty zip.
      */
     fun dailyEntries(derived: List<ExportEntry>, things: Set<String>): List<ExportEntry>? {
-        val kept = derived.filter { e ->
-            (e.path.endsWith(".parquet") || e.path.endsWith(".manifest.json")) && derivedThing(e.path) in things
-        }
-        if (kept.none { it.path.endsWith(".parquet") }) return null
-        return kept.sortedBy { it.path }
+        val parquet = derived.filter { it.path.endsWith(PARQUET) && derivedThing(it.path) in things }
+        if (parquet.isEmpty()) return null
+        val days = parquet.mapTo(HashSet()) { it.path.removeSuffix(PARQUET) }
+        val manifests = derived.filter { it.path.endsWith(MANIFEST) && it.path.removeSuffix(MANIFEST) in days }
+        return (parquet + manifests).sortedBy { it.path }
     }
+
+    private const val PARQUET = ".parquet"
+    private const val MANIFEST = ".manifest.json"
 
     /** The thing directory of a `derived/v1/<thing>/<file>` path, else null. */
     private fun derivedThing(path: String): String? {

@@ -72,8 +72,9 @@ class IosSecretPatchTest {
     private fun IosLink.reply(frame: Frame) = offer(FrameCodec.encode(frame).toNSData())
 
     private class NoRecords : KnownRecordStorage {
-        override fun load(): List<KnownRecord> = emptyList()
+        override suspend fun load(): Result<List<KnownRecord>> = Result.success(emptyList())
         override fun save(records: List<KnownRecord>) = Unit
+        override suspend fun forget(peripheral: String) = Unit
     }
 
     /** The links Swift reports open now. A test opens or closes one mid plan. */

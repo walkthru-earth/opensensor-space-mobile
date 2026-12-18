@@ -1,10 +1,14 @@
 package space.opensensor.data.local.database
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.test.assertNull
 
-/** Forget deletes a sensor's `known_device` row, then [ThingEpochDao.forget] drops its epochs (#351). */
+/** [KnownDeviceDao.forget] drops a sensor's `known_device` row and its epochs together (#351, #394). */
 class ThingEpochForgetTest {
     private val kitchen = "AA:00:00:00:00:01"
     private val porch = "AA:00:00:00:00:02"
@@ -25,10 +29,11 @@ class ThingEpochForgetTest {
             epochs.recordIfAbsent(epoch(kitchen, "thing-new", 2))
             epochs.recordIfAbsent(epoch(porch, "thing-porch", 3))
 
-            devices.delete(kitchen)
-            epochs.forget(kitchen)
+            devices.forget(kitchen)
 
+            assertNull(devices.get(kitchen))
             assertEquals(emptyList(), epochs.forDevice(kitchen))
+            assertEquals("thing-porch", devices.get(porch)?.thing)
             assertEquals(listOf("thing-porch"), epochs.forDevice(porch).map { it.thing })
         } finally {
             db.close()
@@ -43,9 +48,29 @@ class ThingEpochForgetTest {
             // A connect cancelled after the epoch write and before the row insert leaves this orphan.
             epochs.recordIfAbsent(epoch(kitchen, "thing-orphan", 1))
 
-            epochs.forget(kitchen)
+            db.knownDeviceDao().forget(kitchen)
 
             assertEquals(emptyList(), epochs.forDevice(kitchen))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun aForgetThatFailsHalfwayKeepsTheRowAndItsEpochs() = runTest {
+        val db = inMemoryAppDatabase()
+        try {
+            val devices = db.knownDeviceDao()
+            val epochs = db.thingEpochDao()
+            devices.upsert(device(kitchen, "thing-new"))
+            epochs.recordIfAbsent(epoch(kitchen, "thing-old", 1))
+            // The epoch delete fails after the row delete ran, as a full disk or an I/O error would.
+            db.useWriterConnection { it.execSQL("CREATE TRIGGER hold_epochs BEFORE DELETE ON thing_epoch BEGIN SELECT RAISE(ABORT, 'held'); END") }
+
+            assertFails { devices.forget(kitchen) }
+
+            assertEquals("thing-new", devices.get(kitchen)?.thing, "the row stays, so the sensor is still listed and Forget can run again")
+            assertEquals(listOf("thing-old"), epochs.forDevice(kitchen).map { it.thing })
         } finally {
             db.close()
         }

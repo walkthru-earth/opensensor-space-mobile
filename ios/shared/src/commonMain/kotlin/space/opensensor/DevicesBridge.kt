@@ -2,7 +2,9 @@ package space.opensensor
 
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -59,11 +61,17 @@ class SensorOpenResult(val accepted: Boolean, val notice: CompanionNotice?, val 
 
 /** Where the bridge keeps its known records. Room on the phone, memory in tests. */
 internal interface KnownRecordStorage {
-    /** Every record, newest first, read once when the bridge starts so no sensor opens before it. */
-    fun load(): List<KnownRecord>
+    /**
+     * Every readable record, newest first, read once when the bridge starts. It never blocks the
+     * calling thread (#351). A failure is returned, never an empty list in its place.
+     */
+    suspend fun load(): Result<List<KnownRecord>>
 
-    /** Keeps [records] as the whole list, newest first. */
+    /** Adds or refreshes each of [records], newest first. It never removes a record, only [forget] does (#394). */
     fun save(records: List<KnownRecord>)
+
+    /** Removes the record at [peripheral] and every Thing epoch saved for it, after the saves made before. */
+    suspend fun forget(peripheral: String)
 }
 
 /** The pure rules behind the iOS known list, so the tests read them without CoreBluetooth. */
@@ -226,11 +234,32 @@ class DevicesBridge internal constructor(
     private val forgetPlaces: suspend (things: List<String>) -> Unit = {},
     /** Drops the phone only nickname of a forgotten sensor. */
     private val forgetSettings: suspend (id: String) -> Unit = {},
-    /** Outlives every screen, as Android's app scope does, so leaving Today never cancels a Forget. */
+    /**
+     * Outlives every screen, as Android's app scope does, so leaving Today never cancels a Forget.
+     * The first read of the saved records runs here too.
+     */
     private val forgetScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
-    private val records = MutableStateFlow(storage.load())
+    private val records = MutableStateFlow<List<KnownRecord>>(emptyList())
     private val credentials = MutableStateFlow<List<KnownRecord>>(emptyList())
+
+    /**
+     * Done once the first read of the saved records answered. A sensor opened before is refused,
+     * because the continuity check needs its saved identity. A failed read lists no saved sensor and
+     * deletes nothing, since a save never removes a record (#394).
+     */
+    private val read = CompletableDeferred<Unit>()
+
+    init {
+        // A store that answers at once is read before the constructor returns, without a thread switch.
+        forgetScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                storage.load().onSuccess { records.value = it }
+            } finally {
+                read.complete(Unit)
+            }
+        }
+    }
 
     init {
         // Wi-Fi services carry only a hash of their Thing, matched against every Thing known here.
@@ -281,6 +310,8 @@ class DevicesBridge internal constructor(
      * hardware id no longer matches, and this link fetches a new token quietly.
      */
     fun sensorOpened(peripheral: String, name: String?, thing: String, device: String, firmware: String? = null): SensorOpenResult {
+        // Only in the first moments after launch, and the user or Auto-sync opens it again.
+        if (!read.isCompleted) return SensorOpenResult(false, CompanionNotice.VERIFICATION_FAILED, null)
         val previous = records.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val credential = credentials.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val expected = previous ?: credential
@@ -478,14 +509,17 @@ class DevicesBridge internal constructor(
 
     /**
      * The cells and the nickname go before the record. A record kept while they are removed lets
-     * a Forget that stopped halfway run again, so neither outlives its sensor.
+     * a Forget that stopped halfway run again, so neither outlives its sensor. The record leaves the
+     * list only once the store removed it.
      */
     internal suspend fun forgetNow(id: String) {
+        read.await()
         val device = (records.value + credentials.value).firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.device
         val credentialThings = credentials.value.filter { it.peripheral.equals(id, ignoreCase = true) }.map { it.thing }
         forgetPlaces((thingsFor(id) + credentialThings).distinct())
         forgetSettings(id)
-        save(IosKnown.forget(records.value, id))
+        storage.forget(id)
+        records.value = IosKnown.forget(records.value, id)
         credentials.value = IosKnown.forget(credentials.value, id)
         forget(id, device)
     }
