@@ -297,6 +297,11 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                     OutlinePillButton(stringResource(Res.string.upload_forget), onClick = { onAction(DeviceConfigAction.UploadForget) }, enabled = state.canEdit && !busy)
                 }
             }
+            // Read only, from the saved site and target, so it stays out of the form and its Save.
+            state.publishPreview?.let {
+                Spacer(Modifier.height(12.dp))
+                PublishPreviewPanel(it)
+            }
         } else {
             Spacer(Modifier.height(12.dp))
             UploadFormBlock(state, form, onAction)
