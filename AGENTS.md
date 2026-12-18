@@ -43,9 +43,10 @@ concern you are changing in `docs/README.md`.
   `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on their way to the board.
   They are typed by the owner, held in memory, sent only over bonded Bluetooth in pairing mode
   random or fixed, and never stored, logged or read back. No analytics or accounts. Location permission is foreground and approximate only, asked from "Near me" on
-  Discover or on the area map of setup and Device settings. The coarse fix only moves
-  the map. The user taps the selected H3 cell, and the app sends only that cell on
-  explicit Save. Never persist, log or send the original fix.
+  Discover or on the area map of setup and Device settings. The coarse fix becomes
+  a resolution 8 cell in the platform adapter. It moves the map, and when no cell is chosen yet it
+  becomes the drafted cell. The app sends only the drafted cell on explicit Save. Never persist,
+  log or send the original fix.
   Device resolution is fixed at 8, with no resolution menu.
   Public data carries H3 cells, never coordinates. See `docs/device-location.md`.
 - A downloaded file becomes synced only after size, CRC-32 and `PAR1` head/tail
@@ -64,7 +65,9 @@ concern you are changing in `docs/README.md`.
   one Room KMP schema on the bundled SQLite driver for both phones, and it targets Android and iOS
   (`opensensor.kmp.android-library`). Every other `:core` module
   (`model`, `protocol`, `parquet`, `history`, `publicfeed`, `units`, `archive`,
-  `storage`, `storage:testkit`, `net`, `sync`, `settings`, `stac`, `templates`, `thing`, `thing:testkit`) compiles for JVM and iOS from `commonMain`.
+  `storage`, `storage:testkit`, `net`, `sync`, `settings`, `stac`, `templates`, `thing`, `thing:testkit`, `demo`) compiles for JVM and iOS from `commonMain`.
+  `:core:demo` is the debug demo sensor. Only Android's debug source set and the iOS Debug source
+  set link it. `:app:checkNoDemoShipped` and `tools/check_no_demo.py` keep it out of release builds.
   Platform adapters stay in `jvmMain` and `iosMain` (streams, positional file reads, zlib,
   H3). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
   are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through
