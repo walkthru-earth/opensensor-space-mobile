@@ -1877,8 +1877,8 @@ class DeviceLinkOwner @Inject constructor(
                 // No cell of a forgotten Thing stays on the phone, from any of its epochs.
                 (listOfNotNull(known?.thing) + thingEpochDao.forDevice(address).map { it.thing }).distinct().forEach { places.remove(it) }
                 sensorSettings.forget(address)
-                knownDeviceDao.delete(address)
-                thingEpochDao.forget(address)
+                // The row and its Thing epochs go in one transaction (#394).
+                knownDeviceDao.forget(address)
                 true
             }
         } finally {
