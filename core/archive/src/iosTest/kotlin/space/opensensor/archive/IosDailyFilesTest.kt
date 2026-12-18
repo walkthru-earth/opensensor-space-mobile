@@ -55,12 +55,12 @@ class IosDailyFilesTest {
     fun aThingWithNoDayFileGivesNoDailyZip() {
         dayFile(a)
         manifest(a)
-        // B's day was evicted, its manifest stayed.
+        // B's day was evicted, its manifest stayed. It goes into no zip without its day file (#395).
         manifest(b)
         IosFiles.mkdirs("$base/${ArchiveLayout.derivedThingDir(b)}/empty")
         val listed = directoryEntries(derived, ArchiveLayout.DERIVED)
         assertNull(ArchiveExport.dailyEntries(listed, setOf(b)))
-        assertEquals(3, ArchiveExport.dailyEntries(listed, setOf(a, b))?.size)
+        assertEquals(2, ArchiveExport.dailyEntries(listed, setOf(a, b))?.size)
     }
 
     @Test
