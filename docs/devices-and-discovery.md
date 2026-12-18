@@ -599,12 +599,18 @@ When the commit had left and `gen` moved, a commit landed and nothing goes again
 saved only when the target it reads back holds every value the plan sent that the pages show, the
 CA by `ca_sha256` (`UploadTarget.holds`). Another link may have committed while the board held no
 draft of this phone, so a moved `gen` with another target shows *not confirmed*. The keys are never
-read back, so no read tells whose keys the board holds, and only bonded Bluetooth carries a key.
-Otherwise the plan discards what may be left of its draft and sends every request again from the
-first, keys included, once and on the same link, a plan with a key only while that link is still
-bonded Bluetooth in pairing mode random or fixed. When page 8 cannot be read, the link changed, or
-the resend gets no answer either, the card shows *not confirmed*, so a commit with no answer is
-shown as kept only on `gen` and the target read back. Every other `up.` key may go over LAN. When a
+read back, so no read tells whose keys the board holds. A commit over LAN or serial of the same
+visible fields keeps the stored keys (firmware `ble-sync-protocol.md`, Upload target rules), so
+when one lands after this phone's draft was dropped the card can say saved while the board holds
+the earlier keys. That needs the owner's own LAN client to commit the same target within the
+seconds of the lost answer, so the risk is low. Otherwise the plan discards what may be left of its
+draft and sends every request again from the first, keys included, once and on the same link, a
+plan with a key only while that link is still bonded Bluetooth in pairing mode random or fixed. A
+commit that changes nothing keeps `gen` (page 8 notes), so saving the same target and keys again
+with a lost answer sends the plan once more with its keys on the same bonded link. That stores the
+same values and is harmless. When page 8 cannot be read, the link changed, or the resend gets no
+answer either, the card shows *not confirmed*, so a commit with no answer is shown as kept only on
+`gen` and the target read back. Every other `up.` key may go over LAN. When a
 commit from a link that may not carry keys (LAN, serial or a Bluetooth link outside random or fixed
 pairing) changes the endpoint of a generic S3 target, the board erases its key id and secret
 (firmware #284). Page 8 then reads `complete` 0 with `key_id_set` and `secret_set` 0, so the card

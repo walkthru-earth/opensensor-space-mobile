@@ -86,6 +86,9 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     /** The link each request went out on. */
     val sentOn = mutableListOf<TransportKind>()
 
+    /** Runs after each pick of the link a new request would take, with that link. */
+    var afterPick: ((TransportKind?) -> Unit)? = null
+
     /** Runs after each request the board took, as a link that opens or closes mid plan. */
     var afterWrite: ((Map<String, String>) -> Unit)? = null
 
@@ -134,7 +137,11 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     override suspend fun <T> onUploadLink(bluetoothOnly: Boolean, block: suspend (UploadLink) -> T): T {
-        val pick = { if (bluetoothOnly) open.firstOrNull { it == TransportKind.BLE } else open.minByOrNull { if (it == TransportKind.LAN) 0 else 1 } }
+        val pick = {
+            val link = if (bluetoothOnly) open.firstOrNull { it == TransportKind.BLE } else open.minByOrNull { if (it == TransportKind.LAN) 0 else 1 }
+            afterPick?.invoke(link)
+            link
+        }
         val held = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else throw IllegalStateException("link busy")
         return block(boundUploadLink(held, { pick() }, { kind -> readGen(kind) }) { kind, patch -> write(kind, patch, bluetoothOnly) })
     }
@@ -273,6 +280,17 @@ class DeviceUploadControllerTest {
     }
 
     private val keys = UploadSecrets(keyId = KEY_ID, secret = SECRET)
+
+    /** A stored target whose prefix the form changed, so Save sends one plan without a key. */
+    private fun DeviceConfigController.prefixEditedWithoutKeys(source: UploadSource) {
+        awsForm()
+        saveUpload(keys)
+        openUploadForm()
+        editUpload(UploadField.PREFIX, "dev2")
+        source.sent.clear()
+        source.sentOn.clear()
+        source.genReads.clear()
+    }
 
     /**
      * Saves the AWS target with its keys, then opens it again with a long CA replaced. Its plan holds
@@ -873,6 +891,44 @@ class DeviceUploadControllerTest {
         assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
         assertEquals(listOf(TransportKind.BLE), source.genReads)
         assertTrue(source.sentOn.all { it == TransportKind.BLE })
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+    }
+
+    /**
+     * #404 review. Wi-Fi opens with the lost answer of a plan without a key, so a new request would take
+     * it. Page 8 is never read on Bluetooth after that, and nothing goes again.
+     */
+    @Test
+    fun aLostCommitIsNotSentAgainWhenWifiOpenedBeforePage8() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.prefixEditedWithoutKeys(source)
+        source.droppedOn = ConfigFields.UP_COMMIT
+        source.onDrop = { source.open.add(0, TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(listOf(TransportKind.BLE), source.genReads, "page 8 read only before the plan")
+        assertEquals(1, source.sent.count { ConfigFields.UP_COMMIT in it })
+        assertEquals(1, source.sent.count { ConfigFields.UP_DISCARD in it })
+        assertTrue(source.sentOn.all { it == TransportKind.BLE })
+        assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
+    }
+
+    /**
+     * #404 review. A request refused because Wi-Fi opened mid plan ends the plan even when Wi-Fi closed
+     * again before page 8 could be read, so the plan never follows a link it lost.
+     */
+    @Test
+    fun aPlanThatLostItsLinkIsNotSentAgainWhenTheLinkComesBack() = runTest {
+        val source = UploadSource()
+        val c = controller(source)
+        c.prefixEditedWithoutKeys(source)
+        source.afterWrite = { if (source.sent.size == 1) source.open.add(0, TransportKind.LAN) }
+        source.afterPick = { if (it == TransportKind.LAN) source.open.remove(TransportKind.LAN) }
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(listOf(TransportKind.BLE), source.genReads, "page 8 read only before the plan")
+        assertEquals(2, source.sent.size, "the first request and its discard")
+        assertEquals(mapOf(ConfigFields.UP_DISCARD to "1"), source.sent.last())
+        assertTrue(source.sent.none { ConfigFields.UP_COMMIT in it })
         assertEquals(DeviceUploadResult.NOT_CONFIRMED, c.state.value.upload.result)
     }
 
