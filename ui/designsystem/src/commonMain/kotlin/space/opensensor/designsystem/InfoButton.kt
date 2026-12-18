@@ -21,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -181,15 +180,15 @@ fun DocumentSheet(title: String, intro: String, sections: List<DocumentSection>,
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(section.heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        Text(if (expanded) hide else show, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        BodyText(section.heading, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), heading = true)
+                        FitText(if (expanded) hide else show, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                 }
                 if (expanded) {
                     items(paragraphs[index].size, key = { "body $index $it" }) { paragraph ->
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             SelectionContainer {
-                                Text(
+                                BodyText(
                                     paragraphs[index][paragraph],
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface,

@@ -534,8 +534,11 @@ Strict mode fails the list task for a library without a licence (`requireLicense
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
 ML Kit terms are allowed for the Google Play services and ML Kit groups of the code scanner only.
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
-iOS list) then fails when an allowed licence has no text in the list, or when an MIT or BSD library
-has no line at its resolved version in `files/notices/libraries/index.txt` of `:feature:settings`.
+iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
+licence has neither text nor address, or when an MIT or BSD library has no line at its resolved
+version in `files/notices/libraries/index.txt` of `:feature:settings`. The Android SDK License and the
+ML Kit terms come with an address and no text, so the sheet shows their name and address. The check
+does not require their text.
 MapLibre Native FFI, Skiko and OkHttp need a line whatever licence the list names, because
 their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and every line that matches a
 listed library must be at its resolved version. A line with `from=` folders names where the
