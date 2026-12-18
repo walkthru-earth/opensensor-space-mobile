@@ -56,7 +56,9 @@ data class CollectionFooter private constructor(
  * The upload ledger of a Thing, what its Collection extent covers. [start] is the earliest
  * `start_datetime` of its uploaded Items, [end] the latest `end_datetime`, the Collection `updated`,
  * and [bbox] the union of their boxes, west, south, east, north. [start] and [end] are RFC 3339 UTC
- * with `Z`, as the Items give them, and [end] is not before [start].
+ * with `Z`, as the Items give them, and [end] is not before [start]. Every ledger keeps the limits of
+ * firmware `extent_of`, a finite box within -180..180 and -90..90 with west not after east and south not
+ * after north (`BadFile`), a start from 1970 on and an end before 2100 (`TimeRange`).
  */
 data class CollectionLedger(val start: String, val end: String, val bbox: List<Double>) {
     init {
@@ -64,6 +66,8 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
         val from = requireNotNull(Rfc3339.micros(start)) { "start is not RFC 3339 UTC" }
         val to = requireNotNull(Rfc3339.micros(end)) { "end is not RFC 3339 UTC" }
         require(to >= from) { "the ledger ends before it starts" }
+        require(boxFits(bbox)) { "the bbox is not finite, in range and ordered" }
+        require(timeFits(from, to)) { "the ledger is not within 1970 to 2099" }
     }
 
     companion object {
@@ -72,7 +76,9 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
          * `portolan.mjs` `latestEnd` compute it at dbcc4a41. Starts and ends compare as instants, never as
          * text, so `13:00:00Z` comes before `13:00:00.5Z`. Null when there is no Item, or an Item has no
          * start, no end, an end before its start or no bbox. A start or end that is JSON null, a number,
-         * or a string that is not RFC 3339 UTC counts as none.
+         * or a string that is not RFC 3339 UTC counts as none. Each Item is held to the firmware
+         * `extent_of` limits before the union, so one Item cannot hide another's bad box or time, and the
+         * ledger is null where the board would refuse the Collection.
          */
         fun of(items: List<JsonObject>): CollectionLedger? {
             if (items.isEmpty()) return null
@@ -80,11 +86,11 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
                 val properties = item["properties"] as? JsonObject ?: return null
                 val start = properties.instant("start_datetime") ?: return null
                 val end = properties.instant("end_datetime") ?: return null
-                if (end.second < start.second) return null
+                if (end.second < start.second || !timeFits(start.second, end.second)) return null
                 start to end
             }
             val boxes = items.map { item -> (item["bbox"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull ?: return null } ?: return null }
-            if (boxes.any { it.size != 4 }) return null
+            if (!boxes.all(::boxFits)) return null
             return CollectionLedger(
                 start = spans.map { it.first }.minBy { it.second }.first,
                 end = spans.map { it.second }.maxBy { it.second }.first,
@@ -100,12 +106,7 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
          */
         fun ofFiles(files: List<UploadedFile>): CollectionLedger? {
             if (files.isEmpty()) return null
-            val bad = files.any { f ->
-                val (west, south, east, north) = f.bbox
-                f.name.isEmpty() || f.bbox.any { !it.isFinite() } || west < -180 || east > 180 || west > east ||
-                    south < -90 || north > 90 || south > north || f.endUs < f.startUs || f.startUs < 0 || f.endUs >= MAX_TIME_US
-            }
-            if (bad) return null
+            if (files.any { f -> f.name.isEmpty() || !boxFits(f.bbox) || f.endUs < f.startUs || !timeFits(f.startUs, f.endUs) }) return null
             return CollectionLedger(
                 start = FileItems.rfc3339(files.minOf { it.startUs } * NS_PER_US),
                 end = FileItems.rfc3339(files.maxOf { it.endUs } * NS_PER_US),
@@ -117,6 +118,16 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
 
         /** Firmware `kMaxTimeUs`, 2100-01-01T00:00:00Z. */
         private const val MAX_TIME_US = 4_102_444_800_000_000L
+
+        /** Firmware `extent_of` `BadFile` box rule, four finite numbers in range, west <= east, south <= north. */
+        private fun boxFits(bbox: List<Double>): Boolean {
+            if (bbox.size != 4 || bbox.any { !it.isFinite() }) return false
+            val (west, south, east, north) = bbox
+            return west >= -180 && east <= 180 && west <= east && south >= -90 && north <= 90 && south <= north
+        }
+
+        /** Firmware `extent_of` `TimeRange`, a start from 1970 on and an end before 2100. */
+        private fun timeFits(startUs: Long, endUs: Long): Boolean = startUs >= 0 && endUs < MAX_TIME_US
 
         private fun JsonObject.instant(key: String): Pair<String, Long>? {
             val text = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null

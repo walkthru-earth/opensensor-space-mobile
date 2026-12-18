@@ -280,6 +280,30 @@ class ThingCollectionsTest {
             assertNull(CollectionLedger.of(listOf(item)), "start_datetime $value")
         }
         assertFailsWith<IllegalArgumentException> { CollectionLedger("2026-10-24T13:00:01Z", "2026-10-24T13:00:00Z", box.toList()) }
+        // Each Item keeps the firmware extent_of limits (BadFile, TimeRange), even next to a good one.
+        val good = item("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", *box)
+        for (bad in listOf(
+            item("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", 3.0, 2.0, 1.0, 4.0),
+            item("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", 1.0, 4.0, 3.0, 2.0),
+            item("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", -181.0, 2.0, 3.0, 4.0),
+            item("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", 1.0, 2.0, 3.0, 91.0),
+            item("2100-01-01T00:00:00Z", "2100-01-01T00:00:00Z", *box),
+            item("2099-12-31T23:59:59Z", "2100-01-01T00:00:00Z", *box),
+            item("1969-12-31T23:59:59.999999Z", "2026-10-24T13:14:50Z", *box),
+        )) {
+            assertNull(CollectionLedger.of(listOf(bad)), bad.toString())
+            assertNull(CollectionLedger.of(listOf(good, bad)), bad.toString())
+        }
+        val edge = CollectionLedger.of(listOf(item("1970-01-01T00:00:00Z", "2099-12-31T23:59:59.999999Z", -180.0, -90.0, 180.0, 90.0)))
+        assertEquals(CollectionLedger("1970-01-01T00:00:00Z", "2099-12-31T23:59:59.999999Z", listOf(-180.0, -90.0, 180.0, 90.0)), edge)
+        for ((start, end, bbox) in listOf(
+            Triple("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", listOf(3.0, 2.0, 1.0, 4.0)),
+            Triple("2026-10-24T13:00:00Z", "2026-10-24T13:14:50Z", listOf(1.0, 2.0, Double.POSITIVE_INFINITY, 4.0)),
+            Triple("2100-01-01T00:00:00Z", "2100-01-01T00:00:00Z", box.toList()),
+            Triple("1969-12-31T23:59:59Z", "2026-10-24T13:14:50Z", box.toList()),
+        )) {
+            assertFailsWith<IllegalArgumentException>("$start $end $bbox") { CollectionLedger(start, end, bbox) }
+        }
     }
 
     @Test
