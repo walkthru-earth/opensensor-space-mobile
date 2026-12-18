@@ -37,6 +37,8 @@ class AutoSyncTest {
         override suspend fun forget(peripheral: String) {
             records = records.filterNot { it.peripheral.equals(peripheral, ignoreCase = true) }
         }
+        override suspend fun things(peripheral: String): List<String> =
+            records.filter { it.peripheral.equals(peripheral, ignoreCase = true) }.flatMap { listOf(it.thing) + it.olderThings }
     }
 
     private var clock = 1_000_000L
