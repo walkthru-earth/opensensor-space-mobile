@@ -26,9 +26,17 @@ class AutoSyncSchedulerTest {
 
         override suspend fun pending(uniqueName: String) = entries.value.any { it.name == uniqueName && !it.finished }
 
+        override suspend fun waiting(uniqueName: String) = entries.value.any { it.name == uniqueName && !it.finished && !it.running }
+
         override fun enqueue(uniqueName: String, request: OneTimeWorkRequest) {
             requests += uniqueName to request
             if (entries.value.none { it.name == uniqueName && !it.finished }) entries.value = entries.value + Entry(uniqueName, request.tags, periodic = false)
+        }
+
+        /** `APPEND_OR_REPLACE`: always added, behind any unfinished request of the name. */
+        override fun append(uniqueName: String, request: OneTimeWorkRequest) {
+            requests += uniqueName to request
+            entries.value = entries.value + Entry(uniqueName, request.tags, periodic = false)
         }
 
         override fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest) {
@@ -52,6 +60,26 @@ class AutoSyncSchedulerTest {
     private val unusedDao = Proxy.newProxyInstance(KnownDeviceDao::class.java.classLoader, arrayOf(KnownDeviceDao::class.java)) { _, _, _ -> error("not used") } as KnownDeviceDao
     private val queue = FakeQueue()
     private val scheduler = AutoSyncScheduler(unusedDao, queue)
+
+    @Test
+    fun `a backfill asked for while one runs waits behind it and one that waits covers later asks`() = runTest {
+        val name = AutoSyncScheduler.DERIVE_NAME
+        fun queued() = queue.entries.value.count { it.name == name && !it.finished }
+        scheduler.schedule()
+        scheduler.schedule()
+        assertEquals("a backfill that has not started reads the index when it does", 1, queued())
+
+        // The running pass may have read the index before the files that ask now. KEEP would drop this ask.
+        queue.update(name) { running = true }
+        scheduler.schedule()
+        assertEquals(2, queued())
+        scheduler.schedule()
+        assertEquals(2, queued())
+
+        queue.update(name) { finished = true }
+        scheduler.schedule()
+        assertEquals(1, queued())
+    }
 
     @Test
     fun `a second sync now for the same device says already queued and adds nothing`() = runTest {

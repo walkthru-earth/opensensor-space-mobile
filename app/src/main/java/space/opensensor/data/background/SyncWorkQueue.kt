@@ -19,8 +19,14 @@ internal interface SyncWorkQueue {
     /** True while [uniqueName] has a request that has not finished. */
     suspend fun pending(uniqueName: String): Boolean
 
+    /** True while [uniqueName] has a request that has not started yet (enqueued, or blocked behind another). */
+    suspend fun waiting(uniqueName: String): Boolean
+
     /** Unique one-time work with `KEEP`. */
     fun enqueue(uniqueName: String, request: OneTimeWorkRequest)
+
+    /** Unique one-time work with `APPEND_OR_REPLACE`: after the unfinished requests of [uniqueName], or a new chain. */
+    fun append(uniqueName: String, request: OneTimeWorkRequest)
 
     /** Unique periodic work with `KEEP`, so an update or restart does not reset the schedule. */
     fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest)
@@ -36,8 +42,15 @@ internal class WorkManagerQueue(private val context: Context) : SyncWorkQueue {
     override suspend fun pending(uniqueName: String): Boolean =
         workManager.getWorkInfosForUniqueWorkFlow(uniqueName).first().any { !it.state.isFinished }
 
+    override suspend fun waiting(uniqueName: String): Boolean =
+        workManager.getWorkInfosForUniqueWorkFlow(uniqueName).first().any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+
     override fun enqueue(uniqueName: String, request: OneTimeWorkRequest) {
         workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
+    }
+
+    override fun append(uniqueName: String, request: OneTimeWorkRequest) {
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     override fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest) {
