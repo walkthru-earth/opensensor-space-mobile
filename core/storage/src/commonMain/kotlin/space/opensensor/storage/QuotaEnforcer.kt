@@ -30,34 +30,51 @@ class QuotaEnforcer(
         /** Deletes refused because the path was not under a Rebuildable root. */
         val refused: Int = 0,
         val failures: Int = 0,
+        /** Files an older build left (iOS `.tiers` files from before #367) that a clear removed. */
+        val leftovers: Int = 0,
     ) {
-        fun describe(): String = "derived quota: $bytesBefore to $bytesAfter bytes, evicted $evicted, refused $refused, failures $failures"
+        fun describe(): String =
+            "derived quota: $bytesBefore to $bytesAfter bytes, evicted $evicted, leftovers $leftovers, refused $refused, failures $failures"
     }
 
-    fun enforce(quotaBytes: Long): Report {
+    /**
+     * Evicts day files until they are under [quotaBytes]. With [dropLeftovers], the Settings clear,
+     * it also removes the files an older build left under the derived root, the iOS `.tiers` files
+     * from before #367 (#395). Nothing reads them, yet the History cache size in Settings counts them.
+     */
+    fun enforce(quotaBytes: Long, dropLeftovers: Boolean = false): Report {
         val dir = roots[StorageRole.Derived] ?: return Report()
+        val listed = tree.list(dir).filter { !it.isDirectory }
         // Only the day files count, the one kind it can evict. A manifest, a temp or a file an older
         // build left (an iOS `.tiers` file) never keeps the total over the quota.
-        val files = tree.list(dir).filter { !it.isDirectory && it.path.endsWith(DAY_SUFFIX) }
+        val files = listed.filter { it.path.endsWith(DAY_SUFFIX) }
         val before = files.sumOf { it.bytes }
         var report = Report(bytesBefore = before, bytesAfter = before)
-        if (before <= quotaBytes) return report
+        if (dropLeftovers) {
+            for (entry in listed.filter { e -> LEFTOVER_SUFFIXES.any { e.path.endsWith(it) } }) {
+                report = when (delete("$dir/${entry.path}")) {
+                    Outcome.DELETED -> report.copy(leftovers = report.leftovers + 1)
+                    Outcome.REFUSED -> report.copy(refused = report.refused + 1)
+                    Outcome.FAILED -> report.copy(failures = report.failures + 1)
+                }
+            }
+        }
+        if (before <= quotaBytes) {
+            if (report.leftovers + report.refused + report.failures > 0) log(report.describe())
+            return report
+        }
         // Least recently written first. The path breaks ties so the order is stable.
         val candidates = files.sortedWith(compareBy({ it.modifiedEpochMs }, { it.path }))
         var current = before
         for (entry in candidates) {
             if (current <= quotaBytes) break
-            val path = "$dir/${entry.path}"
-            if (roots.classOf(path) != StorageClass.Rebuildable) {
-                report = report.copy(refused = report.refused + 1)
-                continue
-            }
-            try {
-                tree.delete(path)
-                current -= entry.bytes
-                report = report.copy(evicted = report.evicted + 1)
-            } catch (e: Exception) {
-                report = report.copy(failures = report.failures + 1)
+            report = when (delete("$dir/${entry.path}")) {
+                Outcome.DELETED -> {
+                    current -= entry.bytes
+                    report.copy(evicted = report.evicted + 1)
+                }
+                Outcome.REFUSED -> report.copy(refused = report.refused + 1)
+                Outcome.FAILED -> report.copy(failures = report.failures + 1)
             }
         }
         report = report.copy(bytesAfter = current)
@@ -65,8 +82,24 @@ class QuotaEnforcer(
         return report
     }
 
+    private enum class Outcome { DELETED, REFUSED, FAILED }
+
+    /** Deletes [path] only when it is under a Rebuildable root. */
+    private fun delete(path: String): Outcome {
+        if (roots.classOf(path) != StorageClass.Rebuildable) return Outcome.REFUSED
+        return try {
+            tree.delete(path)
+            Outcome.DELETED
+        } catch (e: Exception) {
+            Outcome.FAILED
+        }
+    }
+
     private companion object {
         const val DAY_SUFFIX = ".parquet"
+
+        /** What older builds left under the derived root and no build reads now. */
+        val LEFTOVER_SUFFIXES = listOf(".tiers")
     }
 }
 
@@ -92,7 +125,10 @@ class DerivedQuota(
 
     suspend fun enforce(): QuotaEnforcer.Report = evict(clearing = false)
 
-    /** Evicts every derived day file, the Settings clear action. Manifests stay, so a read rebuilds. */
+    /**
+     * Evicts every derived day file, the Settings clear action. Manifests stay, so a read rebuilds.
+     * It also removes the files older builds left there, the iOS `.tiers` files (#395).
+     */
     suspend fun clear(): QuotaEnforcer.Report = evict(clearing = true)
 
     /**
@@ -111,7 +147,7 @@ class DerivedQuota(
                 lock.withLock {
                     if (--holders == 0) {
                         val quota = if (clearDeferred) 0 else runCatching { quotaBytes() }.getOrNull()
-                        if (quota != null) runCatching { enforcer.enforce(quota) }.onSuccess { clearDeferred = false }
+                        if (quota != null) runCatching { enforcer.enforce(quota, dropLeftovers = clearDeferred) }.onSuccess { clearDeferred = false }
                     }
                 }
             }
@@ -120,7 +156,10 @@ class DerivedQuota(
 
     private suspend fun evict(clearing: Boolean): QuotaEnforcer.Report = lock.withLock {
         when {
-            holders == 0 -> enforcer.enforce(if (clearing || clearDeferred) 0 else quotaBytes()).also { clearDeferred = false }
+            holders == 0 -> {
+                val clear = clearing || clearDeferred
+                enforcer.enforce(if (clear) 0 else quotaBytes(), dropLeftovers = clear).also { clearDeferred = false }
+            }
             clearing -> QuotaEnforcer.Report().also { clearDeferred = true }
             else -> QuotaEnforcer.Report()
         }

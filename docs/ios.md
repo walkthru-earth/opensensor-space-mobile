@@ -113,8 +113,8 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   verified files are exported and the run is removed when the sheet closes. Runs coexist, and a
   run the screen could not remove ages out after one hour (`ExportRuns`). Share daily files zips
   `Library/Caches/derived/v1` under the names Android uses (#301). `IosArchive.dailyFiles` first
-  builds every day whose sources changed and each current day the quota or iOS evicted
-  (`HistoryDeriver.ensureDailyFiles`), then
+  builds every day whose sources changed or that no pass derived yet, and each current day the quota
+  or iOS evicted, and drops a day with no source left (`HistoryDeriver.ensureDailyFiles`), then
   lists them with `directoryEntries`. The derived quota is paused
   (`DerivedQuota.holding`) from that pass until the zip is staged.
 - **Debug.** Borrows a short link for raw commands, `LOG_TAIL`, `GET_CONFIG` and `STATUS`, with the
