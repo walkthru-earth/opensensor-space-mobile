@@ -12,8 +12,6 @@
     <!-- Common -->
 
     <!-- Scan (Home) -->
-    <string name="scan_fake">Debug fake device</string>
-    <string name="scan_fake_lan">Debug fake device (as LAN)</string>
     <string name="scan_more">More</string>
 
     <!-- Sensor states -->

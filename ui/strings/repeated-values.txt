@@ -46,7 +46,7 @@ feature/device/autosync_off feature/device/upload_create_only_off
 feature/device/board_save feature/device/location_save
 feature/device/board_title feature/setup/setup_board_title
 feature/device/bonds_title feature/setup/setup_bonds_title
-feature/device/device_back feature/history/history_back feature/setup/setup_back ui/strings/action_back
+feature/device/device_back feature/setup/setup_back ui/strings/action_back
 feature/device/site_title feature/setup/setup_site_title
 feature/device/v1_title feature/settings/settings_title ui/strings/nav_settings
 feature/device/wifi_off ui/strings/msg_wifi_off
