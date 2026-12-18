@@ -2,6 +2,8 @@ package space.opensensor.device
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,7 +66,9 @@ class PublishPreviewLayoutTest {
         setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = fontScale)) {
-                MaterialTheme { Box(Modifier.width(320.dp).testTag("card")) { PublishPreviewPanel(preview) } }
+                // The card is a LazyColumn item on the device screen, so its height is unbounded there. The
+                // scroll gives it the same here, where the simulator window would cut the double size text.
+                MaterialTheme { Box(Modifier.width(320.dp).verticalScroll(rememberScrollState()).testTag("card")) { PublishPreviewPanel(preview) } }
             }
         }
     }
