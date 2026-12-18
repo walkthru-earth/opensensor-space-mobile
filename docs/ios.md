@@ -96,7 +96,10 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   credential list (ids only) and the Room index. The saved records are read once at start off the
   main thread (#351). INFO that arrives before that read answered waits for it, up to 2 seconds
   (`DevicesBridge.afterRecordsRead`, called from `BluetoothCompanion`), and goes on only on the same
-  connection. A read slower than that leaves the open refused with Verification failed, and it opens
+  connection. The events after INFO on that connection, STATUS and the end of discovery among them,
+  wait with it and run in their order once INFO was handled, and nothing settles meanwhile. So a
+  Collect all or Auto-sync step at launch or Bluetooth restore never sees a ready link with no
+  identity. A read slower than that leaves the open refused with Verification failed, and it opens
   on the next try. Saves only add or refresh rows, and only Forget removes one (#394). A save never
   replaces a hardware id the read did not return, so after a failed read a changed id is not saved
   and the next start checks it. Forget takes the Things to clear from the store, not only from the

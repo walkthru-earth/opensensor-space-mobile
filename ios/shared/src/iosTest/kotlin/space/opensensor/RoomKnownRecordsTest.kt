@@ -5,6 +5,8 @@ import kotlinx.coroutines.runBlocking
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.data.local.database.ThingEpoch
+import space.opensensor.data.local.database.ThingEpochDao
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,6 +103,40 @@ class RoomKnownRecordsTest {
         // A sensor new to the store is saved with its id.
         failing.write(listOf(KnownRecord(porch, "Porch", "st-porch", "665544332211", 40)))
         assertEquals("665544332211", db.knownDeviceDao().get(porch)?.deviceId)
+
+        // That save vouches for the id it wrote, so the same store may pin a new one later in the session.
+        failing.write(listOf(KnownRecord(porch, "Porch", "st-porch", "0a0b0c0d0e0f", 50)))
+        assertEquals("0a0b0c0d0e0f", db.knownDeviceDao().get(porch)?.deviceId)
+    }
+
+    @Test
+    fun aReadThatFailsPartwayVouchesForNoRow() = runBlocking {
+        records.write(
+            listOf(
+                KnownRecord(kitchen, "Kitchen", "st-kitchen", "aabbccddeeff", 20),
+                KnownRecord(porch, "Porch", "st-porch", "112233445566", 10),
+            ),
+        )
+        // The first row reads, the second throws, whichever comes first.
+        var calls = 0
+        val breaking = object : ThingEpochDao by db.thingEpochDao() {
+            override suspend fun forDevice(address: String): List<ThingEpoch> {
+                if (++calls > 1) error("disk")
+                return db.thingEpochDao().forDevice(address)
+            }
+        }
+        val failing = RoomKnownRecords(db.knownDeviceDao(), breaking)
+        assertTrue(failing.load().isFailure)
+
+        // The bridge listed nothing, so a changed hardware id at either sensor must not replace the saved one.
+        failing.write(
+            listOf(
+                KnownRecord(kitchen, "Kitchen", "st-kitchen", "010203040506", 30),
+                KnownRecord(porch, "Porch", "st-porch", "060504030201", 30),
+            ),
+        )
+        assertEquals("aabbccddeeff", db.knownDeviceDao().get(kitchen)?.deviceId)
+        assertEquals("112233445566", db.knownDeviceDao().get(porch)?.deviceId)
     }
 
     @Test

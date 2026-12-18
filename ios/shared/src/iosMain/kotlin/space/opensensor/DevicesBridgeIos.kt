@@ -95,12 +95,16 @@ internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val
         return done.await()
     }
 
-    private suspend fun read(): List<KnownRecord> = devices.allByLastConnected().mapNotNull { row ->
-        val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
-        val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
-        val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
-        vouched += row.address
-        KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
+    /** Vouches for the rows only once the whole read worked, so a read that fails partway vouches for none. */
+    private suspend fun read(): List<KnownRecord> {
+        val list = devices.allByLastConnected().mapNotNull { row ->
+            val thing = row.thing?.takeIf(SyncWire::isThingId) ?: return@mapNotNull null
+            val device = row.deviceId?.takeIf { HARDWARE_ID.matches(it) } ?: return@mapNotNull null
+            val older = epochs.forDevice(row.address).sortedByDescending { it.firstSeenEpochMs }.map { it.thing }.filter { it != thing }.distinct()
+            KnownRecord(row.address, row.name, thing, device.lowercase(), row.lastConnectedEpochMs, older, row.firmware)
+        }
+        list.forEach { vouched += it.peripheral }
+        return list
     }
 
     override suspend fun things(peripheral: String): List<String> {
