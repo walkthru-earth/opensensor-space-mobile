@@ -19,9 +19,6 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
         /** The Storage extension a Collection lists when it has an [upload] scheme. */
         const val EXTENSION = "https://stac-extensions.github.io/storage/v2.0.0/schema.json"
 
-        /** The form of the stac-opensensor v0.1.0 `owner.json` `prefix`, an `s3://` glob and no scheme. */
-        fun s3(location: String) = CollectionStorage("s3", location)
-
         /**
          * What the board writes in its Collection for the committed [target], as firmware
          * `upload::glob_location` and `upload::storage_fields` build it for the Root tree the board

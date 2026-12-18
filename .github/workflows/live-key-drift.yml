@@ -7,6 +7,9 @@
 # without cells (#257).
 # The templates job runs FirmwareTemplatesTest against opensensor-space-firmware main, so a template
 # the app has not bundled yet turns the run red (#261). verify.yml runs it at the pinned commit.
+# The same job runs FirmwareCollectionCasesTest and FirmwareCollectionStorageTest against the Thing
+# Collection cases of firmware main, so a board Collection the phone would build differently turns
+# the run red (#266).
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: live-key-drift
 
@@ -41,7 +44,7 @@ jobs:
           core/protocol/src/commonTest/kotlin/space/opensensor/data/protocol/LiveKeyFixturesTest.kt
 
   templates:
-    name: Bundled templates and notice bits equal opensensor-space-firmware main
+    name: Bundled templates, notice bits and Thing Collections equal opensensor-space-firmware main
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -57,6 +60,8 @@ jobs:
           sparse-checkout: |
             /docs/shared/templates/
             /firmware/common/src/os_notices.h
+            /tools/fixtures/stac/collection_cases.json
+            /tools/fixtures/stac/templates/
           sparse-checkout-cone-mode: false
       # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
       - id: jdk
@@ -78,6 +83,15 @@ jobs:
         run: |
           test -f opensensor-space-firmware/firmware/common/src/os_notices.h
           ./gradlew --no-daemon :core:protocol:jvmTest --tests space.opensensor.data.protocol.FirmwareNoticesTest
+        env:
+          OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
+      # Runs even when a step above fails, so Collection drift is always checked.
+      - name: Build the firmware Thing Collection cases as the board does
+        if: ${{ !cancelled() }}
+        run: >-
+          ./gradlew --no-daemon :core:stac:jvmTest
+          --tests space.opensensor.stac.FirmwareCollectionCasesTest
+          --tests space.opensensor.stac.FirmwareCollectionStorageTest
         env:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
 

@@ -147,10 +147,4 @@ class CollectionStorageTest {
         )
         silent.forEach { (why, target) -> assertNull(CollectionStorage.of(target), why) }
     }
-
-    @Test
-    fun theV010OwnerPrefixIsAnS3GlobWithNoScheme() {
-        assertEquals(CollectionStorage("s3", "walkthru-earth/opensensor-space", null), CollectionStorage.s3("walkthru-earth/opensensor-space"))
-        assertEquals(CollectionStorage.s3("p/q"), ThingOwner.parse("""{"prefix":"p/q"}""").storage)
-    }
 }
