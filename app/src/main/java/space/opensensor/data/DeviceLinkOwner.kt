@@ -1676,6 +1676,9 @@ class DeviceLinkOwner @Inject constructor(
         _config.value = session.setConfig(patch)
     }
 
+    /** `gen` of page 8 on [session], the one [withUploadSession] holds, to learn whether a commit with no answer landed (#403). */
+    suspend fun readUploadGenOn(session: DeviceSession): Long? = session.getUploadGen()
+
     /** Keeps the connected Thing's Discover pin in step with the location [page] it returned. */
     private suspend fun recordPlace(page: space.opensensor.data.protocol.DeviceConfig?): space.opensensor.data.protocol.DeviceConfig? {
         val thing = _info.value?.thing

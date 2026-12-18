@@ -351,7 +351,7 @@ internal class IosDeviceConfigSource(
                 val link = pick() ?: if (bluetoothOnly) throw SecretNeedsBluetoothException(TransportKind.LAN) else return@withLock null
                 try {
                     link.leased(LeaseKind.CONFIG) { session ->
-                        Held(block(boundUploadLink(link, pick) { _, patch -> config.value = session.setConfig(patch) }))
+                        Held(block(boundUploadLink(link, pick, { session.getUploadGen() }) { _, patch -> config.value = session.setConfig(patch) }))
                     }
                 } catch (_: LeaseRefusedException) {
                     null
