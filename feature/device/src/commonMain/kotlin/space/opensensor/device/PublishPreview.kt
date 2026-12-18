@@ -66,12 +66,13 @@ import space.opensensor.stac.ThingOwner
  * What the board will publish as its Thing Collection (#266), from the owner site of pages 5 and 6
  * and the committed upload target of pages 8 to 12 the card already read, the `INFO` Thing id and the
  * page 1 mobility. Saved values only, since the board writes from those. Null while the card shows no
- * stored target or the site was not read, and when the app cannot name the board's storage
+ * stored target, while that target may not be the board's ([DeviceUploadState.stale]), or the site was
+ * not read, and when the app cannot name the board's storage
  * ([ThingOwner.of]). It reads nothing and sends nothing.
  */
 val DeviceConfigUiState.publishPreview: CollectionPreview?
     get() {
-        if (!upload.hasTarget || site.supported == null) return null
+        if (!upload.hasTarget || upload.stale || site.supported == null) return null
         val target = upload.stored ?: return null
         val owner = ThingOwner.of(site.stored, target) ?: return null
         val mobility = location.mobility?.let { OpenSensorFooter.Mobility.of(it.wire) }

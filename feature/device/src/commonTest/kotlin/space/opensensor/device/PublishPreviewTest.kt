@@ -79,6 +79,13 @@ class PublishPreviewTest {
     }
 
     @Test
+    fun aStaleTargetShowsNoPreview() {
+        val base = state()
+        assertIs<CollectionPreview.Ready>(base.publishPreview)
+        assertNull(base.copy(upload = base.upload.copy(stale = true)).publishPreview)
+    }
+
+    @Test
     fun anUnreadSiteShowsNoPreview() {
         assertNull(state(site = null).publishPreview)
     }

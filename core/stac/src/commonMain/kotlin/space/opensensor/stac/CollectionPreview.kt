@@ -128,7 +128,8 @@ sealed interface CollectionPreview {
                 val o = link as JsonObject
                 val rel = (o["rel"] as? JsonPrimitive)?.content
                 val href = (o["href"] as? JsonPrimitive)?.content
-                rel != "child" && href != STAND_IN_HREF && href != STAND_IN_DICTIONARY
+                // By relation and href, so an owner link that happens to name a stand in href stays.
+                rel != "child" && !(rel == "describedby" && (href == STAND_IN_HREF || href == STAND_IN_DICTIONARY))
             },
         )
 

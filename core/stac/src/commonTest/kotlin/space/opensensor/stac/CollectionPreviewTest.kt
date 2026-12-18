@@ -57,6 +57,15 @@ class CollectionPreviewTest {
     }
 
     @Test
+    fun aMirrorSourceThatNamesAStandInHrefKeepsItsViaLink() {
+        for (source in listOf("https://stand-in.invalid/template.json", "https://stand-in.invalid/dictionary.txt")) {
+            val ready = assertIs<CollectionPreview.Ready>(CollectionPreview.of(owner(SITE, MIRROR.copy(sourceUrl = source)), THING, null))
+            val via = links(ready.json).filter { it["rel"]?.jsonPrimitive?.content == "via" }
+            assertEquals(listOf(source), via.map { it["href"]?.jsonPrimitive?.content }, source)
+        }
+    }
+
+    @Test
     fun anOwnerWhoHostsIsNoMirror() {
         val ready = assertIs<CollectionPreview.Ready>(CollectionPreview.of(owner(SITE, OWN_HOST), THING, OpenSensorFooter.Mobility.MOVING))
         assertEquals("Osu school", ready.host.name)
