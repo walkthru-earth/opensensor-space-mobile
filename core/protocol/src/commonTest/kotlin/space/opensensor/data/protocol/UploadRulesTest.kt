@@ -316,6 +316,8 @@ class UploadRulesTest {
         assertEquals(5, body("TWFu  \r\nTWE="))
         assertEquals(5, body("TWFu\nTWE=   "))
         assertEquals(0, body("   "))
+        assertEquals(5, body("TWFu\n  \nTWE="))
+        assertEquals(5, body("TWFu\n \r\nTWE="))
         assertEquals(0, body(""))
         // A space inside a line, at the start of a line or of the body.
         assertNull(body("TW Fu"))

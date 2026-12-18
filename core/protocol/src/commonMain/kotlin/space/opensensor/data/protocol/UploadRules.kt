@@ -318,9 +318,9 @@ object UploadRules {
      * The bytes one PEM body decodes to, or null when the board refuses it. Firmware
      * `pem_body_decode` (#285), which accepts exactly what the pinned mbedtls `mbedtls_base64_decode`
      * accepts (`tf-psa-crypto/utilities/base64.c`, Mbed TLS 4.1.1 in ESP-IDF 6.1.1). Lines end in LF
-     * or CRLF, and spaces may stand only right before a line end or at the end of the body. A tab, a
-     * bare CR, a space inside or at the start of a line and any other character outside the base64
-     * alphabet are refused, as are more than two `=`, a digit after `=` and a body that is not whole
+     * or CRLF, and spaces may stand only right before a line end or at the end of the body, so a line
+     * of only spaces is a line end. A space followed by base64 data on its line, a tab, a bare CR and
+     * any other character outside the base64 alphabet are refused, as are more than two `=`, a digit after `=` and a body that is not whole
      * groups of four. Bits below the last byte are ignored.
      */
     fun pemBodyBytes(body: String): Int? {
