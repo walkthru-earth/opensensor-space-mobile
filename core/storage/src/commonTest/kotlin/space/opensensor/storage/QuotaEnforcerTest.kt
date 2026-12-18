@@ -169,11 +169,18 @@ class QuotaEnforcerTest {
         val tree = FakeTree()
         tree.file("$base/archive/derived/s1/2026-10-01.parquet", 100, 10)
         tree.file("$base/archive/derived/s1/2026-10-02.parquet", 100, 20)
+        tree.file("$base/archive/derived/s1/2026-10-01.tiers", 500, 0)
 
         val report = QuotaEnforcer(unsafe, tree).enforce(0)
 
         assertTrue(tree.deleted.isEmpty())
         assertEquals(QuotaEnforcer.Report(bytesBefore = 200, bytesAfter = 200, refused = 2), report)
+
+        // The clear's leftover delete takes the same check, so a .tiers name there stays too (#395).
+        val cleared = QuotaEnforcer(unsafe, tree).enforce(0, dropLeftovers = true)
+
+        assertTrue(tree.deleted.isEmpty())
+        assertEquals(QuotaEnforcer.Report(bytesBefore = 200, bytesAfter = 200, refused = 3), cleared)
     }
 
     @Test
