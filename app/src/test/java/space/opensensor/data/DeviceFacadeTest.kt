@@ -201,6 +201,25 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `worker cancelled mid transfer hands the files it saved to onCancelled`() = harnessTest(chunkDelayMs = 1) { h ->
+        h.knownDao.upsert(h.enrolled(token = null))
+        val cut = mutableListOf<BackgroundSyncResult>()
+        val work = async { h.repo.syncInBackground(ADDRESS, null, owner = "synthetic-worker", protection = KeepAlive.None, onCancelled = { cut += it }) }
+        h.until { h.archived.rows.isNotEmpty() }
+        work.cancel()
+        h.until { work.isCompleted }
+        assertTrue(work.isCancelled)
+        // The worker's deadline cuts a run like this one. The files verified before the stop are its count (#59).
+        val saved = h.archived.rows.toList()
+        assertTrue(saved.size < h.device.files.size)
+        val result = cut.single()
+        assertEquals(saved.size, result.newFiles)
+        assertEquals(saved.sumOf { it.bytes }, result.newBytes)
+        assertTrue(result.incomplete)
+        assertNull(h.repo.backgroundOwner.value)
+    }
+
+    @Test
     fun `worker counts settled storage failures and a terminal authentication failure`() = harnessTest(chunkDelayMs = 1) { h ->
         h.knownDao.upsert(h.enrolled(token = null))
         h.partialFailuresRemaining = 2

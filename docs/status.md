@@ -121,6 +121,14 @@ No phone run of these changes is recorded.
   extension after the Partition extension. A target missing a value the board needs gives no
   storage. The v0.1.0 `owner.json` `prefix` stays an `s3://` glob with no scheme. Nothing in the
   app calls the builder yet, so no screen changes.
+- 2026-12-18, Android Auto-sync keeps its summary and derive at the deadline
+  ([#59](https://github.com/walkthru-earth/opensensor-space-mobile/issues/59)). Collection gets seven
+  of the worker's eight minutes. The last minute posts the summary and derives the days the saved files
+  touch, also when the deadline or a runner failure cut the collection. A cut device reports the files
+  it verified before the stop (`DeviceFacade.syncInBackground` `onCancelled`), and the worker adds them
+  up per run (`RunTally`). A derive that the last minute cuts queues the charging backfill. Host tests in
+  `SyncWorkerBudgetTest` and `DeviceFacadeTest`.
+- 2026-12-18, `docs/transports.md` names the LAN framers that replaced `LanFrameSplitter` (#300).
 - 2026-12-18, every shipped library in the app notices. The AboutLibraries Gradle plugin 15.3.0
   lists the resolved runtime libraries of the Android app and the iOS framework at build time, and
   *Third-party notices* shows that list, the licence texts and the own notices of the MIT and BSD

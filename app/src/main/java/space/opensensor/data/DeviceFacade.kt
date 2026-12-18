@@ -257,6 +257,10 @@ class DeviceFacade internal constructor(
     fun stop(by: StopSource, intentId: Long? = null): Boolean = controller.stop(by, intentId).also { publish(controller.state.value) }
     fun cancelReconnect() { stop(StopSource.USER); linkOwner.cancelReconnect() }
 
+    /**
+     * One worker collection of every file. Returns what it saved and why it ended. When the caller is
+     * cancelled the call throws instead, after [onCancelled] got what was saved before the stop.
+     */
     suspend fun syncInBackground(
         address: String,
         lanTarget: LanDevice?,
@@ -264,6 +268,7 @@ class DeviceFacade internal constructor(
         owner: String = "background",
         protection: KeepAlive = KeepAlive { _, _ -> null },
         stopSource: () -> StopSource = { StopSource.SYSTEM },
+        onCancelled: (BackgroundSyncResult) -> Unit = {},
     ): BackgroundSyncResult {
         check(this.address == address)
         val name = currentDisplayName
@@ -293,6 +298,12 @@ class DeviceFacade internal constructor(
             }
         } catch (e: CancellationException) {
             stop(stopSource(), intent.id)
+            // A cancelled call returns nothing, so hand what was verified before the stop to the caller.
+            // The worker's deadline cuts runs here, and its summary and derive still count these (#59).
+            withContext(NonCancellable) { controller.awaitCleanup(intent.id) }
+            val saved = lock.withLock { receipt.request.newlySynced.values.toList() }
+            val settledFailures = lock.withLock { receipt.request.outcomes.values.count { it.failed } }
+            onCancelled(BackgroundSyncResult(address, currentDisplayName ?: name, null, saved.size, saved.sumOf { it.bytes }, settledFailures, incomplete = true))
             throw e
         } finally {
             withContext(NonCancellable) {
