@@ -73,10 +73,19 @@ object FloatingControl {
 
     /**
      * The focus tint on a map, for a place the app points at before the owner picks it, such as the
-     * phone or GNSS cell in the cell picker. The teal of [ReportedLocationColors.Gps], apart from the
-     * Signal blue [Selected].
+     * phone or GNSS cell in the cell picker. A teal apart from the Signal blue [Selected], darker on
+     * the light basemap and lighter on the dark one, so it reaches 3:1 (WCAG 1.4.11) on land and
+     * water of either basemap and on the offline paper. One colour cannot, as 3:1 on the light
+     * water (#a3a3a3) needs a luminance of at most 0.089 and on the dark water (#333333) at least
+     * 0.199. `FocusContrastTest` in `:ui:map` checks it against the bundled styles.
      */
-    val Focused: Color = ReportedLocationColors.Gps
+    fun focused(dark: Boolean): Color = if (dark) FocusedOnDark else FocusedOnLight
+
+    /** [focused] on the light basemap and paper. */
+    val FocusedOnLight: Color = Color(0xFF005C50)
+
+    /** [focused] on the dark basemap and paper. */
+    val FocusedOnDark: Color = Color(0xFF00A08C)
 
     /** Badges and tags under 24dp tall (a transport tag, an eyebrow), still a card curve, not a pill. */
     val BadgeShape: Shape = RoundedCornerShape(8.dp)

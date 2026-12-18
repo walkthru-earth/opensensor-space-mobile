@@ -75,4 +75,7 @@
     <string name="settings_about_body">opensensor.space %1$s</string>
     <string name="info_privacy">Bluetooth and your local Wi-Fi reach only your own sensors. No account, no analytics and no uploads. Approximate location is used only when you tap Near me, to move the map. Your files stay on this phone unless you share them.</string>
     <string name="settings_fonts">Quicksand and Cairo fonts under the SIL Open Font License 1.1. Peacock mascot from opensensor.space.</string>
+    <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
+    <string name="settings_notices">Third-party notices</string>
+    <string name="settings_notices_body">The licences and notices of the code, fonts and map data inside this app. The texts are in English.</string>
 </resources>

@@ -47,6 +47,7 @@ class MapStylesTest {
         val online = pickerMapInfo(networkAllowed = true).map { it.key }
         assertTrue("map_info_geonames" in offline)
         assertTrue("map_info_geonames" in online)
+        assertTrue("map_info_naturalearth" in offline && "map_info_naturalearth" in online, "the bundled country borders")
         assertTrue("map_info_osm" in online && "map_info_osm" !in offline, "the basemap credit only with the basemap")
     }
 }

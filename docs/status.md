@@ -113,6 +113,14 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-18, third-party notices in the apps. Settings, About, *Third-party notices* shows `NOTICE`,
+  the Apache License 2.0 and the OFL texts on both phones. `NOTICE` and the README table list the
+  vendored Uber H3 v4.5.0 with its upstream `NOTICE`. The map info credits GeoNames with the licence
+  link, a modified note and the as is notice, and the area picker credits Natural Earth.
+  `make_countries.py` fetches the versioned 5.1.1 zip and checks its SHA-256 and `VERSION.txt`.
+  The cell picker focus is `FloatingControl.focused(dark)`, a darker teal on the light basemap and a
+  lighter one on the dark basemap, 3:1 on land, water and paper (`FocusContrastTest`).
+  `ThemeLintTest` scans `ui/map` too.
 - 2026-12-18, firmware #284 (upload target keys, upload on every board). CI checks out
   opensensor-space-firmware `109afb3`, whose templates and `os_notices.h` equal those of `dc55ab8`.
   A pasted CA header must end its line, with at most one space and one CR before the line feed, as

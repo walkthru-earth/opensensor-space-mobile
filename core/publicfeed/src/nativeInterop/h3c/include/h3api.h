@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* Changed for opensensor.space mobile, this is h3api.h.in of H3 v4.5.0 with the version filled in. */
 /** @file h3api.h
  * @brief   Primary H3 core library entry points.
  *

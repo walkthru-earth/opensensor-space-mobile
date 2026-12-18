@@ -23,6 +23,29 @@ Their licence texts ship in ui/designsystem/src/commonMain/composeResources/file
   https://github.com/Gue3bara/Cairo). Copyright 2009 The Cairo Project Authors.
   Quicksand, the variable TTF from https://github.com/google/fonts ofl/quicksand.
 
+Uber H3 core library.
+
+  core/publicfeed/src/nativeInterop/h3c/, H3 version 4.5.0 from https://github.com/uber/h3
+  (src/h3lib only), compiled into the iOS app. The Android app uses the com.uber:h3
+  library, which carries the same C library. Licensed under the Apache License,
+  Version 2.0, whose text ships in that folder as LICENSE and in both apps under
+  Settings, Third-party notices. include/h3api.h is h3api.h.in with the version
+  filled in. The H3 NOTICE file, also in that folder, reads
+
+    Copyright 2017-2021 Uber Technologies, Inc.
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
 Bundled map data.
 
   Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz.
@@ -35,6 +58,6 @@ Bundled map data.
   Arabic names.
 
   Country boundaries, ui/map/src/commonMain/composeResources/files/places/countries.parquet.
-  Made with Natural Earth. Free vector and raster map data at naturalearthdata.com.
+  Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
   Admin 0 Countries 1:10m, version 5.1.1, in the public domain, simplified by
   tools/places/make_countries.py.

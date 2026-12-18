@@ -1,5 +1,6 @@
 package space.opensensor.map
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import space.opensensor.designsystem.MinTouchSpacing
 import space.opensensor.map.resources.Res
 import space.opensensor.map.resources.map_info_geonames
 import space.opensensor.map.resources.map_info_grid
+import space.opensensor.map.resources.map_info_naturalearth
 import space.opensensor.map.resources.map_info_osm
 import space.opensensor.map.resources.map_info_protomaps
 import space.opensensor.map.resources.map_info_title
@@ -220,14 +222,16 @@ private fun PickerMap(
     }
     val focusedJson = remember(focusedCell) { CellOutlines.geoJson(h3, listOfNotNull(focusedCell)) }
     val selectedJson = remember(chosenCell) { CellOutlines.geoJson(h3, listOfNotNull(chosenCell), chosenCell) }
+    // The same light or dark choice as the basemap style (rememberMapStyle).
+    val focusTint = FloatingControl.focused(isSystemInDarkTheme())
     val mapState = rememberBaseMapState(
         style = style,
         center = start ?: region?.let { LatLng((it.south + it.north) / 2, (it.west + it.east) / 2) } ?: LatLng(0.0, 0.0),
         zoom = if (start != null) CellPickerGrid.PICK_ZOOM else 3.0,
     ) {
         val focused = rememberGeoJsonSource(GeoJsonData.JsonString(focusedJson))
-        FillLayer(id = "picker-focused-fill", source = focused, color = const(FloatingControl.Focused), opacity = const(0.28f))
-        LineLayer(id = "picker-focused-outline", source = focused, color = const(FloatingControl.Focused), width = const(2.5.dp))
+        FillLayer(id = "picker-focused-fill", source = focused, color = const(focusTint), opacity = const(0.28f))
+        LineLayer(id = "picker-focused-outline", source = focused, color = const(focusTint), width = const(2.5.dp))
         val grid = rememberGeoJsonSource(GeoJsonData.JsonString(gridJson))
         // Transparent, so the whole cell takes the tap, not only its outline.
         FillLayer(
@@ -312,13 +316,15 @@ fun MapCredits(networkAllowed: Boolean, lines: List<StringResource>) {
 }
 
 /**
- * The lines of the picker's map info. The GeoNames credit always shows, since the place search is
- * bundled. The basemap credits show only when [networkAllowed] lets the basemap load.
+ * The lines of the picker's map info. The GeoNames and Natural Earth credits always show, since the
+ * place search and the offline country borders are bundled. The basemap credits show only when
+ * [networkAllowed] lets the basemap load.
  */
 internal fun pickerMapInfo(networkAllowed: Boolean): List<StringResource> = listOfNotNull(
     Res.string.map_info_osm.takeIf { networkAllowed },
     Res.string.map_info_protomaps.takeIf { networkAllowed },
     Res.string.map_info_geonames,
+    Res.string.map_info_naturalearth,
     Res.string.map_info_grid,
 )
 

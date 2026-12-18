@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -16,8 +17,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.resources.Res
@@ -94,6 +99,47 @@ internal fun InfoSheetContent(info: InfoContent, closeLabel: String, onDismiss: 
             onClick = onDismiss,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/**
+ * A bottom sheet of long plain texts, such as licences, under a heading and a short [intro], with
+ * the Close button of [InfoSheet]. The [documents] keep their own line breaks and read left to right,
+ * as they are English legal text, and can be selected and copied.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DocumentSheet(title: String, intro: String, documents: List<String>, onDismiss: () -> Unit) {
+    val close = stringResource(Res.string.info_close)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            BodyText(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics(), heading = true)
+            Spacer(Modifier.height(10.dp))
+            BodyText(intro, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                SelectionContainer {
+                    Column {
+                        documents.forEach { text ->
+                            Spacer(Modifier.height(20.dp))
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            OutlinePillButton(text = close, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
