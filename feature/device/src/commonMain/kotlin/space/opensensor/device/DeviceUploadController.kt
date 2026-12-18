@@ -188,7 +188,7 @@ internal class DeviceUploadController(
             } catch (_: UnansweredException) {
                 true
             } catch (e: Exception) {
-                val (result, field) = failure(e, carriedSecret = plan.carriesSecret)
+                val (result, field) = failure(e, carried = plan.carriedKeys)
                 val reread = readAfter(result)
                 update(gen) {
                     it.copy(
@@ -255,6 +255,9 @@ internal class DeviceUploadController(
             throw e
         }
     }
+
+    /** The `up.` keys the plan's requests carry, `.add` parts folded into their base key. */
+    private val UploadPlan.Ready.carriedKeys: Set<String> get() = requests.flatMap { it.keys }.mapTo(HashSet()) { it.removeSuffix(".add") }
 
     /** One request on a link of its own, as it opens no draft. */
     private suspend fun writeOne(patch: ConfigPatch) = source.onUploadLink(bluetoothOnly = false) { link -> answered { link.write(patch) } }
@@ -420,16 +423,17 @@ internal class DeviceUploadController(
         if (result == DeviceUploadResult.KEYS_NEEDED) readTargetQuietly() to readStatusQuietly() else null
 
     /**
-     * The result line of a refused request, and the field the board named when the app knows it. A key
-     * the request did not carry ([carriedSecret] false) was refused because the board holds none.
+     * The result line of a refused request, and the field the board named when the app knows it. A
+     * secret the board names that is not among the [carried] keys was refused because the board holds
+     * none, as after it dropped them, so it is [DeviceUploadResult.KEYS_NEEDED].
      */
-    private fun failure(e: Exception, carriedSecret: Boolean = false): Pair<DeviceUploadResult, UploadField?> = when (e) {
+    private fun failure(e: Exception, carried: Set<String> = emptySet()): Pair<DeviceUploadResult, UploadField?> = when (e) {
         is SecretNeedsBluetoothException -> {
             notify(DeviceConfigNotice.SecretNeedsBluetooth)
             DeviceUploadResult.NEEDS_BLUETOOTH to null
         }
         is InvalidConfigException -> UploadField.ofDetail(e.key).let { field ->
-            (if (field?.secret == true && !carriedSecret) DeviceUploadResult.KEYS_NEEDED else DeviceUploadResult.REJECTED) to field
+            (if (field?.secret == true && field.wire !in carried) DeviceUploadResult.KEYS_NEEDED else DeviceUploadResult.REJECTED) to field
         }
         is DeviceBusyException -> if (e.frame.detail == DETAIL_DRAFT_HELD) {
             DeviceUploadResult.DRAFT_HELD to null

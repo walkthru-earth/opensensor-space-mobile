@@ -184,6 +184,21 @@ class UploadRequestsTest {
         assertShapes(keyed.requests)
     }
 
+    /** Firmware 109afb3 `Config::commit` drops the keys when the endpoint text changes at all. */
+    @Test
+    fun `any change to the endpoint text asks for the keys again`() {
+        val endpoint = "https://10.0.0.5:9000"
+        val stored = UploadTarget(kind = UploadKind.S3, endpoint = endpoint, s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true))
+        val same = UploadDraft(UploadKind.S3, endpoint = endpoint, region = "us-east-1", bucket = "things", prefix = "dev")
+        assertFalse(UploadRequests.keysRenewed(same, stored))
+        for (moved in listOf("http://10.0.0.5:9000", "https://10.0.0.5:9001", "https://10.0.0.5:9000/", "HTTPS://10.0.0.5:9000")) {
+            assertTrue(UploadRequests.keysRenewed(same.copy(endpoint = moved, httpLan = moved.startsWith("http:")), stored), moved)
+        }
+        val http = assertIs<UploadPlan.Invalid>(UploadRequests.plan(same.copy(endpoint = "http://10.0.0.5:9000", httpLan = true), stored, null, NOW))
+        assertEquals(UploadProblem.REQUIRED, http.problems[UploadField.KEY_ID])
+        assertEquals(UploadProblem.REQUIRED, http.problems[UploadField.SECRET])
+    }
+
     @Test
     fun `an empty secret is never sent`() {
         val stored = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.AWS, keyIdSet = true, secretSet = true))

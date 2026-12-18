@@ -156,7 +156,7 @@ enum class DeviceUploadResult {
     NEEDS_PAIRING,
 
     /**
-     * `ERROR` 12 naming a key the request did not carry. The board dropped its stored keys, as after a
+     * `ERROR` 12 naming a secret the request did not carry. The board dropped its stored keys, as after a
      * generic endpoint change over LAN or serial (firmware #284), so they go again over paired Bluetooth.
      */
     KEYS_NEEDED,
@@ -208,6 +208,9 @@ data class DeviceUploadState(
         it.hasTarget && it.complete == false && it.kind == UploadKind.S3 && it.s3?.keyIdSet == false && it.s3?.secretSet == false
     } == true
 
+    /** The card warns of [keysDropped], unless the result line under it already says so. */
+    val showsKeysDroppedWarning: Boolean get() = keysDropped && result != DeviceUploadResult.KEYS_NEEDED
+
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
     val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)
 
@@ -220,7 +223,7 @@ data class DeviceUploadState(
     /** Whether the form starts a new target, so every key is entered again. */
     val startsFresh: Boolean get() = form?.draft?.let { UploadRequests.startsFresh(it, stored) } ?: true
 
-    /** Whether the form asks for every key again, for a new provider or endpoint host. */
+    /** Whether the form asks for every key again, for a new provider or any other endpoint text. */
     val keysRenewed: Boolean get() = form?.draft?.let { UploadRequests.keysRenewed(it, stored) } ?: true
 
     /**

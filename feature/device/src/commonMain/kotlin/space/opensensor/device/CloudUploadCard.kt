@@ -272,8 +272,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
         }
         SasExpiryNote(upload)
-        // The result line says the same after a refused Save.
-        if (upload.keysDropped && upload.result != DeviceUploadResult.KEYS_NEEDED) {
+        if (upload.showsKeysDroppedWarning) {
             Spacer(Modifier.height(8.dp))
             WarningNote(stringResource(Res.string.upload_keys_dropped))
         }

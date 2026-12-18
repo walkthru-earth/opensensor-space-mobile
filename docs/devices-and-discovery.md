@@ -579,7 +579,7 @@ access key, secret, `sck_` key or SAS into the card. The card keeps it in memory
 `DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is
 never stored, synced, logged, copied or read back, and the field has no reveal, so a key is always
 masked. A Save the phone stops on a field problem or a missing pairing keeps the typed keys, so the
-owner fixes that field only. Another kind, flavour or endpoint host asks for every key again, as a key
+owner fixes that field only. Another kind, flavour or endpoint asks for every key again, as a key
 belongs to one provider. While a key field shows, Android blocks captures with `FLAG_SECURE`. iOS covers the app
 switcher snapshot and keeps the mask on while the screen is recorded or mirrored, but it cannot
 block a still screenshot, which then shows the masked field. A request carrying a key goes only over
@@ -598,7 +598,10 @@ of a generic S3 target, the board erases its key id and secret (firmware #284). 
 no *Keep stored* and Save asks for both keys, which only bonded Bluetooth may send. Until then the
 board refuses a commit that keeps the keys with `ERROR` 12 `up.s3.key_id`. When that comes for a
 key the request did not carry, as after another link changed the endpoint since the last read, the
-card reads the pages again and shows the same words (`DeviceUploadResult.KEYS_NEEDED`). The board
+card reads the pages again and shows the same words (`DeviceUploadResult.KEYS_NEEDED`). That holds
+per key, so a refused key id is `KEYS_NEEDED` when the owner sent only a new secret. The endpoint
+counts as changed when its text differs at all, scheme, case, port or path, as on the board, so the
+form asks for the keys before such a Save rather than after the board dropped them. The board
 also refuses `up.on=1` in the request that drops the keys, which the app never sends, as `up.on`
 always goes alone. A pasted CA is one or two PEM
 `CERTIFICATE` blocks, each header ending its line with at most one space and one CR before the line

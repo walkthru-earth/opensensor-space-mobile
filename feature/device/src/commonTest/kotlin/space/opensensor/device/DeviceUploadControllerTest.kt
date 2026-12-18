@@ -27,6 +27,7 @@ import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadProblem
@@ -301,6 +302,7 @@ class DeviceUploadControllerTest {
         val c = controller(source)
         val upload = c.state.value.upload
         assertTrue(upload.keysDropped)
+        assertTrue(upload.showsKeysDroppedWarning)
         assertFalse(upload.hasTarget)
         c.openUploadForm()
         val form = c.state.value.upload
@@ -313,16 +315,18 @@ class DeviceUploadControllerTest {
         assertEquals(DeviceUploadResult.NEEDS_BLUETOOTH, c.state.value.upload.result)
 
         assertFalse(DeviceUploadState(stored = generic(keys = true)).keysDropped)
+        assertFalse(DeviceUploadState(stored = generic(keys = true)).showsKeysDroppedWarning)
         assertFalse(DeviceUploadState(stored = UploadTarget(on = false, complete = false, gen = 0)).keysDropped)
     }
 
     /**
      * Firmware #284. Another link changed the generic endpoint over LAN after this phone read page 8,
-     * so the board dropped the keys and refuses a commit that keeps them with `ERROR` 12 `up.s3.key_id`.
+     * so the board dropped the keys. Over bonded Bluetooth it keeps the endpoint and finds no stored
+     * key, so it refuses a commit that keeps them with `ERROR` 12 `up.s3.key_id`.
      */
     @Test
     fun aCommitRefusedForKeysItDidNotCarryReadsTheTargetAgainAndAsksForThemOverBluetooth() = runTest {
-        val source = UploadSource(transport = TransportKind.LAN).apply { target = generic(keys = true) }
+        val source = UploadSource().apply { target = generic(keys = true) }
         val c = controller(source)
         c.openUploadForm()
         c.editUpload(UploadField.PREFIX, "field")
@@ -335,7 +339,31 @@ class DeviceUploadControllerTest {
         assertEquals(UploadField.KEY_ID, upload.rejected)
         assertTrue(upload.keysDropped)
         assertEquals(UploadProblem.REQUIRED, upload.problems(UploadSecrets.NONE)[UploadField.KEY_ID])
+        assertFalse(upload.showsKeysDroppedWarning, "the result line says it")
         assertEquals("field", upload.form?.draft?.prefix)
+    }
+
+    /**
+     * The same refusal when the owner renews only the secret and keeps the key id. The board names
+     * the key id, which the request did not carry, so it is still [DeviceUploadResult.KEYS_NEEDED].
+     */
+    @Test
+    fun aRefusalOfTheKeptKeyIdWhenOnlyTheSecretWasSentAsksForTheKeys() = runTest {
+        val source = UploadSource().apply { target = generic(keys = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        assertTrue(c.state.value.upload.secretStored(UploadField.KEY_ID))
+        val stopped = UploadStatus(state = UploadState.STOPPED, err = UploadError.CONFIG)
+        source.target = generic(keys = false)
+        source.status = stopped
+        source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_KEY_ID)
+        assertTrue(c.saveUpload(UploadSecrets(secret = SECRET)))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.KEYS_NEEDED, upload.result)
+        assertEquals(UploadField.KEY_ID, upload.rejected)
+        assertTrue(upload.keysDropped)
+        assertEquals(stopped, upload.status)
+        assertFalse(upload.secretStored(UploadField.KEY_ID))
     }
 
     @Test
