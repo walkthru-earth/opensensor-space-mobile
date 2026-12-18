@@ -154,6 +154,12 @@ enum class DeviceUploadResult {
 
     /** `ERROR` 13 `ble-auth`, the pairing mode is `none`. */
     NEEDS_PAIRING,
+
+    /**
+     * `ERROR` 12 naming a key the request did not carry. The board dropped its stored keys, as after a
+     * generic endpoint change over LAN or serial (firmware #284), so they go again over paired Bluetooth.
+     */
+    KEYS_NEEDED,
     TURNED_ON,
     TURNED_OFF,
     FORGOTTEN,
@@ -192,6 +198,15 @@ data class DeviceUploadState(
     val plansSent: Int = 0,
 ) {
     val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
+
+    /**
+     * The board holds an S3 target without its keys. A commit from LAN, serial or a link that may not
+     * carry keys that changes a generic endpoint erases them (firmware #284), and page 8 then reads
+     * `complete` 0 with `key_id_set` and `secret_set` 0 until the keys come over paired Bluetooth.
+     */
+    val keysDropped: Boolean get() = stored?.let {
+        it.hasTarget && it.complete == false && it.kind == UploadKind.S3 && it.s3?.keyIdSet == false && it.s3?.secretSet == false
+    } == true
 
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
     val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)

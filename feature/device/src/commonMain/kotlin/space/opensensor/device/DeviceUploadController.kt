@@ -188,8 +188,18 @@ internal class DeviceUploadController(
             } catch (_: UnansweredException) {
                 true
             } catch (e: Exception) {
-                val (result, field) = failure(e)
-                update(gen) { it.copy(working = false, result = result, rejected = field, form = it.form?.copy(checked = true)) }
+                val (result, field) = failure(e, carriedSecret = plan.carriesSecret)
+                val reread = readAfter(result)
+                update(gen) {
+                    it.copy(
+                        working = false,
+                        result = result,
+                        rejected = field,
+                        form = it.form?.copy(checked = true),
+                        stored = reread?.first ?: it.stored,
+                        status = reread?.second ?: it.status,
+                    )
+                }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -334,7 +344,8 @@ internal class DeviceUploadController(
                 DeviceUploadResult.NOT_CONFIRMED
             } catch (e: Exception) {
                 val (result, field) = failure(e)
-                update(gen) { it.copy(working = false, result = result, rejected = field) }
+                val reread = readAfter(result)
+                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = reread?.second ?: it.status) }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -401,13 +412,25 @@ internal class DeviceUploadController(
     /** No answer came to a request, so the board may have taken it. */
     private class UnansweredException(cause: Exception) : Exception(cause)
 
-    /** The result line of a refused request, and the field the board named when the app knows it. */
-    private fun failure(e: Exception): Pair<DeviceUploadResult, UploadField?> = when (e) {
+    /**
+     * Pages 8 and 11 again after [DeviceUploadResult.KEYS_NEEDED], so the card shows the target without
+     * its keys and the form asks for them. Null for any other result, whose refusal changed nothing.
+     */
+    private suspend fun readAfter(result: DeviceUploadResult) =
+        if (result == DeviceUploadResult.KEYS_NEEDED) readTargetQuietly() to readStatusQuietly() else null
+
+    /**
+     * The result line of a refused request, and the field the board named when the app knows it. A key
+     * the request did not carry ([carriedSecret] false) was refused because the board holds none.
+     */
+    private fun failure(e: Exception, carriedSecret: Boolean = false): Pair<DeviceUploadResult, UploadField?> = when (e) {
         is SecretNeedsBluetoothException -> {
             notify(DeviceConfigNotice.SecretNeedsBluetooth)
             DeviceUploadResult.NEEDS_BLUETOOTH to null
         }
-        is InvalidConfigException -> DeviceUploadResult.REJECTED to UploadField.ofDetail(e.key)
+        is InvalidConfigException -> UploadField.ofDetail(e.key).let { field ->
+            (if (field?.secret == true && !carriedSecret) DeviceUploadResult.KEYS_NEEDED else DeviceUploadResult.REJECTED) to field
+        }
         is DeviceBusyException -> if (e.frame.detail == DETAIL_DRAFT_HELD) {
             DeviceUploadResult.DRAFT_HELD to null
         } else {
