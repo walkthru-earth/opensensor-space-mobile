@@ -31,7 +31,7 @@ fun interface HistoryRefresher {
 
 /** Queues the stale days a post-sync pass skipped for a full pass under a charging constraint. */
 fun interface DeriveBackfill {
-    fun schedule()
+    suspend fun schedule()
 }
 
 /**

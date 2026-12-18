@@ -82,7 +82,7 @@ work in the scope.
 - **Wi-Fi gate**: `AppAutoSyncGateway.browseLan` returns empty when no `TRANSPORT_WIFI` network is up (active network first, else a ≤ 1 s `NetworkRequest` probe; an offline LAN counts), so the 10 s browse never runs for nothing.
 - **Discovery**: `LanDiscoveryState` shares foreground browsing across controllers. Each worker browses once for its target set. On API 31–33 all browses share one `LegacyResolver` queue so only one `resolveService` call is active; API 34+ uses service-info callbacks.
 - **Archive ownership**: the writer lease of the shared `DeviceCoordinator` in `SyncEngine` covers OPEN/read/verification/commit/index/CLOSE for `(thing, name)`. Another caller waits, then verifies an existing copy against OPENED size/CRC/PAR1 and the recorded SHA before reuse. Conflicts preserve existing bytes; commit refuses replacement. `alreadyArchived` copies do not increase new-file summary counts. Original Hive paths stay verbatim.
-- **Never** pairs, scans, or takes over another owner's session. `deriveAfterSync(start)` runs after a run that brought files and rebuilds only the days whose files were synced in that run; other stale days are counted as deferred and handed to `DeriveWorker` (unique `history-derive-backfill`, KEEP, `requiresCharging`, `AutoSyncScheduler.deriveBackfillRequest`), which runs the full `deriveStale()`. Every derive is one `HistoryOrchestrator.derivePass`, so derives run one at a time and never beside a back-fill, independently of transfer concurrency.
+- **Never** pairs, scans, or takes over another owner's session. `deriveAfterSync(start)` runs after a run that brought files and rebuilds only the days whose files were synced in that run; other stale days are counted as deferred and handed to `DeriveWorker` (unique `history-derive-backfill`, `requiresCharging`, `AutoSyncScheduler.deriveBackfillRequest`; a request made while one runs waits behind it, one made while one waits adds nothing), which runs the full `deriveStale()`. Every derive is one `HistoryOrchestrator.derivePass`, so derives run one at a time and never beside a back-fill, independently of transfer concurrency.
 
 ## Foreground work
 
@@ -174,17 +174,23 @@ and the iOS 18 fallback.
 
 Each attempt has an eight-minute deadline covering foreground setup,
 discovery, collection, scan rearming, history derivation and summary. Collection gets all of it but
-the last minute (`SyncWorker.FOLLOW_UP_RESERVE_MS`). The follow-up, scan rearming and the summary first
-because both are quick, then the touched-day derive, runs in that minute after every collection, also one the
-deadline or a runner failure cut (`boundedRunThenFollowUp`,
-[#59](https://github.com/walkthru-earth/opensensor-space-mobile/issues/59)). A cut collection has no
-report, so the worker counts from `RunTally`. Each device result reaches it as the gateway returns it,
-and a device cut mid transfer hands over the files it verified before the stop through
-`DeviceFacade.syncInBackground`'s `onCancelled`. A derive the last minute cuts queues the charging
-backfill (`DeriveBackfill`), which rebuilds every stale day. Such a run still ends by its report,
-success unless a failure was transient, because a retry would sync again and still not rebuild
-those days. Cancellation propagates,
-with cleanup joined before the job returns. PROCESS comes from this worker's own `setForeground`
+the last minute (`SyncWorker.FOLLOW_UP_RESERVE_MS`). Every collection is followed up, also one that the
+deadline or a runner failure cut (`runAttempt`, `boundedRunThenFollowUp`,
+[#59](https://github.com/walkthru-earth/opensensor-space-mobile/issues/59)). First the summary is
+posted. It cannot suspend, so it goes out even when cleanup after the cut used the whole minute. In
+the rest of that minute the follow-up rearms the flag scan after a periodic run and then derives the
+touched days. A cut collection has no report, so the worker counts from `RunTally`. Each device result
+reaches it as the gateway returns it (`workerRunGateway`), and a device cut mid transfer hands over the
+files it verified before the stop through `DeviceFacade.syncInBackground`'s `onCancelled`, read only
+after its cleanup. When the derive does not finish and the run saved files, the worker queues the
+charging backfill (`DeriveBackfill`), which rebuilds every stale day. Such a run still ends by its
+report, success unless a failure was transient, because a retry would sync again and still not
+rebuild those days. A backfill asked for while one runs waits behind it (`APPEND_OR_REPLACE`), because
+the running pass may have read the index before the new files. One asked for while another has not
+started yet is dropped, since that one reads the index when it starts. A WorkManager stop (quota, the
+user's Stop) cancels the attempt and is not retried here. Before the cancellation leaves the worker,
+it posts the summary of what was saved and queues the backfill, both without waiting on the stopped
+work. Cancellation propagates, with cleanup joined before the job returns. PROCESS comes from this worker's own `setForeground`
 or its bounded ordinary job, never a second app service. Android 16 may stop it earlier for job
 quota; foreground work does not exempt it. User cancellation maps to USER, foreground timeout
 to FGS_TIMEOUT, and quota or the local deadline to SYSTEM.

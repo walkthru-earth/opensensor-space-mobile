@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,9 +29,22 @@ class AutoSyncSchedulerTest {
 
         override suspend fun pending(uniqueName: String) = entries.value.any { it.name == uniqueName && !it.finished }
 
+        override suspend fun waiting(uniqueName: String): Boolean {
+            val waiting = entries.value.any { it.name == uniqueName && !it.finished && !it.running }
+            // WorkManager answers from a database read, so another ask can run before the answer arrives.
+            yield()
+            return waiting
+        }
+
         override fun enqueue(uniqueName: String, request: OneTimeWorkRequest) {
             requests += uniqueName to request
             if (entries.value.none { it.name == uniqueName && !it.finished }) entries.value = entries.value + Entry(uniqueName, request.tags, periodic = false)
+        }
+
+        /** `APPEND_OR_REPLACE`: always added, behind any unfinished request of the name. */
+        override suspend fun append(uniqueName: String, request: OneTimeWorkRequest) {
+            requests += uniqueName to request
+            entries.value = entries.value + Entry(uniqueName, request.tags, periodic = false)
         }
 
         override fun enqueuePeriodic(uniqueName: String, request: PeriodicWorkRequest) {
@@ -52,6 +68,36 @@ class AutoSyncSchedulerTest {
     private val unusedDao = Proxy.newProxyInstance(KnownDeviceDao::class.java.classLoader, arrayOf(KnownDeviceDao::class.java)) { _, _, _ -> error("not used") } as KnownDeviceDao
     private val queue = FakeQueue()
     private val scheduler = AutoSyncScheduler(unusedDao, queue)
+
+    @Test
+    fun `a backfill asked for while one runs waits behind it and one that waits covers later asks`() = runTest {
+        val name = AutoSyncScheduler.DERIVE_NAME
+        fun queued() = queue.entries.value.count { it.name == name && !it.finished }
+        scheduler.schedule()
+        scheduler.schedule()
+        assertEquals("a backfill that has not started reads the index when it does", 1, queued())
+
+        // The running pass may have read the index before the files that ask now. KEEP would drop this ask.
+        queue.update(name) { running = true }
+        scheduler.schedule()
+        assertEquals(2, queued())
+        scheduler.schedule()
+        assertEquals(2, queued())
+
+        queue.update(name) { finished = true }
+        scheduler.schedule()
+        assertEquals(1, queued())
+    }
+
+    @Test
+    fun `two backfill asks at once while one runs queue one request behind it`() = runTest {
+        val name = AutoSyncScheduler.DERIVE_NAME
+        scheduler.schedule()
+        queue.update(name) { running = true }
+        val asks = List(2) { launch { scheduler.schedule() } }
+        asks.joinAll()
+        assertEquals(2, queue.entries.value.count { it.name == name && !it.finished })
+    }
 
     @Test
     fun `a second sync now for the same device says already queued and adds nothing`() = runTest {

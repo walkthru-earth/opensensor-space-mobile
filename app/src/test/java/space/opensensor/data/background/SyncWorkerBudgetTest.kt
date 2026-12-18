@@ -4,10 +4,12 @@ import androidx.work.WorkInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +163,31 @@ class SyncWorkerBudgetTest {
         assertEquals("report", attempt.collected)
         assertFalse(attempt.followedUp)
         assertEquals(100L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `settle runs even when cleanup used the whole reserve`() = runTest {
+        var settledWith: String? = "not run"
+        var followed = false
+        val attempt = boundedRunThenFollowUp(
+            totalMs = 100,
+            reserveMs = 20,
+            nowMs = { testScheduler.currentTime },
+            collect = { _ ->
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { delay(50) }
+                }
+            },
+            settle = { collected: String? -> settledWith = collected },
+            followUp = { followed = true },
+        )
+        // Cleanup ended at 130, past the attempt. The summary still goes out, the follow-up does not run.
+        assertEquals(130L, testScheduler.currentTime)
+        assertNull(settledWith)
+        assertFalse(followed)
+        assertFalse(attempt.followedUp)
     }
 
     @Test

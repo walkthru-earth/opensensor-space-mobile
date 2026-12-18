@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -26,6 +27,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -217,6 +219,36 @@ class DeviceFacadeTest {
         assertEquals(saved.sumOf { it.bytes }, result.newBytes)
         assertTrue(result.incomplete)
         assertNull(h.repo.backgroundOwner.value)
+    }
+
+    @Test
+    fun `worker cancelled while a verified file settles counts it after cleanup`() = harnessTest(chunkDelayMs = 1) { h ->
+        h.knownDao.upsert(h.enrolled(token = null))
+        val settling = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        h.archived.beforeUpsert = {
+            settling.complete(Unit)
+            // The index write of a verified file, which the Stop cannot interrupt.
+            withContext(NonCancellable) { gate.await() }
+        }
+        val cut = mutableListOf<BackgroundSyncResult>()
+        val work = async { h.repo.syncInBackground(ADDRESS, null, owner = "synthetic-worker", protection = KeepAlive.None, onCancelled = { cut += it }) }
+        h.until { settling.isCompleted }
+        work.cancel()
+        h.advance(STEP_MS)
+        // Stopped and waiting for cleanup. The file has not settled, so nothing may be counted yet.
+        assertTrue(h.archived.rows.isEmpty())
+        assertTrue(cut.isEmpty())
+
+        gate.complete(Unit)
+        h.until { work.isCompleted }
+
+        assertTrue(work.isCancelled)
+        val saved = h.archived.rows.single()
+        val result = cut.single()
+        assertEquals(1, result.newFiles)
+        assertEquals(saved.bytes, result.newBytes)
+        assertTrue(result.incomplete)
     }
 
     @Test
@@ -2047,7 +2079,12 @@ class DeviceFacadeTest {
         override suspend fun withUtcBetween(thing: String, fromNs: Long, toNs: Long) = emptyList<ArchivedFile>()
         override suspend fun indexedForThing(thing: String) = rows.filter { it.thing == thing && it.isIndexed }
         override suspend fun things() = rows.map { it.thing }.distinct()
+
+        /** Runs once at the start of the next upsert, as a slow index write would. */
+        var beforeUpsert: (suspend () -> Unit)? = null
+
         override suspend fun upsert(file: ArchivedFile) {
+            beforeUpsert?.also { beforeUpsert = null }?.invoke()
             state.value = rows.filterNot { it.thing == file.thing && it.name == file.name } + file
         }
         override suspend fun insertIfAbsent(file: ArchivedFile): Long {
