@@ -80,34 +80,51 @@ class ThingCollectionsTest {
         val hosted = target.copy(hostName = "Walkthru.Earth", hostUrl = "https://walkthru.earth")
         assertEquals(CollectionState.NO_SOURCE_URL, refusal(ThingSite(provider = "Osu school"), hosted))
         assertNull(refusal(ThingSite(provider = "Osu school"), hosted.copy(sourceUrl = "https://opensensor.space")))
-        // A host of the owner's own name, space and tab trimmed and ASCII case folded, needs no source.
-        assertNull(refusal(ThingSite(provider = " \twalkthru.EARTH\t "), hosted))
+        // A host of the owner's own name, trimmed as JavaScript trims and ASCII case folded, needs no source.
+        assertNull(refusal(ThingSite(provider = " walkthru.EARTH\u3000"), hosted))
         assertNull(ThingOwner.of(ThingSite(provider = "Osu school"), target.copy(prefix = null)))
     }
 
     @Test
-    fun page11TrimsOnlySpaceAndTabWhileTheViaLinkTrimsLikeJavaScript() {
-        // Firmware os_upload_engine.cpp same_provider trims only space and tab, so a provider name that
-        // ends in U+3000 differs from the host and page 11 reports no_source_url with no source, and the
-        // board never runs its writer. The writer alone trims U+3000 like JavaScript trim(), so it would
-        // write a Collection with no via link (firmware case "host named like the producer"). With a
-        // source both agree and the Collection has no via link.
+    fun oneMirrorNameRuleGivesThePage11ReasonAndTheViaLink() {
+        // Firmware os_js_text.h js::same_provider_name, the one rule of page 11, up.commit and the
+        // Collection writer (#287). The names are tools/test_upload.cpp kMirrorNames, with the owner
+        // "Walkthru Earth" as the producer and each name as the host.
+        val names = listOf(
+            " walkthru EARTH " to true,
+            "\tWalkthru Earth\t" to true,
+            "walkthru earth\u3000" to true,
+            "\u00a0Walkthru Earth" to true,
+            "Walkthru Earth\ufeff" to true,
+            "\u2028WALKTHRU earth\u2029" to true,
+            "\u2000\u200aWalkthru Earth\u202f\u205f\u1680" to true,
+            "\n\u000b\u000c\rWalkthru Earth" to true,
+            // Not ECMAScript spaces, or a space inside the name.
+            "Walkthru Earth\u200b" to false,
+            "Walkthru Earth\u0085" to false,
+            "Walkthru Earth\u180e" to false,
+            "Walkthru\u3000Earth" to false,
+            "Walkthru Earth Network" to false,
+        )
         val target = UploadTarget(
             kind = UploadKind.SOURCE_COOP,
             sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"),
             prefix = "",
-            hostName = "Walkthru.Earth",
             hostUrl = "https://walkthru.earth",
             sourceUrl = "",
         )
-        val site = ThingSite(provider = "Walkthru.Earth\u3000")
-        val owner = assertNotNull(ThingOwner.of(site, target))
-        assertFalse(ThingCollections.isMirror(owner.providers))
-        assertEquals(CollectionState.NO_SOURCE_URL, ThingCollections.refusal(owner))
-        assertTrue(build(owner).links().none { it["rel"]!!.jsonPrimitive.content == "via" })
-        val sourced = assertNotNull(ThingOwner.of(site, target.copy(sourceUrl = SOURCE)))
-        assertNull(ThingCollections.refusal(sourced))
-        assertTrue(build(sourced).links().none { it["rel"]!!.jsonPrimitive.content == "via" })
+        val site = ThingSite(provider = "Walkthru Earth")
+        for ((host, owners) in names) {
+            val owner = assertNotNull(ThingOwner.of(site, target.copy(hostName = host)), host)
+            assertEquals(!owners, ThingCollections.isMirror(owner.providers), host)
+            // With no source a mirror is refused and the owner's own host is not.
+            assertEquals(if (owners) null else CollectionState.NO_SOURCE_URL, ThingCollections.refusal(owner), host)
+            assertEquals(owners, buildOrNull(owner) != null, host)
+            // With a source both are built, and only the mirror links it.
+            val sourced = assertNotNull(ThingOwner.of(site, target.copy(hostName = host, sourceUrl = SOURCE)), host)
+            assertNull(ThingCollections.refusal(sourced), host)
+            assertEquals(!owners, build(sourced).links().any { it["rel"]!!.jsonPrimitive.content == "via" }, host)
+        }
     }
 
     @Test

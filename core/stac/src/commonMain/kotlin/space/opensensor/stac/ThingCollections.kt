@@ -250,26 +250,11 @@ object ThingCollections {
      * https `source_url`. The first two are the profile's provider rules, which the board checks before
      * it writes (firmware `check_providers`). The last is the one owner config `buildCollection` refuses.
      *
-     * The board decides "mirror" twice, with two trim rules, and both give `no_source_url`. Its page 11
-     * gate (firmware `os_upload_engine.cpp` `collection_state`, which skips the Collection unless it is
-     * `ok`) trims only space and tab from each name before the ASCII fold (`same_provider`), and asks
-     * for a non empty `up.source_url`. The Collection writer (`check_all`) trims like JavaScript `trim()`
-     * (`same_name`, [isMirror]) and asks for an https source. So a name that differs only by another
-     * JavaScript space, U+3000 for example, needs a source here, yet its Collection has no `via` link.
-     * Both are checked here. [build] checks only the writer's, as `check_all` does, so it matches the
-     * board's writer on every firmware case, and the board publishes a Collection only when this is null
-     * and [build] gives one.
+     * The board decides "mirror" with one rule in its page 11 gate, its `up.commit` check and its
+     * Collection writer (firmware `os_js_text.h` `js::same_provider_name`, #287), the rule [isMirror]
+     * and the `via` link use here. [build] is null whenever this gives a reason.
      */
     fun refusal(owner: ThingOwner): CollectionState? {
-        val reason = writerRefusal(owner)
-        if (reason != null) return reason
-        val host = owner.providers.single { it.has(ThingOwner.HOST) }
-        val page11Mirror = owner.providers.none { it.has(ThingOwner.PRODUCER) && sameProvider(it.name, host.name) }
-        return if (page11Mirror && owner.sourceUrl.isNullOrEmpty()) CollectionState.NO_SOURCE_URL else null
-    }
-
-    /** What the Collection writer refuses, firmware `check_providers` and the mirror check of `check_all`. */
-    private fun writerRefusal(owner: ThingOwner): CollectionState? {
         val providers = owner.providers
         if (providers.none { it.has(ThingOwner.PRODUCER) }) return CollectionState.NO_PROVIDER
         val hosts = providers.filter { it.has(ThingOwner.HOST) }
@@ -279,17 +264,12 @@ object ThingCollections {
         return null
     }
 
-    /** Firmware `same_provider`, the page 11 name rule, space and tab trimmed and ASCII letters folded. */
-    private fun sameProvider(a: String, b: String): Boolean {
-        val x = a.trim(' ', '\t')
-        val y = b.trim(' ', '\t')
-        return x.length == y.length && x.indices.all { x[it].asciiLower() == y[it].asciiLower() }
-    }
-
     /**
      * Whether a Collection of [providers] is a Portolan mirror, one host and no producer of the host's
      * name, as canonical.mjs `isMirror` says. Names compare after a JavaScript `trim()` with ASCII letters
-     * case folded, as the board compares them (firmware `same_name`). Letters past ASCII must match
+     * case folded, as the board compares them (firmware `js::same_provider_name`). The trim set is the
+     * explicit ECMAScript one of [isJsSpace], never Kotlin `String.trim()`, which also drops U+001C to
+     * U+001F and keeps U+FEFF. Letters past ASCII must match
      * exactly, where JavaScript `toLowerCase()` would also fold them, so such a pair is a mirror here and
      * on the board and not in the script.
      */
@@ -300,8 +280,7 @@ object ThingCollections {
 
     /**
      * The Collection of the Thing the [footer] names, from its board [template] as the template file's
-     * JSON, the owner config [owner] and the upload [ledger], or null when the board's Collection writer
-     * refuses the providers (the [refusal] reasons less the page 11 only name rule, see there).
+     * JSON, the owner config [owner] and the upload [ledger], or null when [refusal] gives a reason.
      *
      * A blank owner title or description, empty or only the spaces JavaScript `trim()` drops, gives the
      * template title and the sentence of canonical.mjs `descriptionOf`. Providers keep the owner's order
@@ -313,13 +292,13 @@ object ThingCollections {
      * Throws [IllegalArgumentException] when [template] lacks a part the Collection copies.
      *
      * Also null where the board's `check_all` refuses inputs that page 11 does not report, so the
-     * phone never shows a Collection the board's writer would not write. A title or description that is
+     * phone never shows a Collection the board would not write. A title or description that is
      * not blank yet holds a control character, a storage the board cannot describe (`storage_fits`), a
      * display hint for a column the template lacks, a scale a column names that neither the owner nor the
      * template gives, or a primary that is no template column. Firmware `os_stac_collection.cpp`.
      */
     fun build(template: JsonObject, footer: CollectionFooter, owner: ThingOwner, ledger: CollectionLedger): JsonObject? {
-        if (writerRefusal(owner) != null) return null
+        if (refusal(owner) != null) return null
         if (!fits(template, owner)) return null
         val data = requireNotNull((template["item_assets"] as? JsonObject)?.get("data") as? JsonObject) { "template has no item_assets.data" }
         val columns = requireNotNull(data["table:columns"] as? JsonArray) { "template has no table:columns" }.map { column ->
@@ -473,7 +452,7 @@ object ThingCollections {
 
     /**
      * ECMAScript WhiteSpace and LineTerminator, what `trim()` drops. Unicode Zs plus TAB, VT, FF, ZWNBSP,
-     * LF, CR, LS and PS, as firmware `js_space` lists them. U+180E has been Cf since Unicode 6.3, so it is
+     * LF, CR, LS and PS, as firmware `js::is_space` lists them. U+180E has been Cf since Unicode 6.3, so it is
      * no space. Every one is in the BMP, so a UTF-16 unit is enough.
      */
     private fun isJsSpace(c: Char): Boolean = when (c) {
