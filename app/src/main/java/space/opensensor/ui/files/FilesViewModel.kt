@@ -46,6 +46,7 @@ import space.opensensor.data.history.archiveQueryResults
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.settings.DetailLevel
 import space.opensensor.files.DeviceFiles
@@ -147,6 +148,14 @@ internal fun fileChartState(
         loading = request != null && (result.query != request || result.value == null),
     )
 }
+
+/**
+ * True only while the sensor is connected and its newest STATUS says it saves its rows. The app keeps
+ * the last good [status] over a disconnect and an unreadable STATUS, so [connection] and the newest
+ * [raw] text decide too.
+ */
+internal fun savesRowsNow(connection: ConnectionState, status: DeviceStatus?, raw: String?): Boolean =
+    connection.isReady && status?.savesRows == true && (raw == null || runCatching { DeviceStatus.parse(raw) }.isSuccess)
 
 @HiltViewModel(assistedFactory = FilesViewModel.Factory::class)
 class FilesViewModel @AssistedInject constructor(
@@ -260,7 +269,9 @@ class FilesViewModel @AssistedInject constructor(
 
     private val syncControls = repository.sync.map { SyncProgress(running = it.running, outcomes = it.outcomes) }.distinctUntilChanged()
 
-    private val savesRows = repository.status.map { it?.status?.savesRows == true }.distinctUntilChanged()
+    private val savesRows = combine(repository.connectionState, repository.status, repository.statusRaw) { connection, status, raw ->
+        savesRowsNow(connection, status?.status, raw)
+    }.distinctUntilChanged()
 
     /** The listing, sampled plan and sync control flags, read by the shared device file list. */
     val deviceFiles: StateFlow<DeviceFiles> = combine(repository.connectionState, repository.manifest, repository.plan, syncControls, savesRows) { connection, manifest, plan, sync, saves ->
