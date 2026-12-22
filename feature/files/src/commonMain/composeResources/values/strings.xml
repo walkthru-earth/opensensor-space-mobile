@@ -16,7 +16,8 @@
     <string name="files_title">Files</string>
     <string name="files_all_synced_title">All synced</string>
     <string name="files_all_synced_body">Everything is on this phone and checked.</string>
-    <string name="files_none_simple">No files yet. The sensor saves one every few minutes.</string>
+    <string name="files_none_simple">No files yet.</string>
+    <string name="files_none_simple_recording">No files yet. The sensor saves one every few minutes.</string>
     <string name="files_none_detailed">No finished files yet. Use Finalize on Today to make one.</string>
     <string name="files_listing">Reading the file list…</string>
     <string name="files_list_failed_simple">Could not read the file list.</string>

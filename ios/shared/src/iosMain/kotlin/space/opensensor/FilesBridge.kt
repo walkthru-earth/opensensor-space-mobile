@@ -73,6 +73,7 @@ internal class IosDeviceFiles(
             progress,
             lanProgress,
             result,
+            devices.state.savesRows(address),
         )
     }
 
@@ -112,6 +113,7 @@ internal class IosDeviceFiles(
         val p = link.progress
         DeviceFiles(
             ready = link.connected,
+            savesRows = link.savesRows,
             manifest = manifest,
             plan = plan,
             sync = ScreenSyncProgress(
@@ -193,5 +195,6 @@ internal class IosDeviceFiles(
         val progress: SyncProgress?,
         val lanProgress: LanSessionState?,
         val result: SyncResult?,
+        val savesRows: Boolean,
     )
 }

@@ -70,7 +70,7 @@
     <string name="clock_unknown">Clock state unknown</string>
     <string name="clock_title">Clock</string>
     <string name="clock_actions_explain">This phone sets the sensor clock on its own when connected.</string>
-    <string name="clock_none_explain">Readings keep their device time until UTC synchronizes automatically.</string>
+    <string name="clock_none_explain">Readings are not saved until the sensor knows the time. A restart before that loses them.</string>
     <string name="clock_generation">anchor generation %1$d</string>
     <string name="clock_last_sample">last sample at %1$s</string>
     <string name="sync_title">Smart Sync</string>

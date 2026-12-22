@@ -74,7 +74,7 @@
     <string name="clock_unknown">حالة الساعة غير معروفة</string>
     <string name="clock_title">الساعة</string>
     <string name="clock_actions_explain">يضبط هذا الهاتف ساعة المستشعر تلقائيًا عند الاتصال.</string>
-    <string name="clock_none_explain">تحتفظ القراءات بوقت الجهاز حتى تتم مزامنة التوقيت العالمي تلقائيًا.</string>
+    <string name="clock_none_explain">لا تُحفظ القراءات حتى يعرف المستشعر الوقت. وإذا أُعيد تشغيله قبل ذلك فستضيع.</string>
     <string name="clock_generation">جيل المرجع %1$d</string>
     <string name="clock_last_sample">آخر عيّنة في %1$s</string>
     <string name="sync_title">المزامنة الذكية</string>

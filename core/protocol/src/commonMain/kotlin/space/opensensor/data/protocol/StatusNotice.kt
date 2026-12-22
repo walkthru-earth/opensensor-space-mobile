@@ -54,6 +54,9 @@ object StatusNotices {
         return PRIORITY.filter { (bits shr it.bit) and 1 == 1 }
     }
 
+    /** True when [bits] raises a notice this app does not know, from a later firmware. */
+    fun hasUnknown(bits: Int): Boolean = StatusNotice.entries.fold(bits) { left, notice -> left and (1 shl notice.bit).inv() } != 0
+
     /** The raised notice with the highest priority, or null when none the app knows is raised. */
     fun top(bits: Int?): StatusNotice? = raised(bits).firstOrNull()
 }

@@ -1475,7 +1475,7 @@ class DeviceLinkOwner @Inject constructor(
                 }
             }
             recordDiagnostic("clock", "SET_TIME accepted at epoch ${r.epochSeconds}")
-            suspendRunCatching { session.readStatus() }.onSuccess { _status.value = TimedStatus(it, clock.nowEpochMs()) }
+            suspendRunCatching { session.transport.readStatus() }.onSuccess { applyStatusRead(session, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

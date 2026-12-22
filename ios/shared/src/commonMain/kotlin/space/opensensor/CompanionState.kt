@@ -19,6 +19,7 @@ import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.IosAuthorization
 import space.opensensor.strings.UiText
 import space.opensensor.strings.resources.Res
+import space.opensensor.strings.resources.companion_ble_disconnected_recording
 import space.opensensor.strings.resources.companion_connecting_pin
 import space.opensensor.strings.resources.companion_info_invalid
 import space.opensensor.strings.resources.companion_lan_denied
@@ -568,11 +569,19 @@ class CompanionState {
         close(UiText.plain(explanation))
     }
 
-    /** The Bluetooth connection ended for a typed [notice], shown in Android's words. */
+    /** True only while the sensor [id] is connected over Bluetooth and its STATUS says it saves its rows. */
+    internal fun savesRows(id: String): Boolean = connected && selectedId.equals(id, ignoreCase = true) && status?.savesRows == true
+
+    /**
+     * The Bluetooth connection ended for a typed [notice], shown in Android's words. A plain disconnect
+     * says that the sensor keeps recording only when its last STATUS said so.
+     */
     fun connectionClosedNoticed(notice: CompanionNotice) {
         val id = selectedId ?: reconnectingId
         val opening = selectedId != null && !connected
-        close(notice.text)
+        // Read before [close] clears it. The status is this sensor's own, a new connection starts without one.
+        val recording = notice == CompanionNotice.DISCONNECTED && status?.savesRows == true
+        close(if (recording) UiText.of(Res.string.companion_ble_disconnected_recording) else notice.text)
         if (opening && notice != CompanionNotice.DISCONNECTED) closedId = id
         if (notice == CompanionNotice.PAIRING_REMOVED) failedId = id
         if (notice == CompanionNotice.FIRMWARE_UPDATE) outdatedId = id
