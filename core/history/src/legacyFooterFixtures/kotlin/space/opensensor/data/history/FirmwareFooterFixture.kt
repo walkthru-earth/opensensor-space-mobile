@@ -32,7 +32,7 @@ fun opensensorFooterJson(
         """"dictionary":{"sha256":"$dictionary","version":"$schema","uri":"https://example.invalid/dictionaries/$schema.inc"},""" +
         """"template":{"href":"$href","sha256":"$template"},""" +
         """"acquisition":{"sample_interval_ms":$intervalMs,"time_semantics":"sample instant, UTC","config_id":"default","config":"{}","calibration_id":"unknown"},""" +
-        """"file":{"rotation_interval_s":3600,"row_groups":4,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"$purpose"}}"""
+        """"file":{"rotation_interval_s":900,"counter":0,"row_groups":4,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"$purpose"}}"""
 }
 
 /** The digest a fixture gets for a dict or template it does not name. */

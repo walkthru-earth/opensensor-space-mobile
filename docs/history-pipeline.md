@@ -147,10 +147,13 @@ reaches it, such a row awaits its index.
 
 A file is the same file wherever it sits, on the card, in the phone archive or in the cloud, when its
 Thing id, its File Item id and its SHA-256 match. `FileIdentity` (`:core:archive`) holds the three, and
-`ArchiveRecord.identity` gives it for a record whose `sha256` is known. The File Item id is the file
-name without folders or `.parquet`, as `FileItems.build` sets it. It names one file only for a board
-file, `data_HHMM_<boot>_...` (`FileIdentity.isBoardFile`). Any other file, such as a compacted
-`day.parquet`, repeats its bare name across days, so the planner matches it by its full Hive name. `FileChecksum` (`:core:model`) is the
+`ArchiveRecord.identity` gives it for a record whose `sha256` is known. The File Item id is the UTC
+date of its folder and the file name without `.parquet`, `2026-10-24_data_1300`, as `FileItems.build`
+sets it. A bare name such as `data_1300.parquet` or `day.parquet` comes back every day, so the planner
+matches every file by its full Hive path. `DataFileName` (`:core:model`) is the one reader of the slot
+name `data_HHMM.parquet`, with `_02` to `_99` for a further file of the slot. A `data_` file with any
+other name is ignored on the card, in the cloud and in the phone archive. It is counted in a log line
+and never deleted, renamed or rewritten. `FileChecksum` (`:core:model`) is the
 one parser and writer of the `file:checksum` multihash, `1220` then 64 hex characters, used by the
 File Item writer, the Collection parser and the planner below.
 
@@ -161,7 +164,7 @@ nothing. No reader exists yet. Each entry gets one decision.
 
 | Remote file | Decision |
 | --- | --- |
-| Same file as an archived one, by File Item id for a board file and full name otherwise, with the same checksum | Skip, `SAME_FILE`. Listed in `CatchUpPlan.uploaded` for raw files |
+| Same full Hive path as an archived file, with the same checksum | Skip, `SAME_FILE`. Listed in `CatchUpPlan.uploaded` for raw files |
 | Same name, other checksum | Conflict, `OTHER_CHECKSUM`. The archived copy is never overwritten |
 | Same name, no checksum on one side, same size | Skip, `SAME_NAME_UNPROVEN`. Never fetched again |
 | Same name, no checksum on one side, other size | Conflict, `OTHER_SIZE` |
@@ -181,7 +184,7 @@ can still add raw files to a restored compacted day. A day with no raw file fetc
 file. Several compacted files for one day in the listing are fetched once only when their checksums
 are known and equal, else they are a conflict. On a day whose compacted file is archived, another
 compacted name is a conflict (`DAY_HAS_OTHER_FILE`) unless it holds the same bytes.
-Keys outside both prefixes, Items, Collections, unsynced files and other Things are skipped.
+Keys outside both prefixes, Items, Collections, ignored names and other Things are skipped.
 
 A fetched file must pass the same size, CRC-32 and `PAR1` checks as a device download before it is
 archived, and `RowKey` still drops repeated rows of one Thing and time. `CloudCatchUp.markUploaded`
@@ -253,8 +256,8 @@ with no app change. A spec whose column a file lacks yields **no values, never z
 any patch, since a minor bump breaks readers while the profile is 0.x, and only when every member
 `footer.json` requires is present and not null (`OpenSensorFooter.REQUIRED`, which `FooterSchemaTest`
 checks against the schema). It reads only `template.sha256`, `dictionary.sha256`,
-`acquisition.sample_interval_ms`, `file.rotation_interval_s`, `thing.id`, `thing.mobility` and
-`file.purpose` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
+`acquisition.sample_interval_ms`, `file.rotation_interval_s`, `file.counter`, `firmware.boot_id`, `thing.id`,
+`thing.mobility` and `file.purpose` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
 and is ignored. A missing key, JSON that is not an object, another major or minor version, a missing
 required member (so an old `station` footer), a digest that is not 64 lowercase hex, an interval that
 is not an integer, a mobility other than `fixed` or `moving`, or a Thing id or purpose that is not a
@@ -465,7 +468,8 @@ A successful automatic clock handshake persists the acknowledged UTC/monotonic p
 app-private clock receipts, scoped to the original thing and full 128-bit boot ID.
 History uses the earliest receipt or fully-timed file of that boot. A footer carries no clock
 anchor, the rows and the receipts do, so History does not wait for a fully-timed file to finalize.
-For that boot's unsynced files,
+For a file of that boot without UTC rows, whose name the app reads (a `data_` file outside a slot name is
+ignored, `unsynced/` too),
 `estimated_utc_ns = anchor_utc_ns + (monotonic_us − anchor_mono_us) * 1000`, never across a
 reboot, never overwriting the event time column. The 50 ppm drift assumption is not a measured
 accuracy bound and excludes phone clock error and transport latency. Stored as `archived_file.estFirstUtcNs/estLastUtcNs/estAnchorFile` (index only, no
@@ -592,7 +596,7 @@ controller over a fake archive. It runs as the Android host test and on the iOS 
 | `HistoryRepository.observe` | History and Today (local-day fold), `HistoryRepositoryTest` |
 | `:feature:history` (`HistoryController`, charts, strings) | History on both apps, the Files chart by file on Android, `feature/history/src/commonTest` |
 | `ParquetWriter` (in parquet.md) | daily file layout → re-run `tools/validate_parquet_samples.py` |
-| `FileIdentity`, `FileChecksum` or `CatchUpPlanner` | File Item `file:checksum`, Collection parsing, `CatchUpPlannerTest`, `CloudCatchUpHistoryTest` |
+| `DataFileName`, `FileIdentity`, `FileChecksum` or `CatchUpPlanner` | File Item `file:checksum`, Collection parsing, `CatchUpPlannerTest`, `CloudCatchUpHistoryTest` |
 
 ## Incremental history and flow inputs
 

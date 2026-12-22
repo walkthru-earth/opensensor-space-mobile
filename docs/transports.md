@@ -318,8 +318,8 @@ API 34+: `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31â
 After verified INFO identity and before any archive listing, Android automatically sends the
 phone's UTC through SET_TIME. iOS does the same when its Bluetooth connection becomes ready;
 LAN collection synchronizes before the listing. A successful Bluetooth handshake is reused by the
-immediately following collection on that connection. A failed handshake leaves UTC unconfirmed and permits collection of original unsynced files
-if the transport survives; later connections retry automatically. Manual clock buttons, consent settings and raw SET_TIME commands
+immediately following collection on that connection. A failed handshake leaves UTC unconfirmed and permits collection of the
+files with a slot name if the transport survives; later connections retry automatically. Manual clock buttons, consent settings and raw SET_TIME commands
 are unavailable on both platforms.
 
 The shared session sends epoch seconds plus microseconds and falls back to the legacy

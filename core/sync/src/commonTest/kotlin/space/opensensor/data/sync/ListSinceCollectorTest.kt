@@ -62,7 +62,7 @@ class ListSinceCollectorTest {
     private fun TestScope.newBoard(): FakeArchiveDevice = FakeArchiveDevice(backgroundScope).also { it.listSinceEpoch = MOUNT }
 
     private fun FakeArchiveDevice.addDay(day: Int, seed: Int) = FakeArchiveDevice.FakeFile(
-        "thing=$thing/year=2026/month=09/day=$day/data_1000_b41d_15000-15089-90.parquet",
+        "thing=$thing/year=2026/month=09/day=$day/data_1000.parquet",
         FakeArchiveDevice.fakeParquet(seed, 12_000),
     ).also { files += it }
 

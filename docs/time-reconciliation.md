@@ -60,6 +60,8 @@ and boot identity. A valid RTC can seed it; otherwise UTC remains null until a n
 
 The device retains monotonic microseconds in its unknown-UTC Parquet files, under
 `thing=<id>/unsynced/boot=<id>/`. No Unix-epoch date or phone-local date is invented for them.
+The app takes files with a slot name only (`DataFileName`, firmware decision 0007), so it neither lists
+nor collects these. They stay on the card.
 Unanchored batches finalize after six genuine samples (normally about one minute). An
 accepted anchor does not flush the pending batch; the next genuine sample finalizes the
 previous clock epoch when the quality transition or correction requires a new epoch. A file footer carries no clock anchor, so the app takes

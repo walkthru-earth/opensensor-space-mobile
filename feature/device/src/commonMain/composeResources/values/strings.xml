@@ -235,6 +235,10 @@
     <string name="upload_last_error">Last problem</string>
     <string name="upload_error_detail">Error code</string>
     <string name="upload_retry_in">Next try in %1$d s</string>
+    <plurals name="upload_taken">
+        <item quantity="one">%1$d file was not uploaded. The store already has another file with this name. Yours is still on the card.</item>
+        <item quantity="other">%1$d files were not uploaded. The store already has other files with these names. Yours are still on the card.</item>
+    </plurals>
     <plurals name="upload_sas_expires">
         <item quantity="one">The SAS ends in %1$d day. Make a new one and replace it.</item>
         <item quantity="other">The SAS ends in %1$d days. Make a new one and replace it.</item>

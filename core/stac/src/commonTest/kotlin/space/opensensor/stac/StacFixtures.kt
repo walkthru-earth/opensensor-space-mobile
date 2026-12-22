@@ -21,7 +21,8 @@ const val THING = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
 /** 2026-10-24T13:00:00Z, the hour of every fixture. */
 const val HOUR_S = 1_792_846_800L
 
-const val FILE_NAME = "data_1300_0f3a9c2e5b7d41e8a6c3f0b2d9e4a713_2881-3240-0.parquet"
+const val FILE_NAME = "data_1300.parquet"
+const val BOOT = "0f3a9c2e5b7d41e8a6c3f0b2d9e4a713"
 
 /** The bundled CoreS3 and Waveshare templates, pinned by dictionary. */
 val coreS3Template: BoardTemplate = checkNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
@@ -36,7 +37,15 @@ const val PUBLISHED_RES = 8
 val OSU_CELL: Long get() = h3.latLngToCell(5.6018, -0.1881, 8)
 
 fun footer(mobility: OpenSensorFooter.Mobility?, thing: String? = THING) =
-    OpenSensorFooter(sampleIntervalMs = 10_000, thingId = thing, mobility = mobility, purpose = "telemetry", rotationIntervalS = 900)
+    OpenSensorFooter(
+        sampleIntervalMs = 10_000,
+        thingId = thing,
+        mobility = mobility,
+        purpose = "telemetry",
+        rotationIntervalS = 900,
+        bootId = BOOT,
+        fileCounter = 4,
+    )
 
 /** One fixture row. Null is a missing cell. */
 data class Row(
@@ -45,10 +54,11 @@ data class Row(
     val pmsStatus: Int? = 4,
     val pm25: Int? = 12,
     val temperature: Float? = 28.5f,
+    val sequence: Long? = 100,
 )
 
-/** Rows 10 s apart from [HOUR_S], each in [cell]. */
-fun rowsIn(cell: Long?, count: Int = 6): List<Row> = List(count) { Row((HOUR_S + 10L * it) * 1_000_000L, cell) }
+/** Rows 10 s apart from [HOUR_S], each in [cell], with the sequence 100 and up. */
+fun rowsIn(cell: Long?, count: Int = 6): List<Row> = List(count) { Row((HOUR_S + 10L * it) * 1_000_000L, cell, sequence = 100L + it) }
 
 /** A device file of [rows]. Without [withCells] the file has no `h3_cell_id` column at all. */
 fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
@@ -59,6 +69,7 @@ fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
         add(ParquetWriter.Column("pm25_atmospheric_ug_m3", ParquetType.INT32))
         add(ParquetWriter.Column("ambient_temperature_c", ParquetType.FLOAT))
         if (withCells) add(ParquetWriter.Column(FileItems.H3_CELL_COLUMN, ParquetType.INT64))
+        if (rows.any { it.sequence != null }) add(ParquetWriter.Column(FileItems.SEQUENCE_COLUMN, ParquetType.INT64))
     }
     val w = ParquetWriter(out, columns, ParquetCodec.UNCOMPRESSED)
     w.begin()
@@ -69,6 +80,7 @@ fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
             add(ints(rows.map { it.pm25 }))
             add(ColumnValues.Float32(FloatArray(rows.size) { rows[it].temperature ?: 0f }, BooleanArray(rows.size) { rows[it].temperature != null }))
             if (withCells) add(longs(rows.map { it.cell }))
+            if (rows.any { it.sequence != null }) add(longs(rows.map { it.sequence }))
         },
     )
     w.finish()

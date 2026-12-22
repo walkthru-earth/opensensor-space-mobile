@@ -25,7 +25,7 @@ class HistoryIndexerTest {
         val dao = InMemoryDao()
         val indexer = HistoryIndexer(archive, dao, DeviceCoordinator())
         val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-        val good = "thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet"
+        val good = "thing=$thing/year=2026/month=09/day=08/data_2015.parquet"
         val bogus = "thing=$thing/year=2026/month=09/day=08/data_bogus.parquet"
         archive.fileFor(thing, good).apply { parentFile!!.mkdirs(); writeBytes(bytes("device/v2-lz4-4rows-dated.parquet")) }
         archive.fileFor(thing, bogus).apply { parentFile!!.mkdirs(); writeBytes("PAR1 this is not parquet PAR1".toByteArray()) }

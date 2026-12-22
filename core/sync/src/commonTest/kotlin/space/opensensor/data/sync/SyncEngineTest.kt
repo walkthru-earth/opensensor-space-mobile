@@ -150,8 +150,8 @@ class SyncEngineTest {
     fun anOpenedSizeTooSmallForParquetIsAMismatchAndNothingIsKept() = runTest {
         val d = device(backgroundScope)
         val dir = "thing=${d.first.thing}/year=2026/month=09/day=15"
-        d.first.files += FakeArchiveDevice.FakeFile("$dir/data_1030_b41d_1-1-1.parquet", ByteArray(0))
-        d.first.files += FakeArchiveDevice.FakeFile("$dir/data_1045_b41d_2-2-1.parquet", ParquetVerify.MAGIC + ParquetVerify.MAGIC)
+        d.first.files += FakeArchiveDevice.FakeFile("$dir/data_1030.parquet", ByteArray(0))
+        d.first.files += FakeArchiveDevice.FakeFile("$dir/data_1045.parquet", ParquetVerify.MAGIC + ParquetVerify.MAGIC)
         val readsBefore = d.first.readCount
 
         assertIs<FileOutcome.Mismatch>(engine().pull(d, 3))
@@ -226,7 +226,7 @@ class SyncEngineTest {
     /** A file long enough for the window to climb from 8 frames back to max_read, 8 clean windows per step. */
     private fun FakeArchiveDevice.addLongFile(): Int {
         files += FakeArchiveDevice.FakeFile(
-            "thing=$thing/year=2026/month=09/day=15/data_1030_b41d_15180-15269-90.parquet",
+            "thing=$thing/year=2026/month=09/day=15/data_1030.parquet",
             FakeArchiveDevice.fakeParquet(4, 540_000),
         )
         return files.lastIndex

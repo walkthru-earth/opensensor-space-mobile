@@ -117,6 +117,12 @@ No phone run of these changes is recorded.
   of firmware `0584f1a` and the registry one of stac-opensensor `732983f`. Values of one quantity from several
   sensors stay apart by property and procedure, each named by its sensor. Host tests and the iOS simulator
   only, no phone and no board run.
+- 2026-12-22, predictable file names (firmware decision 0007). `DataFileName` is the one name form,
+  `data_HHMM.parquet` with `_02` to `_99`. A `data_` file with another name is ignored on the card, in a
+  cloud listing and in the phone archive, and never deleted. An archive from before therefore shows no
+  history until the owner moves those files. File Items, footers and Collections follow the fixtures of
+  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a warning. Host tests and the
+  iOS simulator only. No board writes these names yet, so no phone and no board run.
 - 2026-12-22, upload without a Thing Collection (gap 1 of firmware #261). The *Upload files* switch
   reads page 11 again and asks before it turns upload on while `collection` is not `ok`, missing or
   unknown. Upload that is already on shows the same reason in the card. Host tests cover each value

@@ -42,11 +42,12 @@ sealed interface ManifestState {
 
     /**
      * A success banner requires verified or user removed entries from this exact successful listing.
-     * Files of another Thing ([SyncPlan.otherThing]) are not this Thing's to collect and do not count.
+     * Files of another Thing ([SyncPlan.otherThing]) and files with an ignored name ([SyncPlan.ignored]) do not count.
      */
     fun confirmsAllSynced(plan: SyncPlan?): Boolean {
         if (this !is Loaded || plan == null) return false
-        val own = if (plan.otherThing.isEmpty()) files else plan.otherThing.toHashSet().let { other -> files.filter { it.name !in other } }
+        val left = plan.otherThing + plan.ignored
+        val own = if (left.isEmpty()) files else left.toHashSet().let { out -> files.filter { it.name !in out } }
         if (own.isEmpty() || own.size != plan.entries.size) return false
         // SyncPlanner preserves FILE order. Compare directly without allocating a second index;
         // manifest and derived plan flows may reach a screen on different coroutine turns.

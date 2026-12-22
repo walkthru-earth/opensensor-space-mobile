@@ -27,8 +27,8 @@ import kotlin.test.assertTrue
 
 /**
  * The Collection rebuilt from each Thing's owner config, board template, footer and example Item equals
- * the example Collection of stac-opensensor commit dbcc4a41050c13460b0f7c129f6e66f6e74c52be as JSON
- * values, as `scripts/check-profile.mjs` rebuilds it. The fixtures are under `fixtures/stac-opensensor/dbcc4a41`,
+ * the example Collection of stac-opensensor as JSON
+ * values, as `scripts/check-profile.mjs` rebuilds it. The fixtures are under `fixtures/stac-opensensor/spec`,
  * at their paths in that repository. `FirmwareCollectionCasesTest` runs the firmware's own cases on the JVM.
  */
 class ThingCollectionsTest {
@@ -722,42 +722,42 @@ class ThingCollectionsTest {
     private fun JsonObject.column(name: String): JsonObject = this["item_assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"]!!.jsonArray
         .map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content == name }
 
-    /** One example Thing of stac-opensensor dbcc4a41, its board footer and its one example Item. */
+    /** One example Thing of stac-opensensor, its board footer and its one example Item. */
     private enum class Example(val thing: String, val board: String, val item: String) {
         CORES3(
             "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13",
             "m5stack-cores3",
-            "year=2026/month=10/day=24/data_1300_0f3a9c2e5b7d41e8a6c3f0b2d9e4a713_2881-2970-0.json",
+            "year=2026/month=10/day=24/data_1300.json",
         ),
         WAVESHARE(
             "7c1e4b9a-3d52-4f86-a0b7-e9d2c5f81a46",
             "waveshare-esp32-s3-sim7670g",
-            "year=2026/month=10/day=24/data_0815_5e9d0c7b31a84f62b8d47a10c3e6f295_412-487-0.json",
+            "year=2026/month=10/day=24/data_0815.json",
         ),
         CROWPANEL(
             "b4d9e2a7-5c31-4f08-9e6a-1a7c3f2d8e54",
             "elecrow-crowpanel-epaper-42",
-            "year=2026/month=11/day=14/data_0900_c81d4e2f9a3b47d6b0e5f1a2c7d93e48_1-90-0.json",
+            "year=2026/month=11/day=14/data_0900.json",
         ),
         ;
 
-        fun collection() = json("$DBCC/examples/thing=$thing/collection.json")
+        fun collection() = json("$SPEC/examples/thing=$thing/collection.json")
 
-        fun ownerJson() = json("$DBCC/fixtures/thing=$thing/owner.json")
+        fun ownerJson() = json("$SPEC/fixtures/thing=$thing/owner.json")
 
-        fun owner() = ThingOwner.parse(text("$DBCC/fixtures/thing=$thing/owner.json"), assertNotNull(OwnerTargets.storage(ownerJson()), "$this target"))
+        fun owner() = ThingOwner.parse(text("$SPEC/fixtures/thing=$thing/owner.json"), assertNotNull(OwnerTargets.storage(ownerJson()), "$this target"))
 
-        fun footerJson() = json("$DBCC/footers/$board.json")
+        fun footerJson() = json("$SPEC/footers/$board.json")
 
         fun footer() = assertNotNull(CollectionFooter.of(assertNotNull(OpenSensorFooter.parse(footerJson().toString()))))
 
-        fun template() = json("$DBCC/${stacTemplatePath(footerJson())}")
+        fun template() = json("$SPEC/${stacTemplatePath(footerJson())}")
 
-        fun ledger() = assertNotNull(CollectionLedger.of(listOf(json("$DBCC/examples/thing=$thing/$item"))))
+        fun ledger() = assertNotNull(CollectionLedger.of(listOf(json("$SPEC/examples/thing=$thing/$item"))))
     }
 
     private companion object {
-        const val DBCC = "dbcc4a41"
+        const val SPEC = "spec"
         const val SOURCE = "https://opensensor.space"
 
         /** The Source Cooperative product the examples publish to, as a board reports it. */

@@ -367,12 +367,12 @@ class HistoryDeriverTest {
             }
         }
         withRig(Rig(tmp, atomic)) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertTrue(isDayFile(SEP_17))
 
             // A new file changes the day and its rebuild fails. The file of the older source set is gone.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
             failing = true
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertFalse(isDayFile(SEP_17))
@@ -393,11 +393,11 @@ class HistoryDeriverTest {
     @Test
     fun theExportRebuildsADayWhoseSourcesChangedAfterItsFileWasEvicted() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertTrue(derived.files.delete(derived.dayFile(thing, SEP_17)))
             // A new source arrives and no derive pass runs before the export.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_17))
             assertEquals(2, manifest(SEP_17).sources.size)
@@ -415,7 +415,7 @@ class HistoryDeriverTest {
             override fun delete(path: String): Boolean = if (refuse && path.endsWith(".manifest.json")) false else delegate.delete(path)
         }
         withRig(Rig(tmp, derivedFiles = files)) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             index.rows.value = emptyList()
 
@@ -435,7 +435,7 @@ class HistoryDeriverTest {
     fun theExportBuildsADayIndexedAfterTheLastPass() = runTest {
         withRig(Rig()) {
             // A thing no pass has derived yet, right after its first sync (#395).
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_17))
             assertEquals(1, manifest(SEP_17).sources.size)
@@ -444,7 +444,7 @@ class HistoryDeriverTest {
             assertTrue(days.buckets.isNotEmpty())
 
             // A thing with derived days gains a new day before the next pass.
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 2)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_08))
             assertEquals("the pass finds both days current", 0, deriver.deriveStale().daysRebuilt)
@@ -454,7 +454,7 @@ class HistoryDeriverTest {
     @Test
     fun theExportDropsADayWithNoSourceLeft() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             // Every source of the day leaves the index and no pass runs before the export (#395).
             index.rows.value = emptyList()
@@ -470,8 +470,8 @@ class HistoryDeriverTest {
     @Test
     fun aRebuildOverTheQuotaEvictsTheOldestDayFile() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
             val total = listOf(SEP_08, SEP_17).sumOf { derived.files.readBytes(derived.dayFile(thing, it), MAX_READ)!!.size.toLong() }
 
@@ -504,8 +504,8 @@ class HistoryDeriverTest {
             }
         })
         withRig(one) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
             for (day in days.rows.toList()) days.upsert(day.copy(sourceSignature = "old"))
             trims = 0
@@ -522,7 +522,7 @@ class HistoryDeriverTest {
     @Test
     fun deriverRebuildsADayOnlyWhenItsSourceSetChanges() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             put("thing=$thing/unsynced/boot=x/data_unsynced_x_0-89-0.parquet", "device/v2-none-90rows-unsynced.parquet", 2)
 
             val first = deriver.deriveStale()
@@ -566,7 +566,7 @@ class HistoryDeriverTest {
             assertEquals(0, deriver.deriveStale().daysRebuilt)
 
             // A second file for the same day, the same bytes under another name and CRC, changes the signature.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 3)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 3)
             val third = deriver.deriveStale()
             assertEquals(1, third.daysRebuilt)
             assertEquals(210L, third.rowsAggregated) // rows read
@@ -577,7 +577,7 @@ class HistoryDeriverTest {
             assertTrue(text(derived.manifestFile(thing, SEP_17))!!.contains("\"rows_used\":0"))
 
             // A second real file (the full 10:00 to 10:29Z window, 180 rows) joins the day. 285 rows in two UTC hours, two row groups.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_495ccef9f3eb8c5917070c921c9baec8_107-286-3.parquet", "device/v3-board-2rg-180rows.parquet", 4)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", "device/v3-board-2rg-180rows.parquet", 4)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             val twoWindows = dayFile(SEP_17)
             assertEquals(285L, twoWindows.numRows)
@@ -601,13 +601,13 @@ class HistoryDeriverTest {
     fun aPostSyncPassRebuildsOnlyTouchedDaysAndHandsOlderStaleDaysToTheBackfill() = runTest {
         var backfills = 0
         withRig(Rig(backfill = { backfills++ })) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
 
             // The 09-08 tiers go stale without a sync (an older derive version), then a sync adds a 09-17 file.
             days.upsert(days.rows.single { it.epochDay == SEP_08 }.copy(sourceSignature = "old"))
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 3, syncedAt = 100)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 3, syncedAt = 100)
 
             val afterSync = deriver.deriveAfterSync(sinceEpochMs = 100)
             assertEquals(1, afterSync.daysRebuilt)

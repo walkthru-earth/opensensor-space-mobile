@@ -215,4 +215,12 @@ class UploadTargetTest {
         assertNull(UploadStatus.parse("""{"up":{"code":"bad code"}}""").code)
         assertNull(UploadStatus.parse("{}").state)
     }
+
+    @Test
+    fun `taken counts the names the store already holds`() {
+        assertEquals(3L, UploadStatus.parse("""{"up":{"state":"idle","queued":0,"done":40,"taken":3}}""").taken)
+        assertEquals(0L, UploadStatus.parse("""{"up":{"taken":0}}""").taken)
+        assertNull(UploadStatus.parse("""{"up":{"taken":null}}""").taken, "before the first count")
+        for (bad in listOf("-1", "4294967296", "\"3\"", "true", "1.5")) assertNull(UploadStatus.parse("""{"up":{"taken":$bad}}""").taken, bad)
+    }
 }

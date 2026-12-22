@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 
 /**
  * The Cloud upload card preview (#266) holds the board's Collection as far as the owner config decides
- * it. Every member it names equals the same member of the stac-opensensor dbcc4a41 example Collection,
+ * it. Every member it names equals the same member of the stac-opensensor example Collection,
  * and it names every member but the template and ledger ones. A refused config names the page 11 reason.
  */
 class CollectionPreviewTest {
@@ -171,17 +171,17 @@ class CollectionPreviewTest {
         CROWPANEL("b4d9e2a7-5c31-4f08-9e6a-1a7c3f2d8e54", "elecrow-crowpanel-epaper-42"),
         ;
 
-        fun collection() = json("$DBCC/examples/thing=$thing/collection.json")
+        fun collection() = json("$SPEC/examples/thing=$thing/collection.json")
 
-        fun ownerJson() = json("$DBCC/fixtures/thing=$thing/owner.json")
+        fun ownerJson() = json("$SPEC/fixtures/thing=$thing/owner.json")
 
-        fun owner() = ThingOwner.parse(text("$DBCC/fixtures/thing=$thing/owner.json"), assertNotNull(OwnerTargets.storage(ownerJson()), "$this target"))
+        fun owner() = ThingOwner.parse(text("$SPEC/fixtures/thing=$thing/owner.json"), assertNotNull(OwnerTargets.storage(ownerJson()), "$this target"))
 
-        fun footerJson() = json("$DBCC/footers/$board.json")
+        fun footerJson() = json("$SPEC/footers/$board.json")
     }
 
     private companion object {
-        const val DBCC = "dbcc4a41"
+        const val SPEC = "spec"
         const val THING = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
         val SITE = ThingSite(title = "Osu roof air", provider = "Osu school", url = "https://example.org/osu", description = "Air on the school roof.")
         val OWN_HOST = UploadTarget(

@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 class CloudCatchUpHistoryTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
     private val dayStart = 1_789_603_200L // 2026-09-17T00:00Z
-    private val name = "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet"
+    private val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
     private val board = fixtureBytes("parquet/device/v3-board-2rg-105rows.parquet")
     private val sha = ParquetVerify.sha256Hex(board)
     private val prefixes = CloudPrefixes(raw = "walkthru-earth/opensensor-space", compacted = "walkthru-earth/opensensor-space-daily")

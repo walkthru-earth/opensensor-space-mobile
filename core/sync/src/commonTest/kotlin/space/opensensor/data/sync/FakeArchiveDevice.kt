@@ -40,9 +40,9 @@ class FakeArchiveDevice(
     }
 
     val files: MutableList<FakeFile> = mutableListOf(
-        FakeFile("thing=$thing/year=2026/month=09/day=15/data_1000_b41d_15000-15089-90.parquet", fakeParquet(1, 24_000)),
-        FakeFile("thing=$thing/year=2026/month=09/day=15/data_1015_b41d_15090-15179-90.parquet", fakeParquet(2, 23_400)),
-        FakeFile("thing=$thing/unsynced/boot=b41d/data_0000_b41d_1-60-60.parquet", fakeParquet(3, 9_800)),
+        FakeFile("thing=$thing/year=2026/month=09/day=15/data_1000.parquet", fakeParquet(1, 24_000)),
+        FakeFile("thing=$thing/year=2026/month=09/day=15/data_1015.parquet", fakeParquet(2, 23_400)),
+        FakeFile("thing=$thing/year=2026/month=09/day=15/data_1015_02.parquet", fakeParquet(3, 9_800)),
     )
 
     /** The offset of every `READ` handled, in order, so a test can see where a resume started. */

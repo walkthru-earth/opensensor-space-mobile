@@ -138,8 +138,6 @@
     <string name="storage_microsd">microSD</string>
     <string name="storage_not_mounted">not mounted</string>
     <string name="storage_used_of">%1$s of %2$s used</string>
-    <string name="storage_rotation">new file every</string>
-    <string name="storage_minutes">%1$d min</string>
     <string name="storage_open_row_groups">open file</string>
     <plurals name="row_groups">
         <item quantity="one">%1$d row group</item>

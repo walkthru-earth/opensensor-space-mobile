@@ -201,6 +201,8 @@ footer and changes nothing. A file whose footer cannot be read is counted as ski
 Settings shows that count, so it never reads as none found. The first unreadable footer's exception
 class is logged once per run. A UTC day range is inclusive and matches a file whose real or estimated
 span overlaps it. A file the timeline cannot place is included only when no range is set.
+A `data_` file without a slot name is ignored here too (`DataFileName.isIgnored`), so this never
+removes one.
 
 `remove` may run while a sync runs. Each file is handled under its writer lease of the archive's one
 `DeviceCoordinator` (`:core:sync`), so a sync of the same file waits, and a sync that waited finds

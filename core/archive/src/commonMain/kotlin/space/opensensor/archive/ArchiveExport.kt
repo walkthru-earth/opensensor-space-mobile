@@ -3,6 +3,7 @@ package space.opensensor.archive
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import space.opensensor.data.history.parquet.ByteReader
+import space.opensensor.model.DataFileName
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.isOutOfSpace
 import kotlin.time.Instant
@@ -214,7 +215,8 @@ object ArchiveExport {
 
     /**
      * Copies [entries] as loose Parquet files into a new run, one per entry under its file name. A
-     * name seen twice (two things) gets the thing folder as a prefix. The run is deleted on failure,
+     * name seen twice gets the thing folder as a prefix, and a slot name such as `data_1300`, which comes
+     * back every day, its UTC date too. The run is deleted on failure,
      * and on success it stays leased until the caller releases or deletes it.
      */
     fun stageCopies(space: ExportSpace, entries: List<ExportEntry>): List<StagedFile> {
@@ -224,7 +226,7 @@ object ArchiveExport {
             val repeated = entries.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
             val used = HashSet<String>()
             return entries.map { e ->
-                val base = if (e.name in repeated) e.path.substringBefore('/') + "-" + e.name else e.name
+                val base = if (e.name in repeated) repeatedName(e) else e.name
                 var name = base
                 var n = 1
                 while (!used.add(name)) name = "${n++}-$base"
@@ -235,6 +237,12 @@ object ArchiveExport {
             run.delete()
             throw t
         }
+    }
+
+    private fun repeatedName(e: ExportEntry): String {
+        val thing = e.path.substringBefore('/')
+        val day = (HivePartition.of(e.path.substringAfter('/')) as? HivePartition.Dated)?.takeIf { DataFileName.isSlot(e.name) }
+        return listOfNotNull(thing, day?.isoDate, e.name).joinToString("-")
     }
 
     // Local header 30 + zip64 extra 20, central header 46 + zip64 extra 28.

@@ -28,8 +28,10 @@ import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.DataFileName
 import kotlin.concurrent.Volatile
 import kotlin.random.Random
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /**
@@ -89,7 +91,7 @@ class DemoSensor(
 
     private var upSeconds = 12_345L
     private var seq = 15_021L
-    private var buffered = 3
+    private var buffered = 0
 
     /** UTC at boot in nanoseconds, set by `SET_TIME`, so UTC now is this plus the uptime. */
     private var utcAnchorNs: Long? = null
@@ -137,9 +139,9 @@ class DemoSensor(
     }
 
     val files: MutableList<DemoFile> = mutableListOf(
-        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1000_${bootId}_15000-15089-90.parquet", demoParquet(rnd, 24_000)),
-        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1015_${bootId}_15090-15179-90.parquet", demoParquet(rnd, 23_400)),
-        DemoFile("thing=$thing/unsynced/boot=$bootId/data_0000_${bootId}_1-60-60.parquet", demoParquet(rnd, 9_800)),
+        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1000.parquet", demoParquet(rnd, 24_000)),
+        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1015.parquet", demoParquet(rnd, 23_400)),
+        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1015_02.parquet", demoParquet(rnd, 9_800)),
         // One file big enough (about 8 s at the chunk pace) to watch the progress notification,
         // the Stop action and a resume from `.partial` without hardware.
         DemoFile("benchmarks/boot=$bootId/bench_lz4_raw_${bootId}_1-6000-6000.parquet", demoParquet(rnd, 1_048_576)),
@@ -335,7 +337,7 @@ class DemoSensor(
                 if (buffered == 0) return error(op, ProtocolError.NOTHING_TO_FLUSH)
                 delay(400)
                 val rows = buffered
-                finalizeBatch("flush")
+                finalizeBatch()
                 send(Frame.Flushed(rows, finalized))
                 _status.tryEmit(statusJson().encodeToByteArray())
             }
@@ -377,7 +379,7 @@ class DemoSensor(
             Opcode.REBOOT -> {
                 logLine("REBOOT requested over ${if (simulateLan) "lan" else "ble"}")
                 // The firmware finalizes any RAM batch first.
-                if (buffered > 0) finalizeBatch("reboot")
+                if (buffered > 0) finalizeBatch()
                 send(Frame.Rebooting(500))
                 scope.launch {
                     delay(500)
@@ -408,14 +410,21 @@ class DemoSensor(
         }
     }
 
-    /** Close the RAM batch into one more file, dated once the clock is set. */
-    private fun finalizeBatch(label: String) {
-        val rows = buffered
-        val first = seq - rows + 1
-        val dir = if (utcAnchorNs != null) "thing=$thing/year=2026/month=09/day=16" else "thing=$thing/unsynced/boot=$bootId"
-        files += DemoFile("$dir/data_${label}_${bootId}_$first-$seq-$rows.parquet", demoParquet(rnd, 2_000 + rows * 120))
+    /** Close the RAM batch into one more file, named by its UTC slot. Only a set clock fills the batch. */
+    private fun finalizeBatch() {
+        val anchor = utcAnchorNs ?: return
+        files += DemoFile(slotName(anchor / 1_000_000_000L + upSeconds), demoParquet(rnd, 2_000 + buffered * 120))
         finalized++
         buffered = 0
+    }
+
+    /** The path of the next free name of the slot that holds the UTC time [seconds]. */
+    private fun slotName(seconds: Long): String {
+        val slot = Instant.fromEpochSeconds(seconds - seconds.mod(DataFileName.SLOT_S)).toString()
+        val (year, month, day) = slot.substringBefore('T').split('-')
+        val stem = "thing=$thing/year=$year/month=$month/day=$day/data_${slot.substringAfter('T').take(5).replace(":", "")}"
+        val names = files.mapTo(HashSet()) { it.name }
+        return (1..99).map { if (it == 1) "$stem.parquet" else "${stem}_${it.toString().padStart(2, '0')}.parquet" }.first { it !in names }
     }
 
     // ---------------------------------------------------------- config helpers
@@ -564,7 +573,8 @@ class DemoSensor(
     private fun emitSample() {
         upSeconds += liveIntervalMs / 1000
         seq++
-        buffered++
+        // Without a clock the board records nothing (firmware decision 0005).
+        if (utcAnchorNs != null) buffered++
         liveValues.step()
         _live.tryEmit(liveJson().encodeToByteArray())
         _status.tryEmit(statusJson().encodeToByteArray())
@@ -575,7 +585,7 @@ class DemoSensor(
             """"dict":"${template.dict}","thing":"$thing","dev":"$deviceId","boot":"$bootId","max_read":$maxRead}"""
 
     private fun statusJson(): String =
-        """{"up_s":$upSeconds,"int_s":900,"buf":$buffered,"fin":$finalized,"drop":0,"err":0,"miss":0,""" +
+        """{"up_s":$upSeconds,"buf":$buffered,"fin":$finalized,"drop":0,"err":0,"miss":0,""" +
             """"fail":0,"codec":"LZ4_RAW","utc":${if (utcAnchorNs != null) 1 else 0},"gen":$clockGen,"sd":1,""" +
             """"sd_kib":$SD_KIB,"sd_used_kib":${sdUsedKib()},"heap":180000,"part":1}"""
 

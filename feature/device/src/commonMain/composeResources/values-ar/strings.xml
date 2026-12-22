@@ -243,6 +243,14 @@
     <string name="upload_last_error">آخر مشكلة</string>
     <string name="upload_error_detail">رمز الخطأ</string>
     <string name="upload_retry_in">المحاولة التالية بعد %1$d ث</string>
+    <plurals name="upload_taken">
+        <item quantity="zero">لم يُرفع %1$d ملف. لدى التخزين ملفات أخرى بالأسماء نفسها. ما زالت ملفاتك على البطاقة.</item>
+        <item quantity="one">لم يُرفع %1$d ملف. لدى التخزين ملف آخر بالاسم نفسه. ما زال ملفك على البطاقة.</item>
+        <item quantity="two">لم يُرفع %1$d ملف. لدى التخزين ملفات أخرى بالأسماء نفسها. ما زالت ملفاتك على البطاقة.</item>
+        <item quantity="few">لم يُرفع %1$d ملفات. لدى التخزين ملفات أخرى بالأسماء نفسها. ما زالت ملفاتك على البطاقة.</item>
+        <item quantity="many">لم يُرفع %1$d ملفًا. لدى التخزين ملفات أخرى بالأسماء نفسها. ما زالت ملفاتك على البطاقة.</item>
+        <item quantity="other">لم يُرفع %1$d ملف. لدى التخزين ملفات أخرى بالأسماء نفسها. ما زالت ملفاتك على البطاقة.</item>
+    </plurals>
     <plurals name="upload_sas_expires">
         <item quantity="zero">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>
         <item quantity="one">ينتهي SAS بعد %1$d يوم. أنشئ واحدًا جديدًا واستبدله.</item>

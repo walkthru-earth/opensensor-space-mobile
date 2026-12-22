@@ -2,8 +2,7 @@
 # is the SHA-256 of its exact bytes, so git never converts line endings or adds a final newline.
 core/model/bundled/templates/** -text
 # Board templates copied from stac-opensensor for the core/stac tests, kept byte for byte like the bundled ones.
-core/stac/src/commonTest/fixtures/stac-opensensor/templates/** -text
-core/stac/src/commonTest/fixtures/stac-opensensor/dbcc4a41/templates/** -text
+core/stac/src/commonTest/fixtures/stac-opensensor/spec/templates/** -text
 # The stac-opensensor property and scale registries, copied verbatim and pinned by SHA-256 in BundledRegistryBytesTest.
 core/model/bundled/registry/** -text
 # Third-party library notices, copied byte for byte from each library's archive or source and compared

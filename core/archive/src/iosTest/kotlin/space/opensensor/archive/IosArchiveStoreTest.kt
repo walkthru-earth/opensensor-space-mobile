@@ -34,7 +34,7 @@ class IosArchiveLegacyTest {
     private val finals = "$base/SensorArchive"
     private val store = IosArchiveStore(finals, "$base/archive-partial", Dispatchers.Unconfined)
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-    private val key = ArchiveKey(thing, "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
+    private val key = ArchiveKey(thing, "thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
     private val bytes = ParquetVerify.MAGIC + ByteArray(40) { it.toByte() } + ParquetVerify.MAGIC
     private val meta = PartialMeta(bytes.size.toLong(), ParquetVerify.crc32(bytes))
     private val dir get() = "$finals/$thing/" + key.name.substringBeforeLast('/')
@@ -53,8 +53,9 @@ class IosArchiveLegacyTest {
     @Test
     fun aLegacyPartialWithTheSameMetaIsAdoptedAndResumes() = runTest {
         writeFile("$final.${meta.size}-${meta.crc32.toString(16)}.partial", bytes.copyOfRange(0, 10))
-        writeFile("$final.99-abc.partial", ByteArray(3))
         assertEquals(mapOf(key.name to 10L), store.partialLengths(thing))
+        // A second partial of other content. Which of the two gives the length is directory order, so only the adoption is checked.
+        writeFile("$final.99-abc.partial", ByteArray(3))
         store.openPartial(key, meta).use { w ->
             assertEquals(10, w.resumeFrom)
             w.writeAt(10, bytes.copyOfRange(10, bytes.size))

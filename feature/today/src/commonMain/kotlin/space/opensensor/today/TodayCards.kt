@@ -159,7 +159,6 @@ import space.opensensor.today.resources.storage_files_this_boot
 import space.opensensor.today.resources.storage_full
 import space.opensensor.today.resources.storage_heap
 import space.opensensor.today.resources.storage_microsd
-import space.opensensor.today.resources.storage_minutes
 import space.opensensor.today.resources.storage_missed
 import space.opensensor.today.resources.storage_none
 import space.opensensor.today.resources.storage_not_mounted
@@ -167,7 +166,6 @@ import space.opensensor.today.resources.storage_open
 import space.opensensor.today.resources.storage_open_row_groups
 import space.opensensor.today.resources.storage_partial
 import space.opensensor.today.resources.storage_problem
-import space.opensensor.today.resources.storage_rotation
 import space.opensensor.today.resources.storage_status_age
 import space.opensensor.today.resources.storage_title
 import space.opensensor.today.resources.storage_uptime
@@ -899,10 +897,6 @@ internal fun StorageCard(
                 )
             },
             valueColor = if (status.sd == 0) warn else MaterialTheme.colorScheme.onSurface,
-        )
-        StatLine(
-            stringResource(Res.string.storage_rotation),
-            status.intervalSeconds?.let { s -> stringResource(Res.string.storage_minutes, s / 60) } ?: NO_VALUE,
         )
         if (level.developer) {
             status.openRowGroups?.let { StatLine(stringResource(Res.string.storage_open_row_groups), pluralStringResource(Res.plurals.row_groups, it, it)) }

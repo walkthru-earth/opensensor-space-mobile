@@ -43,7 +43,7 @@ class TodayHeadingsTest {
             TodaySnapshot(info = waveshare, live = LiveSample.parse("""{"pms":4,"pm25":9.0,"t":31.5,"n03":120,"n05":60}""")),
             DetailLevel.DETAILED,
         )
-        val status = DeviceStatus(fin = 12, buf = 3, intervalSeconds = 900)
+        val status = DeviceStatus(fin = 12, buf = 3)
         val titles = mutableListOf<String>()
         setContent {
             MaterialTheme {

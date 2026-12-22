@@ -319,7 +319,12 @@ data class UploadTest(
     val at: Long? = null,
 )
 
-/** Page 11, the uploader status. Counters are since boot. */
+/**
+ * Page 11, the uploader status. Counters are since boot, except [queued] and [taken], which the board
+ * counts on its card. [taken] is the number of files whose name the store already holds with other
+ * bytes (firmware decision 0007). They stay on the card and never count in [done]. Null means the board
+ * has not counted yet.
+ */
 data class UploadStatus(
     val state: UploadState? = null,
     val collection: CollectionState? = null,
@@ -333,6 +338,7 @@ data class UploadStatus(
     val lastOk: Long? = null,
     val lastErr: Long? = null,
     val test: UploadTest? = null,
+    val taken: Long? = null,
 ) {
     companion object {
         /** The longest `retry_s` the contract allows. */
@@ -359,6 +365,7 @@ data class UploadStatus(
                 kib = up.unsigned("kib", U32),
                 lastOk = up.unsigned("last_ok", Long.MAX_VALUE),
                 lastErr = up.unsigned("last_err", Long.MAX_VALUE),
+                taken = up.unsigned("taken", U32),
                 test = test?.let {
                     UploadTest(
                         state = UploadTestState.of(it.text("state")),

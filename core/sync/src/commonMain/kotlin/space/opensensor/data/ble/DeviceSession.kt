@@ -125,8 +125,8 @@ class WindowLostException(val receivedUpTo: Long, reason: String) : Exception(re
 
 /**
  * The most a multi-frame reply may carry. A reply past a limit is a [ProtocolViolationException],
- * so a device cannot grow the phone's memory without bound. [listFiles] is about 19 years of
- * 10-minute files, the shortest rotation. [logBytes] is the `LOG_TAIL` contract maximum.
+ * so a device cannot grow the phone's memory without bound. [listFiles] is about 28 years
+ * of 15 minute files. [logBytes] is the `LOG_TAIL` contract maximum.
  */
 data class ReplyLimits(val listFiles: Int = 1_000_000, val logBytes: Int = DeviceSession.LOG_RING_BYTES)
 

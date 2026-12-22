@@ -26,51 +26,35 @@ import kotlin.test.assertNull
 
 /**
  * A phone Item rebuilt from each row fixture of stac-opensensor v0.1.0 equals the board's example Item
- * as JSON values, the canonical form of PROFILE.md, in both [ItemForm]s. The I1 examples are from
- * commit e9981360c2229a98d5659ef0038a3b6114953f73, the I2 examples from dbcc4a41, and both forms are
- * rebuilt from the same rows. It runs on the JVM and on iOS, so both H3 bindings and both ways of
- * printing a double are checked against the examples. The JVM test also validates the rebuilt Items
- * against the schemas.
+ * as JSON values, the canonical form of PROFILE.md. The files under [SPEC] are from the commit its
+ * README names. It runs on the JVM and on iOS, so both H3 bindings and both ways of printing a double
+ * are checked against the examples. The JVM test also validates the rebuilt Items against the schemas.
  */
 class ProfileExampleTest {
     @Test
-    fun aRebuiltFixedItemEqualsTheBoardsExample() {
-        assertSameItem(FIXED_EXAMPLE, FIXED_ROWS, FIXED_PARTITION, ItemForm.I1_COLLECTION_PARENT)
-    }
+    fun aRebuiltFixedItemEqualsTheBoardsExample() = assertSameItem(FIXED_SLOT)
+
+    /** Its first row is 08:17:20, in the 08:15 slot the file is named after. */
+    @Test
+    fun aRebuiltMovingItemEqualsTheBoardsExample() = assertSameItem(MOVING_SLOT)
 
     @Test
-    fun aRebuiltMovingItemEqualsTheBoardsExample() {
-        // Its first row is 08:17:20, in the 08:15 window the file is named after.
-        assertSameItem(MOVING_EXAMPLE, MOVING_ROWS, MOVING_PARTITION, ItemForm.I1_COLLECTION_PARENT)
-    }
-
-    @Test
-    fun aRebuiltFixedCatalogParentItemEqualsTheBoardsExample() {
-        assertSameItem(FIXED_EXAMPLE_I2, FIXED_ROWS, FIXED_PARTITION, ItemForm.I2_CATALOG_PARENT)
-    }
-
-    @Test
-    fun aRebuiltMovingCatalogParentItemEqualsTheBoardsExample() {
-        assertSameItem(MOVING_EXAMPLE_I2, MOVING_ROWS, MOVING_PARTITION, ItemForm.I2_CATALOG_PARENT)
-    }
-
-    @Test
-    fun anExampleOfOneFormDiffersFromAnItemOfTheOther() {
-        val i1 = assertIs<FileItemResult.Item>(rebuildExample(FIXED_ROWS, ItemForm.I1_COLLECTION_PARENT))
-        val i2Example = Json.parseToJsonElement(stacFile(FIXED_EXAMPLE_I2).decodeToString())
-        assertEquals("$.links[1].href", CanonicalJson.difference(i2Example, Json.parseToJsonElement(i1.json)))
-    }
+    fun aRebuiltCrowPanelItemEqualsTheBoardsExample() = assertSameItem(CROWPANEL_SLOT)
 
     /**
-     * The phone Item for the row fixture [rowsName] equals the board's example [exampleName] as JSON
-     * values and sits at the example's path under [partition]. Only `file:size` and `file:checksum`
-     * come from the phone Item, since they hash the phone's own bytes, not the board's. The comparison
-     * is [CanonicalJson.difference], exact but for 1e-9 degrees in the geometry and bbox.
+     * The phone Item for the rows of [example] equals the board's Item as JSON values and sits at its
+     * path. Only `file:size` and `file:checksum` come from the phone Item, since they hash the phone's
+     * own bytes, not the board's. The comparison is [CanonicalJson.difference], exact but for 1e-9
+     * degrees in the geometry and bbox.
      */
-    private fun assertSameItem(exampleName: String, rowsName: String, partition: String, form: ItemForm) {
-        val board = Json.parseToJsonElement(stacFile(exampleName).decodeToString()).jsonObject
-        val item = assertIs<FileItemResult.Item>(rebuildExample(rowsName, form))
-        assertEquals("$partition/${board["id"]!!.jsonPrimitive.content}.json", item.sidecarPath)
+    private fun assertSameItem(example: SpecExample) {
+        val board = Json.parseToJsonElement(stacFile(example.item).decodeToString()).jsonObject
+        val item = assertIs<FileItemResult.Item>(rebuildExample(example.rows))
+        val partition = example.item.substringAfter("/examples/").substringBeforeLast('/')
+        // The Item sits beside its file with the same name. Its id has the date too.
+        val href = board["assets"]!!.jsonObject["data"]!!.jsonObject["href"]!!.jsonPrimitive.content
+        assertEquals("$partition/${href.removePrefix("./").removeSuffix(".parquet")}.json", item.sidecarPath)
+        assertEquals(board["id"]!!.jsonPrimitive.content, item.id)
         val phone = Json.parseToJsonElement(item.json).jsonObject
         val phoneData = phone["assets"]!!.jsonObject["data"]!!.jsonObject
         val boardAssets = board["assets"]!!.jsonObject
@@ -81,32 +65,33 @@ class ProfileExampleTest {
     }
 }
 
-/** The I1 example Items, [ItemForm.I1_COLLECTION_PARENT], from stac-opensensor e9981360. */
-const val FIXED_EXAMPLE = "item-fixed.json"
-const val MOVING_EXAMPLE = "item-moving.json"
+/** The folder of the files copied from stac-opensensor, at their paths in that repository. */
+const val SPEC = "spec/"
 
-/** The same Items in the I2 form, [ItemForm.I2_CATALOG_PARENT], from stac-opensensor dbcc4a41. */
-const val FIXED_EXAMPLE_I2 = "item-fixed-i2.json"
-const val MOVING_EXAMPLE_I2 = "item-moving-i2.json"
-private const val FIXED_PARTITION = "thing=3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13/year=2026/month=10/day=24"
-private const val MOVING_PARTITION = "thing=7c1e4b9a-3d52-4f86-a0b7-e9d2c5f81a46/year=2026/month=10/day=24"
-const val FIXED_ROWS = "rows-fixed.json"
-const val MOVING_ROWS = "rows-moving.json"
+/** One example Item of [SPEC] and the row fixture behind it. */
+class SpecExample(thing: String, item: String, rows: String) {
+    val item = "${SPEC}examples/thing=$thing/$item.json"
+    val rows = "${SPEC}fixtures/thing=$thing/$rows.rows.json"
+}
+
+val FIXED_SLOT = SpecExample("3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13", "year=2026/month=10/day=24/data_1300", "2026-10-24_data_1300")
+val MOVING_SLOT = SpecExample("7c1e4b9a-3d52-4f86-a0b7-e9d2c5f81a46", "year=2026/month=10/day=24/data_0815", "2026-10-24_data_0815")
+val CROWPANEL_SLOT = SpecExample("b4d9e2a7-5c31-4f08-9e6a-1a7c3f2d8e54", "year=2026/month=11/day=14/data_0900", "2026-11-14_data_0900")
 
 /**
- * The phone's result for the row fixture [rowsName] in [form]. The rows are written to a Parquet file
- * with the footer and the fixture template the footer names, then built as `PublishGate` rebuilds a
- * board file to check its sidecar.
+ * The phone's result for the row fixture [rowsName]. The rows are written to a Parquet file with the
+ * footer and the fixture template the footer names, then built as `PublishGate` rebuilds a board file
+ * to check its sidecar.
  */
-fun rebuildExample(rowsName: String, form: ItemForm): FileItemResult {
+fun rebuildExample(rowsName: String): FileItemResult {
     val fixture = Json.parseToJsonElement(stacFile(rowsName).decodeToString()).jsonObject
-    val footerText = stacFile(fixture["footer"]!!.jsonPrimitive.content).decodeToString()
+    val footerText = stacFile(SPEC + fixture["footer"]!!.jsonPrimitive.content).decodeToString()
     val footer = checkNotNull(OpenSensorFooter.parse(footerText))
     val templatePath = stacTemplatePath(Json.parseToJsonElement(footerText).jsonObject)
-    val template = BoardTemplate.parse(stacFile(templatePath).decodeToString(), footer.templateSha256)
+    val template = BoardTemplate.parse(stacFile(SPEC + templatePath).decodeToString(), footer.templateSha256)
     val name = fixture["file"]!!.jsonObject["name"]!!.jsonPrimitive.content
     val bytes = fixtureFile(fixture["rows"]!!.jsonObject, template)
-    return FileItems.build(name, ByteArrayReader(bytes), footer, template, PUBLISHED_RES, form, h3)
+    return FileItems.build(name, ByteArrayReader(bytes), footer, template, PUBLISHED_RES, h3)
 }
 
 /**

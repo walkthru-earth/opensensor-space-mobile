@@ -55,8 +55,6 @@ data class DeviceInfo(
 data class DeviceStatus(
     /** Seconds since boot. */
     @SerialName("up_s") val upSeconds: Long? = null,
-    /** Rotation interval in seconds: 600 or 900; firmware v6 adds 1800 and 3600 (set over serial only). */
-    @SerialName("int_s") val intervalSeconds: Int? = null,
     /** Rows buffered in RAM, not yet in any file. */
     val buf: Int? = null,
     /**

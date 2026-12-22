@@ -296,6 +296,13 @@ class ArchiveExportTest {
     }
 
     @Test
+    fun copiesOfOneSlotNameFromTwoDaysCarryTheirDate() {
+        val days = listOf("24", "25").map { entry("A/thing=A/year=2026/month=10/day=$it/data_1300.parquet") }
+        val staged = ArchiveExport.stageCopies(MemoryExportSpace(), days + entry("A/thing=A/year=2026/month=10/day=24/data_1315.parquet"))
+        assertEquals(listOf("A-2026-10-24-data_1300.parquet", "A-2026-10-25-data_1300.parquet", "data_1315.parquet"), staged.map { it.name })
+    }
+
+    @Test
     fun aZipIsStagedInAFreshRunAndTheOldRunStays() {
         val space = MemoryExportSpace()
         ArchiveExport.stageZip(space, listOf(entry("A/x.parquet")), "one.zip")

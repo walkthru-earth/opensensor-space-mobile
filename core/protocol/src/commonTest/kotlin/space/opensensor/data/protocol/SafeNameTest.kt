@@ -24,7 +24,8 @@ class SafeNameTest {
 
     @Test
     fun realArchiveNamesAreAccepted() {
-        assertTrue(SafeName.isValid("thing=cores3-a1b2/year=2026/month=10/day=08/data_1200_17_100-189-90.parquet"))
+        assertTrue(SafeName.isValid("thing=cores3-a1b2/year=2026/month=10/day=08/data_1200.parquet"))
+        assertTrue(SafeName.isValid("thing=cores3-a1b2/year=2026/month=10/day=08/data_1200_02.parquet"))
         assertTrue(SafeName.isValid("thing=cores3-a1b2/unsynced/boot=17/data_0000_17_1-64-64.parquet"))
         assertTrue(SafeName.isValid("benchmarks/boot=3/lz4.parquet"))
         assertTrue(SafeName.isValid("legacy-parquet/data_0001.parquet"))

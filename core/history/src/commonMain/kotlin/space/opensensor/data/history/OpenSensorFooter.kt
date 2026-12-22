@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import space.opensensor.model.DataFileName
 
 /**
  * The fields the app reads from a file's `opensensor` footer, the one Parquet key-value entry of the
@@ -38,11 +39,18 @@ data class OpenSensorFooter(
     /** `file.purpose`, `telemetry` for thing data. Always set on a parsed footer. */
     val purpose: String? = null,
     /**
-     * `file.rotation_interval_s`, the length of the file's rotation window, one of [ROTATION_WINDOWS_S].
-     * Null when of another kind or another value, since the window then cannot be placed. Such a value
-     * never drops the rest of the footer.
+     * `file.rotation_interval_s`, the length of the slot the file is named after, always
+     * [DataFileName.SLOT_S]. Null when of another kind or another value, which never drops the rest of
+     * the footer.
      */
     val rotationIntervalS: Long? = null,
+    /** `firmware.boot_id`, 32 lowercase hex. Null when of another form, which never drops the rest of the footer. */
+    val bootId: String? = null,
+    /**
+     * `file.counter`, the number of the file within its boot, from 0. Null when present but not a whole
+     * number of 0 or more, which never drops the rest of the footer.
+     */
+    val fileCounter: Long? = null,
 ) {
     companion object {
         /** The only footer key of the contract. */
@@ -67,6 +75,9 @@ data class OpenSensorFooter(
         private const val HREF = "href"
         private const val SAMPLE_INTERVAL_MS = "sample_interval_ms"
         private const val ROTATION_INTERVAL_S = "rotation_interval_s"
+        private const val COUNTER = "counter"
+        private const val FIRMWARE = "firmware"
+        private const val BOOT_ID = "boot_id"
 
         /**
          * Every member stac-opensensor v0.1.0 `footer.json` requires below the top level, object by
@@ -80,16 +91,15 @@ data class OpenSensorFooter(
          */
         val REQUIRED: Map<String, List<String>> = mapOf(
             THING to listOf(ID, "device_id", "board", MOBILITY),
-            "firmware" to listOf(VERSION, "schema", "boot_id"),
+            FIRMWARE to listOf(VERSION, "schema", BOOT_ID),
             DICTIONARY to listOf(SHA256),
             TEMPLATE to listOf(HREF, SHA256),
             ACQUISITION to listOf(SAMPLE_INTERVAL_MS, "time_semantics"),
-            FILE to listOf(ROTATION_INTERVAL_S, "row_groups", "row_group_rows_max", "compression", PURPOSE),
+            FILE to listOf(ROTATION_INTERVAL_S, COUNTER, "row_groups", "row_group_rows_max", "compression", PURPOSE),
         )
 
-        /** The rotation windows the stac-opensensor profile allows. Each divides an hour. */
-        val ROTATION_WINDOWS_S: Set<Long> = setOf(600L, 900L, 1800L, 3600L)
         private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+        private val BOOT_HEX = Regex("^[0-9a-f]{32}$")
 
         /**
          * The footer of a file with Parquet [keyValues], or null when it has none History can trust. A
@@ -130,7 +140,14 @@ data class OpenSensorFooter(
                     ?.let { it as? JsonPrimitive }
                     ?.takeIf { !it.isString }
                     ?.longOrNull
-                    ?.takeIf { it in ROTATION_WINDOWS_S },
+                    ?.takeIf { it == DataFileName.SLOT_S },
+                bootId = ((root[FIRMWARE] as? JsonObject)?.get(BOOT_ID) as? JsonPrimitive)
+                    ?.takeIf { it.isString && BOOT_HEX.matches(it.content) }
+                    ?.content,
+                fileCounter = ((root[FILE] as? JsonObject)?.get(COUNTER) as? JsonPrimitive)
+                    ?.takeIf { !it.isString }
+                    ?.longOrNull
+                    ?.takeIf { it >= 0 },
             )
         } catch (_: Malformed) {
             null

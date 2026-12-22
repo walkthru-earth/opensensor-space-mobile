@@ -73,7 +73,7 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
     companion object {
         /**
          * The ledger of the uploaded [items], as stac-opensensor `scripts/check-profile.mjs` and
-         * `portolan.mjs` `latestEnd` compute it at dbcc4a41. Starts and ends compare as instants, never as
+         * `portolan.mjs` `latestEnd` compute it. Starts and ends compare as instants, never as
          * text, so `13:00:00Z` comes before `13:00:00.5Z`. Null when there is no Item, or an Item has no
          * start, no end, an end before its start or no bbox. A start or end that is JSON null, a number,
          * or a string that is not RFC 3339 UTC counts as none. Each Item is held to the firmware
@@ -137,7 +137,7 @@ data class CollectionLedger(val start: String, val end: String, val bbox: List<D
 }
 
 /**
- * One uploaded file as a Thing Collection needs it, firmware `stac::FileSummary`. [name] is the Item id,
+ * One uploaded file as a Thing Collection needs it, firmware `stac::FileSummary`. [name] is
  * the file name without `.parquet`. [windowUs] is the start of its rotation window, [startUs] and
  * [endUs] its Item `start_datetime` and `end_datetime`, all int64 microseconds since the epoch, and
  * [bbox] its Item box, west, south, east, north.
@@ -177,8 +177,8 @@ data class UploadedFile(val name: String, val windowUs: Long, val startUs: Long,
 }
 
 /**
- * The Thing Collection, `thing=<uuid>/collection.json`, in the canonical form of stac-opensensor commit
- * dbcc4a41050c13460b0f7c129f6e66f6e74c52be, as `buildCollection` in its `scripts/canonical.mjs` writes it
+ * The Thing Collection, `thing=<uuid>/collection.json`, in the canonical form of the
+ * stac-opensensor commit the test fixtures come from, as `buildCollection` in its `scripts/canonical.mjs` writes it
  * and as the board writes it (firmware `firmware/common/stac/src/os_stac_collection.cpp`, #145). The
  * extension and profile URLs stay `/v0.1.0/`. The writer of a Thing's files writes its Collection, so
  * the board writes a board Thing's Collection and the phone checks it, and the phone writes one only for

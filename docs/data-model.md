@@ -142,10 +142,13 @@ erDiagram
 `metric_bucket` and `derived_day` are **caches**: drop them and derive again → identical rows.
 The EPA corrected PM2.5 (`metricId = pm25_epa`, #92) is one more `metric_bucket` metric derived
 from the raw cf1 and RH columns. Archived files and `archived_file` rows never change.
+`archived_file` keys a file by its Thing and full Hive path, since one slot name comes back every day.
+A `data_` file without a slot name (`DataFileName.isIgnored`) is ignored. Its row and its bytes stay,
+and every query that lists, counts or charts files leaves it out.
 `archived_file` is the index of the archive, never its source of truth (a file the reader refuses
 keeps its row with `indexError`).
-A file is the same file wherever it sits when its Thing, its File Item id (the file name without
-folders or `.parquet`) and its SHA-256 match (#273). `FileIdentity` in `:core:archive` holds the three,
+A file is the same file wherever it sits when its Thing, its File Item id (the UTC date
+of its folder and the file name, `2026-10-24_data_1300`) and its SHA-256 match (#273). `FileIdentity` in `:core:archive` holds the three,
 and `FileChecksum` in `:core:model` is the one reader and writer of the `file:checksum` multihash. The
 `(thing, sha256)` index answers `ArchiveIndex.withSha256` and `sameFile`. `uploadedAtEpochMs` is null
 until an upload status listing proves the file is in the cloud with the same bytes. Then

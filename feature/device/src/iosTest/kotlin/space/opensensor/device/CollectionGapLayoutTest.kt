@@ -126,6 +126,27 @@ class CollectionGapLayoutTest {
     }
 
     @Test
+    fun filesTheStoreAlreadyNamesAreWarnedAboutOnlyWhenThereAreAny() {
+        for ((taken, words) in listOf(null to null, 0L to null, 1L to "1 file was not uploaded", 3L to "3 files were not uploaded")) {
+            runComposeUiTest {
+                val source = source(CollectionState.OK, on = true)
+                source.status = source.status.copy(taken = taken)
+                showPage(source)
+                scrollToCard()
+                waitUntil("the status shows", WAIT_MS) { onAllNodesWithText("Up to date", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                val warnings = onAllNodesWithText("not uploaded. The store already has", substring = true)
+                if (words == null) {
+                    waitForIdle()
+                    assertEquals(0, warnings.fetchSemanticsNodes().size, "$taken")
+                } else {
+                    waitUntil("$taken shows", WAIT_MS) { warnings.fetchSemanticsNodes().isNotEmpty() }
+                    onNodeWithText(words, substring = true).fetchSemanticsNode()
+                }
+            }
+        }
+    }
+
+    @Test
     fun theHintReadsWholeAtDoubleTextForEachReason() {
         for (gap in CollectionGap.entries) {
             runComposeUiTest {

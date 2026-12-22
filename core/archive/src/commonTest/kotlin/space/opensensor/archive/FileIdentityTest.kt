@@ -5,18 +5,25 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FileIdentityTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-    private val name = "thing=$thing/year=2026/month=09/day=15/data_1000_b41d37a48c04031e9397e28ce48c2f43_0-59-1.parquet"
+    private val name = "thing=$thing/year=2026/month=09/day=15/data_1000.parquet"
     private val sha = "ab".repeat(32)
 
     @Test
-    fun theItemIdIsTheFileNameWithoutFoldersOrSuffix() {
-        assertEquals("data_1000_b41d37a48c04031e9397e28ce48c2f43_0-59-1", FileIdentity.itemIdOf(name))
-        assertEquals("data_1000", FileIdentity.itemIdOf("data_1000.parquet"))
+    fun theItemIdStartsWithTheDateOfItsFolder() {
+        val day = "thing=$thing/year=2026/month=10/day=24"
+        assertEquals("2026-10-24_data_1300", FileIdentity.itemIdOf("$day/data_1300.parquet"))
+        assertEquals("2026-10-24_data_1300_02", FileIdentity.itemIdOf("$day/data_1300_02.parquet"))
+        // Without its day a slot name is no id, and so no identity.
+        assertNull(FileIdentity.itemIdOf("data_1300.parquet"))
+        assertNull(FileIdentity.itemIdOf("$day/data_1300_b41d37a48c04031e9397e28ce48c2f43_0-59-1.parquet"), "an ignored name")
+        assertNull(FileIdentity.of(thing, "data_1300.parquet", sha))
+        assertNotEquals(FileIdentity.of(thing, "$day/data_1300.parquet", sha), FileIdentity.of(thing, "${day.replace("day=24", "day=25")}/data_1300.parquet", sha))
     }
 
     @Test
@@ -33,20 +40,11 @@ class FileIdentityTest {
     }
 
     @Test
-    fun theSameBytesUnderOneNameAreOneFileWhateverTheFolder() {
+    fun aRecordHasTheIdentityOfItsPath() {
         val record = ArchiveRecord(thing, name, 10, 1, sha, syncedAtEpochMs = 1, sourceDevice = "ble")
-        val cloudName = "data_1000_b41d37a48c04031e9397e28ce48c2f43_0-59-1.parquet"
-        assertEquals(FileIdentity.of(thing, cloudName, sha), record.identity)
+        assertEquals(FileIdentity.of(thing, name, sha), record.identity)
         assertFalse(record.isUploaded)
         assertTrue(record.copy(uploadedAtEpochMs = 5).isUploaded)
-    }
-
-    @Test
-    fun onlyBoardFilesAreMatchedByTheirItemId() {
-        assertTrue(FileIdentity.isBoardFile(name))
-        assertTrue(FileIdentity.isBoardFile(name.substringAfterLast('/')))
-        assertFalse(FileIdentity.isBoardFile("thing=$thing/year=2026/month=09/day=15/day.parquet"))
-        assertFalse(FileIdentity.isBoardFile("thing=$thing/year=2026/month=09/day=15/data_1000.parquet"))
     }
 
     @Test

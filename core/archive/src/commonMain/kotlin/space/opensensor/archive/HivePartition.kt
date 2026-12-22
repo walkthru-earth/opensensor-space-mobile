@@ -4,7 +4,7 @@ package space.opensensor.archive
  * Where a manifest entry sits in the device's Hive tree.
  *
  * Names are the relative paths the firmware prints:
- * `thing=…/year=…/month=…/day=…/data_HHMM_<boot>_<first>-<last>-<n>.parquet`,
+ * `thing=…/year=…/month=…/day=…/data_HHMM.parquet`, with `_02` and up for a further file of the slot,
  * `thing=…/unsynced/boot=…/…`, `benchmarks/boot=…/…`, or `legacy-parquet/…`.
  */
 sealed interface HivePartition {

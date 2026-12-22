@@ -87,6 +87,7 @@ import space.opensensor.files.resources.file_share_named
 import space.opensensor.files.resources.file_sync_named
 import space.opensensor.files.resources.file_synced
 import space.opensensor.files.resources.file_syncing
+import space.opensensor.files.resources.file_time_further
 import space.opensensor.files.resources.files_all_synced_body
 import space.opensensor.files.resources.files_all_synced_title
 import space.opensensor.files.resources.files_bytes_of
@@ -406,7 +407,7 @@ fun FilesScreen(
                     val record = if (listing != null) controller.archived(entry.name) else state.records.firstOrNull { it.thing == item.thing && it.name == entry.name }
                     FileRow(
                         entry = entry,
-                        localTime = item.localTime,
+                        localTime = fileTime(item),
                         showName = level.developer || item.localTime == null,
                         showDetail = level.developer,
                         canSync = ready && !sync.running,
@@ -422,6 +423,12 @@ fun FilesScreen(
             }
         }
     }
+}
+
+/** The local start of the file's slot, with the number of a further file, so two files of one slot read apart. */
+@Composable
+internal fun fileTime(item: FileItem): String? = item.localTime?.let { time ->
+    item.furtherFile?.let { stringResource(Res.string.file_time_further, time, it) } ?: time
 }
 
 /** The screen title, for a platform control that opens [FilesScreen]. */

@@ -200,6 +200,7 @@ import space.opensensor.device.resources.upload_state_wait_storage
 import space.opensensor.device.resources.upload_style_path
 import space.opensensor.device.resources.upload_style_virtual
 import space.opensensor.device.resources.upload_switch
+import space.opensensor.device.resources.upload_taken
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_failed
 import space.opensensor.device.resources.upload_test_ok
@@ -276,6 +277,12 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
             if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
+            // The store holds other files under these names, so these never went up.
+            st.taken?.takeIf { it > 0 }?.let { taken ->
+                val count = taken.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                Spacer(Modifier.height(8.dp))
+                WarningNote(pluralStringResource(Res.plurals.upload_taken, count, count))
+            }
         }
         SasExpiryNote(upload)
         if (upload.showsKeysDroppedWarning) {

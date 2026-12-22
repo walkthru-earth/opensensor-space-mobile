@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class ArchiveLayoutTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-    private val dated = "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet"
+    private val dated = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
     private val unsynced = "thing=$thing/unsynced/boot=x/data_unsynced_x_0-89-0.parquet"
     private val bench = "benchmarks/codec/lz4.parquet"
 
@@ -91,5 +91,13 @@ class ArchiveLayoutTest {
         assertEquals(0, ArchiveLayout.resumeFrom(40, null, meta), "missing meta")
         assertEquals(0, ArchiveLayout.resumeFrom(40, "garbage", meta), "malformed meta")
         assertEquals(0, ArchiveLayout.resumeFrom(null, text, meta), "missing partial")
+    }
+
+    @Test
+    fun `one slot name of two days has two paths for the copy the partial and its meta`() {
+        val keys = listOf("24", "25").map { ArchiveKey(thing, "thing=$thing/year=2026/month=10/day=$it/data_1300.parquet") }
+        for (path in listOf(ArchiveLayout::finalPath, ArchiveLayout::partialPath, ArchiveLayout::partialMetaPath)) {
+            assertEquals(2, keys.map(path).toSet().size)
+        }
     }
 }

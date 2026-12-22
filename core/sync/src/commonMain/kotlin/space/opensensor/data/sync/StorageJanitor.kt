@@ -15,6 +15,7 @@ import space.opensensor.archive.PrunedFiles
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.Sha256
 import space.opensensor.data.protocol.toHex
+import space.opensensor.model.DataFileName
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.StorageClass
@@ -71,6 +72,8 @@ class StorageJanitor(
         val adopted: Int = 0,
         /** Unindexed finals that failed the `PAR1` check. Kept in place, never deleted. */
         val unverifiable: Int = 0,
+        /** Finals without a slot name ([DataFileName.isIgnored]). They stay in place and nothing reads them. */
+        val ignored: Int = 0,
         /** Deletes refused because the path was not under a Scratch or Rebuildable root. */
         val refused: Int = 0,
         /** The pre #61 derived directory was found and removed. */
@@ -82,7 +85,7 @@ class StorageJanitor(
     ) {
         fun describe(): String =
             "storage janitor: swept $tempsSwept temp, $exportsSwept export, $partialsSwept partial, kept $partialsKept partial, " +
-                "adopted $adopted, unverifiable $unverifiable, legacy derived $legacyDerivedSwept, evicted $derivedEvicted, " +
+                "adopted $adopted, unverifiable $unverifiable, ignored $ignored, legacy derived $legacyDerivedSwept, evicted $derivedEvicted, " +
                 "refused $refused, failures $failures"
     }
 
@@ -197,6 +200,10 @@ class StorageJanitor(
         for ((thing, keys) in store.listFinal().groupBy { it.thing }) {
             val indexed = index.observeThing(thing).first().mapTo(HashSet()) { it.name }
             for (key in keys) {
+                if (DataFileName.isIgnored(key.name)) {
+                    report = report.copy(ignored = report.ignored + 1)
+                    continue
+                }
                 if (key.name in indexed) continue
                 step { coordinator.withWriter(key) { adopt(key) } }
             }

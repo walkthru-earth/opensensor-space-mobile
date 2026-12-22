@@ -23,8 +23,8 @@ class CatchUpPlannerTest {
     private val shaB = "b".repeat(64)
     private val shaC = "c".repeat(64)
 
-    private fun name(day: Int, hhmm: String, first: Int, t: String = thing) =
-        "thing=$t/year=2026/month=09/day=${day.toString().padStart(2, '0')}/data_${hhmm}_${boot}_$first-${first + 59}-1.parquet"
+    private fun name(day: Int, hhmm: String, t: String = thing) =
+        "thing=$t/year=2026/month=09/day=${day.toString().padStart(2, '0')}/data_$hhmm.parquet"
 
     private fun raw(name: String, bytes: Long = 1000, sha: String? = null) =
         RemoteFile("opensensor-space/$name", bytes, sha?.let(FileChecksum::multihash))
@@ -45,17 +45,17 @@ class CatchUpPlannerTest {
 
     @Test
     fun sameNameAndChecksumIsSkippedAndProvenUploaded() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val remote = raw(n, sha = shaA)
         val result = plan(listOf(remote), archived(n))
         assertEquals(CatchUpDecision.Skip(SkipReason.SAME_FILE), result.decision(remote))
         assertTrue(result.toFetch.isEmpty())
-        assertEquals(listOf(FileIdentity(thing, FileIdentity.itemIdOf(n), shaA)), result.uploaded)
+        assertEquals(listOf(FileIdentity.of(thing, n, shaA)), result.uploaded)
     }
 
     @Test
     fun sameNameWithOtherChecksumIsAConflictThatKeepsTheArchivedCopy() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val remote = raw(n, sha = shaB)
         val local = archived(n, sha = shaA)
         val result = plan(listOf(remote), local)
@@ -67,7 +67,7 @@ class CatchUpPlannerTest {
 
     @Test
     fun sameNameWithoutChecksumIsKeptAtTheSameSizeAndAConflictAtAnother() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val same = raw(n, bytes = 1000)
         assertEquals(CatchUpDecision.Skip(SkipReason.SAME_NAME_UNPROVEN), plan(listOf(same), archived(n)).decision(same))
         val bigger = raw(n, bytes = 2000)
@@ -78,7 +78,7 @@ class CatchUpPlannerTest {
 
     @Test
     fun anOlderReceiptWithoutSha256IsNeverFetchedAgain() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val remote = raw(n, sha = shaA)
         val result = plan(listOf(remote), archived(n, sha = ""))
         assertEquals(CatchUpDecision.Skip(SkipReason.SAME_NAME_UNPROVEN), result.decision(remote))
@@ -87,10 +87,10 @@ class CatchUpPlannerTest {
 
     @Test
     fun newFilesAreFetchedAndArchivedBytesUnderAnotherNameAreNot() {
-        val fresh = raw(name(15, "1100", 60), sha = shaB)
-        val unknown = raw(name(15, "1200", 120))
-        val alias = raw(name(15, "1300", 180), sha = shaA)
-        val result = plan(listOf(fresh, unknown, alias), archived(name(15, "1000", 0)))
+        val fresh = raw(name(15, "1100"), sha = shaB)
+        val unknown = raw(name(15, "1200"))
+        val alias = raw(name(15, "1300"), sha = shaA)
+        val result = plan(listOf(fresh, unknown, alias), archived(name(15, "1000")))
         assertEquals(CatchUpDecision.Fetch, result.decision(fresh))
         assertEquals(CatchUpDecision.Fetch, result.decision(unknown))
         assertEquals(CatchUpDecision.Skip(SkipReason.SAME_BYTES_OTHER_NAME), result.decision(alias))
@@ -99,11 +99,11 @@ class CatchUpPlannerTest {
 
     @Test
     fun theListingNeverPlansASecondCopy() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val first = raw(n, sha = shaA)
         val again = RemoteFile("opensensor-space/thing=$thing/year=2026/month=09/day=15/copy/../x.parquet", 1000)
         val repeat = first.copy(key = "opensensor-space/" + n.replace("day=15", "day=16"))
-        val sameBytes = raw(name(15, "1100", 60), sha = shaA)
+        val sameBytes = raw(name(15, "1100"), sha = shaA)
         val result = plan(listOf(first, again, repeat, sameBytes))
         assertEquals(CatchUpDecision.Fetch, result.decision(first))
         assertEquals(CatchUpDecision.Skip(SkipReason.NOT_A_DATA_FILE), result.decision(again))
@@ -114,9 +114,9 @@ class CatchUpPlannerTest {
 
     @Test
     fun theListingWithTwoDifferentFilesForOneNameIsAConflictForBoth() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val one = raw(n, sha = shaA)
-        val two = raw(n, sha = shaB).copy(key = "opensensor-space/" + n.replace("day=15", "day=16"))
+        val two = raw(n, sha = shaB)
         val result = plan(listOf(one, two))
         assertEquals(CatchUpDecision.Conflict(ConflictReason.LISTING_DISAGREES), result.decision(one))
         assertEquals(CatchUpDecision.Conflict(ConflictReason.LISTING_DISAGREES), result.decision(two))
@@ -125,11 +125,11 @@ class CatchUpPlannerTest {
 
     @Test
     fun rawAndCompactedForOneDayAreNeverBothPlanned() {
-        val rawDay15 = raw(name(15, "1000", 0), sha = shaA)
+        val rawDay15 = raw(name(15, "1000"), sha = shaA)
         val compacted15 = compacted(15, sha = shaB)
         val compacted16 = compacted(16, sha = shaC)
         val compacted17 = compacted(17)
-        val result = plan(listOf(rawDay15, compacted15, compacted16, compacted17), archived(name(16, "0900", 0), sha = shaB))
+        val result = plan(listOf(rawDay15, compacted15, compacted16, compacted17), archived(name(16, "0900"), sha = shaB))
         assertEquals(CatchUpDecision.Fetch, result.decision(rawDay15))
         // Day 15 has a raw file in the listing, day 16 one in the archive. Their roll ups stay unread.
         assertEquals(CatchUpDecision.Skip(SkipReason.RAW_COVERS_DAY), result.decision(compacted15))
@@ -142,7 +142,7 @@ class CatchUpPlannerTest {
 
     @Test
     fun aRawFileTheListingSkipsStillCoversItsDay() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val remote = raw(n, sha = shaA)
         val roll = compacted(15)
         val result = plan(listOf(remote, roll), archived(n))
@@ -172,7 +172,7 @@ class CatchUpPlannerTest {
         val collection = RemoteFile("opensensor-space/thing=$thing/collection.json", 900)
         val unsynced = RemoteFile("opensensor-space/thing=$thing/unsynced/boot=$boot/data_x.parquet", 900)
         val elsewhere = RemoteFile("another-bucket/thing=$thing/year=2026/month=09/day=15/data.parquet", 900)
-        val otherThing = raw(name(15, "1000", 0, t = other))
+        val otherThing = raw(name(15, "1000", t = other))
         val result = plan(listOf(item, collection, unsynced, elsewhere, otherThing))
         listOf(item, collection, unsynced, elsewhere).forEach {
             assertEquals(CatchUpDecision.Skip(SkipReason.NOT_A_DATA_FILE), result.decision(it))
@@ -183,8 +183,20 @@ class CatchUpPlannerTest {
     }
 
     @Test
+    fun aDataFileWithoutASlotNameIsIgnoredOnBothSides() {
+        val day = "thing=$thing/year=2026/month=09/day=15"
+        val old = raw("$day/data_1000_${boot}_0-59-1.parquet", sha = shaA)
+        val roll = compacted(15)
+        // Neither the listed file nor the archived one makes the day a raw day.
+        val result = plan(listOf(old, roll), archived("$day/data_1000_${boot}_0-59-1.parquet"))
+        assertEquals(CatchUpDecision.Skip(SkipReason.NOT_A_DATA_FILE), result.decision(old))
+        assertEquals(CatchUpDecision.Fetch, result.decision(roll))
+        assertTrue(result.uploaded.isEmpty())
+    }
+
+    @Test
     fun aFileTheUserRemovedIsNotFetchedAgain() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val remote = raw(n, sha = shaA)
         val result = plan(listOf(remote), pruned = listOf(PrunedFile(thing, n, 1000, 1, 5)))
         assertEquals(CatchUpDecision.Skip(SkipReason.REMOVED_BY_USER), result.decision(remote))
@@ -202,11 +214,11 @@ class CatchUpPlannerTest {
     @Test
     fun markUploadedSetsTheMarkerOnceAndAddsNoRecords() = runTest {
         val index = MemoryArchiveIndex()
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         index.put(archived(n))
-        index.put(archived(name(15, "1100", 60), sha = shaB))
+        index.put(archived(name(15, "1100"), sha = shaB))
         val catchUp = CloudCatchUp(index, DeviceCoordinator())
-        val listing = listOf(raw(n, sha = shaA), raw(name(15, "1100", 60), sha = shaC))
+        val listing = listOf(raw(n, sha = shaA), raw(name(15, "1100"), sha = shaC))
         val result = catchUp.plan(thing, prefixes, listing)
         val puts = index.puts
 
@@ -242,8 +254,8 @@ class CatchUpPlannerTest {
 
     @Test
     fun aCompactedDayInTheArchiveSkipsTheRawFilesOfThatDay() {
-        val sameDay = raw(name(17, "1000", 0), sha = shaA)
-        val nextDay = raw(name(18, "1000", 0), sha = shaA)
+        val sameDay = raw(name(17, "1000"), sha = shaA)
+        val nextDay = raw(name(18, "1000"), sha = shaA)
         val roll = compacted(17, sha = shaB)
         val result = plan(listOf(sameDay, nextDay, roll), archivedCompacted(17))
         assertEquals(CatchUpDecision.Skip(SkipReason.COMPACTED_COVERS_DAY), result.decision(sameDay))
@@ -254,28 +266,28 @@ class CatchUpPlannerTest {
 
     @Test
     fun archivedRawFilesKeepTheirDayRawBesideAnArchivedCompactedFile() {
-        val listed = raw(name(17, "1100", 60), sha = shaC)
+        val listed = raw(name(17, "1100"), sha = shaC)
         val roll = compacted(17, sha = shaB)
-        val result = plan(listOf(listed, roll), archived(name(17, "1000", 0)), archivedCompacted(17))
+        val result = plan(listOf(listed, roll), archived(name(17, "1000")), archivedCompacted(17))
         assertEquals(CatchUpDecision.Fetch, result.decision(listed))
         assertEquals(CatchUpDecision.Skip(SkipReason.RAW_COVERS_DAY), result.decision(roll))
     }
 
     @Test
     fun aRepeatedRawNamePlansTheCopyThatCarriesTheChecksum() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         // The same board file twice, first without a checksum, then with one.
         val bare = raw(n)
-        val proven = raw(n.replace("day=15", "day=16"), sha = shaA)
+        val proven = raw(n, sha = shaA)
         val result = plan(listOf(bare, proven), archived(n))
         assertEquals(CatchUpDecision.Skip(SkipReason.REPEAT_IN_LISTING), result.decision(bare))
         assertEquals(CatchUpDecision.Skip(SkipReason.SAME_FILE), result.decision(proven))
-        assertEquals(listOf(FileIdentity(thing, FileIdentity.itemIdOf(n), shaA)), result.uploaded)
+        assertEquals(listOf(FileIdentity.of(thing, n, shaA)), result.uploaded)
     }
 
     @Test
     fun theCatchUpReadsRemovedFilesFromTheCoordinator() = runTest {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val removed = object : PrunedFiles {
             override fun observeAll(): Flow<List<PrunedFile>> = flowOf(listOf(PrunedFile(thing, n, 1000, 1, 5)))
             override suspend fun put(file: PrunedFile) = Unit
@@ -289,7 +301,7 @@ class CatchUpPlannerTest {
 
     @Test
     fun aRemovedFileListedAtAnotherSizeIsFetched() {
-        val n = name(15, "1000", 0)
+        val n = name(15, "1000")
         val removed = listOf(PrunedFile(thing, n, 1000, 1, 5))
         val bigger = raw(n, bytes = 2000, sha = shaA)
         assertEquals(CatchUpDecision.Fetch, plan(listOf(bigger), pruned = removed).decision(bigger))
@@ -317,10 +329,37 @@ class CatchUpPlannerTest {
 
     @Test
     fun rawKeysOfAnotherThingNeverMakeADayRaw() {
-        val foreign = raw(name(17, "1000", 0, t = other), sha = shaA)
+        val foreign = raw(name(17, "1000", t = other), sha = shaA)
         val roll = compacted(17, sha = shaB)
         val result = plan(listOf(foreign, roll))
         assertEquals(CatchUpDecision.Skip(SkipReason.OTHER_THING), result.decision(foreign))
         assertEquals(CatchUpDecision.Fetch, result.decision(roll))
+    }
+
+    /** A slot name, decision 0007. It says only when, so it comes back every day. */
+    private fun slot(day: Int, stem: String) = "thing=$thing/year=2026/month=10/day=$day/$stem.parquet"
+
+    @Test
+    fun oneSlotNameOnTwoDaysIsTwoFiles() {
+        for (stem in listOf("data_1300", "data_1300_02")) {
+            val local = archived(slot(24, stem), sha = shaA)
+            // Listed with a checksum, and without one at the size the other day has.
+            for (next in listOf(raw(slot(25, stem), sha = shaB), raw(slot(25, stem)))) {
+                assertEquals(CatchUpDecision.Fetch, plan(listOf(next), local).decision(next), stem)
+            }
+            val removed = listOf(PrunedFile(thing, slot(24, stem), 1000, 1, 5))
+            val listed = raw(slot(25, stem), sha = shaB)
+            assertEquals(CatchUpDecision.Fetch, plan(listOf(listed), pruned = removed).decision(listed), stem)
+
+            val both = listOf(raw(slot(24, stem), sha = shaA), listed)
+            assertEquals(both, plan(both).toFetch.map { it.remote }, stem)
+        }
+    }
+
+    @Test
+    fun anArchivedSlotFileMakesItsDayRawAndNeverHidesTheNextOne() {
+        val next = raw(slot(24, "data_1315"), sha = shaB)
+        val result = plan(listOf(next), archived(slot(24, "data_1300")))
+        assertEquals(CatchUpDecision.Fetch, result.decision(next))
     }
 }
