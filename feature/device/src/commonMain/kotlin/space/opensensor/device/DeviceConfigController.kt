@@ -106,6 +106,12 @@ sealed interface DeviceConfigDialog {
         val field: ConfigField get() = action.field
     }
 
+    /**
+     * Asked before [UploadOn] while page 11 says the board has no Collection to publish. Confirm leads
+     * to the missing detail, [DeviceConfigController.uploadAnyway] goes on to [UploadOn].
+     */
+    data class UploadGap(val gap: CollectionGap) : DeviceConfigDialog
+
     companion object {
         val FIELDS: List<Field> = listOf(RotateToken, ForgetBonds, PairingNone, UploadOn, ForgetUpload)
 
@@ -188,10 +194,12 @@ class DeviceConfigController(
         val upload: DeviceUploadState,
     )
 
+    private val pointer = MutableStateFlow<DeviceConfigPointer?>(null)
+
     private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
-    val state: StateFlow<DeviceConfigUiState> = combine(source.snapshot, detailLevel, forms, manifest) { snapshot, level, f, declared ->
-        DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload)
+    val state: StateFlow<DeviceConfigUiState> = combine(source.snapshot, detailLevel, forms, manifest, pointer) { snapshot, level, f, declared, pointed ->
+        DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload, pointed)
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     private val _dialog = MutableStateFlow<DeviceConfigDialog?>(null)
@@ -213,6 +221,8 @@ class DeviceConfigController(
                     location.value = DeviceLocationState()
                     site.value = DeviceSiteState()
                     upload.reset()
+                    pointer.value = null
+                    if (_dialog.value is DeviceConfigDialog.UploadGap) _dialog.value = null
                     if (ready) {
                         refreshLocation()
                         refreshSite()
@@ -345,6 +355,8 @@ class DeviceConfigController(
                     source.refreshConfig()
                     scope.launch { refreshLocation() }
                 }
+                // The owner details decide page 11 `collection`.
+                if (epoch == linkEpoch) upload.rereadStatus()
                 if (matches) DeviceSiteResult.SAVED else DeviceSiteResult.NOT_CONFIRMED
             } catch (e: CancellationException) {
                 throw e
@@ -709,6 +721,7 @@ class DeviceConfigController(
         when (open) {
             DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            is DeviceConfigDialog.UploadGap -> fixCollection(open.gap)
             is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
         }
     }
@@ -823,15 +836,53 @@ class DeviceConfigController(
 
     fun editUploadCa(change: CaChange) = upload.editCa(change)
 
-    fun closeUploadForm() = upload.close()
+    fun closeUploadForm() {
+        if (pointer.value is DeviceConfigPointer.Upload) pointer.value = null
+        upload.close()
+    }
 
     /** Save with the secrets the card held. [secrets] prints no value. */
     fun saveUpload(secrets: UploadSecrets) = upload.save(secrets)
 
-    /** Turning upload on opens the consent first. Turning it off is sent as it is. */
+    /**
+     * Turning upload on reads page 11 first. A board with no Collection to publish opens
+     * [DeviceConfigDialog.UploadGap], any other the consent. Turning it off is sent as it is.
+     */
     fun setUploadOn(on: Boolean) {
         if (!now.canEdit) return
-        if (on) open(ConfigFields.UP_ON, "1") else upload.sendOn(false)
+        if (!on) {
+            upload.sendOn(false)
+            return
+        }
+        // The snapshot may still say busy from the read itself. [confirm] checks the link again.
+        upload.checkCollection { gap -> _dialog.value = gap?.let { DeviceConfigDialog.UploadGap(it) } ?: DeviceConfigDialog.UploadOn }
+    }
+
+    /** The owner's clear yes to files without a Collection. The consent still comes before `up.on`. */
+    fun uploadAnyway() {
+        if (_dialog.value !is DeviceConfigDialog.UploadGap) return
+        _dialog.value = DeviceConfigDialog.UploadOn
+    }
+
+    /** Leads the owner to what [gap] misses, a field of the Site card or the storage form. Sends nothing. */
+    fun fixCollection(gap: CollectionGap) {
+        val field = gap.siteField
+        if (field != null) {
+            pointer.value = DeviceConfigPointer.Site(field)
+            return
+        }
+        upload.open()
+        if (gap == CollectionGap.NO_SOURCE_URL) pointer.value = DeviceConfigPointer.Upload(UploadField.SOURCE_URL)
+    }
+
+    /** The list shows the Site card, so its field may take the focus. */
+    fun pointerReached() {
+        pointer.value = (pointer.value as? DeviceConfigPointer.Site)?.copy(reached = true) ?: return
+    }
+
+    /** The field took the focus. */
+    fun pointerDone() {
+        pointer.value = null
     }
 
     fun requestForgetUpload() {

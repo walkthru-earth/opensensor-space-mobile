@@ -574,6 +574,15 @@ sensor serial and the owner fields), states CC BY 4.0 and says a public bucket c
 back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
+The board uploads its files even when it cannot publish the Thing Collection beside them, and then
+people who find the files see no license, no units and dead links. Page 11 `collection` says why.
+Before the confirmation the switch reads page 11 again (`DeviceUploadController.checkCollection`).
+For any value but `ok`, a missing one, one this app does not know and a failed read included, the app
+names what is missing and offers to fill in the owner details or to upload anyway (`CollectionGap`).
+It never blocks the owner from their own data. Upload anyway still goes through the confirmation
+above. Upload that is already on stays on, and the card shows the same reason
+(`DeviceUploadState.gapWhileOn`).
+
 This changes the earlier rule that the phone never holds write credentials. The owner types the
 access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to
 `DeviceUploadController` on Save, which sends it once in the commit request and drops it. It is

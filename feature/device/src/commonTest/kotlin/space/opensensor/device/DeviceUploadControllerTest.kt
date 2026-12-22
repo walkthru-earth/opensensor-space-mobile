@@ -17,6 +17,7 @@ import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.CaChange
+import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnly
@@ -41,6 +42,7 @@ import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestResult
 import space.opensensor.data.protocol.UploadTestState
 import space.opensensor.data.protocol.sha256Hex
+import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
@@ -66,7 +68,7 @@ private fun snapshotConfig(pair: String) = ConfigSnapshot(
 private fun error(code: ProtocolError, detail: String) = DeviceErrorException.of(Frame.Error(Opcode.SET_CONFIG, code.code, detail))
 
 /** A board with upload pages. It keeps a committed target only when a request carries `up.commit`. */
-private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: String = "random") : DeviceConfigSource {
+internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: String = "random") : DeviceConfigSource {
     override val snapshot = MutableStateFlow(
         DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = transport, info = info, config = snapshotConfig(pair)),
     )
@@ -74,7 +76,26 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
 
     /** Null is firmware without upload, page 8 `ERROR` 1. */
     var target: UploadTarget? = UploadTarget(on = false, complete = false, gen = 0)
-    var status = UploadStatus(state = UploadState.NO_TARGET)
+    var status = UploadStatus(state = UploadState.NO_TARGET, collection = CollectionState.OK)
+
+    /** Page 11 fails to read while set. */
+    var statusFails = false
+
+    /** The owner site of pages 5 and 6, null on firmware without site keys. */
+    var site: ThingSite? = null
+
+    override suspend fun readSite(): ThingSite? = site
+
+    /** Keeps an Organisation, and page 11 `collection` then follows it, as the board does. */
+    override suspend fun writeSite(patch: ConfigPatch): ThingSite? {
+        val lines = patch.encode().lines().filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        lines["owner.provider"]?.let { provider ->
+            site = site?.copy(provider = provider)
+            status = status.copy(collection = if (provider.isEmpty()) CollectionState.NO_PROVIDER else CollectionState.OK)
+        }
+        return site
+    }
+
     val sent = mutableListOf<Map<String, String>>()
 
     /** Whether each request reached a link held for a plan bound to Bluetooth, sent or refused. */
@@ -129,6 +150,7 @@ private class UploadSource(transport: TransportKind = TransportKind.BLE, pair: S
         return target
     }
     override suspend fun readUploadStatus(): UploadStatus {
+        if (statusFails) throw error(ProtocolError.BUSY, "busy")
         if (testStatuses.isEmpty()) return status
         return testStatuses[minOf(statusReads++, testStatuses.lastIndex)]
     }

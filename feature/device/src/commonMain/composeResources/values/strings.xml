@@ -353,6 +353,10 @@
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>
     <string name="upload_on_consent">This sensor will upload every 10 second reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
     <string name="upload_on_button">Start uploading</string>
+    <string name="upload_gap_title">Upload without a summary?</string>
+    <string name="upload_gap_effect">The files still upload, but without a summary people who find them see no license, no units and links that do not work.</string>
+    <string name="upload_gap_fill">Fill in the owner details</string>
+    <string name="upload_gap_anyway">Upload anyway</string>
     <string name="upload_forget_confirm">The sensor deletes the storage settings and its keys and stops uploading. Files already uploaded stay where they are. Revoke the key at your provider too.</string>
     <string name="upload_forget_button">Forget</string>
     <string name="publish_title">What the sensor will publish</string>
@@ -373,5 +377,7 @@
     <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation in the Site card.</string>
     <string name="publish_no_host_url">The sensor will not publish a summary yet. The data host needs a link. Add the Link in the Site card, or the Data host link in the storage settings.</string>
     <string name="publish_no_source_url">The sensor will not publish a summary yet. This storage copies another source. Add the Original data link in the storage settings.</string>
+    <string name="publish_no_target">The sensor will not publish a summary yet. Its storage is not complete. Finish the storage settings.</string>
+    <string name="publish_unknown">The sensor did not say if it will publish a summary. Check the Organisation and the Link in the Site card.</string>
     <string name="publish_not_written">The sensor will not publish a summary. Check the site name and description for hidden characters, and check the storage settings.</string>
 </resources>

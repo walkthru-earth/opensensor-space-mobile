@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -179,6 +180,15 @@ sealed interface DeviceConfigAction {
 
     /** Commits `up.create_only=off` after a test found the store refuses the header. */
     data object UploadCreateOnlyOff : DeviceConfigAction
+
+    /** Leads to the detail the board needs for its Collection. Sends nothing. */
+    data class FixCollection(val gap: CollectionGap) : DeviceConfigAction
+
+    /** The list scrolled to the Site card, see [FollowPointer]. */
+    data object PointerReached : DeviceConfigAction
+
+    /** The field the owner was sent to took the focus. */
+    data object PointerDone : DeviceConfigAction
 }
 
 /**
@@ -226,6 +236,9 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         DeviceConfigAction.UploadTest -> testUpload()
         DeviceConfigAction.UploadRetry -> retryUpload()
         DeviceConfigAction.UploadCreateOnlyOff -> turnOffUploadCreateOnly()
+        is DeviceConfigAction.FixCollection -> fixCollection(action.gap)
+        DeviceConfigAction.PointerReached -> pointerReached()
+        DeviceConfigAction.PointerDone -> pointerDone()
         DeviceConfigAction.RequestLanAccess, DeviceConfigAction.ScanSticker -> return false
     }
     return true
@@ -315,12 +328,16 @@ fun DeviceConfigEffects(
             }
         }
     }
-    dialog?.let { DeviceConfigDialogs(it, onConfirm = controller::confirm, onDismiss = controller::dismiss) }
+    dialog?.let { DeviceConfigDialogs(it, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
 /** The open confirmation, one at a time. Cancel and a tap outside send nothing. */
 @Composable
-fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
+    if (dialog is DeviceConfigDialog.UploadGap) {
+        CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
+        return
+    }
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
@@ -328,6 +345,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onDis
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
         DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, Res.string.upload_on_consent, Res.string.upload_on_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, Res.string.upload_forget_confirm, Res.string.upload_forget_button)
+        is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
     // A board action is named by its template label, else its key.
@@ -399,6 +417,8 @@ fun DeviceConfigScreen(
             onPlatformAction(action)
         }
     }
+    val listState = rememberLazyListState()
+    FollowPointer(state, listState, onAction)
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -423,6 +443,7 @@ fun DeviceConfigScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
