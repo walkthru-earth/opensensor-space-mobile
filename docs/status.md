@@ -113,6 +113,11 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-22, upload without a Thing Collection (gap 1 of firmware #261). The *Upload files* switch
+  reads page 11 again and asks before it turns upload on while `collection` is not `ok`, missing or
+  unknown. Upload that is already on shows the same reason in the card. Host tests cover each value
+  and both choices, and iOS simulator tests render the question, the hint and the way to the missing
+  field with a fake board (`CollectionGapTest`, `CollectionGapLayoutTest`). No phone or board run.
 - 2026-12-18, part of #266. `ThingCollections.build` names the storage of the owner's upload target
   as the board's Collection builder does (firmware decision 0006, stac-opensensor dbcc4a41).
   `CollectionStorage.of` maps a committed `UploadTarget` to the `partition:glob` scheme and

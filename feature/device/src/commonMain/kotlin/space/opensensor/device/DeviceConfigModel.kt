@@ -112,13 +112,22 @@ data class DeviceConfigUiState(
     val phoneFix: PhoneFixState = PhoneFixState(),
     /** The Cloud upload target, pages 8 to 12. */
     val upload: DeviceUploadState = DeviceUploadState(),
+    /** The field the owner was sent to, until it took the focus. */
+    val pointer: DeviceConfigPointer? = null,
 ) {
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
 
-    /** The Device settings cards, from the template's `settings` at this level, see [DeviceSection.of]. */
-    val sections: List<DeviceSection> get() =
-        DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity) + listOfNotNull(DeviceSection.Upload.takeIf { upload.shown })
+    /**
+     * The Device settings cards, from the template's `settings` at this level, see [DeviceSection.of],
+     * then Cloud upload. With a stored upload target the Location and site card shows even when no
+     * template declares it, as the board publishes its Collection only with the owner details typed there.
+     */
+    val sections: List<DeviceSection> get() {
+        val declared = DeviceSection.of(manifest, level, pairingNeedsAttention, capabilities.sensorIdentity)
+        val owner = DeviceSection.Location.takeIf { upload.shown && upload.stored?.hasTarget == true && site.supported != false && it !in declared }
+        return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown })
+    }
 
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)

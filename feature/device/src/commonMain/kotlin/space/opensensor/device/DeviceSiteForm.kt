@@ -60,7 +60,9 @@ fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) ->
     val enabled = state.canEdit && site.supported == true && !site.working
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SiteField.entries.forEach { field ->
-            SiteTextField(field, site.draft[field].orEmpty(), problems[field], enabled, onAction)
+            // A disabled field cannot take the focus, so the pointer waits for it.
+            val pointed = enabled && state.pointer == DeviceConfigPointer.Site(field, reached = true)
+            SiteTextField(field, site.draft[field].orEmpty(), problems[field], enabled, pointed, onAction)
         }
         if (showSave) {
             PillButton(stringResource(Res.string.site_save), onClick = { onAction(DeviceConfigAction.SaveSite) }, enabled = state.canSaveSite)
@@ -95,7 +97,7 @@ internal fun SiteReadFailed(state: DeviceConfigUiState, onAction: (DeviceConfigA
 }
 
 @Composable
-private fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?, enabled: Boolean, onAction: (DeviceConfigAction) -> Unit) {
+private fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?, enabled: Boolean, pointed: Boolean, onAction: (DeviceConfigAction) -> Unit) {
     val multiLine = field == SiteField.DESCRIPTION
     OutlinedTextField(
         value = value,
@@ -115,7 +117,7 @@ private fun SiteTextField(field: SiteField, value: String, problem: SiteProblem?
         maxLines = if (multiLine) 4 else 1,
         keyboardOptions = keyboardOf(field),
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().focusWhenPointed(pointed, onAction),
     )
 }
 

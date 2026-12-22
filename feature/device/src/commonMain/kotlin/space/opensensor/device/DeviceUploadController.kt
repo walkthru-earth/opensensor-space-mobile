@@ -28,6 +28,7 @@ import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestState
@@ -205,7 +206,7 @@ internal class DeviceUploadController(
                         rejected = field,
                         form = it.form?.copy(checked = true),
                         stored = reread?.first ?: it.stored,
-                        status = reread?.second ?: it.status,
+                        status = if (reread == null) it.status else it.status.readBack(reread.second),
                     )
                 }
                 return@launchOnLink
@@ -221,7 +222,7 @@ internal class DeviceUploadController(
                     working = false,
                     stale = target == null,
                     stored = target ?: it.stored,
-                    status = status ?: it.status,
+                    status = it.status.readBack(status),
                     form = if (confirmed) null else it.form,
                     // The test belonged to the target it ran on.
                     test = null,
@@ -335,6 +336,36 @@ internal class DeviceUploadController(
         }
     }
 
+    /**
+     * Reads page 11 again before upload turns on, and hands [onRead] the gap it reports, null for `ok`.
+     * A failed read is [CollectionGap.UNKNOWN], never the last answer, which may be old.
+     */
+    fun checkCollection(onRead: (CollectionGap?) -> Unit) {
+        val s = _state.value
+        if (s.working || s.testing) {
+            notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            return
+        }
+        _state.value = s.copy(working = true, result = null, rejected = null)
+        launchOnLink { gen ->
+            val status = freshStatus()
+            update(gen) { it.copy(working = false, status = it.status.readBack(status)) }
+            if (gen == generation) onRead(CollectionGap.of(status?.collection))
+        }
+    }
+
+    /**
+     * Reads page 11 again after a site save, which can change `collection`. A failed read drops the
+     * old `collection`, as the save may have changed it.
+     */
+    fun rereadStatus() {
+        if (_state.value.supported != true) return
+        launchOnLink { gen ->
+            val status = freshStatus()
+            update(gen) { it.copy(status = it.status.readBack(status)) }
+        }
+    }
+
     /** `up.on`. Turning it on reaches here only after the consent dialog. */
     fun sendOn(on: Boolean) = run(if (on) DeviceUploadResult.TURNED_ON else DeviceUploadResult.TURNED_OFF) {
         writeOne(UploadRequests.on(on))
@@ -410,7 +441,7 @@ internal class DeviceUploadController(
             } catch (e: Exception) {
                 val (result, field) = failure(e)
                 val reread = readAfter(result)
-                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = reread?.second ?: it.status) }
+                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = if (reread == null) it.status else it.status.readBack(reread.second)) }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -420,7 +451,7 @@ internal class DeviceUploadController(
                     working = false,
                     stale = target == null,
                     stored = target ?: it.stored,
-                    status = status ?: it.status,
+                    status = it.status.readBack(status),
                     form = if (closeForm && result == done) null else it.form,
                     test = if (clearTest) null else it.test,
                     result = result,
@@ -437,8 +468,23 @@ internal class DeviceUploadController(
         null
     }
 
+    /**
+     * The status after page 11 was read again as [fresh]. A failed read keeps the old counters and
+     * drops `collection`, as that answer belongs to the settings and owner details it was read with.
+     */
+    private fun UploadStatus?.readBack(fresh: UploadStatus?): UploadStatus? = fresh ?: this?.copy(collection = null)
+
     private suspend fun readStatusQuietly() = try {
         source.readUploadStatus()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Page 11 once the link is free, tried again as [readWhenFree] does. Null when it cannot be read. */
+    private suspend fun freshStatus() = try {
+        source.readWhenFree { source.readUploadStatus() }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
