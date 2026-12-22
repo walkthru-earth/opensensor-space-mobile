@@ -349,7 +349,8 @@
     <string name="upload_err_connect">تعذّر الوصول إلى التخزين</string>
     <string name="upload_err_tls">فشل الاتصال الآمن</string>
     <string name="upload_err_timeout">لم يردّ التخزين في الوقت المحدد</string>
-    <string name="upload_err_io">تعذّرت قراءة الملف على المستشعر</string>
+    <string name="upload_err_io">لدى المستشعر مشكلة في الملفات أو الذاكرة</string>
+    <string name="upload_err_io_note">يواصل المستشعر التسجيل ويعيد المحاولة تلقائيًا.</string>
     <string name="upload_err_offline">لا توجد شبكة لدى المستشعر</string>
     <string name="upload_err_clock">لا يعرف المستشعر الوقت بعد</string>
     <string name="upload_result_saved">حُفظ التخزين. أجرِ اختبارًا قبل تشغيل الرفع.</string>

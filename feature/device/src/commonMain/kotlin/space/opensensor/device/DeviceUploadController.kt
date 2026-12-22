@@ -16,6 +16,7 @@ import space.opensensor.data.ble.InvalidConfigException
 import space.opensensor.data.ble.NotAllowedOnLinkException
 import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.protocol.CaChange
+import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnly
@@ -82,7 +83,16 @@ internal class DeviceUploadController(
 
     /** Writes [change] to the state only while [gen] is the current link. */
     private inline fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
-        if (gen == generation) _state.value = change(_state.value)
+        if (gen == generation) _state.value = change(_state.value).keepingSourceAsked()
+    }
+
+    /**
+     * Remembers in the open form that the board asked for the original data link, so the field stays
+     * when a later page 11 read fails and drops the answer.
+     */
+    private fun DeviceUploadState.keepingSourceAsked(): DeviceUploadState {
+        val open = form ?: return this
+        return if (status?.collection == CollectionState.NO_SOURCE_URL) copy(form = open.copy(sourceAsked = true)) else this
     }
 
     /** Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. */
@@ -113,7 +123,7 @@ internal class DeviceUploadController(
         val stored = s.stored?.takeIf { it.hasTarget }
         val preset = UploadPreset.of(stored)
         val draft = if (preset == null) null else stored?.let(UploadDraft::of)
-        _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), nowEpochS = nowEpochS())
+        _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()).keepingSourceAsked()
     }
 
     fun choosePreset(preset: UploadPreset) {

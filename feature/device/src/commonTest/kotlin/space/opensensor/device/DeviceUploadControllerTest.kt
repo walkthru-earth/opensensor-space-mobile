@@ -503,6 +503,93 @@ class DeviceUploadControllerTest {
         assertFalse(upload.secretStored(UploadField.KEY_ID))
     }
 
+    private fun noSource() = UploadStatus(state = UploadState.IDLE, collection = CollectionState.NO_SOURCE_URL)
+
+    @Test
+    fun aFailedReadAfterAStorageSaveDropsTheOldCollection() = runTest {
+        val source = UploadSource().apply {
+            target = generic(keys = true)
+            status = noSource()
+        }
+        val c = controller(source)
+        c.openUploadForm()
+        c.editUpload(UploadField.SOURCE_URL, "https://example.org/data")
+        source.statusFails = true
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.SAVED, upload.result)
+        assertEquals(UploadState.IDLE, upload.status?.state)
+        assertNull(upload.status?.collection, "the answer belongs to the settings before the save")
+    }
+
+    @Test
+    fun aFailedReadAfterTheBoardAsksForItsKeysDropsTheOldCollection() = runTest {
+        val refusal = error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_KEY_ID)
+        val source = UploadSource().apply {
+            target = generic(keys = true)
+            status = noSource()
+        }
+        val c = controller(source)
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "field")
+        source.statusFails = true
+        source.failOn = ConfigFields.UP_COMMIT to refusal
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(DeviceUploadResult.KEYS_NEEDED, c.state.value.upload.result)
+        assertNull(c.state.value.upload.status?.collection, "after a save")
+
+        val other = UploadSource().apply {
+            target = generic(keys = true)
+            status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+        }
+        val on = controller(other)
+        on.setUploadOn(true)
+        other.statusFails = true
+        other.failOn = ConfigFields.UP_ON to refusal
+        on.confirm()
+        assertEquals(DeviceUploadResult.KEYS_NEEDED, on.state.value.upload.result)
+        assertNull(on.state.value.upload.status?.collection, "after the switch")
+    }
+
+    @Test
+    fun theOriginalDataLinkStaysInItsOpenFormWhenTheReadsAfterASaveFail() = runTest {
+        for (keysAsked in listOf(false, true)) {
+            val source = UploadSource().apply {
+                target = generic(keys = true)
+                status = noSource()
+            }
+            val c = controller(source)
+            c.openUploadForm()
+            assertEquals(true, c.state.value.upload.form?.sourceAsked)
+            c.editUpload(UploadField.SOURCE_URL, "https://example.org/data")
+            source.statusFails = true
+            if (keysAsked) {
+                source.failOn = ConfigFields.UP_COMMIT to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_S3_KEY_ID)
+            } else {
+                source.afterWrite = { if (ConfigFields.UP_COMMIT in it) source.readsBeforeFailure = 0 }
+            }
+            assertTrue(c.saveUpload(UploadSecrets.NONE))
+            val upload = c.state.value.upload
+            assertEquals(if (keysAsked) DeviceUploadResult.KEYS_NEEDED else DeviceUploadResult.NOT_CONFIRMED, upload.result)
+            assertNull(upload.status?.collection)
+            assertEquals("https://example.org/data", upload.form?.draft?.sourceUrl)
+            assertEquals(true, upload.form?.sourceAsked)
+            c.editUpload(UploadField.SOURCE_URL, "")
+            assertEquals(true, c.state.value.upload.form?.sourceAsked, "an emptied field stays to be typed again")
+        }
+    }
+
+    @Test
+    fun aFormTheBoardAskedNoLinkForDoesNotShowTheField() = runTest {
+        val source = UploadSource().apply {
+            target = generic(keys = true)
+            status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK)
+        }
+        val c = controller(source)
+        c.openUploadForm()
+        assertEquals(false, c.state.value.upload.form?.sourceAsked)
+    }
+
     @Test
     fun aDraftHeldByAnotherLinkSaysSoAndDiscardsNothing() = runTest {
         val source = UploadSource()
