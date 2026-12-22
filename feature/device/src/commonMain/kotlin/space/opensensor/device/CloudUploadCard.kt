@@ -45,6 +45,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.CaChange
+import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.OverwriteOutcome
@@ -132,6 +133,7 @@ import space.opensensor.device.resources.upload_field_source_url
 import space.opensensor.device.resources.upload_field_style
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
+import space.opensensor.device.resources.upload_gap_effect
 import space.opensensor.device.resources.upload_key_advice
 import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
@@ -226,7 +228,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         val title = stringResource(SharedRes.string.upload_title)
         CardHeader(
             title,
-            info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
+            info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
         )
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
@@ -246,6 +248,10 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             WarningNote(stringResource(Res.string.upload_stale))
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+        }
+        val gap = upload.gapWhileOn
+        gap?.let {
+            CollectionGapNote(it, canFix = state.ready) { onAction(DeviceConfigAction.FixCollection(it)) }
         }
         if (busy) {
             Spacer(Modifier.height(6.dp))
@@ -284,7 +290,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinePillButton(
                     stringResource(if (upload.hasTarget) Res.string.upload_edit else Res.string.upload_set_up),
-                    onClick = { onAction(DeviceConfigAction.UploadOpen) },
+                    // A storage reason in the hint opens the form at what is missing.
+                    onClick = { onAction(gap?.takeIf { it.siteField == null }?.let { DeviceConfigAction.FixCollection(it) } ?: DeviceConfigAction.UploadOpen) },
                     enabled = state.canEdit && !busy,
                 )
                 if (upload.hasTarget) {
@@ -298,9 +305,11 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                 }
             }
             // Read only, from the saved site and target, so it stays out of the form and its Save.
-            rememberPublishPreview(state)?.let {
+            // The hint above already gives a known reason, so the panel does not say it twice.
+            val preview = rememberPublishPreview(state)
+            if (preview != null && (gap == null || gap == CollectionGap.UNKNOWN)) {
                 Spacer(Modifier.height(12.dp))
-                PublishPreviewPanel(it)
+                PublishPreviewPanel(preview)
             }
         } else {
             Spacer(Modifier.height(12.dp))
@@ -516,11 +525,23 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             val problems = upload.problems(secrets)
             val fields = draft.fields
+            // Every level shows the original data link when the board asks for it.
+            val sourceShown = state.level.detailed || upload.status?.collection == CollectionState.NO_SOURCE_URL
 
             @Composable
             fun text(field: UploadField, value: String, placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text) {
                 if (field !in fields) return
-                UploadTextField(field, value, problems[field], show = form.checked || value.isNotEmpty() || upload.rejected == field, upload.rejected == field, editable, placeholder, keyboard) {
+                UploadTextField(
+                    field,
+                    value,
+                    problems[field],
+                    show = form.checked || value.isNotEmpty() || upload.rejected == field,
+                    rejected = upload.rejected == field,
+                    enabled = editable,
+                    placeholder = placeholder,
+                    keyboard = keyboard,
+                    modifier = Modifier.focusWhenPointed(editable && state.pointer == DeviceConfigPointer.Upload(field), onAction),
+                ) {
                     onAction(DeviceConfigAction.UploadValue(field, it))
                 }
             }
@@ -601,8 +622,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             if (state.level.detailed) {
                 text(UploadField.HOST_NAME, draft.hostName)
                 text(UploadField.HOST_URL, draft.hostUrl, "https://", KeyboardType.Uri)
-                text(UploadField.SOURCE_URL, draft.sourceUrl, "https://", KeyboardType.Uri)
             }
+            if (sourceShown) text(UploadField.SOURCE_URL, draft.sourceUrl, "https://", KeyboardType.Uri)
             if (UploadField.CA in fields && state.level.developer) CaBlock(upload, draft.ca, problems[UploadField.CA], editable, onAction)
 
             // A problem whose control this level hides still blocks Save, so it is named here.
@@ -610,7 +631,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 val shown = buildSet {
                     if (preset.editableStore || state.level.developer) addAll(listOf(UploadField.STYLE, UploadField.CREATE_ONLY))
                     if (state.level.developer) addAll(listOf(UploadField.HTTP_LAN, UploadField.CA))
-                    if (state.level.detailed) addAll(listOf(UploadField.HOST_NAME, UploadField.HOST_URL, UploadField.SOURCE_URL))
+                    if (state.level.detailed) addAll(listOf(UploadField.HOST_NAME, UploadField.HOST_URL))
+                    if (sourceShown) add(UploadField.SOURCE_URL)
                 }
                 problems.filterKeys { it in HIDEABLE && it !in shown }.forEach { (field, problem) ->
                     WarningNote(stringResource(Res.string.upload_problem_hidden, stringResource(fieldLabel(field)), stringResource(problemText(problem))))
@@ -695,6 +717,7 @@ private fun UploadTextField(
     placeholder: String?,
     keyboard: KeyboardType,
     secret: Boolean = false,
+    modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
 ) {
     val visible = problem?.takeIf { show }
@@ -712,7 +735,7 @@ private fun UploadTextField(
             { Text(stringResource(res), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         },
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().testTag("upload-${field.wire}"),
+        modifier = modifier.fillMaxWidth().testTag("upload-${field.wire}"),
     )
 }
 

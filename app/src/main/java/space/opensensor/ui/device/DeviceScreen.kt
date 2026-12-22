@@ -28,6 +28,7 @@ import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.device.DeviceConfigAction
 import space.opensensor.device.DeviceConfigUiState
+import space.opensensor.device.FollowPointer
 import space.opensensor.device.LanAccess
 import space.opensensor.device.StickerScan
 import space.opensensor.device.deviceSettingsItems
@@ -80,6 +81,7 @@ fun DeviceScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val listState = rememberLazyListState()
+    FollowPointer(config, listState) { onAction(DeviceAction.Config(it)) }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,

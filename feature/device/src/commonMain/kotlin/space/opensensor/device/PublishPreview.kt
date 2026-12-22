@@ -28,7 +28,6 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.history.OpenSensorFooter
-import space.opensensor.data.protocol.CollectionState
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
@@ -50,9 +49,6 @@ import space.opensensor.device.resources.publish_license
 import space.opensensor.device.resources.publish_license_value
 import space.opensensor.device.resources.publish_mirror
 import space.opensensor.device.resources.publish_name_board
-import space.opensensor.device.resources.publish_no_host_url
-import space.opensensor.device.resources.publish_no_provider
-import space.opensensor.device.resources.publish_no_source_url
 import space.opensensor.device.resources.publish_not_written
 import space.opensensor.device.resources.publish_partial
 import space.opensensor.device.resources.publish_show
@@ -108,14 +104,8 @@ internal val DeviceConfigUiState.publishPreviewInputs: List<Any?>
         location.mobility,
     )
 
-/** The plain words for why the board publishes no Collection. */
-internal fun CollectionPreview.Refused.words(): StringResource = when (reason) {
-    CollectionState.NO_PROVIDER -> Res.string.publish_no_provider
-    CollectionState.NO_HOST_URL -> Res.string.publish_no_host_url
-    CollectionState.NO_SOURCE_URL -> Res.string.publish_no_source_url
-    // ThingCollections.refusal names only the three above.
-    CollectionState.OK, CollectionState.NO_TARGET -> Res.string.publish_not_written
-}
+/** The plain words for why the board publishes no Collection, the same as [CollectionGap] shows. */
+internal fun CollectionPreview.Refused.words(): StringResource = CollectionGap.of(reason)?.words ?: Res.string.publish_not_written
 
 /**
  * The read only "What the sensor will publish" panel of the Cloud upload card. The facts first, read

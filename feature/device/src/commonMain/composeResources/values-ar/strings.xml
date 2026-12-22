@@ -365,6 +365,10 @@
     <string name="upload_result_test_timeout">لم ينتهِ الاختبار. تحقّق لاحقًا.</string>
     <string name="upload_on_consent">سيرفع هذا المستشعر كل قراءة كل 10 ثوانٍ في ملفات Parquet، وخلية منطقته H3، ومعرّف Thing في مسارات الملفات والعناصر، وتذييل الملف مع معرّف الجهاز، والرقم التسلسلي للمستشعر، وعنوان المالك ومزوّده ورابطه ووصفه. تُرخّص البيانات بموجب CC BY 4.0. لا يمكن استرجاع الملفات من حاوية عامة.</string>
     <string name="upload_on_button">بدء الرفع</string>
+    <string name="upload_gap_title">هل تريد الرفع دون ملخص؟</string>
+    <string name="upload_gap_effect">ستُرفع الملفات، لكن دون ملخص لن يرى من يجدها ترخيصًا ولا وحدات قياس، وسيجد روابط لا تعمل.</string>
+    <string name="upload_gap_fill">أكمل بيانات المالك</string>
+    <string name="upload_gap_anyway">ارفع على أي حال</string>
     <string name="upload_forget_confirm">يحذف المستشعر إعدادات التخزين ومفاتيحه ويتوقف عن الرفع. تبقى الملفات المرفوعة في مكانها. ألغِ المفتاح لدى المزوّد أيضًا.</string>
     <string name="upload_forget_button">نسيان</string>
     <string name="publish_title">ما سينشره المستشعر</string>
@@ -383,7 +387,9 @@
     <string name="publish_copied">تم النسخ</string>
     <string name="publish_partial">يضيف المستشعر التواريخ والمنطقة والأعمدة.</string>
     <string name="publish_no_provider">لن ينشر المستشعر ملخصًا بعد. أضف الجهة في بطاقة بيانات الموقع.</string>
-    <string name="publish_no_host_url">لن ينشر المستشعر ملخصًا بعد. يحتاج مستضيف البيانات إلى رابط. أضف الرابط في بطاقة بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
+    <string name="publish_no_host_url">لن ينشر المستشعر ملخصًا بعد. أضف رابط موقعك أو صفحتك على الإنترنت في بطاقة بيانات الموقع، أو رابط مستضيف البيانات في إعدادات التخزين.</string>
     <string name="publish_no_source_url">لن ينشر المستشعر ملخصًا بعد. هذا التخزين نسخة من مصدر آخر. أضف رابط البيانات الأصلية في إعدادات التخزين.</string>
+    <string name="publish_no_target">لن ينشر المستشعر ملخصًا بعد. التخزين غير مكتمل. أكمل إعدادات التخزين.</string>
+    <string name="publish_unknown">لم يذكر المستشعر هل سينشر ملخصًا. تحقق من الجهة والرابط في بطاقة بيانات الموقع.</string>
     <string name="publish_not_written">لن ينشر المستشعر ملخصًا. تحقق من اسم الموقع والوصف بحثًا عن أحرف مخفية، وتحقق من إعدادات التخزين.</string>
 </resources>
