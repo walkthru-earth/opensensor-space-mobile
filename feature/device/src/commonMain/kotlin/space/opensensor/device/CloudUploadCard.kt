@@ -273,7 +273,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                     listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
                 }
             }
-            // `io` is an unreadable file or too little memory to start the upload. Neither stops the recording.
+            // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
             if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
         }

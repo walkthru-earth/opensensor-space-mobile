@@ -220,10 +220,10 @@ class CollectionGapLayoutTest {
         onNodeWithTag("publish-preview").assertDoesNotExist()
     }
 
-    /** Page 11 `io` is a file the board could not read or no memory to start, both while it records. */
+    /** Page 11 `io` is a file the board could not read or no memory to start. It does not say whether the board records. */
     @Test
-    fun aFileOrMemoryProblemSaysTheSensorKeepsRecordingWhileItRetries() {
-        val note = "The sensor keeps recording and tries again by itself."
+    fun aFileOrMemoryProblemSaysTheSensorTriesAgainWhileItBacksOff() {
+        val note = "The sensor tries again by itself."
         for (state in listOf(UploadState.BACKOFF, UploadState.STOPPED)) {
             runComposeUiTest {
                 val source = source(CollectionState.OK, on = true)

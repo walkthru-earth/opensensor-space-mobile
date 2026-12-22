@@ -580,6 +580,28 @@ class DeviceUploadControllerTest {
     }
 
     @Test
+    fun theOpenFormTakesALaterQuestionForTheLinkAndEndsWithItsConnection() = runTest {
+        val source = UploadSource().apply {
+            target = generic(keys = true)
+            status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+        }
+        val c = controller(source)
+        c.openUploadForm()
+        assertEquals(false, c.state.value.upload.form?.sourceAsked)
+        source.status = noSource()
+        c.setUploadOn(true)
+        assertEquals(true, c.state.value.upload.form?.sourceAsked)
+
+        val open = source.snapshot.value
+        source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+        source.status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+        source.snapshot.value = open
+        assertNull(c.state.value.upload.form)
+        c.openUploadForm()
+        assertEquals(false, c.state.value.upload.form?.sourceAsked)
+    }
+
+    @Test
     fun aFormTheBoardAskedNoLinkForDoesNotShowTheField() = runTest {
         val source = UploadSource().apply {
             target = generic(keys = true)
