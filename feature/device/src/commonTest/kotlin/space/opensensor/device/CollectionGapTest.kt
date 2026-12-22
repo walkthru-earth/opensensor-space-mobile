@@ -1,5 +1,6 @@
 package space.opensensor.device
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,6 +8,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.DeviceInfo
@@ -246,5 +248,73 @@ class CollectionGapTest {
         assertNull(siteCardIndex(totalItems = 5, sections = listOf(DeviceSection.Upload)))
         val none = UploadSource().apply { site = ThingSite() }
         assertEquals(listOf<DeviceSection>(DeviceSection.Upload), controller(none) { _, _ -> SetupManifest.NONE }.state.value.sections)
+    }
+
+    /** The link of [source] drops and comes back, as after a reboot or out of range. */
+    private fun reconnect(source: UploadSource) {
+        val open = source.snapshot.value
+        source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+        source.snapshot.value = open
+    }
+
+    @Test
+    fun aNewLinkClosesTheQuestion() = runTest {
+        val source = board("no_provider")
+        val c = controller(source)
+        c.setUploadOn(true)
+        assertIs<DeviceConfigDialog.UploadGap>(c.dialog.value)
+        reconnect(source)
+        assertNull(c.dialog.value)
+        c.uploadAnyway()
+        c.confirm()
+        assertTrue(source.sent.isEmpty())
+    }
+
+    @Test
+    fun aNewLinkClosesTheConsentSoUploadAsksAgain() = runTest {
+        val source = board("ok")
+        val c = controller(source)
+        c.setUploadOn(true)
+        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        source.status = source.status.copy(collection = CollectionState.NO_PROVIDER)
+        reconnect(source)
+        assertNull(c.dialog.value, "the consent stands for the answer of the old link")
+        c.confirm()
+        assertTrue(source.sent.isEmpty())
+        c.setUploadOn(true)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.NO_PROVIDER), c.dialog.value)
+    }
+
+    @Test
+    fun aLateAnswerNeverReplacesAnOpenDialog() = runTest {
+        for (word in listOf("ok", "no_provider")) {
+            val source = board(word)
+            val c = controller(source)
+            val gate = CompletableDeferred<Unit>()
+            source.statusGate = gate
+            c.setUploadOn(true)
+            c.requestReboot()
+            assertEquals(DeviceConfigDialog.Reboot, c.dialog.value)
+            gate.complete(Unit)
+            assertEquals(DeviceConfigDialog.Reboot, c.dialog.value, word)
+            assertEquals(false, c.state.value.upload.working, word)
+            c.confirm()
+            assertTrue(source.sent.isEmpty(), "$word turned upload on from the restart dialog")
+        }
+    }
+
+    @Test
+    fun aSecondTapWhileTheAnswerIsAwaitedReadsNothing() = runTest {
+        val source = board("ok")
+        val c = controller(source)
+        val gate = CompletableDeferred<Unit>()
+        source.statusGate = gate
+        val before = source.statusCalls
+        c.setUploadOn(true)
+        c.setUploadOn(true)
+        assertEquals(1, source.statusCalls - before)
+        gate.complete(Unit)
+        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertEquals(1, source.statusCalls - before)
     }
 }

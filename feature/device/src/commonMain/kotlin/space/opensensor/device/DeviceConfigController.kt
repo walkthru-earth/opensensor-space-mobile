@@ -222,7 +222,8 @@ class DeviceConfigController(
                     site.value = DeviceSiteState()
                     upload.reset()
                     pointer.value = null
-                    if (_dialog.value is DeviceConfigDialog.UploadGap) _dialog.value = null
+                    // Both stand for a page 11 answer of the last link, so upload asks again on the new one.
+                    if (_dialog.value is DeviceConfigDialog.UploadGap || _dialog.value == DeviceConfigDialog.UploadOn) _dialog.value = null
                     if (ready) {
                         refreshLocation()
                         refreshSite()
@@ -846,7 +847,7 @@ class DeviceConfigController(
 
     /**
      * Turning upload on reads page 11 first. A board with no Collection to publish opens
-     * [DeviceConfigDialog.UploadGap], any other the consent. Turning it off is sent as it is.
+     * [DeviceConfigDialog.UploadGap], any other the consent. Both close with the link. Turning it off is sent as it is.
      */
     fun setUploadOn(on: Boolean) {
         if (!now.canEdit) return
@@ -854,8 +855,11 @@ class DeviceConfigController(
             upload.sendOn(false)
             return
         }
-        // The snapshot may still say busy from the read itself. [confirm] checks the link again.
-        upload.checkCollection { gap -> _dialog.value = gap?.let { DeviceConfigDialog.UploadGap(it) } ?: DeviceConfigDialog.UploadOn }
+        // The snapshot may still say busy from the read itself. [confirm] checks the link again. A dialog
+        // the owner opened during the read stays, so a confirm meant for it never turns upload on.
+        upload.checkCollection { gap ->
+            _dialog.compareAndSet(null, gap?.let { DeviceConfigDialog.UploadGap(it) } ?: DeviceConfigDialog.UploadOn)
+        }
     }
 
     /** The owner's clear yes to files without a Collection. The consent still comes before `up.on`. */

@@ -375,7 +375,7 @@
     <string name="publish_copied">Copied</string>
     <string name="publish_partial">The sensor adds the dates, the area and the columns.</string>
     <string name="publish_no_provider">The sensor will not publish a summary yet. Add the Organisation in the Site card.</string>
-    <string name="publish_no_host_url">The sensor will not publish a summary yet. The data host needs a link. Add the Link in the Site card, or the Data host link in the storage settings.</string>
+    <string name="publish_no_host_url">The sensor will not publish a summary yet. Add a Link to your website or page in the Site card, or the Data host link in the storage settings.</string>
     <string name="publish_no_source_url">The sensor will not publish a summary yet. This storage copies another source. Add the Original data link in the storage settings.</string>
     <string name="publish_no_target">The sensor will not publish a summary yet. Its storage is not complete. Finish the storage settings.</string>
     <string name="publish_unknown">The sensor did not say if it will publish a summary. Check the Organisation and the Link in the Site card.</string>

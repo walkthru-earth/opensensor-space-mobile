@@ -78,6 +78,10 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     var target: UploadTarget? = UploadTarget(on = false, complete = false, gen = 0)
     var status = UploadStatus(state = UploadState.NO_TARGET, collection = CollectionState.OK)
 
+    /** Holds each page 11 read until completed, when set. */
+    var statusGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var statusCalls = 0
+
     /** Page 11 fails to read while set. */
     var statusFails = false
 
@@ -150,6 +154,8 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         return target
     }
     override suspend fun readUploadStatus(): UploadStatus {
+        statusCalls++
+        statusGate?.await()
         if (statusFails) throw error(ProtocolError.BUSY, "busy")
         if (testStatuses.isEmpty()) return status
         return testStatuses[minOf(statusReads++, testStatuses.lastIndex)]
