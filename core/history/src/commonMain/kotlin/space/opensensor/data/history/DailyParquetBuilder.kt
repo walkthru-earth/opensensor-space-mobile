@@ -312,7 +312,10 @@ object DailyParquetBuilder {
             put("source_count", opened.size.toString())
             put("coverage_rows", kept.toString())
             put("complete", complete.toString())
-            if (flags != null) put(RowChecks.CHECKS_KEY, qc.checks.joinToString(",") { it.id })
+            if (flags != null) {
+                put(RowChecks.CHECKS_KEY, qc.checks.joinToString(",") { it.id })
+                put(RowChecks.JUDGED_KEY, qc.checks.flatMapTo(HashSet()) { it.judged }.sorted().joinToString(","))
+            }
             if (anyEstimated) {
                 put("estimated_rows", opened.filter { it.estimated != null }.sumOf { it.keepCount }.toString())
                 put("time_estimate", "rows with null ${UtcColumns.EVENT_US} carry $ESTIMATED_UTC = anchor_utc_ns / 1000 + (monotonic_us - anchor_mono_us) from a same-boot UTC anchor; source/transport error unmeasured; drift not corrected (assume ±${TimeEstimate.DRIFT_PPM.toInt()} ppm)")

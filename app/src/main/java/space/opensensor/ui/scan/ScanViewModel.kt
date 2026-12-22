@@ -33,7 +33,6 @@ import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ScannedDevice
 import space.opensensor.data.demo.DemoDevices
 import space.opensensor.data.demo.DemoEntry
-import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
 import space.opensensor.data.history.MetricCatalog
@@ -44,6 +43,7 @@ import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.MetricBucket
 import space.opensensor.data.local.database.MetricBucketDao
+import space.opensensor.data.local.database.newestTemplates
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.settings.DetailLevel
 import space.opensensor.data.sync.ThingSetupWatch
@@ -104,8 +104,7 @@ class ScanViewModel @Inject constructor(
                 flowOf(emptyMap())
             } else {
                 combine(combine(metrics.map { bucketDao.observeAllDays(it.id) }) { it.toList() }, archivedFileDao.observeThingTemplateKeys()) { rows, keys ->
-                    val templates = keys.mapNotNull { k -> FileTemplates.SERVED.template(k.dictionarySha256, k.templateSha256)?.let { k.thing to it } }.toMap()
-                    latestDays(rows, metrics, templates)
+                    latestDays(rows, metrics, keys.newestTemplates())
                 }
             }
         },

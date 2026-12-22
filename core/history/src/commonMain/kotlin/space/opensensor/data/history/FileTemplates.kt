@@ -68,7 +68,11 @@ fun interface FileTemplates {
 
     /** The template the newest of [records] that resolves one names, or null when none does. */
     fun newestOf(records: List<ArchiveRecord>): BoardTemplate? =
-        records.sortedWith(compareByDescending<ArchiveRecord> { it.lastUtcNs ?: Long.MIN_VALUE }.thenByDescending { it.syncedAtEpochMs })
+        newestUsed(records.map { TemplateUse(it.dictionarySha256, it.templateSha256, it.lastUtcNs, it.syncedAtEpochMs) })
+
+    /** [newestOf] over [uses], for a caller that reads only the digests of a thing's files. */
+    fun newestUsed(uses: List<TemplateUse>): BoardTemplate? =
+        uses.sortedWith(compareByDescending<TemplateUse> { it.lastUtcNs ?: Long.MIN_VALUE }.thenByDescending { it.syncedAtEpochMs })
             .firstNotNullOfOrNull { template(it.dictionarySha256, it.templateSha256) }
 
     /** The [FileTemplate] of a raw file with Parquet [keyValues], from its `opensensor` footer. */
@@ -119,3 +123,6 @@ fun interface FileTemplates {
         }
     }
 }
+
+/** The footer digests of a file or of a group of files, with its newest row and sync. */
+data class TemplateUse(val dictionarySha256: String?, val templateSha256: String?, val lastUtcNs: Long?, val syncedAtEpochMs: Long)

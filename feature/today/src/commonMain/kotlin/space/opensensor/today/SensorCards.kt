@@ -33,18 +33,15 @@ data class SensorReadings(val name: String, val columns: List<ThingDatastream>) 
 }
 
 /**
- * The sensors of [thing] beside the one its primary column comes from, each with its own columns, so
+ * The sensors of [thing] beside the one [headline] comes from, the column the hero shows, each with its own columns, so
  * two sensors that measure one quantity show side by side and never as one value. Only sensors the
  * profile names ([ThingDatastream.sensorName]), so a board with one sensor per quantity has none.
  */
-fun otherSensors(thing: Thing): List<SensorReadings> {
-    val headline = thing.primary?.sensorName
-    return thing.datastreams
-        .filter { it.datastream.role == Role.PHYSICAL_MEASUREMENT && it.datastream.liveKey in thing.live.keys && it.sensorName != headline }
-        .mapNotNull { column -> column.sensorName?.let { it to column } }
-        .groupBy({ it.first }, { it.second })
-        .map { (name, columns) -> SensorReadings(name, columns) }
-}
+fun otherSensors(thing: Thing, headline: ThingDatastream): List<SensorReadings> = thing.datastreams
+    .filter { it.datastream.role == Role.PHYSICAL_MEASUREMENT && it.datastream.liveKey in thing.live.keys && it.sensorName != headline.sensorName }
+    .mapNotNull { column -> column.sensorName?.let { it to column } }
+    .groupBy({ it.first }, { it.second })
+    .map { (name, columns) -> SensorReadings(name, columns) }
 
 /**
  * Detailed level: each other sensor of the board under its own name, with its state when it is not

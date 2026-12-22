@@ -56,6 +56,26 @@ class SeveralSensorsTest {
         assertEquals("SEN63C" to 20f, without?.let { it.metric.sensorName to it.mean })
     }
 
+    /** Two sensors and two quantities, each with a stored column and a corrected view. */
+    @Test
+    fun aCorrectedViewStandsForItsOwnColumnOnly() {
+        val stored = assertNotNull(shown.firstOrNull { it.id == AirFamily.PM25_ATMOSPHERIC })
+        val view = assertNotNull(shown.firstOrNull { it.id == "pm25_epa" })
+        val humidity = assertNotNull(shown.firstOrNull { it.id == AirFamily.RELATIVE_HUMIDITY }).property
+        fun of(spec: MetricSpec, id: String, procedure: String, primary: Boolean = false) =
+            spec.copy(id = id, procedure = procedure, primary = primary)
+        // The view of the other sensor and the view of the other quantity come first, so neither may win.
+        val otherSensor = of(view, "b-view", "b")
+        val otherQuantity = of(view, "a-other-view", "a").copy(property = humidity)
+        val own = of(view, "a-view", "a")
+        val raw = of(stored, "a-raw", "a", primary = true)
+        val otherRaw = of(stored, "b-raw", "b")
+        assertEquals("a-view", Metrics.defaultOf(listOf(otherSensor, otherQuantity, own, raw, otherRaw))?.id)
+        assertEquals("a-raw", Metrics.defaultOf(listOf(otherSensor, otherQuantity, raw))?.id)
+        assertEquals(listOf("b-view", "a-other-view", "a-raw"), Metrics.withoutViewedRaw(listOf(otherSensor, otherQuantity, raw, otherRaw)).map { it.id })
+        assertEquals(listOf("a-view", "a-raw"), LatestDays.candidatesOf(listOf(otherSensor, otherQuantity, own, otherRaw, raw)).map { it.id })
+    }
+
     @Test
     fun aThingReadsItsMetricsUnderItsOwnNames() {
         val thing = Thing.join("w", template)

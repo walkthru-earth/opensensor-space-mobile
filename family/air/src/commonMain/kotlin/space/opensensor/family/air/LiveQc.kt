@@ -11,7 +11,8 @@ import space.opensensor.model.Datastream
  * A spike needs the row after it, so the newest sample can never be a spike. The flatline, PM2.5
  * above PM10 and high humidity checks apply as soon as their data is there. Only samples whose
  * sensor reports valid join the window. A sample read again (the same `seq` and `mono`) is not
- * added twice. Use one window per thing, a new thing needs a new window.
+ * added twice. Use one window per thing, a new thing needs a new window. Only the sensor the stored
+ * check judges ([AirColumns.checked]) is checked here, so a headline of another sensor has no flag.
  */
 class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
     private val rows = ArrayDeque<QcRow>()
@@ -25,6 +26,7 @@ class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
      */
     fun add(live: LiveReading?, receivedAtMs: Long?): Int {
         if (live == null || !live.pmValid) return QcFlags.NONE
+        if (live.thing.air?.pm25?.name != AirColumns.checked(live.thing.template)?.pm25?.name) return QcFlags.NONE
         val sample = live.sample
         val id = sample.seq to sample.mono
         if (id.first != null || id.second != null) {

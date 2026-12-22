@@ -3,11 +3,14 @@ package space.opensensor.today
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.family.air.AirFamily
+import space.opensensor.family.air.air
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.Thing
 import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The sensors beside the headline one, over the bundled Waveshare template (firmware #292). */
@@ -44,6 +47,18 @@ class OtherSensorsTest {
     fun theCardIsDetailedOnlyAndStaysWithoutTheHeadlineSensor() {
         assertFalse(TodayCard.SENSORS in waveshare("""{"pms":4,"pm25":5.5}""", DetailLevel.SIMPLE).cards)
         assertTrue(TodayCard.SENSORS in waveshare("""{"pms":0,"pm25":null,"sen":4,"m25":7.2}""").cards)
+    }
+
+    @Test
+    fun theHeroAndTheCardFollowTheDeclaredPrimary() {
+        val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" }
+        for (primary in listOf(null, "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3", "co2_ppm", "battery_percent")) {
+            val thing = Thing.join("t", template.copy(primary = primary))
+            val hero = assertNotNull(AirPresenter.headline(thing))
+            assertEquals(hero.name, thing.air?.pm25?.name)
+            val others = otherSensors(thing, hero).map { it.name }
+            assertEquals(listOf("PMS5003T", "SEN63C", "SPS30") - assertNotNull(hero.sensorName), others, "primary $primary")
+        }
     }
 
     @Test

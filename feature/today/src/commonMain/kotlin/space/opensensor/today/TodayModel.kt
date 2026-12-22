@@ -147,7 +147,7 @@ data class TodayUiState(
 
     /** The other sensors beside the headline one, each with its own readings. Empty where the presenter lists them already. */
     val otherSensors: List<SensorReadings> =
-        capabilities.thing?.takeIf { presenter.headlineOnly }?.let(::otherSensors).orEmpty()
+        capabilities.thing?.let { thing -> presenter.headline(thing)?.let { otherSensors(thing, it) } }.orEmpty()
 
     val cards: List<TodayCard> get() = todayCards(this)
 

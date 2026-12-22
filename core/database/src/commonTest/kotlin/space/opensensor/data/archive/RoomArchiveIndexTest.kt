@@ -8,7 +8,10 @@ import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.FileIdentity
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.local.database.inMemoryAppDatabase
+import space.opensensor.data.local.database.newestTemplates
+import space.opensensor.model.BundledCatalog
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -168,5 +171,27 @@ class RoomArchiveIndexTest {
         assertEquals(emptySet(), index.observeUploadedThings().first())
         assertTrue(index.markUploaded(FileIdentity(thing, "data_1000", sha), 7L))
         assertEquals(setOf(thing), index.observeUploadedThings().first())
+    }
+
+    /** My devices on Android reads the digests, iOS reads the records. Both must name the same board. */
+    @Test
+    fun theDeviceListResolvesTheSameTemplateAsTheRecords() = runTest {
+        val boards = BundledCatalog.templates
+        val (first, second) = boards
+        fun file(thing: String, n: Int, dict: String?, desc: String?, lastUtcNs: Long?, syncedAt: Long) =
+            ArchiveRecord(thing, "year=2026/month=10/day=01/data_$n.parquet", 10L, 1L, "ab", syncedAt, "device", lastUtcNs = lastUtcNs, dictionarySha256 = dict, templateSha256 = desc)
+        // The newest file of "a" names a template this phone does not have yet, so the next one stands.
+        index.put(file("a", 1, first.dict, first.key.desc, 100L, 1L))
+        index.put(file("a", 2, second.dict, second.key.desc, 200L, 2L))
+        index.put(file("a", 3, "cd".repeat(32), "ef".repeat(32), 300L, 3L))
+        // No UTC row, so the last sync decides.
+        index.put(file("b", 1, first.dict, first.key.desc, null, 9L))
+        index.put(file("b", 2, second.dict, second.key.desc, null, 5L))
+        index.put(file("c", 1, "cd".repeat(32), "ef".repeat(32), 300L, 3L))
+        index.put(file("d", 1, null, null, 300L, 3L))
+        val templates = FileTemplates.BUNDLED
+        val out = db.archivedFileDao().observeThingTemplateKeys().first().newestTemplates(templates)
+        assertEquals(mapOf("a" to second.id, "b" to first.id), out.mapValues { it.value.id })
+        for (thing in listOf("a", "b", "c", "d")) assertEquals(templates.newestOf(index.observeThing(thing).first()), out[thing], thing)
     }
 }

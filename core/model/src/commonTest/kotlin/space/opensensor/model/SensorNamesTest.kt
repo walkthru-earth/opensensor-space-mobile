@@ -63,6 +63,20 @@ class SensorNamesTest {
     }
 
     @Test
+    fun liveHumidityComesFromTheSensorOfTheTemperature() {
+        // Both humidities have a LIVE key here, the other sensor's first.
+        val other = waveshare.datastream("sen6x_humidity_percent")!!.copy(liveKey = "rh2")
+        val board = waveshare.copy(
+            datastreams = listOf(other) + waveshare.datastreams.filter { it.name != other.name },
+            liveKeys = waveshare.liveKeys + (other.name to "rh2"),
+        )
+        assertEquals("relative_humidity_percent", Thing.join("t", board).live.humidity?.name)
+        // Without one of its own sensor the first humidity stands in.
+        val single = board.copy(datastreams = board.datastreams.filter { it.name != "relative_humidity_percent" }, liveKeys = board.liveKeys - "relative_humidity_percent")
+        assertEquals("sen6x_humidity_percent", Thing.join("t", single).live.humidity?.name)
+    }
+
+    @Test
     fun aNameTheBoardTitleDoesNotSpellIsInCapitals() {
         assertEquals("AcMe-1", SensorNames.of("acme-1", "Board with AcMe-1, and more"))
         assertEquals("ACME-1", SensorNames.of("acme-1", null))
