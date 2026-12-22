@@ -54,7 +54,8 @@
 
     <!-- Bluetooth and Wi-Fi link states the iOS adapters report as notices. -->
     <string name="companion_ble_timed_out">Connection timed out. Keep the sensor nearby and try again.</string>
-    <string name="companion_ble_disconnected">Disconnected. Your sensor keeps recording.</string>
+    <string name="companion_ble_disconnected">Disconnected.</string>
+    <string name="companion_ble_disconnected_recording">Disconnected. Your sensor keeps recording.</string>
     <string name="companion_ble_resume_live">Find your sensor again to resume live readings.</string>
     <string name="companion_ble_off">Turn on Bluetooth to find your sensors.</string>
     <string name="companion_ble_denied">Allow Bluetooth for opensensor.space in Settings.</string>

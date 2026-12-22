@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
@@ -116,6 +117,7 @@ import space.opensensor.files.resources.files_more
 import space.opensensor.files.resources.files_no_daily
 import space.opensensor.files.resources.files_none_detailed
 import space.opensensor.files.resources.files_none_simple
+import space.opensensor.files.resources.files_none_simple_recording
 import space.opensensor.files.resources.files_of_total
 import space.opensensor.files.resources.files_recovered
 import space.opensensor.files.resources.files_refresh
@@ -145,7 +147,16 @@ data class DeviceFiles(
     val manifest: ManifestState,
     val plan: SyncPlan?,
     val sync: SyncProgress,
+    /** `DeviceStatus.savesRows` of this sensor, false while its status is not known. */
+    val savesRows: Boolean = false,
 )
+
+/** The line for a sensor with no file. It promises a file only while the sensor says it saves its rows. */
+internal fun noFilesText(detailed: Boolean, savesRows: Boolean): StringResource = when {
+    detailed -> Res.string.files_none_detailed
+    savesRows -> Res.string.files_none_simple_recording
+    else -> Res.string.files_none_simple
+}
 
 /** Requests the screen sends to the device session. */
 sealed interface DeviceFilesAction {
@@ -386,7 +397,7 @@ fun FilesScreen(
                         MascotGuide(title = stringResource(Res.string.files_all_synced_title), body = stringResource(Res.string.files_all_synced_body), expression = PeacockExpression.HAPPY)
                     }
                 }
-                if (listing.files.isEmpty()) item(key = "none") { Hint(stringResource(if (level.detailed) Res.string.files_none_detailed else Res.string.files_none_simple)) }
+                if (listing.files.isEmpty()) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
             }
             groups.forEach { group ->
                 item(key = "g:" + group.key) { GroupHeader(group, level) }

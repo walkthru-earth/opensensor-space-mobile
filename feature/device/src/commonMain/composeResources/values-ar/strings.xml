@@ -59,7 +59,7 @@
     <string name="pairing_title">الإقران عبر Bluetooth</string>
     <string name="pairing_unknown">الوضع غير معروف</string>
     <string name="reboot_button">إعادة التشغيل</string>
-    <string name="reboot_confirm">يحفظ المستشعر قراءاته ثم يعيد التشغيل ويعاود الاتصال. تُطبَّق تغييرات الإقران المعلّقة.</string>
+    <string name="reboot_confirm">يعيد المستشعر التشغيل ثم يعاود الاتصال. تُطبَّق تغييرات الإقران المعلّقة.</string>
     <string name="reboot_title">إعادة تشغيل الجهاز</string>
     <string name="rotate_button">استبدال</string>
     <string name="rotate_confirm">يجب على كل هاتف جلب الرمز الجديد عبر Bluetooth. استخدم هذا إذا فُقد هاتف.</string>

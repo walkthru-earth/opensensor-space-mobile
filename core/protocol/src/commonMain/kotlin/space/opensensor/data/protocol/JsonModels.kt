@@ -117,6 +117,12 @@ data class DeviceStatus(
     /** The one notice to show, the same one the board screen shows. */
     val topNotice: StatusNotice? get() = StatusNotices.top(noticeBits)
 
+    /**
+     * True only when the sensor says it saves its rows, with no [StatusNotice.isFault] raised. False also
+     * when it is not known, as on firmware without `nt`. A text may promise recording only while this is true.
+     */
+    val savesRows: Boolean get() = noticeBits != null && notices.none { it.isFault }
+
     val utcSynced: Boolean get() = utc == 1
     val storageFailed: Boolean get() = fail == 1
     val sdMounted: Boolean get() = sd == 1

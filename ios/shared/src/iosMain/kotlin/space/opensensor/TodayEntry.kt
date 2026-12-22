@@ -74,7 +74,7 @@ internal fun TodayEntry(
                 TodayAction.StopSync -> controller.stopSync()
                 // A refusal still reconnects, over the Wi-Fi link when the sensor has one.
                 TodayAction.Reconnect -> bluetooth.run(onDeclined = controller::reconnect, action = controller::reconnect)
-                // The sensor keeps recording. My devices shows it as known.
+                // My devices shows it as known.
                 TodayAction.Disconnect -> {
                     controller.disconnect()
                     onNavigate(TodayAction.OpenDevices)

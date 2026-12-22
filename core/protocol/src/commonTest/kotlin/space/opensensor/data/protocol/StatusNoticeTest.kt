@@ -103,4 +103,12 @@ class StatusNoticeTest {
         assertFalse(UPLOAD_STOPPED.isFault)
         assertTrue(StatusNotice.entries.filter { it != FLASH_FALLBACK && it != UPLOAD_STOPPED }.all { it.isFault })
     }
+
+    @Test
+    fun rowsAreSavedOnlyWhenTheSensorSaysSo() {
+        assertTrue(DeviceStatus.parse("""{"nt":0}""").savesRows)
+        assertFalse(DeviceStatus.parse("{}").savesRows, "older firmware does not say")
+        for (notice in StatusNotice.entries) assertEquals(!notice.isFault, DeviceStatus.parse("""{"nt":${bits(notice)}}""").savesRows, notice.name)
+        assertFalse(DeviceStatus.parse("""{"nt":${bits(FLASH_FALLBACK, BATTERY_LOW)}}""").savesRows)
+    }
 }

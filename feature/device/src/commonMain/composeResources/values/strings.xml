@@ -59,7 +59,7 @@
     <string name="pairing_title">Bluetooth pairing</string>
     <string name="pairing_unknown">Mode unknown</string>
     <string name="reboot_button">Restart</string>
-    <string name="reboot_confirm">The sensor saves its readings, restarts and reconnects. Pending pairing changes apply.</string>
+    <string name="reboot_confirm">The sensor restarts and reconnects. Pending pairing changes apply.</string>
     <string name="reboot_title">Restart device</string>
     <string name="rotate_button">Replace</string>
     <string name="rotate_confirm">Every phone must get the new token over Bluetooth. Use this if a phone was lost.</string>

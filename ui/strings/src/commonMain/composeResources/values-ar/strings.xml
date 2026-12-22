@@ -49,7 +49,8 @@
     <string name="companion_lan_unavailable">البحث عبر Wi-Fi غير متاح. تحقق من Wi-Fi والشبكة المحلية في الإعدادات.</string>
     <string name="companion_lan_paused">المزامنة متوقفة مؤقتًا</string>
     <string name="companion_ble_timed_out">انتهت مهلة الاتصال. أبقِ المستشعر قريبًا وحاول مرة أخرى.</string>
-    <string name="companion_ble_disconnected">تم قطع الاتصال. يواصل مستشعرك التسجيل.</string>
+    <string name="companion_ble_disconnected">تم قطع الاتصال.</string>
+    <string name="companion_ble_disconnected_recording">تم قطع الاتصال. يواصل مستشعرك التسجيل.</string>
     <string name="companion_ble_resume_live">ابحث عن مستشعرك مرة أخرى لاستئناف القراءات المباشرة.</string>
     <string name="companion_ble_off">شغّل Bluetooth للعثور على مستشعراتك.</string>
     <string name="companion_ble_denied">اسمح باستخدام Bluetooth لتطبيق opensensor.space في الإعدادات.</string>

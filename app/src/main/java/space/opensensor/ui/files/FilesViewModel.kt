@@ -260,9 +260,11 @@ class FilesViewModel @AssistedInject constructor(
 
     private val syncControls = repository.sync.map { SyncProgress(running = it.running, outcomes = it.outcomes) }.distinctUntilChanged()
 
+    private val savesRows = repository.status.map { it?.status?.savesRows == true }.distinctUntilChanged()
+
     /** The listing, sampled plan and sync control flags, read by the shared device file list. */
-    val deviceFiles: StateFlow<DeviceFiles> = combine(repository.connectionState, repository.manifest, repository.plan, syncControls) { connection, manifest, plan, sync ->
-        DeviceFiles(ready = connection.isReady, manifest = manifest, plan = plan, sync = sync)
+    val deviceFiles: StateFlow<DeviceFiles> = combine(repository.connectionState, repository.manifest, repository.plan, syncControls, savesRows) { connection, manifest, plan, sync, saves ->
+        DeviceFiles(ready = connection.isReady, manifest = manifest, plan = plan, sync = sync, savesRows = saves)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeviceFiles(ready = false, manifest = ManifestState.Idle, plan = null, sync = SyncProgress()))
 
     fun setFileChart(on: Boolean) {
