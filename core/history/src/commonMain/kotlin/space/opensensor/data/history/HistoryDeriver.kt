@@ -42,6 +42,9 @@ fun interface DeriveBackfill {
  * its days, and an unchanged day costs one string comparison.
  *
  * Pure caches. Dropping [days] and the derived tree and running [deriveStale] again gives the same rows.
+ * A rule change can make every day stale at once, so [deriveStale] rebuilds a few days per pass
+ * ([batchDays]), oldest first. After each batch the quota is applied and the next pass in line runs,
+ * so a sync never waits for a year of days and the day files never grow far past their quota.
  * Nothing here writes to the archive. Passes come from several places (start, post-sync, worker,
  * Settings, export), and each runs through [HistoryOrchestrator.derivePass], one at a time and never
  * beside a backfill.
@@ -64,6 +67,8 @@ class HistoryDeriver(
     /** Lines a healthy pass writes, kept apart so a platform can log them at debug level. */
     private val debug: (String) -> Unit = {},
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** The days one pass rebuilds before it trims the quota and lets another pass run. */
+    private val batchDays: Int = BATCH_DAYS,
 ) : HistoryRefresher {
     /** [daysDeferred] counts stale days a post-sync pass left to [DeriveBackfill]. */
     data class Result(val daysChecked: Int, val daysRebuilt: Int, val rowsAggregated: Long, val daysDeferred: Int = 0)
@@ -101,8 +106,30 @@ class HistoryDeriver(
         return result
     }
 
-    suspend fun deriveStale(things: Collection<String>? = null, touchedSinceEpochMs: Long? = null): Result = orchestrator.derivePass {
+    /**
+     * Rebuilds the stale days of [things], of every thing when null, [batchDays] per History pass. With
+     * [touchedSinceEpochMs] only the days that files synced since then touch, the others are deferred.
+     */
+    suspend fun deriveStale(things: Collection<String>? = null, touchedSinceEpochMs: Long? = null): Result {
+        // Each day is looked at once per call, so a day that fails to build cannot keep the batches going.
+        val seen = HashSet<Pair<String, Long>>()
+        var total = Result(0, 0, 0L)
+        do {
+            val before = seen.size
+            val (part, more) = deriveBatch(things, touchedSinceEpochMs, seen)
+            total = Result(total.daysChecked + part.daysChecked, total.daysRebuilt + part.daysRebuilt, total.rowsAggregated + part.rowsAggregated, total.daysDeferred + part.daysDeferred)
+        } while (more && seen.size > before)
+        // "derived 0 of N" is the healthy line after a pass with nothing new. A rebuild on every pass
+        // would mean a signature that never matches.
+        if (total.daysRebuilt > 0) log("derived ${total.daysRebuilt} of ${total.daysChecked} thing-days (${total.rowsAggregated} rows)") else debug("derived 0 of ${total.daysChecked} thing-days (nothing changed)")
+        return total
+    }
+
+    /** One pass over the days not yet [seen], and true when it stopped at [batchDays] with days left to look at. */
+    private suspend fun deriveBatch(things: Collection<String>?, touchedSinceEpochMs: Long?, seen: MutableSet<Pair<String, Long>>): Pair<Result, Boolean> = orchestrator.derivePass {
         withContext(io) {
+            var built = 0
+            var more = false
             var checked = 0
             var rebuilt = 0
             var rows = 0L
@@ -124,6 +151,12 @@ class HistoryDeriver(
                 // One listing for every day of the thing, not a time query per day (#63).
                 val sourcesByDay = sourcesByDay(files)
                 for (day in thingDays.sorted()) {
+                    if (thing to day in seen) continue
+                    if (built >= batchDays) {
+                        more = true
+                        break
+                    }
+                    seen += thing to day
                     checked++
                     val sources = sourcesByDay[day].orEmpty()
                     val cached = known[day]
@@ -136,6 +169,7 @@ class HistoryDeriver(
                     }
                     rows += buildDay(thing, day, sources, anchors)
                     rebuilt++
+                    built++
                 }
                 // Days that no longer have any source (files deleted) lose their tiers too. A day a file
                 // still waiting for its index holds stays in History, the shared rule of ThingDays.kept.
@@ -144,11 +178,8 @@ class HistoryDeriver(
                     if (dropDay(thing, stale)) rebuilt++
                 }
             }
-            // "derived 0 of N" is the healthy line after a pass with nothing new. A rebuild on every pass
-            // would mean a signature that never matches.
-            if (rebuilt > 0) log("derived $rebuilt of $checked thing-days ($rows rows)") else debug("derived 0 of $checked thing-days (nothing changed)")
             if (rebuilt > 0) enforceQuota()
-            Result(checked, rebuilt, rows, deferred)
+            Result(checked, rebuilt, rows, deferred) to more
         }
     }
 
@@ -283,5 +314,8 @@ class HistoryDeriver(
         fun sourcesByDay(files: List<ArchiveRecord>): Map<Long, List<ArchiveRecord>> = ThingDays.sourcesByDay(files) { it }
 
         const val DAY_NS = ThingDays.DAY_NS
+
+        /** The day files can pass their quota by this many days at most while a long rebuild runs. */
+        const val BATCH_DAYS = 7
     }
 }

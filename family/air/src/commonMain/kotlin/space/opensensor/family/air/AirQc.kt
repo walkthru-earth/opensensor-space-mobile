@@ -3,12 +3,12 @@ package space.opensensor.family.air
 import space.opensensor.model.RowCheck
 
 /**
- * The [QcRules] of issue #91 as the [RowCheck] the daily builder runs on a thing-day of stored rows
- * ([AirFamily.rowCheck]). It reads the template's PM1, PM2.5, PM10 and relative humidity columns and
+ * The [QcRules] of issue #91 as the [RowCheck] the daily builder runs on a thing-day of stored rows of
+ * a Plantower sensor ([AirFamily.rowChecks]). It reads the template's PM1, PM2.5, PM10 and relative humidity columns and
  * the particle count [bins] it declares, each found by property ([AirColumns]). A column the template
  * lacks reads as missing, so the checks that need it skip. A row missing one of the bins has no
- * counts, as in [LiveQc], so the count checks skip it. The columns are those of one sensor
- * ([AirColumns.checked]), and its flags speak for the [judged] columns of that sensor only.
+ * counts, as in [LiveQc], so the count checks skip it. The columns are those of one sensor, and its
+ * flags speak for the [judged] columns of that sensor only. It has the empty [key].
  */
 data class AirQc(
     val pm1: String?,

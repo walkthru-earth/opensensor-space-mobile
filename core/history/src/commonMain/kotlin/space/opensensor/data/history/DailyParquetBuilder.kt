@@ -141,7 +141,7 @@ object DailyParquetBuilder {
      * The shared pass. [strict] throws the first source or schema failure, as the daily builder always
      * did. Otherwise a failing source is skipped for the tiers and recorded, and the daily file is dropped.
      * [checks] picks the [RowChecks] of each source by its template under [templates]. Their flags go to
-     * the [RowChecks.FLAGS_COLUMN] of the daily file and to the tier companions, never into a value.
+     * the [RowChecks.flagsColumn] of each check in the daily file and to the tier companions, never into a value.
      */
     internal fun pass(
         thing: String,
@@ -203,8 +203,8 @@ object DailyParquetBuilder {
                     val mono = if (anchor != null) col(ParquetIndexer.MONO)?.let(LongColumn::of) else null
                     val estimated = if (anchor != null && mono != null) estimates(utc.size, mono, anchor) else null
                     val tierColumns = aggregator?.columns(::col, md.keyValueMetadata)
-                    val check = if (checks === RowChecks.NONE) null else checks.of(templates.of(footer).template)
-                    val checked = qc.source(check) { name -> col(name)?.let(DoubleColumn::of) }
+                    val rules = if (checks === RowChecks.NONE) emptyList() else checks.of(templates.of(footer).template)
+                    val checked = rules.map { check -> qc.source(check) { name -> col(name)?.let(DoubleColumn::of) } }
                     for (i in 0 until utc.size) {
                         val real = utc.has(i)
                         val ns = if (real) utc.values[i] else estimated?.takeIf { it.has(i) }?.values?.get(i) ?: continue
@@ -218,7 +218,7 @@ object DailyParquetBuilder {
                         }
                         keptUtc[kept] = ns
                         keptRow[kept] = i
-                        if (checked != null) qc.add(checked, kept, i, tierColumns)
+                        for (c in checked) qc.add(c, kept, i, tierColumns)
                         kept++
                     }
                     val keepCount = kept - first
@@ -285,7 +285,7 @@ object DailyParquetBuilder {
         // its field_id. The two columns the phone adds have no device id.
         // An id is also dropped when two names carry it, a field id must name one column.
         // A source column of that name, which no board writes, keeps its values and the flags go unwritten.
-        val flags = rowFlags?.takeIf { RowChecks.FLAGS_COLUMN !in columnOrder }
+        val flags = rowFlags.mapKeys { RowChecks.flagsColumn(it.key) }.filterKeys { it !in columnOrder }
         fieldIds.entries.groupBy({ it.value }, { it.key }).values.filter { it.size > 1 }.forEach { conflictingIds += it }
         val columns = columnOrder.map { (name, type) ->
             ParquetWriter.Column(
@@ -296,7 +296,7 @@ object DailyParquetBuilder {
             )
         } +
             ParquetWriter.Column(SOURCE_INDEX, ParquetType.INT32) +
-            (if (flags != null) listOf(ParquetWriter.Column(RowChecks.FLAGS_COLUMN, ParquetType.INT32)) else emptyList()) +
+            flags.keys.map { ParquetWriter.Column(it, ParquetType.INT32) } +
             (if (anyEstimated) listOf(ParquetWriter.Column(ESTIMATED_UTC, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS)) else emptyList())
         val utcIndex = columns.indexOfFirst { it.name == UtcColumns.EVENT_US }
         val startsArray = starts.toIntArray()
@@ -312,9 +312,10 @@ object DailyParquetBuilder {
             put("source_count", opened.size.toString())
             put("coverage_rows", kept.toString())
             put("complete", complete.toString())
-            if (flags != null) {
-                put(RowChecks.CHECKS_KEY, qc.checks.joinToString(",") { it.id })
-                put(RowChecks.JUDGED_KEY, qc.checks.flatMapTo(HashSet()) { it.judged }.sorted().joinToString(","))
+            for ((key, ran) in qc.checks) {
+                if (RowChecks.flagsColumn(key) !in flags) continue
+                put(RowChecks.checksKey(key), ran.joinToString(",") { it.id })
+                put(RowChecks.judgedKey(key), ran.flatMapTo(HashSet()) { it.judged }.sorted().joinToString(","))
             }
             if (anyEstimated) {
                 put("estimated_rows", opened.filter { it.estimated != null }.sumOf { it.keepCount }.toString())
@@ -453,7 +454,7 @@ object DailyParquetBuilder {
         opened: List<Src>,
         live: Array<Map<String, ColumnValues>?>,
         rows: Rows,
-        flags: IntArray?,
+        flags: Map<String, IntArray>,
         from: Int,
         to: Int,
     ): List<ColumnValues> {
@@ -463,8 +464,9 @@ object DailyParquetBuilder {
         return columns.map { c ->
             if (c.name == SOURCE_INDEX) {
                 ColumnValues.Int32(src.copyOf(), null)
-            } else if (flags != null && c.name == RowChecks.FLAGS_COLUMN) {
-                val v = IntArray(n) { flags[rows.order[from + it]] }
+            } else if (c.name in flags) {
+                val own = flags.getValue(c.name)
+                val v = IntArray(n) { own[rows.order[from + it]] }
                 val valid = BooleanArray(n) { v[it] >= 0 }
                 for (k in 0 until n) if (!valid[k]) v[k] = 0
                 ColumnValues.Int32(v, valid.takeIf { it.any { b -> !b } })

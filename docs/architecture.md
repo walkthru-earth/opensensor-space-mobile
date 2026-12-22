@@ -263,8 +263,12 @@ hour counts when any verified row is in it, there is no completeness threshold.
 
 ### PM quality checks in `:family:air`
 
+The rules go by the sensor model and are the same on every board. The table below is `QcRules`, for a
+Plantower sensor. `SensirionQc` holds the rules of the SEN63C and SPS30. The reasons and sources of both are
+in [air-quality-checks.md](air-quality-checks.md). Any other model has no rules.
+
 `QcRules.flags(rows)` returns one `QcFlags` bitmask per `QcRow` and never changes a value
-([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs it over a
+([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the headline sensor over a
 rolling window of the last 40 valid LIVE samples of one thing. LIVE is the same row the board
 queues for storage, so the window gives the checks their neighbours. A sample read again (the same
 `seq` and `mono`) joins once, and a new device or thing starts a new window. `TodayController` feeds

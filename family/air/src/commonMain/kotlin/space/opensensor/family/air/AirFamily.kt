@@ -64,14 +64,23 @@ object AirFamily : DerivedMetricProvider {
     }
 
     /**
-     * The stored quality checks ([AirQc], #91) for a template that stores a PM2.5, with the PM1, PM10,
-     * RH and count bins of one sensor ([AirColumns.checked]). They judge the columns of that sensor only.
-     * Every other template gets none.
+     * The stored quality checks (#91) of each particle sensor of [template], picked by its model and so the
+     * same on every board. A Plantower sensor has [AirQc], a SEN63C or SPS30 [SensirionQc]. Each reads
+     * and judges the columns of its own sensor. A model without rules has no check.
      */
-    override fun rowCheck(template: BoardTemplate): RowCheck? {
-        val air = AirColumns.checked(template) ?: return null
-        val judged = template.datastreams.filter { it.sensor?.procedure == air.pm25.sensor?.procedure }.mapTo(LinkedHashSet()) { it.name }
-        return AirQc(air.pm1?.name, air.pm25.name, air.pm10?.name, air.humidity?.name, air.bins.map { it.name }, judged)
+    override fun rowChecks(template: BoardTemplate): List<RowCheck> = AirColumns.all(template).mapNotNull { air ->
+        val procedure = air.pm25.sensor?.procedure ?: return@mapNotNull null
+        val own = template.datastreams.filter { it.sensor?.procedure == procedure }
+        val judged = own.mapTo(LinkedHashSet()) { it.name }
+        when (procedure) {
+            in AirProperty.PLANTOWER -> AirQc(air.pm1?.name, air.pm25.name, air.pm10?.name, air.humidity?.name, air.bins.map { it.name }, judged)
+            in SensirionQc.PROCEDURES -> {
+                val status = own.firstOrNull { ds -> ds.bitfields.any { it.name == SensirionQc.FAN_WARNING_FIELD } }
+                val fan = status?.bitfields?.firstOrNull { it.name == SensirionQc.FAN_WARNING_FIELD }?.let { 1L shl it.offset } ?: 0L
+                SensirionQc(procedure, air.pm25.name, air.pm10?.name, air.humidity?.name, status?.name, fan, judged)
+            }
+            else -> null
+        }
     }
 
     override fun capabilitiesOf(thing: Thing): Set<Capability> = buildSet {

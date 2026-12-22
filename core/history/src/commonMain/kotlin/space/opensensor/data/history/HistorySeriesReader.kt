@@ -126,7 +126,7 @@ class HistorySeriesReader(
         val parts = whole.map { Partial(it.mean, it.validRows.toLong(), it.startEpochS) } +
             edges.mapNotNull { e -> e.mean?.let { Partial(it, e.validRows, e.fromS) } }
         val flagged = wholeChecked.sumOf { it.flaggedRows.toLong() } + edges.sumOf { it.flaggedRows }
-        // The rows that passed, from each bucket's clean mean and the edges' own, only when any was flagged.
+        // The rows no flag took out, from each bucket's clean mean and the edges' own, only when any was flagged.
         val cleanParts = if (flagged == 0L) {
             emptyList()
         } else {
@@ -198,12 +198,14 @@ class HistorySeriesReader(
         val values = rows.values
         val estimatedFlags = rows.estimated
         val rowFlags = rows.flags
+        // Every flag bit but the notes, the ones that leave a row out.
+        val removing = (metric.check?.notes ?: 0).inv()
         val binned = order.size > RAW_POINT_CAP
         val interval = rows.sampleIntervalMs
         val rowS = if (interval > 0) maxOf(1L, interval / MS_PER_S) else 1L
         val points = ArrayList<HistoryPoint>(if (binned) 1_440 else order.size)
         val total = Rollup(metric.aggregate)
-        // The valid rows that passed every stored check (#91), and the flagged ones.
+        // The valid rows no stored check (#91) left out, and the ones it did.
         val clean = Rollup(metric.aggregate)
         var flagged = 0L
         var mask = 0
@@ -221,18 +223,16 @@ class HistorySeriesReader(
                     null,
                     if (valid) 1f else 0f,
                     estimated = estimatedFlags[i],
-                    flaggedRows = if (f != 0) 1 else 0,
+                    flaggedRows = if (f and removing != 0) 1 else 0,
                     flags = f,
                 )
                 if (valid) {
                     total.add(v.toDouble(), times[i])
-                    if (f == 0) clean.add(v.toDouble(), times[i])
+                    if (f and removing == 0) clean.add(v.toDouble(), times[i])
                     if (max == null || v > max) max = v
                 }
-                if (f != 0) {
-                    flagged++
-                    mask = mask or f
-                }
+                mask = mask or f
+                if (f and removing != 0) flagged++
             }
         } else {
             // Rows a full minute bin holds, 0 when the interval is unknown and coverage cannot be judged.
@@ -287,14 +287,14 @@ class HistorySeriesReader(
                     total.add(v.toDouble(), times[i])
                     if (max == null || v > max) max = v
                     val f = rowFlags[i]
-                    if (f == 0) {
+                    bMask = bMask or f
+                    mask = mask or f
+                    if (f and removing == 0) {
                         bClean.add(v.toDouble(), times[i])
                         clean.add(v.toDouble(), times[i])
                     } else {
                         bFlagged++
-                        bMask = bMask or f
                         flagged++
-                        mask = mask or f
                     }
                 }
             }
@@ -398,8 +398,8 @@ class HistorySeriesReader(
                 // Both scales come from the TIMESTAMP unit, so a file in another unit is read right or refused.
                 val utcScale = UtcColumns.nanosPerUnit(utcLeaf)
                 val estScale = estLeaf?.let(UtcColumns::nanosPerUnit) ?: 1L
-                // The stored check flags of each row (#91), for a cleanable metric of the sensor the flags speak for.
-                val flagsName = RowChecks.FLAGS_COLUMN.takeIf { metric.cleanable && RowChecks.judges(keyValues, metric.column) }
+                // The stored flags of each row (#91) from the check of the metric's own sensor.
+                val flagsName = metric.check?.key?.takeIf { metric.cleanable && RowChecks.judges(keyValues, it, metric.column) }?.let(RowChecks::flagsColumn)
                 val wanted = listOfNotNull(utcLeaf.name, estLeaf?.name, "boot_id_hi", "boot_id_lo", ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
                 // Rows dated by an estimate have a null UTC, so only a file without them can prune by UTC.
                 val range = UtcColumns.nsToUnit(fromNs, utcScale) until UtcColumns.nsToUnitCeil(toNs, utcScale)

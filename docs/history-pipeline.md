@@ -344,22 +344,28 @@ Means over a span are weighted by valid rows, never averages of averages.
 
 ### Stored row checks (#91)
 
-A family can name a `RowCheck` for a template through `DerivedMetricProvider.rowCheck`. It is a
-pure `commonMain` function of one thing-day of rows that returns a flag bitmask per row and never
-changes a value. The air family returns `AirQc`, the same `QcRules` the live hero runs through
-`LiveQc`, over the atmospheric PM1, PM2.5 and PM10, the humidity and the particle bins of one sensor
-(`AirColumns.checked`). That is the Plantower sensor, whose data the limits come from, else the sensor
-the board opens on. A flag speaks only for the stored columns of that sensor (`RowCheck.judged`), so the
-other sensors of a board keep every row and carry no flag. `RowChecks.INSTALLED` picks the first provider with a check, and `:core` names no check
-itself. `DayPass` captures the check columns while it times the rows (`RowCheckPass`), runs each check
+A family names one `RowCheck` per sensor model of a template through `DerivedMetricProvider.rowChecks`.
+A check is a pure `commonMain` function of one thing-day of rows that returns a flag bitmask per row and
+never changes a value. The air family picks the rules by the sensor's `opensensor:procedure`, never by the
+board. `AirQc` holds the Plantower rules (`QcRules`) and `SensirionQc` those of the SEN63C and SPS30. The
+rules, their reasons and sources are in [air-quality-checks.md](air-quality-checks.md). A flag speaks only
+for the stored columns of its own sensor (`RowCheck.judged`). A sensor whose model has no check keeps every
+row, has no flag column and shows no quality line. A flag of 0 means the rules that had their inputs found
+nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the providers, and
+`:core` names no check itself.
+
+`RowCheck.key` keeps the sensors apart. The Plantower check has the empty key, so its names are those below
+without a suffix. The others add the model, for example `~qc_sen63c`, `qc_flags_sen63c`, `qc_checks_sen63c`
+and `qc_columns_sen63c`. `RowCheck.notes` names the bits that only tell something. A row with nothing but
+notes stays in every average, Simple included. `DayPass` captures the check columns while it times the rows (`RowCheckPass`), runs each check
 once over its rows in timeline order and stores the flags beside the values. The tiers keep every
 row as measured. Each slot with a flagged row also gets two companions in the same tier table, so
 Room needs no schema change.
 
 | Tier id | `validRows` | `mean`, `min`, `max` |
 | --- | --- | --- |
-| `~qc` (`RowChecks.FLAGS_ID`) | flagged rows of the slot | the OR of their flags |
-| `<metric>~clean` (`RowChecks.cleanId`) | valid rows that passed | the mean of those rows, 0 when none passed |
+| `~qc` or `~qc_<key>` (`RowChecks.flagsId`) | rows of the slot with a flag or a note | the OR of their flags |
+| `<metric>~clean` (`RowChecks.cleanId`) | valid rows no flag took out | the mean of those rows, 0 when none is left |
 
 Only a `MetricSpec.cleanable` metric, one with a health scale and a mean rollup, of a judged column
 gets a clean companion, and only where a flag took one of its values. A slot with no flagged row has neither. `CheckedTiers` joins a metric's buckets with
@@ -386,10 +392,10 @@ source stored, so a day that mixes older NANOS files and current MICROS files st
 `event_time_utc_us` column in microseconds (`UtcColumns`). Device columns keep their `field_id`. An
 older source without ids takes the id of the same name from a newer source. An id two sources
 disagree on, or one that two names share, is dropped. A day whose rows a `RowCheck` read
-also has a nullable INT32 `qc_flags` column, null for a row no check read and 0 for one that
-passed, the `qc_checks` key that lists the check ids and the `qc_columns` key that lists the columns the
-flags speak for. The raw columns are written as read.
-`source_file_index`, `qc_flags` and the estimate column have no id. **No thing
+also has, per check, a nullable INT32 `qc_flags` column, null for a row the check did not read and 0 for one
+where it found nothing, the `qc_checks` key with the check id and the `qc_columns` key that lists the columns
+the flags speak for. Each name ends in `_<key>` for a check with a key. The raw columns are written as read.
+`source_file_index`, the flag columns and the estimate column have no id. **No thing
 string column** (deviation from the evaluation). It stays flat numeric so our reader reads it back,
 and the thing is in the path. Metadata: the `app_day` key above, `derived_by`
 (`DailyParquetBuilder.BUILDER`), `derived_version` (`DERIVED_VERSION`), `source_count`, `coverage_rows`, `complete`
@@ -429,9 +435,17 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 `derived_day.sourceSignature` = `DeriveSignature.of`, SHA-256 over `derive-v<VERSION>` + the day's sorted
 `DeriveSignature.sourceLine`s, `name:crc32`, the anchor of an estimated file and `t<template>`,
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
-`-` for none, then `q<check id>` when a row check reads the file. A rule change bumps
-`QcRules.VERSION`, so the check id changes and only the checked days rebuild, with no
-`DeriveSignature.VERSION` change. `deriveStale()` rebuilds exactly the days
+`-` for none, then `q<check id>` when a row check reads the file, with several ids joined by `+`. A rule
+change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
+sensor rebuild, with no `DeriveSignature.VERSION` change.
+
+A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
+`HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of
+the day files and lets a waiting pass run, a sync for example. So the files pass the quota by a week of days
+at most. A stopped rebuild keeps its finished days and goes on with the rest at the next start. The rebuild
+still starts at app start and does not wait for a charger. Its time on a phone is not measured.
+
+`deriveStale()` rebuilds exactly the days
 whose set changed (late file, re-synced mismatch, deleted file, new anchor, a template that starts or
 stops resolving) and drops days with no sources. `HistoryStartup` derives a thing again when
 `TemplateRederive` finds a template change that touched one of its files, and the derived day reader (`DerivedDayReader`) uses the deriver's
@@ -541,9 +555,10 @@ the user pages back, and opens on the last local day with readings.
 
 Stored checks (#91). `HistorySeries` and each `HistoryPoint` carry `flaggedRows`, `flags` and
 `cleanMean` for a cleanable metric, from the tier companions on Week, Month and Year and from the
-`qc_flags` column of a derived day file on Day, for the columns its `qc_columns` key names. A Day read from raw files, today for example,
+flag column of the metric's own sensor in a derived day file on Day, for the columns its `qc_columns` key names. A Day read from raw files, today for example,
 carries no flags. Detailed and Developer chart every row as measured and show one flag line with an
-info icon that lists the reasons (`QcFlagLine` in `:ui:designsystem`). Simple charts
+info icon that lists the reasons (`QcFlagLine` in `:ui:designsystem`). A note, the humidity one, has a line
+of its own that tells what the maker recommends. No line ever says that a reading passed. Simple charts
 `HistorySeries.withoutFlagged()`, so a flagged row never sets a WHO step, and shows no flag.
 
 | | Android | iOS |

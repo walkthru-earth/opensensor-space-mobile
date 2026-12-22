@@ -85,6 +85,8 @@ data class MetricSpec(
     val procedure: String? = null,
     /** The name of that sensor, only where several of the board measure one quantity ([AppProfile.sensors]). */
     val sensorName: String? = null,
+    /** How it reads the stored row check of its sensor (#91), or null when no check judges its column. */
+    val check: MetricCheck? = null,
 ) {
     init {
         require(healthScale == null || healthScale.unit == unit) { "a health scale reads only its own unit ($unit)" }
@@ -111,20 +113,22 @@ data class MetricSpec(
     val banded: Boolean get() = healthScale != null
 
     /**
-     * True when stored row checks leave flagged rows out of this metric's clean values (#91), a metric
-     * with a health scale rolled up as a mean, so Simple judges its step on the rows that passed.
+     * True when a stored row check leaves flagged rows out of this metric's clean values (#91), a metric
+     * with a health scale rolled up as a mean, so Simple judges its step on the rows left. False for a
+     * sensor without a [check], whose rows all stay.
      */
-    val cleanable: Boolean get() = banded && aggregate == Aggregate.MEAN
+    val cleanable: Boolean get() = banded && aggregate == Aggregate.MEAN && check != null
 
     /** True when [other] is the same quantity from the same sensor, as a column and its corrected view are. */
     fun sameSource(other: MetricSpec): Boolean = property == other.property && procedure == other.procedure
 
-    /** This metric with the words [own] shows it with on one Thing, its label, sensor, basis and primary flag. */
+    /** This metric with the words [own] shows it with on one Thing, its label, sensor, check, basis and primary flag. */
     internal fun shownAs(own: MetricSpec): MetricSpec = copy(
         label = own.label,
         labels = own.labels,
         procedure = own.procedure,
         sensorName = own.sensorName,
+        check = own.check,
         basis = own.basis,
         primary = own.primary,
     )
@@ -180,8 +184,9 @@ object Metrics {
     /**
      * The metric for [ds] under [profile]. [basis] marks a column with a derived corrected view. The
      * profile's scale for the column becomes its [HealthScale], and a column without one stays neutral.
+     * [check] is the stored row check of its sensor.
      */
-    fun of(ds: Datastream, profile: AppProfile, basis: Basis? = null): MetricSpec {
+    fun of(ds: Datastream, profile: AppProfile, basis: Basis? = null, check: MetricCheck? = null): MetricSpec {
         val labels = profile.labelOf(ds)
         val unit = profile.displayUnitOf(ds).orEmpty()
         return MetricSpec(
@@ -203,6 +208,7 @@ object Metrics {
             auxiliary = ds.role == Role.AUXILIARY_INFORMATION,
             procedure = ds.sensor?.procedure,
             sensorName = profile.sensors[ds.name],
+            check = check,
         )
     }
 
@@ -222,13 +228,15 @@ object Metrics {
     ): List<MetricSpec> {
         val derived = providers.flatMap { it.derive(template) }
         val views = derived.mapNotNullTo(HashSet()) { it.viewOf }
+        val checks = providers.flatMap { it.rowChecks(template) }
+        fun checkOf(column: String): MetricCheck? = checks.firstOrNull { column in it.judged }?.let { MetricCheck(it.key, it.notes) }
         val columns = LinkedHashSet<String>()
         profile.primary?.let(columns::add)
         val shown = template.datastreams.filter { it.name !in profile.hidden }
         shown.filter { it.role?.isMeasurement == true }.mapTo(columns) { it.name }
         shown.filter { it.role == Role.AUXILIARY_INFORMATION && charts(it) }.mapTo(columns) { it.name }
-        val stored = columns.mapNotNull { name -> template.datastream(name)?.let { of(it, profile, if (name in views) Basis.RAW else null) } }
-        val metrics = derived.map { of(it, template, profile) } + stored
+        val stored = columns.mapNotNull { name -> template.datastream(name)?.let { of(it, profile, if (name in views) Basis.RAW else null, checkOf(name)) } }
+        val metrics = derived.map { of(it, template, profile).run { copy(check = checkOf(column)) } } + stored
         val repeated = metrics.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
         require(repeated.isEmpty()) { "metric ids repeat on ${template.dict}: ${repeated.joinToString()}" }
         return metrics
@@ -302,6 +310,7 @@ object Metrics {
                     primary = known.primary || spec.primary,
                     label = if (known.labels == null && spec.labels != null) spec.label else known.label,
                     labels = known.labels ?: spec.labels,
+                    check = known.check ?: spec.check,
                 )
             }
         }

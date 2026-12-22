@@ -89,9 +89,9 @@ sealed interface NowReading {
     ) : NowReading {
         /**
          * Whether the mood rates [primary]. A NowCast always is. A live value is not when a quality
-         * check flagged it, so Simple leaves its WHO step out (#91).
+         * check finds it suspect, so Simple leaves its WHO step out (#91). A note does not.
          */
-        val rated: Boolean get() = averaging == Averaging.NOWCAST || flags == QcFlags.NONE
+        val rated: Boolean get() = averaging == Averaging.NOWCAST || QcFlags.suspect(flags) == QcFlags.NONE
     }
 
     companion object {

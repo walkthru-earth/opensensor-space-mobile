@@ -4,8 +4,9 @@ import space.opensensor.model.RowCheck
 
 /**
  * The [RowCheck] inputs of one thing-day, captured while [DailyParquetBuilder.pass] times the rows,
- * so no source is decoded twice (#91). Rows are grouped by check, each group runs once over its rows
- * in timeline order, and the flags go back to each kept row. With an [aggregator] each flagged row is
+ * so no source is decoded twice (#91). Rows are grouped by check, one per sensor with rules, each group
+ * runs once over its rows in timeline order, and the flags go back to each kept row under the check's
+ * [RowCheck.key]. With an [aggregator] each flagged row is
  * also marked there, for the tier companions. Raw values are only read.
  */
 internal class RowCheckPass(private val aggregator: Aggregator?) {
@@ -31,12 +32,11 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
         }
     }
 
-    /** The reader of one source's check columns, null when [check] is null. */
+    /** The reader of one source's columns for one check. */
     class Source(val group: Group, val columns: List<DoubleColumn?>)
 
-    /** The group of [check] for a source whose [column] reads its decoded columns, null without a check. */
-    fun source(check: RowCheck?, column: (String) -> DoubleColumn?): Source? {
-        if (check == null) return null
+    /** The group of [check] for a source whose [column] reads its decoded columns. */
+    fun source(check: RowCheck, column: (String) -> DoubleColumn?): Source {
         val group = groups.getOrPut(check) { Group(check, aggregator?.cleaned?.size ?: 0) }
         return Source(group, check.columns.map(column))
     }
@@ -67,18 +67,19 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
         for (g in groups.values) g.truncate(first)
     }
 
-    /** The checks that read any kept row, in first use order. */
-    val checks: List<RowCheck> get() = groups.values.filter { it.size > 0 }.map { it.check }
+    /** The checks that read any kept row by their key, in first use order. */
+    val checks: Map<String, List<RowCheck>> get() = groups.values.filter { it.size > 0 }.map { it.check }.groupBy { it.key }
 
     /**
-     * Runs every check and returns each kept row's flags, -1 for a row no check read, or null when no
-     * check read a row. [keptUtc] holds the kept rows' timeline instants in nanoseconds.
+     * Runs every check and returns each kept row's flags by [RowCheck.key], -1 for a row that key's checks
+     * did not read. A key none of whose checks read a row is not in the map. [keptUtc] holds the kept
+     * rows' timeline instants in nanoseconds.
      */
-    fun flags(keptUtc: LongArray, kept: Int): IntArray? {
-        if (groups.values.none { it.size > 0 }) return null
-        val out = IntArray(kept) { -1 }
+    fun flags(keptUtc: LongArray, kept: Int): Map<String, IntArray> {
+        val byKey = LinkedHashMap<String, IntArray>()
         for (g in groups.values) {
             if (g.size == 0) continue
+            val out = byKey.getOrPut(g.check.key) { IntArray(kept) { -1 } }
             val times = LongArray(g.size) { keptUtc[g.kept[it]] }
             val order = IntArray(g.size) { it }
             DailyParquetBuilder.sortByTimeline(order, times)
@@ -89,10 +90,12 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
                 val e = order[p]
                 val k = g.kept[e]
                 out[k] = flags[p]
-                if (flags[p] != 0) aggregator?.flag(keptUtc[k], flags[p]) { j -> g.clean[j][e] }
+                // A note keeps the row, so it takes no value out.
+                val removes = flags[p] and g.check.notes.inv() != 0
+                if (flags[p] != 0) aggregator?.flag(keptUtc[k], g.check.key, flags[p]) { j -> if (removes) g.clean[j][e] else Double.NaN }
             }
         }
-        return out
+        return byKey
     }
 
     private companion object {

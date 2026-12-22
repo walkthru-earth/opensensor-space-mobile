@@ -1,7 +1,9 @@
 package space.opensensor.data.history
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -123,6 +125,9 @@ class HistoryDeriverTest {
         templates: FileTemplates = CoreS3Files,
         backfill: DeriveBackfill = DeriveBackfill {},
         derivedFiles: DerivedFileSystem = derivedFileSystem(tmp),
+        // One day per pass, so every test also crosses the batches of a long rebuild.
+        batchDays: Int = 1,
+        onQuota: () -> Unit = {},
     ) {
         val store = Store()
         val index = Index()
@@ -134,10 +139,13 @@ class HistoryDeriverTest {
 
         /** The derived quota in bytes, read at each enforcement. */
         var quotaBytes = Long.MAX_VALUE
-        val quota = DerivedQuota(QuotaEnforcer(StorageRoots(mapOf(StorageRole.Derived to derived.root)), platformStorageTree()), quotaBytes = { quotaBytes })
+        val quota = DerivedQuota(QuotaEnforcer(StorageRoots(mapOf(StorageRole.Derived to derived.root)), platformStorageTree()), quotaBytes = {
+            onQuota()
+            quotaBytes
+        })
         val deriver = HistoryDeriver(
             store, index, days, derived, repair, anchors, quota, orchestrator,
-            templates = templates, backfill = backfill, io = Dispatchers.Default,
+            templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays,
         )
 
         suspend fun put(name: String, resource: String, crc: Long = 1, syncedAt: Long = 1): ArchiveRecord {
@@ -476,6 +484,38 @@ class HistoryDeriverTest {
             assertFalse(isDayFile(SEP_08))
             assertTrue(isDayFile(SEP_17))
             assertNotNull(text(derived.manifestFile(thing, SEP_08)))
+        }
+    }
+
+    /** A rule change makes every day stale. The quota is applied after each batch, and a waiting pass runs before the next. */
+    @Test
+    fun aLongRebuildTrimsTheQuotaAndLetsOtherPassesInBetweenItsBatches() = runTest {
+        var trims = 0
+        var rebuiltWhenLetIn = -1
+        var other: Job? = null
+        var rig: Rig? = null
+        val one = Rig(onQuota = {
+            trims++
+            val r = rig
+            if (r != null && other == null) {
+                other = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+                    r.orchestrator.derivePass { rebuiltWhenLetIn = r.days.rows.count { it.sourceSignature != "old" } }
+                }
+            }
+        })
+        withRig(one) {
+            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            for (day in days.rows.toList()) days.upsert(day.copy(sourceSignature = "old"))
+            trims = 0
+            rig = one
+            val result = deriver.deriveStale()
+            other?.join()
+            assertEquals(2, result.daysChecked)
+            assertEquals(2, result.daysRebuilt)
+            assertEquals(2, trims)
+            assertEquals("the other pass ran after one day, not after both", 1, rebuiltWhenLetIn)
         }
     }
 

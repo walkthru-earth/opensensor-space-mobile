@@ -36,16 +36,16 @@ object DeriveSignature {
     }
 
     /**
-     * One source of a day signature, `name:crc32[:est<anchor>:<first>]:t<template>[:q<check>]`. The
+     * One source of a day signature, `name:crc32[:est<anchor>:<first>]:t<template>[:q<checks>]`. The
      * template is [FileTemplates.digestOf], `-` when none resolves, so a template served after the
-     * file was indexed rebuilds the file's days. The check is the [RowCheck.id] [checks] runs on the
-     * file's rows, so new rules rebuild exactly the days they read (#91).
+     * file was indexed rebuilds the file's days. The checks are the [RowCheck.id]s [checks] runs on the
+     * file's rows, joined by `+`, so new rules of a sensor rebuild exactly the days they read (#91).
      */
     fun sourceLine(file: ArchiveRecord, templates: FileTemplates, checks: RowChecks = RowChecks.INSTALLED): String =
         "${file.name}:${file.crc32}" + (if (file.hasEstimatedUtc) ":est${file.estAnchorFile}:${file.estFirstUtcNs}" else "") +
             ":t${templates.digestOf(file) ?: "-"}" + checkSuffix(file, templates, checks)
 
-    /** The `:q<check>` of [sourceLine], empty when no check reads [file]. */
+    /** The `:q<checks>` of [sourceLine], empty when no check reads [file]. */
     fun checkSuffix(file: ArchiveRecord, templates: FileTemplates, checks: RowChecks = RowChecks.INSTALLED): String =
-        checks.of(file, templates)?.let { ":q${it.id}" }.orEmpty()
+        checks.of(file, templates).takeIf { it.isNotEmpty() }?.joinToString("+", prefix = ":q") { it.id }.orEmpty()
 }

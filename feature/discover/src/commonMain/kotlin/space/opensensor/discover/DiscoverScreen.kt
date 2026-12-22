@@ -862,7 +862,7 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
             val mean = (if (simple) r.passedMean else r.mean) ?: return@let null
             "${metricLabel(r.metric)} ${units.format(mean.toDouble(), r.metric.unit, r.metric.decimals)} ${units.unit(r.metric.unit)}".trimEnd()
         }
-        val flags = if (!simple && latest != null && latest.flaggedRows > 0) latest.flags else 0
+        val flags = if (simple) 0 else latest?.flags ?: 0
         val freshness = ownFreshness(thingStatus, now)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
