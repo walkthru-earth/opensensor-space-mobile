@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -18,6 +19,7 @@ import space.opensensor.data.sync.ThingSources
 import space.opensensor.demo.DemoSensor
 import space.opensensor.model.ThingId
 import space.opensensor.storage.testkit.FakeStorageBudget
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
@@ -46,11 +48,12 @@ class IosDemoTest {
         opened: Opened,
         sensor: DemoSensor,
         engine: SensorSync? = null,
+        main: CoroutineContext = mainLoop,
         collections: () -> SensorCollections? = { null },
     ) = IosDemo(
         state,
         opened::open,
-        main = coroutineContext[ContinuationInterceptor]!!,
+        main = main,
         work = Dispatchers.Default,
         sensor = sensor,
         engines = { engine },
@@ -75,6 +78,28 @@ class IosDemoTest {
                     }
                 },
             )
+        }
+    }
+
+    /** This test's main loop, which keeps back what arrives once [link] closed until [release]. */
+    private class LateMain(private val main: CoroutineDispatcher) : CoroutineDispatcher() {
+        private val kept = Channel<Pair<CoroutineContext, Runnable>>(Channel.UNLIMITED)
+
+        @Volatile
+        var link: IosLink? = null
+
+        @Volatile
+        private var released = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (link?.isOpen != false) return main.dispatch(context, block)
+            kept.trySend(context to block)
+            if (released) release()
+        }
+
+        fun release() {
+            released = true
+            while (true) kept.tryReceive().getOrNull()?.let { (context, block) -> main.dispatch(context, block) } ?: break
         }
     }
 
@@ -362,9 +387,32 @@ class IosDemoTest {
 
         link.leased(LeaseKind.COMMAND) { it.reboot() }
 
-        until { demo.linkFor(sensor.deviceId) == null }
+        // The link closes first and Today lets go of the sensor a callback later, so wait for Today.
+        until { state.selectedId == null }
+        assertFalse(state.connected)
         assertFalse(link.isOpen)
-        assertNull(state.selectedId)
+        assertNull(demo.linkFor(sensor.deviceId))
+    }
+
+    @Test
+    fun aLostLinkIsNeverLentWhileTodayStillShowsTheSensor() = runBlocking<Unit> {
+        val state = CompanionState()
+        val sensor = DemoSensor()
+        val main = LateMain(mainLoop)
+        val demo = demo(state, Opened(), sensor, main = main)
+        demo.open()
+        until { demo.linkFor(sensor.deviceId) != null }
+        val link = assertNotNull(demo.linkFor(sensor.deviceId))
+        main.link = link
+
+        link.leased(LeaseKind.COMMAND) { it.reboot() }
+
+        until { !link.isOpen }
+        assertEquals(IosDemo.PERIPHERAL, state.selectedId)
+        assertNull(demo.linkFor(sensor.deviceId))
+
+        main.release()
+        until { state.selectedId == null }
         assertFalse(state.connected)
     }
 }
