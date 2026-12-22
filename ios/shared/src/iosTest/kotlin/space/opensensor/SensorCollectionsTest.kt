@@ -44,6 +44,7 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -227,6 +228,13 @@ class SensorCollectionsTest {
         retry = retry,
         progressInterval = 0,
     )
+
+    /**
+     * This test's own loop as the callback thread, like the main thread in the app. A run's `finished`
+     * and its own retry of the interrupted runs are one step there, so once a test saw the result no
+     * late retry can add a try or a start.
+     */
+    private val CoroutineScope.mainLoop: CoroutineContext get() = coroutineContext[ContinuationInterceptor]!!
 
     /** Every callback of one request, in the order they arrived. */
     private class Seen {
@@ -669,7 +677,7 @@ class SensorCollectionsTest {
             (name == second && !held.isCompleted).also { if (it) held.complete(Unit) }
         }
         board.connect()
-        val runs = collections(board)
+        val runs = collections(board, callbacks = mainLoop)
         val first = Seen()
         runs.collect(device, null, LinkPreference.LAN, RunOrigin.USER, first::progress, first::finished)
         withTimeout(10_000) { held.await() }
@@ -702,7 +710,7 @@ class SensorCollectionsTest {
         val held = CompletableDeferred<Unit>()
         val board = stallingBoard(held)
         val gate = CleanupGate()
-        val runs = collections(board, gate.keepAlive)
+        val runs = collections(board, gate.keepAlive, callbacks = mainLoop)
         val first = interruptedRun(runs, board, held)
         withTimeout(10_000) { gate.reached.await() }
         assertTrue(runs.isActive(device), "the cancelled run still holds its reservation")
@@ -729,7 +737,7 @@ class SensorCollectionsTest {
     fun aResumeTheTransportRefusesWaitsUntilItIsReady() = runBlocking {
         val held = CompletableDeferred<Unit>()
         val board = stallingBoard(held)
-        val runs = collections(board)
+        val runs = collections(board, callbacks = mainLoop)
         val first = interruptedRun(runs, board, held)
         withTimeout(10_000) { first.done.await() }
 
@@ -754,7 +762,7 @@ class SensorCollectionsTest {
         val held = CompletableDeferred<Unit>()
         val board = stallingBoard(held)
         val gate = CleanupGate()
-        val runs = collections(board, gate.keepAlive)
+        val runs = collections(board, gate.keepAlive, callbacks = mainLoop)
         val first = interruptedRun(runs, board, held)
         withTimeout(10_000) { gate.reached.await() }
 
@@ -771,7 +779,7 @@ class SensorCollectionsTest {
         // A page reopened over Bluetooth for another sensor skips the resume for good.
         val heldAgain = CompletableDeferred<Unit>()
         val board2 = stallingBoard(heldAgain)
-        val runs2 = collections(board2)
+        val runs2 = collections(board2, callbacks = mainLoop)
         val other = interruptedRun(runs2, board2, heldAgain)
         withTimeout(10_000) { other.done.await() }
         val skips = AtomicInt(0)
@@ -787,7 +795,7 @@ class SensorCollectionsTest {
     fun stopDropsAnInterruptedUserRunThatWaitsToResume() = runBlocking {
         val held = CompletableDeferred<Unit>()
         val board = stallingBoard(held)
-        val runs = collections(board)
+        val runs = collections(board, callbacks = mainLoop)
         val first = interruptedRun(runs, board, held)
         withTimeout(10_000) { first.done.await() }
 
@@ -826,7 +834,7 @@ class SensorCollectionsTest {
         val held = CompletableDeferred<Unit>()
         val board = stallingBoard(held)
         val gate = CleanupGate()
-        val runs = collections(board, gate.keepAlive)
+        val runs = collections(board, gate.keepAlive, callbacks = mainLoop)
         val resume = Resume(runs)
         runs.resumeInterrupted(resume::start)
         runs.holdInterrupted()
