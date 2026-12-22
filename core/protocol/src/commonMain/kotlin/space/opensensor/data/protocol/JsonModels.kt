@@ -119,9 +119,10 @@ data class DeviceStatus(
 
     /**
      * True only when the sensor says it saves its rows, with no [StatusNotice.isFault] raised. False also
-     * when it is not known, as on firmware without `nt`. A text may promise recording only while this is true.
+     * when it is not known, as on firmware without `nt` or with a notice this app does not know.
+     * A text may promise recording only while this is true.
      */
-    val savesRows: Boolean get() = noticeBits != null && notices.none { it.isFault }
+    val savesRows: Boolean get() = noticeBits != null && !StatusNotices.hasUnknown(noticeBits) && notices.none { it.isFault }
 
     val utcSynced: Boolean get() = utc == 1
     val storageFailed: Boolean get() = fail == 1

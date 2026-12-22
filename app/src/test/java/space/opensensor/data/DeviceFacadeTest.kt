@@ -569,6 +569,20 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `an unreadable status right after SET_TIME is kept as the newest text until a good one`() = harnessTest { h ->
+        h.clockEpochOffset = 1_793_318_400_987L
+        h.factory.smallMtu = true
+        h.factory.statusAfterClock += listOf("not json", null)
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.repo.connectionState.value.isReady && h.factory.statusAfterClock.isEmpty() }
+        assertEquals("the setup read that follows failed", "not json", h.repo.statusRaw.value)
+
+        h.advance(SnapshotPoller.SNAPSHOT_READ_INTERVAL.inWholeMilliseconds)
+        val up = checkNotNull(h.repo.status.value).status.upSeconds!!
+        assertTrue(checkNotNull(h.repo.statusRaw.value).contains("\"up_s\":$up"))
+    }
+
+    @Test
     fun `a failed snapshot read keeps the link and the next tick reads again`() = harnessTest { h ->
         h.factory.smallMtu = true
         h.repo.connect(ADDRESS, "OS-6b40")
@@ -1849,6 +1863,9 @@ class DeviceFacadeTest {
         /** The next this many snapshot reads fail, as a transient ATT error does. */
         var failSnapshotReads = 0
 
+        /** What the STATUS reads after SET_TIME return at MTU 247, in order. A null entry fails the read. */
+        val statusAfterClock = CopyOnWriteArrayList<String?>()
+
         /** Whether a transfer owned the device, checked when each LIVE read starts. */
         var transferActive: () -> Boolean = { false }
         val snapshotReads = CopyOnWriteArrayList<String>()
@@ -1898,6 +1915,9 @@ class DeviceFacadeTest {
             override val liveNotifications: Flow<ByteArray> = silent
             override suspend fun readLive(): ByteArray = snapshotRead("live") { """{"seq":${++liveSeq},"pm25":${liveSeq % 50}}""" }
             override suspend fun readStatus(): ByteArray = snapshotRead("status") {
+                if (Opcode.SET_TIME in requests && statusAfterClock.isNotEmpty()) {
+                    return@snapshotRead statusAfterClock.removeAt(0) ?: throw TransportException("read failed")
+                }
                 observedDevice.readStatus().decodeToString().replace(Regex(""""up_s":\d+"""), """"up_s":${++statusUp}""")
             }
         }

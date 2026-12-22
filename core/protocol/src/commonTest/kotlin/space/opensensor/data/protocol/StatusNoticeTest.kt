@@ -110,5 +110,10 @@ class StatusNoticeTest {
         assertFalse(DeviceStatus.parse("{}").savesRows, "older firmware does not say")
         for (notice in StatusNotice.entries) assertEquals(!notice.isFault, DeviceStatus.parse("""{"nt":${bits(notice)}}""").savesRows, notice.name)
         assertFalse(DeviceStatus.parse("""{"nt":${bits(FLASH_FALLBACK, BATTERY_LOW)}}""").savesRows)
+        assertTrue(DeviceStatus.parse("""{"nt":${bits(FLASH_FALLBACK, UPLOAD_STOPPED)}}""").savesRows)
+        for (bit in listOf(7, 15)) {
+            assertFalse(DeviceStatus.parse("""{"nt":${1 shl bit}}""").savesRows, "bit $bit may be a new reason not to record")
+            assertFalse(DeviceStatus.parse("""{"nt":${(1 shl bit) or bits(FLASH_FALLBACK)}}""").savesRows, "bit $bit beside a known one")
+        }
     }
 }

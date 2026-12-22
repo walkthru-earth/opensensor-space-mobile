@@ -211,8 +211,9 @@ firmware) as the firmware contract says.
 `battery_low`, 6 `upload_stopped` (`StatusNotice`). `StatusNotices.raised` lists the raised bits in the
 firmware priority, bit 5, 0, 1, 3, 2, 4, 6, and `StatusNotices.top` is the first, the one the board screen shows. Other bits
 are ignored. Today shows that one notice (see [screens.md](screens.md)). `DeviceStatus.savesRows` is true
-only when `nt` is present and raises no fault (`StatusNotice.isFault`). A text may promise that the
-sensor records or saves files only while it is true, so an unknown status promises nothing.
+only when `nt` is present, raises no fault (`StatusNotice.isFault`) and holds no bit this app does not
+know. A text may promise that the sensor records or saves files only while it is true, so an unknown
+status promises nothing.
 
 `LiveSample` parses LIVE as a map by key name, in any order. `seq` and `mono` are typed
 header fields. Every other key is a number or null, `utc` included. The template `live_keys` map
