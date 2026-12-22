@@ -1,8 +1,13 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Thing
@@ -40,15 +45,26 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
 
     /**
      * [spec] as the tiers hold it for a thing of [template], the [union] metric of its id bound to that
-     * template ([MetricSpec.inTemplate]), the spec the tiers aggregate each file of that template with.
+     * template ([MetricSpec.inTemplate]) and shown with [spec]'s own label
+     * and sensor, the spec the tiers aggregate each file of that template with.
      * Null when [template] stores the column in another unit or rolls it up another way, since its files
      * then add no buckets under that id. [spec] itself when the union has no metric of its id, and the
      * tiers then hold no buckets for it, so a reader gets an empty series rather than a wrong one.
      */
     fun tiered(spec: MetricSpec, template: BoardTemplate): MetricSpec? {
         val kept = byId(spec.id) ?: return spec
-        return kept.inTemplate(template)
+        return kept.inTemplate(template)?.shownAs(spec)
     }
+
+    /**
+     * The [union] as one [thing]'s own board shows it ([Metrics.pickerOrder] for the template its newest
+     * file in [index] names), read again as files arrive. So a list of many Things names each value by
+     * the sensor of its Thing, not by the first board that has the column.
+     */
+    fun observe(thing: String, index: ArchiveIndex, templates: FileTemplates = FileTemplates.SERVED): Flow<List<MetricSpec>> =
+        combine(index.observeThing(thing), union) { records, metrics -> templates.newestOf(records) to metrics }
+            .distinctUntilChanged()
+            .map { (template, metrics) -> Metrics.pickerOrder(metrics, template) }
 
     companion object {
         /** The app's one catalog, shared by Android and iOS, grown by [ServedTemplates.shared]. */

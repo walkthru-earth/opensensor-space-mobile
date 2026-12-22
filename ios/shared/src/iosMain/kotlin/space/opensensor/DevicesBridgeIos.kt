@@ -191,7 +191,7 @@ fun devicesBridge(
     stopScan = stopScan,
     forget = forget,
     collect = collect,
-    latestDay = { LatestDays.observe(IosArchive.tiers, it, MetricCatalog.shared.union) },
+    latestDay = { LatestDays.observe(IosArchive.tiers, it, MetricCatalog.shared.observe(it, IosArchive.index)) },
     forgetPlaces = IosArchive::forgetPlaces,
     forgetSettings = settingsRepository::forgetSensor,
 )

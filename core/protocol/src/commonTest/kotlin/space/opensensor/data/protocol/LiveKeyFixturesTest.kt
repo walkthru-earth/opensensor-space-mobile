@@ -19,7 +19,7 @@ class LiveKeyFixturesTest {
 
     private val current = listOf(
         FixtureBuild("cores3", "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "n5", "n10", "imu_t", "als", "lst", "vbus", "bat", "pct", "chg", "t", "rh")),
-        FixtureBuild("waveshare", "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "t", "rh", "bat", "pct", "bstate")),
+        FixtureBuild("waveshare", "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "t", "rh", "bat", "pct", "bstate", "sen", "m1", "m25", "m4", "m10", "co2", "sps", "s25")),
         FixtureBuild("crowpanel", "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
         FixtureBuild("epaper397", "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
     )
@@ -42,6 +42,7 @@ class LiveKeyFixturesTest {
         "f4f81218dc80d1a8e6db043197a2f7180c4f075f9e8348df30eaceef44d68370", // CoreS3 dictionary cores3-telemetry-v8, before the salted dev
         "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809", // Waveshare dictionary waveshare-sim7670g-telemetry-v8, before the salted dev
         "e7279c4edbe87071e4a51889124a43d7ffcd1977c79c8575887ae35bdee10903", // CrowPanel dictionary crowpanel-epaper-telemetry-v1, before the salted dev
+        "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40", // Waveshare dictionary waveshare-sim7670g-telemetry-v9, without SEN63C and SPS30
     )
 
     /** The CoreS3 contract maps `t` and `rh` but they are always null there, so its profile hides them. */

@@ -95,6 +95,13 @@ data class BoardTemplate(
 
     fun datastream(name: String): Datastream? = byName[name]
 
+    /**
+     * The first stored column that observes [property] with [procedure], or null when none does. One
+     * property may come from several sensors, so a lookup always names both.
+     */
+    fun datastreamOf(property: String, procedure: String?): Datastream? =
+        datastreams.firstOrNull { !it.isDerived && it.property?.id == property && it.sensor?.procedure == procedure }
+
     /** The column a LIVE [key] carries on this template, or null for a key it does not map. */
     fun columnForLiveKey(key: String): String? = byLiveKey[key]
 

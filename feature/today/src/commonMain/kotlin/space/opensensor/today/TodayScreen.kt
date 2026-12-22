@@ -312,6 +312,7 @@ fun TodayContent(
                                 TodayCard.READINGS -> ReadingsCard(reading, receivedAt, level)
                                 TodayCard.PARTICLES -> ParticlesCard(reading)
                                 TodayCard.METRICS -> MetricsCard(state)
+                                TodayCard.SENSORS -> OtherSensorsCard(state)
                                 TodayCard.BOARD -> BoardCard(
                                     support = state.liveSupport,
                                     live = reading,

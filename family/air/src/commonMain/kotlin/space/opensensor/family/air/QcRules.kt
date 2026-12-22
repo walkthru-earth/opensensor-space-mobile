@@ -102,9 +102,10 @@ object QcRules {
 
     /**
      * The version of these rules. Any change to a constant or a check bumps it, so the stored flags
-     * of every checked day are rebuilt ([AirQc.id]).
+     * of every checked day are rebuilt ([AirQc.id]). So does a change of the columns a flag speaks for.
+     * 2 = a flag speaks only for the sensor the check read.
      */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
 
     /**
      * One flag bitmask of [QcFlags] per row of [rows], in the same order.

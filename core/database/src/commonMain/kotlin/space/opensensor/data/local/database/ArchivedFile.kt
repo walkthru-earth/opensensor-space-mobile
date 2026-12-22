@@ -12,6 +12,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
+import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.TemplateUse
+import space.opensensor.model.BoardTemplate
 
 /**
  * One verified Parquet file in the local archive. The row key is `(thing, name)`. The file is
@@ -111,6 +114,15 @@ data class ThingArchiveGlance(
     val lastDataUtcNs: Long?,
 )
 
+/** One pair of footer digests the files of a thing carry, with the newest row and sync of those files. */
+data class ThingTemplateKey(val thing: String, val dictionarySha256: String?, val templateSha256: String?, val lastUtcNs: Long?, val syncedAtEpochMs: Long)
+
+/** The board template of each thing, the newest one [templates] resolves, by the same rule as [FileTemplates.newestOf]. */
+fun List<ThingTemplateKey>.newestTemplates(templates: FileTemplates = FileTemplates.SERVED): Map<String, BoardTemplate> =
+    groupBy { it.thing }.mapNotNull { (thing, keys) ->
+        templates.newestUsed(keys.map { TemplateUse(it.dictionarySha256, it.templateSha256, it.lastUtcNs, it.syncedAtEpochMs) })?.let { thing to it }
+    }.toMap()
+
 @Dao
 interface ArchivedFileDao {
     @Query("SELECT * FROM archived_file ORDER BY name")
@@ -135,6 +147,16 @@ interface ArchivedFileDao {
             "FROM archived_file GROUP BY thing"
     )
     fun observeThingGlances(): Flow<List<ThingArchiveGlance>>
+
+    /**
+     * The template digests of each thing's files, one row per pair, for the device list ([newestTemplates]).
+     * Every pair, since the newest file may name a template this phone cannot resolve yet.
+     */
+    @Query(
+        "SELECT thing, dictionarySha256, templateSha256, MAX(lastUtcNs) AS lastUtcNs, MAX(syncedAtEpochMs) AS syncedAtEpochMs FROM archived_file " +
+            "WHERE dictionarySha256 IS NOT NULL OR templateSha256 IS NOT NULL GROUP BY thing, dictionarySha256, templateSha256"
+    )
+    fun observeThingTemplateKeys(): Flow<List<ThingTemplateKey>>
 
     /** The things with at least one file that went up to the cloud, for Discover's "Includes your sensor" (#273). */
     @Query("SELECT DISTINCT thing FROM archived_file WHERE uploadedAtEpochMs IS NOT NULL")

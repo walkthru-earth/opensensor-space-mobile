@@ -31,6 +31,15 @@ fun interface RowChecks {
         const val CHECKS_KEY = "qc_checks"
 
         /**
+         * The day file metadata key that lists the stored columns its [FLAGS_COLUMN] speaks for
+         * ([RowCheck.judged]), comma separated and sorted. A flag says nothing about any other column.
+         */
+        const val JUDGED_KEY = "qc_columns"
+
+        /** True when the flags of a day file with [keyValues] speak for [column]. */
+        fun judges(keyValues: Map<String, String>, column: String): Boolean = keyValues[JUDGED_KEY]?.split(',')?.contains(column) == true
+
+        /**
          * The tier id of a bucket's flagged rows. Its valid rows are the flagged rows and its mean, min
          * and max the OR of their flags. A bucket with no flagged row has none.
          */
@@ -38,8 +47,8 @@ fun interface RowChecks {
 
         /**
          * The tier id of [metricId] over the bucket's rows that passed every check, for a metric with a
-         * health scale and a mean rollup. Present only where [FLAGS_ID] is. Its min and max equal its
-         * mean, and its mean is 0 when no valid row is left ([TierBucket.validRows] 0).
+         * health scale and a mean rollup whose sensor the check judges. Present only where a flag took a
+         * value of the metric. Its min and max equal its mean, and its mean is 0 when no valid row is left ([TierBucket.validRows] 0).
          */
         fun cleanId(metricId: String): String = "$metricId$CLEAN_SUFFIX"
 

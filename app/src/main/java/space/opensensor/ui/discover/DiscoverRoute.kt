@@ -88,7 +88,7 @@ class DiscoverViewModel @Inject constructor(
             uploaded = index.observeUploadedThings(),
             tracks = CellTrackReader(archive, index, io),
             nowNs = { System.currentTimeMillis() * 1_000_000 },
-            metrics = MetricCatalog.shared.union,
+            metrics = { thing -> MetricCatalog.shared.observe(thing, index) },
         )
         followPhone(controller, viewModelScope, ports)
     }

@@ -7,9 +7,17 @@ import space.opensensor.model.RowCheck
  * ([AirFamily.rowCheck]). It reads the template's PM1, PM2.5, PM10 and relative humidity columns and
  * the particle count [bins] it declares, each found by property ([AirColumns]). A column the template
  * lacks reads as missing, so the checks that need it skip. A row missing one of the bins has no
- * counts, as in [LiveQc], so the count checks skip it.
+ * counts, as in [LiveQc], so the count checks skip it. The columns are those of one sensor
+ * ([AirColumns.checked]), and its flags speak for the [judged] columns of that sensor only.
  */
-data class AirQc(val pm1: String?, val pm25: String, val pm10: String?, val rh: String?, val bins: List<String>) : RowCheck {
+data class AirQc(
+    val pm1: String?,
+    val pm25: String,
+    val pm10: String?,
+    val rh: String?,
+    val bins: List<String>,
+    override val judged: Set<String>,
+) : RowCheck {
     override val id: String get() = "$ID_PREFIX${QcRules.VERSION}"
 
     override val columns: List<String> = listOf(pm1.orEmpty(), pm25, pm10.orEmpty(), rh.orEmpty()) + bins

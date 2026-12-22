@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 class CompanionStateTest {
     /** The bundled Waveshare dictionary, so LIVE has a thing to read through. */
-    private val dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40"
+    private val dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"
 
     private fun lanConnected(state: CompanionState, name: String, thing: String = "thing-$name") {
         state.lanSessionChanged(name, true, false, "connected", 0, 0, 0)

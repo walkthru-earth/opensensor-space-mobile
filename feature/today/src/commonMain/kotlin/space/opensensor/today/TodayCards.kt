@@ -81,6 +81,7 @@ import space.opensensor.family.air.air
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
 import space.opensensor.model.Datastream
+import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
@@ -343,13 +344,14 @@ internal fun MetricHeroCard(
                     // Value, unit and metric name read as one element ("12, µg/m³, PM2.5").
                     is NowReading.Reading -> Column(bodyModifier.semantics(mergeDescendants = true) {}) {
                         val value = fmtPm(reading.primary)
+                        val pm25 = live.column(live?.thing?.air?.pm25)
                         FitText(
                             value,
                             style = if (value.length > 2 || portraitSize < 176.dp) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
                             color = if (fresh) onCard else quiet,
                             maxLines = 1,
                         )
-                        FitText("${pm25Label(reading.basis)}  ${live.column(live?.thing?.air?.pm25)?.displayUnit.orEmpty()}", style = MaterialTheme.typography.titleMedium, color = quiet)
+                        FitText("${pm25Label(reading.basis, pm25?.sensorName)}  ${pm25?.displayUnit.orEmpty()}", style = MaterialTheme.typography.titleMedium, color = quiet)
                         // Every level says what the number averages, in one short line.
                         FitText(stringResource(averagingLineRes(reading.averaging, level)), style = MaterialTheme.typography.bodyMedium, color = quiet)
                         if (level.detailed && reading.averaging == Averaging.NOWCAST) {
@@ -358,7 +360,7 @@ internal fun MetricHeroCard(
                         // Detailed shows the sensor's own value second, under the corrected live one.
                         val raw = reading.raw
                         if (level.detailed && reading.liveBasis == Pm25Basis.CORRECTED && raw != null) {
-                            FitText("${pm25Label(Pm25Basis.RAW)}  ${fmtPm(raw)}", style = MaterialTheme.typography.bodyMedium, color = quiet)
+                            FitText("${pm25Label(Pm25Basis.RAW, pm25?.sensorName)}  ${fmtPm(raw)}", style = MaterialTheme.typography.bodyMedium, color = quiet)
                         }
                     }
                     NowReading.Waiting -> BodyText(
@@ -470,7 +472,7 @@ internal fun EnvironmentCard(
 internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: DetailLevel, modifier: Modifier = Modifier) {
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Eyebrow(stringResource(Res.string.today_so_far), heading = true)
-        today?.let { FitText(it.metric.basis?.let { basis -> pm25Label(basis) } ?: it.metric.label(preferredLanguage()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        today?.let { FitText(it.metric.basis?.let { basis -> pm25Label(basis, it.metric.sensorName) } ?: it.metric.label(preferredLanguage()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
         if (today == null) {
             // The Clock card is Developer only, so every level reads here why no timed readings show yet.
@@ -727,7 +729,8 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
     val counts = particleBins(live).map { (label, column) -> label to live?.value(column)?.toLong() }
     BrandCard(modifier = modifier) {
         // Not uppercased. "µ".uppercase() is the Greek capital mu, which once rendered as "(MM)".
-        Eyebrow(stringResource(Res.string.particles_title), uppercase = false, heading = true)
+        val sensor = live.column(live?.thing?.air?.gt03)?.sensorName
+        Eyebrow(SensorNames.label(stringResource(Res.string.particles_title), sensor), uppercase = false, heading = true)
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             counts.forEach { (label, n) ->

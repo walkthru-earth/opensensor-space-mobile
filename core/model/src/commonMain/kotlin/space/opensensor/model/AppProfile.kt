@@ -23,6 +23,8 @@ data class AppProfile(
     val scales: Map<String, Scale> = emptyMap(),
     /** Columns the board writes but never fills, such as the CoreS3 ambient columns. Never shown, not even in LIVE. */
     val hidden: Set<String> = emptySet(),
+    /** The sensor each column comes from, only where the board has several for one quantity, see [SensorNames.byColumn]. */
+    val sensors: Map<String, String> = emptyMap(),
 ) {
     init {
         require(decimals.values.all { it in 0..Datastream.MAX_DECIMALS }) { "profile $dict has decimals out of range" }
@@ -54,7 +56,8 @@ data class AppProfile(
          *
          * - Label. Column `title_i18n` in the language, then the Collection's column title, then the
          *   column `title`, then the registry label of its `opensensor:property`, then its name with `_`
-         *   as spaces.
+         *   as spaces. Where two sensors of the board measure one property, the label also names
+         *   the column's sensor ([SensorNames]), unless its title already does.
          * - Decimals. Column `opensensor:decimals`, then the registry, then 0 for an integer type and 2 otherwise.
          * - Display unit. The [UcumDisplay] symbol of its UCUM unit, then the firmware unit label, then the unit.
          * - Scale. The Collection's scale for the column, then the column `opensensor:scale` in the
@@ -76,6 +79,7 @@ data class AppProfile(
             val columns = template.datastreams
             val scales = columns.mapNotNull { ds -> scaleOf(ds, template, collection, properties, registryScales)?.let { ds.name to it } }.toMap()
             val shown = columns.filter { it.name !in hidden }
+            val sensors = SensorNames.byColumn(shown, template.title)
             val measured = shown.filter { it.role == Role.PHYSICAL_MEASUREMENT }
             val primary = listOfNotNull(collection?.primary, template.primary).firstOrNull { name -> shown.any { it.name == name } }
                 ?: measured.firstOrNull { it.name in scales }?.name
@@ -84,11 +88,12 @@ data class AppProfile(
                 dict = template.dict,
                 primary = primary,
                 hero = overlay?.hero,
-                labels = columns.associate { it.name to labelOf(it, collection, properties) },
+                labels = columns.associate { it.name to SensorNames.label(labelOf(it, collection, properties), sensors[it.name]) },
                 decimals = columns.associate { it.name to (it.decimals ?: properties.of(it.property)?.decimals ?: defaultDecimals(it)) },
                 displayUnit = columns.mapNotNull { ds -> ds.unit?.let { ds.name to displayUnitOf(it, ds.unitLabel) } }.toMap(),
                 scales = scales,
                 hidden = hidden,
+                sensors = sensors,
             )
         }
 

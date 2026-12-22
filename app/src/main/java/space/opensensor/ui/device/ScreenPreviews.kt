@@ -26,7 +26,7 @@ internal object PreviewFakes {
         fw = "idf-waveshare-parquet-v2.9",
         schema = "waveshare-sim7670g-telemetry-v5",
         cols = 62,
-        dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40",
+        dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8",
         thing = "4f1c2a9e-0000-4000-8000-1234567890ab",
         dev = "a1b2c3d4e5f6",
         boot = "0123456789abcdef0123456789abcdef",

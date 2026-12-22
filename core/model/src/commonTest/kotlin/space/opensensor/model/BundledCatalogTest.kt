@@ -14,7 +14,7 @@ class BundledCatalogTest {
 
     // The current digests, opensensor-space-firmware docs/shared/templates (#86). A desc move keeps them.
     private val cores3Dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
-    private val waveshareDict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40"
+    private val waveshareDict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"
 
     // CrowPanel and ePaper-3.97 are bundled with no reviewed profile, so they render with a derived one.
     private val crowpanelDict = "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243"
@@ -115,8 +115,8 @@ class BundledCatalogTest {
         assertEquals("air-mood", thing.profile.hero)
         assertEquals("pm25_atmospheric_ug_m3", thing.primary?.name)
         val pm25 = thing.datastream("pm25_atmospheric_ug_m3")!!
-        assertEquals("PM2.5 mass concentration", pm25.label("en"))
-        assertEquals("تركيز كتلة الجسيمات PM2.5", pm25.label("ar"))
+        assertEquals("PM2.5 mass concentration · PMS5003T", pm25.label("en"))
+        assertEquals("تركيز كتلة الجسيمات PM2.5 · PMS5003T", pm25.label("ar"))
         assertEquals("µg/m³", pm25.displayUnit)
         assertEquals("who-2021-pm25", pm25.scale?.id)
         assertEquals(PlausibleRange(0.0, 1000.0), pm25.datastream.plausibleRange)
@@ -147,7 +147,7 @@ class BundledCatalogTest {
         val served = BoardTemplate.parse(json, desc = DESC_B)
         val thing = assertNotNull(BundledCatalog.thing("s1", unknownDict, desc = DESC_B, served = listOf(served)))
         assertNull(thing.profile.hero)
-        assertEquals("PM2.5 mass concentration", thing.datastream("pm25_atmospheric_ug_m3")!!.label("en"))
+        assertEquals("PM2.5 mass concentration · PMS5003T", thing.datastream("pm25_atmospheric_ug_m3")!!.label("en"))
         assertEquals("µg/m³", thing.datastream("pm25_atmospheric_ug_m3")!!.displayUnit)
         assertEquals("°C", thing.datastream("ambient_temperature_c")!!.displayUnit)
         // Nothing is hidden, so LIVE carries every key the template maps.
@@ -222,7 +222,7 @@ class BundledCatalogTest {
         val index = ModelJson.parseTemplateIndex(BundledFiles.files.getValue("templates/index.json")).associate { it.dict to it.desc }
         assertEquals(index.getValue(cores3Dict), BundledCatalog.template(cores3Dict)?.key?.desc)
         assertEquals(index.getValue(waveshareDict), BundledCatalog.template(waveshareDict)?.key?.desc)
-        assertEquals(listOf("cores3-telemetry-v6", "crowpanel-epaper-telemetry-v1", "waveshare-sim7670g-telemetry-v6", "waveshare-epaper-397-telemetry-v1"), BundledCatalog.templates.map { it.schema })
+        assertEquals(listOf("cores3-telemetry-v6", "waveshare-sim7670g-telemetry-v7", "crowpanel-epaper-telemetry-v1", "waveshare-epaper-397-telemetry-v1"), BundledCatalog.templates.map { it.schema })
     }
 
     @Test
