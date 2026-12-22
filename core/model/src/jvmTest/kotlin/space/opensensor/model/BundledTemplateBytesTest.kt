@@ -27,17 +27,17 @@ class BundledTemplateBytesTest {
             "templates/" + e.getValue("href").jsonPrimitive.content to e.getValue("desc").jsonPrimitive.content
         }
 
-    /** opensensor-space-firmware 109afb3 `docs/shared/templates`, unchanged since 8d418c7. The template pins equal their index desc. */
+    /** opensensor-space-firmware 0584f1a `docs/shared/templates`. The template pins equal their index desc. */
     private val pinned = mapOf(
-        "templates/index.json" to "f53dc900f2395187096101854a2ef005d9f32a8a5ed2a283ee47083ac556cde6",
+        "templates/index.json" to "099acd20bcf83bfeb4f0b0a7758107c832f6444caa4e736a15ce82724a9e5e8c",
         "templates/elecrow-crowpanel-epaper-42/c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243.json" to
             "838a4e0627abc976a774a7d06a390b42e3d08ab008a2804f09a7959c2c71ecca",
         "templates/m5stack-cores3/336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309.json" to
             "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319",
         "templates/waveshare-esp32-s3-epaper-397/ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db.json" to
             "8957ac81d169e66bed8e7e4b82b09374aa1d9ca447165d87d9cdacadaaf0f0dd",
-        "templates/waveshare-esp32-s3-sim7670g/c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40.json" to
-            "4a5c4c3c0d337a3ab2797cb4d86cc2f54244b9c83a3a676df5fc1dcbe9363a3b",
+        "templates/waveshare-esp32-s3-sim7670g/b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8.json" to
+            "1e60a35ec77fd9e63cb5e14420ed4a51df71b099b39b6e898e95bdfd891f5028",
     )
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

@@ -41,7 +41,11 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
         return Source(group, check.columns.map(column))
     }
 
-    /** Captures row [i] of [source], kept at index [keptIndex], and its cleaned metric values from [tier]. */
+    /**
+     * Captures row [i] of [source], kept at index [keptIndex], and from [tier] its value of each cleaned
+     * metric the check judges ([RowCheck.judged]). A metric of another sensor stays `NaN`, so a flag of
+     * this check never takes a row from it.
+     */
     fun add(source: Source, keptIndex: Int, i: Int, tier: Aggregator.Columns?) {
         val g = source.group
         if (g.size == g.kept.size) g.grow()
@@ -52,7 +56,9 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
             g.values[k][at] = if (col != null && col.has(i)) col.values[i] else Double.NaN
         }
         if (tier != null && aggregator != null) {
-            for (j in g.clean.indices) g.clean[j][at] = aggregator.valueOf(tier, aggregator.cleaned[j], i)
+            for (j in g.clean.indices) {
+                g.clean[j][at] = if (aggregator.cleanedColumn(j) in g.check.judged) aggregator.valueOf(tier, aggregator.cleaned[j], i) else Double.NaN
+            }
         }
     }
 

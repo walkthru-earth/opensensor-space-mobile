@@ -80,7 +80,8 @@ class TodayFormatTest {
 
         info.value = WAVESHARE.copy(thing = "st-1")
         val value = todaySoFar(info, observe, zone, flowOf(1_767_225_600L)).filterNotNull().first()
-        assertEquals(TodaySoFar(12.5f, 30, 0.5f, AirMetrics.PM25_CORRECTED), value)
+        assertEquals(TodaySoFar(12.5f, 30, 0.5f, value.metric), value)
+        assertEquals(AirMetrics.PM25_CORRECTED.id to "PMS5003T", value.metric.id to value.metric.sensorName)
         assertEquals(Pm25Basis.CORRECTED, value.metric.basis)
         assertEquals(listOf("st-1", "st-1"), seen)
     }
@@ -88,13 +89,14 @@ class TodayFormatTest {
     @Test
     fun todaySoFarFallsBackToRawLabelledRawWithoutAValidHumidity() = runTest {
         val observe = { _: String, metric: MetricSpec, window: HistoryWindow ->
-            val mean = if (metric == AirMetrics.PM25) 18f else null
+            val mean = if (metric.id == AirMetrics.PM25.id) 18f else null
             flowOf(
                 HistorySeries(metric, HistoryRange.DAY, window.fromS, window.toS, emptyList(), validRows = if (mean == null) 0 else 30, expectedRows = 60, mean = mean, max = mean, binned = false),
             ) as Flow<HistorySeries>
         }
         val value = todaySoFar(MutableStateFlow<DeviceInfo?>(WAVESHARE.copy(thing = "st-1")), observe, TimeZone.UTC, flowOf(1_767_225_600L)).filterNotNull().first()
-        assertEquals(TodaySoFar(18f, 30, 0.5f, AirMetrics.PM25), value)
+        assertEquals(TodaySoFar(18f, 30, 0.5f, value.metric), value)
+        assertEquals(AirMetrics.PM25.id to "PMS5003T", value.metric.id to value.metric.sensorName)
         assertEquals(Pm25Basis.RAW, value.metric.basis)
     }
 
@@ -125,7 +127,7 @@ class TodayFormatTest {
         runCurrent()
         job.cancel()
         val after = seen.last()
-        assertNotEquals(AirMetrics.PM25_CORRECTED, after.metric, "the served template has no particles")
+        assertNotEquals(AirMetrics.PM25_CORRECTED.id, after.metric.id, "the served template has no particles")
         assertEquals(todayMetrics(DeviceCapabilities.from(info.value, listOf(revised))).first(), after.metric)
     }
 
@@ -161,11 +163,11 @@ class TodayFormatTest {
     fun todaySoFarOfAThingWithoutParticlesAveragesItsFirstPrimary() {
         val soil = SoilFixture.capabilities()
         assertEquals(listOf(SoilFixture.MOISTURE), todayMetrics(soil).map { it.id })
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM25), todayMetrics(DeviceCapabilities.from(WAVESHARE)))
+        assertEquals(listOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id), todayMetrics(DeviceCapabilities.from(WAVESHARE)).map { it.id })
         assertEquals(emptyList(), todayMetrics(DeviceCapabilities.NONE))
     }
 
     private companion object {
-        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
+        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
     }
 }

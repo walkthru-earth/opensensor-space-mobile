@@ -42,6 +42,8 @@ data class ThingDatastream(
     val scale: Scale? = null,
     /** Unit text the screens show, null for a unitless column. */
     val displayUnit: String? = datastream.unit,
+    /** The sensor's name, only where several sensors of the thing measure one quantity, see [SensorNames]. */
+    val sensorName: String? = null,
 ) {
     val name: String get() = datastream.name
 
@@ -90,6 +92,7 @@ class Thing private constructor(
             decimals = profile.decimalsOf(ds),
             scale = profile.scales[ds.name],
             displayUnit = profile.displayUnitOf(ds),
+            sensorName = profile.sensors[ds.name],
         )
     }
 

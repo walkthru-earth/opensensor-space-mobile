@@ -82,6 +82,9 @@ class Aggregator(
     internal val cleaned: IntArray = metrics.indices.filter { metrics[it].cleanable }.toIntArray()
     private val c = cleaned.size
 
+    /** The stored column [cleaned] metric [j] reads its value from. */
+    internal fun cleanedColumn(j: Int): String = metrics[cleaned[j]].column
+
     private var capacity = 16
     private var slots = 0
     private var slotRes = IntArray(capacity)
@@ -292,8 +295,8 @@ class Aggregator(
 
     /**
      * The [RowChecks.FLAGS_ID] companion of a slot with flagged rows, its count and the OR of their
-     * flags, and the [RowChecks.cleanId] companion of each [cleaned] metric with values, over the rows
-     * that passed. A float holds every flag mask up to bit 23 exactly.
+     * flags, and the [RowChecks.cleanId] companion of each [cleaned] metric a flag took a value from, over
+     * the rows that passed. A metric no flag speaks for has none, so nothing says it was checked. A float holds every flag mask up to bit 23 exactly.
      */
     private fun addCompanions(slot: Int, per: MutableMap<String, MetricAgg>) {
         val mask = flaggedMask[slot].toFloat()
@@ -301,7 +304,7 @@ class Aggregator(
         for (j in 0 until c) {
             val k = cleaned[j]
             val at = slot * m + k
-            if (n[at] == 0) continue
+            if (flaggedN[slot * c + j] == 0) continue
             val left = n[at] - flaggedN[slot * c + j]
             val mean = if (left > 0) ((sum[at] - flaggedSum[slot * c + j]) / left).toFloat() else 0f
             per[RowChecks.cleanId(metrics[k].id)] = MetricAgg(left, mean, mean, mean)

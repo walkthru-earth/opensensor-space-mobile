@@ -3,6 +3,7 @@ package space.opensensor.today
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import space.opensensor.family.air.AirFamily
+import space.opensensor.family.air.air
 import space.opensensor.model.Capability
 import space.opensensor.model.Role
 import space.opensensor.model.Thing
@@ -20,6 +21,9 @@ interface FamilyPresenter {
 
     /** Cards this family adds in Detailed and Developer. */
     fun detailedCards(state: TodayUiState): List<TodayCard>
+
+    /** The column whose sensor the family's cards read alone, so [TodayCard.SENSORS] lists the others. Null when they list every sensor. */
+    fun headline(thing: Thing): ThingDatastream? = null
 
     /** True when the board card shows the LIVE temperature. */
     fun boardTemperature(state: TodayUiState): Boolean
@@ -47,6 +51,8 @@ object HeroRegistry {
  * card. Ambient temperature, the other particle sizes and the size bins get their own cards.
  */
 object AirPresenter : FamilyPresenter {
+    override fun headline(thing: Thing): ThingDatastream? = thing.air?.let { thing.datastream(it.pm25.name) }
+
     override fun simpleCards(state: TodayUiState): List<TodayCard> =
         if (state.showsAirCards && state.capabilities.ambientTemperature) listOf(TodayCard.ENVIRONMENT) else emptyList()
 

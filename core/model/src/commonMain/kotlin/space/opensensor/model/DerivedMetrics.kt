@@ -33,6 +33,13 @@ interface RowCheck {
     val columns: List<String>
 
     /**
+     * The stored columns a flag of this check speaks for, those of the one sensor it reads. Only a
+     * metric of such a column leaves a flagged row out. A column of any other sensor of the board keeps
+     * its rows and has no flag, whatever this check finds.
+     */
+    val judged: Set<String>
+
+    /**
      * One flag bitmask per row, 0 for a row that passed. Rows come in time order. [timeMs] holds each
      * row's event time in epoch milliseconds and [values] one array per [columns] entry, `NaN` for a
      * missing value.

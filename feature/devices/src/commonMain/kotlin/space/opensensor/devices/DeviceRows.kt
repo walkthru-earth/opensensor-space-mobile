@@ -292,7 +292,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val metric = day.metric
         val step = line.step
         val (dayOfMonth, month) = DeviceText.utcDayMonth(day.startEpochS)
-        val label = metric.basis?.let { pm25Label(it) } ?: metric.label(preferredLanguage())
+        val label = metric.basis?.let { pm25Label(it, metric.sensorName) } ?: metric.label(preferredLanguage())
         val date = "$dayOfMonth ${stringResource(MONTHS[month - 1])}"
         // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit.
         val template = stringResource(if (step != null) Res.string.scan_archive_day else Res.string.scan_archive_day_plain)

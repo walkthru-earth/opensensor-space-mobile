@@ -13,6 +13,7 @@ import space.opensensor.model.LocalizedText
 import space.opensensor.model.PlausibleRange
 import space.opensensor.model.Role
 import space.opensensor.model.RowFormula
+import space.opensensor.model.SensorNames
 import space.opensensor.model.ValidityGate
 import space.opensensor.units.UcumDisplay
 import kotlin.concurrent.Volatile
@@ -76,6 +77,14 @@ data class MetricSpec(
      * derived views. Pickers list it after the measurements, and Simple never offers it.
      */
     val auxiliary: Boolean = false,
+    /**
+     * The sensor that measures it, the template's `opensensor:procedure`, or null when it names none.
+     * One [property] may come from several sensors of a board, so two metrics are the same quantity of
+     * the same sensor only when both match ([sameSource]).
+     */
+    val procedure: String? = null,
+    /** The name of that sensor, only where several of the board measure one quantity ([AppProfile.sensors]). */
+    val sensorName: String? = null,
 ) {
     init {
         require(healthScale == null || healthScale.unit == unit) { "a health scale reads only its own unit ($unit)" }
@@ -106,6 +115,19 @@ data class MetricSpec(
      * with a health scale rolled up as a mean, so Simple judges its step on the rows that passed.
      */
     val cleanable: Boolean get() = banded && aggregate == Aggregate.MEAN
+
+    /** True when [other] is the same quantity from the same sensor, as a column and its corrected view are. */
+    fun sameSource(other: MetricSpec): Boolean = property == other.property && procedure == other.procedure
+
+    /** This metric with the words [own] shows it with on one Thing, its label, sensor, basis and primary flag. */
+    internal fun shownAs(own: MetricSpec): MetricSpec = copy(
+        label = own.label,
+        labels = own.labels,
+        procedure = own.procedure,
+        sensorName = own.sensorName,
+        basis = own.basis,
+        primary = own.primary,
+    )
 
     /** The label in [language], else the English one. */
     fun label(language: String): String = labels?.get(language) ?: label
@@ -179,6 +201,8 @@ object Metrics {
             labels = labels,
             decimals = profile.decimalsOf(ds),
             auxiliary = ds.role == Role.AUXILIARY_INFORMATION,
+            procedure = ds.sensor?.procedure,
+            sensorName = profile.sensors[ds.name],
         )
     }
 
@@ -218,7 +242,7 @@ object Metrics {
         return MetricSpec(
             id = ds.name,
             column = from.first(),
-            label = metric.label,
+            label = SensorNames.label(metric.label, shown?.sensorName),
             unit = shown?.unit ?: ds.unit.orEmpty(),
             sourceUnit = ds.unit,
             gate = ds.validWhen,
@@ -233,6 +257,8 @@ object Metrics {
             primary = shown?.primary ?: false,
             decimals = shown?.decimals ?: profile.decimalsOf(ds),
             auxiliary = shown?.auxiliary ?: false,
+            procedure = if (shown != null) shown.procedure else ds.sensor?.procedure,
+            sensorName = shown?.sensorName,
         )
     }
 
@@ -255,11 +281,14 @@ object Metrics {
     /**
      * [metrics] in the stable order a picker lists them for a Thing of [template]. The metrics
      * [template] defines come first, in its own order, then the rest in the order of [metrics], and the
-     * auxiliary ones last. A null [template] keeps the order of [metrics], the auxiliary ones last.
+     * auxiliary ones last. Each metric [template] defines shows as that template names it, with its own
+     * label, sensor and primary flag, since two boards may give one column to different sensors. A null
+     * [template] keeps [metrics] and their order, the auxiliary ones last.
      */
     fun pickerOrder(metrics: List<MetricSpec>, template: BoardTemplate?): List<MetricSpec> {
-        val own = template?.let { of(it) }.orEmpty().withIndex().associate { (i, m) -> m.id to i }
-        return metrics.sortedWith(compareBy<MetricSpec> { it.auxiliary }.thenBy { own[it.id] ?: Int.MAX_VALUE })
+        val own = template?.let { of(it) }.orEmpty().withIndex().associateBy { it.value.id }
+        return metrics.map { m -> own[m.id]?.let { m.shownAs(it.value) } ?: m }
+            .sortedWith(compareBy<MetricSpec> { it.auxiliary }.thenBy { own[it.id]?.index ?: Int.MAX_VALUE })
     }
 
     internal fun merge(lists: List<List<MetricSpec>>): List<MetricSpec> {
@@ -284,19 +313,20 @@ object Metrics {
 
     /**
      * The metric History opens on for [metrics], the first primary stored column, or its corrected
-     * view when one exists (#92). The first metric when nothing is primary, null for an empty list.
+     * view when one exists (#92). When nothing is primary, the first metric with a health scale, else the
+     * first one, as [AppProfile.derive] picks a primary. Null for an empty list.
      */
     fun defaultOf(metrics: List<MetricSpec>): MetricSpec? {
-        val first = metrics.firstOrNull { it.primary && !it.derived } ?: return metrics.firstOrNull()
-        return metrics.firstOrNull { it.derived && it.property == first.property && first.basis == Basis.RAW } ?: first
+        val first = metrics.firstOrNull { it.primary && !it.derived } ?: return metrics.firstOrNull { it.banded } ?: metrics.firstOrNull()
+        return metrics.firstOrNull { it.derived && it.sameSource(first) && first.basis == Basis.RAW } ?: first
     }
 
     /**
      * [metrics] without each raw column whose corrected view is also in [metrics], the two sharing one
-     * property. Simple shows the corrected value only, and raw only where no view exists.
+     * property and one sensor. Simple shows the corrected value only, and raw only where no view exists.
      */
     fun withoutViewedRaw(metrics: List<MetricSpec>): List<MetricSpec> {
-        val viewed = metrics.filter { it.basis == Basis.CORRECTED }.mapTo(HashSet()) { it.property }
-        return metrics.filterNot { it.basis == Basis.RAW && it.property in viewed }
+        val views = metrics.filter { it.basis == Basis.CORRECTED }
+        return metrics.filterNot { raw -> raw.basis == Basis.RAW && views.any(raw::sameSource) }
     }
 }

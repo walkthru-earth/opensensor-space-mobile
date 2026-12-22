@@ -369,6 +369,7 @@ class DerivedDayViewTest {
         val above100 = object : RowCheck {
             override val id = "test-above-100-v1"
             override val columns = listOf(AirMetrics.PM25.column)
+            override val judged = setOf(AirMetrics.PM25.column)
             override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
         }
         val thing = "humid-thing"
@@ -399,6 +400,32 @@ class DerivedDayViewTest {
         assertEquals(3L, simple.validRows)
         assertEquals((9f + 30f + 31f) / 3f, simple.mean!!, 1e-4f)
         assertEquals(31f, simple.max)
+    }
+
+    @Test
+    fun aPastDayFlagsOnlyTheSensorItsCheckRead() = runTest {
+        val bytes = severalSensorsHour("pms5003t")
+        val store = Store()
+        val index = Index()
+        val r = ArchiveRecord("thing-a", "hour.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
+        store.files[r.key] = bytes
+        index.put(r)
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }).backfillAll()
+        val hourDay = HUMID_HOUR_S / 86_400
+        val sink = MemorySink()
+        val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
+        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, emptyMap(), (hourDay + 2) * 86_400, tiers = false).daily)
+        val dayBytes = sink.toByteArray()
+        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), derived = derived)
+        val window = HistoryWindow(hourDay * 86_400, (hourDay + 1) * 86_400, TimeZone.UTC)
+        store.reads = 0
+        val left = listOf("pm25_epa", "pm25_atmospheric_ug_m3", "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3").associateWith { id ->
+            val metric = assertNotNull(MetricCatalog.shared.byId(id))
+            reader.observe("thing-a", metric, HistoryRange.DAY, window).first().let { it.validRows to it.withoutFlagged().validRows }
+        }
+        assertEquals(mapOf("pm25_epa" to (5L to 3L), "pm25_atmospheric_ug_m3" to (5L to 3L), "pm25_mass_ug_m3" to (5L to 5L), "sps30_pm25_mass_ug_m3" to (5L to 5L)), left)
+        assertEquals(0, store.reads, "the day comes from its day file")
     }
 
     @Test

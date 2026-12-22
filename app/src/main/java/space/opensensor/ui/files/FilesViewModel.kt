@@ -110,12 +110,12 @@ internal data class FileSummaryRequest(val thing: String, val files: List<Archiv
  * ([MetricCatalog.union]), in the stable order of the thing's own [template] ([Metrics.pickerOrder]).
  */
 internal fun fileChartMetrics(summaries: List<FileSummary>, detailed: Boolean, catalog: List<MetricSpec>, template: BoardTemplate? = null): List<MetricSpec> {
-    val viewed = catalog.filter { m -> m.basis == Basis.CORRECTED && (summaries.isEmpty() || summaries.any { (it.agg(m)?.n ?: 0) > 0 }) }
-        .mapTo(HashSet()) { it.property }
-    return Metrics.pickerOrder(catalog, template).filter { m ->
+    val ordered = Metrics.pickerOrder(catalog, template)
+    val views = ordered.filter { m -> m.basis == Basis.CORRECTED && (summaries.isEmpty() || summaries.any { (it.agg(m)?.n ?: 0) > 0 }) }
+    return ordered.filter { m ->
         when (m.basis) {
-            Basis.CORRECTED -> m.property in viewed
-            Basis.RAW -> detailed || (m.primary && m.property !in viewed)
+            Basis.CORRECTED -> m in views
+            Basis.RAW -> detailed || (m.primary && views.none(m::sameSource))
             null -> detailed || m.primary
         }
     }

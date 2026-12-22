@@ -368,10 +368,12 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     var selected by remember(state.range, state.toS, state.metric) { mutableStateOf<HistoryColumn?>(null) }
     BrandCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(metricLabel(state.metric), heading = true)
-            Spacer(Modifier.width(6.dp))
-            Eyebrow(units.unit(state.metric.unit), uppercase = false)
-            Spacer(Modifier.weight(1f))
+            // A label that names its sensor is long, so it wraps and the unit and coverage keep their room.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Eyebrow(metricLabel(state.metric), Modifier.weight(1f, fill = false), heading = true)
+                Spacer(Modifier.width(6.dp))
+                Eyebrow(units.unit(state.metric.unit), uppercase = false)
+            }
             if (s != null && !s.isEmpty) Eyebrow(stringResource(Res.string.history_covered, (s.coverage * 100).toInt()), uppercase = false)
         }
         Spacer(Modifier.height(8.dp))

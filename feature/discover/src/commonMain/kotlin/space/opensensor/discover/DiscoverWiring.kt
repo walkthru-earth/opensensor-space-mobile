@@ -34,8 +34,8 @@ class DiscoverPorts(
     val tracks: CellTrackReader,
     /** Wall clock in nanoseconds, the end of a moving Thing's track. */
     val nowNs: () -> Long,
-    /** Metrics the phone knows, used to find each own Thing's newest reading. */
-    val metrics: Flow<List<MetricSpec>> = MetricCatalog.shared.union,
+    /** The metrics of one own Thing by UUID ([MetricCatalog.observe]), used to find its newest reading. */
+    val metrics: (thing: String) -> Flow<List<MetricSpec>>,
 )
 
 /**

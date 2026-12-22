@@ -1,6 +1,8 @@
 package space.opensensor.data.protocol
 
+import space.opensensor.model.GateValue
 import space.opensensor.model.Thing
+import space.opensensor.model.stateGate
 import kotlin.time.Instant
 
 /**
@@ -19,8 +21,22 @@ class LiveReading(val sample: LiveSample, val thing: Thing) {
     /** True when this sample carries [column]'s key, even as `null`. An absent key means the board has no such field. */
     fun carries(column: String): Boolean = keyOf(column)?.let(sample::has) == true
 
-    /** The value of [column] now, null when LIVE does not show it or the board has no reading now. */
-    fun value(column: String): Double? = keyOf(column)?.let(sample::get)?.takeIf { it.isFinite() }
+    /**
+     * The value of [column] now. Null when LIVE does not show it, when the board has no reading now or
+     * when the status column its template gate reads (`opensensor:valid_when`) is not valid in this
+     * sample. So an absent, warming up or failed sensor has no reading, never a zero.
+     */
+    fun value(column: String): Double? = if (gateOpen(column)) raw(column) else null
+
+    private fun raw(column: String): Double? = keyOf(column)?.let(sample::get)?.takeIf { it.isFinite() }
+
+    /** False only when this sample carries the status that gates [column] and it is not a valid one. */
+    private fun gateOpen(column: String): Boolean {
+        val gate = thing.stateGate(column) ?: return true
+        if (!carries(gate.column)) return true
+        if (gate.value !is GateValue.Number) return true
+        return gate.accepts(raw(gate.column))
+    }
 
     /** [value] as an integer code, for a code column such as a sensor state. */
     fun code(column: String): Int? = value(column)?.takeIf { it == kotlin.math.floor(it) }?.toInt()

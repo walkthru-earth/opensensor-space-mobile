@@ -398,8 +398,8 @@ class HistorySeriesReader(
                 // Both scales come from the TIMESTAMP unit, so a file in another unit is read right or refused.
                 val utcScale = UtcColumns.nanosPerUnit(utcLeaf)
                 val estScale = estLeaf?.let(UtcColumns::nanosPerUnit) ?: 1L
-                // The stored check flags of each row (#91), for a metric whose clean values leave flagged rows out.
-                val flagsName = RowChecks.FLAGS_COLUMN.takeIf { metric.cleanable }
+                // The stored check flags of each row (#91), for a cleanable metric of the sensor the flags speak for.
+                val flagsName = RowChecks.FLAGS_COLUMN.takeIf { metric.cleanable && RowChecks.judges(keyValues, metric.column) }
                 val wanted = listOfNotNull(utcLeaf.name, estLeaf?.name, "boot_id_hi", "boot_id_lo", ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
                 // Rows dated by an estimate have a null UTC, so only a file without them can prune by UTC.
                 val range = UtcColumns.nsToUnit(fromNs, utcScale) until UtcColumns.nsToUnitCeil(toNs, utcScale)

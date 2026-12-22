@@ -50,7 +50,7 @@ object AirFamily : DerivedMetricProvider {
     val PARTICLE_BINS: List<String> = listOf("gt03", "gt05", "gt10", "gt25", "gt50", "gt100").map { "particles_${it}_per_01l" }
 
     override fun derive(template: BoardTemplate): List<DerivedMetric> {
-        val air = AirColumns.of(template)?.takeIf { it.epa } ?: return emptyList()
+        val air = AirColumns.all(template).firstOrNull { it.epa } ?: return emptyList()
         val cf1 = air.pm25Cf1 ?: return emptyList()
         val rh = air.humidity ?: return emptyList()
         val corrected = cf1.copy(
@@ -65,11 +65,13 @@ object AirFamily : DerivedMetricProvider {
 
     /**
      * The stored quality checks ([AirQc], #91) for a template that stores a PM2.5, with the PM1, PM10,
-     * RH and count bins it declares. Every other template gets none.
+     * RH and count bins of one sensor ([AirColumns.checked]). They judge the columns of that sensor only.
+     * Every other template gets none.
      */
     override fun rowCheck(template: BoardTemplate): RowCheck? {
-        val air = AirColumns.of(template) ?: return null
-        return AirQc(air.pm1?.name, air.pm25.name, air.pm10?.name, air.humidity?.name, air.bins.map { it.name })
+        val air = AirColumns.checked(template) ?: return null
+        val judged = template.datastreams.filter { it.sensor?.procedure == air.pm25.sensor?.procedure }.mapTo(LinkedHashSet()) { it.name }
+        return AirQc(air.pm1?.name, air.pm25.name, air.pm10?.name, air.humidity?.name, air.bins.map { it.name }, judged)
     }
 
     override fun capabilitiesOf(thing: Thing): Set<Capability> = buildSet {

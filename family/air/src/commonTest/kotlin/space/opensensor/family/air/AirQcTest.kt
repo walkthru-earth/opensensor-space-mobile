@@ -15,8 +15,9 @@ import kotlin.test.assertNull
  */
 class AirQcTest {
     private val bins = AirFamily.PARTICLE_BINS
+    private val judged = assertNotNull(BundledCatalog.template(LiveFixtures.waveshareDict)).datastreams.filter { it.sensor?.procedure == "pms5003t" }.map { it.name }.toSet()
     private fun qc(bins: List<String>) =
-        AirQc(AirFamily.PM1_ATMOSPHERIC, AirFamily.PM25_ATMOSPHERIC, AirFamily.PM10_ATMOSPHERIC, AirFamily.RELATIVE_HUMIDITY, bins)
+        AirQc(AirFamily.PM1_ATMOSPHERIC, AirFamily.PM25_ATMOSPHERIC, AirFamily.PM10_ATMOSPHERIC, AirFamily.RELATIVE_HUMIDITY, bins, judged)
     private val check = qc(bins)
 
     /** [rows] as the check columns the daily builder hands [AirQc], NaN where a value is missing. */
@@ -95,6 +96,6 @@ class AirQcTest {
         val waveshare = assertNotNull(BundledCatalog.template(LiveFixtures.waveshareDict))
         val qc = assertNotNull(AirFamily.rowCheck(waveshare))
         assertEquals(qc(bins.filter { waveshare.datastream(it) != null }), qc)
-        assertNull(AirFamily.rowCheck(waveshare.copy(datastreams = waveshare.datastreams.filter { it.name != AirFamily.PM25_ATMOSPHERIC }, primary = null)))
+        assertNull(AirFamily.rowCheck(waveshare.copy(datastreams = waveshare.datastreams.filter { it.property?.id != AirProperty.PM25 }, primary = null)))
     }
 }

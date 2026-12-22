@@ -32,6 +32,12 @@ interface DerivedArchivedFileQueries : ArchivedFileDao {
     override fun observeUploadedThings(): Flow<List<String>> =
         observeAll().map { rows -> rows.filter { it.uploadedAtEpochMs != null }.map { it.thing }.distinct() }
 
+    override fun observeThingTemplateKeys(): Flow<List<ThingTemplateKey>> = observeAll().map { rows ->
+        rows.filter { it.dictionarySha256 != null || it.templateSha256 != null }.groupBy { Triple(it.thing, it.dictionarySha256, it.templateSha256) }.map { (key, list) ->
+            ThingTemplateKey(key.first, key.second, key.third, list.mapNotNull { it.lastUtcNs }.maxOrNull(), list.maxOf { it.syncedAtEpochMs })
+        }
+    }
+
     override fun observeAnyNeverIndexed(): Flow<Boolean> = observeAll().map { rows -> rows.any { it.indexedAtEpochMs == null } }
 
     override fun observeLatestTimed(): Flow<List<ThingTimedEnd>> = observeAll().map { rows ->

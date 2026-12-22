@@ -14,7 +14,7 @@ class LiveReadingTest {
     private fun thing(dict: String): Thing = assertNotNull(BundledCatalog.thing("thing", dict))
 
     private val cores3 = thing("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
-    private val waveshare = thing("c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
+    private val waveshare = thing("b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
 
     @Test
     fun `CoreS3 reads its board temperature from imu_t and hides the always null t and rh`() {
@@ -36,6 +36,33 @@ class LiveReadingTest {
         assertEquals(23.7, reading.value("ambient_temperature_c")!!, 0.0)
         assertEquals(58.1, reading.value("relative_humidity_percent")!!, 0.0)
         assertFalse(reading.declares("imu_temperature_c"), "Waveshare has no board temperature")
+    }
+
+    @Test
+    fun `three sensors of one quantity stay three values`() {
+        val sample = """{"pms":4,"pm25":5.5,"sen":4,"m1":3.1,"m25":7.2,"m4":7.9,"m10":8.4,"co2":612,"sps":4,"s25":9.3}"""
+        val reading = LiveReading(LiveSample.parse(sample), waveshare)
+        assertEquals(5.5, reading.value("pm25_atmospheric_ug_m3")!!, 0.0)
+        assertEquals(7.2, reading.value("pm25_mass_ug_m3")!!, 0.0)
+        assertEquals(9.3, reading.value("sps30_pm25_mass_ug_m3")!!, 0.0)
+        assertEquals(612.0, reading.value("co2_ppm")!!, 0.0)
+    }
+
+    @Test
+    fun `a sensor that is not valid has no reading and leaves the others alone`() {
+        // Status 0 missing 1 warming 2 stale 3 sensor error. A stray number never shows as a reading.
+        for (status in 0..3) {
+            for (stray in listOf("null", "0", "0.0")) {
+                val sample = """{"pms":4,"pm25":5.5,"sen":$status,"m25":$stray,"co2":$stray,"sps":$status,"s25":$stray}"""
+                val reading = LiveReading(LiveSample.parse(sample), waveshare)
+                listOf("pm25_mass_ug_m3", "co2_ppm", "sps30_pm25_mass_ug_m3").forEach { assertNull(reading.value(it), "$it at $status") }
+                assertEquals(5.5, reading.value("pm25_atmospheric_ug_m3")!!, 0.0)
+                assertEquals(status, reading.code("sps30_status"))
+            }
+        }
+        // A real zero of a valid sensor is a reading.
+        assertEquals(0.0, LiveReading(LiveSample.parse("""{"sps":4,"s25":0.0}"""), waveshare).value("sps30_pm25_mass_ug_m3")!!, 0.0)
+        assertNull(LiveReading(LiveSample.parse("""{"sps":null,"s25":0.0}"""), waveshare).value("sps30_pm25_mass_ug_m3"))
     }
 
     @Test

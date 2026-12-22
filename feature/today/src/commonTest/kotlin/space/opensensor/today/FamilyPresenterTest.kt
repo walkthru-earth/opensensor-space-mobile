@@ -26,7 +26,7 @@ class FamilyPresenterTest {
         AirFamily.install()
     }
 
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
     private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
     private val crowpanel = DeviceInfo(proto = 3, schema = "crowpanel-epaper-telemetry-v1", dict = "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243")
     private val soilSample = LiveSample.parse("""{"sm":0.31,"st":18.5,"pct":80}""")
