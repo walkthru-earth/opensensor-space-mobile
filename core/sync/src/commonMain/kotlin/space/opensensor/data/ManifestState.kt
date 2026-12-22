@@ -29,6 +29,9 @@ sealed interface ManifestState {
 
     data class Loaded(val files: List<Frame.File>, val end: Frame.ListEnd, val atEpochMs: Long) : ManifestState {
         override val last: Loaded get() = this
+
+        /** The device's file count without the files [plan] ignores, which no row shows. */
+        fun shownCount(plan: SyncPlan?): Long = end.count - (plan?.ignored?.size ?: 0)
     }
 
     /** The most recent `LIST` failed with [message]; [last] remains visible as a previous snapshot. */

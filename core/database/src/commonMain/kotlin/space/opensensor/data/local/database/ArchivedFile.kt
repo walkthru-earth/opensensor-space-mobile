@@ -125,11 +125,13 @@ fun List<ThingTemplateKey>.newestTemplates(templates: FileTemplates = FileTempla
 
 /**
  * The rows the app reads. A `data_` file without a slot name is ignored (`DataFileName.isIgnored`), so it
- * stays in the table and on disk and no list, count or chart holds it. `GLOB` has no alternation, so the
- * hour and the number are a little looser than the name rule.
+ * stays in the table and on disk and no list, count or chart holds it. `GLOB` has no alternation, so two
+ * loose forms come first and the hours 24 to 29, the minutes 05, 35, 10 and 40 and the numbers 00 and 01
+ * are then taken out.
  */
-private const val READ = "(name NOT GLOB '*/data_*' OR name GLOB '*/data_[0-2][0-9][0134][05].parquet' " +
-    "OR name GLOB '*/data_[0-2][0-9][0134][05]_[0-9][0-9].parquet')"
+private const val READ = "(name NOT GLOB '*/data_*' OR ((name GLOB '*/data_[0-2][0-9][0134][05].parquet' " +
+    "OR name GLOB '*/data_[0-2][0-9][0134][05]_[0-9][0-9].parquet') AND name NOT GLOB '*/data_2[4-9]*' " +
+    "AND name NOT GLOB '*/data_??[03]5*' AND name NOT GLOB '*/data_??[14]0*' AND name NOT GLOB '*_0[01].parquet'))"
 
 /**
  * The reads of many rows leave out ignored files ([READ]). [get], the writes and [things] do not, since

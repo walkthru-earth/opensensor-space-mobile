@@ -152,8 +152,9 @@ date of its folder and the file name without `.parquet`, `2026-10-24_data_1300`,
 sets it. A bare name such as `data_1300.parquet` or `day.parquet` comes back every day, so the planner
 matches every file by its full Hive path. `DataFileName` (`:core:model`) is the one reader of the slot
 name `data_HHMM.parquet`, with `_02` to `_99` for a further file of the slot. A `data_` file with any
-other name is ignored on the card, in the cloud and in the phone archive. It is counted in a log line
-and never deleted, renamed or rewritten. `FileChecksum` (`:core:model`) is the
+other name is ignored on the card, in the cloud and in the phone archive, and never deleted, renamed or
+rewritten. The collection and the startup janitor count them in a log line. `CloudCatchUp` skips them as
+`NOT_A_DATA_FILE`. `FileChecksum` (`:core:model`) is the
 one parser and writer of the `file:checksum` multihash, `1220` then 64 hex characters, used by the
 File Item writer, the Collection parser and the planner below.
 

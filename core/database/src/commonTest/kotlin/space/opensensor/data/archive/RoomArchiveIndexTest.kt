@@ -12,6 +12,7 @@ import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.local.database.inMemoryAppDatabase
 import space.opensensor.data.local.database.newestTemplates
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.DataFileName
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -243,11 +244,17 @@ class RoomArchiveIndexTest {
 
         assertEquals(old, index.get(old.key))
         assertEquals(listOf(thing), index.things())
-        // Every slot name is read.
-        val slots = listOf("day=24/data_0000", "day=24/data_1315", "day=24/data_2330_02", "day=24/data_2345_99").map { slotRecord(it, "bb") }
-        slots.forEach { index.put(it) }
-        assertEquals(slots, index.observeThing(thing).first())
+        // The table reads a name exactly when `DataFileName` does, for every hour, minute and number.
+        val names = (0..29).flatMap { h -> (0..59).map { m -> "data_${two(h)}${two(m)}" } } +
+            (0..99).flatMap { n -> listOf("data_0000", "data_1315", "data_2345").map { "${it}_${two(n)}" } } +
+            listOf("data_1300_2", "data_1300_002", "data_130", "data_13000", "data_1300_ab", "data_")
+        names.forEach { index.put(slotRecord("day=24/$it", "bb")) }
+        val slots = names.map { slotRecord("day=24/$it", "bb").name }.filterNot(DataFileName::isIgnored)
+        assertEquals(96 + 3 * 98, slots.size)
+        assertEquals(slots.toSet(), index.observeThing(thing).first().map { it.name }.toSet())
     }
+
+    private fun two(n: Int): String = n.toString().padStart(2, '0')
 
     private fun slotRecord(path: String, sha: String) = "53315f5f-cb85-4d8d-b623-d56266084189".let { thing ->
         ArchiveRecord(thing, "thing=$thing/year=2026/month=10/$path.parquet", 10L, 1L, sha.repeat(32), 5L, "device")

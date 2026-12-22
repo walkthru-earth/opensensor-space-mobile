@@ -222,6 +222,21 @@ class CollectionControllerTest {
     }
 
     @Test
+    fun aListedFileWithoutASlotNameIsLoggedOnceAndNotTaken() = runTest {
+        val links = FakeLinks(backgroundScope)
+        val old = "thing=${links.thing}/year=2026/month=10/day=01/data_1300_${"ab".repeat(16)}_0-89-0.parquet"
+        links.files += FakeArchiveDevice.FakeFile(old, links.files.first().bytes)
+        val controller = controller(links, CountingKeepAlive())
+
+        controller.start(intent())
+        settle(controller)
+
+        assertIs<CollectionState.Done>(controller.state.value)
+        assertEquals(listOf("ignored 1 listed files without a slot name"), logs.filter { "ignored" in it })
+        assertEquals(null, archived(links, old))
+    }
+
+    @Test
     fun aBoardIsDialledAndRecordedByItsBareAddress() = runTest {
         val links = FakeLinks(backgroundScope)
         val controller = controller(links, CountingKeepAlive(), device = "AA:BB:CC:DD:EE:FF")

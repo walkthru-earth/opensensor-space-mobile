@@ -346,7 +346,7 @@ fun FilesScreen(
             if (listing != null) {
                 item(key = "summary") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        val count = listing.end.count
+                        val count = listing.shownCount(plan)
                         val quantity = count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                         Text(
                             if (level.developer) {
@@ -398,7 +398,7 @@ fun FilesScreen(
                         MascotGuide(title = stringResource(Res.string.files_all_synced_title), body = stringResource(Res.string.files_all_synced_body), expression = PeacockExpression.HAPPY)
                     }
                 }
-                if (listing.files.isEmpty()) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
+                if (listing.files.size == (plan?.ignored?.size ?: 0)) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
             }
             groups.forEach { group ->
                 item(key = "g:" + group.key) { GroupHeader(group, level) }
