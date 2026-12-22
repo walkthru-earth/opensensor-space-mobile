@@ -583,6 +583,10 @@ It never blocks the owner from their own data. Upload anyway still goes through 
 above. Upload that is already on stays on, and the card shows the same reason
 (`DeviceUploadState.gapWhileOn`). The app drops an old `collection` answer when the read after a check
 or a save fails, and then says it could not find out. A new link closes both questions.
+Once the board asked for the original data link, the open storage form keeps that field at every level.
+Page 11 `err` `io` means a file the board could not read or too little memory to start the upload. The
+card words it as both, and says the sensor tries again by itself while `state` is `backoff`. It does not
+say that the sensor keeps recording, as page 11 does not tell.
 
 This changes the earlier rule that the phone never holds write credentials. The owner types the
 access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to

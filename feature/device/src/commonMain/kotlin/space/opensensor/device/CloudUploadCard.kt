@@ -45,7 +45,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.CaChange
-import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.OverwriteOutcome
@@ -99,6 +98,7 @@ import space.opensensor.device.resources.upload_err_dns
 import space.opensensor.device.resources.upload_err_expired
 import space.opensensor.device.resources.upload_err_http_refused
 import space.opensensor.device.resources.upload_err_io
+import space.opensensor.device.resources.upload_err_io_note
 import space.opensensor.device.resources.upload_err_not_found
 import space.opensensor.device.resources.upload_err_offline
 import space.opensensor.device.resources.upload_err_region
@@ -273,6 +273,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                     listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
                 }
             }
+            // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
+            if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
         }
         SasExpiryNote(upload)
@@ -525,8 +527,8 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
             val problems = upload.problems(secrets)
             val fields = draft.fields
-            // Every level shows the original data link when the board asks for it.
-            val sourceShown = state.level.detailed || upload.status?.collection == CollectionState.NO_SOURCE_URL
+            // Every level shows the original data link once the board asked for it.
+            val sourceShown = state.level.detailed || form.sourceAsked
 
             @Composable
             fun text(field: UploadField, value: String, placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text) {

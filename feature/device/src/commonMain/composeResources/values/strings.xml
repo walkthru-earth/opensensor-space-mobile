@@ -337,7 +337,8 @@
     <string name="upload_err_connect">Could not reach the store</string>
     <string name="upload_err_tls">The secure connection failed</string>
     <string name="upload_err_timeout">The store did not answer in time</string>
-    <string name="upload_err_io">Could not read the file on the sensor</string>
+    <string name="upload_err_io">The sensor has a file or memory problem</string>
+    <string name="upload_err_io_note">The sensor tries again by itself.</string>
     <string name="upload_err_offline">The sensor has no network</string>
     <string name="upload_err_clock">The sensor does not have the time yet</string>
     <string name="upload_result_saved">Storage saved. Run a test before you turn upload on.</string>

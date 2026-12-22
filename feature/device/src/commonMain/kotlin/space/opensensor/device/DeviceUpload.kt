@@ -132,9 +132,10 @@ class UploadSecrets(val keyId: String? = null, val secret: String? = null, val s
 
 /**
  * The open target form. [draft] never holds a secret, the card keeps those and hands them over on
- * Save. [checked] turns on the required field marks after a refused Save.
+ * Save. [checked] turns on the required field marks after a refused Save. [sourceAsked] is true once
+ * the board asked for the original data link, and stays while the form is open.
  */
-data class UploadForm(val preset: UploadPreset?, val draft: UploadDraft?, val checked: Boolean = false)
+data class UploadForm(val preset: UploadPreset?, val draft: UploadDraft?, val checked: Boolean = false, val sourceAsked: Boolean = false)
 
 /** How the last upload request ended, for the line under the card. */
 enum class DeviceUploadResult {
