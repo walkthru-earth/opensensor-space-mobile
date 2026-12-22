@@ -120,12 +120,15 @@ class CollectionGapLayoutTest {
         for (gap in CollectionGap.entries) {
             runComposeUiTest {
                 var fixes = 0
+                var words = ""
                 setContent {
+                    words = stringResource(gap.words)
                     DoubleText {
                         Box(Modifier.width(320.dp).verticalScroll(rememberScrollState())) { CollectionGapNote(gap, canFix = true) { fixes++ } }
                     }
                 }
-                waitUntil("the hint shows", WAIT_MS) { onAllNodesWithText("without a summary people", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                waitUntil("the hint shows", WAIT_MS) { words.isNotEmpty() && onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithText("without a summary people", substring = true).assertDoesNotExist()
                 if (gap.siteField != null) tap(FILL) else onNodeWithText(STORAGE).assertDoesNotExist()
                 assertEquals(if (gap.siteField != null) 1 else 0, fixes, "$gap")
                 assertNoTextIsCut()

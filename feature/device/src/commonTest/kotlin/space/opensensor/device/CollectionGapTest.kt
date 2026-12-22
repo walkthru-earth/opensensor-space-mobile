@@ -317,4 +317,32 @@ class CollectionGapTest {
         assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
         assertEquals(1, source.statusCalls - before)
     }
+
+    @Test
+    fun aFailedCheckNeverKeepsTheOldOkOnceUploadIsOn() = runTest {
+        val source = board("ok")
+        val c = controller(source)
+        source.statusFails = true
+        c.setUploadOn(true)
+        advanceTimeBy(600_000)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.UNKNOWN), c.dialog.value)
+        assertNull(c.state.value.upload.status?.collection)
+        c.uploadAnyway()
+        c.confirm()
+        advanceTimeBy(600_000)
+        assertEquals(true, c.state.value.upload.stored?.on)
+        assertEquals(CollectionGap.UNKNOWN, c.state.value.upload.gapWhileOn)
+    }
+
+    @Test
+    fun aFailedReadAfterAnUploadActionNeverKeepsTheOldReason() = runTest {
+        val source = board("ok")
+        val c = controller(source)
+        c.setUploadOn(true)
+        source.statusFails = true
+        c.confirm()
+        advanceTimeBy(600_000)
+        assertEquals(true, c.state.value.upload.stored?.on)
+        assertEquals(CollectionGap.UNKNOWN, c.state.value.upload.gapWhileOn)
+    }
 }

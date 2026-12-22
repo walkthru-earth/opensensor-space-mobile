@@ -133,6 +133,7 @@ import space.opensensor.device.resources.upload_field_source_url
 import space.opensensor.device.resources.upload_field_style
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
+import space.opensensor.device.resources.upload_gap_effect
 import space.opensensor.device.resources.upload_key_advice
 import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
@@ -227,7 +228,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         val title = stringResource(SharedRes.string.upload_title)
         CardHeader(
             title,
-            info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
+            info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
         )
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))

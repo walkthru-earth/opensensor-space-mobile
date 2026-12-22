@@ -7,13 +7,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -23,11 +23,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.UploadField
-import space.opensensor.designsystem.InfoNote
+import space.opensensor.designsystem.BodyText
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.WarningNote
@@ -108,6 +110,8 @@ fun FollowPointer(state: DeviceConfigUiState, list: LazyListState, onAction: (De
     val latest by rememberUpdatedState(onAction)
     LaunchedEffect(pointer) {
         if (pointer !is DeviceConfigPointer.Site || pointer.reached) return@LaunchedEffect
+        // A page that just opened, as after a rotation, has no items until its first layout.
+        snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > 0 }
         siteCardIndex(list.layoutInfo.totalItemsCount, sections)?.let { list.scrollToItem(it) }
         latest(DeviceConfigAction.PointerReached)
     }
@@ -132,14 +136,14 @@ private fun CollectionGap.fixLabel(): String = stringResource(if (siteField != n
 
 /**
  * The card's hint while upload is on. Upload stays on. The button leads to the missing owner detail.
- * A storage reason has none, as the card's own Change storage button sits right below.
+ * A storage reason has none, as the card's own Change storage button sits right below. What a missing
+ * summary means for the files is in the card's info sheet.
  */
 @Composable
 internal fun CollectionGapNote(gap: CollectionGap, canFix: Boolean, onFix: () -> Unit) {
     Column(Modifier.testTag("upload-gap").semantics { liveRegion = LiveRegionMode.Polite }) {
         Spacer(Modifier.height(8.dp))
         WarningNote(stringResource(gap.words))
-        InfoNote(stringResource(Res.string.upload_gap_effect))
         if (gap.siteField != null) {
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(gap.fixLabel(), onClick = onFix, enabled = canFix)
@@ -155,18 +159,18 @@ internal fun CollectionGapNote(gap: CollectionGap, canFix: Boolean, onFix: () ->
 internal fun CollectionGapDialog(gap: CollectionGap, onFix: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.upload_gap_title), Modifier.semantics { heading() }) },
+        title = { FitText(stringResource(Res.string.upload_gap_title), Modifier.semantics { heading() }) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(gap.words))
+                BodyText(stringResource(gap.words))
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(Res.string.upload_gap_effect))
+                BodyText(stringResource(Res.string.upload_gap_effect))
             }
         },
         confirmButton = { PillButton(gap.fixLabel(), onClick = onFix) },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) }
-            TextButton(onClick = onUploadAnyway) { Text(stringResource(Res.string.upload_gap_anyway)) }
+            TextButton(onClick = onDismiss) { FitText(stringResource(SharedRes.string.action_cancel)) }
+            TextButton(onClick = onUploadAnyway) { FitText(stringResource(Res.string.upload_gap_anyway)) }
         },
     )
 }

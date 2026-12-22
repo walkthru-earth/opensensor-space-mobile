@@ -581,7 +581,8 @@ For any value but `ok`, a missing one, one this app does not know and a failed r
 names what is missing and offers to fill in the owner details or to upload anyway (`CollectionGap`).
 It never blocks the owner from their own data. Upload anyway still goes through the confirmation
 above. Upload that is already on stays on, and the card shows the same reason
-(`DeviceUploadState.gapWhileOn`).
+(`DeviceUploadState.gapWhileOn`). The app drops an old `collection` answer when the read after a check
+or a save fails, and then says it could not find out. A new link closes both questions.
 
 This changes the earlier rule that the phone never holds write credentials. The owner types the
 access key, secret, `sck_` key or SAS into the card. The card keeps it in memory only, hands it to

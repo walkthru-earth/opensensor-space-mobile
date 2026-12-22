@@ -28,6 +28,7 @@ import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestState
@@ -205,7 +206,7 @@ internal class DeviceUploadController(
                         rejected = field,
                         form = it.form?.copy(checked = true),
                         stored = reread?.first ?: it.stored,
-                        status = reread?.second ?: it.status,
+                        status = if (reread == null) it.status else it.status.readBack(reread.second),
                     )
                 }
                 return@launchOnLink
@@ -221,7 +222,7 @@ internal class DeviceUploadController(
                     working = false,
                     stale = target == null,
                     stored = target ?: it.stored,
-                    status = status ?: it.status,
+                    status = it.status.readBack(status),
                     form = if (confirmed) null else it.form,
                     // The test belonged to the target it ran on.
                     test = null,
@@ -348,7 +349,7 @@ internal class DeviceUploadController(
         _state.value = s.copy(working = true, result = null, rejected = null)
         launchOnLink { gen ->
             val status = freshStatus()
-            update(gen) { it.copy(working = false, status = status ?: it.status) }
+            update(gen) { it.copy(working = false, status = it.status.readBack(status)) }
             if (gen == generation) onRead(CollectionGap.of(status?.collection))
         }
     }
@@ -361,7 +362,7 @@ internal class DeviceUploadController(
         if (_state.value.supported != true) return
         launchOnLink { gen ->
             val status = freshStatus()
-            update(gen) { it.copy(status = status ?: it.status?.copy(collection = null)) }
+            update(gen) { it.copy(status = it.status.readBack(status)) }
         }
     }
 
@@ -440,7 +441,7 @@ internal class DeviceUploadController(
             } catch (e: Exception) {
                 val (result, field) = failure(e)
                 val reread = readAfter(result)
-                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = reread?.second ?: it.status) }
+                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = if (reread == null) it.status else it.status.readBack(reread.second)) }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -450,7 +451,7 @@ internal class DeviceUploadController(
                     working = false,
                     stale = target == null,
                     stored = target ?: it.stored,
-                    status = status ?: it.status,
+                    status = it.status.readBack(status),
                     form = if (closeForm && result == done) null else it.form,
                     test = if (clearTest) null else it.test,
                     result = result,
@@ -466,6 +467,12 @@ internal class DeviceUploadController(
     } catch (_: Exception) {
         null
     }
+
+    /**
+     * The status after page 11 was read again as [fresh]. A failed read keeps the old counters and
+     * drops `collection`, as that answer belongs to the settings and owner details it was read with.
+     */
+    private fun UploadStatus?.readBack(fresh: UploadStatus?): UploadStatus? = fresh ?: this?.copy(collection = null)
 
     private suspend fun readStatusQuietly() = try {
         source.readUploadStatus()
