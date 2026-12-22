@@ -145,6 +145,10 @@ data class TodayUiState(
     /** The board's power columns, found by observed property. */
     val power: BoardPower = BoardPower.of(capabilities.thing)
 
+    /** The other sensors beside the headline one, each with its own readings. Empty where the presenter lists them already. */
+    val otherSensors: List<SensorReadings> =
+        capabilities.thing?.takeIf { presenter.headlineOnly }?.let(::otherSensors).orEmpty()
+
     val cards: List<TodayCard> get() = todayCards(this)
 
     /**
@@ -174,6 +178,9 @@ enum class TodayCard(val key: String) {
 
     /** The thing's other primary and measured columns, for a family without its own cards. */
     METRICS("metrics"),
+
+    /** The board's other sensors that measure what the headline sensor measures too, see [otherSensors]. */
+    SENSORS("sensors"),
     BOARD("board"),
     STORAGE("storage"),
     DEVICE_INFO("info"),
@@ -185,7 +192,9 @@ enum class TodayCard(val key: String) {
  * the clock. The
  * [FamilyPresenter] adds its own cards after today so far and after the batch estimate, so the air
  * family keeps its environment, readings and particle cards and any other thing gets one card of
- * its other readings. Conditional cards sit after the first one, so a level change never moves the
+ * its other readings. A thing with several sensors for one quantity gets a card of the other
+ * sensors, whether the headline one answers or not. Conditional cards sit after the first one, so a
+ * level change never moves the
  * top of the list.
  */
 fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
@@ -199,6 +208,7 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
     if (state.level.detailed) {
         if (state.showsBatchEstimate) add(TodayCard.BATCH_ESTIMATE)
         addAll(presenter.detailedCards(state))
+        if (state.otherSensors.isNotEmpty()) add(TodayCard.SENSORS)
         if (presenter.boardTemperature(state) || state.power.battery != null) add(TodayCard.BOARD)
         add(TodayCard.STORAGE)
         if (state.snapshot.info != null) add(TodayCard.DEVICE_INFO)

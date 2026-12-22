@@ -36,8 +36,10 @@ object AirProperty {
 }
 
 /**
- * The air columns of one template, each found by its `opensensor:property` ([AirProperty]). Null
- * from [of] for a template without a stored PM2.5 measurement, so such a board has no air surface.
+ * The air columns of one template, each found by its `opensensor:property` ([AirProperty]) and the
+ * `opensensor:procedure` of the [pm25] column. A board may carry several particle sensors, and these
+ * are the columns of one of them, the first in template order, so values of two sensors never mix.
+ * Null from [of] for a template without a stored PM2.5 measurement, so such a board has no air surface.
  */
 class AirColumns private constructor(
     /** The PM2.5 the sensor reports, the column the status gate, NowCast and hero read. */
@@ -47,6 +49,7 @@ class AirColumns private constructor(
     val pm25Cf1: Datastream?,
     /** The CF=1 PM1, PM2.5 and PM10, in that order, each null where the template has none. */
     val cf1: List<Datastream?>,
+    /** The RH of the particle sensor itself, else of a board RH sensor, never of another particle sensor. */
     val humidity: Datastream?,
     /** The particle count bins the template declares, from the smallest size up. */
     val bins: List<Datastream>,
@@ -61,15 +64,18 @@ class AirColumns private constructor(
     companion object {
         /** The air columns of [template], or null when it stores no PM2.5 measurement. A scan of its columns. */
         fun of(template: BoardTemplate): AirColumns? {
-            fun column(property: String): Datastream? = template.datastreams.firstOrNull { !it.isDerived && it.property?.id == property }
-            val pm25 = column(AirProperty.PM25) ?: return null
+            fun all(property: String): List<Datastream> = template.datastreams.filter { !it.isDerived && it.property?.id == property }
+            val particles = all(AirProperty.PM25)
+            val pm25 = particles.firstOrNull() ?: return null
+            fun column(property: String): Datastream? = template.datastreamOf(property, pm25.sensor?.procedure)
             return AirColumns(
                 pm25 = pm25,
                 pm1 = column(AirProperty.PM1),
                 pm10 = column(AirProperty.PM10),
                 pm25Cf1 = column(AirProperty.PM25_CF1),
                 cf1 = listOf(AirProperty.PM1_CF1, AirProperty.PM25_CF1, AirProperty.PM10_CF1).map(::column),
-                humidity = column(AirProperty.RELATIVE_HUMIDITY),
+                humidity = column(AirProperty.RELATIVE_HUMIDITY)
+                    ?: all(AirProperty.RELATIVE_HUMIDITY).firstOrNull { rh -> particles.none { it.sensor == rh.sensor } },
                 bins = AirProperty.PARTICLE_COUNTS.mapNotNull(::column),
                 // The board computes the batch estimate itself, so it is a stored column marked derived.
                 batchEstimate = template.datastreams.firstOrNull { it.property?.id == AirProperty.BATCH_ESTIMATE },

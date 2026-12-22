@@ -21,6 +21,9 @@ interface FamilyPresenter {
     /** Cards this family adds in Detailed and Developer. */
     fun detailedCards(state: TodayUiState): List<TodayCard>
 
+    /** True when the family's cards read one sensor only, so [TodayCard.SENSORS] lists the others. */
+    val headlineOnly: Boolean get() = false
+
     /** True when the board card shows the LIVE temperature. */
     fun boardTemperature(state: TodayUiState): Boolean
 
@@ -47,6 +50,8 @@ object HeroRegistry {
  * card. Ambient temperature, the other particle sizes and the size bins get their own cards.
  */
 object AirPresenter : FamilyPresenter {
+    override val headlineOnly: Boolean get() = true
+
     override fun simpleCards(state: TodayUiState): List<TodayCard> =
         if (state.showsAirCards && state.capabilities.ambientTemperature) listOf(TodayCard.ENVIRONMENT) else emptyList()
 

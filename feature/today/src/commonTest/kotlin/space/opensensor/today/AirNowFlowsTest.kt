@@ -74,7 +74,7 @@ class AirNowFlowsTest {
     @Test
     fun theNowCastFallsBackToRawAndIsNullWithoutTheHours() = runTest {
         val observe = { _: String, metric: MetricSpec, window: HistoryWindow ->
-            flowOf(series(metric, window, if (metric == AirMetrics.PM25) airNowHours() else emptyList())) as Flow<HistorySeries>
+            flowOf(series(metric, window, if (metric.id == AirMetrics.PM25.id) airNowHours() else emptyList())) as Flow<HistorySeries>
         }
         val info = MutableStateFlow<DeviceInfo?>(WAVESHARE.copy(thing = "st-1"))
         assertEquals(Pm25Basis.RAW, pm25NowCast(info, observe, flowOf(hour)).filterNotNull().first().basis)
@@ -210,6 +210,6 @@ class AirNowFlowsTest {
     }
 
     private companion object {
-        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40")
+        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
     }
 }

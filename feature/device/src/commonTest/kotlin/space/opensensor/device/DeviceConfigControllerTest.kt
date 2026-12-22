@@ -63,7 +63,7 @@ private const val OTHER_CELL8 = "8828308283fffff"
 private val v2Info = DeviceInfo(
     proto = 3,
     schema = "waveshare-sim7670g-telemetry-v5",
-    dict = "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40",
+    dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8",
 )
 
 private fun config(wifiState: String = "off", sensor: SensorConfig? = null) = ConfigSnapshot(

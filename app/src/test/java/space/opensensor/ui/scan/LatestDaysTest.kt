@@ -7,6 +7,7 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.local.database.MetricBucket
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.model.BundledCatalog
 
 class LatestDaysTest {
     init {
@@ -46,5 +47,22 @@ class LatestDaysTest {
         // Only humidity has data, so humidity is its main metric, never a PM2.5 day without rows.
         assertEquals(AirMetrics.HUMIDITY.id, out.getValue("empty").metric.id)
         assertNull(out["none"])
+    }
+
+    @Test
+    fun `a thing names its value by its own board`() {
+        val metrics = MetricCatalog.shared.union.value
+        val mass = "pm25_mass_ug_m3"
+        val rows = metrics.map { m -> if (m.id == mass) listOf(day("three", mass, 86_400, 7f), day("one", mass, 86_400, 9f)) else emptyList() }
+        val boards = BundledCatalog.templates.associateBy { it.id }
+        val out = latestDays(
+            rows,
+            metrics,
+            mapOf("three" to boards.getValue("waveshare-sim7670g-telemetry-v7"), "one" to boards.getValue("crowpanel-epaper-telemetry-v1")),
+        )
+        assertEquals("SEN63C" to 7f, out.getValue("three").let { it.metric.sensorName to it.mean })
+        assertEquals("SEN63C PM2.5 mass concentration", out.getValue("three").metric.label)
+        assertNull(out.getValue("one").metric.sensorName)
+        assertEquals("PM2.5 mass concentration", out.getValue("one").metric.label)
     }
 }

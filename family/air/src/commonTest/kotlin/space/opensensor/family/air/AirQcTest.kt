@@ -95,6 +95,6 @@ class AirQcTest {
         val waveshare = assertNotNull(BundledCatalog.template(LiveFixtures.waveshareDict))
         val qc = assertNotNull(AirFamily.rowCheck(waveshare))
         assertEquals(qc(bins.filter { waveshare.datastream(it) != null }), qc)
-        assertNull(AirFamily.rowCheck(waveshare.copy(datastreams = waveshare.datastreams.filter { it.name != AirFamily.PM25_ATMOSPHERIC }, primary = null)))
+        assertNull(AirFamily.rowCheck(waveshare.copy(datastreams = waveshare.datastreams.filter { it.property?.id != AirProperty.PM25 }, primary = null)))
     }
 }

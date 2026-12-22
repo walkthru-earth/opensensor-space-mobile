@@ -66,6 +66,11 @@ fun interface FileTemplates {
      */
     fun pinned(held: List<BoardTemplate>): Set<String> = emptySet()
 
+    /** The template the newest of [records] that resolves one names, or null when none does. */
+    fun newestOf(records: List<ArchiveRecord>): BoardTemplate? =
+        records.sortedWith(compareByDescending<ArchiveRecord> { it.lastUtcNs ?: Long.MIN_VALUE }.thenByDescending { it.syncedAtEpochMs })
+            .firstNotNullOfOrNull { template(it.dictionarySha256, it.templateSha256) }
+
     /** The [FileTemplate] of a raw file with Parquet [keyValues], from its `opensensor` footer. */
     fun of(keyValues: Map<String, String>): FileTemplate = of(OpenSensorFooter.of(keyValues))
 

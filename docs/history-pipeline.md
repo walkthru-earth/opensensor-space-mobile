@@ -218,6 +218,14 @@ Auxiliary metrics sort after the measurements, and Simple never offers them. The
 order of its templates, never of their dicts, and each picker lists the Thing's own template order
 first (`Metrics.pickerOrder`), then the rest.
 
+**One quantity may come from several sensors of a board.** The Waveshare V2 measures PM2.5 with three.
+A metric is the same quantity of the same sensor only when both `opensensor:property` and
+`opensensor:procedure` match (`MetricSpec.sameSource`), so a corrected view hides only the column it corrects
+and no two sensors merge. Where sensors of a board share a property, `SensorNames` (`:core:model`) names the
+sensor in the label of every column of those sensors, spelled as the template title spells it. The names come
+from the template, so a board with one sensor per quantity shows none and no code names a board.
+`pickerOrder` and `MetricCatalog.observe` show each metric of the union as the Thing's own template names it.
+
 **Derived metrics come from providers.** A `DerivedMetricProvider` (`:core:model`) reads a template
 and returns `DerivedMetric`s, each a derived `Datastream` with a label, a `RowFormula` over its
 `derived.from` columns and an optional stored column it is a view of. `Metrics.providers` lists them.

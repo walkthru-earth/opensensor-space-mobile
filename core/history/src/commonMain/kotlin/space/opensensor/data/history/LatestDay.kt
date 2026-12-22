@@ -33,7 +33,7 @@ object LatestDays {
     fun candidatesOf(available: List<MetricSpec>): List<MetricSpec> {
         val main = Metrics.defaultOf(available) ?: return emptyList()
         if (!main.derived) return listOf(main)
-        val stored = available.firstOrNull { !it.derived && it.property == main.property && it.basis == Basis.RAW }
+        val stored = available.firstOrNull { !it.derived && it.sameSource(main) && it.basis == Basis.RAW }
         return listOfNotNull(main, stored)
     }
 

@@ -33,10 +33,12 @@ import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ScannedDevice
 import space.opensensor.data.demo.DemoDevices
 import space.opensensor.data.demo.DemoEntry
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.TierBucket
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.KnownDeviceDao
@@ -59,15 +61,17 @@ import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.ScanProblem
 import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.WifiSensor
+import space.opensensor.model.BoardTemplate
 import space.opensensor.ui.permissions.LanPermission
 import space.opensensor.ui.permissions.hasBluetoothPermissions
 import javax.inject.Inject
 
 /**
  * The [LatestDays.latest] day of each thing, from every thing's day buckets of each of [metrics]
- * (one list per metric, in that order), so My devices shows each thing's main metric (#221).
+ * (one list per metric, in that order), so My devices shows each thing's main metric (#221). Each thing
+ * reads [metrics] as its own board of [templates] shows them, so the line names the right sensor.
  */
-internal fun latestDays(rows: List<List<MetricBucket>>, metrics: List<MetricSpec>): Map<String, LatestDay> {
+internal fun latestDays(rows: List<List<MetricBucket>>, metrics: List<MetricSpec>, templates: Map<String, BoardTemplate> = emptyMap()): Map<String, LatestDay> {
     val byThing = HashMap<String, MutableMap<String, MutableList<TierBucket>>>()
     for (list in rows) {
         for (b in list) {
@@ -75,7 +79,7 @@ internal fun latestDays(rows: List<List<MetricBucket>>, metrics: List<MetricSpec
                 TierBucket(b.startEpochS, b.rows, b.validRows, b.estimatedRows, b.mean, b.min, b.max, b.sampleIntervalMs)
         }
     }
-    return byThing.mapNotNull { (thing, buckets) -> LatestDays.latest(buckets, metrics)?.let { thing to it } }.toMap()
+    return byThing.mapNotNull { (thing, buckets) -> LatestDays.latest(buckets, Metrics.pickerOrder(metrics, templates[thing]))?.let { thing to it } }.toMap()
 }
 
 @HiltViewModel
@@ -96,7 +100,14 @@ class ScanViewModel @Inject constructor(
     private val summaries: Flow<Map<String, ArchiveGlance>> = combine(
         archivedFileDao.observeThingGlances(),
         MetricCatalog.shared.union.flatMapLatest { metrics ->
-            if (metrics.isEmpty()) flowOf(emptyMap()) else combine(metrics.map { bucketDao.observeAllDays(it.id) }) { latestDays(it.toList(), metrics) }
+            if (metrics.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                combine(combine(metrics.map { bucketDao.observeAllDays(it.id) }) { it.toList() }, archivedFileDao.observeThingTemplateKeys()) { rows, keys ->
+                    val templates = keys.mapNotNull { k -> FileTemplates.SERVED.template(k.dictionarySha256, k.templateSha256)?.let { k.thing to it } }.toMap()
+                    latestDays(rows, metrics, templates)
+                }
+            }
         },
     ) { glances, latestDay ->
         glances.associate { g -> g.thing to ArchiveGlance(g.files, g.lastSyncedMs, g.lastDataUtcNs, latestDay[g.thing]) }

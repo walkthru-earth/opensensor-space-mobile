@@ -194,6 +194,8 @@
     <string name="clock_network">الوقت من الشبكة</string>
     <string name="now_no_main_reading">لا توجد قراءة رئيسية</string>
     <string name="metrics_title">قراءات أخرى</string>
+    <string name="sensors_title">مستشعرات أخرى</string>
+    <string name="sensor_absent">لم يتم اكتشافه</string>
     <string name="board_title">لوحة المستشعر</string>
     <string name="board_discharging">على البطارية</string>
     <string name="board_external_power">على طاقة خارجية</string>

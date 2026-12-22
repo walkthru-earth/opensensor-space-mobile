@@ -149,7 +149,8 @@ class HistoryController(
         val metrics = result.value ?: return@onEach
         val opening = metrics.opening ?: return@onEach
         val available = metrics.available
-        if (!userPicked || metric.value !in available) metric.value = opening
+        // The picked metric by id, since a newer template may name it otherwise.
+        metric.value = available.takeIf { userPicked }?.firstOrNull { it.id == metric.value.id } ?: opening
     }
 
     private val series = combine(thing, metric, range, toS) { s, m, r, t -> ArchiveSeriesQuery(s, m, r, HistoryWindow.endingAt(t, r, zone)) }
@@ -283,8 +284,7 @@ internal data class ThingMetrics(val available: List<MetricSpec> = emptyList(), 
  * of the list. No opening metric when [withData] is empty.
  */
 internal fun thingMetrics(withData: List<MetricSpec>, records: List<ArchiveRecord>, templates: FileTemplates): ThingMetrics {
-    val template = records.sortedWith(compareByDescending<ArchiveRecord> { it.lastUtcNs ?: Long.MIN_VALUE }.thenByDescending { it.syncedAtEpochMs })
-        .firstNotNullOfOrNull { templates.template(it.dictionarySha256, it.templateSha256) }
+    val template = templates.newestOf(records)
     val available = Metrics.pickerOrder(withData, template)
     if (available.isEmpty()) return ThingMetrics()
     val ids = available.mapTo(HashSet()) { it.id }

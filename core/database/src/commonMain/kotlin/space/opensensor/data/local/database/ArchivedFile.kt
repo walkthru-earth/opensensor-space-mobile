@@ -111,6 +111,9 @@ data class ThingArchiveGlance(
     val lastDataUtcNs: Long?,
 )
 
+/** The footer digests of the newest indexed file of a thing, which name its board template. */
+data class ThingTemplateKey(val thing: String, val dictionarySha256: String?, val templateSha256: String?, val lastNs: Long)
+
 @Dao
 interface ArchivedFileDao {
     @Query("SELECT * FROM archived_file ORDER BY name")
@@ -135,6 +138,16 @@ interface ArchivedFileDao {
             "FROM archived_file GROUP BY thing"
     )
     fun observeThingGlances(): Flow<List<ThingArchiveGlance>>
+
+    /**
+     * The template digests of each thing's newest file, for the device list, without reading every row.
+     * SQLite takes the other columns from the row that holds the one `MAX`.
+     */
+    @Query(
+        "SELECT thing, dictionarySha256, templateSha256, MAX(COALESCE(lastUtcNs, -1)) AS lastNs FROM archived_file " +
+            "WHERE dictionarySha256 IS NOT NULL OR templateSha256 IS NOT NULL GROUP BY thing"
+    )
+    fun observeThingTemplateKeys(): Flow<List<ThingTemplateKey>>
 
     /** The things with at least one file that went up to the cloud, for Discover's "Includes your sensor" (#273). */
     @Query("SELECT DISTINCT thing FROM archived_file WHERE uploadedAtEpochMs IS NOT NULL")

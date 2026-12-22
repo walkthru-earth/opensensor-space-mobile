@@ -170,6 +170,8 @@
     <string name="clock_network">Time from network</string>
     <string name="now_no_main_reading">No main reading</string>
     <string name="metrics_title">Other readings</string>
+    <string name="sensors_title">Other sensors</string>
+    <string name="sensor_absent">Not detected</string>
     <string name="board_title">Sensor board</string>
     <string name="board_discharging">on battery</string>
     <string name="board_external_power">on external power</string>

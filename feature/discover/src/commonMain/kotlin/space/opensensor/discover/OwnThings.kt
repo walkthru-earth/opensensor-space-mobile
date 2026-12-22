@@ -50,7 +50,7 @@ data class OwnStatus(val reading: LatestReading? = null, val live: Boolean = fal
  * The [OwnStatus] of each own Thing on both phones. [things] are the Thing UUIDs with a saved place,
  * [live] the ones the phone holds a link to and [uploaded] the ones with a file that went up. Each
  * Thing's newest reading comes from [tiers], this phone's history, so it works with no network, among
- * [metrics], the catalog the phone knows ([space.opensensor.data.history.MetricCatalog.union]).
+ * its [metrics] as its own board shows them ([space.opensensor.data.history.MetricCatalog.observe]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun observeOwnStatus(
@@ -58,13 +58,13 @@ fun observeOwnStatus(
     things: Flow<Set<String>>,
     live: Flow<Set<String>>,
     uploaded: Flow<Set<String>>,
-    metrics: Flow<List<MetricSpec>>,
+    metrics: (thing: String) -> Flow<List<MetricSpec>>,
 ): Flow<Map<String, OwnStatus>> {
     val readings = things.distinctUntilChanged().flatMapLatest { keys ->
         if (keys.isEmpty()) {
             flowOf(emptyMap())
         } else {
-            combine(keys.map { key -> LatestReadings.observe(tiers, key, metrics).map { key to it } }) { it.toMap() }
+            combine(keys.map { key -> LatestReadings.observe(tiers, key, metrics(key)).map { key to it } }) { it.toMap() }
         }
     }
     return combine(readings, live, uploaded) { latest, linked, shared ->

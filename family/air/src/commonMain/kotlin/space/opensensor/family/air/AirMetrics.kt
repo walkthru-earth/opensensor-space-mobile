@@ -24,10 +24,10 @@ object AirMetrics {
     /** The stored PM2.5 metric of [thing], or null for a thing without one. */
     fun pm25(thing: Thing): MetricSpec? = of(thing, thing.air?.pm25)
 
-    /** The corrected view of [thing]'s PM2.5 (#92), the derived metric of its property, or null when it has none. */
+    /** The corrected view of [thing]'s PM2.5 (#92), the derived metric of its property and sensor, or null when it has none. */
     fun pm25Corrected(thing: Thing): MetricSpec? {
         val stored = pm25(thing) ?: return null
-        return MetricCatalog.of(thing).firstOrNull { it.derived && it.basis == Basis.CORRECTED && it.property == stored.property }
+        return MetricCatalog.of(thing).firstOrNull { it.derived && it.basis == Basis.CORRECTED && it.sameSource(stored) }
     }
 
     /** The stored metric of [column] on [thing], or null without [column] or for a column the profile hides. */

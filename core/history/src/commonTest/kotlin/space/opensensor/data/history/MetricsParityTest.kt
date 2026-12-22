@@ -41,7 +41,8 @@ class MetricsParityTest {
             assertTrue(shown.isNotEmpty(), "no bundled board shows ${spec.id}")
             shown.forEach { (thing, ds) ->
                 val at = "${spec.id} on ${thing.template.id}"
-                assertEquals(spec.label, ds.label("en"), at)
+                // A screen shows the metric as the thing's own board names it, its sensor included.
+                assertEquals(ds.label("en"), Metrics.pickerOrder(listOf(spec), thing.template).single().label, at)
                 assertEquals(spec.unit, ds.displayUnit, at)
                 assertTrue(gateMatches(spec, ds.datastream.validWhen), "$at gate ${ds.datastream.validWhen} is not ${spec.gate}")
                 assertEquals(spec.settleSeconds.toDouble(), ds.datastream.settleSeconds, at)

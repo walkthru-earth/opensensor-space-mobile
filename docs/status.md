@@ -113,6 +113,10 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-22, firmware #292 (SEN63C and SPS30 on the Waveshare V2). The bundled templates are a byte copy
+  of firmware `0584f1a` and the registry one of stac-opensensor `cb0baaf`. Values of one quantity from several
+  sensors stay apart by property and procedure, each named by its sensor. Host tests and the iOS simulator
+  only, no phone and no board run.
 - 2026-12-18, part of #266. `ThingCollections.build` names the storage of the owner's upload target
   as the board's Collection builder does (firmware decision 0006, stac-opensensor dbcc4a41).
   `CollectionStorage.of` maps a committed `UploadTarget` to the `partition:glob` scheme and

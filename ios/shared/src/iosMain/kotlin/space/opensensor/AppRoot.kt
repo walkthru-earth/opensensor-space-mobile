@@ -144,7 +144,7 @@ private class DiscoverHolder(known: Flow<List<KnownRecord>>, linked: Flow<Set<St
             uploaded = IosArchive.index.observeUploadedThings(),
             tracks = CellTrackReader(IosArchive.store, IosArchive.index, Dispatchers.Default),
             nowNs = { (NSDate().timeIntervalSince1970 * 1e9).toLong() },
-            metrics = MetricCatalog.shared.union,
+            metrics = { thing -> MetricCatalog.shared.observe(thing, IosArchive.index) },
         )
         followPhone(controller, viewModelScope, ports)
     }
