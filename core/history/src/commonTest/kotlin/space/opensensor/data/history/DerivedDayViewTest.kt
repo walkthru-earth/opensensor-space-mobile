@@ -27,6 +27,7 @@ import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.EpaPm25Correction
+import space.opensensor.family.air.QcFlags
 import space.opensensor.model.RowCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -383,7 +384,7 @@ class DerivedDayViewTest {
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
         val sink = MemorySink()
         val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
-        assertNotNull(DayPass.run(thing, humidDay, sources, sink, emptyMap(), (humidDay + 2) * 86_400, tiers = false, templates = CoreS3Files, checks = RowChecks { above100 }).daily)
+        assertNotNull(DayPass.run(thing, humidDay, sources, sink, emptyMap(), (humidDay + 2) * 86_400, tiers = false, templates = CoreS3Files, checks = RowChecks { listOf(above100) }).daily)
         val derivedBytes = sink.toByteArray()
         val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid-checked") else null }
         val window = HistoryWindow(humidDay * 86_400, (humidDay + 1) * 86_400, TimeZone.UTC)
@@ -426,6 +427,35 @@ class DerivedDayViewTest {
         }
         assertEquals(mapOf("pm25_epa" to (5L to 3L), "pm25_atmospheric_ug_m3" to (5L to 3L), "pm25_mass_ug_m3" to (5L to 5L), "sps30_pm25_mass_ug_m3" to (5L to 5L)), left)
         assertEquals(0, store.reads, "the day comes from its day file")
+    }
+
+    /** The note of a humid SEN63C row shows on its Day chart, with the row in every value, and never on another sensor. */
+    @Test
+    fun aPastDayNotesTheHumidRowsOfASensirionSensorAndKeepsThem() = runTest {
+        val bytes = severalSensorsHour("sen63c", fanWarning = "sps30")
+        val store = Store()
+        val index = Index()
+        val r = ArchiveRecord("thing-a", "hour.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
+        store.files[r.key] = bytes
+        index.put(r)
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }).backfillAll()
+        val hourDay = HUMID_HOUR_S / 86_400
+        val sink = MemorySink()
+        val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
+        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, emptyMap(), (hourDay + 2) * 86_400, tiers = false).daily)
+        val dayBytes = sink.toByteArray()
+        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), derived = derived)
+        val window = HistoryWindow(hourDay * 86_400, (hourDay + 1) * 86_400, TimeZone.UTC)
+        suspend fun read(id: String) = reader.observe("thing-a", assertNotNull(MetricCatalog.shared.byId(id)), HistoryRange.DAY, window).first()
+        val sen = read("pm25_mass_ug_m3")
+        assertEquals(0L to QcFlags.HUMIDITY_ABOVE_RECOMMENDED, sen.flaggedRows to sen.flags)
+        assertEquals(sen, sen.withoutFlagged(), "every row stays in the average of Simple too")
+        val sps = read("sps30_pm25_mass_ug_m3")
+        assertEquals(1L to QcFlags.FAN_SPEED, sps.flaggedRows to sps.flags)
+        assertEquals(4L, sps.withoutFlagged().validRows)
+        val pms = read("pm25_atmospheric_ug_m3")
+        assertEquals(0L to 0, pms.flaggedRows to pms.flags)
     }
 
     @Test

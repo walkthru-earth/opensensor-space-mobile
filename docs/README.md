@@ -35,6 +35,7 @@ before planning new work. Use [architecture.md](architecture.md), [sync-engine.m
 | Touch Room tables, migrations, DataStore keys, on-disk layout, backup | [data-model.md](data-model.md) | `core/database/` (sources and `schemas/`), `core/settings/`, `res/xml/data_extraction_rules.xml` |
 | Touch the index → tiers → derived-day → chart pipeline, metrics, moods, time estimate | [history-pipeline.md](history-pipeline.md) | `core/history/`, `family/air/`, `data/history/`, `feature/history/` |
 | Reproduce history host benchmarks and understand their limits | [perf/history-2026-10-11.md](perf/history-2026-10-11.md) | `tools/history-benchmark/` |
+| Know why a reading is flagged or noted, per sensor model, with the sources and their limits | [air-quality-checks.md](air-quality-checks.md) | `family/air/` (`QcRules`, `SensirionQc`) |
 | Recover UTC after reboot, automatic clock sync, corrected day partitions | [time-reconciliation.md](time-reconciliation.md) | `core/archive/`, `core/history/`, `data/history/`, `ios/` |
 | Touch the Parquet reader/writer, GeoParquet, codecs, fixtures, oracles | [parquet.md](parquet.md) | `core/parquet/`, `tools/*.py` |
 | Build, sign, release, run hooks/CI, use the demo sensor | [build-and-release.md](build-and-release.md) | `tools/`, `.github/workflows/`, `core/demo/`, `data/demo/` |

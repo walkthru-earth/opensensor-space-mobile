@@ -200,7 +200,7 @@ in charts, on cards and in the peacock expression. The scale lives once in `:fam
   (`WhoPaletteTest`).
 - **Not an AQI.** A WHO step is not an index. The live number is a short snapshot and is never
   presented as a 24-hour mean.
-- **Flag, never change.** The quality checks (`QcRules`, #91) only flag a live value. Detailed
+- **Flag, never change.** The quality checks ([air-quality-checks.md](air-quality-checks.md), #91) only flag a live value. Detailed
   shows a flagged value with one short line and an info icon that lists the reasons. Simple shows
   the value without a mood or step. A NowCast stays rated.
 

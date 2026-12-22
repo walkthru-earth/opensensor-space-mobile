@@ -32,7 +32,7 @@ class StoredQcTest {
         override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
     }
 
-    private val above100 = RowChecks { Above100 }
+    private val above100 = RowChecks { listOf(Above100) }
 
     private fun record(bytes: ByteArray, name: String = "humid.parquet"): ArchiveRecord {
         val file = ParquetFile.wrap(bytes)
@@ -102,7 +102,7 @@ class StoredQcTest {
 
     @Test
     fun aRowNoFlagIsRaisedOnHasNoCompanions() {
-        val day = build(humidPm25Parquet(), RowChecks { object : RowCheck by Above100 { override val id = "test-none-v1"; override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) } })
+        val day = build(humidPm25Parquet(), RowChecks { listOf(object : RowCheck by Above100 { override val id = "test-none-v1"; override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) }) })
         assertContentEquals(IntArray(5), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
         assertNull(day.hour(RowChecks.FLAGS_ID))
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.PM25.id)))
@@ -115,14 +115,14 @@ class StoredQcTest {
         val checked = DeriveSignature.sourceLine(record, CoreS3Files, above100)
         assertEquals("$plain:q${Above100.id}", checked)
         val next = object : RowCheck by Above100 { override val id = "test-above-100-v2" }
-        assertTrue(checked != DeriveSignature.sourceLine(record, CoreS3Files, RowChecks { next }))
+        assertTrue(checked != DeriveSignature.sourceLine(record, CoreS3Files, RowChecks { listOf(next) }))
     }
 
     @Test
     fun theInstalledAirCheckOnTheRealBoardArchiveMatchesItsOwnColumns() {
         val bytes = withCoreS3Dict(fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet"))
         val day = build(bytes, RowChecks.INSTALLED)
-        val check = assertNotNull(RowChecks.INSTALLED.of(coreS3Template)) as AirQc
+        val check = RowChecks.INSTALLED.of(coreS3Template).single() as AirQc
         assertEquals(check.id, day.file.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
         val time = day.file.readColumn(UtcColumns.EVENT_US).longValues()
         val values = check.columns.map { c -> day.file.leaves.firstOrNull { it.name == c }?.let { day.file.readColumn(it).doubleValues().let { v -> DoubleArray(v.size) { i -> v[i] } } } ?: DoubleArray(time.size) { Double.NaN } }
@@ -145,6 +145,9 @@ class StoredQcTest {
         val none = CheckedTiers.join(values.take(1), flags, listOf(TierBucket(0, 90, 0, 0, 0f, 0f, 0f)))
         assertEquals(CheckedBucket(values[0], 90, 5, null), none.single())
         assertEquals(values.map(::CheckedBucket), CheckedTiers.join(values, emptyList(), emptyList()))
+        // Bit 4 as a note. It shows with no flagged row, and beside the rows another bit took.
+        assertEquals(listOf(CheckedBucket(values[0], flags = 4), CheckedBucket(values[1])), CheckedTiers.join(values, flags, emptyList(), notes = 4))
+        assertEquals(CheckedBucket(values[0], 9, 5, 12f), CheckedTiers.join(values, flags, clean, notes = 4)[0])
     }
 
     @Test

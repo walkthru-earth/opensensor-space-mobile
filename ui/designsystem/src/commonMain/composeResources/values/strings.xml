@@ -46,6 +46,10 @@
     <string name="qc_spike">A sudden jump that the particle counts do not show.</string>
     <!-- The argument is QcRules.HIGH_HUMIDITY_PERCENT. -->
     <string name="qc_high_humidity">Humidity is above %1$d percent, which makes the sensor read high.</string>
+    <string name="qc_fan_speed">The sensor reports that its fan runs too fast or too slow, so the reading may be wrong.</string>
+    <!-- A note, not a fault. The arguments are the humidity range SensirionQc holds. -->
+    <string name="qc_humidity_note">Humidity above the recommended range</string>
+    <string name="qc_humidity_note_info">The maker recommends %1$d to %2$d percent humidity for this sensor. Readings above that are kept and count in every average.</string>
     <string name="qc_note">The value is shown as measured.</string>
     <string name="transport_ble">Bluetooth</string>
     <string name="transport_lan">Wi-Fi LAN</string>

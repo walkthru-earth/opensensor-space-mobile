@@ -24,8 +24,8 @@ class QcRow(
 )
 
 /**
- * The flag bits [QcRules.flags] returns, one `Int` per row. A row with no bit set passed every
- * check that had the data it needs.
+ * The flag bits [QcRules.flags] and [SensirionQc] return, one `Int` per row. A row with no bit set had
+ * nothing found by the rules that had their data. That is not proof that the value is right.
  *
  * The bit values become part of the derived tier format once the flags are stored beside the
  * values. A bit keeps its meaning forever. A retired check leaves its bit unused, a new check
@@ -45,10 +45,26 @@ object QcFlags {
 
     /** Relative humidity above [QcRules.HIGH_HUMIDITY_PERCENT]. */
     const val HIGH_HUMIDITY: Int = 1 shl 3
+
+    /** The sensor's own status register says its fan runs too fast or too slow ([SensirionQc]). */
+    const val FAN_SPEED: Int = 1 shl 4
+
+    /**
+     * Relative humidity above the range the maker recommends, [SensirionQc.HUMIDITY_MAX_PERCENT]. A note.
+     * It does not say the value is wrong, and the row stays in every average.
+     */
+    const val HUMIDITY_ABOVE_RECOMMENDED: Int = 1 shl 5
+
+    /** The bits that are notes. A row with only these is not suspect. */
+    const val NOTES: Int = HUMIDITY_ABOVE_RECOMMENDED
+
+    /** The bits of [flags] that make a row suspect, those that are not [NOTES]. */
+    fun suspect(flags: Int): Int = flags and NOTES.inv()
 }
 
 /**
- * Quality checks for suspect PM readings (issue #91). A pure function of rows, so the indexer, the
+ * Quality checks for suspect PM readings of a Plantower sensor (issue #91), whose data the limits come
+ * from. A Sensirion sensor has its own rules ([SensirionQc]), and any other model has none. A pure function of rows, so the indexer, the
  * daily builder and Discover can run it and get the same answer on both phones. It returns flags
  * and never changes a value. Flags sit beside raw values, never instead of them, so a rule change
  * only needs a rebuild of the derived tier.
@@ -65,7 +81,7 @@ object QcRules {
      */
     const val PM25_ABOVE_PM10_TOLERANCE: Double = 1.0
 
-    /** A run of this many rows with identical particle counts is a flatline (issue #91). */
+    /** A run of this many rows with identical particle counts is a flatline (issue #91). No source gives this number. */
     const val FLATLINE_ROWS: Int = 30
 
     /**
@@ -92,8 +108,8 @@ object QcRules {
     /**
      * Rows above this relative humidity, in percent, are flagged (issue #91). Plantower optical
      * sensors read high when particles take up water, a bias that grows steeply above about
-     * 75 percent RH (Jayaratne et al. 2018, Atmos. Meas. Tech. 11, 4883). 85 percent marks the
-     * range where that growth and condensation dominate.
+     * 75 percent RH (Jayaratne et al. 2018, Atmos. Meas. Tech. 11, 4883, a PMS1003). 85 percent is
+     * our own choice, no source gives it.
      */
     const val HIGH_HUMIDITY_PERCENT: Double = 85.0
 
@@ -103,7 +119,8 @@ object QcRules {
     /**
      * The version of these rules. Any change to a constant or a check bumps it, so the stored flags
      * of every checked day are rebuilt ([AirQc.id]). So does a change of the columns a flag speaks for.
-     * 2 = a flag speaks only for the sensor the check read.
+     * 2 = a flag speaks only for the sensor the check read. The Sensirion rules have their own version,
+     * so a change of one sensor's rules never rebuilds the days of another.
      */
     const val VERSION: Int = 2
 

@@ -438,7 +438,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                 SelectedColumn(selected, state, units, level.detailed)
                 Spacer(Modifier.height(8.dp))
                 Summary(s, units, level.detailed)
-                if (level.detailed && s.flaggedRows > 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
+                if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
             }
         }
     }

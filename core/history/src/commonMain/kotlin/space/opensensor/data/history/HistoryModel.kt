@@ -15,8 +15,9 @@ enum class HistoryRange(val days: Long, val tier: Resolution?, val label: String
 /**
  * One plotted element: a bucket (its rolled value, with a min and max envelope for a mean) or a raw row.
  * [estimated]: the time axis for this point comes from a §4.6 estimate (drawn dashed), not a UTC stamp.
- * [flaggedRows] of its valid rows failed a stored row check (#91), with the OR of their [flags], and
- * [cleanMean] is the mean of the others, null when none passed. Only a [MetricSpec.cleanable] metric
+ * [flaggedRows] of its valid rows were left out by a stored row check (#91), and [cleanMean] is the
+ * mean of the others, null when none is left. [flags] is the OR of the rows' flags. It also holds the
+ * notes, which keep their row, so it can be set with no flagged row. Only a [MetricSpec.cleanable] metric
  * carries them. [mean] always holds every row as measured.
  */
 data class HistoryPoint(
@@ -55,13 +56,13 @@ data class HistorySeries(
     val unreadableSources: Int = 0,
     /** The shortest footer `acquisition.sample_interval_ms` behind the series, 0 when no file said. */
     val sampleIntervalMs: Long = 0,
-    /** Valid rows that failed a stored row check (#91), the OR of their flags, and [mean] over the others. */
+    /** Valid rows a stored row check left out (#91), the OR of all flags with the notes, and [mean] over the other rows. */
     val flaggedRows: Long = 0,
     val flags: Int = 0,
     val cleanMean: Float? = null,
 ) {
     /**
-     * The series without its flagged rows, for Simple, which judges the step on the rows that passed
+     * The series without its flagged rows, for Simple, which judges the step on the rows left
      * and shows no flag (#91). The rows stay as measured in storage and export.
      */
     fun withoutFlagged(): HistorySeries {

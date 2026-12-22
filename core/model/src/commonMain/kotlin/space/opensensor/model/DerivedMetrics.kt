@@ -4,8 +4,8 @@ package space.opensensor.model
  * What one device family (`:family:*`) adds to the generic core. Its phone derived datastreams, each
  * named as data, a [Datastream] with [Datastream.derived] set, plus its per row [RowFormula], so
  * History builds it like a stored column and holds no family code. The [capabilitiesOf] a Thing of
- * the family. And the [rowCheck] that
- * flags its suspect rows. The app lists its providers once where it builds the metric catalog, never
+ * the family. And the [rowChecks] that
+ * flag its suspect rows. The app lists its providers once where it builds the metric catalog, never
  * from static registration.
  */
 fun interface DerivedMetricProvider {
@@ -15,8 +15,11 @@ fun interface DerivedMetricProvider {
     /** The family capabilities [thing] has, beyond the generic ones core reads from any template. */
     fun capabilitiesOf(thing: Thing): Set<Capability> = emptySet()
 
-    /** The quality check this family runs on the rows of [template], or null when it has none for them. */
-    fun rowCheck(template: BoardTemplate): RowCheck? = null
+    /**
+     * The quality checks this family runs on the rows of [template], one per sensor model it has rules
+     * for, each with its own [RowCheck.key]. A sensor without rules has none, and nothing says it passed.
+     */
+    fun rowChecks(template: BoardTemplate): List<RowCheck> = emptyList()
 }
 
 /**
@@ -29,6 +32,18 @@ interface RowCheck {
     /** Names the rules and their version. A new id rebuilds every day this check reads. */
     val id: String
 
+    /**
+     * Keeps the flags of the sensors of one board apart. Each key has its own column in the day file
+     * and its own tier companion. One check may have the empty key, whose names carry no suffix.
+     */
+    val key: String get() = ""
+
+    /**
+     * The flag bits that are notes. A row with only these keeps its place in every value and average,
+     * and the bit says something about it. Every other bit leaves the row out of the clean values.
+     */
+    val notes: Int get() = 0
+
     /** The stored columns [flags] reads, in order. A column a template lacks reads as missing. */
     val columns: List<String>
 
@@ -40,7 +55,8 @@ interface RowCheck {
     val judged: Set<String>
 
     /**
-     * One flag bitmask per row, 0 for a row that passed. Rows come in time order. [timeMs] holds each
+     * One flag bitmask per row, 0 for a row no rule found anything on. A rule without its inputs does
+     * not run, so 0 never says the row passed every rule. Rows come in time order. [timeMs] holds each
      * row's event time in epoch milliseconds and [values] one array per [columns] entry, `NaN` for a
      * missing value.
      */

@@ -4,15 +4,16 @@ import space.opensensor.data.protocol.LiveReading
 import space.opensensor.model.Datastream
 
 /**
- * The quality checks of [QcRules] on the live samples of one thing (issue #91). LIVE is the same row
+ * The quality rules of the headline sensor's model on the live samples of one thing (issue #91),
+ * [QcRules] for a Plantower sensor and [SensirionQc] for a SEN63C or SPS30. LIVE is the same row
  * the board queues for storage, so a window of recent samples gives the checks the neighbours they
  * need. [add] returns the flags of the newest sample, and never changes a value.
  *
  * A spike needs the row after it, so the newest sample can never be a spike. The flatline, PM2.5
  * above PM10 and high humidity checks apply as soon as their data is there. Only samples whose
  * sensor reports valid join the window. A sample read again (the same `seq` and `mono`) is not
- * added twice. Use one window per thing, a new thing needs a new window. Only the sensor the stored
- * check judges ([AirColumns.checked]) is checked here, so a headline of another sensor has no flag.
+ * added twice. Use one window per thing, a new thing needs a new window. LIVE carries no device
+ * status, so the fan speed rule runs on stored rows only. A model without rules has no flag.
  */
 class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
     private val rows = ArrayDeque<QcRow>()
@@ -26,7 +27,9 @@ class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
      */
     fun add(live: LiveReading?, receivedAtMs: Long?): Int {
         if (live == null || !live.pmValid) return QcFlags.NONE
-        if (live.thing.air?.pm25?.name != AirColumns.checked(live.thing.template)?.pm25?.name) return QcFlags.NONE
+        val procedure = live.thing.air?.pm25?.sensor?.procedure
+        if (procedure in SensirionQc.PROCEDURES) return rowOf(live, 0L).run { SensirionQc.flags(pm25, pm10, rh, fanWarning = false) }
+        if (procedure !in AirProperty.PLANTOWER) return QcFlags.NONE
         val sample = live.sample
         val id = sample.seq to sample.mono
         if (id.first != null || id.second != null) {

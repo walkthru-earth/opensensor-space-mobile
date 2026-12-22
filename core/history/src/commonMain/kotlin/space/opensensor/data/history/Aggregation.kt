@@ -101,9 +101,14 @@ class Aggregator(
     private var last = FloatArray(capacity * m)
     private val modes = HashMap<Int, HashMap<Float, Int>>()
 
-    // Flagged rows per slot ([flag]), their OR mask, and per [cleaned] metric their count and sum.
-    private var flaggedRows = IntArray(capacity)
-    private var flaggedMask = IntArray(capacity)
+    /** The rows per slot with any flag of one check and the OR of their flags. */
+    private class KeyFlags(capacity: Int) {
+        var rows = IntArray(capacity)
+        var mask = IntArray(capacity)
+    }
+
+    // The flags per check key ([flag]), and per [cleaned] metric the count and sum of the rows left out.
+    private val keyFlags = LinkedHashMap<String, KeyFlags>()
     private var flaggedN = IntArray(capacity * c)
     private var flaggedSum = DoubleArray(capacity * c)
     private val slotOf = Array(res.size) { LongIntMap() }
@@ -214,16 +219,17 @@ class Aggregator(
     }
 
     /**
-     * Marks the row at timeline [ns], already [accumulate]d, as flagged with [flags] (#91). [value]
-     * gives the row's value of each [cleaned] metric by position, `NaN` for none, so the clean
-     * companion leaves it out.
+     * Marks the row at timeline [ns], already [accumulate]d, with the [flags] of the check with [key]
+     * (#91). [value] gives the value the flags take out of each [cleaned] metric by position, `NaN` for
+     * none, so the clean companion leaves it out.
      */
-    internal fun flag(ns: Long, flags: Int, value: (Int) -> Double) {
+    internal fun flag(ns: Long, key: String, flags: Int, value: (Int) -> Double) {
         val s = ns.floorDiv(1_000_000_000L)
+        val own = keyFlags.getOrPut(key) { KeyFlags(capacity) }
         for (r in res.indices) {
             val slot = slot(r, res[r].bucketStart(s))
-            flaggedRows[slot]++
-            flaggedMask[slot] = flaggedMask[slot] or flags
+            own.rows[slot]++
+            own.mask[slot] = own.mask[slot] or flags
             for (j in 0 until c) {
                 val v = value(j)
                 if (v.isNaN()) continue
@@ -263,8 +269,10 @@ class Aggregator(
         max = max.copyOf(c * m).also { it.fill(Float.NEGATIVE_INFINITY, capacity * m) }
         lastNs = lastNs.copyOf(c * m).also { it.fill(Long.MIN_VALUE, capacity * m) }
         last = last.copyOf(c * m)
-        flaggedRows = flaggedRows.copyOf(c)
-        flaggedMask = flaggedMask.copyOf(c)
+        for (f in keyFlags.values) {
+            f.rows = f.rows.copyOf(c)
+            f.mask = f.mask.copyOf(c)
+        }
         flaggedN = flaggedN.copyOf(c * this.c)
         flaggedSum = flaggedSum.copyOf(c * this.c)
         capacity = c
@@ -289,18 +297,22 @@ class Aggregator(
                 val at = base + k
                 if (n[at] > 0) per[metrics[k].id] = MetricAgg(n[at], rolled(k, at), min[at], max[at], settling[at])
             }
-            if (flaggedRows[slot] > 0) addCompanions(slot, per)
+            addCompanions(slot, per)
             Bucket(thing, res[slotRes[slot]], slotStart[slot], rows[slot], estimated[slot], per, slotInterval[slot])
         }
 
     /**
-     * The [RowChecks.FLAGS_ID] companion of a slot with flagged rows, its count and the OR of their
-     * flags, and the [RowChecks.cleanId] companion of each [cleaned] metric a flag took a value from, over
-     * the rows that passed. A metric no flag speaks for has none, so nothing says it was checked. A float holds every flag mask up to bit 23 exactly.
+     * The [RowChecks.flagsId] companion of each check with flagged rows in the slot, their count and the
+     * OR of their flags, and the [RowChecks.cleanId] companion of each [cleaned] metric a flag took a
+     * value from, over the rows left. A metric no flag speaks for has none, so nothing says it was
+     * checked. A float holds every flag mask up to bit 23 exactly.
      */
     private fun addCompanions(slot: Int, per: MutableMap<String, MetricAgg>) {
-        val mask = flaggedMask[slot].toFloat()
-        per[RowChecks.FLAGS_ID] = MetricAgg(flaggedRows[slot], mask, mask, mask)
+        for ((key, f) in keyFlags) {
+            if (f.rows[slot] == 0) continue
+            val mask = f.mask[slot].toFloat()
+            per[RowChecks.flagsId(key)] = MetricAgg(f.rows[slot], mask, mask, mask)
+        }
         for (j in 0 until c) {
             val k = cleaned[j]
             val at = slot * m + k

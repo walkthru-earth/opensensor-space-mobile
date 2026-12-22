@@ -24,7 +24,7 @@ data class LatestReading(
     val flags: Int = 0,
     val cleanMean: Float? = null,
 ) {
-    /** The mean over the rows that passed every check, which Simple shows, null when none passed. */
+    /** The mean over the rows no flag took out, which Simple shows, null when none is left. */
     val passedMean: Float? get() = if (flaggedRows == 0) mean else cleanMean
 }
 

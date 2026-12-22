@@ -44,6 +44,10 @@
     <string name="qc_spike">قفزة مفاجئة لا تظهر في أعداد الجسيمات.</string>
     <!-- The argument is QcRules.HIGH_HUMIDITY_PERCENT. -->
     <string name="qc_high_humidity">الرطوبة أعلى من %1$d بالمئة، مما يرفع قراءة المستشعر.</string>
+    <string name="qc_fan_speed">يفيد المستشعر بأن مروحته أسرع أو أبطأ من اللازم، لذا قد تكون القراءة خاطئة.</string>
+    <!-- A note, not a fault. The arguments are the humidity range SensirionQc holds. -->
+    <string name="qc_humidity_note">الرطوبة أعلى من النطاق الموصى به</string>
+    <string name="qc_humidity_note_info">توصي الشركة المصنّعة برطوبة من %1$d إلى %2$d بالمئة لهذا المستشعر. القراءات الأعلى من ذلك تبقى وتُحسب في كل المتوسطات.</string>
     <string name="qc_note">تُعرض القيمة كما قيست.</string>
     <string name="transport_ble">Bluetooth</string>
     <string name="transport_lan">Wi-Fi LAN</string>

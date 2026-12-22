@@ -75,14 +75,6 @@ class AirColumns private constructor(
                 ?: sensors.firstOrNull()
         }
 
-        /**
-         * The columns the quality checks read and judge. [QcRules] takes its limits from Plantower data, so
-         * a Plantower sensor is the checked one whatever the thing opens on. A board without one has its
-         * [of] sensor checked. The other sensors of a board have no check.
-         */
-        fun checked(template: BoardTemplate): AirColumns? =
-            all(template).firstOrNull { it.pm25.sensor?.procedure in AirProperty.PLANTOWER } ?: of(template)
-
         /** The air columns of each PM2.5 sensor of [template], in its order. */
         fun all(template: BoardTemplate): List<AirColumns> {
             val particles = measured(template, AirProperty.PM25)

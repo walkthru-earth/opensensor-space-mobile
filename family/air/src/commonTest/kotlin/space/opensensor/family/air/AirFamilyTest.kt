@@ -91,7 +91,7 @@ class AirFamilyTest {
     fun `a template without a PM2_5 property has no air surface`() {
         val noPm = waveshare.copy(datastreams = waveshare.datastreams.map { if (it.property?.id == AirProperty.PM25) it.copy(property = null) else it })
         assertEquals(null, AirColumns.of(noPm))
-        assertEquals(null, AirFamily.rowCheck(noPm))
+        assertEquals(emptyList(), AirFamily.rowChecks(noPm))
         assertTrue(AirFamily.capabilitiesOf(Thing.join("t", noPm)).isEmpty())
     }
 
