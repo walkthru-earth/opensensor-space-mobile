@@ -294,6 +294,12 @@ jobs:
           name: opensensor-space-${{ needs.build.outputs.version_name }}
           path: dist
 
+      # Before anything public moves, so a signing failure leaves the tag and the release as they were.
+      - name: Attest the APK build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.apk
+
       - name: Move the rolling tag to the verified commit
         if: needs.build.outputs.channel == 'rolling'
         id: rolling
@@ -337,12 +343,6 @@ jobs:
               throw new Error('Rolling tag does not point to the verified commit');
             }
             core.setOutput('publish', 'true');
-
-      - name: Attest the APK build provenance
-        if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*.apk
 
       - name: Publish (create or replace)
         if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'

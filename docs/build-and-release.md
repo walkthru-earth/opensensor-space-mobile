@@ -380,7 +380,9 @@ The workflow runs as two jobs, plus the iOS device build on a tag. The `build` j
 checks the signed APK (after `verify` on a tag), writes the notes and uploads `dist/` with a `contents: read` token. It reads
 the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
 build never writes a cache entry. The `publish` job is the only
-one with `contents: write`. It downloads `dist/`, attests the APK and moves the tag and release.
+one with `contents: write`. It downloads `dist/`, attests the APK, then moves the tag and release,
+so a signing failure changes nothing public. A rolling build that main has overtaken is attested but not
+published.
 The attestation is signed build provenance (`actions/attest`, which needs `id-token: write` and
 `attestations: write`, held by this job only). Check a downloaded APK with
 `gh attestation verify <file>.apk --repo walkthru-earth/opensensor-space-mobile`.
