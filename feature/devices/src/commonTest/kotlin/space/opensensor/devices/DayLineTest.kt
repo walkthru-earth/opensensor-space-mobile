@@ -5,6 +5,7 @@ import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.family.air.WhoStep
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.HealthScale
@@ -84,5 +85,25 @@ class DayLineTest {
         assertEquals(WhoStep.IT4, line.step)
         assertEquals(Color(WhoStep.IT4.color), line.color)
         assertNull(line.scaleStep, "the mood speaks for a WHO step")
+    }
+
+    @Test
+    fun `the value shown and the step agree at a bound`() {
+        assertEquals("15.04", dayLine(day(AirMetrics.PM25, 15.04f), UnitFormatter.Metric)?.value)
+        val onBound = assertNotNull(dayLine(day(other(4), 0.1f), UnitFormatter.Metric))
+        assertEquals("0.10", onBound.value)
+        assertEquals("Level 1", onBound.scaleStep?.label?.get("en"), "a bound belongs to the step below it")
+    }
+
+    @Test
+    fun `Simple never names another scale cited to WHO`() {
+        val metric = other(4).let { it.copy(healthScale = it.healthScale!!.copy(source = WhoGuidelines.URL)) }
+        val simple = assertNotNull(dayLine(day(metric, 0.04f), UnitFormatter.Metric, detailed = false))
+        assertEquals("0.04", simple.value)
+        assertNull(simple.step)
+        assertNull(simple.scaleStep)
+        assertNull(simple.color, "a colour without a name would stand alone")
+        assertNotNull(dayLine(day(metric, 0.04f), UnitFormatter.Metric, detailed = true)?.scaleStep)
+        assertNotNull(dayLine(day(other(4), 0.04f), UnitFormatter.Metric, detailed = false)?.scaleStep)
     }
 }

@@ -526,11 +526,14 @@ averaging (hourly, daily or weekly means against a 24-hour guideline), and the t
 the mood and WHO step in words, the step by its registry scale label (`MetricSpec.stepName`).
 
 **Any other published scale.** History takes the step names, colours (`color_hint`), number of steps,
-source and averaging period from `HealthScale`. A scale is WHO only when it cites the WHO guidelines and has
-the edges of a bundled WHO scale (`MetricSpec.whoScale`), never by having six steps. Only a WHO scale speaks
-in moods, WHO colours and WHO words. Any other scale names its step at every level, labels the dashed line
-at its first edge "Dry, upper limit, 8 hours" from its first step name and period, and its source shows
-in the archive info sheet from Detailed. A step without a colour hint stays neutral. The info sheet
+source and averaging period from `HealthScale`. Two facts in `:family:air` (`WhoCitation.kt`) decide the
+rest, and six steps alone decide nothing. `hasMoods`, the WHO source with the edges of a bundled PM scale, gives moods, the
+peacock and the WHO 24 hour words. `citesWho`, the WHO source alone, tells Simple to leave the step names
+out, so a WHO scale for another gas keeps its colours and fill in History and never names WHO there.
+Any other scale names its step at every level. The dashed line is the `guideline` the scale declares,
+labelled "Guideline value, 8 hours" with its period. A scale without one has the line at its first edge, labelled
+"Dry, upper limit, 8 hours" from its first step. The source shows in the archive info sheet from Detailed.
+A step without a colour hint stays neutral. The info sheet
 speaks of PM colours and the PM2.5 correction only when the listed metrics include them.
 
 **Decimals.** One rule in `UnitFormatter` (`:core:units`), never a literal in a screen. One sample shows
@@ -538,9 +541,11 @@ the column's own decimals (`format`). An average of an hour, a day or a file sho
 and at least one, and none from 100 up when the column declares 0 or 1 (`formatAverage`). So PM2.5 reads
 22.0, CO₂ 612 and soil moisture 0.04. The step is judged on the unrounded value. Where rounding would
 print a number on the other side of a scale bound, up to two more decimals show, so 15.04 never reads
-15.0 beside a step above 15. A peak, minimum or maximum beside an average takes the average rule, so one
-card shows one precision. An axis label shows the decimals of the axis step. A converted unit keeps
-the column's precision through the factor, 1.23 m is 4.04 ft and 21.5 °C is 70.7 °F, and hPa stops at
+15.0 beside a step above 15. A value closer still says its side of the bound, "> 15". A stored `Float`
+becomes the decimal number it stands for once (`Float.decimal`), before both judging and formatting, so a
+mean of 0.1 stays in the step whose bound is 0.1. A peak, minimum or maximum is one sample, yet it takes the
+average rule beside an average, so one card shows one precision. An axis label shows the decimals of the axis step. A converted unit keeps
+the column's precision through the factor, 1.23 m is 4.04 ft and 21.5 °C is 70.7 °F, and hPa and Pa stop at
 two decimals of inHg.
 
 Time labels

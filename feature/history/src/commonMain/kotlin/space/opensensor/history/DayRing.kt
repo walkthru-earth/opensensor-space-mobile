@@ -52,6 +52,7 @@ import space.opensensor.history.resources.history_estimated_time
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -100,7 +101,7 @@ internal fun DayRing(
     val tickPx = with(density) { RING_TICK.toPx() }
     val marginPx = tickPx + labelExtentPx + with(density) { 2.dp.toPx() }
     val borderPx = with(density) { RING_BORDER.toPx() }
-    val mood = mean?.let { metric.whoMoodOf(it.toDouble()) }
+    val mood = mean?.let { metric.scaleMoodOf(it.decimal()) }
     // The summary for the ring and its centre: the day's average with its step in words
     // (a WHO step only when `showStep`, Simple never names WHO), the coverage, then the highest hour.
     val average = mean?.let { stringResource(Res.string.chart_average_value, metric.valueText(it, units), units.unit(metric.unit)) }
@@ -110,7 +111,7 @@ internal fun DayRing(
         listOf(
             stringResource(Res.string.chart_ring_title, metricLabel(metric)),
             average ?: stringResource(Res.string.history_no_readings_short),
-        ) + mean?.let { words(it.toDouble()) }.orEmpty() + listOfNotNull(
+        ) + mean?.let { words(it.decimal()) }.orEmpty() + listOfNotNull(
             if (mean != null) stringResource(Res.string.history_day_coverage, (coverage * 100).toInt()) else null,
             chartHighest(columns, metric, units, stepNamed = showStep) { c -> slotLabel(c, HistoryRange.DAY, zone) },
         ),
@@ -121,7 +122,7 @@ internal fun DayRing(
     val hourDescriptions = hours.map { col ->
         val v = col.mean!!
         val value = metric.valueText(v, units) + " " + units.unit(metric.unit)
-        spokenList(listOf(slotLabel(col, HistoryRange.DAY, zone), value) + words(v.toDouble()) + listOfNotNull(estimated.takeIf { col.estimated }), separator)
+        spokenList(listOf(slotLabel(col, HistoryRange.DAY, zone), value) + words(v.decimal()) + listOfNotNull(estimated.takeIf { col.estimated }), separator)
     }
     val daySeconds = (dayEndS - dayStartS).toFloat()
     fun angle(s: Long): Float = ((s - dayStartS) / daySeconds) * 360f - 90f // midnight at the top
@@ -144,11 +145,11 @@ internal fun DayRing(
                     if (!m.isFinite()) continue
                     val start = angle(col.startS)
                     val sweep = ((col.endS - col.startS) / daySeconds) * 360f - 0.6f
-                    val color = metric.valueColor(m.toDouble(), muted)
+                    val color = metric.valueColor(m.decimal(), muted)
                     val alpha = 0.3f + 0.7f * col.coverage
                     val isSel = selected != null && selected.startS == col.startS
                     // The bar grows outward from the inner edge by its step, a selected hour by a quarter more.
-                    val w = thickness * metric.shareOf(m.toDouble()) * (if (isSel) 1.25f else 1f)
+                    val w = thickness * metric.shareOf(m.decimal()) * (if (isSel) 1.25f else 1f)
                     val mid = inner + w / 2
                     val arcTopLeft = Offset(c.x - mid, c.y - mid)
                     val arcSize = Size(2 * mid, 2 * mid)
@@ -190,7 +191,7 @@ internal fun DayRing(
                 verticalArrangement = Arrangement.Center,
             ) {
                 if (mood != null) AirQualityPeacock(mood, Modifier.size((size * 0.16f).coerceAtLeast(48.dp)), contentDescription = null)
-                if (!stacked) RingValue(mean, metric, coverage, units)
+                if (!stacked) RingValue(mean, metric, coverage, units, showStep)
             }
             // One node per hour with a reading, centred on its segment, each exactly its size (#141).
             ExactTouchBounds {
@@ -217,7 +218,7 @@ internal fun DayRing(
         }
         if (stacked) {
             Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
-                RingValue(mean, metric, coverage, units)
+                RingValue(mean, metric, coverage, units, showStep)
             }
         }
     }
@@ -225,18 +226,18 @@ internal fun DayRing(
 
 /** The day's average, its unit, the step of a scale without moods, and the coverage, in the ring's centre or below it at large font scales. */
 @Composable
-private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: UnitFormatter) {
+private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: UnitFormatter, showStep: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.SemiBold,
-        color = metric.valueTextColor(mean?.toDouble()),
+        color = metric.valueTextColor(mean?.decimal()),
     )
     Text(if (mean == null) stringResource(Res.string.history_no_readings_short) else units.unit(metric.unit), style = MaterialTheme.typography.labelSmall, color = muted)
-    // No mascot speaks for a scale that is not WHO, so its step is named here.
-    if (mean != null && metric.whoScale == null) {
-        metric.stepName(mean.toDouble(), preferredLanguage())?.let { Text(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }
+    // No mascot speaks for a scale without moods, so its step is named here.
+    if (mean != null && metric.moodScale == null && metric.namesSteps(showStep)) {
+        metric.stepName(mean.decimal(), preferredLanguage())?.let { Text(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }
     }
     if (mean != null) Text(stringResource(Res.string.history_day_coverage, (coverage * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = muted)
 }

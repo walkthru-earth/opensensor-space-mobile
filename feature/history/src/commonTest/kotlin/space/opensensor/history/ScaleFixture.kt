@@ -1,6 +1,7 @@
 package space.opensensor.history
 
 import space.opensensor.data.history.MetricSpec
+import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.HealthScale
 import space.opensensor.model.LocalizedText
 import space.opensensor.model.Scale
@@ -19,9 +20,20 @@ internal object ScaleFixture {
         step(null, "Soaked", "مشبع", null),
     )
 
-    fun scale(count: Int = 4, period: String? = "PT8H"): HealthScale {
+    fun scale(count: Int = 4, period: String? = "PT8H", guideline: Double? = null): HealthScale {
         val shown = if (count == 4) steps else (1 until count).map { step(it / 10.0, "Level $it", "مستوى $it", "3A7CA5") } + step(null, "Level $count", "مستوى $count", "3A7CA5")
-        return checkNotNull(HealthScale.of(Scale("soil-moisture-fixture", SOURCE, shown, unit = "m3/m3", period = period)))
+        return checkNotNull(HealthScale.of(Scale("soil-moisture-fixture", SOURCE, shown, unit = "m3/m3", period = period, guideline = guideline)))
+    }
+
+    /** A scale cited to WHO that is not one of the two PM ones, as WHO 2021 nitrogen dioxide would be. */
+    fun whoCited(guideline: Double? = 25.0): MetricSpec {
+        val named = listOf(
+            step(25.0, "Within the WHO guideline", "ضمن إرشاد منظمة الصحة العالمية", "C6EBA8"),
+            step(50.0, "Within WHO interim target 2", "ضمن الهدف المرحلي 2 لمنظمة الصحة العالمية", "F2A14A"),
+            step(null, "Above every WHO target", "فوق كل أهداف منظمة الصحة العالمية", "5C1A33"),
+        )
+        val scale = HealthScale.of(Scale("who-2021-no2", WhoGuidelines.URL, named, unit = "ug/m3", period = "P1D", guideline = guideline))
+        return MetricSpec(id = "no2", column = "no2", label = "Nitrogen dioxide", unit = "µg/m³", sourceUnit = "ug/m3", healthScale = scale, primary = true, decimals = 0)
     }
 
     fun metric(scale: HealthScale? = scale(), decimals: Int = 2) = MetricSpec(

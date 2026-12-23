@@ -50,6 +50,7 @@ import space.opensensor.history.resources.chart_calendar_title
 import space.opensensor.history.resources.chart_days_with_readings
 import space.opensensor.history.resources.history_estimated_time
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 
 /**
  * A month or a year as a calendar of local days: one cell per day, weeks as columns, Monday at the
@@ -150,10 +151,10 @@ internal fun CalendarHeatmap(
                     if (startS in readable) marks += Rect(Offset(x0, y0), sz)
                     drawRoundRect(empty, Offset(x0, y0), sz, radius)
                     if (m != null) {
-                        val color = metric.valueColor(m.toDouble(), muted)
+                        val color = metric.valueColor(m.decimal(), muted)
                         val alpha = 0.5f + 0.5f * col.coverage
                         // The fill rises from the bottom of the cell by the day's step.
-                        val fillH = sz.height * metric.shareOf(m.toDouble())
+                        val fillH = sz.height * metric.shareOf(m.decimal())
                         val fillTop = Offset(x0, y0 + sz.height - fillH)
                         drawRoundRect(color.copy(alpha = if (col.estimated) alpha * 0.3f else alpha), fillTop, Size(sz.width, fillH), radius)
                         val dash = if (col.estimated) PathEffect.dashPathEffect(floatArrayOf(3f, 3f)) else null
@@ -193,7 +194,7 @@ internal fun CalendarHeatmap(
                         val m = col.mean ?: continue
                         val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
                         val description = spokenList(
-                            listOf(formatEpoch(startS, zone, DAY_SPOKEN), value) + words(m.toDouble()) + listOfNotNull(estimated.takeIf { col.estimated }),
+                            listOf(formatEpoch(startS, zone, DAY_SPOKEN), value) + words(m.decimal()) + listOfNotNull(estimated.takeIf { col.estimated }),
                             separator,
                         )
                         val order = (week * 7 + dow).toFloat()

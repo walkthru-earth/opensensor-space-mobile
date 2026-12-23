@@ -76,7 +76,7 @@ object UnitConversion {
         listOf("°C", "℃", "degC", "Cel").forEach { put(it, celsius) }
         put("K", kelvin)
         listOf("hPa", "mbar", "mb").forEach { put(it, scale("inHg", IN_HG_PER_HPA, 2, most = 2)) }
-        put("Pa", scale("inHg", IN_HG_PER_HPA / 100.0, 2))
+        put("Pa", scale("inHg", IN_HG_PER_HPA / 100.0, 2, most = 2))
         put("kPa", scale("inHg", IN_HG_PER_HPA * 10.0, 2))
         put("mm", scale("in", IN_PER_MM, 2))
         put("cm", scale("in", IN_PER_MM * 10.0, 1))
@@ -120,7 +120,7 @@ object UnitConversion {
      * Decimals that keep the precision of a column that shows [decimals] in [unit] once converted, or
      * null when [unit] does not convert. It takes the fewest decimals whose last digit is worth at most
      * two of the column's own, so 1.23 m is 4.04 ft, 21.5 °C is 70.7 °F and 12.3 km/h is 7.6 mph.
-     * Barometric hPa stops at the usual two decimals of inHg.
+     * Barometric hPa and Pa stop at the usual two decimals of inHg.
      */
     fun displayDecimals(unit: String, system: UnitSystem, decimals: Int): Int? {
         val r = rule(unit, system) ?: return null
@@ -169,6 +169,7 @@ class UnitFormatter(system: UnitSystem) {
      * up a column of 0 or 1 decimals shows none. [edges] are the bounds of the column's scale in [unit].
      * The step is judged on the unrounded value, so where rounding would print a number on the other
      * side of a bound, up to two more decimals keep the number and its step from contradicting each other.
+     * A value closer than that says its side of the bound, "> 15". A stored `Float` comes in through [decimal].
      */
     fun formatAverage(value: Double, unit: String, decimals: Int, edges: List<Double> = emptyList()): String {
         val shown = value(value, unit)
@@ -177,9 +178,17 @@ class UnitFormatter(system: UnitSystem) {
         val bounds = edges.map { value(it, unit) }
 
         fun step(v: Double) = bounds.indexOfFirst { v <= it }
-        val kept = (usual..usual + 2).firstOrNull { step(formatFixed(shown, it).toDouble()) == step(shown) } ?: usual
-        return formatFixed(shown, kept)
+        (usual..usual + 2).map { formatFixed(shown, it) }.firstOrNull { step(it.toDouble()) == step(shown) }?.let { return it }
+        // Rounding crosses a bound whatever the decimals, so the bound itself is shown with the side the value is on.
+        val above = bounds.lastOrNull { it < shown }
+        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return "> " + boundText(above)
+        val below = bounds.firstOrNull { it >= shown } ?: return formatFixed(shown, usual)
+        return if (below == shown) boundText(below) else "< " + boundText(below)
     }
+
+    /** [bound] with only the decimals it needs. */
+    private fun boundText(bound: Double): String =
+        (0..UnitConversion.MAX_DECIMALS).map { formatFixed(bound, it) }.let { all -> all.firstOrNull { it.toDouble() == bound } ?: all.last() }
 
     companion object {
         val Metric = UnitFormatter(UnitSystem.METRIC)
@@ -188,6 +197,12 @@ class UnitFormatter(system: UnitSystem) {
         private const val WHOLE_FROM = 100.0
     }
 }
+
+/**
+ * This stored value as the decimal number it stands for. `0.1f.toDouble()` is a little above 0.1, so a
+ * mean on a bound would land in the next step. Convert once, before both judging and formatting.
+ */
+fun Float.decimal(): Double = if (isFinite()) toString().toDouble() else toDouble()
 
 /** [value] with exactly [decimals] decimals, `.` as separator. Common code has no `String.format`. */
 fun formatFixed(value: Double, decimals: Int): String {

@@ -20,10 +20,10 @@ class ScaleWordsTest {
     @Test
     fun theTwoWhoScalesKeepTheirMoodsAndColours() {
         for (metric in listOf(AirMetrics.PM25, AirMetrics.PM25_CORRECTED, AirMetrics.PM10)) {
-            val scale = assertNotNull(metric.whoScale, metric.id)
+            val scale = assertNotNull(metric.moodScale, metric.id)
             val values = scale.edges + (scale.edges.last() + 1)
             assertEquals(WhoStep.entries.map { Color(it.color) }, values.map { metric.valueColor(it, Color.Gray) })
-            assertEquals(AirMood.entries.toList(), values.map { metric.whoMoodOf(it) })
+            assertEquals(AirMood.entries.toList(), values.map { metric.scaleMoodOf(it) })
         }
     }
 
@@ -31,11 +31,23 @@ class ScaleWordsTest {
     fun anotherScaleIsNeverWhoEvenWithSixSteps() {
         for (count in listOf(2, 4, 6, 9)) {
             val metric = ScaleFixture.metric(ScaleFixture.scale(count))
-            assertNull(metric.whoScale, "$count steps")
-            assertNull(metric.whoMoodOf(0.05))
+            assertNull(metric.moodScale, "$count steps")
+            assertNull(metric.scaleMoodOf(0.05))
             assertNotNull(metric.stepName(0.05, "en"))
             assertEquals(1f, metric.shareOf(99.0), "the last of $count steps fills the mark")
         }
+    }
+
+    /** The same source with other edges has no moods, and Simple leaves its step names out. */
+    @Test
+    fun anotherWhoScaleHasNoMoodsAndIsNamedOnlyFromDetailed() {
+        val no2 = ScaleFixture.whoCited()
+        assertNull(no2.moodScale)
+        assertNull(no2.scaleMoodOf(20.0))
+        assertEquals(Color(0xFFF2A14A), no2.valueColor(40.0, Color.Gray), "its own colour")
+        assertEquals(false, no2.namesSteps(detailed = false))
+        assertEquals(true, no2.namesSteps(detailed = true))
+        assertEquals(true, ScaleFixture.metric().namesSteps(detailed = false))
     }
 
     @Test
@@ -45,7 +57,6 @@ class ScaleWordsTest {
         assertEquals(Color(0xFF3A7CA5), soil.valueColor(0.3, Color.Gray))
         assertEquals(Color.Gray, soil.valueColor(0.9, Color.Gray), "a step without a hint stays neutral")
         assertEquals(Color.Gray, soil.valueColor(Double.NaN, Color.Gray))
-        assertNull(hintColor("teal"))
         assertEquals("جاف", soil.stepName(0.1, "ar"))
     }
 

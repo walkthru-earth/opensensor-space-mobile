@@ -20,6 +20,7 @@ class FileValueTest {
         assertEquals("0.04", fileValue(0.04f, soil, UnitFormatter.Metric))
         val level = MetricSpec(id = "water_level", column = "water_level", label = "Water level", unit = "m", decimals = 2)
         assertEquals("4.04", fileValue(1.23f, level, UnitFormatter(UnitSystem.IMPERIAL)))
+        assertEquals("15.04", fileValue(15.04f, AirMetrics.PM25, UnitFormatter.Metric))
         assertEquals("15.4", fileValue(15.4f, AirMetrics.PM25, UnitFormatter.Metric))
     }
 }

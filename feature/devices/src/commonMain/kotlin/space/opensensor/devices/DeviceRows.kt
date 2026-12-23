@@ -41,6 +41,7 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.SignalBars
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
+import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
@@ -77,10 +78,10 @@ import space.opensensor.devices.resources.scan_tag_on_lan_no_token
 import space.opensensor.devices.resources.scan_tag_paired
 import space.opensensor.devices.resources.scan_tag_setup
 import space.opensensor.devices.resources.scan_unnamed
-import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.family.air.WhoStep
+import space.opensensor.family.air.citesWho
+import space.opensensor.family.air.hasMoods
 import space.opensensor.family.air.stepOf
-import space.opensensor.model.HealthScale
 import space.opensensor.model.ScaleStep
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
@@ -90,6 +91,7 @@ import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** A link open now, its phase and, while a sync runs, the file count. */
@@ -256,27 +258,27 @@ internal val LocalArchiveUnits = staticCompositionLocalOf { UnitFormatter.Metric
 
 /**
  * How the archive line shows a day, its mean by the average rule of [UnitFormatter.formatAverage]. The
- * card shows the unit through [wholeUnit]. [step] is the step on one of the two WHO scales, which
- * speaks as a mood. [scaleStep] is the step on any other published scale, with its own name and colour.
+ * card shows the unit through [wholeUnit]. [step] is the step on a scale with moods and speaks as one.
+ * [scaleStep] is the step on any other published scale, with its own name and colour.
  */
 internal data class DayLine(val value: String, val unit: String, val step: WhoStep?, val scaleStep: ScaleStep? = null) {
     /** The step's colour, or null for a metric without a scale or a step without a colour hint. */
     val color: Color?
-        get() = step?.let { Color(it.color) }
-            ?: scaleStep?.colorHint?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+        get() = step?.let { Color(it.color) } ?: hintColor(scaleStep?.colorHint)
 }
 
-/** This scale when it is one of the two WHO scales, cited to WHO with its edges. Six steps alone do not make one. */
-private val HealthScale.isWho: Boolean get() = source == WhoGuidelines.URL && WhoGuidelines.all.any { it.edges == edges }
-
-/** The line of [day], or null when the metric has a scale and its mean has no step, so a banded value never shows unjudged. */
-internal fun dayLine(day: LatestDay, units: UnitFormatter): DayLine? {
+/**
+ * The line of [day], or null when the metric has a scale and its mean has no step, so a banded value
+ * never shows unjudged. Simple ([detailed] false) never names WHO, so a scale cited to WHO without moods
+ * has no step there, and no colour that would stand alone.
+ */
+internal fun dayLine(day: LatestDay, units: UnitFormatter, detailed: Boolean = true): DayLine? {
     val metric = day.metric
-    val mean = day.mean.toDouble()
+    val mean = day.mean.decimal()
     val scale = metric.healthScale
     val index = if (scale != null) scale.stepIndexOf(mean) ?: return null else null
-    val who = scale?.takeIf { it.isWho }?.stepOf(mean)
-    val other = if (who == null && index != null) scale?.steps?.getOrNull(index) else null
+    val who = scale?.takeIf { it.hasMoods }?.stepOf(mean)
+    val other = if (who == null && index != null && (detailed || scale?.citesWho != true)) scale?.steps?.getOrNull(index) else null
     return DayLine(units.formatAverage(mean, metric.unit, metric.decimals, scale?.edges.orEmpty()), units.unit(metric.unit), who, other)
 }
 
@@ -298,7 +300,7 @@ private const val WORD_JOINER = '\u2060'
 private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
     glance ?: return
     val day = glance.lastDay
-    val line = day?.let { dayLine(it, LocalArchiveUnits.current) }
+    val line = day?.let { dayLine(it, LocalArchiveUnits.current, level.detailed) }
     val files = pluralStringResource(Res.plurals.scan_files, glance.files, glance.files)
     val syncedTemplate = stringResource(Res.string.scan_synced)
     val ago = rememberAgoFormatter()

@@ -161,4 +161,42 @@ class UnitConversionTest {
         // The bound converts with the value, 30 °C is 86 °F.
         assertEquals("86.04", UnitFormatter(imperial).formatAverage(30.02, "°C", 1, listOf(30.0)))
     }
+
+    @Test
+    fun anAverageTooCloseToABoundSaysItsSide() {
+        val f = UnitFormatter.Metric
+        assertEquals("> 15", f.formatAverage(15.0004, "µg/m³", 0, listOf(15.0, 25.0)))
+        assertEquals("> 37.5", f.formatAverage(37.50004, "µg/m³", 0, listOf(25.0, 37.5)))
+        assertEquals("< 0.9999", f.formatAverage(0.99985, "m³/m³", 0, listOf(0.9999)))
+        assertEquals("0.9999", f.formatAverage(0.9999, "m³/m³", 0, listOf(0.9999)), "the bound itself")
+        assertEquals("15.0", f.formatAverage(14.9996, "µg/m³", 0, listOf(15.0)), "15.0 is within 15, so nothing contradicts")
+    }
+
+    @Test
+    fun aPascalBarometerReadsTwoDecimals() {
+        assertEquals("29.92", UnitFormatter(imperial).format(101325.0, "Pa", decimals = 0))
+    }
+
+    @Test
+    fun aStoredFloatIsTheDecimalItStandsFor() {
+        for (v in listOf("0.1", "0.2", "0.4", "15.04", "37.5", "-0.3")) assertEquals(v.toDouble(), v.toFloat().decimal())
+        assertTrue(Float.NaN.decimal().isNaN())
+        assertEquals(1e-7, 1e-7f.decimal())
+    }
+
+    /** The number shown and the step agree on both sides of every bound, whole or fractional. */
+    @Test
+    fun theNumberAndTheStepAgreeAroundEveryBound() {
+        val f = UnitFormatter.Metric
+        for (bound in listOf(0.1, 0.2, 0.4, 0.75, 15.0, 37.5, 100.0, 150.0)) {
+            for (off in listOf(-0.03, -0.004, -0.0004, 0.0, 0.0004, 0.004, 0.03)) {
+                for (decimals in 0..2) {
+                    val value = (bound + off).toFloat().decimal()
+                    val shown = f.formatAverage(value, "x", decimals, listOf(bound))
+                    val within = if (shown.startsWith("> ")) false else shown.removePrefix("< ").toDouble() <= bound
+                    assertEquals(value <= bound, within, "$value beside $bound shows as $shown")
+                }
+            }
+        }
+    }
 }

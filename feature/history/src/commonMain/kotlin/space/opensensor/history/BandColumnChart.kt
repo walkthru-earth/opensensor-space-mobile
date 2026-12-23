@@ -76,8 +76,12 @@ import space.opensensor.history.resources.chart_highest_at
 import space.opensensor.history.resources.chart_mean_daily
 import space.opensensor.history.resources.chart_mean_hourly
 import space.opensensor.history.resources.chart_mean_weekly
+import space.opensensor.history.resources.chart_scale_guideline
+import space.opensensor.history.resources.chart_scale_guideline_line
 import space.opensensor.history.resources.chart_scale_limit
+import space.opensensor.history.resources.chart_scale_limit_plain
 import space.opensensor.history.resources.chart_scale_line
+import space.opensensor.history.resources.chart_scale_line_plain
 import space.opensensor.history.resources.chart_scale_period
 import space.opensensor.history.resources.chart_who_24h
 import space.opensensor.history.resources.history_estimated_time
@@ -93,6 +97,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.units.UnitConversion
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
+import space.opensensor.units.decimal
 import space.opensensor.units.displayAxisTicks
 import space.opensensor.units.formatFixed
 import space.opensensor.units.tickDecimals
@@ -180,7 +185,7 @@ fun BandColumnChart(
     val spoken = bars.map { c ->
         val m = c.mean ?: 0f
         val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
-        spokenList(listOfNotNull(slot?.invoke(c), value) + words(m.toDouble()) + listOfNotNull(estimated.takeIf { c.estimated }), separator)
+        spokenList(listOfNotNull(slot?.invoke(c), value) + words(m.decimal()) + listOfNotNull(estimated.takeIf { c.estimated }), separator)
     }
 
     Canvas(
@@ -278,7 +283,7 @@ fun BandColumnChart(
             val meanY = y(m)
             val topY = minOf(meanY, zeroY)
             val barHeight = abs(meanY - zeroY)
-            val color = metric.valueColor(m.toDouble(), muted)
+            val color = metric.valueColor(m.decimal(), muted)
             val alpha = 0.35f + 0.65f * c.coverage
             val isSel = selected != null && selected.startS == c.startS
             marks += Rect(Offset(x0, topY), Size(w, barHeight))
@@ -541,8 +546,9 @@ internal fun readableBars(columns: List<HistoryColumn>): List<HistoryColumn> =
     columns.filter { it.mean?.isFinite() == true }.sortedBy { it.startS }
 
 /**
- * What each column of [range] averages, and what the dashed line of [metric]'s scale is. A scale that is
- * not WHO names its first step, whose upper edge the line marks, and the averaging period it gives.
+ * What each column of [range] averages, and what the dashed line of [metric]'s scale is. A scale without
+ * moods names its declared guideline, or else its first step, whose upper edge the line marks, and the
+ * averaging period it gives.
  * Stated under the chart, because a 1-hour mean may be read against a 24-hour value.
  */
 @Composable
@@ -555,10 +561,15 @@ fun averagingNote(range: HistoryRange, metric: MetricSpec, level: DetailLevel = 
         },
     )
     val scale = metric.healthScale ?: return mean
-    if (metric.whoScale != null) return mean + " " + stringResource(guidelineNoteRes(level))
+    if (metric.moodScale != null) return mean + " " + stringResource(guidelineNoteRes(level))
+    val first = scale.names.firstOrNull()?.get(preferredLanguage())?.takeIf { metric.namesSteps(level.detailed) }
     return listOfNotNull(
         mean,
-        scale.names.firstOrNull()?.let { stringResource(Res.string.chart_scale_line, it.get(preferredLanguage())) },
+        when {
+            scale.guideline != null -> stringResource(Res.string.chart_scale_guideline_line)
+            first != null -> stringResource(Res.string.chart_scale_line, first)
+            else -> stringResource(Res.string.chart_scale_line_plain)
+        },
         scale.period?.let { periodText(it) }?.let { stringResource(Res.string.chart_scale_period, it) },
     ).joinToString(" ")
 }
@@ -586,14 +597,19 @@ internal fun guidelineLabelsRes(level: DetailLevel): List<StringResource> = list
 
 /**
  * The label texts of [metric]'s dashed line, longest first, the chart draws the first that fits. A scale
- * that is not WHO names its own first step and period. Empty without a scale or a step name.
+ * without moods names its declared guideline, or else the upper limit of its first step, with its
+ * period. Empty without a scale.
  */
 @Composable
 fun guidelineLabels(metric: MetricSpec, level: DetailLevel): List<String> {
     val scale = metric.healthScale ?: return emptyList()
-    if (metric.whoScale != null) return guidelineLabelsRes(level).map { stringResource(it) }
-    val first = scale.names.firstOrNull()?.get(preferredLanguage()) ?: return emptyList()
-    val limit = stringResource(Res.string.chart_scale_limit, first)
+    if (metric.moodScale != null) return guidelineLabelsRes(level).map { stringResource(it) }
+    val first = scale.names.firstOrNull()?.get(preferredLanguage())?.takeIf { metric.namesSteps(level.detailed) }
+    val limit = when {
+        scale.guideline != null -> stringResource(Res.string.chart_scale_guideline)
+        first != null -> stringResource(Res.string.chart_scale_limit, first)
+        else -> stringResource(Res.string.chart_scale_limit_plain)
+    }
     val period = scale.period?.let { periodText(it) }
     return listOfNotNull(period?.let { spokenList(listOf(limit, it), listSeparator()) }, limit)
 }
@@ -644,7 +660,7 @@ internal fun chartHighest(
     columns: List<HistoryColumn>,
     metric: MetricSpec,
     units: UnitFormatter,
-    /** False leaves out a WHO step, for Simple. The step of any other scale is always named. */
+    /** False for Simple, which leaves out the step names of a scale cited to WHO ([namesSteps]). */
     stepNamed: Boolean = true,
     slot: (@Composable (HistoryColumn) -> String)?,
 ): String? {
@@ -653,7 +669,7 @@ internal fun chartHighest(
     val value = metric.valueText(mean, units)
     val unit = units.unit(metric.unit)
     val highest = if (slot != null) stringResource(Res.string.chart_highest_at, value, unit, slot(top)) else stringResource(Res.string.chart_highest, value, unit)
-    val step = if (stepNamed || metric.whoScale == null) metric.stepName(mean.toDouble(), preferredLanguage()) else null
+    val step = if (metric.namesSteps(stepNamed)) metric.stepName(mean.decimal(), preferredLanguage()) else null
     return spokenList(listOfNotNull(highest, step), listSeparator())
 }
 

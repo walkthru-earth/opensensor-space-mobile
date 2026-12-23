@@ -45,6 +45,7 @@ import space.opensensor.designsystem.mono
 import space.opensensor.history.BandColumnChart
 import space.opensensor.ui.components.LocalUnits
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -187,4 +188,4 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
  * and maximum share it, so one line shows one precision.
  */
 internal fun fileValue(v: Float, metric: MetricSpec, units: UnitFormatter): String =
-    units.formatAverage(v.toDouble(), metric.unit, metric.decimals, metric.healthScale?.edges.orEmpty())
+    units.formatAverage(v.decimal(), metric.unit, metric.decimals, metric.healthScale?.edges.orEmpty())

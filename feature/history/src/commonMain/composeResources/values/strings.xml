@@ -105,6 +105,10 @@
     <!-- A published scale that is not WHO. The scale's own first step name, then its averaging period in words. -->
     <string name="chart_scale_limit">%1$s, upper limit</string>
     <string name="chart_scale_line">The dashed line is the upper limit of %1$s.</string>
+    <string name="chart_scale_limit_plain">Upper limit</string>
+    <string name="chart_scale_line_plain">The dashed line is the upper limit of the first step.</string>
+    <string name="chart_scale_guideline">Guideline value</string>
+    <string name="chart_scale_guideline_line">The dashed line is the guideline.</string>
     <string name="chart_scale_period">The scale is made for means over %1$s.</string>
     <!-- The metrics on the scale, then the address it is published at. -->
     <string name="info_history_scale_source">The colours of %1$s follow the scale published at %2$s.</string>

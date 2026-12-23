@@ -140,6 +140,7 @@ import space.opensensor.history.resources.info_history_scale_source
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -353,16 +354,15 @@ internal fun pickerMetrics(available: List<MetricSpec>, level: DetailLevel): Lis
 
 /**
  * The info lines about the metrics History [listed], none for a board they do not apply to. The PM
- * colours for a WHO scale, the source of every other scale above Simple, whose steps are named beside each
- * value anyway, and the humidity correction for a raw or corrected PM2.5.
+ * colours for a scale with moods, the source of every other scale above Simple, and the humidity correction for a raw or corrected PM2.5.
  */
 @Composable
 internal fun metricInfo(listed: List<MetricSpec>, level: DetailLevel): List<String> {
     val separator = listSeparator()
     val lines = ArrayList<String>()
-    if (listed.any { it.whoScale != null }) lines += stringResource(colourInfoRes(level))
+    if (listed.any { it.moodScale != null }) lines += stringResource(colourInfoRes(level))
     if (level.detailed) {
-        for ((source, metrics) in listed.filter { it.whoScale == null && it.banded }.groupBy { it.healthScale?.source.orEmpty() }) {
+        for ((source, metrics) in listed.filter { it.moodScale == null && it.banded }.groupBy { it.healthScale?.source.orEmpty() }) {
             lines += stringResource(Res.string.info_history_scale_source, metrics.map { metricLabel(it) }.joinToString(separator), source)
         }
     }
@@ -492,7 +492,7 @@ private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Unit
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
             )
-            (listOf(slot, value) + words(m.toDouble()) + rest).joinToString(" · ")
+            (listOf(slot, value) + words(m.decimal()) + rest).joinToString(" · ")
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.
@@ -510,8 +510,8 @@ private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) 
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
     val words = stepWords(s.metric, stepNamed)
-    val meanState = s.mean?.let { words(it.toDouble()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
-    val peakState = s.max?.let { words(it.toDouble()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.semantics(mergeDescendants = true) { meanState?.let { stateDescription = it } }) {
             Eyebrow(stringResource(Res.string.history_average))
@@ -519,7 +519,7 @@ private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) 
                 s.mean?.let { s.metric.valueText(it, units) } ?: noValue,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = s.metric.valueTextColor(s.mean?.toDouble()),
+                color = s.metric.valueTextColor(s.mean?.decimal()),
             )
         }
         Column(Modifier.semantics(mergeDescendants = true) { peakState?.let { stateDescription = it } }) {
@@ -527,7 +527,7 @@ private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) 
             Text(
                 s.max?.let { s.metric.valueText(it, units) } ?: noValue,
                 style = MaterialTheme.typography.headlineSmall,
-                color = s.metric.valueTextColor(s.max?.toDouble()),
+                color = s.metric.valueTextColor(s.max?.decimal()),
             )
         }
         Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
