@@ -165,9 +165,9 @@ class DeviceConfigTest {
     fun `sensor identity refuses a line break in any field`() {
         for (bad in listOf("a\nb", "a\rb", "a\u0000b")) {
             val cases = listOf<ConfigPatch.Builder.() -> Unit>(
-                { sensorIdentity(bad, "Model", "S-1", false) },
-                { sensorIdentity("Vendor", bad, "S-1", false) },
-                { sensorIdentity("Vendor", "Model", bad, false) },
+                { sensorIdentity(bad, "Model", "S-1") },
+                { sensorIdentity("Vendor", bad, "S-1") },
+                { sensorIdentity("Vendor", "Model", bad) },
             )
             cases.forEach { case ->
                 val e = assertFailsWith<ConfigValidationException> { ConfigPatch.build(case) }
@@ -178,14 +178,13 @@ class DeviceConfigTest {
 
     @Test
     fun `sensor identity patch and board echo agree`() {
-        val patch = ConfigPatch.build { sensorIdentity("Plantower", "PMS5003T", "PMS5003T-202604081332", true) }
+        val patch = ConfigPatch.build { sensorIdentity("Plantower", "PMS5003T", "PMS5003T-202604081332") }
         assertEquals(
-            "sensor.vendor=Plantower\nsensor.model=PMS5003T\nsensor.serial=PMS5003T-202604081332\nsensor.batch_candidate=1\n",
+            "sensor.vendor=Plantower\nsensor.model=PMS5003T\nsensor.serial=PMS5003T-202604081332\n",
             patch.encode(),
         )
-        val config = DeviceConfig.parse("""{"sensor":{"vendor":"Plantower","model":"PMS5003T","serial":"PMS5003T-202604081332","batch_candidate":1}}""")
+        val config = DeviceConfig.parse("""{"sensor":{"vendor":"Plantower","model":"PMS5003T","serial":"PMS5003T-202604081332"}}""")
         assertEquals("PMS5003T-202604081332", config.sensor?.serial)
-        assertEquals(1, config.sensor?.batchCandidate)
     }
 
     @Test

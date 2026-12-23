@@ -2,8 +2,11 @@ package space.opensensor.today
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import space.opensensor.data.protocol.LiveReading
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.air
+import space.opensensor.family.air.airNow
+import space.opensensor.family.air.airStandsIn
 import space.opensensor.model.Capability
 import space.opensensor.model.Role
 import space.opensensor.model.Thing
@@ -12,7 +15,7 @@ import space.opensensor.model.ThingDatastream
 /**
  * How one family draws Today, picked by the app profile's `hero` or the Thing's capabilities
  * through [HeroRegistry]. [Hero] fills the [TodayCard.NOW] slot. [simpleCards] sit after today so
- * far and [detailedCards] after the batch estimate, so the shared cards never move. A presenter reads [TodayUiState] only, never
+ * far and [detailedCards] before the board card, so the shared cards never move. A presenter reads [TodayUiState] only, never
  * the transport, and is the same on Android and iOS.
  */
 interface FamilyPresenter {
@@ -23,7 +26,13 @@ interface FamilyPresenter {
     fun detailedCards(state: TodayUiState): List<TodayCard>
 
     /** The column whose sensor the family's cards read alone, so [TodayCard.SENSORS] lists the others. Null when they list every sensor. */
-    fun headline(thing: Thing): ThingDatastream? = null
+    fun headline(thing: Thing, reading: LiveReading? = null): ThingDatastream? = null
+
+    /**
+     * The columns of the [headline] sensor that no card of the family shows in [reading], so
+     * [TodayCard.SENSORS] lists them. Empty when the family shows its headline sensor as usual.
+     */
+    fun unshown(thing: Thing, reading: LiveReading?): Set<String> = emptySet()
 
     /** True when the board card shows the LIVE temperature. */
     fun boardTemperature(state: TodayUiState): Boolean
@@ -48,16 +57,31 @@ object HeroRegistry {
 
 /**
  * The air family. The peacock hero while LIVE shows the particle sensor, else the temperature
- * card. Ambient temperature, the other particle sizes and the size bins get their own cards.
+ * card. Ambient temperature, the other particle sizes and the size bins get their own cards, the last
+ * two only when LIVE shows such a column of the sensor the hero reads.
  */
 object AirPresenter : FamilyPresenter {
-    override fun headline(thing: Thing): ThingDatastream? = thing.air?.let { thing.datastream(it.pm25.name) }
+    override fun headline(thing: Thing, reading: LiveReading?): ThingDatastream? = (reading?.airNow ?: thing.air)?.let { thing.datastream(it.pm25.name) }
+
+    /** A sensor that stands in may measure more than particles, such as CO2, and no particle card shows that. */
+    override fun unshown(thing: Thing, reading: LiveReading?): Set<String> {
+        val air = reading?.takeIf { it.airStandsIn }?.airNow ?: return emptySet()
+        val shown = (listOfNotNull(air.pm25, air.pm10, air.pm1) + air.bins).map { it.name }
+        return thing.datastreams.filter { it.datastream.sensor?.procedure == air.pm25.sensor?.procedure }.mapTo(HashSet()) { it.name } - shown.toSet()
+    }
 
     override fun simpleCards(state: TodayUiState): List<TodayCard> =
         if (state.showsAirCards && state.capabilities.ambientTemperature) listOf(TodayCard.ENVIRONMENT) else emptyList()
 
     override fun detailedCards(state: TodayUiState): List<TodayCard> =
-        if (state.showsAirCards) listOf(TodayCard.READINGS, TodayCard.PARTICLES) else emptyList()
+        if (!state.showsAirCards) {
+            emptyList()
+        } else {
+            buildList {
+                if (particleSizes(state.reading).isNotEmpty()) add(TodayCard.READINGS)
+                if (particleBins(state.reading).isNotEmpty()) add(TodayCard.PARTICLES)
+            }
+        }
 
     override fun boardTemperature(state: TodayUiState): Boolean = true
 

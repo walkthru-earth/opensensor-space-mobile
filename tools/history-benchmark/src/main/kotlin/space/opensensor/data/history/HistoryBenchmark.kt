@@ -47,24 +47,22 @@ open class HistoryBenchmark {
                 sink,
                 listOf(
                     ParquetWriter.Column(ParquetIndexer.UTC, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
-                    ParquetWriter.Column("boot_id_hi", ParquetType.INT64),
-                    ParquetWriter.Column("boot_id_lo", ParquetType.INT64),
-                    ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64),
-                    ParquetWriter.Column("pms_status", ParquetType.INT32),
-                    ParquetWriter.Column(AirMetrics.PM25.column, ParquetType.INT32),
+                    ParquetWriter.Column(BOOT_ID_COLUMN, ParquetType.INT64),
+                    ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT32),
+                    ParquetWriter.Column("sensor_status", ParquetType.INT32),
+                    ParquetWriter.Column(AirMetrics.PM25.column, ParquetType.FLOAT),
                     ParquetWriter.Column("imu_temperature_c", ParquetType.FLOAT),
                 ),
-                keyValueMetadata = mapOf(OpenSensorFooter.KEY to opensensorFooterJson(dict = null, desc = null, intervalMs = 10_000, thing = thing))
+                keyValueMetadata = mapOf(OpenSensorFooter.KEY to opensensorFooterJson(dict = coreS3Template.dict, desc = coreS3Template.key.desc, intervalMs = 10_000, thing = thing))
             )
             writer.begin()
             writer.rowGroup(
                 listOf(
                     ColumnValues.Int64(LongArray(90) { (day * 86_400 + (file * 90 + it) * 10) * 1_000_000 }, null),
                     ColumnValues.Int64(LongArray(90) { 1 }, null),
-                    ColumnValues.Int64(LongArray(90) { 2 }, null),
-                    ColumnValues.Int64(LongArray(90) { (file * 90 + it).toLong() }, null),
+                    ColumnValues.Int32(IntArray(90) { file * 90 + it }, null),
                     ColumnValues.Int32(IntArray(90) { if (it % 17 == 0) 1 else 4 }, null),
-                    ColumnValues.Int32(IntArray(90) { it % 80 }, null),
+                    ColumnValues.Float32(FloatArray(90) { (it % 80).toFloat() }, null),
                     ColumnValues.Float32(FloatArray(90) { 21.5f }, null),
                 )
             )
@@ -95,7 +93,7 @@ open class HistoryBenchmark {
             index,
             tiers,
             io = Dispatchers.Unconfined,
-            derived = DerivedDayFiles { _, _, _, _ -> MemoryRangeSource(derivedBytes, "synthetic-day") }
+            derived = DerivedDayFiles { _, _, _ -> MemoryRangeSource(derivedBytes, "synthetic-day") }
         )
         window = HistoryWindow.endingAt((day + 1) * 86_400, HistoryRange.DAY, TimeZone.UTC)
         check(

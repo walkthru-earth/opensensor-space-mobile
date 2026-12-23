@@ -47,7 +47,7 @@ Columns live in `item_assets.data.table:columns`.
 | `roles` | A `physicalMeasurement` or `modelResult` column is a History metric. Other roles stay out of the metric list |
 | `opensensor:valid_when` | Rows that fail it are left out of every mean, as the soil test shows with its probe status |
 | `opensensor:aggregate` | How a column rolls up into 15 minute, hourly and daily buckets |
-| `opensensor:plausible_range`, `opensensor:settle_s` | Values outside the range are flagged as suspect, never masked. Rows in the warm up window after power on still count and are flagged as settling |
+| `opensensor:plausible_range`, `opensensor:settle_s` | Values outside the range are flagged as suspect, never masked. Rows in the warm up window after power on still count. The aggregator counts them as settling, and no screen shows that count yet |
 | `classification:classes`, `classification:bitfields` | Names for status codes and bits |
 | `firmware.live_keys` | Which LIVE JSON key carries each column |
 

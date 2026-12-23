@@ -30,7 +30,7 @@ class HistoryRepositoryTest {
         AirFamily.install()
     }
 
-    private fun bytes(path: String) = migrateLegacyFooter(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
+    private fun bytes(path: String) = leanLayout(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
     private val dayStart = 1_789_603_200L // 2026-09-17T00:00Z
 
@@ -95,7 +95,7 @@ class HistoryRepositoryTest {
         val archive = FileArchive(tmp)
         val files = Files()
         val buckets = Buckets()
-        val name = "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet"
+        val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
         archive.fileFor(thing, name).apply { parentFile!!.mkdirs(); writeBytes(bytes("device/v3-board-2rg-105rows.parquet")) }
         files.rows += HistoryIndexer(archive, files, DeviceCoordinator(), CoreS3Files).indexed(ArchivedFile(thing = thing, name = name, bytes = 1, crc32 = 1, sha256 = "s", syncedAtEpochMs = 1, sourceDevice = "fake"), archive.fileFor(thing, name))
         val agg = Aggregator(thing, templates = CoreS3Files).also { it.add(space.opensensor.data.history.parquet.ParquetFile.wrap(bytes("device/v3-board-2rg-105rows.parquet"))) }
@@ -111,7 +111,7 @@ class HistoryRepositoryTest {
         assertEquals(27.93f, day.mean!!, 0.01f)
         assertEquals(105f / 8640f, day.coverage, 1e-6f)
         assertTrue(day.points.all { it.endS - it.startS == 10L })
-        // The light count is gated by its own status, not pms_status, and has no envelope.
+        // The light count is gated by its own status, not sensor_status, and has no envelope.
         val light = repo.observe(thing, MetricCatalog.shared.byId("light_ch0_raw")!!, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
         assertEquals(2.03f, light.mean!!, 0.01f)
         assertNull(light.points.first().min)
@@ -137,8 +137,8 @@ class HistoryRepositoryTest {
         val files = Files()
         val fixture = bytes("device/v3-board-2rg-105rows.parquet")
         for ((index, name) in listOf(
-            "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet",
-            "thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet",
+            "thing=$thing/year=2026/month=09/day=17/data_0930.parquet",
+            "thing=$thing/year=2026/month=09/day=17/data_1000.parquet",
         ).withIndex()) {
             val file = archive.fileFor(thing, name).apply { parentFile!!.mkdirs(); writeBytes(fixture) }
             files.rows += HistoryIndexer(archive, files, DeviceCoordinator(), CoreS3Files).indexed(

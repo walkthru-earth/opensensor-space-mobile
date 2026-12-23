@@ -113,10 +113,23 @@ Other checks owed, with no issue of their own.
 
 No phone run of these changes is recorded.
 
+- 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
+  `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat
+  only by Thing, `boot_id` and `sequence`. The estimated time of rows without UTC and the Waveshare batch estimate
+  are gone. Older files stay in the archive, open in Metrics and have no History value. The templates are a byte
+  copy of firmware `48fec03` and the registry one of stac-opensensor `a2d1d03`. The lean Parquet fixtures are
+  made by the tests from the documented layout, not by a board. Host tests and the iOS simulator only, no phone
+  and no board run.
 - 2026-12-22, firmware #292 (SEN63C and SPS30 on the Waveshare V2). The bundled templates are a byte copy
   of firmware `0584f1a` and the registry one of stac-opensensor `732983f`. Values of one quantity from several
   sensors stay apart by property and procedure, each named by its sensor. Host tests and the iOS simulator
   only, no phone and no board run.
+- 2026-12-22, predictable file names (firmware decision 0007). `DataFileName` is the one name form,
+  `data_HHMM.parquet` with `_02` to `_99`. A `data_` file with another name is ignored on the card, in a
+  cloud listing and in the phone archive, and never deleted. An archive from before therefore shows no
+  history until the owner moves those files. File Items, footers and Collections follow the fixtures of
+  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a warning. Host tests and the
+  iOS simulator only. No board writes these names yet, so no phone and no board run.
 - 2026-12-22, upload without a Thing Collection (gap 1 of firmware #261). The *Upload files* switch
   reads page 11 again and asks before it turns upload on while `collection` is not `ok`, missing or
   unknown. Upload that is already on shows the same reason in the card. Host tests cover each value

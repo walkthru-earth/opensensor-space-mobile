@@ -20,7 +20,7 @@ import space.opensensor.stac.ProfileRules.isText
 
 /**
  * One STAC provider of a Thing Collection, with the four fields STAC 1.1.0 defines and the [email] the
- * profile lets a host give instead of a [url] (stac-opensensor dbcc4a41 `profile.json`). A null
+ * profile lets a host give instead of a [url] (stac-opensensor `profile.json`). A null
  * [roles], [url], [description] or [email] is left out, so a provider is copied as the owner gave it.
  * It throws [IllegalArgumentException] for a value STAC refuses, an empty [name], a role outside
  * [ROLES] or a [url] that is not an IRI.
@@ -192,8 +192,7 @@ private object ProfileRules {
 
 /**
  * The owner config of one Thing, the `owner` input of `buildCollection` in stac-opensensor
- * `scripts/canonical.mjs` and the shape of `fixtures/thing=<uuid>/owner.json` at commit
- * dbcc4a41050c13460b0f7c129f6e66f6e74c52be. Everything in a Thing Collection that is not fixed by the
+ * `scripts/canonical.mjs` and the shape of `fixtures/thing=<uuid>/owner.json`. Everything in a Thing Collection that is not fixed by the
  * profile, its template, its footer or its upload ledger comes from here.
  *
  * [title], [description] and the producer in [providers] come from the owner site the board keeps

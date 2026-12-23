@@ -24,6 +24,7 @@
     <string name="now_nowcast_note_simple">متوسط آخر 12 ساعة يعتمد أكثر على الساعات الأحدث.</string>
     <string name="now_live_value">مباشر %1$s</string>
     <string name="now_unrated_simple">تبدو هذه القراءة غير سليمة، لذا لا تُقيَّم.</string>
+    <string name="now_sensor_name">المستشعر %1$s</string>
     <string name="now_sample_number">العيّنة %1$d</string>
     <string name="mood_fresh_advice">ضمن إرشاد منظمة الصحة العالمية. استمتع به.</string>
     <string name="mood_fair_advice">أعلى قليلًا من إرشاد منظمة الصحة العالمية. مناسب لمعظم الناس.</string>
@@ -132,9 +133,6 @@
     <string name="sync_end_link_lost">توقفت المزامنة. انقطع الاتصال. ستكمل المزامنة التالية من حيث توقفت هذه.</string>
     <string name="sync_end_other">توقفت المزامنة. حاول مرة أخرى.</string>
     <string name="sync_stop">إيقاف</string>
-    <string name="batch_title">تقدير الدفعة، غير متحقَّق منه</string>
-    <string name="batch_explain">%1$s ضرب الجسيمات الأكبر من 0.3 µm في كل 0.1 لتر. تبقى القراءة الخام هي القيمة الأساسية. لا يزال يحتاج مقارنة بجهاز مرجعي.</string>
-    <string name="batch_waiting">بانتظار عدّ صالح جديد…</string>
     <string name="readings_title">أحجام جسيمات أخرى</string>
     <string name="readings_absent">قيم الجسيمات مفقودة (تظهر فارغة، وليست صفرًا)</string>
     <string name="readings_cf1">CF=1 خام %1$s، %2$s، %3$s µg/m³ (PM1، PM2.5، PM10)</string>
@@ -158,8 +156,6 @@
     <string name="storage_microsd">microSD</string>
     <string name="storage_not_mounted">غير مركّبة</string>
     <string name="storage_used_of">مُستخدم %1$s من %2$s</string>
-    <string name="storage_rotation">ملف جديد كل</string>
-    <string name="storage_minutes">%1$d دقيقة</string>
     <string name="storage_open_row_groups">الملف المفتوح</string>
     <plurals name="row_groups">
         <item quantity="zero">%1$d مجموعة صفوف</item>

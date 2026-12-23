@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode
 
 /**
  * The stac-opensensor v0.1.0 `footer.json` schema, copied byte for byte from main (commit
- * e9981360c2229a98d5659ef0038a3b6114953f73) into `src/commonTest/fixtures/stac-opensensor`, run over
+ * f7f251e1f9d30d93c930fa7774010013f6de3573) into `src/commonTest/fixtures/stac-opensensor`, run over
  * the profile's footer fixtures. [OpenSensorFooter] must refuse what the schema refuses for a missing
  * member or another version, and read every footer the schema accepts.
  */
@@ -24,7 +24,7 @@ class FooterSchemaTest {
     private val schemaNode = mapper.readTree(stacFile("footer.json"))
     private val schema: Schema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_7).getSchema(schemaNode)
 
-    private fun fixture(name: String): ObjectNode = mapper.readTree(stacFile("footers/$name")) as ObjectNode
+    private fun fixture(name: String): ObjectNode = mapper.readTree(stacFile(name)) as ObjectNode
 
     private fun errors(footer: ObjectNode): List<String> = schema.validate(footer).map { it.toString() }
 
@@ -38,6 +38,8 @@ class FooterSchemaTest {
             val parsed = parse(footer)
             assertNotNull(name, parsed)
             assertEquals(name, "telemetry", parsed!!.purpose)
+            assertNotNull(name, parsed.bootId)
+            assertEquals(name, footer.required("file").get("counter")?.asLong(), parsed.fileCounter)
         }
     }
 
@@ -48,7 +50,9 @@ class FooterSchemaTest {
             .associate { (obj, node) -> obj to node.required("required").values().map { it.asString() } }
         assertEquals(required, OpenSensorFooter.REQUIRED)
         val top = schemaNode.required("required").values().map { it.asString() }
-        assertEquals(listOf("version") + OpenSensorFooter.REQUIRED.keys, top)
+        // `sensors` is a list, so the reader checks it on its own.
+        assertEquals((listOf("version", "sensors") + OpenSensorFooter.REQUIRED.keys).toSet(), top.toSet())
+        assertEquals(top.size, top.toSet().size)
     }
 
     @Test
@@ -90,12 +94,16 @@ class FooterSchemaTest {
         val parsed = parse(footer)
         assertNotNull(parsed)
         assertEquals(BENCHMARK, parsed!!.purpose)
-        val result = FileItems.build(FILE_NAME, ByteArrayReader(deviceFile(rowsIn(OSU_CELL))), parsed, coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3)
+        val result = FileItems.build(FILE_NAME, ByteArrayReader(deviceFile(rowsIn(OSU_CELL))), parsed, coreS3Template, PUBLISHED_RES, h3)
         assertEquals(FileItemResult.NotTelemetry(BENCHMARK), result)
     }
 
     private companion object {
-        val FOOTERS = listOf("m5stack-cores3.json", "waveshare-esp32-s3-sim7670g.json")
+        val FOOTERS = listOf(
+            "${SPEC}footers/m5stack-cores3.json",
+            "${SPEC}footers/waveshare-esp32-s3-sim7670g.json",
+            "${SPEC}footers/elecrow-crowpanel-epaper-42.json",
+        )
         const val BENCHMARK = "codec-comparison-duplicate-rows"
     }
 }

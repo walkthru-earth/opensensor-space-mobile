@@ -33,10 +33,9 @@ class RealArchiveTest {
         assertEquals(2, pf.rowGroupCount)
         assertEquals(listOf(90L, 15L), md.rowGroups.map { it.numRows })
         assertEquals(105L, pf.numRows)
-        assertEquals(77, pf.leaves.size)
-        assertEquals(ParquetLogicalType.TimeUnit.NANOS, pf.leaf(UtcColumns.EVENT_NS).timestampUtcUnit)
-        assertEquals(ParquetLogicalType.TimeUnit.NANOS, pf.leaf("clock_anchor_utc_ns").timestampUtcUnit)
-        assertEquals(77, md.columnOrders.size)
+        assertEquals(35, pf.leaves.size)
+        assertEquals(ParquetLogicalType.TimeUnit.MICROS, pf.leaf(UtcColumns.EVENT_US).timestampUtcUnit)
+        assertEquals(35, md.columnOrders.size)
 
         val index = ParquetIndexer.index(pf, templates = CoreS3Files)
         assertTrue("v6 statistics fast path", index.fromStatistics)
@@ -62,7 +61,7 @@ class RealArchiveTest {
             }
         }
         // Row groups are contiguous in `sequence`.
-        val seq = pf.readColumn("sequence") as ColumnValues.Int64
+        val seq = pf.readColumn("sequence") as ColumnValues.Int32
         for (i in 1 until seq.size) assertEquals(seq.values[i - 1] + 1, seq.values[i])
     }
 

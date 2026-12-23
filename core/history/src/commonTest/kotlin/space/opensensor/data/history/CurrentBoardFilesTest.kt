@@ -12,6 +12,7 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.model.BoardTemplate
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -47,8 +48,11 @@ class CurrentBoardFilesTest {
     private fun humidity(i: Int) = if (i % 31 == 7) Float.NaN else 40f + i % 7
     private fun battery(i: Int) = 100 - i / 10
 
-    /** Power on 60 s before the first row, so rows with a monotonic time under 180 s are settling. */
+    /** Power on 60 s before the first row, so rows less than 180 s after the boot are settling. */
     private fun monoUs(i: Int) = (60L + 10L * i) * 1_000_000L
+
+    /** The footer clock of a file whose rows start [offsetS] after [startS], set 5 s before the first row. */
+    private fun clock(offsetS: Long = 0): Pair<Long, Long> = (startS + offsetS - 5) * 1_000_000L to 55_000_000L
 
     /**
      * A current format telemetry file of [template], one row every 10 s from [startS] (shifted by
@@ -62,7 +66,7 @@ class CurrentBoardFilesTest {
         boot: Long = 1,
         offsetS: Long = 0,
         stepRows: Int = 1,
-        footer: Map<String, String> = opensensorFooter(template, intervalMs, thing = thing),
+        footer: Map<String, String> = opensensorFooter(template, intervalMs, thing = thing, clock = clock(offsetS)),
         locationUnset: Boolean = false,
     ): ByteArray {
         val idx = (0 until rows step stepRows).toList()
@@ -71,20 +75,18 @@ class CurrentBoardFilesTest {
         val w = ParquetWriter(
             sink,
             listOf(
-                ParquetWriter.Column("boot_id_hi", ParquetType.INT64),
-                ParquetWriter.Column("boot_id_lo", ParquetType.INT64),
-                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64),
-                ParquetWriter.Column(ParquetIndexer.MONO, ParquetType.INT64),
                 ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
-                ParquetWriter.Column("pms_status", ParquetType.INT32),
-                ParquetWriter.Column("pm1_atmospheric_ug_m3", ParquetType.INT32),
-                ParquetWriter.Column(AirMetrics.PM25.column, ParquetType.INT32),
-                ParquetWriter.Column("pm10_atmospheric_ug_m3", ParquetType.INT32),
-                ParquetWriter.Column(AirMetrics.PM25_CORRECTED.column, ParquetType.INT32),
+                ParquetWriter.Column("boot_id", ParquetType.INT64),
+                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT32),
+                ParquetWriter.Column("sensor_status", ParquetType.INT32),
+                ParquetWriter.Column("pm1_ug_m3", ParquetType.FLOAT),
+                ParquetWriter.Column(AirMetrics.PM25.column, ParquetType.FLOAT),
+                ParquetWriter.Column("pm10_ug_m3", ParquetType.FLOAT),
+                ParquetWriter.Column(AirMetrics.PM25_CORRECTED.column, ParquetType.FLOAT),
                 ParquetWriter.Column("particles_gt03_per_01l", ParquetType.INT32),
                 ParquetWriter.Column("ambient_temperature_c", ParquetType.FLOAT),
                 ParquetWriter.Column("relative_humidity_percent", ParquetType.FLOAT),
-                ParquetWriter.Column("battery_percent", ParquetType.INT32),
+                ParquetWriter.Column("battery_percent", ParquetType.FLOAT),
             ) + if (locationUnset) {
                 listOf(
                     ParquetWriter.Column("h3_cell_id", ParquetType.INT64),
@@ -100,20 +102,18 @@ class CurrentBoardFilesTest {
         w.begin()
         w.rowGroup(
             listOf(
-                ColumnValues.Int64(LongArray(n) { 0L }, null),
-                ColumnValues.Int64(LongArray(n) { boot }, null),
-                ColumnValues.Int64(LongArray(n) { idx[it].toLong() }, null),
-                ColumnValues.Int64(LongArray(n) { monoUs(idx[it]) }, null),
                 ColumnValues.Int64(LongArray(n) { (startS + offsetS + 10L * idx[it]) * 1_000_000L }, null),
+                ColumnValues.Int64(LongArray(n) { boot }, null),
+                ColumnValues.Int32(IntArray(n) { idx[it] }, null),
                 ColumnValues.Int32(IntArray(n) { status(idx[it]) }, null),
-                ColumnValues.Int32(IntArray(n) { pm1(idx[it]) }, null),
-                ColumnValues.Int32(IntArray(n) { pm25(idx[it]) }, null),
-                ColumnValues.Int32(IntArray(n) { pm10(idx[it]) }, null),
-                ColumnValues.Int32(IntArray(n) { cf1(idx[it]) }, null),
+                ColumnValues.Float32(FloatArray(n) { pm1(idx[it]).toFloat() }, null),
+                ColumnValues.Float32(FloatArray(n) { pm25(idx[it]).toFloat() }, null),
+                ColumnValues.Float32(FloatArray(n) { pm10(idx[it]).toFloat() }, null),
+                ColumnValues.Float32(FloatArray(n) { cf1(idx[it]).toFloat() }, null),
                 ColumnValues.Int32(IntArray(n) { gt03(idx[it]) }, null),
                 ColumnValues.Float32(FloatArray(n) { ambient(idx[it]) }, null),
                 ColumnValues.Float32(FloatArray(n) { humidity(idx[it]) }, null),
-                ColumnValues.Int32(IntArray(n) { battery(idx[it]) }, null),
+                ColumnValues.Float32(FloatArray(n) { battery(idx[it]).toFloat() }, null),
             ) + if (locationUnset) {
                 val none = BooleanArray(n)
                 listOf(
@@ -144,8 +144,10 @@ class CurrentBoardFilesTest {
         }
     }
 
-    /** The oracle. PM and particle columns count when `pms_status` is 4 and settle for 180 s, the rest count when finite. */
-    private fun expected(metric: MetricSpec, picked: List<Int>): MetricAgg? {
+    /** The oracle. PM and particle columns count when `sensor_status` is 4 and settle for 180 s, the rest count when finite. */
+    private fun expected(metric: MetricSpec, picked: List<Int>, template: BoardTemplate): MetricAgg? {
+        // A column the board does not have gives no value, whatever the file holds.
+        if (metric.sourceColumns.any { template.datastream(it) == null }) return null
         val pmsValid = picked.filter { status(it) == 4 }
         val settling = pmsValid.count { monoUs(it) < 180_000_000L }
         fun pms(f: (Int) -> Int) = Want(pmsValid.map { f(it).toFloat() }, settling).agg
@@ -166,7 +168,7 @@ class CurrentBoardFilesTest {
         }
     }
 
-    private fun assertBucketsMatchTheRows(got: List<Bucket>, intervalMs: Long, stepRows: Int = 1) {
+    private fun assertBucketsMatchTheRows(got: List<Bucket>, intervalMs: Long, stepRows: Int = 1, template: BoardTemplate = coreS3Template) {
         val all = (0 until rows step stepRows).toList()
         for (res in Resolution.entries) {
             val byStart = all.groupBy { res.bucketStart(startS + 10L * it) }
@@ -178,8 +180,8 @@ class CurrentBoardFilesTest {
                 assertEquals("$res interval", intervalMs, bucket.sampleIntervalMs)
                 assertEquals("$res expected rows", res.seconds * 1000 / intervalMs, bucket.expectedRows)
                 val ids = bucket.metrics.keys
-                for (id in ids) assertTrue(expected(metrics.first { it.id == id }, picked) != null, "$res $id has values it should not")
-                for (metric in metrics) assertEquals("$res ${metric.id} at ${bucket.startEpochS}", expected(metric, picked), bucket.agg(metric))
+                for (id in ids) assertTrue(expected(metrics.first { it.id == id }, picked, template) != null, "$res $id has values it should not")
+                for (metric in metrics) assertEquals("$res ${metric.id} at ${bucket.startEpochS}", expected(metric, picked, template), bucket.agg(metric))
             }
         }
     }
@@ -197,19 +199,22 @@ class CurrentBoardFilesTest {
 
     @Test
     fun aWaveshareFileGivesTheBucketsItsTemplateDefines() {
-        assertBucketsMatchTheRows(buckets(boardFile(waveshareTemplate)), 10_000)
+        assertBucketsMatchTheRows(buckets(boardFile(waveshareTemplate)), 10_000, template = waveshareTemplate)
     }
 
     @Test
     fun theSameRowsGiveTheSameBucketsOnBothBoards() {
-        assertEquals(buckets(boardFile(coreS3Template)), buckets(boardFile(waveshareTemplate)))
+        val shared = metrics.filter { m -> m.sourceColumns.all { coreS3Template.datastream(it) != null && waveshareTemplate.datastream(it) != null } }.map { it.id }.toSet()
+        assertTrue(shared.containsAll(listOf(AirMetrics.PM25.id, "pm25_cf1_ug_m3", "battery_percent")), shared.toString())
+        fun of(template: BoardTemplate) = buckets(boardFile(template)).map { b -> b.copy(metrics = b.metrics.filterKeys { it in shared }) }
+        assertEquals(of(coreS3Template), of(waveshareTemplate))
     }
 
     @Test
     fun theFooterIntervalSetsTheExpectedRows() {
         // A logger at 30 s writes every third row. The footer, not the template's 10 s default, sets the expected rows.
         val got = buckets(boardFile(waveshareTemplate, intervalMs = 30_000, stepRows = 3))
-        assertBucketsMatchTheRows(got, 30_000, stepRows = 3)
+        assertBucketsMatchTheRows(got, 30_000, stepRows = 3, template = waveshareTemplate)
         assertEquals(listOf(30L, 120L, 2880L), Resolution.entries.map { r -> got.first { it.resolution == r }.expectedRows })
     }
 
@@ -235,7 +240,7 @@ class CurrentBoardFilesTest {
             DailyParquetSource(record) { ParquetFile.wrap(bytes) }
         }
         val sink = MemorySink()
-        assertNotNull(DailyParquetBuilder.build(thing, day, sources, sink, emptyMap(), 0))
+        assertNotNull(DailyParquetBuilder.build(thing, day, sources, sink, 0))
         return sink.toByteArray()
     }
 
@@ -273,7 +278,7 @@ class CurrentBoardFilesTest {
         assertNull(daily.metadata.leaf("geometry"))
         val pm = daily.readColumn(daily.leaf(AirMetrics.PM25.column))
         assertEquals(0, pm.nullCount)
-        assertEquals((0 until rows).map { pm25(it).toLong() }, (0 until rows).map { pm.asLong(it) })
+        assertEquals((0 until rows).map { pm25(it).toFloat() }, (pm as ColumnValues.Float32).values.toList())
     }
 
     private fun footerOf(file: ByteArray): AppDay? = AppDay.of(ParquetFile.wrap(file).metadata.keyValueMetadata)
@@ -291,12 +296,14 @@ class CurrentBoardFilesTest {
     }
 
     @Test
-    fun theThingAndPurposeComeFromTheFooterJsonAndTheBootFromTheRows() {
+    fun theThingThePurposeAndTheBootComeFromTheFooterJson() {
         val json = opensensorFooterJson(coreS3Template.dict, coreS3Template.key.desc, 10_000, thing = thing)
         val own = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, boot = 7, footer = mapOf(OpenSensorFooter.KEY to json))), templates = FileTemplates.BUNDLED)
         assertEquals("telemetry", own.purpose)
-        // The boot comes from the rows, as firmware formats it, never from firmware.boot_id.
-        assertEquals("0000000000000000" + "0000000000000007", own.bootId)
+        assertEquals("the first half of the footer boot_id", "0000000000000007", own.bootId)
+        // About half of all boots have the top bit set, so the column value is negative.
+        val high = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, boot = Long.MIN_VALUE + 7)), templates = FileTemplates.BUNDLED)
+        assertEquals("a negative boot_id", "8000000000000007", high.bootId)
         // The old unprefixed keys alone are not read.
         val old = LegacyFooterKeys.footer(thing = "other", purpose = "telemetry", boot = "0f3a", schema = "cores3-telemetry-v3")
         val legacy = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, footer = old)), templates = FileTemplates.BUNDLED)
@@ -337,6 +344,29 @@ class CurrentBoardFilesTest {
         assertTrue(got.isNotEmpty())
         assertTrue(got.all { it.metrics.isEmpty() }, got.toString())
     }
+
+    @Test
+    fun aFooterOfAnOlderLayoutBindsNoTemplateEvenAKnownOne() {
+        // The template resolves, as one a board served before the update still does, and the columns are there.
+        assertSame(coreS3Template, FileTemplates.BUNDLED.template(coreS3Template.dict, coreS3Template.key.desc))
+        val old = boardFile(coreS3Template, footer = mapOf(OpenSensorFooter.KEY to olderFooter()))
+        val got = buckets(old)
+        assertTrue(got.isNotEmpty())
+        assertTrue(got.all { it.metrics.isEmpty() }, got.toString())
+        assertEquals(null, ParquetIndexer.index(ParquetFile.wrap(old), templates = FileTemplates.BUNDLED).validRows)
+    }
+
+    @Test
+    fun anOlderLayoutKeepsItsPurpose() {
+        val copy = "codec-comparison-duplicate-rows"
+        val benchmark = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, footer = mapOf(OpenSensorFooter.KEY to olderFooter(purpose = copy)))), templates = FileTemplates.BUNDLED)
+        assertEquals(copy, benchmark.purpose)
+        assertFalse(benchmark.isTelemetry)
+        assertEquals(null, benchmark.templateSha256)
+    }
+
+    private fun olderFooter(purpose: String = "telemetry") =
+        opensensorFooterJson(coreS3Template.dict, coreS3Template.key.desc, 10_000, thing = thing, purpose = purpose, lean = false)
 
     @Test
     fun aFileWithOnlyTheOldFooterKeysHasNoFooter() {

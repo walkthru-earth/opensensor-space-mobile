@@ -72,7 +72,7 @@ erDiagram
     long lastMonoUs
     long firstSeq
     long lastSeq
-    long estFirstUtcNs "time estimate →"
+    long estFirstUtcNs "always null, see below"
     long estLastUtcNs
     string estAnchorFile
     string dictionarySha256 "footer digests, History resolves the template from them"
@@ -87,7 +87,7 @@ erDiagram
     long startEpochS
     int rows
     int validRows
-    int estimatedRows
+    int estimatedRows "always 0"
     float mean
     float min
     float max
@@ -142,10 +142,22 @@ erDiagram
 `metric_bucket` and `derived_day` are **caches**: drop them and derive again → identical rows.
 The EPA corrected PM2.5 (`metricId = pm25_epa`, #92) is one more `metric_bucket` metric derived
 from the raw cf1 and RH columns. Archived files and `archived_file` rows never change.
+
+**Values under old column names.** A `metricId` is a column name, and firmware decision 0008 renamed columns, such
+as `pm25_atmospheric_ug_m3` to `pm25_ug_m3`. On the first start after the app update every day has an old
+signature (`DeriveSignature.VERSION` 11), so `deriveStale` builds it again and replaces its tier rows. The app
+reads only the new layout, so a file of the old layout keeps its row count and gets no metric value. Its tier
+rows under the old names go, and no old value is ever shown under a new name. The file and its `archived_file` row
+stay, and Share, Export and Metrics still open it. `ArchiveIndexRepair.clearEstimates` takes the estimated span
+off the rows an older app dated. No Room migration is needed
+(`HistoryDeriverTest.tierRowsUnderOldColumnNamesGoAndTheirFileStays`).
+`archived_file` keys a file by its Thing and full Hive path, since one slot name comes back every day.
+A `data_` file without a slot name (`DataFileName.isIgnored`) is ignored. Its row and its bytes stay,
+and every query that lists, counts or charts files leaves it out.
 `archived_file` is the index of the archive, never its source of truth (a file the reader refuses
 keeps its row with `indexError`).
-A file is the same file wherever it sits when its Thing, its File Item id (the file name without
-folders or `.parquet`) and its SHA-256 match (#273). `FileIdentity` in `:core:archive` holds the three,
+A file is the same file wherever it sits when its Thing, its File Item id (the UTC date
+of its folder and the file name, `2026-10-24_data_1300`) and its SHA-256 match (#273). `FileIdentity` in `:core:archive` holds the three,
 and `FileChecksum` in `:core:model` is the one reader and writer of the `file:checksum` multihash. The
 `(thing, sha256)` index answers `ArchiveIndex.withSha256` and `sameFile`. `uploadedAtEpochMs` is null
 until an upload status listing proves the file is in the cloud with the same bytes. Then
@@ -205,8 +217,8 @@ explicit or auto migration and the next `core/database/schemas/<n>.json`.
 `sensor_installation` is an owner-entered identity record, not evidence of a calibration. It stores
 the full sticker, vendor/model, batch, source (`barcode` or `manual`), phone UTC assertion time,
 and logger/thing identifiers. The record is written after the logger echoes `SET_CONFIG`.
-It does not backdate an installation or change archived raw rows. The optional batch estimate
-is a separate Parquet field and History metric. It never replaces the shown PM₂.₅, which is EPA corrected where RH is valid and atmospheric raw otherwise, each with its label.
+It does not backdate an installation or change archived raw rows. The shown PM₂.₅
+is EPA corrected where the board stores CF=1 PM2.5 and a valid RH, and atmospheric raw otherwise, each with its label.
 
 ### Thing generations and device continuity
 
@@ -352,7 +364,8 @@ evicted day its file back and drops a day with no source left, by the derive pas
 then lists and zips the day files inside
 `DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does it through
 `IosArchive.dailyFiles` and lists `derived/v1` with the iOS `directoryEntries` (#301). A day that
-fails to build is not listed, and the other days of that thing still build. `ArchiveExport.dailyEntries`
+fails to build is not listed, a day an older app built and a waiting file still holds is left out
+(`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
 no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
 are never read or exported, and the quota skips them. The History cache size in Settings counts

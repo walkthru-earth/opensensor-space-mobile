@@ -70,7 +70,7 @@ class SiteConfigTest {
             ConfigPatch.build { site(SiteField.DEPLOYMENT_ID, "accra-1").thingMobility(ThingMobility.FIXED) }
         }
         assertFailsWith<IllegalStateException> {
-            ConfigPatch.build { site(SiteField.URL, "https://a.example").sensorIdentity("Acme", "X1", "X1-0042", batchCandidate = false) }
+            ConfigPatch.build { site(SiteField.URL, "https://a.example").sensorIdentity("Acme", "X1", "X1-0042") }
         }
         assertFalse(ConfigPatch.build { location("8828308281fffff", "GH") }.isSite)
         assertFalse(ConfigPatch.build { }.isSite, "an empty patch is not a site write")

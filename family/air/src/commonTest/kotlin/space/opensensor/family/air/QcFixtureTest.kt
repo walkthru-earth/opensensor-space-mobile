@@ -10,7 +10,7 @@ expect fun fixtureBytes(path: String): ByteArray
 /**
  * The quality checks over a real board archive. The 105 rows of the v3 board fixture are clean air
  * at a 10 s step, so nothing is flagged, and each fault written into a copy of those rows is flagged
- * on exactly the rows it touches.
+ * on exactly the rows it touches. The file is older than the lean columns, so it has the old names.
  */
 class QcFixtureTest {
     private val bins = listOf("gt03", "gt05", "gt10", "gt25", "gt50", "gt100").map { "particles_${it}_per_01l" }

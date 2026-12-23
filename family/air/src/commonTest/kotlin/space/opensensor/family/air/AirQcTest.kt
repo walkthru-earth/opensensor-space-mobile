@@ -17,7 +17,7 @@ class AirQcTest {
     private val bins = AirFamily.PARTICLE_BINS
     private val judged = assertNotNull(BundledCatalog.template(LiveFixtures.waveshareDict)).datastreams.filter { it.sensor?.procedure == "pms5003t" }.map { it.name }.toSet()
     private fun qc(bins: List<String>) =
-        AirQc(AirFamily.PM1_ATMOSPHERIC, AirFamily.PM25_ATMOSPHERIC, AirFamily.PM10_ATMOSPHERIC, AirFamily.RELATIVE_HUMIDITY, bins, judged)
+        AirQc(AirFamily.PM1, AirFamily.PM25, AirFamily.PM10, AirFamily.RELATIVE_HUMIDITY, bins, judged)
     private val check = qc(bins)
 
     /** [rows] as the check columns the daily builder hands [AirQc], NaN where a value is missing. */
@@ -29,11 +29,12 @@ class AirQcTest {
 
     private fun stored(rows: List<QcRow>): IntArray = check.flags(LongArray(rows.size) { rows[it].timeMs }, columns(rows))
 
+    /** The file is older than the lean columns, so it has the old names. */
     private val board: List<QcRow> = ParquetFile.wrap(fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet")).use { file ->
         val time = file.readColumn("event_time_utc_ns").longValues()
-        val pm1 = file.readColumn(AirFamily.PM1_ATMOSPHERIC).doubleValues()
-        val pm25 = file.readColumn(AirFamily.PM25_ATMOSPHERIC).doubleValues()
-        val pm10 = file.readColumn(AirFamily.PM10_ATMOSPHERIC).doubleValues()
+        val pm1 = file.readColumn("pm1_atmospheric_ug_m3").doubleValues()
+        val pm25 = file.readColumn("pm25_atmospheric_ug_m3").doubleValues()
+        val pm10 = file.readColumn("pm10_atmospheric_ug_m3").doubleValues()
         val rh = file.readColumn(AirFamily.RELATIVE_HUMIDITY).doubleValues()
         val counts = bins.map { file.readColumn(it).longValues() }
         time.indices.map { i -> QcRow(time[i] / 1_000_000, pm1[i], pm25[i], pm10[i], IntArray(bins.size) { b -> counts[b][i].toInt() }, rh[i]) }
@@ -45,7 +46,7 @@ class AirQcTest {
     @Test
     fun theIdNamesTheRulesVersionAndTheColumnsAreTheInputsInOrder() {
         assertEquals("air-qc-v${QcRules.VERSION}", check.id)
-        assertEquals(listOf(AirFamily.PM1_ATMOSPHERIC, AirFamily.PM25_ATMOSPHERIC, AirFamily.PM10_ATMOSPHERIC, AirFamily.RELATIVE_HUMIDITY) + bins, check.columns)
+        assertEquals(listOf(AirFamily.PM1, AirFamily.PM25, AirFamily.PM10, AirFamily.RELATIVE_HUMIDITY) + bins, check.columns)
     }
 
     @Test

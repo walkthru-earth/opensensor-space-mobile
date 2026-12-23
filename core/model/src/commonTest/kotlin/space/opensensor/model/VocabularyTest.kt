@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 class VocabularyTest {
     @Test
     fun equalsGateComparesNumbersByValue() {
-        val gate = ValidityGate.Equals("pms_status", GateValue.Number(4.0))
+        val gate = ValidityGate.Equals("sensor_status", GateValue.Number(4.0))
         assertTrue(gate.accepts(4))
         assertTrue(gate.accepts(4L))
         assertTrue(gate.accepts(4.0))

@@ -20,7 +20,7 @@ import space.opensensor.strings.resources.Res as SharedRes
 @OptIn(ExperimentalTestApi::class)
 class EnvironmentCardTest {
     private fun render(info: DeviceInfo?, expectUnsupported: Int, expectWaiting: Int) = runComposeUiTest {
-        val state = TodayUiState(TodaySnapshot(info = info, live = LiveSample.parse("""{"pms":4,"pm25":9.0,"t":21.0}""")), DetailLevel.SIMPLE)
+        val state = TodayUiState(TodaySnapshot(info = info, live = LiveSample.parse("""{"st":4,"pm25":9.0,"t":21.0}""")), DetailLevel.SIMPLE)
         var unsupported = ""
         var waiting = ""
         setContent {

@@ -40,9 +40,9 @@ class LargeTextFitTest {
         AirFamily.install()
     }
 
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
     private val sample = LiveSample.parse(
-        """{"pms":4,"pm25":148.9,"pm1":88.0,"pm10":201.0,"c25":180.0,"rh":55.0,"t":31.5,"n03":12345,"n05":6789,"n1":2345,"n25":678}""",
+        """{"st":4,"pm25":148.9,"pm1":88.0,"pm10":201.0,"c25":180.0,"rh":55.0,"t":31.5,"n03":12345,"n05":6789,"n1":2345,"n25":678}""",
     )
     private val state = TodayUiState(TodaySnapshot(info = waveshare, live = sample), DetailLevel.DETAILED)
     private val reading = state.reading
@@ -110,7 +110,7 @@ class LargeTextFitTest {
 
     @Test
     fun theStorageCountersWrapAndAProblemCountHasAnIconAtDoubleText() = runComposeUiTest {
-        val status = DeviceStatus(fin = 1234, buf = 56, open = 1, drop = 7, err = 3, miss = 12, sd = 1, intervalSeconds = 900)
+        val status = DeviceStatus(fin = 1234, buf = 56, open = 1, drop = 7, err = 3, miss = 12, sd = 1)
         show { StorageCard(status, receivedAtEpochMs = null, level = DetailLevel.DETAILED, enabled = true, onFlush = {}) }
         assertEveryTextFits(minTexts = 8)
         // Each non zero problem counter carries a warning icon, so colour is never the only cue.

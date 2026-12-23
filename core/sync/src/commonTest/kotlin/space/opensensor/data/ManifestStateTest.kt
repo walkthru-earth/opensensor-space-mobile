@@ -84,6 +84,14 @@ class ManifestStateTest {
     }
 
     @Test
+    fun theShownCountLeavesIgnoredFilesOut() {
+        val old = Frame.File(9, "thing=thing/year=2026/month=10/day=01/data_1300_${"ab".repeat(16)}_0-89-0.parquet")
+        val both = ManifestState.Loaded(files + old, end.copy(count = 2), 1_000L)
+        assertEquals(1L, both.shownCount(SyncPlanner.plan("thing", both.files, emptyList())))
+        assertEquals(2L, both.shownCount(null))
+    }
+
+    @Test
     fun noDownloadableFilesDoesNotMeanEveryFileIsVerified() {
         val plan = SyncPlanner.plan("thing", files, emptyList())
         val invalid = plan.copy(entries = plan.entries.map { it.copy(state = FileSyncState.INVALID_NAME) }, toDownload = emptyList())
@@ -96,7 +104,7 @@ class ManifestStateTest {
 
     @Test
     fun filesOfAnotherThingDoNotHoldBackTheAllSyncedBanner() {
-        val old = Frame.File(10, "thing=thing-old/year=2026/month=09/day=15/data_1800_b_1-2-1.parquet")
+        val old = Frame.File(10, "thing=thing-old/year=2026/month=09/day=15/data_1800.parquet")
         val listing = loaded.copy(files = listOf(old) + files)
         val archived = files.map { ArchivedIdentity("thing", it.name, it.bytes, 0) }
         assertTrue(listing.confirmsAllSynced(SyncPlanner.plan("thing", listing.files, archived)))

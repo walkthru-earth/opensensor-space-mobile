@@ -24,6 +24,7 @@
     <string name="now_nowcast_note_simple">A mean of the last 12 hours that leans on the latest ones.</string>
     <string name="now_live_value">Live %1$s</string>
     <string name="now_unrated_simple">This reading looks off, so it is not rated.</string>
+    <string name="now_sensor_name">Sensor %1$s</string>
     <string name="now_sample_number">sample %1$d</string>
     <string name="mood_fresh_advice">Within the WHO guideline. Enjoy it.</string>
     <string name="mood_fair_advice">A little above the WHO guideline. Fine for most people.</string>
@@ -112,9 +113,6 @@
     <string name="sync_end_link_lost">Sync stopped. The connection dropped. The next sync resumes where this one stopped.</string>
     <string name="sync_end_other">Sync stopped. Try again.</string>
     <string name="sync_stop">Stop</string>
-    <string name="batch_title">Batch estimate, unvalidated</string>
-    <string name="batch_explain">%1$s times particles above 0.3 µm per 0.1 L. The raw reading stays the main value. It still needs a reference comparison.</string>
-    <string name="batch_waiting">Waiting for a fresh valid count…</string>
     <string name="readings_title">More particle sizes</string>
     <string name="readings_absent">Particle values are missing (shown as empty, not zero)</string>
     <string name="readings_cf1">CF=1 raw %1$s, %2$s, %3$s µg/m³ (PM1, PM2.5, PM10)</string>
@@ -138,8 +136,6 @@
     <string name="storage_microsd">microSD</string>
     <string name="storage_not_mounted">not mounted</string>
     <string name="storage_used_of">%1$s of %2$s used</string>
-    <string name="storage_rotation">new file every</string>
-    <string name="storage_minutes">%1$d min</string>
     <string name="storage_open_row_groups">open file</string>
     <plurals name="row_groups">
         <item quantity="one">%1$d row group</item>

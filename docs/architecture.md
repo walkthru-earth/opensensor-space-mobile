@@ -101,8 +101,7 @@ sits above it and holds `BoardDescriptors` (a template served over `GET_DESCRIPT
 `DeviceSession`) and `TemplateHrefs` (a template fetched from a footer href over `HttpRangeEngine`).
 Both fill History's `ServedTemplates`. `:core:database` exposes `:core:archive`, `:core:sync` and
 `:core:history`, whose ports its public adapters implement (`RoomHistoryTiers` and `RoomDerivedDays`
-adapt `HistoryTiers` and `DerivedDays`). `CoreModuleEdgesTest` pins that list. The Android
-`ArchivedFile.info()` that feeds `TimeEstimate` lives in `:app` `data/history/`.
+adapt `HistoryTiers` and `DerivedDays`). `CoreModuleEdgesTest` pins that list.
 `CorePackagesAreNotSplitTest` in `:family:air` fails the gate when two `:core` modules declare the
 same package. Separately,
 `:core:publicfeed` exposes `:core:parquet`, `:core:net` (its
@@ -268,10 +267,10 @@ Plantower sensor. `SensirionQc` holds the rules of the SEN63C and SPS30. The rea
 in [air-quality-checks.md](air-quality-checks.md). Any other model has no rules.
 
 `QcRules.flags(rows)` returns one `QcFlags` bitmask per `QcRow` and never changes a value
-([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the headline sensor over a
+([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the sensor the hero shows (`LiveReading.airNow`) over a
 rolling window of the last 40 valid LIVE samples of one thing. LIVE is the same row the board
 queues for storage, so the window gives the checks their neighbours. A sample read again (the same
-`seq` and `mono`) joins once, and a new device or thing starts a new window. `TodayController` feeds
+`seq`) joins once, and a new device or thing starts a new window. `TodayController` feeds
 the flags of the newest sample to `NowReading`. A spike needs the row after it, so the newest live
 sample is never a spike. The indexer and the daily builder store the flags beside the values, and
 History and Discover show them, see
@@ -354,6 +353,6 @@ not phone cold-open latency or a qualified latency improvement.
 | `CollectionState` / `SyncProgress` | facade UI projections, Files, service and worker | `CollectionControllerTest`, facade tests, lease accounting and notification text |
 | Manager/controller ownership, transfer budget | address-bound ViewModels, runner, worker, foreground service | `DeviceOwnershipTest`, `AutoSyncRunnerTest`, cancellation and per-device progress |
 | `DeviceCoordinator` admission and writer leases / immutable commit | `SyncEngine`, partial resume, janitor, index repair, old file cleanup, archive index and export | `DeviceCoordinatorTest`, `ConcurrentArchiveTest`, `SyncEngineTest`; preserve existing files on conflicts |
-| `HistoryStartup` and `HistoryOrchestrator` pass order | janitor, feed block quota, back-fill and its retry, time estimates and every derive pass on both phones | `HistoryOrchestratorTest`, `AppStartupTest`, `IosArchiveStartupTest`, `HistoryDeriverTest`, `ThingDaysTest` |
+| `HistoryStartup` and `HistoryOrchestrator` pass order | janitor, feed block quota, back-fill and its retry and every derive pass on both phones | `HistoryOrchestratorTest`, `AppStartupTest`, `IosArchiveStartupTest`, `HistoryDeriverTest`, `ThingDaysTest` |
 | LAN transfer leases / shared mDNS resolver | all interactive and worker LAN transfers | `LanTransferLeasesTest`; phone checks on API 31–33 and screen-off LAN |
 | `DetailLevel` | every screen's `level.detailed` and `level.developer` gate, Debug destination | `SettingsRepositoryTest`, the `advanced_mode` key written beside it |

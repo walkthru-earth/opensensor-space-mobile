@@ -89,7 +89,6 @@ class DemoSensorTest {
             if (stream.classes.isNotEmpty()) assertTrue(stream.classes.any { it.value.toDouble() == value && !it.nodata }, "$key $value is no class")
         }
         assertNotNull(sample.seq)
-        assertNotNull(sample.mono)
     }
 
     @Test
@@ -126,7 +125,7 @@ class DemoSensorTest {
 
         // One key it does not know refuses the whole patch, like the firmware, so nothing applies.
         val refused = assertFailsWith<DeviceErrorException> {
-            session.setConfig(ConfigPatch.build { thingMobility(ThingMobility.FIXED).sensorIdentity("acme", "x1", "42", false) })
+            session.setConfig(ConfigPatch.build { thingMobility(ThingMobility.FIXED).sensorIdentity("acme", "x1", "42") })
         }
         assertEquals(ProtocolError.INVALID_CONFIG, refused.protocolError)
         assertEquals("moving", demo.mobility)
@@ -175,5 +174,19 @@ class DemoSensorTest {
         assertTrue(DemoSensor.isDemo(DemoSensor.ADDRESS))
         assertTrue(DemoSensor.isDemo(DemoSensor.LAN_ADDRESS))
         assertFalse(DemoSensor.isDemo("AA:BB:CC:DD:EE:FF"))
+    }
+
+    @Test
+    fun aFlushNamesItsFileByTheSlotAndTheNextOneGetsANumber() = runTest {
+        val demo = sensor()
+        val session = open(demo, backgroundScope)
+        session.setTime(1_792_847_100L) // 2026-10-24T13:05Z
+        val before = demo.files.map { it.name }.toSet()
+        repeat(2) {
+            session.live.first()
+            session.flush()
+        }
+        val day = "thing=${demo.thing}/year=2026/month=10/day=24"
+        assertEquals(listOf("$day/data_1300.parquet", "$day/data_1300_02.parquet"), demo.files.map { it.name }.filter { it !in before })
     }
 }

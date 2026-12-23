@@ -14,8 +14,9 @@ import kotlin.test.assertTrue
 
 /**
  * Every bundled board template, joined with its derived profile, reproduces the [Metrics] catalog, so
- * a column two boards share has one label, unit, gate, settle time and health scale. Plausible ranges
- * come only from the templates.
+ * a column two boards share has one unit and one health scale. Its label, gate, settle time and decimals
+ * are those of the board, since the plain names belong to its main sensor, whichever model that is
+ * (firmware decision 0008). Plausible ranges come only from the templates.
  */
 class MetricsParityTest {
     init {
@@ -35,18 +36,19 @@ class MetricsParityTest {
     }
 
     @Test
-    fun everyStoredMetricHasTheSameLabelUnitGateSettleAndScaleOnEveryBoardThatShowsIt() {
+    fun everyStoredMetricHasOneUnitAndScaleAndTheGateSettleAndWordsOfItsBoard() {
         MetricCatalog.shared.union.value.filter { spec -> spec.auxColumn == null && things.any { it.datastream(spec.column) != null } }.forEach { spec ->
             val shown = showing(spec.column)
             assertTrue(shown.isNotEmpty(), "no bundled board shows ${spec.id}")
             shown.forEach { (thing, ds) ->
                 val at = "${spec.id} on ${thing.template.id}"
                 // A screen shows the metric as the thing's own board names it, its sensor included.
-                assertEquals(ds.label("en"), Metrics.pickerOrder(listOf(spec), thing.template).single().label, at)
+                val own = assertNotNull(MetricCatalog.shared.tiered(Metrics.pickerOrder(listOf(spec), thing.template).single(), thing.template), at)
+                assertEquals(ds.label("en"), own.label, at)
                 assertEquals(spec.unit, ds.displayUnit, at)
-                assertTrue(gateMatches(spec, ds.datastream.validWhen), "$at gate ${ds.datastream.validWhen} is not ${spec.gate}")
-                assertEquals(spec.settleSeconds.toDouble(), ds.datastream.settleSeconds, at)
-                assertEquals(spec.decimals, ds.decimals, at)
+                assertTrue(gateMatches(own, ds.datastream.validWhen), "$at gate ${ds.datastream.validWhen} is not ${own.gate}")
+                assertEquals(ds.datastream.settleSeconds, own.settleSeconds, at)
+                assertEquals(own.decimals, ds.decimals, at)
                 assertEquals(spec.healthScale?.id, ds.scale?.id, at)
                 if (!spec.auxiliary) assertNotNull(ds.datastream.plausibleRange, "$at has no plausible range in its template")
             }

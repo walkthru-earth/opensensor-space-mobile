@@ -72,7 +72,7 @@ flowchart LR
 | Download, verification, lost windows, resume, archive paths | [`docs/sync-engine.md`](docs/sync-engine.md) |
 | Auto-sync, WorkManager, foreground notification, WifiLock, triggers (presence / advertising / Wi-Fi) | [`docs/background-sync.md`](docs/background-sync.md) |
 | Room (`AppDatabase`), DataStore, files on disk, backup | [`docs/data-model.md`](docs/data-model.md) |
-| Index → tiers → derived day → charts; metrics, moods, time estimate | [`docs/history-pipeline.md`](docs/history-pipeline.md) |
+| Index → tiers → derived day → charts; metrics, moods | [`docs/history-pipeline.md`](docs/history-pipeline.md) |
 | Own Parquet reader/writer, GeoParquet 2.0, fixtures, oracles | [`docs/parquet.md`](docs/parquet.md) |
 | Stack, build, hooks, CI, signing, demo sensor | [`docs/build-and-release.md`](docs/build-and-release.md) |
 | Lessons learned, grouped by concern | [`docs/lessons-learned.md`](docs/lessons-learned.md) |
@@ -132,7 +132,7 @@ core/net/         HTTP range reads and the disk block cache
 core/storage/     storage classes, atomic files, budget, retention
 core/archive/     archive layout, verifier, ArchiveStore and ArchiveIndex ports
 core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, clock and token policy
-core/history/     metric registry, file index, tiers, daily Parquet, time estimate
+core/history/     metric registry, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
 core/database/    the Room KMP database of both phones
 core/publicfeed/  Discover feed port, sample and OpenAQ feeds, H3

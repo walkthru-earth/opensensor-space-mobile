@@ -58,10 +58,9 @@ internal class DemoLive(private val template: BoardTemplate, private val rnd: Ra
         }
     }
 
-    /** The LIVE JSON with [seq], [monoUs] and, once the clock is set, [utcUs] in microseconds since the epoch. */
-    fun json(seq: Long, monoUs: Long, utcUs: Long?): String = buildString {
+    /** The LIVE JSON with [seq] and, once the clock is set, [utcUs] in microseconds since the epoch. */
+    fun json(seq: Long, utcUs: Long?): String = buildString {
         append("{\"").append(LiveSample.SEQ).append("\":").append(seq)
-        append(",\"").append(LiveSample.MONO).append("\":").append(monoUs)
         if (utcKey != null && utcUs != null) append(",\"").append(utcKey).append("\":").append(utcUs)
         for ((key, stream) in streams) {
             append(",\"").append(key).append("\":")

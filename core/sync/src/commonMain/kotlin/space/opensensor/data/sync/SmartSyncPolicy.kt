@@ -53,7 +53,7 @@ object SmartSyncPolicy {
                 false to "phone clock is earlier than this build, so it is not sent"
             status == null && proto != null && proto >= STATUS_PROTO ->
                 false to "STATUS did not answer, the clock is left alone"
-            quality == ClockQuality.MISSING -> true to "device has no UTC anchor, new rows go to the unsynced tree"
+            quality == ClockQuality.MISSING -> true to "device has no UTC anchor, it saves no row until it has one"
             quality == ClockQuality.RTC_RESTORED -> true to "RTC clock needs an external anchor this boot"
             quality == ClockQuality.UNKNOWN -> true to "clock state unavailable, obtain an acknowledged phone anchor"
             drift == null && network -> false to "network anchor kept, its difference from the phone was not measured"

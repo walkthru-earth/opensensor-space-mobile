@@ -16,7 +16,7 @@ import space.opensensor.model.ThingSite
  * {"ble":{"pair":"random","pin_set":1,"pin_default":0,"bonds":1,"display":1},
  *  "wifi":{"on":1,"ssid":"home","psk_set":1,"state":"connected","ip":"192.168.1.42","rssi":-58,"mac":"e0..6b40"},
  *  "lan":{"on":1,"port":47390,"host":"os-6b40","clients":0},
- *  "sensor":{"vendor":"Acme","model":"X1","serial":"X1-0042","batch_candidate":0}}
+ *  "sensor":{"vendor":"Acme","model":"X1","serial":"X1-0042"}}
  * ```
  */
 @Serializable
@@ -109,7 +109,6 @@ data class SensorConfig(
     val vendor: String? = null,
     val model: String? = null,
     val serial: String? = null,
-    @SerialName("batch_candidate") val batchCandidate: Int? = null,
 )
 
 /** `ble.pair` values. */
@@ -298,14 +297,13 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
          * The replaceable sensor module's identity. A family checks its own sticker format first and
          * calls this with the checked values.
          */
-        fun sensorIdentity(vendor: String, model: String, serial: String, batchCandidate: Boolean): Builder {
+        fun sensorIdentity(vendor: String, model: String, serial: String): Builder {
             requireSingleLine(vendor, "sensor vendor")
             requireSingleLine(model, "sensor model")
             requireSingleLine(serial, "sensor serial")
             add(ConfigFields.SENSOR_VENDOR, vendor)
             add(ConfigFields.SENSOR_MODEL, model)
-            add(ConfigFields.SENSOR_SERIAL, serial)
-            return add(ConfigFields.SENSOR_BATCH_CANDIDATE, if (batchCandidate) "1" else "0")
+            return add(ConfigFields.SENSOR_SERIAL, serial)
         }
 
         /**

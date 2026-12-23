@@ -54,8 +54,8 @@ class LegacyFileCleanupTest {
     private val day = 20_000L
     private val dayNs = ThingDays.DAY_NS
 
-    private val unannotated = fixtureBytes("parquet/device/v1-lz4-2rows-dated.parquet")
-    private val nanos = fixtureBytes("parquet/device/v3-board-2rg-105rows.parquet")
+    private val unannotated = oldFixtureBytes("parquet/device/v1-lz4-2rows-dated.parquet")
+    private val nanos = oldFixtureBytes("parquet/device/v3-board-2rg-105rows.parquet")
     private val micros = single(UtcColumns.EVENT_US, TimeUnit.MICROS, fieldId = 1)
 
     /**
@@ -220,7 +220,7 @@ class LegacyFileCleanupTest {
         listOf(
             "v1-lz4-1row-unsynced", "v1-lz4-2rows-dated", "v1-lz4-90rows-dated", "v1-none-1row-dated", "v1-none-64rows-unsynced",
             "v1-none-90rows-dated", "v2-lz4-1row-dated", "v2-lz4-4rows-dated", "v2-none-90rows-unsynced", "v3-board-2rg-105rows", "v3-board-2rg-180rows",
-        ).forEach { assertTrue(UtcColumns.isLegacyLayout(ParquetFile.wrap(fixtureBytes("parquet/device/$it.parquet")).metadata), it) }
+        ).forEach { assertTrue(UtcColumns.isLegacyLayout(ParquetFile.wrap(oldFixtureBytes("parquet/device/$it.parquet")).metadata), it) }
         assertFalse(UtcColumns.isLegacyLayout(ParquetFile.wrap(micros).metadata))
     }
 
@@ -443,7 +443,6 @@ class LegacyFileCleanupTest {
         val renamedMd = ParquetFile.wrap(renamed).metadata
         assertTrue(renamedMd.leaves.size > 2)
         assertEquals(TimeUnit.MICROS, renamedMd.leaf(UtcColumns.EVENT_US)?.timestampUtcUnit)
-        assertEquals(TimeUnit.MICROS, renamedMd.leaf(UtcColumns.ANCHOR_US)?.timestampUtcUnit)
         assertTrue(renamedMd.leaves.all { it.fieldId != null })
         assertFalse(UtcColumns.isLegacyLayout(renamedMd))
         val transitionalMd = ParquetFile.wrap(transitional).metadata

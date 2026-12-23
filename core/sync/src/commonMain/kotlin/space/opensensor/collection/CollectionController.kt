@@ -338,7 +338,9 @@ class CollectionController(
 
     /** The plan touches only this phone's archive, so a fault there is a storage fault. */
     private suspend fun planFrom(thing: String, listing: SyncListing, onlyName: String?): PlannedCollection = try {
-        collector.plan(thing, listing.files, onlyName, listing.whole)
+        collector.plan(thing, listing.files, onlyName, listing.whole).also { planned ->
+            planned.plan.ignored.size.takeIf { it > 0 }?.let { note("ignored $it listed files without a slot name") }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: InsufficientSpaceException) {

@@ -83,7 +83,7 @@ class CompanionTodaySourceTest {
         assertNull(snapshot.status)
         assertNull(snapshot.live)
         assertNull(snapshot.liveAtEpochMs)
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         settle(this)
         assertEquals(12.0, source.snapshot.value.live?.get("pm25"))
         assertEquals(1_000L, source.snapshot.value.liveAtEpochMs)
@@ -100,7 +100,7 @@ class CompanionTodaySourceTest {
         state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
         state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
         state.lanStatusReceived("OS-kitchen", "{\"utc\":1,\"clk\":1}")
-        state.lanReadingReceived("OS-kitchen", "{\"pms\":4,\"pm25\":12.0}")
+        state.lanReadingReceived("OS-kitchen", "{\"st\":4,\"pm25\":12.0}")
         settle(this)
 
         assertEquals(ConnectionState.Ready(0), source.snapshot.value.connection)
@@ -235,13 +235,13 @@ class CompanionTodaySourceTest {
 
     @Test fun anotherSensorOnTheLinkLeavesThisTodayClosedAndSilent() = runTest {
         val state = connected("{\"utc\":0,\"clk\":0}")
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         val calls = Calls()
         // The other sensor's day, as a thing flow that is not guarded would read it.
         val source = source(state, calls, mutableListOf(), flowOf(TodaySoFar(30f, 12, 0.5f, AirMetrics.PM25)))
         state.connectionStarted("other")
         assertTrue(state.receiveInfo("{\"proto\":3,\"dev\":\"665544332211\",\"thing\":\"st2\"}"))
-        state.receiveLive("{\"pms\":4,\"pm25\":30.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":30.0}")
         settle(this)
         val snapshot = source.snapshot.value
         assertEquals("device", snapshot.address)
@@ -261,7 +261,7 @@ class CompanionTodaySourceTest {
         val source = source(state, Calls(), mutableListOf())
         state.clock = { now }
         state.receiveStatus("{\"t\":1}")
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         settle(this)
         assertEquals(1_000L, source.snapshot.value.statusAtEpochMs)
         assertEquals(1_000L, source.snapshot.value.liveAtEpochMs)
@@ -276,7 +276,7 @@ class CompanionTodaySourceTest {
         state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 0, 0, 0))
         settle(this)
         now = 20_000L
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         settle(this)
         assertEquals(12_000L, source.snapshot.value.sync.finishedAtEpochMs)
         assertEquals(20_000L, source.snapshot.value.liveAtEpochMs, "the same value arriving again is a new reading")

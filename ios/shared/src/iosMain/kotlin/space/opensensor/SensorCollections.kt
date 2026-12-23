@@ -31,6 +31,7 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.sync.CollectionSummary
 import space.opensensor.data.sync.FileOutcome
 import space.opensensor.data.sync.FileProblem
+import space.opensensor.model.DataFileName
 import space.opensensor.model.ThingId
 import space.opensensor.strings.resources.Res
 import space.opensensor.strings.resources.companion_lan_paused
@@ -291,7 +292,7 @@ class SensorCollections internal constructor(
      */
     private fun listed(device: ThingId.BleAddress, files: List<Frame.File>) = locked {
         val request = controllers[device]?.state?.value?.intentId?.let { requests[it] } ?: return@locked
-        request.listed = request.onlyName?.let { name -> files.count { it.name == name } } ?: files.size
+        request.listed = request.onlyName?.let { name -> files.count { it.name == name } } ?: files.count { !DataFileName.isIgnored(it.name) }
     }
 
     /** Lends a link only once its thing is free of another sync on this phone. */

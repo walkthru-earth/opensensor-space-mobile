@@ -26,7 +26,7 @@ class BoardTemplateTest {
 
     @Test
     fun parsesTheCoreS3MeasurementColumn() {
-        val pm25 = cores3.datastream("pm25_atmospheric_ug_m3")!!
+        val pm25 = cores3.datastream("pm25_ug_m3")!!
         assertEquals("int32", pm25.type)
         assertTrue(pm25.isInteger)
         assertEquals(Role.PHYSICAL_MEASUREMENT, pm25.role)
@@ -35,19 +35,19 @@ class BoardTemplateTest {
         assertEquals("mass_concentration_of_pm2p5_ambient_aerosol_particles_in_air", pm25.property?.standardName)
         assertEquals(Sensor("pmsa003", board = "cores3-telemetry-v5"), pm25.sensor)
         assertEquals(17, pm25.fieldId)
-        assertEquals(ValidityGate.Equals("pms_status", GateValue.Number(4.0)), pm25.validWhen)
+        assertEquals(ValidityGate.Equals("sensor_status", GateValue.Number(4.0)), pm25.validWhen)
         assertEquals(180.0, pm25.settleSeconds)
         assertEquals(Aggregate.MEAN, pm25.aggregate)
         assertEquals(PlausibleRange(0.0, 1000.0), pm25.plausibleRange)
         assertEquals("pm25", pm25.liveKey)
         assertNull(pm25.unitLabel)
-        assertEquals(listOf("pm25_atmospheric_ug_m3"), pm25.sourceColumns)
+        assertEquals(listOf("pm25_ug_m3"), pm25.sourceColumns)
         assertFalse(pm25.isDerived)
     }
 
     @Test
     fun parsesCodesGatesAndUnitLabels() {
-        val status = cores3.datastream("pms_status")!!
+        val status = cores3.datastream("sensor_status")!!
         assertEquals(Role.QUALITY_INFORMATION, status.role)
         assertEquals(Aggregate.MODE, status.aggregate)
         assertEquals(5, status.classes.size)
@@ -72,14 +72,14 @@ class BoardTemplateTest {
 
     @Test
     fun mapsLiveKeysToColumns() {
-        assertEquals("pm25_atmospheric_ug_m3", cores3.columnForLiveKey("pm25"))
+        assertEquals("pm25_ug_m3", cores3.columnForLiveKey("pm25"))
         assertEquals("battery_percent", cores3.columnForLiveKey("pct"))
         assertNull(cores3.columnForLiveKey("t"))
     }
 
     @Test
     fun propertiesAreBoardNeutralAndSensorsCarryTheBoard() {
-        val pm1 = cores3.datastream("pm1_atmospheric_ug_m3")!!
+        val pm1 = cores3.datastream("pm1_ug_m3")!!
         assertEquals(
             "http://vocab.nerc.ac.uk/standard_name/mass_concentration_of_pm1_ambient_aerosol_particles_in_air/",
             pm1.property?.id,

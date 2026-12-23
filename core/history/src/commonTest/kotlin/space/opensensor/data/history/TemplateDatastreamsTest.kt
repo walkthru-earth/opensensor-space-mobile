@@ -61,10 +61,9 @@ class TemplateDatastreamsTest {
         instruments = emptyList(),
         defaultSampleIntervalS = 300.0,
         protoMin = 1,
-        primaryDatetime = UtcColumns.EVENT_NS,
+        primaryDatetime = UtcColumns.EVENT_US,
         datastreams = listOf(
-            ds(UtcColumns.EVENT_NS, "int64", role = Role("auxiliaryInformation")),
-            ds(ParquetIndexer.MONO, "int64", role = Role("auxiliaryInformation")),
+            ds(UtcColumns.EVENT_US, "int64", role = Role("auxiliaryInformation")),
             ds("probe_status", "int32", role = Role("qualityInformation")),
             ds("soil_moisture_percent", unit = "%", gate = ValidityGate.Equals("probe_status", GateValue.Number(1.0)), settle = 60.0, range = PlausibleRange(0.0, 100.0)),
             ds("soil_temperature_c", unit = "Cel"),
@@ -80,9 +79,12 @@ class TemplateDatastreamsTest {
     )
     private val soilFiles = FileTemplates { dict, _ -> soil.takeIf { it.dict == dict } }
 
+    /** Power on 10 s before the first row, so the first two rows fall in the 60 s settle window. */
+    private val clock = startS * 1_000_000L to 10_000_000L
+
     /** An `opensensor` footer naming [dict] and [intervalMs] and a template digest no template carries. 0 is no cadence. */
     private fun footer(dict: String, intervalMs: Long = 0): Map<String, String> =
-        mapOf(OpenSensorFooter.KEY to opensensorFooterJson(dict, desc = null, intervalMs = intervalMs, board = "soil-probe", schema = "soil-v1", thing = thing))
+        mapOf(OpenSensorFooter.KEY to opensensorFooterJson(dict, desc = null, intervalMs = intervalMs, board = "soil-probe", schema = "soil-v1", thing = thing, clock = clock))
     private val metrics = Metrics.of(soil)
     private fun metric(id: String) = metrics.single { it.id == id }
 
@@ -93,8 +95,7 @@ class TemplateDatastreamsTest {
         val w = ParquetWriter(
             sink,
             listOf(
-                ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.NANOS),
-                ParquetWriter.Column(ParquetIndexer.MONO, ParquetType.INT64),
+                ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
                 ParquetWriter.Column("probe_status", ParquetType.INT32),
                 ParquetWriter.Column("soil_moisture_percent", ParquetType.FLOAT),
                 ParquetWriter.Column("soil_temperature_c", ParquetType.FLOAT),
@@ -111,9 +112,7 @@ class TemplateDatastreamsTest {
         w.begin()
         w.rowGroup(
             listOf(
-                ColumnValues.Int64(LongArray(n) { (startS + it * 30L) * 1_000_000_000L }, null),
-                // Power on 10 s before the first row, so the first two rows fall in the 60 s settle window.
-                ColumnValues.Int64(LongArray(n) { (10L + it * 30L) * 1_000_000L }, null),
+                ColumnValues.Int64(LongArray(n) { (startS + it * 30L) * 1_000_000L }, null),
                 ColumnValues.Int32(intArrayOf(1, 1, 0, 1, 1, 1, 1, 1), null),
                 ColumnValues.Float32(floatArrayOf(20f, 22f, 99f, 24f, 26f, 28f, 30f, 32f), null),
                 ColumnValues.Float32(floatArrayOf(10f, 11f, 12f, 13f, 14f, 15f, 16f, 17f), null),
@@ -149,10 +148,10 @@ class TemplateDatastreamsTest {
         assertEquals("soil_moisture_percent", Metrics.defaultOf(metrics.reversed())?.id)
         val profile = AppProfile(soil.dict, primary = "soil_temperature_c")
         assertEquals("soil_temperature_c", Metrics.defaultOf(Metrics.of(soil, profile))?.id)
-        // A bundled air board opens on PM2.5, its corrected view where the board stores RH (#92).
-        assertEquals(AirMetrics.PM25_CORRECTED.id, Metrics.defaultOf(MetricCatalog.shared.union.value)?.id)
-        assertEquals(AirMetrics.PM25_CORRECTED.id, Metrics.defaultOf(Metrics.of(coreS3Template))?.id)
-        assertEquals(AirMetrics.PM25.id, Metrics.defaultOf(Metrics.of(coreS3Template).filter { it.auxColumn == null })?.id)
+        // A bundled air board opens on PM2.5, its corrected view where its sensor has a formula and the board stores RH (#92).
+        assertEquals(AirMetrics.PM25_CORRECTED.id, Metrics.defaultOf(Metrics.pickerOrder(MetricCatalog.shared.union.value, waveshareTemplate))?.id)
+        assertEquals(AirMetrics.PM25_CORRECTED.id, Metrics.defaultOf(Metrics.of(waveshareTemplate))?.id)
+        assertEquals(AirMetrics.PM25.id, Metrics.defaultOf(Metrics.of(coreS3Template))?.id)
     }
 
     @Test

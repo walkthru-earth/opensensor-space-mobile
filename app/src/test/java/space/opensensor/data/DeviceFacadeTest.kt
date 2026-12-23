@@ -741,22 +741,6 @@ class DeviceFacadeTest {
     }
 
     @Test
-    fun `a slow re-dating derive after a clock receipt never holds the link`() = harnessTest { h ->
-        h.clockEpochOffset = 1_793_318_400_987L
-        val gate = CompletableDeferred<Unit>()
-        h.thingDeriveGate = gate
-        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
-        // The derive waits behind a History pass, yet the connection lists and a collection completes.
-        h.until { h.repo.plan.value != null }
-        assertEquals(listOf(h.device.thing), h.thingDerives)
-        h.repo.syncAll()
-        h.until { h.archived.rows.size == h.device.files.size && h.repo.collectionState.value is CollectionState.Done && !h.repo.busy.value }
-        assertFalse(gate.isCompleted)
-        gate.complete(Unit)
-        h.test.runCurrent()
-    }
-
-    @Test
     fun `the clock is set once on connect, quietly, and records the anchor`() = harnessTest { h ->
         h.clockEpochOffset = 1_793_318_400_987L
         h.repo.connect(ADDRESS, "AQ-6b40", demo = true)
@@ -916,7 +900,7 @@ class DeviceFacadeTest {
         // While the link is down the card changes: every file not yet archived is gone and one new
         // file appears. A resume driven by the previous plan would OPEN names that no longer exist.
         val replacement = DemoSensor.DemoFile(
-            "thing=${h.device.thing}/year=2026/month=09/day=17/data_0900_${h.device.bootId}_20000-20089-90.parquet",
+            "thing=${h.device.thing}/year=2026/month=09/day=17/data_0900.parquet",
             h.device.files.first { it.name in done }.bytes,
         )
         h.device.disconnect()
@@ -1675,10 +1659,6 @@ class DeviceFacadeTest {
 
         /** When set, each post-sync derive waits for it, as a derive behind a slow backfill does. */
         var deriveGate: CompletableDeferred<Unit>? = null
-        val thingDerives = mutableListOf<String>()
-
-        /** When set, each re-dating derive after a clock receipt waits for it, as one behind a History pass does. */
-        var thingDeriveGate: CompletableDeferred<Unit>? = null
         val owner: DeviceLinkOwner
         val repo: DeviceFacade
         var refuseProcess = false
@@ -1701,10 +1681,6 @@ class DeviceFacadeTest {
                         derivedSince += sinceEpochMs
                         deriveGate?.await()
                         return deriveStale()
-                    }
-                    override suspend fun deriveThing(thing: String) {
-                        thingDerives += thing
-                        thingDeriveGate?.await()
                     }
                     override suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
                         assertEquals(device.thing, thing)
@@ -1788,7 +1764,7 @@ class DeviceFacadeTest {
         )
 
         fun newFile() = DemoSensor.DemoFile(
-            "thing=${device.thing}/year=2026/month=09/day=17/data_0900_${device.bootId}_20000-20089-90.parquet",
+            "thing=${device.thing}/year=2026/month=09/day=17/data_0900.parquet",
             device.files.first().bytes,
         )
 
@@ -2143,6 +2119,6 @@ class DeviceFacadeTest {
         const val STEP_MS = 50L
 
         /** The INFO `fw` of [DemoSensor]. */
-        const val DEMO_FIRMWARE = "idf-cores3-parquet-v6.15 (demo)"
+        const val DEMO_FIRMWARE = "idf-cores3-parquet-v6.47 (demo)"
     }
 }

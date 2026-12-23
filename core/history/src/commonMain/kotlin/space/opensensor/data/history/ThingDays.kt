@@ -2,9 +2,6 @@ package space.opensensor.data.history
 
 import space.opensensor.archive.ArchiveRecord
 
-/** The plain record [TimeEstimate] works with. */
-fun ArchiveRecord.info(): IndexedFileInfo = IndexedFileInfo(name, bootId, purpose, isIndexed, rows, utcRows, firstUtcNs, lastUtcNs, firstMonoUs, lastMonoUs)
-
 /** UTC thing-days, the unit the tiers and the derived daily files are built in. */
 object ThingDays {
     const val DAY_NS: Long = 86_400L * 1_000_000_000L
@@ -13,8 +10,7 @@ object ThingDays {
     fun dayOf(ns: Long): Long = ns.floorDiv(DAY_NS)
 
     /**
-     * Which thing-days a set of indexed telemetry files touches, by real UTC or by the estimated span
-     * (§4.6). Files not indexed, of another purpose, or without a place on the timeline touch none.
+     * Which thing-days a set of indexed telemetry files touches, by their real UTC. Files not indexed, of another purpose, or without a place on the timeline touch none.
      */
     fun of(records: List<ArchiveRecord>): Map<String, Set<Long>> {
         val out = HashMap<String, MutableSet<Long>>()

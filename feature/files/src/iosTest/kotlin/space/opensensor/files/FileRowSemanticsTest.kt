@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
  */
 @OptIn(ExperimentalTestApi::class)
 class FileRowSemanticsTest {
-    private val name = "thing=t1/year=2026/month=09/day=08/data_1945_b41d37a48c04031e9397e28ce48c2f43_1-2-1.parquet"
+    private val name = "thing=t1/year=2026/month=09/day=08/data_1945.parquet"
 
     private fun entry(state: FileSyncState) = ManifestEntry(name, 1_536, HivePartition.of(name), state)
 

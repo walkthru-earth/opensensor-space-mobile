@@ -1,7 +1,7 @@
 package space.opensensor.data.history
 
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
-import space.opensensor.data.history.parquet.ParquetCodec
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetType
@@ -10,31 +10,30 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** One de-duplication key for the tiers, the day chart and the daily file. */
 class RowKeyTest {
 
-    private val second = 1_000_000_000L
+    private val second = 1_000_000L
     private val t0 = 3_600L * second
 
-    /** A small telemetry file. [seq] null leaves out the column, a null entry is a null cell. */
-    private fun file(utc: LongArray, seq: Array<Long?>?, bootLo: Long? = 7L): ParquetFile {
+    /** A small telemetry file. A null [boot] or [seq] leaves out the column, a null entry of [seq] is a null cell. */
+    private fun file(utc: LongArray, seq: Array<Int?>?, boot: Long? = 7L): ParquetFile {
         val columns = buildList {
-            add(ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.NANOS))
-            if (bootLo != null) add(ParquetWriter.Column("boot_id_lo", ParquetType.INT64))
-            if (seq != null) add(ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64))
+            add(ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS))
+            if (boot != null) add(ParquetWriter.Column(BOOT_ID_COLUMN, ParquetType.INT64))
+            if (seq != null) add(ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT32))
             add(ParquetWriter.Column("imu_temperature_c", ParquetType.FLOAT))
         }
         val values = buildList {
             add(ColumnValues.Int64(utc, null))
-            if (bootLo != null) add(ColumnValues.Int64(LongArray(utc.size) { bootLo }, null))
-            if (seq != null) add(ColumnValues.Int64(LongArray(seq.size) { seq[it] ?: 0L }, BooleanArray(seq.size) { seq[it] != null }))
+            if (boot != null) add(ColumnValues.Int64(LongArray(utc.size) { boot }, null))
+            if (seq != null) add(ColumnValues.Int32(IntArray(seq.size) { seq[it] ?: 0 }, BooleanArray(seq.size) { seq[it] != null }))
             add(ColumnValues.Float32(FloatArray(utc.size) { 40f }, null))
         }
-        val sink = MemorySink()
-        ParquetWriter(sink, columns, ParquetCodec.UNCOMPRESSED).apply { begin(); rowGroup(values); finish() }
-        return ParquetFile.wrap(sink.toByteArray())
+        return ParquetFile.wrap(writeParquet(columns, values))
     }
 
     private fun hourRows(vararg files: ParquetFile): Int {
@@ -43,81 +42,84 @@ class RowKeyTest {
         return agg.buckets().sumOf { it.rows }
     }
 
+    private fun dayRows(vararg files: ParquetFile): Int {
+        val sources = files.mapIndexed { n, f ->
+            DailyParquetSource(ArchiveRecord("thing", "f$n.parquet", 1, 1, "sha-$n", 1, "d", utcRows = f.numRows, firstUtcNs = t0 * 1_000, lastUtcNs = t0 * 1_000)) { f }
+        }
+        return DailyParquetBuilder.build("thing", 0, sources, MemorySink(), nowEpochS = 0)!!.rows
+    }
+
+    private val threeRows = longArrayOf(t0, t0 + 10 * second, t0 + 20 * second)
+
     @Test
-    fun `a sequence identifies the row whatever its time`() {
-        assertEquals(RowKey.of(1, 2, 5, t0), RowKey.of(1, 2, 5, t0 + second))
-        assertNotEquals(RowKey.of(1, 2, 5, t0), RowKey.of(1, 3, 5, t0))
+    fun `a sequence identifies the row of one boot`() {
+        assertEquals(RowKey(1, 5), RowKey.of(1, 5))
+        assertNotEquals(RowKey.of(1, 5), RowKey.of(2, 5))
+    }
+
+    /** Firmware decision 0008. Two boots may use the same numbers, and one file synced twice counts once. */
+    @Test
+    fun `two boots with the same sequence keep all rows and the same file twice gives each row once`() {
+        val seq = arrayOf<Int?>(1, 2, 3)
+        for (rows in listOf<(Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
+            assertEquals(6, rows(arrayOf(file(threeRows, seq, boot = 1L), file(threeRows, seq, boot = 2L))))
+            assertEquals(3, rows(arrayOf(file(threeRows, seq), file(threeRows, seq))))
+        }
+    }
+
+    /** Without a boot nothing says two rows are one, so every row stays, also at equal numbers and times. */
+    @Test
+    fun `a file with no boot_id loses no row`() {
+        val seq = arrayOf<Int?>(1, 2, 3)
+        for (rows in listOf<(Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
+            assertEquals(6, rows(arrayOf(file(threeRows, seq, boot = null), file(threeRows, seq, boot = null))))
+            assertEquals(6, rows(arrayOf(file(threeRows, seq), file(threeRows, seq, boot = null))))
+        }
+        // A file of one boot with one number on every row, as a missing column would read when it counted as 0.
+        assertEquals(3, hourRows(file(threeRows, arrayOf(0, 0, 0), boot = null)))
+        assertNull(RowKey.of(null, 5))
     }
 
     @Test
-    fun `without a sequence the time identifies the row and never matches a sequence key`() {
-        assertEquals(RowKey.of(null, null, null, t0), RowKey.of(0, 0, null, t0))
-        assertNotEquals(RowKey.of(0, 0, null, 5), RowKey.of(0, 0, 5, 5))
-        val keys = RowKeys()
-        assertTrue(keys.firstSight(1, 2, null, t0))
-        assertFalse(keys.firstSight(1, 2, null, t0))
-        assertTrue(keys.firstSight(1, 3, null, t0), "another boot at the same instant is another row")
+    fun `a row without a sequence is never a repeat`() {
+        assertNull(RowKey.of(1, null))
+        assertEquals(6, hourRows(file(threeRows, null), file(threeRows, null)))
+        assertEquals(6, hourRows(file(threeRows, arrayOf(null, null, null)), file(threeRows, arrayOf(null, null, null))))
     }
 
     @Test
-    fun `tiers drop a repeated file with and without a sequence column`() {
-        val utc = longArrayOf(t0, t0 + 10 * second, t0 + 20 * second)
-        assertEquals(3, hourRows(file(utc, arrayOf(1L, 2L, 3L)), file(utc, arrayOf(1L, 2L, 3L))))
-        // Before D12 the tiers kept both copies when the file had no sequence and the daily file dropped one.
-        assertEquals(3, hourRows(file(utc, null), file(utc, null)))
-        assertEquals(3, hourRows(file(utc, arrayOf(null, null, null)), file(utc, arrayOf(null, null, null))))
-    }
-
-    @Test
-    fun `rows of two boots at the same instant both count`() {
-        val utc = longArrayOf(t0)
-        assertEquals(2, hourRows(file(utc, null, bootLo = 1L), file(utc, null, bootLo = 2L)))
+    fun `a sequence with its top bit set is one row like any other`() {
+        val seq = arrayOf<Int?>(Int.MAX_VALUE, Int.MIN_VALUE, -1)
+        assertEquals(3, hourRows(file(threeRows, seq), file(threeRows, seq)))
     }
 
     @Test
     fun `the hashed set keeps every distinct key when every hash collides`() {
-        val keys = RowKeys { _, _, _, _ -> 42L }
+        val keys = RowKeys { _, _ -> 42L }
         // Keys that differ in one field only, so a hash match alone would wrongly drop them.
-        val distinct = listOf(
-            RowKey(1, 2, true, 5),
-            RowKey(1, 2, false, 5),
-            RowKey(1, 3, true, 5),
-            RowKey(2, 2, true, 5),
-            RowKey(1, 2, true, 6),
-            RowKey(0, 0, false, 0),
-            RowKey(0, 0, true, 0),
-        )
-        for (k in distinct) assertTrue(keys.firstSight(k.bootHi, k.bootLo, k.bySequence, k.value), "$k is new")
-        for (k in distinct) assertFalse(keys.firstSight(k.bootHi, k.bootLo, k.bySequence, k.value), "$k was seen")
+        val distinct = listOf(RowKey(1, 5), RowKey(2, 5), RowKey(1, 6), RowKey(5, 1), RowKey(0, 0))
+        for (k in distinct) assertTrue(keys.firstSight(k.boot, k.sequence), "$k is new")
+        for (k in distinct) assertFalse(keys.firstSight(k.boot, k.sequence), "$k was seen")
         assertEquals(distinct.size, keys.size)
     }
 
     @Test
     fun `the hashed set agrees with a set of RowKey objects through growth and collisions`() {
         // A weak hash makes long probe chains, the table grows past its first capacity many times.
-        val keys = RowKeys { hi, lo, bySeq, v -> (hi xor lo xor v) and 0xff or (if (bySeq) 0x100L else 0L) }
+        val keys = RowKeys { boot, seq -> (boot xor seq) and 0xff }
         val reference = HashSet<RowKey>()
         var x = 12345L
         repeat(20_000) {
             x = x * 6364136223846793005L + 1442695040888963407L
-            val k = RowKey((x ushr 60) and 3, (x ushr 56) and 3, (x ushr 55) and 1L == 1L, (x ushr 40) and 0x3ff)
-            assertEquals(reference.add(k), keys.firstSight(k.bootHi, k.bootLo, k.bySequence, k.value), "$k")
+            val k = RowKey((x ushr 56) and 15, (x ushr 40) and 0x3ff)
+            assertEquals(reference.add(k), keys.firstSight(k.boot, k.sequence), "$k")
         }
         assertEquals(reference.size, keys.size)
     }
 
     @Test
-    fun `the boxed and unboxed entry points name the same key`() {
-        val keys = RowKeys()
-        assertTrue(keys.firstSight(null, null, 9L, t0))
-        assertFalse(keys.firstSight(0L, 0L, true, 9L))
-        assertTrue(keys.firstSight(null, null, null, 9L), "a time key never matches a sequence key")
-        assertFalse(keys.firstSight(0L, 0L, false, 9L))
-    }
-
-    @Test
     fun `equal keys hash equally`() {
-        assertEquals(RowKey.hash(1, 2, true, 3), RowKey.hash(1, 2, true, 3))
-        assertNotEquals(RowKey.hash(1, 2, true, 3), RowKey.hash(1, 2, false, 3))
+        assertEquals(RowKey.hash(1, 3), RowKey.hash(1, 3))
+        assertNotEquals(RowKey.hash(1, 3), RowKey.hash(3, 1))
     }
 }

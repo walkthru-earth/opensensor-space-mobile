@@ -116,7 +116,7 @@ class SeveralSensorsQcTest {
         val result = pass(severalSensorsHour(null, fanWarning = "sps30", spsRegister = false), sink)
         for (metric in metrics) assertEquals(0, joined(result, metric).flags, metric.id)
         val file = ParquetFile.wrap(sink.toByteArray())
-        assertTrue(file.readColumn("sps30_device_status").longValues().let { v -> (0 until ROWS).none { v[it] != 0L } })
+        assertTrue(file.readColumn("sps30_flags").longValues().let { v -> (0 until ROWS).none { v[it] != 0L } })
         assertEquals("air-qc-sps30-v1", file.metadata.keyValueMetadata[RowChecks.checksKey("sps30")])
     }
 
@@ -153,7 +153,7 @@ class SeveralSensorsQcTest {
     @Test
     fun aModelWithoutRulesHasNoCheckAndKeepsItsRows() {
         val other = waveshareTemplate.copy(datastreams = waveshareTemplate.datastreams.map { ds -> if (ds.sensor?.procedure == "sen63c") ds.copy(sensor = ds.sensor?.copy(procedure = "other")) else ds })
-        val metric = Metrics.of(other).single { it.id == "pm25_mass_ug_m3" }
+        val metric = Metrics.of(other).single { it.id == "sen6x_pm25_ug_m3" }
         assertEquals(null, metric.check)
         assertEquals(false, metric.cleanable)
         assertTrue(metric.banded, "it still shows on its scale")

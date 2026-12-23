@@ -18,7 +18,6 @@
     <string name="conn_ready">Connected</string>
     <string name="conn_connecting">Connecting…</string>
     <string name="conn_disconnected">Not connected</string>
-    <string name="batch_value">%1$s µg/m³</string>
     <string name="action_not_now">Not now</string>
     <string name="action_back">Back</string>
     <!-- Opens or closes a hidden value or a section of text. -->

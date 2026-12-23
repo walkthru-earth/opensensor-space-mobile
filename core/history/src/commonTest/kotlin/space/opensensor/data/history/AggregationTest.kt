@@ -66,9 +66,9 @@ class AggregationTest {
         val w = ParquetWriter(
             out,
             listOf(
-                ParquetWriter.Column("event_time_utc_ns", ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.NANOS),
-                ParquetWriter.Column("pms_status", ParquetType.INT32),
-                ParquetWriter.Column("pm25_atmospheric_ug_m3", ParquetType.INT32),
+                ParquetWriter.Column("event_time_utc_us", ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+                ParquetWriter.Column("sensor_status", ParquetType.INT32),
+                ParquetWriter.Column("pm25_ug_m3", ParquetType.FLOAT),
                 ParquetWriter.Column("light_ch0_raw", ParquetType.INT32),
                 ParquetWriter.Column("light_status", ParquetType.INT32),
             ),
@@ -77,9 +77,9 @@ class AggregationTest {
         w.begin()
         w.rowGroup(
             listOf(
-                ColumnValues.Int64(longArrayOf(3_600_000_000_000L, 3_610_000_000_000L, 0L, 3_620_000_000_000L), booleanArrayOf(true, true, false, true)),
+                ColumnValues.Int64(longArrayOf(3_600_000_000L, 3_610_000_000L, 0L, 3_620_000_000L), booleanArrayOf(true, true, false, true)),
                 ColumnValues.Int32(intArrayOf(4, 2, 4, 4), null),
-                ColumnValues.Int32(intArrayOf(10, 99, 50, 20), null),
+                ColumnValues.Float32(floatArrayOf(10f, 99f, 50f, 20f), null),
                 ColumnValues.Int32(intArrayOf(40, 41, 42, 0), booleanArrayOf(true, true, true, false)),
                 ColumnValues.Int32(intArrayOf(3, 3, 3, 3), null),
             ),
@@ -101,7 +101,7 @@ class AggregationTest {
 
     @Test
     fun `corrected pm25 is the mean of corrected rows and never the corrected mean`() {
-        val agg = Aggregator(thing, setOf(Resolution.HOUR), templates = CoreS3Files)
+        val agg = Aggregator(thing, setOf(Resolution.HOUR), templates = FileTemplates.BUNDLED)
         agg.add(ParquetFile.wrap(humidPm25Parquet()))
         val b = agg.buckets().single()
         assertEquals(HUMID_HOUR_S, b.startEpochS)
@@ -123,7 +123,7 @@ class AggregationTest {
 
     @Test
     fun `file summaries correct each row too`() {
-        val summary = FileSummary.of("humid.parquet", ParquetFile.wrap(humidPm25Parquet()), templates = CoreS3Files)
+        val summary = FileSummary.of("humid.parquet", ParquetFile.wrap(humidPm25Parquet()), templates = FileTemplates.BUNDLED)
         val a = EpaPm25Correction.correct(10.0, 50.0)!!
         val c = EpaPm25Correction.correct(250.0, 80.0)!!
         assertEquals(((a + c) / 2).toFloat(), summary.metrics.getValue(AirMetrics.PM25_CORRECTED.id).mean, 1e-3f)

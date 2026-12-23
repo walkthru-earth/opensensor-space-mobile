@@ -5,25 +5,21 @@ package space.opensensor.data.history
  * window puts in another file. The tiers ([Aggregator]), the day chart and the derived daily file all
  * de-duplicate with this one key, so their row counts agree (docs/history-pipeline.md).
  *
- * A row with a `sequence` is `(boot, sequence)`. A row without one (older files, or a null cell) is
- * `(boot, timeline ns)`, where the timeline ns is the row's UTC or its estimate. A missing boot half
- * counts as 0. The two kinds never match each other.
+ * The key is the `boot_id` and the `sequence` of the row, inside one Thing (firmware decision 0008). A
+ * row that lacks either has no key and is never a repeat, so [RowKeys] always keeps it. Without that rule
+ * every file with no `boot_id` would share one boot, and rows of different boots with equal sequence
+ * numbers would be dropped. Time is never part of the key, a clock correction can give two rows one time.
  *
- * [RowKeys] stores the same four fields in primitive arrays, this class names the identity for tests
+ * [RowKeys] stores the same two fields in primitive arrays, this class names the identity for tests
  * and docs.
  */
-data class RowKey(val bootHi: Long, val bootLo: Long, val bySequence: Boolean, val value: Long) {
+data class RowKey(val boot: Long, val sequence: Long) {
     companion object {
-        fun of(bootHi: Long?, bootLo: Long?, sequence: Long?, timelineNs: Long): RowKey =
-            if (sequence != null) RowKey(bootHi ?: 0L, bootLo ?: 0L, true, sequence) else RowKey(bootHi ?: 0L, bootLo ?: 0L, false, timelineNs)
+        /** The key of a row, null when it has no [boot] or no [sequence]. */
+        fun of(boot: Long?, sequence: Long?): RowKey? = if (boot != null && sequence != null) RowKey(boot, sequence) else null
 
         /** The 64-bit hash [RowKeys] probes with. Equal keys hash equally, unequal keys may collide. */
-        fun hash(bootHi: Long, bootLo: Long, bySequence: Boolean, value: Long): Long {
-            var h = mix(bootHi + GOLDEN)
-            h = mix(h xor bootLo)
-            h = mix(h xor value)
-            return if (bySequence) h.inv() else h
-        }
+        fun hash(boot: Long, sequence: Long): Long = mix(mix(boot + GOLDEN) xor sequence)
 
         private const val GOLDEN = -0x61c8864680b583ebL
 
@@ -38,45 +34,42 @@ data class RowKey(val bootHi: Long, val bootLo: Long, val bySequence: Boolean, v
 }
 
 /**
- * The rows seen so far in one pass. [firstSight] is true once per [RowKey]. An open-addressing set of
- * 64-bit hashes with the key fields in parallel `LongArray`s, so a row costs no object. A hash match is
- * confirmed field by field, a collision of two different rows keeps both.
+ * The rows seen so far in one pass. [firstSight] is true once per [RowKey], and always for a row without
+ * one. An open-addressing set of 64-bit hashes with the key fields in parallel `LongArray`s, so a row
+ * costs no object. A hash match is confirmed field by field, a collision of two different rows keeps both.
  */
-class RowKeys internal constructor(private val hasher: (Long, Long, Boolean, Long) -> Long) {
+class RowKeys internal constructor(private val hasher: (Long, Long) -> Long) {
     constructor() : this(RowKey::hash)
 
     private var hashes = LongArray(INITIAL)
-    private var his = LongArray(INITIAL)
-    private var los = LongArray(INITIAL)
-    private var values = LongArray(INITIAL)
-
-    /** 0 is an empty slot, [TIME] and [SEQUENCE] say which kind of key the slot holds. */
-    private var kinds = ByteArray(INITIAL)
+    private var boots = LongArray(INITIAL)
+    private var sequences = LongArray(INITIAL)
+    private var used = BooleanArray(INITIAL)
     private var mask = INITIAL - 1
 
     /** Distinct keys held. */
     var size: Int = 0
         private set
 
-    fun firstSight(bootHi: Long?, bootLo: Long?, sequence: Long?, timelineNs: Long): Boolean =
-        if (sequence != null) firstSight(bootHi ?: 0L, bootLo ?: 0L, true, sequence) else firstSight(bootHi ?: 0L, bootLo ?: 0L, false, timelineNs)
+    /** False only when a row of the same [boot] and [sequence] was seen before. A null in either is always a first sight. */
+    fun firstSight(boot: Long?, sequence: Long?): Boolean = if (boot != null && sequence != null) firstSight(boot, sequence) else true
+
+    /** The unboxed form for row [i] of a file's columns, null for a column the file lacks. */
+    internal fun firstSight(boot: LongColumn?, sequence: LongColumn?, i: Int): Boolean =
+        if (boot != null && sequence != null && boot.has(i) && sequence.has(i)) firstSight(boot.values[i], sequence.values[i]) else true
 
     /** The unboxed form of [firstSight] for callers that read the columns as primitive arrays. */
-    fun firstSight(bootHi: Long, bootLo: Long, bySequence: Boolean, value: Long): Boolean {
-        val kind = if (bySequence) SEQUENCE else TIME
-        val h = hasher(bootHi, bootLo, bySequence, value)
+    fun firstSight(boot: Long, sequence: Long): Boolean {
+        val h = hasher(boot, sequence)
         var i = slot(h)
-        while (true) {
-            val k = kinds[i]
-            if (k == EMPTY) break
-            if (hashes[i] == h && k == kind && values[i] == value && los[i] == bootLo && his[i] == bootHi) return false
+        while (used[i]) {
+            if (hashes[i] == h && sequences[i] == sequence && boots[i] == boot) return false
             i = (i + 1) and mask
         }
         hashes[i] = h
-        his[i] = bootHi
-        los[i] = bootLo
-        values[i] = value
-        kinds[i] = kind
+        boots[i] = boot
+        sequences[i] = sequence
+        used[i] = true
         if (++size * 4 > hashes.size * 3) grow()
         return true
     }
@@ -85,33 +78,27 @@ class RowKeys internal constructor(private val hasher: (Long, Long, Boolean, Lon
 
     private fun grow() {
         val oldHashes = hashes
-        val oldHis = his
-        val oldLos = los
-        val oldValues = values
-        val oldKinds = kinds
+        val oldBoots = boots
+        val oldSequences = sequences
+        val oldUsed = used
         val capacity = oldHashes.size * 2
         hashes = LongArray(capacity)
-        his = LongArray(capacity)
-        los = LongArray(capacity)
-        values = LongArray(capacity)
-        kinds = ByteArray(capacity)
+        boots = LongArray(capacity)
+        sequences = LongArray(capacity)
+        used = BooleanArray(capacity)
         mask = capacity - 1
         for (j in oldHashes.indices) {
-            if (oldKinds[j] == EMPTY) continue
+            if (!oldUsed[j]) continue
             var i = slot(oldHashes[j])
-            while (kinds[i] != EMPTY) i = (i + 1) and mask
+            while (used[i]) i = (i + 1) and mask
             hashes[i] = oldHashes[j]
-            his[i] = oldHis[j]
-            los[i] = oldLos[j]
-            values[i] = oldValues[j]
-            kinds[i] = oldKinds[j]
+            boots[i] = oldBoots[j]
+            sequences[i] = oldSequences[j]
+            used[i] = true
         }
     }
 
     private companion object {
         const val INITIAL = 64
-        const val EMPTY: Byte = 0
-        const val TIME: Byte = 1
-        const val SEQUENCE: Byte = 2
     }
 }

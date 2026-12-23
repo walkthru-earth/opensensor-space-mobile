@@ -70,7 +70,6 @@
     <string name="chart_guideline_note">The dashed line is the WHO 24 hour guideline.</string>
     <string name="info_history_body1">Averages use only readings the sensor marked valid, warmed up, fresh and without error.</string>
     <string name="info_history_body2">Coverage is the share of the window with such readings. Three readings in an hour is 1 percent, not an hourly average.</string>
-    <string name="info_history_body3">Dashed stretches were logged before the sensor had a clock. Their time is estimated from a later time set on the same power on.</string>
     <string name="info_history_body4">Readings under an earlier sensor ID stay available after a device reset.</string>
     <string name="info_history_body5">PM2.5 and PM10 colours follow the WHO 2021 air quality guidelines. The guideline and its four interim targets are 24 hour means.</string>
     <!-- Screen reader summaries of the History charts (BandColumnChart, DayRing, CalendarHeatmap). -->

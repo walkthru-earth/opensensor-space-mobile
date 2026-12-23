@@ -13,10 +13,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ClockAnchorStore
+import space.opensensor.archive.ExportEntry
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.history.parquet.ByteArrayReader
@@ -134,7 +136,7 @@ class HistoryDeriverTest {
         val days = Days()
         val anchors = Anchors()
         val derived = DerivedStore(tmp, atomic, derivedFiles)
-        val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, clockAnchors = anchors, templates = templates)
+        val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = templates)
         val orchestrator = HistoryOrchestrator(repair, index)
 
         /** The derived quota in bytes, read at each enforcement. */
@@ -148,8 +150,7 @@ class HistoryDeriverTest {
             templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays,
         )
 
-        suspend fun put(name: String, resource: String, crc: Long = 1, syncedAt: Long = 1): ArchiveRecord {
-            val bytes = fixtureBytes("parquet/$resource")
+        suspend fun put(name: String, resource: String, crc: Long = 1, syncedAt: Long = 1, bytes: ByteArray = fixtureBytes("parquet/$resource")): ArchiveRecord {
             val record = ArchiveRecord(thing = thing, name = name, bytes = bytes.size.toLong(), crc32 = crc, sha256 = "s", syncedAtEpochMs = syncedAt, sourceDevice = "fake")
             store.files[record.key] = bytes
             val indexed = repair.indexed(record, { ByteArrayReader(bytes) })
@@ -186,8 +187,8 @@ class HistoryDeriverTest {
 
     @Test
     fun tiersAndDailyCacheOfThePreviousDeriveVersionRebuildWithoutASourceChange() = runTest {
-        // Version 10 names each file's resolved template in the signature. Installed days must rebuild.
-        assertEquals(10, DeriveSignature.VERSION)
+        // Version 11 reads the lean columns. Installed days must rebuild.
+        assertEquals(11, DeriveSignature.VERSION)
         withRig(Rig()) {
             val name = "thing=$thing/day=2026-09-17/raw.parquet"
             put(name, board)
@@ -269,7 +270,6 @@ class HistoryDeriverTest {
                 "deriveStale" to { deriver.deriveStale() },
                 "deriveAfterSync" to { deriver.deriveAfterSync(0) },
                 "ensureDailyFiles" to { deriver.ensureDailyFiles() },
-                "deriveThing" to { deriver.deriveThing(thing) },
             )
             for ((entry, derive) in entries) {
                 withContext(Dispatchers.Default) {
@@ -298,18 +298,18 @@ class HistoryDeriverTest {
             val sources = index.rows.value
             val manifestPath = derived.manifestFile(thing, SEP_17)
             val validReceipt = text(manifestPath)!!
-            reader.open(thing, SEP_17, sources, emptyMap())!!.close()
+            reader.open(thing, SEP_17, sources)!!.close()
 
             // The day record keeps the old signature through file replacement. The manifest is the
             // receipt for the bytes at the path, so a missing or changed receipt forces raw reads.
             assertTrue(derived.files.delete(manifestPath))
-            assertNull(reader.open(thing, SEP_17, sources, emptyMap()))
+            assertNull(reader.open(thing, SEP_17, sources))
             writeManifest(SEP_17, DailyManifest.decode(validReceipt).copy(sourceSignature = "another-build"))
-            assertNull(reader.open(thing, SEP_17, sources, emptyMap()))
+            assertNull(reader.open(thing, SEP_17, sources))
             atomic.writeAtomically(manifestPath, "broken receipt".encodeToByteArray(), StorageClass.Rebuildable)
-            assertNull(reader.open(thing, SEP_17, sources, emptyMap()))
+            assertNull(reader.open(thing, SEP_17, sources))
             atomic.writeAtomically(manifestPath, validReceipt.encodeToByteArray(), StorageClass.Rebuildable)
-            val opened = reader.open(thing, SEP_17, sources, emptyMap())!!
+            val opened = reader.open(thing, SEP_17, sources)!!
             try {
                 val tail = opened.readTail(4).toByteArray()
                 atomic.writeAtomically(derived.dayFile(thing, SEP_17), ByteArray(32), StorageClass.Rebuildable)
@@ -367,12 +367,12 @@ class HistoryDeriverTest {
             }
         }
         withRig(Rig(tmp, atomic)) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertTrue(isDayFile(SEP_17))
 
             // A new file changes the day and its rebuild fails. The file of the older source set is gone.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
             failing = true
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertFalse(isDayFile(SEP_17))
@@ -393,11 +393,11 @@ class HistoryDeriverTest {
     @Test
     fun theExportRebuildsADayWhoseSourcesChangedAfterItsFileWasEvicted() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             assertTrue(derived.files.delete(derived.dayFile(thing, SEP_17)))
             // A new source arrives and no derive pass runs before the export.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_17))
             assertEquals(2, manifest(SEP_17).sources.size)
@@ -415,7 +415,7 @@ class HistoryDeriverTest {
             override fun delete(path: String): Boolean = if (refuse && path.endsWith(".manifest.json")) false else delegate.delete(path)
         }
         withRig(Rig(tmp, derivedFiles = files)) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             index.rows.value = emptyList()
 
@@ -435,7 +435,7 @@ class HistoryDeriverTest {
     fun theExportBuildsADayIndexedAfterTheLastPass() = runTest {
         withRig(Rig()) {
             // A thing no pass has derived yet, right after its first sync (#395).
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_17))
             assertEquals(1, manifest(SEP_17).sources.size)
@@ -444,7 +444,7 @@ class HistoryDeriverTest {
             assertTrue(days.buckets.isNotEmpty())
 
             // A thing with derived days gains a new day before the next pass.
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 2)
             assertEquals(1, deriver.ensureDailyFiles())
             assertTrue(isDayFile(SEP_08))
             assertEquals("the pass finds both days current", 0, deriver.deriveStale().daysRebuilt)
@@ -454,7 +454,7 @@ class HistoryDeriverTest {
     @Test
     fun theExportDropsADayWithNoSourceLeft() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             // Every source of the day leaves the index and no pass runs before the export (#395).
             index.rows.value = emptyList()
@@ -470,8 +470,8 @@ class HistoryDeriverTest {
     @Test
     fun aRebuildOverTheQuotaEvictsTheOldestDayFile() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
             val total = listOf(SEP_08, SEP_17).sumOf { derived.files.readBytes(derived.dayFile(thing, it), MAX_READ)!!.size.toLong() }
 
@@ -504,8 +504,8 @@ class HistoryDeriverTest {
             }
         })
         withRig(one) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
             for (day in days.rows.toList()) days.upsert(day.copy(sourceSignature = "old"))
             trims = 0
@@ -522,7 +522,7 @@ class HistoryDeriverTest {
     @Test
     fun deriverRebuildsADayOnlyWhenItsSourceSetChanges() = runTest {
         withRig(Rig()) {
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             put("thing=$thing/unsynced/boot=x/data_unsynced_x_0-89-0.parquet", "device/v2-none-90rows-unsynced.parquet", 2)
 
             val first = deriver.deriveStale()
@@ -540,7 +540,7 @@ class HistoryDeriverTest {
             val daily = dayFile(SEP_17)
             assertEquals(105L, daily.numRows)
             assertEquals(1, daily.rowGroupCount) // 09:42 to 09:59Z is one UTC hour
-            assertEquals(79, daily.leaves.size) // 77 + source_file_index + qc_flags
+            assertEquals(37, daily.leaves.size) // 35 + source_file_index + qc_flags
             // The air check of #91 read the rows, its flags sit beside the raw columns.
             assertEquals(105, daily.readColumn(RowChecks.FLAGS_COLUMN).size)
             assertEquals(AirQc.ID_PREFIX + QcRules.VERSION, daily.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
@@ -566,7 +566,7 @@ class HistoryDeriverTest {
             assertEquals(0, deriver.deriveStale().daysRebuilt)
 
             // A second file for the same day, the same bytes under another name and CRC, changes the signature.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 3)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 3)
             val third = deriver.deriveStale()
             assertEquals(1, third.daysRebuilt)
             assertEquals(210L, third.rowsAggregated) // rows read
@@ -577,13 +577,13 @@ class HistoryDeriverTest {
             assertTrue(text(derived.manifestFile(thing, SEP_17))!!.contains("\"rows_used\":0"))
 
             // A second real file (the full 10:00 to 10:29Z window, 180 rows) joins the day. 285 rows in two UTC hours, two row groups.
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_495ccef9f3eb8c5917070c921c9baec8_107-286-3.parquet", "device/v3-board-2rg-180rows.parquet", 4)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", "device/v3-board-2rg-180rows.parquet", 4)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
             val twoWindows = dayFile(SEP_17)
             assertEquals(285L, twoWindows.numRows)
             assertEquals(2, twoWindows.rowGroupCount)
             assertEquals(listOf(105L, 180L), twoWindows.metadata.rowGroups.map { it.numRows })
-            val seq = twoWindows.readColumn("sequence") as ColumnValues.Int64
+            val seq = twoWindows.readColumn("sequence") as ColumnValues.Int32
             for (i in 1 until seq.size) assertEquals("contiguous across the two device files", seq.values[i - 1] + 1, seq.values[i])
             assertEquals(285, days.dayPm25Rows())
             saveSample("derived-day-two-windows", SEP_17)
@@ -601,13 +601,13 @@ class HistoryDeriverTest {
     fun aPostSyncPassRebuildsOnlyTouchedDaysAndHandsOlderStaleDaysToTheBackfill() = runTest {
         var backfills = 0
         withRig(Rig(backfill = { backfills++ })) {
-            put("thing=$thing/year=2026/month=09/day=08/data_2015_763038f2396a5d68927ac324c4a744a2_3-6-1.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
-            put("thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet", board, 2)
+            put("thing=$thing/year=2026/month=09/day=08/data_2015.parquet", "device/v2-lz4-4rows-dated.parquet", 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 2)
             assertEquals(2, deriver.deriveStale().daysRebuilt)
 
             // The 09-08 tiers go stale without a sync (an older derive version), then a sync adds a 09-17 file.
             days.upsert(days.rows.single { it.epochDay == SEP_08 }.copy(sourceSignature = "old"))
-            put("thing=$thing/year=2026/month=09/day=17/data_1000_a_107-211-3.parquet", board, 3, syncedAt = 100)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 3, syncedAt = 100)
 
             val afterSync = deriver.deriveAfterSync(sinceEpochMs = 100)
             assertEquals(1, afterSync.daysRebuilt)
@@ -625,6 +625,39 @@ class HistoryDeriverTest {
             assertEquals(1, backfill.daysRebuilt)
             assertEquals(0, backfill.daysDeferred)
             assertTrue(days.rows.single { it.epochDay == SEP_08 }.sourceSignature != "old")
+        }
+    }
+
+    /** The thing check of the index reads an older footer too, though History trusts nothing else in it. */
+    @Test
+    fun anOlderFileOfAnotherThingStaysOutOfHistory() = runTest {
+        withRig(Rig()) {
+            val old = oldFixtureBytes("parquet/$board")
+            assertEquals(null, ParquetFile.wrap(old).metadata.footer)
+            suspend fun errorAs(owner: String): String? =
+                repair.indexed(ArchiveRecord(owner, "readings.parquet", 1, 1, "s", 1, "d"), { ByteArrayReader(old) }).indexError
+            assertEquals(null, errorAs(fixtureThing("parquet/$board")))
+            assertTrue(errorAs("other").orEmpty().contains("another thing"))
+        }
+    }
+
+    /** History keeps a day an older app built while a file waits for its index, but no export shares it. */
+    @Test
+    fun aKeptDayOfAnOlderBuilderIsNotShared() = runTest {
+        withRig(Rig()) {
+            val indexed = put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            deriver.deriveStale()
+            index.put(indexed.copy(indexedAtEpochMs = null))
+            deriver.ensureDailyFiles()
+            assertTrue(isDayFile(SEP_17))
+            val day = ArchiveLayout.derivedDayPath(thing, SEP_17)
+            val listed = listOf(day, ArchiveLayout.derivedManifestPath(thing, SEP_17), ArchiveLayout.derivedDayPath(thing, SEP_08))
+                .map { ExportEntry(it, 1) { error("not opened") } }
+            assertEquals("a current day is shared, with or without a manifest", listed, derived.shareable(listed))
+
+            writeManifest(SEP_17, manifest(SEP_17).copy(builder = "opensensor.space shared derived-v4"))
+            assertEquals(listOf(listed.last()), derived.shareable(listed))
+            assertTrue(isDayFile(SEP_17))
         }
     }
 
@@ -650,75 +683,50 @@ class HistoryDeriverTest {
     }
 
     @Test
-    fun aClockReceiptReDatesFilesOnlyInsideAHistoryPass() = runTest {
-        withRig(Rig()) {
-            val before = put("thing=$thing/unsynced/boot=e452563e96c72ca057a48924550779b6/raw.parquet", "device/v1-none-64rows-unsynced.parquet")
-            withContext(Dispatchers.Default) {
-                val inPass = CompletableDeferred<Unit>()
-                val endPass = CompletableDeferred<Unit>()
-                // A derive in flight reads the estimate columns for its source sets.
-                val other = launch { orchestrator.derivePass { inPass.complete(Unit); endPass.await() } }
-                inPass.await()
-                deriver.persistClockAnchor(thing, before.bootId!!, MIDNIGHT_NS, before.lastMonoUs!!)
-                val receipt = launch { deriver.deriveThing(thing) }
-                assertNull("the re-dating waits for the pass in flight", withTimeoutOrNull(WAIT_MS) { receipt.join() })
-                assertNull("no estimate is written beside the derive", index.rows.value.single().estLastUtcNs)
-                endPass.complete(Unit)
-                other.join()
-                receipt.join()
-            }
-            assertEquals(MIDNIGHT_NS, index.rows.value.single().estLastUtcNs)
-        }
-    }
-
-    @Test
-    fun aClockReceiptPartitionsUnknownUtcAcrossMidnightAndSurvivesANewRepair() = runTest {
+    fun aClockReceiptIsKeptAndDatesNoFile() = runTest {
         withRig(Rig()) {
             val before = put("thing=$thing/unsynced/boot=e452563e96c72ca057a48924550779b6/raw.parquet", "device/v1-none-64rows-unsynced.parquet")
             val original = store.files.values.single().copyOf()
-            assertEquals(0, deriver.deriveStale().daysChecked)
-            deriver.persistClockAnchor(thing, before.bootId!!, MIDNIGHT_NS, before.lastMonoUs!!)
-            deriver.deriveThing(thing)
-            assertEquals(2, days.rows.size)
-            assertEquals(64L, days.rows.sumOf { it.rows.toLong() })
-            assertTrue(store.files.values.single().contentEquals(original))
-            assertEquals(0L, index.rows.value.single().utcRows)
-            assertEquals(MIDNIGHT_NS, index.rows.value.single().estLastUtcNs)
-            assertEquals(0, deriver.deriveStale().daysRebuilt)
-            val restarted = ArchiveIndexRepair(store, index, clockAnchors = anchors, templates = CoreS3Files)
-            assertEquals(0, restarted.estimateTimes())
-            assertEquals(MIDNIGHT_NS, index.rows.value.single().estLastUtcNs)
-            for (day in days.rows) {
-                saveSample("derived-clock-day-${day.epochDay}", day.epochDay)
-                val parquet = dayFile(day.epochDay)
-                val actual = parquet.readColumn("event_time_utc_us")
-                val estimated = parquet.readColumn("event_time_utc_estimated_us")
-                for (row in 0 until actual.size) {
-                    assertTrue(actual.isNull(row))
-                    assertEquals(day.epochDay, ThingDays.dayOf(estimated.asLong(row)!! * 1_000))
-                }
-            }
-        }
-    }
+            deriver.persistClockAnchor(thing, "e452563e96c72ca057a48924550779b6", MIDNIGHT_NS, 7_000_000L)
 
-    @Test
-    fun aCollectionClockReceiptPersistsWithoutReconcilingOrDerivingHistory() = runTest {
-        withRig(Rig()) {
-            val before = put("thing=$thing/unsynced/boot=00000000000000000000000000000000/raw.parquet", "device/v1-none-64rows-unsynced.parquet")
-            deriver.persistClockAnchor(thing, before.bootId!!, MIDNIGHT_NS, before.lastMonoUs!!)
-
-            // The receipt is durable, while the archive row and derived caches stay untouched until a
-            // cancellable pass reconciles them.
             val anchor = anchors.anchors(thing).single()
-            assertEquals(before.bootId, anchor.boot)
+            assertEquals("e452563e96c72ca057a48924550779b6", anchor.boot)
             assertEquals(MIDNIGHT_NS, anchor.utcNs)
-            assertEquals(before.lastMonoUs, anchor.monoUs)
+            assertEquals(7_000_000L, anchor.monoUs)
+            // A file without UTC is in no day. Only the board dates a row (firmware decision 0008).
+            assertEquals(0, deriver.deriveStale().daysChecked)
             assertEquals(before, index.rows.value.single())
             assertTrue(days.rows.isEmpty())
             assertTrue(days.buckets.isEmpty())
-            assertEquals(1, ArchiveIndexRepair(store, index, clockAnchors = anchors, templates = CoreS3Files).estimateTimes())
-            assertEquals(MIDNIGHT_NS, index.rows.value.single().estLastUtcNs)
-            assertTrue(days.rows.isEmpty())
+            assertTrue(store.files.values.single().contentEquals(original))
+        }
+    }
+
+    /**
+     * The update to the lean columns on a phone that holds a day of an older firmware. The tier rows under
+     * the old column names are a cache, so the day rebuilds without them, and none of their values comes
+     * back under a new name. The file itself, the only copy of the readings, stays as it was.
+     */
+    @Test
+    fun tierRowsUnderOldColumnNamesGoAndTheirFileStays() = runTest {
+        withRig(Rig(templates = FileTemplates.BUNDLED)) {
+            val old = oldFixtureBytes("parquet/$board")
+            val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+            put(name, board, bytes = old.copyOf())
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            val current = days.rows.single()
+            // What the app before this version left in Room.
+            val stale = days.buckets.map { it.copy(metrics = mapOf("pm25_atmospheric_ug_m3" to MetricAgg(105, 9f, 1f, 20f, 0))) }
+            days.buckets.clear()
+            days.buckets += stale
+            days.upsert(current.copy(sourceSignature = signatureOf(DeriveSignature.VERSION - 1, listOf("$name:1:e::t-"))))
+
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertEquals(emptySet<String>(), days.buckets.flatMap { it.metrics.keys }.toSet())
+            assertEquals("the rows still count", 105, days.buckets.first { it.resolution == Resolution.DAY }.rows)
+            assertEquals(105L, dayFile(SEP_17).numRows)
+            assertTrue(store.files.values.single().contentEquals(old))
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
         }
     }
 

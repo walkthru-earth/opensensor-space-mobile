@@ -301,6 +301,23 @@ class StorageJanitorTest {
     }
 
     @Test
+    fun aFinalWithoutASlotNameIsCountedAndLeftInPlace() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        val old = ArchiveKey(known, "thing=$known/year=2026/month=10/day=01/data_1300_${"ab".repeat(16)}_0-89-0.parquet")
+        val slot = ArchiveKey(known, "thing=$known/year=2026/month=10/day=01/data_1300.parquet")
+        for (key in listOf(old, slot)) store.files[ArchiveLayout.finalPath(key)] = parquet
+
+        val report = janitor(FakeTree(), store, index, testScheduler).run()
+
+        assertEquals(1, report.ignored)
+        assertEquals(1, report.adopted)
+        assertNull(index.get(old))
+        assertNotNull(index.get(slot))
+        assertTrue(ArchiveLayout.finalPath(old) in store.files)
+    }
+
+    @Test
     fun anIndexedFinalIsLeftAsItIs() = runTest {
         val store = MemoryArchiveStore()
         val index = MemoryArchiveIndex()

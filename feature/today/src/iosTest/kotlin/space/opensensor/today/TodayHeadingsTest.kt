@@ -35,15 +35,15 @@ class TodayHeadingsTest {
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
 
     @Test
     fun theBoardParticlesAndStorageTitlesAreHeadings() = runComposeUiTest {
         val state = TodayUiState(
-            TodaySnapshot(info = waveshare, live = LiveSample.parse("""{"pms":4,"pm25":9.0,"t":31.5,"n03":120,"n05":60}""")),
+            TodaySnapshot(info = waveshare, live = LiveSample.parse("""{"st":4,"pm25":9.0,"t":31.5,"n03":120,"n05":60}""")),
             DetailLevel.DETAILED,
         )
-        val status = DeviceStatus(fin = 12, buf = 3, intervalSeconds = 900)
+        val status = DeviceStatus(fin = 12, buf = 3)
         val titles = mutableListOf<String>()
         setContent {
             MaterialTheme {

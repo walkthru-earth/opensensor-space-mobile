@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: walkthru-earth/opensensor-space-firmware
-          ref: 0584f1a06a75bc3f6167a77dbf9ce086973f1c97
+          ref: 48fec039cc4aa974d4891eb7e9d7f367a0349150
           path: opensensor-space-firmware
           persist-credentials: false
           sparse-checkout: |

@@ -63,7 +63,7 @@ private const val OTHER_CELL8 = "8828308283fffff"
 private val v2Info = DeviceInfo(
     proto = 3,
     schema = "waveshare-sim7670g-telemetry-v5",
-    dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8",
+    dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c",
 )
 
 private fun config(wifiState: String = "off", sensor: SensorConfig? = null) = ConfigSnapshot(
@@ -515,11 +515,11 @@ class DeviceConfigControllerTest {
         val c = controller(source)
         val notices = collectNotices(c)
         val sticker = "PMS5003T-202604081332"
-        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", sticker, 1))
-        c.saveSensor(sticker, batchEstimate = true, stickerSource = STICKER_SOURCE_MANUAL)
-        assertEquals(listOf("sensor sensor.vendor,sensor.model,sensor.serial,sensor.batch_candidate"), source.calls)
+        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", sticker))
+        c.saveSensor(sticker, stickerSource = STICKER_SOURCE_MANUAL)
+        assertEquals(listOf("sensor sensor.vendor,sensor.model,sensor.serial"), source.calls)
         assertEquals(listOf("Plantower PMS5003T $sticker PMS5003T-20260408 manual"), source.recorded)
-        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SensorSaved(true)), notices)
+        assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SensorSaved), notices)
     }
 
     @Test
@@ -527,8 +527,8 @@ class DeviceConfigControllerTest {
         val source = FakeSource()
         val c = controller(source)
         val notices = collectNotices(c)
-        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", "PMS5003T-202604081333", 0))
-        c.saveSensor("PMS5003T-202604081332", batchEstimate = false, stickerSource = STICKER_SOURCE_BARCODE)
+        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", "PMS5003T-202604081333"))
+        c.saveSensor("PMS5003T-202604081332", stickerSource = STICKER_SOURCE_BARCODE)
         assertEquals(emptyList(), source.recorded)
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SensorNotConfirmed), notices)
     }
@@ -539,15 +539,15 @@ class DeviceConfigControllerTest {
         val c = controller(source)
         val notices = collectNotices(c)
         val sticker = "PMS5003T-202604081332"
-        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", sticker, 0))
+        source.sensorAnswer = config(sensor = SensorConfig("Plantower", "PMS5003T", sticker))
         val scanned = StickerScans.read(null, " $sticker ", "unrecognized")?.value ?: error("not parsed")
-        c.saveSensor(scanned, batchEstimate = false, stickerSource = STICKER_SOURCE_BARCODE)
+        c.saveSensor(scanned, stickerSource = STICKER_SOURCE_BARCODE)
         assertEquals(listOf("Plantower PMS5003T $sticker PMS5003T-20260408 barcode"), source.recorded)
         // A scanned sticker of another model parses, and the model check still refuses it.
         val other = StickerScans.read(null, "PMS5003-202604081332", "unrecognized")?.value ?: error("not parsed")
-        c.saveSensor(other, batchEstimate = false, stickerSource = STICKER_SOURCE_BARCODE)
+        c.saveSensor(other, stickerSource = STICKER_SOURCE_BARCODE)
         assertEquals(1, source.recorded.size)
-        assertEquals(listOf(DeviceConfigNotice.SensorSaved(false), DeviceConfigNotice.StickerInvalid), notices)
+        assertEquals(listOf(DeviceConfigNotice.SensorSaved, DeviceConfigNotice.StickerInvalid), notices)
     }
 
     @Test
@@ -555,7 +555,7 @@ class DeviceConfigControllerTest {
         val source = FakeSource()
         val c = controller(source)
         val notices = collectNotices(c)
-        c.saveSensor("PMS5003T-202604081332", batchEstimate = false, stickerSource = STICKER_SOURCE_MANUAL)
+        c.saveSensor("PMS5003T-202604081332", stickerSource = STICKER_SOURCE_MANUAL)
         assertEquals(emptyList(), source.recorded)
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SensorFailed), notices)
     }
@@ -565,8 +565,8 @@ class DeviceConfigControllerTest {
         val source = FakeSource()
         val c = controller(source)
         val notices = collectNotices(c)
-        c.saveSensor("PMS5003-202604081332", batchEstimate = false, stickerSource = STICKER_SOURCE_MANUAL)
-        c.saveSensor("not a sticker", batchEstimate = false, stickerSource = STICKER_SOURCE_MANUAL)
+        c.saveSensor("PMS5003-202604081332", stickerSource = STICKER_SOURCE_MANUAL)
+        c.saveSensor("not a sticker", stickerSource = STICKER_SOURCE_MANUAL)
         assertEquals(emptyList(), source.calls)
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.StickerInvalid, DeviceConfigNotice.StickerInvalid), notices)
     }
@@ -576,7 +576,7 @@ class DeviceConfigControllerTest {
         val source = FakeSource(syncRunning = true)
         val c = controller(source)
         val notices = collectNotices(c)
-        c.saveSensor("PMS5003T-202604081332", batchEstimate = false, stickerSource = STICKER_SOURCE_MANUAL)
+        c.saveSensor("PMS5003T-202604081332", stickerSource = STICKER_SOURCE_MANUAL)
         assertEquals(emptyList(), source.calls)
         assertEquals(listOf<DeviceConfigNotice>(DeviceConfigNotice.SensorBusy), notices)
     }

@@ -19,7 +19,9 @@ class LatestReadingTest {
 
     private val corrected = AirMetrics.PM25_CORRECTED.id
     private val raw = AirMetrics.PM25.id
-    private val union get() = MetricCatalog.shared.union.value
+
+    /** The union as a Waveshare board shows it, the one with a corrected PM2.5. */
+    private val union get() = Metrics.pickerOrder(MetricCatalog.shared.union.value, waveshareTemplate)
 
     @Test
     fun `the newest valid quarter of the main metric wins and ends its bucket`() {

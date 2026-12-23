@@ -12,6 +12,7 @@ import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.local.database.inMemoryAppDatabase
 import space.opensensor.data.local.database.newestTemplates
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.DataFileName
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -137,9 +138,9 @@ class RoomArchiveIndexTest {
         listOf(file, alias, otherThing, file.copy(name = "x.parquet", sha256 = "cd".repeat(32))).forEach { index.put(it) }
 
         assertEquals(listOf(file, alias), index.withSha256(thing, sha))
-        assertEquals(file, index.sameFile(FileIdentity(thing, "data_1000", sha)))
-        assertNull(index.sameFile(FileIdentity(thing, "data_1000", "cd".repeat(32))))
-        assertNull(index.sameFile(FileIdentity(thing, "data_1200", sha)))
+        assertEquals(file, index.sameFile(FileIdentity(thing, "2026-10-01_data_1000", sha)))
+        assertNull(index.sameFile(FileIdentity(thing, "2026-10-01_data_1000", "cd".repeat(32))))
+        assertNull(index.sameFile(FileIdentity(thing, "2026-10-01_data_1200", sha)))
     }
 
     @Test
@@ -149,10 +150,10 @@ class RoomArchiveIndexTest {
         val file = ArchiveRecord(thing, "thing=$thing/year=2026/month=10/day=01/data_1000.parquet", 10L, 1L, sha, 5L, "device")
         index.put(file)
 
-        assertFalse(index.markUploaded(FileIdentity(thing, "data_1000", "cd".repeat(32)), 7L))
+        assertFalse(index.markUploaded(FileIdentity(thing, "2026-10-01_data_1000", "cd".repeat(32)), 7L))
         assertNull(index.get(file.key)!!.uploadedAtEpochMs)
-        assertTrue(index.markUploaded(FileIdentity(thing, "data_1000", sha), 7L))
-        assertFalse(index.markUploaded(FileIdentity(thing, "data_1000", sha), 9L))
+        assertTrue(index.markUploaded(FileIdentity(thing, "2026-10-01_data_1000", sha), 7L))
+        assertFalse(index.markUploaded(FileIdentity(thing, "2026-10-01_data_1000", sha), 9L))
         assertEquals(7L, index.get(file.key)!!.uploadedAtEpochMs)
 
         // The index repair and the indexer write whole records, and the marker rides along.
@@ -169,7 +170,7 @@ class RoomArchiveIndexTest {
         index.put(ArchiveRecord(thing, "thing=$thing/year=2026/month=10/day=01/data_1000.parquet", 10L, 1L, sha, 5L, "device"))
         index.put(ArchiveRecord(other, "thing=$other/year=2026/month=10/day=01/data_1000.parquet", 10L, 1L, sha, 5L, "device"))
         assertEquals(emptySet(), index.observeUploadedThings().first())
-        assertTrue(index.markUploaded(FileIdentity(thing, "data_1000", sha), 7L))
+        assertTrue(index.markUploaded(FileIdentity(thing, "2026-10-01_data_1000", sha), 7L))
         assertEquals(setOf(thing), index.observeUploadedThings().first())
     }
 
@@ -179,7 +180,7 @@ class RoomArchiveIndexTest {
         val boards = BundledCatalog.templates
         val (first, second) = boards
         fun file(thing: String, n: Int, dict: String?, desc: String?, lastUtcNs: Long?, syncedAt: Long) =
-            ArchiveRecord(thing, "year=2026/month=10/day=01/data_$n.parquet", 10L, 1L, "ab", syncedAt, "device", lastUtcNs = lastUtcNs, dictionarySha256 = dict, templateSha256 = desc)
+            ArchiveRecord(thing, "year=2026/month=10/day=01/data_0${n}00.parquet", 10L, 1L, "ab", syncedAt, "device", lastUtcNs = lastUtcNs, dictionarySha256 = dict, templateSha256 = desc)
         // The newest file of "a" names a template this phone does not have yet, so the next one stands.
         index.put(file("a", 1, first.dict, first.key.desc, 100L, 1L))
         index.put(file("a", 2, second.dict, second.key.desc, 200L, 2L))
@@ -193,5 +194,69 @@ class RoomArchiveIndexTest {
         val out = db.archivedFileDao().observeThingTemplateKeys().first().newestTemplates(templates)
         assertEquals(mapOf("a" to second.id, "b" to first.id), out.mapValues { it.value.id })
         for (thing in listOf("a", "b", "c", "d")) assertEquals(templates.newestOf(index.observeThing(thing).first()), out[thing], thing)
+    }
+
+    /** The table keys a row by the full Hive path, so one slot name of two days is two rows. */
+    @Test
+    fun oneSlotNameOfTwoDaysIsTwoRows() = runTest {
+        val first = slotRecord("day=24/data_1300", "bb")
+        val next = slotRecord("day=25/data_1300", "cc")
+        for (record in listOf(first, next)) assertTrue(index.putIfAbsent(record), record.name)
+
+        assertEquals(listOf(first, next), index.observeThing(first.thing).first())
+        assertTrue(index.markUploaded(next.identity!!, 7L))
+        assertEquals(listOf(null, 7L), index.observeThing(first.thing).first().map { it.uploadedAtEpochMs })
+        assertEquals(first, index.sameFile(first.identity!!))
+    }
+
+    /** Every read of many rows leaves an ignored file out, and its row stays (`DataFileName.isIgnored`). */
+    @Test
+    fun aDataFileWithoutASlotNameIsNeverReadAndNeverDeleted() = runTest {
+        val old = slotRecord("day=24/data_1300_0f3a9c2e5b7d41e8a6c3f0b2d9e4a713_2881-2970-0", "aa").copy(
+            utcRows = 5,
+            firstUtcNs = 10L,
+            lastUtcNs = 20L,
+            uploadedAtEpochMs = 9L,
+            dictionarySha256 = "d",
+            templateSha256 = "t",
+        )
+        val indexed = old.copy(name = old.name.replace("2970-0", "2970-1"), indexedAtEpochMs = 3L)
+        val thing = old.thing
+        val dao = db.archivedFileDao()
+        for (record in listOf(old, indexed)) index.put(record)
+
+        assertEquals(emptyList(), index.observeAll().first())
+        assertEquals(emptyList(), index.observeThing(thing).first())
+        assertEquals(emptyList(), index.unindexed(9))
+        assertEquals(emptyList(), index.timeline(thing, 0, 100))
+        assertEquals(emptyList(), index.indexedForThing(thing))
+        assertEquals(emptyList(), index.withSha256(thing, old.sha256))
+        assertEquals(emptyMap(), index.observeLatestTimed().first())
+        assertEquals(emptySet(), index.observeUploadedThings().first())
+        assertFalse(index.observeNeverIndexed().first())
+        assertFalse(index.anyIndexedNames(setOf("t"), setOf("d"), emptySet()))
+        assertEquals(0, dao.observeCount().first())
+        assertEquals(emptyList(), dao.forThing(thing))
+        assertEquals(emptyList(), dao.identitiesForThing(thing))
+        assertEquals(emptyList(), dao.observeIdentitiesForThing(thing).first())
+        assertEquals(emptyList(), dao.observeThingGlances().first())
+        assertEquals(emptyList(), dao.observeThingTemplateKeys().first())
+
+        assertEquals(old, index.get(old.key))
+        assertEquals(listOf(thing), index.things())
+        // The table reads a name exactly when `DataFileName` does, for every hour, minute and number.
+        val names = (0..29).flatMap { h -> (0..59).map { m -> "data_${two(h)}${two(m)}" } } +
+            (0..99).flatMap { n -> listOf("data_0000", "data_1315", "data_2345").map { "${it}_${two(n)}" } } +
+            listOf("data_1300_2", "data_1300_002", "data_130", "data_13000", "data_1300_ab", "data_")
+        names.forEach { index.put(slotRecord("day=24/$it", "bb")) }
+        val slots = names.map { slotRecord("day=24/$it", "bb").name }.filterNot(DataFileName::isIgnored)
+        assertEquals(96 + 3 * 98, slots.size)
+        assertEquals(slots.toSet(), index.observeThing(thing).first().map { it.name }.toSet())
+    }
+
+    private fun two(n: Int): String = n.toString().padStart(2, '0')
+
+    private fun slotRecord(path: String, sha: String) = "53315f5f-cb85-4d8d-b623-d56266084189".let { thing ->
+        ArchiveRecord(thing, "thing=$thing/year=2026/month=10/$path.parquet", 10L, 1L, sha.repeat(32), 5L, "device")
     }
 }

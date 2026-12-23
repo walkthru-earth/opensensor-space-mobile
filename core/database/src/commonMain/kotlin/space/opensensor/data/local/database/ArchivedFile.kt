@@ -67,8 +67,8 @@ data class ArchivedFile(
     val firstSeq: Long? = null,
     val lastSeq: Long? = null,
 
-    // ---- Estimated time (schema v6). Set only for files with no UTC rows whose boot later received a
-    // time anchor (`TimeEstimate`): the span of the file on the estimated UTC axis and the anchor file.
+    // ---- Estimated time (schema v6). An older app set it for files with no UTC rows.
+    // `ArchiveIndexRepair.clearEstimates` empties it, and nothing writes it now.
     val estFirstUtcNs: Long? = null,
     val estLastUtcNs: Long? = null,
     val estAnchorFile: String? = null,
@@ -123,28 +123,42 @@ fun List<ThingTemplateKey>.newestTemplates(templates: FileTemplates = FileTempla
         templates.newestUsed(keys.map { TemplateUse(it.dictionarySha256, it.templateSha256, it.lastUtcNs, it.syncedAtEpochMs) })?.let { thing to it }
     }.toMap()
 
+/**
+ * The rows the app reads. A `data_` file without a slot name is ignored (`DataFileName.isIgnored`), so it
+ * stays in the table and on disk and no list, count or chart holds it. `GLOB` has no alternation, so two
+ * loose forms come first and the hours 24 to 29, the minutes 05, 35, 10 and 40 and the numbers 00 and 01
+ * are then taken out.
+ */
+private const val READ = "(name NOT GLOB '*/data_*' OR ((name GLOB '*/data_[0-2][0-9][0134][05].parquet' " +
+    "OR name GLOB '*/data_[0-2][0-9][0134][05]_[0-9][0-9].parquet') AND name NOT GLOB '*/data_2[4-9]*' " +
+    "AND name NOT GLOB '*/data_??[03]5*' AND name NOT GLOB '*/data_??[14]0*' AND name NOT GLOB '*_0[01].parquet'))"
+
+/**
+ * The reads of many rows leave out ignored files ([READ]). [get], the writes and [things] do not, since
+ * a caller with a key means that row and a thing is known by any file it has.
+ */
 @Dao
 interface ArchivedFileDao {
-    @Query("SELECT * FROM archived_file ORDER BY name")
+    @Query("SELECT * FROM archived_file WHERE $READ ORDER BY name")
     fun observeAll(): Flow<List<ArchivedFile>>
 
-    @Query("SELECT * FROM archived_file WHERE thing = :thing ORDER BY name")
+    @Query("SELECT * FROM archived_file WHERE thing = :thing AND $READ ORDER BY name")
     fun observeForThing(thing: String): Flow<List<ArchivedFile>>
 
-    @Query("SELECT * FROM archived_file WHERE thing = :thing")
+    @Query("SELECT * FROM archived_file WHERE thing = :thing AND $READ")
     suspend fun forThing(thing: String): List<ArchivedFile>
 
     /** Identity columns of one thing's files. Room re-runs it only when `archived_file` changes. */
-    @Query("SELECT thing, name, bytes, crc32 FROM archived_file WHERE thing = :thing ORDER BY name")
+    @Query("SELECT thing, name, bytes, crc32 FROM archived_file WHERE thing = :thing AND $READ ORDER BY name")
     fun observeIdentitiesForThing(thing: String): Flow<List<ArchivedFileIdentity>>
 
-    @Query("SELECT thing, name, bytes, crc32 FROM archived_file WHERE thing = :thing ORDER BY name")
+    @Query("SELECT thing, name, bytes, crc32 FROM archived_file WHERE thing = :thing AND $READ ORDER BY name")
     suspend fun identitiesForThing(thing: String): List<ArchivedFileIdentity>
 
     /** One row per thing with files, for the device list (count, last sync, newest data). */
     @Query(
         "SELECT thing, COUNT(*) AS files, MAX(syncedAtEpochMs) AS lastSyncedMs, MAX(lastUtcNs) AS lastDataUtcNs " +
-            "FROM archived_file GROUP BY thing"
+            "FROM archived_file WHERE $READ GROUP BY thing"
     )
     fun observeThingGlances(): Flow<List<ThingArchiveGlance>>
 
@@ -154,30 +168,30 @@ interface ArchivedFileDao {
      */
     @Query(
         "SELECT thing, dictionarySha256, templateSha256, MAX(lastUtcNs) AS lastUtcNs, MAX(syncedAtEpochMs) AS syncedAtEpochMs FROM archived_file " +
-            "WHERE dictionarySha256 IS NOT NULL OR templateSha256 IS NOT NULL GROUP BY thing, dictionarySha256, templateSha256"
+            "WHERE (dictionarySha256 IS NOT NULL OR templateSha256 IS NOT NULL) AND $READ GROUP BY thing, dictionarySha256, templateSha256"
     )
     fun observeThingTemplateKeys(): Flow<List<ThingTemplateKey>>
 
     /** The things with at least one file that went up to the cloud, for Discover's "Includes your sensor" (#273). */
-    @Query("SELECT DISTINCT thing FROM archived_file WHERE uploadedAtEpochMs IS NOT NULL")
+    @Query("SELECT DISTINCT thing FROM archived_file WHERE uploadedAtEpochMs IS NOT NULL AND $READ")
     fun observeUploadedThings(): Flow<List<String>>
 
     /** True while any file waits for its first index pass, without reading the rows. */
-    @Query("SELECT EXISTS(SELECT 1 FROM archived_file WHERE indexedAtEpochMs IS NULL)")
+    @Query("SELECT EXISTS(SELECT 1 FROM archived_file WHERE indexedAtEpochMs IS NULL AND $READ)")
     fun observeAnyNeverIndexed(): Flow<Boolean>
 
     /** The newest real or estimated end per thing over files History can place, as `ArchiveIndex.latestTimedEnds`. */
     @Query(
         "SELECT thing, MAX(CASE WHEN utcRows > 0 THEN lastUtcNs ELSE estLastUtcNs END) AS lastNs FROM archived_file " +
             "WHERE indexedAtEpochMs IS NOT NULL AND indexError IS NULL AND (purpose IS NULL OR purpose = 'telemetry') " +
-            "AND (utcRows > 0 OR (estFirstUtcNs IS NOT NULL AND estLastUtcNs IS NOT NULL)) GROUP BY thing"
+            "AND (utcRows > 0 OR (estFirstUtcNs IS NOT NULL AND estLastUtcNs IS NOT NULL)) AND $READ GROUP BY thing"
     )
     fun observeLatestTimed(): Flow<List<ThingTimedEnd>>
 
     @Query("SELECT * FROM archived_file WHERE thing = :thing AND name = :name")
     suspend fun get(thing: String, name: String): ArchivedFile?
 
-    @Query("SELECT COUNT(*) FROM archived_file")
+    @Query("SELECT COUNT(*) FROM archived_file WHERE $READ")
     fun observeCount(): Flow<Int>
 
     /**
@@ -203,7 +217,7 @@ interface ArchivedFileDao {
     }
 
     /** Rows not yet indexed (pre-v4 rows, or a previous attempt that failed and should be retried after an app update). */
-    @Query("SELECT * FROM archived_file WHERE indexedAtEpochMs IS NULL OR indexError IS NOT NULL ORDER BY (indexedAtEpochMs IS NULL) DESC, name LIMIT :limit")
+    @Query("SELECT * FROM archived_file WHERE (indexedAtEpochMs IS NULL OR indexError IS NOT NULL) AND $READ ORDER BY (indexedAtEpochMs IS NULL) DESC, name LIMIT :limit")
     suspend fun unindexed(limit: Int): List<ArchivedFile>
 
     /**
@@ -213,7 +227,7 @@ interface ArchivedFileDao {
      */
     @Query(
         "SELECT * FROM archived_file WHERE thing = :thing AND indexedAtEpochMs IS NOT NULL AND indexError IS NULL " +
-            "AND (purpose IS NULL OR purpose = 'telemetry') " +
+            "AND (purpose IS NULL OR purpose = 'telemetry') AND $READ " +
             "AND (CASE WHEN utcRows > 0 THEN lastUtcNs ELSE estLastUtcNs END) >= :fromNs " +
             "AND (CASE WHEN utcRows > 0 THEN firstUtcNs ELSE estFirstUtcNs END) < :toNs " +
             "ORDER BY CASE WHEN utcRows > 0 THEN firstUtcNs ELSE estFirstUtcNs END"
@@ -221,7 +235,7 @@ interface ArchivedFileDao {
     suspend fun withUtcBetween(thing: String, fromNs: Long, toNs: Long): List<ArchivedFile>
 
     /** Indexed files of one thing (for the time-estimate pass). */
-    @Query("SELECT * FROM archived_file WHERE thing = :thing AND indexedAtEpochMs IS NOT NULL AND indexError IS NULL")
+    @Query("SELECT * FROM archived_file WHERE thing = :thing AND indexedAtEpochMs IS NOT NULL AND indexError IS NULL AND $READ")
     suspend fun indexedForThing(thing: String): List<ArchivedFile>
 
     /**
@@ -230,7 +244,7 @@ interface ArchivedFileDao {
      * [space.opensensor.archive.ArchiveRecord.mayResolveAnew].
      */
     @Query(
-        "SELECT EXISTS(SELECT 1 FROM archived_file WHERE indexedAtEpochMs IS NOT NULL AND indexError IS NULL " +
+        "SELECT EXISTS(SELECT 1 FROM archived_file WHERE indexedAtEpochMs IS NOT NULL AND indexError IS NULL AND $READ " +
             "AND (templateSha256 IN (:descs) OR (dictionarySha256 IN (:dicts) " +
             "AND (templateSha256 IS NULL OR templateSha256 || ':' || dictionarySha256 NOT IN (:pinned)))))",
     )
@@ -243,7 +257,7 @@ interface ArchivedFileDao {
     suspend fun delete(thing: String, name: String)
 
     /** One thing's files with these bytes, under any name, on the `(thing, sha256)` index. */
-    @Query("SELECT * FROM archived_file WHERE thing = :thing AND sha256 = :sha256 ORDER BY name")
+    @Query("SELECT * FROM archived_file WHERE thing = :thing AND sha256 = :sha256 AND $READ ORDER BY name")
     suspend fun withSha256(thing: String, sha256: String): List<ArchivedFile>
 
     /**

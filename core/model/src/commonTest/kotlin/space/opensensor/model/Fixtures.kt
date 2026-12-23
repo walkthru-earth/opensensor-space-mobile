@@ -50,7 +50,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:field_id": 9
         },
         {
-          "name": "pms_status",
+          "name": "sensor_status",
           "type": "int32",
           "roles": [
             "qualityInformation"
@@ -83,7 +83,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:aggregate": "mode"
         },
         {
-          "name": "pm1_atmospheric_ug_m3",
+          "name": "pm1_ug_m3",
           "type": "int32",
           "unit": "ug/m3",
           "roles": [
@@ -94,7 +94,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:procedure": "pmsa003",
           "opensensor:field_id": 16,
           "opensensor:valid_when": {
-            "column": "pms_status",
+            "column": "sensor_status",
             "equals": 4
           },
           "opensensor:settle_s": 180,
@@ -105,7 +105,7 @@ internal val CORES3_TEMPLATE = """
           ]
         },
         {
-          "name": "pm25_atmospheric_ug_m3",
+          "name": "pm25_ug_m3",
           "type": "int32",
           "unit": "ug/m3",
           "roles": [
@@ -116,7 +116,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:procedure": "pmsa003",
           "opensensor:field_id": 17,
           "opensensor:valid_when": {
-            "column": "pms_status",
+            "column": "sensor_status",
             "equals": 4
           },
           "opensensor:settle_s": 180,
@@ -127,7 +127,7 @@ internal val CORES3_TEMPLATE = """
           ]
         },
         {
-          "name": "pm10_atmospheric_ug_m3",
+          "name": "pm10_ug_m3",
           "type": "int32",
           "unit": "ug/m3",
           "roles": [
@@ -138,7 +138,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:procedure": "pmsa003",
           "opensensor:field_id": 18,
           "opensensor:valid_when": {
-            "column": "pms_status",
+            "column": "sensor_status",
             "equals": 4
           },
           "opensensor:settle_s": 180,
@@ -159,7 +159,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:procedure": "pmsa003",
           "opensensor:field_id": 14,
           "opensensor:valid_when": {
-            "column": "pms_status",
+            "column": "sensor_status",
             "equals": 4
           },
           "opensensor:settle_s": 180,
@@ -180,7 +180,7 @@ internal val CORES3_TEMPLATE = """
           "opensensor:procedure": "pmsa003",
           "opensensor:field_id": 19,
           "opensensor:valid_when": {
-            "column": "pms_status",
+            "column": "sensor_status",
             "equals": 4
           },
           "opensensor:settle_s": 180,
@@ -257,10 +257,10 @@ internal val CORES3_TEMPLATE = """
     "dict": "e5060fb7fedbcabf665b1c8a159a77f5fe9283ac34bd2d89f1bc98b0f027d38b",
     "live_keys": {
       "event_time_utc_us": "utc",
-      "pms_status": "pms",
-      "pm1_atmospheric_ug_m3": "pm1",
-      "pm25_atmospheric_ug_m3": "pm25",
-      "pm10_atmospheric_ug_m3": "pm10",
+      "sensor_status": "pms",
+      "pm1_ug_m3": "pm1",
+      "pm25_ug_m3": "pm25",
+      "pm10_ug_m3": "pm10",
       "pm25_cf1_ug_m3": "c25",
       "particles_gt03_per_01l": "n03",
       "imu_temperature_c": "imu_t",
@@ -269,7 +269,7 @@ internal val CORES3_TEMPLATE = """
     "unit_labels": {
       "device_id": "1",
       "event_time_utc_us": "us_since_unix_epoch",
-      "pms_status": "code",
+      "sensor_status": "code",
       "particles_gt03_per_01l": "count/0.1L",
       "imu_temperature_c": "degC",
       "accel_z_g": "g"
@@ -327,9 +327,9 @@ internal val CORES3_COLLECTION = """
   },
   "item_assets": {"data": {"type": "application/vnd.apache.parquet", "roles": ["data"],
     "table:columns": [
-      {"name": "pm25_atmospheric_ug_m3", "type": "int32", "title": "PM2.5", "unit": "ug/m3",
+      {"name": "pm25_ug_m3", "type": "int32", "title": "PM2.5", "unit": "ug/m3",
        "roles": ["physicalMeasurement"], "opensensor:scale": "who-2021-pm25"},
-      {"name": "pms_status", "type": "int32", "title": "Particle sensor status", "roles": ["qualityInformation"]}
+      {"name": "sensor_status", "type": "int32", "title": "Particle sensor status", "roles": ["qualityInformation"]}
     ]}},
   "links": [
     {"rel": "describedby", "href": "https://example.org/fields.inc", "type": "text/plain",

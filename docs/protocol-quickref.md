@@ -182,10 +182,9 @@ field and a value outside its type (`ConfigProblem.FIELD_VALUE`, the message nev
 `ble.pair` (random / fixed / none) · `ble.pin` (six ASCII digits, **write-only**. `CONFIG.ble`
 reports only `pin_set` and `pin_default`) · `ble.clear_bonds=1` · `wifi.on` · `wifi.ssid` (1–32 bytes) · `wifi.psk` (empty or 8–63 bytes,
 **write-only, never echoed or logged**) · `lan.on` · `lan.rotate_token=1` · Waveshare
-`sensor.vendor=Plantower`, `sensor.model=PMS5003T`, `sensor.serial=PMS5003T-YYYYMMDD` plus 1–9 unit digits,
-`sensor.batch_candidate=0|1`. `CONFIG.sensor` echoes these four fields. A mismatched physical
-model is rejected; the batch estimate is enabled only for the reviewed `PMS5003T-20260408` batch.
-It is a stored candidate alongside unchanged raw fields, not a reference calibration. No line breaks in
+`sensor.vendor=Plantower`, `sensor.model=PMS5003T`, `sensor.serial=PMS5003T-YYYYMMDD` plus 1–9 unit digits.
+`CONFIG.sensor` echoes these three fields. A mismatched physical model is rejected. The app never sends
+`sensor.batch_candidate`, which firmware decision 0008 removed. No line breaks in
 values, and no control character (below 0x20, or 0x7F) in `wifi.ssid` or `wifi.psk`. Validated on the phone before sending. `CONFIG.flags` bit 0 = `ble.*` change pending
 until reboot.
 
@@ -215,14 +214,14 @@ only when `nt` is present, raises no fault (`StatusNotice.isFault`) and holds no
 know. A text may promise that the sensor records or saves files only while it is true, so an unknown
 status promises nothing.
 
-`LiveSample` parses LIVE as a map by key name, in any order. `seq` and `mono` are typed
-header fields. Every other key is a number or null, `utc` included. The template `live_keys` map
+`LiveSample` parses LIVE as a map by key name, in any order. `seq` is a typed
+header field. Every other key is a number or null, `utc` included. The template `live_keys` map
 `utc` to the column `event_time_utc_us`, microseconds since the epoch, and `LiveReading.utc` reads
 it through that column. A null or fractional `utc` has no instant. Floats such as `1.00`
 and `1.0` parse as numbers, and the app keeps its own display rounding. The firmware sends every key
 the template declares in `live_keys`. A null key means no reading now, so the card shows a dash. An
 absent key means the board has no such field. The app shows cards by the template declaration, so a
-declared key missing from a sample also shows a dash, and the particle cards need the `pms` key. A
+declared key missing from a sample also shows a dash, and the particle cards need the `st` key. A
 null never means unsupported. On
 overflow every key is null, and that sample replaces the last one, so every live value clears. A key
 the template does not declare is ignored, so a newer board adding a key breaks nothing.
@@ -233,15 +232,17 @@ from the column and its label from the app profile. The thing joins the bundled 
 under `core/model/bundled/templates/` with the app profile under `core/model/bundled/profiles/`
 (`BundledCatalog.thing`). The templates are opensensor-space-firmware `docs/shared/templates` copied byte for
 byte, `<board>/<dict>.json` and `index.json`, and their `live_keys` list the keys in board LIVE order.
-Only the current digest of each board is bundled, copied from opensensor-space-firmware `0584f1a`. CoreS3 (`336d7e6c…`)
-sends `imu_t`, the IMU die temperature, shown as board temperature, and `lst`, the light sensor state. Its profile hides `t` and `rh`
-because they are always null on CoreS3. Waveshare (`b872d333…`) sends `t`, ambient air
-temperature, `rh` and `bstate`, the battery health code, then `sen`, `m1`, `m25`, `m4`, `m10` and `co2` of its
-SEN63C and `sps` and `s25` of its SPS30. `sen` and `sps` are 0 missing, 1 warming, 2 stale, 3 sensor error
-and 4 valid. `LiveReading.value` is null while the status that gates a column (`opensensor:valid_when`) is not
-valid, so an absent, warming up or failed sensor has no reading, never a zero. CrowPanel e-paper SEN63C (`c0d0e077…`) and
-Waveshare ePaper-3.97 SEN63C (`ebe7a1c2…`) send
-`sen`, `m1`, `m25`, `m4`, `m10`, `t`, `rh` and `co2`. A new firmware digest is a copy of the
+Only the current digest of each board is bundled, the lean columns of firmware decision 0008. Every board sends
+`utc`, `seq`, `st`, `pm1`, `pm25` and `pm10`, the state and the values of its main particle sensor. `st` is 0
+missing, 1 warming, 2 stale, 3 sensor error and 4 valid, and on the Waveshare SIM7670G also 5 model mismatch
+and 6 sleeping. CoreS3 (`66a8ddb5…`) also sends `imu_t`, the IMU die
+temperature, shown as board temperature, and `lst`, the light sensor state. Waveshare SIM7670G (`af5cb12e…`)
+sends `t`, ambient air temperature, `rh` and `bstate`, the battery health code, then `sen`, `m1`, `m25`, `m10`,
+`m4` and `co2` of its SEN63C and `sps` and `s25` of its SPS30, where `sen` and `sps` have the values of `st`. `pct`
+is the raw gauge value there and can pass 100, so the app shows at most 100 % (`batteryPercentText`). No board
+sends `mono` or `pms`. `LiveReading.value` is null while the status that gates a column (`opensensor:valid_when`) is not
+valid, so an absent, warming up or failed sensor has no reading, never a zero. CrowPanel e-paper SEN63C (`4d346d34…`) and
+Waveshare ePaper-3.97 SEN63C (`158c62c6…`) add `pm4`, `t`, `rh` and `co2` to the common keys. A new firmware digest is a copy of the
 published templates and a fixture refresh, with no code change. A board whose template it served,
 or a file footer href fetched, has a LIVE view as soon as the bytes verify against the desc, with
 labels, decimals and units from the template and the registry (`DeviceCapabilities.from`). Any other

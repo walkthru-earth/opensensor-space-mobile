@@ -43,12 +43,12 @@ class SensorLabelTest {
 
     @Test
     fun `a PMS5003T sticker becomes the sensor identity patch`() {
-        val patch = ConfigPatch.build { sensorIdentity("pms5003t-202604081332", true) }
+        val patch = ConfigPatch.build { sensorIdentity("pms5003t-202604081332") }
         assertEquals(
-            "sensor.vendor=Plantower\nsensor.model=PMS5003T\nsensor.serial=PMS5003T-202604081332\nsensor.batch_candidate=1\n",
+            "sensor.vendor=Plantower\nsensor.model=PMS5003T\nsensor.serial=PMS5003T-202604081332\n",
             patch.encode(),
         )
-        val refused = assertFailsWith<ConfigValidationException> { ConfigPatch.build { sensorIdentity("PMSA003-202604081332", false) } }
+        val refused = assertFailsWith<ConfigValidationException> { ConfigPatch.build { sensorIdentity("PMSA003-202604081332") } }
         assertEquals(ConfigProblem.STICKER_FORMAT, refused.problem)
     }
 }

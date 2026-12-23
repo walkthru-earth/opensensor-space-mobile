@@ -26,7 +26,7 @@ internal object PreviewFakes {
         fw = "idf-waveshare-parquet-v2.9",
         schema = "waveshare-sim7670g-telemetry-v5",
         cols = 62,
-        dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8",
+        dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c",
         thing = "4f1c2a9e-0000-4000-8000-1234567890ab",
         dev = "a1b2c3d4e5f6",
         boot = "0123456789abcdef0123456789abcdef",
@@ -34,10 +34,10 @@ internal object PreviewFakes {
     )
     private val now = System.currentTimeMillis()
     val live = LiveSample.parse(
-        """{"seq":1234,"pms":4,"pm1":6.0,"pm25":9.4,"pm10":12.0,"c25":10.1,"t":24.6,"rh":41.0,""" +
+        """{"seq":1234,"st":4,"pm1":6.0,"pm25":9.4,"pm10":12.0,"c25":10.1,"t":24.6,"rh":41.0,""" +
             """"n03":1800,"n05":520,"n1":90,"n25":6,"pct":82,"bat":4012}""",
     )
-    val status = DeviceStatus(upSeconds = 86_400, intervalSeconds = 600, buf = 34, fin = 12)
+    val status = DeviceStatus(upSeconds = 86_400, buf = 34, fin = 12)
 
     fun today(level: DetailLevel) = TodayUiState(
         snapshot = TodaySnapshot(

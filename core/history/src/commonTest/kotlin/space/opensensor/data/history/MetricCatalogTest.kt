@@ -149,12 +149,12 @@ class MetricCatalogTest {
 
     @Test
     fun aCorrectedViewHidesTheRawColumnOfItsPropertyAndNoOther() {
-        val waveshare = Thing.join("w", BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" })
-        val crowpanel = Thing.join("c", BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v1" })
+        val waveshare = Thing.join("w", BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" })
+        val crowpanel = Thing.join("c", BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" })
         val shown = Metrics.withoutViewedRaw(MetricCatalog.of(waveshare)).map { it.id }
         assertTrue(AirFamily.PM25_CORRECTED_ID in shown)
-        assertTrue(AirFamily.PM25_ATMOSPHERIC !in shown)
-        assertTrue(AirFamily.PM10_ATMOSPHERIC in shown, "PM10 has no corrected view")
+        assertTrue(AirFamily.PM25 !in shown)
+        assertTrue(AirFamily.PM10 in shown, "PM10 has no corrected view")
         assertEquals(MetricCatalog.of(crowpanel), Metrics.withoutViewedRaw(MetricCatalog.of(crowpanel)))
     }
 

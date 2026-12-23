@@ -133,7 +133,6 @@ import space.opensensor.history.resources.history_waiting_index
 import space.opensensor.history.resources.history_week_of
 import space.opensensor.history.resources.info_history_body1
 import space.opensensor.history.resources.info_history_body2
-import space.opensensor.history.resources.info_history_body3
 import space.opensensor.history.resources.info_history_body4
 import space.opensensor.history.resources.info_history_body5
 import space.opensensor.history.resources.info_history_body5_simple
@@ -314,7 +313,6 @@ private fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
                     archiveTitle,
                     stringResource(Res.string.info_history_body1),
                     stringResource(Res.string.info_history_body2),
-                    stringResource(Res.string.info_history_body3),
                     stringResource(Res.string.info_history_body4),
                     stringResource(colourInfoRes(level)),
                     pm25CorrectionInfo(),

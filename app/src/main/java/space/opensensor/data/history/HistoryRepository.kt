@@ -3,7 +3,6 @@ package space.opensensor.data.history
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import space.opensensor.archive.FileClockAnchorStore
 import space.opensensor.data.archive.FileArchiveStore
 import space.opensensor.data.archive.RoomArchiveIndex
 import space.opensensor.data.archive.RoomHistoryTiers
@@ -13,7 +12,6 @@ import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.MetricBucketDao
 import space.opensensor.data.sync.FileArchive
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,8 +38,7 @@ class HistoryRepository internal constructor(
     val index = RoomArchiveIndex(archivedFileDao)
     val store = FileArchiveStore(archive, Dispatchers.IO)
     val tiers: HistoryTiers = RoomHistoryTiers(bucketDao)
-    private val clockAnchors = FileClockAnchorStore(File(archive.root.parentFile, "clock-anchors"))
-    val reader = HistorySeriesReader(store, index, tiers, Dispatchers.IO, clockAnchors, derived, nowEpochS = nowEpochS, templates = templates)
+    val reader = HistorySeriesReader(store, index, tiers, Dispatchers.IO, derived, nowEpochS = nowEpochS, templates = templates)
 
     fun observe(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): Flow<HistorySeries> =
         reader.observe(thing, metric, range, window)
@@ -52,21 +49,20 @@ class HistoryRepository internal constructor(
 
     /**
      * "Chart by file", one [FileSummary] per archived telemetry file of [thing], oldest first. Timed
-     * files by their (real or estimated) first row, then the untimed ones by name. Reads every file
+     * files by their first row, then the untimed ones by name. Reads every file
      * once (about 40 KB each, footer and a few columns). Files are immutable, so the result is cached
      * by `(thing, name, crc32)` for the life of the process.
      */
     suspend fun fileSummaries(thing: String, files: List<ArchivedFile>): List<FileSummary> = withContext(Dispatchers.IO) {
         val telemetry = files.filter { it.isIndexed && (it.purpose == null || it.purpose == "telemetry") }
-        val anchors = if (telemetry.any { it.hasEstimatedUtc }) TimeEstimate.anchors(telemetry.map { it.info() }, clockAnchors.anchors(thing)) else emptyMap()
         val ordered = telemetry.sortedWith(compareBy<ArchivedFile> { it.timelineFirstNs == null }.thenBy { it.timelineFirstNs ?: 0L }.thenBy { it.name })
         ordered.mapNotNull { f ->
-            val key = Triple(f.thing, f.name, f.crc32) to f.estFirstUtcNs
+            val key = Triple(f.thing, f.name, f.crc32)
             synchronized(summaryCache) { summaryCache[key] }?.let { return@mapNotNull it }
             val file = archive.fileFor(f.thing, f.name)
             if (!file.isFile) return@mapNotNull null
             try {
-                ParquetFile.open(file).use { FileSummary.of(f.name, it, if (f.hasEstimatedUtc) anchors[f.bootId] else null, templates = templates) }
+                ParquetFile.open(file).use { FileSummary.of(f.name, it, templates = templates) }
                     .also { synchronized(summaryCache) { summaryCache[key] = it } }
             } catch (e: ParquetFormatException) {
                 null
@@ -74,8 +70,8 @@ class HistoryRepository internal constructor(
         }
     }
 
-    /** Immutable files give immutable summaries. The estimate's first UTC is part of the key because an anchor re-dates a file. */
-    private val summaryCache = HashMap<Pair<Triple<String, String, Long>, Long?>, FileSummary>()
+    /** Immutable files give immutable summaries. */
+    private val summaryCache = HashMap<Triple<String, String, Long>, FileSummary>()
 
     companion object {
         /** Above this many rows the day view bins to minutes. */

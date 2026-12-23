@@ -283,7 +283,7 @@ class ArchiveCollectorTest {
     fun anUnsafeNameAndARefusedFileFailAlone() = runTest {
         val fake = FakeArchiveDevice(backgroundScope)
         fake.files += FakeArchiveDevice.FakeFile("../escape.parquet", FakeArchiveDevice.fakeParquet(4, 64))
-        val gone = "thing=${fake.thing}/year=2026/month=09/day=16/data_0000_b41d_1-2-2.parquet"
+        val gone = "thing=${fake.thing}/year=2026/month=09/day=16/data_0000.parquet"
         val listed = fake.files.toList()
         fake.files += FakeArchiveDevice.FakeFile(gone, FakeArchiveDevice.fakeParquet(5, 64))
         fake.beforeOpen = { name -> if (name == gone) fake.files.removeAll { it.name == gone } }

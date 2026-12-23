@@ -66,7 +66,7 @@
     <string name="perm_lan_settings_body">Turn on local network access for opensensor.space in settings. Bluetooth keeps working.</string>
 
     <!-- Info sheets -->
-    <string name="info_file_chart_body">One column per synced file in file order. Faint columns have few valid readings, for example during warm up. Dashed columns have an estimated time. Touch a column to read its file, rows, time span and mean.</string>
+    <string name="info_file_chart_body">One column per synced file in file order. Faint columns have few valid readings, for example during warm up. Touch a column to read its file, rows, time span and mean.</string>
 
     <!-- Bottom bar -->
 

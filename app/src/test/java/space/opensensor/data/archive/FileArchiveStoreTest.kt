@@ -11,7 +11,6 @@ import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveVerifier
 import space.opensensor.archive.PartialMeta
-import space.opensensor.data.history.info
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.FileArchive
@@ -20,7 +19,7 @@ import java.io.File
 /** Android's adapters behind the shared ports: same paths as [ArchiveLayout], same partial rules as the in-memory contract store. */
 class FileArchiveStoreTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-    private val key = ArchiveKey(thing, "thing=$thing/year=2026/month=09/day=17/data_0930_a_2-106-2.parquet")
+    private val key = ArchiveKey(thing, "thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
     private val bytes = ParquetVerify.MAGIC + ByteArray(40) { it.toByte() } + ParquetVerify.MAGIC
     private val meta = PartialMeta(bytes.size.toLong(), ParquetVerify.crc32(bytes))
 
@@ -97,6 +96,5 @@ class FileArchiveStoreTest {
         assertEquals(entity, record.toEntity(id = 9))
         assertEquals(entity.timelineFirstNs, record.timelineFirstNs)
         assertEquals(entity.hasEstimatedUtc, record.hasEstimatedUtc)
-        assertEquals(entity.info(), record.info())
     }
 }

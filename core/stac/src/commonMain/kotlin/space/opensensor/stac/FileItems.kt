@@ -20,6 +20,7 @@ import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.protocol.Sha256
 import space.opensensor.data.protocol.toHex
 import space.opensensor.model.BoardTemplate
+import space.opensensor.model.DataFileName
 import space.opensensor.model.FileChecksum
 import space.opensensor.publicfeed.H3Grid
 import space.opensensor.publicfeed.H3Index
@@ -35,7 +36,7 @@ sealed interface FileItemResult {
     /** The file gets no Item. Each reason is a file the public catalog must not list. */
     sealed interface NoItem : FileItemResult
 
-    /** Not a dated `data_HHMM_` file. Unsynced files and app files are never published. */
+    /** Not a data file ([DataFileName]). App files and files with any other name are never published. */
     data object NotDatedFile : NoItem
 
     /** No `opensensor` footer, or a Thing id that is not a UUID. A parsed footer always has a Thing id. */
@@ -57,21 +58,17 @@ sealed interface FileItemResult {
     /** A row has no UTC time, so the file is not anchored to the calendar. */
     data object NoUtcAnchor : NoItem
 
-    /**
-     * The footer names no rotation window, or one the profile does not allow. It allows 600, 900, 1800
-     * and 3600 seconds ([OpenSensorFooter.ROTATION_WINDOWS_S]), so the file's window cannot be placed.
-     * opensensor-space-firmware before 2a467cd (2026-11-19) could write a sidecar for such a file. It
-     * stays in the local archive and is never published.
-     */
+    /** The footer `file.rotation_interval_s` is not [DataFileName.SLOT_S]. */
     data object NoRotationWindow : NoItem
 
     /**
-     * The `HHMM` of the file name, [named], is not the UTC start of the rotation window that holds the
-     * first row, [window]. The board names its files after that window, so the name and the rows disagree.
-     * opensensor-space-firmware before 2a467cd (2026-11-19) could write a sidecar for such a file. It
-     * stays in the local archive and is never published.
+     * The `HHMM` of the file name, [named], is not the UTC start of the slot that holds the first row,
+     * [window], so the name and the rows disagree.
      */
     data class WindowMismatch(val named: String, val window: String) : NoItem
+
+    /** The name says only when, so the Item must carry the boot id, the row range and the file counter. The file does not give [fact]. */
+    data class NoSlotFact(val fact: SlotFact) : NoItem
 
     /** No row carries an H3 cell. See [FileItems.ITEM_NEEDS_LOCATION]. */
     data object NoLocation : NoItem
@@ -92,42 +89,24 @@ sealed interface FileItemResult {
     data object NoH3 : NoItem
 }
 
-/**
- * The two File Item forms under the stac-opensensor v0.1.0 URLs, "File Item forms" in PROFILE.md at
- * stac-opensensor dbcc4a41, which calls I1 the earlier form and I2 the current one. The Item's own
- * `parent` link names its form, [parentHref]. Both have the same `root` and `collection` links and the
- * same `stac_extensions`, and a file gets an Item in one form exactly when it gets one in the other.
- */
-enum class ItemForm(val parentHref: String) {
-    /**
-     * I1. `parent` is the Thing Collection, `../../../collection.json`, and the data asset has no title
-     * or description. `scripts/canonical.mjs` builds identical Item bytes at stac-opensensor main
-     * commits 83787768, e9981360 and 204365f9.
-     */
-    I1_COLLECTION_PARENT("../../../collection.json"),
+/** What an Item needs beside the time, in the order `scripts/canonical.mjs` checks it. */
+enum class SlotFact {
+    /** The footer `file.counter`, a whole number of 0 or more. */
+    FILE_COUNTER,
 
-    /**
-     * I2. `parent` is the month Catalog, `../catalog.json`, and the data asset carries
-     * [FileItems.DATA_TITLE] and [FileItems.DATA_DESCRIPTION] after `roles`, as `scripts/canonical.mjs`
-     * builds it at stac-opensensor commit dbcc4a41. The phone's own Items use it.
-     */
-    I2_CATALOG_PARENT("../catalog.json"),
-    ;
+    /** The footer `firmware.boot_id`, 32 lowercase hex. */
+    BOOT_ID,
 
-    companion object {
-        /** The form whose `parent` link is [href], or null when [href] names neither. */
-        fun ofParent(href: String?): ItemForm? = entries.firstOrNull { it.parentHref == href }
-    }
+    /** The `sequence` of every row. */
+    SEQUENCE,
 }
 
 /**
  * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.1.0
- * profile, in one of the two [ItemForm]s. The board writes this Item as a sidecar beside its file, and
- * the phone is its transport and validator. An Item built here must equal the board's Item as JSON
- * values. Once upload exists, the phone uploads the board's sidecar `.json` together with its `.parquet`.
- * The [FileItemResult.NoItem] reasons follow `scripts/canonical.mjs` at 204365f9 and dbcc4a41, which
- * refuse a rotation outside 600, 900, 1800 and 3600 s and a file name `HHMM` that is not the window of
- * the earliest row since stac-opensensor 5fffd2a.
+ * profile. The board writes this Item as a sidecar beside its file, and the phone is its transport and
+ * validator. An Item built here must equal the board's Item as JSON values. Once upload exists, the
+ * phone uploads the board's sidecar `.json` together with its `.parquet`. The [FileItemResult.NoItem]
+ * reasons follow `scripts/canonical.mjs` at the commit the test fixtures come from.
  * Pure. It reads the verified file bytes and never uploads, writes or logs.
  *
  * The geometry is H3 cells only, never a device position. A fixed Thing gets its one cell polygon
@@ -162,11 +141,12 @@ object FileItems {
         OPENSENSOR_PROFILE,
     )
 
-    /** The `root` and `collection` links of every Item, either form. */
+    /** The links of every Item. `parent` is the month Catalog. */
     const val ROOT_HREF = "../../../../catalog.json"
+    const val PARENT_HREF = "../catalog.json"
     const val COLLECTION_HREF = "../../../collection.json"
 
-    /** The data asset title and description of an [ItemForm.I2_CATALOG_PARENT] Item, the same for every file. */
+    /** The data asset title and description the same for every file. */
     const val DATA_TITLE = "Parquet data file"
     const val DATA_DESCRIPTION = "One rotation window of the Thing samples, one row per sample, with a native GEOMETRY point column."
 
@@ -177,6 +157,12 @@ object FileItems {
     const val ANON_SIZE = 0.01
 
     const val H3_CELL_COLUMN = "h3_cell_id"
+    const val SEQUENCE_COLUMN = "sequence"
+
+    /** What the file name does not say, see [SlotFact]. */
+    const val BOOT_ID = "opensensor:boot_id"
+    const val SEQUENCE_RANGE = "opensensor:sequence_range"
+    const val FILE_COUNTER = "opensensor:file_counter"
 
     /** The footer `file.purpose` of the only files that get an Item. */
     const val TELEMETRY = "telemetry"
@@ -184,8 +170,6 @@ object FileItems {
     const val FIXED_WARNING = "The geometry is the H3 cell chosen by the owner, not the device position."
     const val MOVING_WARNING = "The geometry is the H3 cells the device visited, not its track."
 
-    /** A dated board file, `data_HHMM_<boot>_<first>-<last>-<attempt>.parquet`, the profile's file name. */
-    private val DATED_FILE = Regex("^data_[0-9]{4}_[0-9a-f]{32}_[0-9]+-[0-9]+-[0-9]+\\.parquet$")
     private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     private const val NS_PER_S = 1_000_000_000L
     private const val NS_PER_US = 1_000L
@@ -200,8 +184,6 @@ object FileItems {
      * policy (`PublishGate` in `:core:thing`). Any other cell gives [FileItemResult.WrongResolution],
      * so the Item only names cells the file itself holds and equals the one the board wrote.
      * [publishedRes] has no default, so every caller states the precision it publishes.
-     * [form] sets the `parent` link and whether the data asset has a title and description, nothing
-     * else. It has no default either, so every caller states which form it builds.
      */
     fun build(
         fileName: String,
@@ -209,17 +191,15 @@ object FileItems {
         footer: OpenSensorFooter?,
         template: BoardTemplate,
         publishedRes: Int,
-        form: ItemForm,
         h3: H3Grid = platformH3Grid(),
     ): FileItemResult {
         require(publishedRes in 0..H3Index.MAX_RES) { "publishedRes $publishedRes is not an H3 resolution" }
-        if (!DATED_FILE.matches(fileName)) return FileItemResult.NotDatedFile
+        if ('/' in fileName || !DataFileName.isSlot(fileName)) return FileItemResult.NotDatedFile
         if (footer == null) return FileItemResult.NoThingId
         val thing = footer.thingId?.takeIf { UUID.matches(it) } ?: return FileItemResult.NoThingId
         val mobility = footer.mobility ?: return FileItemResult.NoMobility
         // Right after the Thing and mobility, before the rows, as `scripts/canonical.mjs` checks it.
-        val rotationS = footer.rotationIntervalS?.takeIf { it in OpenSensorFooter.ROTATION_WINDOWS_S }
-            ?: return FileItemResult.NoRotationWindow
+        if (footer.rotationIntervalS != DataFileName.SLOT_S) return FileItemResult.NoRotationWindow
         if (footer.purpose != TELEMETRY) return FileItemResult.NotTelemetry(footer.purpose)
         val file = ParquetFile.open(reader, fileName)
         val rows = file.numRows.toInt()
@@ -243,14 +223,19 @@ object FileItems {
         }
         val fixed = mobility == OpenSensorFooter.Mobility.FIXED
         if (fixed && cells.size > 1) return FileItemResult.FixedThingMoved(cells.size)
-        // HHMM names the window that holds the earliest row, as in `scripts/canonical.mjs`.
-        val windowS = windowStart(startNs, rotationS)
+        // HHMM names the slot that holds the earliest row, as in `scripts/canonical.mjs`.
+        val windowS = windowStart(startNs)
         val named = fileName.substring(DATE_PREFIX.length, DATE_PREFIX.length + 4)
         val window = hhmm(windowS)
         if (named != window) return FileItemResult.WindowMismatch(named, window)
+        val stem = fileName.removeSuffix(".parquet")
+        val counter = footer.fileCounter ?: return FileItemResult.NoSlotFact(SlotFact.FILE_COUNTER)
+        val bootId = footer.bootId ?: return FileItemResult.NoSlotFact(SlotFact.BOOT_ID)
+        val sequence = sequenceRange(file) ?: return FileItemResult.NoSlotFact(SlotFact.SEQUENCE)
         val geometry: Geometry? = if (cells.isEmpty()) null else Geometry.of(cells, h3)
 
-        val id = fileName.removeSuffix(".parquet")
+        // The name comes back every day and STAC asks for an id that is unique in the Collection.
+        val id = "${isoDate(windowS)}_$stem"
         val json = buildJsonObject {
             put("type", "Feature")
             put("stac_version", STAC_VERSION)
@@ -265,6 +250,12 @@ object FileItems {
                 put("end_datetime", rfc3339(endNs))
                 put("opensensor:mobility", mobility.wire)
                 footer.sampleIntervalMs?.let { put("opensensor:sample_interval_s", jsonNumber(it / 1000.0)) }
+                put(BOOT_ID, bootId)
+                putJsonArray(SEQUENCE_RANGE) {
+                    add(sequence.first)
+                    add(sequence.last)
+                }
+                put(FILE_COUNTER, counter)
                 if (geometry != null) {
                     if (fixed) put("grid:code", "H3-${H3Index.toHex(cells.single())}")
                     put("anon:size", ANON_SIZE)
@@ -273,7 +264,7 @@ object FileItems {
             }
             putJsonArray("links") {
                 link("root", ROOT_HREF)
-                link("parent", form.parentHref)
+                link("parent", PARENT_HREF)
                 link("collection", COLLECTION_HREF)
             }
             putJsonObject("assets") {
@@ -281,10 +272,8 @@ object FileItems {
                     put("href", "./$fileName")
                     put("type", PARQUET_MEDIA_TYPE)
                     putJsonArray("roles") { add("data") }
-                    if (form == ItemForm.I2_CATALOG_PARENT) {
-                        put("title", DATA_TITLE)
-                        put("description", DATA_DESCRIPTION)
-                    }
+                    put("title", DATA_TITLE)
+                    put("description", DATA_DESCRIPTION)
                     put("file:size", reader.size)
                     put("file:checksum", FileChecksum.multihash(sha256Hex(reader)))
                     put("table:row_count", rows)
@@ -292,27 +281,48 @@ object FileItems {
                 }
             }
         }
-        return FileItemResult.Item(id, sidecarPath(thing, windowS, id), json.toString())
+        return FileItemResult.Item(id, sidecarPath(thing, windowS, stem), json.toString())
     }
 
     /**
-     * The UTC start, in seconds, of the rotation window of [rotationS] seconds that holds the row at
-     * [ns], floor(seconds ÷ window) × window as the firmware logger computes it. The file name `HHMM`
+     * The UTC start, in seconds, of the slot that holds the row at [ns], floor(seconds ÷ slot) × slot as
+     * the firmware logger computes it. The file name `HHMM`
      * and the partition date come from it. `scripts/canonical.mjs` uses the truncating JS `%` and this
      * floors, so they differ only before 1970.
      */
-    fun windowStart(ns: Long, rotationS: Long): Long {
+    fun windowStart(ns: Long): Long {
         val seconds = ns.floorDiv(NS_PER_S)
-        return seconds - seconds.mod(rotationS)
+        return seconds - seconds.mod(DataFileName.SLOT_S)
     }
 
-    /** Where the Item of file [id] sits, beside the file: `thing=<uuid>/year=YYYY/month=MM/day=DD/<id>.json`. */
-    fun sidecarPath(thing: String, windowS: Long, id: String): String = "${partition(thing, windowS)}/$id.json"
+    /**
+     * Where the Item of a file sits, beside the file with the same name: `thing=<uuid>/year=YYYY/month=MM/day=DD/<stem>.json`.
+     * [stem] is the file name without `.parquet`, which is not the Item id.
+     */
+    fun sidecarPath(thing: String, windowS: Long, stem: String): String = "${partition(thing, windowS)}/$stem.json"
 
-    /** The Hive partition of a file whose rotation window starts at [windowS], by the window's UTC date. */
+    /** The Hive partition of a file whose slot starts at [windowS], by the slot's UTC date. */
     fun partition(thing: String, windowS: Long): String {
         val (y, m, d) = civil(windowS.floorDiv(86_400L))
         return "thing=$thing/year=$y/month=${pad2(m)}/day=${pad2(d)}"
+    }
+
+    /** `YYYY-MM-DD` of the UTC time [seconds]. */
+    private fun isoDate(seconds: Long): String {
+        val (y, m, d) = civil(seconds.floorDiv(86_400L))
+        return "${y.toString().padStart(4, '0')}-${pad2(m)}-${pad2(d)}"
+    }
+
+    /** The smallest and largest `sequence` of the rows, or null when the column is missing or a row has none. */
+    private fun sequenceRange(file: ParquetFile): LongRange? {
+        val leaf = file.metadata.leaf(SEQUENCE_COLUMN) ?: return null
+        val column = file.readColumn(leaf)
+        if ((0 until column.size).any(column::isNull)) return null
+        return when (column) {
+            is ColumnValues.Int64 -> column.values.min()..column.values.max()
+            is ColumnValues.Int32 -> column.values.min().toLong()..column.values.max().toLong()
+            else -> null
+        }
     }
 
     /** `HHMM` of the UTC time [seconds], as a board file name carries it. */

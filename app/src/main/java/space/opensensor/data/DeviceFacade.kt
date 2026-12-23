@@ -1,5 +1,6 @@
 package space.opensensor.data
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -129,6 +130,7 @@ class DeviceFacade internal constructor(
             permits = collectionBudget.permits,
             time = monotonic,
             clock = clock::nowEpochMs,
+            log = { Log.i("Collection", it) },
             onTerminal = { terminal ->
                 publish(terminal)
                 notifyTerminal(terminal)

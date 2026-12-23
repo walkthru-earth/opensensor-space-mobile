@@ -15,7 +15,8 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * The daily builder as it was before #98, frozen as the oracle of [DailyParquetBuilder]. It decodes
  * every column of every contributing source in its first pass and holds them all until the file is
  * written. HistoryGoldenTest checks the streaming builder writes the same bytes, and
- * DailyParquetMemoryTest measures both. Never edit it to follow the builder.
+ * DailyParquetMemoryTest measures both. Never edit it to follow the builder. Only the
+ * layout of firmware decision 0008 was taken in, its row key and no estimated time.
  */
 object PreStreamingDailyParquetBuilder {
     fun build(
@@ -23,32 +24,13 @@ object PreStreamingDailyParquetBuilder {
         epochDay: Long,
         sources: List<DailyParquetSource>,
         sink: ParquetSink,
-        anchors: Map<String, TimeEstimate.Anchor> = emptyMap(),
         nowEpochS: Long,
-    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, anchors, nowEpochS, aggregator = null, strict = true).daily
-
-    /**
-     * The estimated instant of each of [rows] rows from [mono] and [anchor]. A row without a monotonic
-     * time, or one the anchor cannot place, is invalid, so no value of the Long range doubles as "none".
-     */
-    internal fun estimates(rows: Int, mono: LongColumn, anchor: TimeEstimate.Anchor): LongColumn {
-        val values = LongArray(rows)
-        val valid = BooleanArray(rows)
-        for (i in 0 until rows) {
-            if (!mono.has(i)) continue
-            val ns = anchor.estimateNsOrNull(mono.values[i]) ?: continue
-            values[i] = ns
-            valid[i] = true
-        }
-        return LongColumn(values, valid)
-    }
+    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, nowEpochS, aggregator = null, strict = true).daily
 
     /** One open source after its pass. [decoded] holds every column of a contributing source, by leaf name. */
     private class Src(
         val row: ArchiveRecord,
         val keepCount: Int,
-        /** The estimated instant of each row, valid only where the anchor gave one. Null without an anchor. */
-        val estimated: LongColumn?,
         val decoded: Map<String, ColumnValues>,
         val keyValueMetadata: Map<String, String>,
     )
@@ -62,7 +44,6 @@ object PreStreamingDailyParquetBuilder {
         epochDay: Long,
         sources: List<DailyParquetSource>,
         sink: ParquetSink?,
-        anchors: Map<String, TimeEstimate.Anchor>,
         nowEpochS: Long,
         aggregator: Aggregator?,
         strict: Boolean,
@@ -77,9 +58,7 @@ object PreStreamingDailyParquetBuilder {
 
         // 1. Open one source at a time, time its rows, keep those of this day seen for the first time,
         // feed them to the tiers, decode what the daily file needs and close it before the next (#61).
-        // Estimated times (§4.6) per source: monotonic → UTC for unsynced files whose boot has an anchor.
         val opened = ArrayList<Src>()
-        var anyEstimated = false
         val columnOrder = LinkedHashMap<String, ParquetType>()
         val timestampColumns = HashSet<String>()
         // Output name to the sources' field_id. Older files have none and take the id of the same name
@@ -106,20 +85,15 @@ object PreStreamingDailyParquetBuilder {
                     val cache = HashMap<String, ColumnValues?>()
                     fun col(name: String): ColumnValues? = cache.getOrPut(name) { md.leaf(name)?.let { pf.readColumn(it) } }
                     val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use null
-                    val bootHi = col("boot_id_hi")?.let(LongColumn::of)
-                    val bootLo = col("boot_id_lo")?.let(LongColumn::of)
+                    val boot = col(BOOT_ID_COLUMN)?.let(LongColumn::of)
                     val seq = col(ParquetIndexer.SEQ)?.let(LongColumn::of)
-                    val anchor = if (src.hasEstimatedUtc) anchors[src.bootId]?.takeIf { it.boot == pf.rowBootId() } else null
-                    val mono = if (anchor != null) col(ParquetIndexer.MONO)?.let(LongColumn::of) else null
-                    val estimated = if (anchor != null && mono != null) estimates(utc.size, mono, anchor) else null
                     val tierColumns = aggregator?.columns(::col, md.keyValueMetadata)
                     for (i in 0 until utc.size) {
-                        val real = utc.has(i)
-                        val ns = if (real) utc.values[i] else estimated?.takeIf { it.has(i) }?.values?.get(i) ?: continue
+                        if (!utc.has(i)) continue
+                        val ns = utc.values[i]
                         if (ns < dayStartNs || ns >= dayEndNs) continue
-                        val bySeq = seq != null && seq.has(i)
-                        if (!seen.firstSight(bootHi.at(i), bootLo.at(i), bySeq, if (bySeq) seq!!.values[i] else ns)) continue
-                        if (tierColumns != null) aggregator.accumulate(tierColumns, i, ns, !real)
+                        if (!seen.firstSight(boot, seq, i)) continue
+                        if (tierColumns != null) aggregator.accumulate(tierColumns, i, ns)
                         if (kept == keptUtc.size) {
                             keptUtc = keptUtc.copyOf(kept * 2)
                             keptRow = keptRow.copyOf(kept * 2)
@@ -152,7 +126,6 @@ object PreStreamingDailyParquetBuilder {
                             writing = false
                         }
                     }
-                    if (estimated != null && keepCount > 0) anyEstimated = true
                     // Decode every column of a contributing source once, while it is open. The tiers'
                     // columns are already in the cache.
                     // UTC instants are stored in microseconds under their current name, whatever the source wrote.
@@ -164,7 +137,7 @@ object PreStreamingDailyParquetBuilder {
                             UtcColumns.canonical(leaf.name) to if (UtcColumns.isUtcInstant(leaf)) UtcColumns.toMicros(values, leaf) else values
                         }
                     }
-                    Src(src, keepCount, estimated, decoded, md.keyValueMetadata)
+                    Src(src, keepCount, decoded, md.keyValueMetadata)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -189,13 +162,13 @@ object PreStreamingDailyParquetBuilder {
         if (!writing || opened.isEmpty() || kept == 0) return DayPassResult(buckets, null, rowsRead, failed, dailyError)
         starts += kept
 
-        // 2. Sort the kept rows by timeline, real UTC or the estimate, keeping source order for ties.
+        // 2. Sort the kept rows by timeline, keeping source order for ties.
         val order = IntArray(kept) { it }
         sortByTimeline(order, keptUtc)
 
-        // 3. Columns to write: the union, the manifest index, and — when any row is estimated — the estimate.
+        // 3. Columns to write: the union and the manifest index.
         // UTC instants are TIMESTAMP(MICROS, UTC) like current device files, and every device column keeps
-        // its field_id. The two columns the phone adds have no device id.
+        // its field_id. The column the phone adds has no device id.
         // An id is also dropped when two names carry it, a field id must name one column.
         fieldIds.entries.groupBy({ it.value }, { it.key }).values.filter { it.size > 1 }.forEach { conflictingIds += it }
         val columns = columnOrder.map { (name, type) ->
@@ -206,8 +179,7 @@ object PreStreamingDailyParquetBuilder {
                 fieldId = fieldIds[name]?.takeIf { name !in conflictingIds },
             )
         } +
-            ParquetWriter.Column(SOURCE_INDEX, ParquetType.INT32) +
-            (if (anyEstimated) listOf(ParquetWriter.Column(ESTIMATED_UTC, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS)) else emptyList())
+            ParquetWriter.Column(SOURCE_INDEX, ParquetType.INT32)
         val utcIndex = columns.indexOfFirst { it.name == UtcColumns.EVENT_US }
         val startsArray = starts.toIntArray()
 
@@ -223,20 +195,16 @@ object PreStreamingDailyParquetBuilder {
             put("source_count", opened.size.toString())
             put("coverage_rows", kept.toString())
             put("complete", complete.toString())
-            if (anyEstimated) {
-                put("estimated_rows", opened.filter { it.estimated != null }.sumOf { it.keepCount }.toString())
-                put("time_estimate", "rows with null ${UtcColumns.EVENT_US} carry $ESTIMATED_UTC = anchor_utc_ns / 1000 + (monotonic_us - anchor_mono_us) from a same-boot UTC anchor; source/transport error unmeasured; drift not corrected (assume ±${TimeEstimate.DRIFT_PPM.toInt()} ppm)")
-            }
         }
 
-        // Keep the partition's timeline order. With estimates interleaved, raw UTC is not sorted.
+        // Keep the partition's timeline order.
         val writer = ParquetWriter(
             sink!!,
             columns,
             ParquetCodec.LZ4_RAW,
             meta,
             BUILDER,
-            sortedBy = utcIndex.takeIf { it >= 0 && !anyEstimated },
+            sortedBy = utcIndex.takeIf { it >= 0 },
             pageIndex = true,
         )
         var groups = 0
@@ -265,7 +233,7 @@ object PreStreamingDailyParquetBuilder {
             columns.map { it.name },
             groups,
             complete,
-            opened.map { s -> DailyParquetContribution(s.row, s.keepCount, anchors[s.row.bootId]?.sourceFile.takeIf { s.estimated != null }) },
+            opened.map { s -> DailyParquetContribution(s.row, s.keepCount) },
         )
         return DayPassResult(buckets, daily, rowsRead, failed, null)
     }
@@ -324,13 +292,6 @@ object PreStreamingDailyParquetBuilder {
         return columns.map { c ->
             if (c.name == SOURCE_INDEX) {
                 ColumnValues.Int32(src.copyOf(), null)
-            } else if (c.name == ESTIMATED_UTC) {
-                val v = LongArray(n); val valid = BooleanArray(n)
-                for (k in 0 until n) {
-                    val e = opened[src[k]].estimated ?: continue
-                    if (e.has(row[k])) { v[k] = UtcColumns.nsToUs(e.values[row[k]]); valid[k] = true }
-                }
-                ColumnValues.Int64(v, valid.takeIf { it.any { b -> !b } })
             } else {
                 val perSource = Array(opened.size) { opened[it].decoded[c.name] }
                 when (c.type) {
@@ -377,9 +338,8 @@ object PreStreamingDailyParquetBuilder {
         }
     }
 
-    const val BUILDER = "opensensor.space shared derived-v4"
+    const val BUILDER = "opensensor.space shared derived-v5"
     const val SOURCE_INDEX = "source_file_index"
-    const val ESTIMATED_UTC = "event_time_utc_estimated_us"
     const val HOUR_NS = 3_600L * 1_000_000_000L
     const val COMPLETE_GRACE_S = 30 * 60L
 

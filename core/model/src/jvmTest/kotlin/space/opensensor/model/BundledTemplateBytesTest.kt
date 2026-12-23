@@ -27,17 +27,17 @@ class BundledTemplateBytesTest {
             "templates/" + e.getValue("href").jsonPrimitive.content to e.getValue("desc").jsonPrimitive.content
         }
 
-    /** opensensor-space-firmware 0584f1a `docs/shared/templates`. The template pins equal their index desc. */
+    /** The lean column templates of firmware decision 0008, `docs/shared/templates`. The template pins equal their index desc. */
     private val pinned = mapOf(
-        "templates/index.json" to "099acd20bcf83bfeb4f0b0a7758107c832f6444caa4e736a15ce82724a9e5e8c",
-        "templates/elecrow-crowpanel-epaper-42/c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243.json" to
-            "838a4e0627abc976a774a7d06a390b42e3d08ab008a2804f09a7959c2c71ecca",
-        "templates/m5stack-cores3/336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309.json" to
-            "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319",
-        "templates/waveshare-esp32-s3-epaper-397/ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db.json" to
-            "8957ac81d169e66bed8e7e4b82b09374aa1d9ca447165d87d9cdacadaaf0f0dd",
-        "templates/waveshare-esp32-s3-sim7670g/b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8.json" to
-            "1e60a35ec77fd9e63cb5e14420ed4a51df71b099b39b6e898e95bdfd891f5028",
+        "templates/index.json" to "737874c38bdc3e77406fe2eec1513bfe224bf78fe66bca350febdcffd0beb181",
+        "templates/elecrow-crowpanel-epaper-42/4d346d345f8035bdf6e51f88e28e182223ef916e125bb33f7febc8e03907ed12.json" to
+            "652a65adab044132ab473c06d4bfa67307c6c2eef73e14064ce8ef11a01a54ae",
+        "templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json" to
+            "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13",
+        "templates/waveshare-esp32-s3-epaper-397/158c62c61074d1d1cd48622792f693b94f24255b8c3ae8d52e5ac0f9ad923c63.json" to
+            "964d137d78e9f055f0cf08824a6e5c83033e02d18bd853ca986cdcd18d09e234",
+        "templates/waveshare-esp32-s3-sim7670g/af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c.json" to
+            "00fa3381673873e446264449fed5e9cf1b2006f6ab0726c0f230e648b886af08",
     )
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

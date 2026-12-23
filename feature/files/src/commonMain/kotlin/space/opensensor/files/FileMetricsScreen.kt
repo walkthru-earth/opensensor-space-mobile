@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -106,6 +105,7 @@ import space.opensensor.files.resources.history_of
 import space.opensensor.files.resources.row_groups
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.notif_device
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -179,6 +179,10 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                     stringResource(Res.string.fm_columns),
                     if (developer) stringResource(Res.string.fm_columns_codec, idx.columns, s.codec?.toString() ?: NO_VALUE) else idx.columns.toString(),
                 )
+                // The sensors the footer names, the main one first. A second one shows the start of its column names.
+                idx.sensors.forEach { sensor ->
+                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).joinToString(" · "))
+                }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_writer), idx.createdBy ?: NO_VALUE)
                     StatLine(stringResource(Res.string.fm_statistics), stringResource(if (s.columnOrders > 0) Res.string.fm_statistics_minmax else Res.string.fm_statistics_nulls))

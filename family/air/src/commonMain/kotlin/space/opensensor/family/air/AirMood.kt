@@ -99,19 +99,21 @@ sealed interface NowReading {
          * The Now card for [live], read by column through the thing template. No reading, an
          * overflow sample (every value null) or an unknown dictionary is [Waiting]. A [nowCast]
          * becomes the number and the mood once the sensor reports valid, the live value then shows
-         * second. [flags] are the quality flags of the live sample.
+         * second. [flags] are the quality flags of the live sample. While the sensor the thing opens on is
+         * absent, all of it is of the sensor that stands in ([airNow]), without the [nowCast].
          */
         fun of(live: LiveReading?, nowCast: Pm25NowCast? = null, flags: Int = QcFlags.NONE): NowReading {
             if (live == null) return Waiting
             val state = live.pmState ?: return Waiting
             if (!state.valid) return SensorNotReady(state, hint(state))
-            val air = live.thing.air ?: return Waiting
+            val air = live.airNow ?: return Waiting
             val raw = live.value(air.pm25.name)
             // The correction reads the Plantower CF=1 PM2.5 and the sensor's RH, the inputs it was fitted on.
             val corrected = if (air.epa) EpaPm25Correction.correct(air.pm25Cf1?.let { live.value(it.name) }, air.humidity?.let { live.value(it.name) }) else null
             val pm = corrected ?: raw ?: return Waiting
             val liveBasis = if (corrected != null) Pm25Basis.CORRECTED else Pm25Basis.RAW
-            nowCast?.let { cast ->
+            // The NowCast is of the sensor the thing opens on, so it never speaks for one that stands in.
+            nowCast?.takeUnless { live.airStandsIn }?.let { cast ->
                 val mood = AirMood.ofOrNull(cast.value) ?: return@let
                 return Reading(cast.value, mood, cast.basis, raw, Averaging.NOWCAST, pm, liveBasis, flags)
             }

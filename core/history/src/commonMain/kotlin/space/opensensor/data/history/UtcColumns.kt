@@ -11,31 +11,25 @@ import space.opensensor.data.history.parquet.ParquetType
 /**
  * The UTC instant columns of a device file, read in nanoseconds whatever unit the file stores.
  *
- * CoreS3 v6.12 and Waveshare v2.6 write `event_time_utc_us` and `clock_anchor_utc_us` as
- * `TIMESTAMP(MICROS, isAdjustedToUTC=true)`. Older files on the phone carry `event_time_utc_ns` and
- * `clock_anchor_utc_ns` as `TIMESTAMP(NANOS, UTC)`. The name only finds the column. The scale comes
- * from the Parquet logical type unit. The one exception is the first CoreS3 files (schema v1/v2),
- * which left their `*_utc_ns` columns unannotated, so an unannotated INT64 under one of the two old
- * names reads as nanoseconds. The app timeline, the index and the tiers stay in nanoseconds.
+ * Boards write `event_time_utc_us` as `TIMESTAMP(MICROS, isAdjustedToUTC=true)`. The first files on the
+ * phone carry `event_time_utc_ns` as `TIMESTAMP(NANOS, UTC)`. The name only finds the column. The scale
+ * comes from the Parquet logical type unit. The one exception is the first CoreS3 files (schema v1/v2),
+ * which left their `*_utc_ns` columns unannotated, so an unannotated INT64 under one of the two old names
+ * reads as nanoseconds. The app timeline, the index and the tiers stay in nanoseconds.
  */
 object UtcColumns {
     const val EVENT_US = "event_time_utc_us"
     const val EVENT_NS = "event_time_utc_ns"
-    const val ANCHOR_US = "clock_anchor_utc_us"
-    const val ANCHOR_NS = "clock_anchor_utc_ns"
 
-    /** Each older column name to the current one, so a derived file never holds both. */
-    val RENAMED: Map<String, String> = mapOf(EVENT_NS to EVENT_US, ANCHOR_NS to ANCHOR_US)
-
-    /** Every name a UTC instant column has had. */
-    val NAMES: Set<String> = setOf(EVENT_US, EVENT_NS, ANCHOR_US, ANCHOR_NS)
+    /** Each older UTC column name to the one a derived file writes, so it holds microseconds under a `_us` name. */
+    private val RENAMED: Map<String, String> = mapOf(EVENT_NS to EVENT_US, "clock_anchor_utc_ns" to "clock_anchor_utc_us")
 
     private const val NS_PER_US = 1_000L
 
     /** The row event instant leaf, the current name first. */
     fun eventLeaf(md: ParquetFileMetadata): LeafColumn? = md.leaf(EVENT_US) ?: md.leaf(EVENT_NS)
 
-    /** The name [name] has in files the phone writes. */
+    /** The name [name] has in files the phone writes, so a derived file never holds two event times. */
     fun canonical(name: String): String = RENAMED[name] ?: name
 
     /**
@@ -67,8 +61,8 @@ object UtcColumns {
         return nanos && md.leaves.none { it.fieldId != null }
     }
 
-    /** True when [leaf] holds a UTC instant under one of the known names. */
-    fun isUtcInstant(leaf: LeafColumn): Boolean = leaf.name in NAMES
+    /** True when [leaf] holds a UTC instant, by its `TIMESTAMP` annotation, as the event time or under an older name. */
+    fun isUtcInstant(leaf: LeafColumn): Boolean = leaf.timestampUtcUnit != null || leaf.name == EVENT_US || leaf.name in RENAMED
 
     /** The event instant of every row in nanoseconds, or null when the file has no event time column. */
     fun readEventNs(file: ParquetFile): ColumnValues.Int64? = eventLeaf(file.metadata)?.let { readNs(file, it) }

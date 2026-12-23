@@ -5,12 +5,16 @@ package space.opensensor.data.history
 
 /**
  * A full stac-opensensor v0.1.0 `opensensor` footer value, shaped member for member like the footer
- * firmware writes (opensensor-space-firmware#105), naming [dict], [desc], [intervalMs], [thing],
+ * firmware decision 0008 documents, naming [dict], [desc], [intervalMs], [thing],
  * [mobility], [purpose] and [boot]. Every member `footer.json` requires is written, so the reader trusts
  * it. Firmware always names both digests, so a null [dict] or [desc] is [UNKNOWN_DIGEST], which no
  * template carries. The template href is [templateHref], else a placeholder link under [board]. The
  * firmware version is a placeholder, so no test pins a release string. Every member the app does not
  * read is there so the reader is shown to ignore it.
+ *
+ * [clock] is the anchor as UTC and time since boot, both in microseconds. The default puts every row long
+ * after its boot. With [lean] off the `clock`, `sensors` and `health` members of decision 0008 are left out, the
+ * footer of an older file.
  */
 fun opensensorFooterJson(
     dict: String?,
@@ -23,6 +27,9 @@ fun opensensorFooterJson(
     purpose: String = "telemetry",
     boot: String = "0123456789abcdef0123456789abcdef",
     templateHref: String? = null,
+    clock: Pair<Long, Long> = 0L to 0L,
+    sensors: String = ONE_SENSOR,
+    lean: Boolean = true,
 ): String {
     val dictionary = dict ?: UNKNOWN_DIGEST
     val template = desc ?: UNKNOWN_DIGEST
@@ -32,8 +39,18 @@ fun opensensorFooterJson(
         """"dictionary":{"sha256":"$dictionary","version":"$schema","uri":"https://example.invalid/dictionaries/$schema.inc"},""" +
         """"template":{"href":"$href","sha256":"$template"},""" +
         """"acquisition":{"sample_interval_ms":$intervalMs,"time_semantics":"sample instant, UTC","config_id":"default","config":"{}","calibration_id":"unknown"},""" +
-        """"file":{"rotation_interval_s":3600,"row_groups":4,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"$purpose"}}"""
+        (if (lean) leanMembers(clock, sensors) else "") +
+        """"file":{"rotation_interval_s":900,"counter":0,"row_groups":4,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"$purpose"}}"""
 }
+
+/** The `clock`, `sensors` and `health` members of decision 0008, with a comma after the last. */
+internal fun leanMembers(clock: Pair<Long, Long>, sensors: String = ONE_SENSOR): String =
+    """"clock":{"anchor_utc_us":${clock.first},"anchor_mono_us":${clock.second}},"sensors":$sensors,"health":$HEALTH,"""
+
+private const val ONE_SENSOR = """[{"model":"PMSA003","prefix":""}]"""
+
+private const val HEALTH =
+    """{"heap_min_free_bytes":180000,"psram_free_bytes":7000000,"rows_dropped":0,"sample_deadlines_missed":0,"storage_errors":0,"queue_high_water":1}"""
 
 /** The digest a fixture gets for a dict or template it does not name. */
 const val UNKNOWN_DIGEST = "0000000000000000000000000000000000000000000000000000000000000000"

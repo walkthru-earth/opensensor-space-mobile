@@ -1453,7 +1453,7 @@ class DeviceLinkOwner @Inject constructor(
 
     /**
      * The automatic clock check, once per connection and shared with collection runs. Silent, the
-     * outcome reaches the diagnostics log only. The acknowledged anchor is kept for History.
+     * outcome reaches the diagnostics log only. The acknowledged anchor is kept as a receipt.
      */
     private suspend fun synchronizeClockQuietly(session: DeviceSession) {
         try {
@@ -1468,11 +1468,6 @@ class DeviceLinkOwner @Inject constructor(
             val boot = info?.boot
             if (thing != null && boot != null) {
                 historyDeriver.persistClockAnchor(thing, boot, r.epochNanos, r.monotonicMicros)
-                // The re-dating derive waits for any History pass in flight, so it runs off the link (#125).
-                scope.launch {
-                    suspendRunCatching { historyDeriver.deriveThing(thing) }
-                        .onFailure { Log.w(TAG, "derive after clock receipt failed (${it::class.simpleName})") }
-                }
             }
             recordDiagnostic("clock", "SET_TIME accepted at epoch ${r.epochSeconds}")
             suspendRunCatching { session.transport.readStatus() }.onSuccess { applyStatusRead(session, it) }

@@ -14,8 +14,6 @@ import kotlinx.coroutines.flow.mapLatest
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
-import space.opensensor.archive.ClockAnchorStore
-import space.opensensor.archive.EmptyClockAnchorStore
 import space.opensensor.data.history.parquet.FooterCache
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetReader
@@ -31,11 +29,11 @@ import kotlin.time.Clock
  */
 fun interface DerivedDayFiles {
     /** The day file, which the caller closes, or null when there is none or it is stale. */
-    suspend fun open(thing: String, epochDay: Long, sources: List<ArchiveRecord>, anchors: Map<String, TimeEstimate.Anchor>): RangeSource?
+    suspend fun open(thing: String, epochDay: Long, sources: List<ArchiveRecord>): RangeSource?
 
     companion object {
         /** No derived layer, every day reads its raw files. */
-        val NONE: DerivedDayFiles = DerivedDayFiles { _, _, _, _ -> null }
+        val NONE: DerivedDayFiles = DerivedDayFiles { _, _, _ -> null }
     }
 }
 
@@ -59,7 +57,6 @@ class HistorySeriesReader(
     private val index: ArchiveIndex,
     private val tiers: HistoryTiers,
     private val io: CoroutineDispatcher = Dispatchers.Default,
-    private val clockAnchors: ClockAnchorStore = EmptyClockAnchorStore,
     private val derived: DerivedDayFiles = DerivedDayFiles.NONE,
     private val footers: FooterCache = FooterCache(DERIVED_FOOTERS),
     private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
@@ -79,8 +76,8 @@ class HistorySeriesReader(
         return if (tier != null) {
             observeTier(thing, metric, range, window, tier)
         } else {
-            // Re-read the rows only when the thing's timeline changed (a synced or indexed file, a
-            // new time estimate). A day re-read opens every file of the day.
+            // Re-read the rows only when the thing's timeline changed (a synced or indexed
+            // file). A day re-read opens every file of the day.
             index.observeThing(thing)
                 .map { files -> files.filter { it.isIndexed }.map { Triple(it.name, it.crc32, it.timelineFirstNs) } }
                 .distinctUntilChanged()
@@ -172,21 +169,20 @@ class HistorySeriesReader(
             val lastDay = ThingDays.dayOf(toNs - 1)
             // Whole UTC days, so each day's source set is the one its derived file was built from.
             val files = index.timeline(thing, firstDay * ThingDays.DAY_NS, (lastDay + 1) * ThingDays.DAY_NS)
-            val anchors = if (files.any { it.hasEstimatedUtc }) TimeEstimate.anchors(indexed.map { it.info() }, clockAnchors.anchors(thing)) else emptyMap()
             val seen = RowKeys()
             val byDay = ThingDays.sourcesByDay(files) { it }
             for (day in firstDay..lastDay) {
                 val sources = byDay[day] ?: continue
                 val dayFrom = maxOf(fromNs, day * ThingDays.DAY_NS)
                 val dayTo = minOf(toNs, (day + 1) * ThingDays.DAY_NS)
-                if (readDerived(thing, day, sources, anchors, metric, dayFrom, dayTo, seen, rows)) continue
+                if (readDerived(thing, day, sources, metric, dayFrom, dayTo, seen, rows)) continue
                 val daySeen = RowKeys()
                 // Choose duplicates over the whole day before applying the chart window, exactly as
                 // the daily builder does. A duplicate with another timestamp must not win just because
                 // the builder's preferred row falls outside a fractional edge window.
                 for (f in sources.sortedWith(DailyParquetBuilder.SOURCE_ORDER)) {
                     // One damaged file costs only its own rows, the others of the window still chart (#157).
-                    val staged = readRaw(f, anchors, metric, day * ThingDays.DAY_NS, (day + 1) * ThingDays.DAY_NS, dayFrom, dayTo)
+                    val staged = readRaw(f, metric, day * ThingDays.DAY_NS, (day + 1) * ThingDays.DAY_NS, dayFrom, dayTo)
                     if (staged == null) unreadable += f.name else staged.commitTo(daySeen, seen, rows)
                 }
             }
@@ -196,7 +192,6 @@ class HistorySeriesReader(
         val times = rows.times
         DailyParquetBuilder.sortByTimeline(order, times)
         val values = rows.values
-        val estimatedFlags = rows.estimated
         val rowFlags = rows.flags
         // Every flag bit but the notes, the ones that leave a row out.
         val removing = (metric.check?.notes ?: 0).inv()
@@ -222,7 +217,6 @@ class HistorySeriesReader(
                     null,
                     null,
                     if (valid) 1f else 0f,
-                    estimated = estimatedFlags[i],
                     flaggedRows = if (f and removing != 0) 1 else 0,
                     flags = f,
                 )
@@ -242,8 +236,6 @@ class HistorySeriesReader(
             var bClean = Rollup(metric.aggregate)
             var bFlagged = 0
             var bMask = 0
-            var bEst = 0
-            var bAll = 0
             var bMin = Float.MAX_VALUE
             var bMax = -Float.MAX_VALUE
             fun flush() {
@@ -256,7 +248,6 @@ class HistorySeriesReader(
                         if (n > 0 && metric.envelope) bMin else null,
                         if (n > 0 && metric.envelope) bMax else null,
                         if (perMinute > 0f) (n / perMinute).coerceIn(0f, 1f) else 0f,
-                        estimated = bEst * 2 >= bAll && bEst > 0,
                         flaggedRows = bFlagged,
                         flags = bMask,
                         cleanMean = if (bFlagged > 0) bClean.value else null,
@@ -272,13 +263,9 @@ class HistorySeriesReader(
                     bClean = Rollup(metric.aggregate)
                     bFlagged = 0
                     bMask = 0
-                    bEst = 0
-                    bAll = 0
                     bMin = Float.MAX_VALUE
                     bMax = -Float.MAX_VALUE
                 }
-                bAll++
-                if (estimatedFlags[i]) bEst++
                 val v = values[i]
                 if (!v.isNaN()) {
                     bin.add(v.toDouble(), times[i])
@@ -308,7 +295,6 @@ class HistorySeriesReader(
             mean = total.value,
             max = max,
             binned = binned,
-            estimatedRows = rows.estimatedValid,
             unreadableSources = unreadable.size,
             sampleIntervalMs = interval,
             flaggedRows = flagged,
@@ -318,22 +304,18 @@ class HistorySeriesReader(
     }
 
     /**
-     * The rows of one raw file inside the UTC day `[dayFromNs, dayToNs)`, timed by UTC or by the boot's
-     * anchor, staged and not yet deduplicated. Rows outside the chart window `[fromNs, toNs)` are
+     * The rows of one raw file inside the UTC day `[dayFromNs, dayToNs)`, staged and not yet deduplicated. Rows outside the chart window `[fromNs, toNs)` are
      * staged too, so duplicates are still chosen over the whole day. Empty when the file holds no UTC
      * column. Null when the file cannot be opened, decoded or closed. Nothing reaches the chart or the
      * row keys until the file was read through and closed, so a damaged file leaves no partial rows.
      */
-    private fun readRaw(f: ArchiveRecord, anchors: Map<String, TimeEstimate.Anchor>, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
+    private fun readRaw(f: ArchiveRecord, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
         open(f)?.use { pf ->
             val md = pf.metadata
             fun long(name: String) = md.leaf(name)?.let { LongColumn.of(pf.readColumn(it)) }
             val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use StagedRows(0)
-            val bootHi = long("boot_id_hi")
-            val bootLo = long("boot_id_lo")
+            val boot = long(BOOT_ID_COLUMN)
             val seq = long(ParquetIndexer.SEQ)
-            val anchor = if (f.hasEstimatedUtc) anchors[f.bootId]?.takeIf { it.boot == pf.rowBootId() } else null
-            val mono = if (anchor != null) long(ParquetIndexer.MONO) else null
             val file = templates.of(md.keyValueMetadata)
             // A file whose template lacks the metric, or stores it in another unit, gives it no values (rule 9).
             val spec = file.template?.let(metric::inTemplate)
@@ -342,23 +324,17 @@ class HistorySeriesReader(
             val rh = spec?.auxColumn?.let { name -> md.leaf(name)?.let { DoubleColumn.of(pf.readColumn(it)) } }
             val staged = StagedRows(utc.size, file.sampleIntervalMs)
             for (i in 0 until utc.size) {
-                var est = false
-                val ns = if (utc.has(i)) {
-                    utc.values[i]
-                } else {
-                    if (mono == null || !mono.has(i)) continue
-                    est = true
-                    anchor?.estimateNsOrNull(mono.values[i]) ?: continue
-                }
+                if (!utc.has(i)) continue
+                val ns = utc.values[i]
                 if (ns < dayFromNs || ns >= dayToNs) continue
-                val bySeq = seq != null && seq.has(i)
+                val keyed = boot != null && seq != null && boot.has(i) && seq.has(i)
                 val ok = gate == null || gate.passes(i)
                 val v = if (ok && col != null && col.has(i)) {
                     spec.valueOf(col.values[i], if (rh != null && rh.has(i)) rh.values[i] else null)?.toFloat()?.takeIf { it.isFinite() }
                 } else {
                     null
                 }
-                staged.add(bootHi.at(i), bootLo.at(i), bySeq, if (bySeq) seq!!.values[i] else ns, ns >= fromNs && ns < toNs, ns.floorDiv(NS), v ?: Float.NaN, est, 0)
+                staged.add(keyed, if (keyed) boot.values[i] else 0L, if (keyed) seq.values[i] else 0L, ns >= fromNs && ns < toNs, ns.floorDiv(NS), v ?: Float.NaN, 0)
             }
             staged
         }
@@ -377,7 +353,6 @@ class HistorySeriesReader(
         thing: String,
         day: Long,
         sources: List<ArchiveRecord>,
-        anchors: Map<String, TimeEstimate.Anchor>,
         metric: MetricSpec,
         fromNs: Long,
         toNs: Long,
@@ -385,7 +360,7 @@ class HistorySeriesReader(
         rows: Rows,
     ): Boolean {
         return try {
-            val source = derived.open(thing, day, sources, anchors) ?: return false
+            val source = derived.open(thing, day, sources) ?: return false
             val staged = ParquetReader.open(source, footerCache = footers).use { reader ->
                 val keyValues = reader.metadata.keyValueMetadata
                 // A day file mixing dictionaries carries no digest, and its rows go back to the raw files.
@@ -394,22 +369,15 @@ class HistorySeriesReader(
                 val spec = file.template?.let(metric::inTemplate)
                 val names = reader.leaves.mapTo(HashSet()) { it.name }
                 val utcLeaf = reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_US } ?: reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_NS } ?: return@use null
-                val estLeaf = reader.leaves.firstOrNull { it.name == DailyParquetBuilder.ESTIMATED_UTC }
-                // Both scales come from the TIMESTAMP unit, so a file in another unit is read right or refused.
+                // The scale comes from the TIMESTAMP unit, so a file in another unit is read right or refused.
                 val utcScale = UtcColumns.nanosPerUnit(utcLeaf)
-                val estScale = estLeaf?.let(UtcColumns::nanosPerUnit) ?: 1L
                 // The stored flags of each row (#91) from the check of the metric's own sensor.
                 val flagsName = metric.check?.key?.takeIf { metric.cleanable && RowChecks.judges(keyValues, it, metric.column) }?.let(RowChecks::flagsColumn)
-                val wanted = listOfNotNull(utcLeaf.name, estLeaf?.name, "boot_id_hi", "boot_id_lo", ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
-                // Rows dated by an estimate have a null UTC, so only a file without them can prune by UTC.
+                val wanted = listOfNotNull(utcLeaf.name, BOOT_ID_COLUMN, ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
                 val range = UtcColumns.nsToUnit(fromNs, utcScale) until UtcColumns.nsToUnitCeil(toNs, utcScale)
-                val batch = reader.scan(
-                    if (estLeaf != null) ScanRequest(wanted) else ScanRequest(wanted, filterColumn = utcLeaf.name, filterRanges = listOf(range)),
-                )
+                val batch = reader.scan(ScanRequest(wanted, filterColumn = utcLeaf.name, filterRanges = listOf(range)))
                 val utc = batch[utcLeaf.name] ?: return@use null
-                val est = estLeaf?.let { batch[it.name] }
-                val bootHi = batch["boot_id_hi"]
-                val bootLo = batch["boot_id_lo"]
+                val boot = batch[BOOT_ID_COLUMN]
                 val seq = batch[ParquetIndexer.SEQ]
                 val gate = spec?.gate?.let { g -> GateColumn(g, batch[g.column]?.toColumnValues()) }
                 val col = spec?.let { batch[it.column] }
@@ -417,19 +385,13 @@ class HistorySeriesReader(
                 val qc = flagsName?.let { batch[it] }
                 val staged = StagedRows(batch.rowCount, file.sampleIntervalMs, derivedDay = true)
                 for (i in 0 until batch.rowCount) {
-                    val real = !utc.isNull(i)
-                    val ns = if (real) {
-                        UtcColumns.scaleToNs(utc.long(i), utcScale) ?: continue
-                    } else if (est != null && !est.isNull(i)) {
-                        UtcColumns.scaleToNs(est.long(i), estScale) ?: continue
-                    } else {
-                        continue
-                    }
+                    if (utc.isNull(i)) continue
+                    val ns = UtcColumns.scaleToNs(utc.long(i), utcScale) ?: continue
                     if (ns < fromNs || ns >= toNs) continue
-                    val bySeq = seq != null && !seq.isNull(i)
+                    val keyed = boot != null && seq != null && !boot.isNull(i) && !seq.isNull(i)
                     val ok = gate == null || gate.passes(i)
                     val v = if (ok) col?.asDouble(i)?.let { spec.valueOf(it, rh?.asDouble(i)) }?.toFloat()?.takeIf { it.isFinite() } else null
-                    staged.add(bootHi.longOrZero(i), bootLo.longOrZero(i), bySeq, if (bySeq) seq!!.long(i) else ns, true, ns.floorDiv(NS), v ?: Float.NaN, !real, qc.longOrZero(i).toInt())
+                    staged.add(keyed, if (keyed) boot.long(i) else 0L, if (keyed) seq.long(i) else 0L, true, ns.floorDiv(NS), v ?: Float.NaN, qc.longOrZero(i).toInt())
                 }
                 staged
             } ?: return false
@@ -461,7 +423,7 @@ class HistorySeriesReader(
         else -> asLong(i) ?: 0L
     }
 
-    /** The [RowKey] rule, a missing column or cell counts as 0. */
+    /** The value at [i], 0 for a missing column or cell. */
     private fun PrimitiveColumn?.longOrZero(i: Int): Long = if (this == null || isNull(i)) 0L else long(i)
 
     /**
@@ -472,20 +434,20 @@ class HistorySeriesReader(
      */
     private class StagedRows(capacity: Int, private val sampleIntervalMs: Long = 0, private val derivedDay: Boolean = false) {
         private val rows = Rows()
-        private val hi = LongArray(capacity)
-        private val lo = LongArray(capacity)
-        private val key = LongArray(capacity)
-        private val bySequence = BooleanArray(capacity)
+        private val boots = LongArray(capacity)
+        private val sequences = LongArray(capacity)
+
+        /** False for a row without a [RowKey], which is never a repeat. */
+        private val keyed = BooleanArray(capacity)
         private val inWindow = BooleanArray(capacity)
 
-        fun add(bootHi: Long, bootLo: Long, bySeq: Boolean, rowKey: Long, shown: Boolean, second: Long, value: Float, isEstimate: Boolean, flags: Int) {
+        fun add(hasKey: Boolean, boot: Long, sequence: Long, shown: Boolean, second: Long, value: Float, flags: Int) {
             val at = rows.size
-            hi[at] = bootHi
-            lo[at] = bootLo
-            bySequence[at] = bySeq
-            key[at] = rowKey
+            keyed[at] = hasKey
+            boots[at] = boot
+            sequences[at] = sequence
             inWindow[at] = shown
-            rows.add(second, value, isEstimate, flags)
+            rows.add(second, value, flags)
         }
 
         /**
@@ -495,41 +457,34 @@ class HistorySeriesReader(
         fun commitTo(daySeen: RowKeys?, seen: RowKeys, out: Rows) {
             if (rows.size > 0 || derivedDay) out.sampleIntervalMs = shorterInterval(out.sampleIntervalMs, sampleIntervalMs)
             for (i in 0 until rows.size) {
-                if (daySeen != null && !daySeen.firstSight(hi[i], lo[i], bySequence[i], key[i])) continue
+                if (keyed[i] && daySeen != null && !daySeen.firstSight(boots[i], sequences[i])) continue
                 if (!inWindow[i]) continue
-                if (!seen.firstSight(hi[i], lo[i], bySequence[i], key[i])) continue
-                out.add(rows.times[i], rows.values[i], rows.estimated[i], rows.flags[i])
+                if (keyed[i] && !seen.firstSight(boots[i], sequences[i])) continue
+                out.add(rows.times[i], rows.values[i], rows.flags[i])
             }
         }
     }
 
-    /** Day view rows in primitive arrays: second, value (NaN for invalid or null), estimate flag and stored check flags (0 for none). */
+    /** Day view rows in primitive arrays: second, value (NaN for invalid or null) and stored check flags (0 for none). */
     private class Rows {
         var times = LongArray(1_024)
         var values = FloatArray(1_024)
-        var estimated = BooleanArray(1_024)
         var flags = IntArray(1_024)
         var size = 0
-
-        /** Estimated rows that hold a value. */
-        var estimatedValid = 0L
 
         /** The shortest footer interval of the committed sources, 0 when none said. */
         var sampleIntervalMs = 0L
 
-        fun add(second: Long, value: Float, isEstimate: Boolean, flag: Int) {
+        fun add(second: Long, value: Float, flag: Int) {
             if (size == times.size) {
                 times = times.copyOf(size * 2)
                 values = values.copyOf(size * 2)
-                estimated = estimated.copyOf(size * 2)
                 flags = flags.copyOf(size * 2)
             }
             times[size] = second
             values[size] = value
-            estimated[size] = isEstimate
             flags[size] = flag
             size++
-            if (isEstimate && !value.isNaN()) estimatedValid++
         }
     }
 

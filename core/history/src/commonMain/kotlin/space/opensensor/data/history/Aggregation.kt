@@ -41,7 +41,7 @@ data class Bucket(
     val startEpochS: Long,
     /** Every timed row in the slot, whatever its validity. */
     val rows: Int,
-    /** Of `rows`, those placed by a time estimate (§4.6). */
+    /** Of `rows`, those on estimated time. Always 0, since every stored row has a real time. */
     val estimatedRows: Int,
     val metrics: Map<String, MetricAgg>,
     val sampleIntervalMs: Long = 0,
@@ -56,13 +56,16 @@ data class Bucket(
 /**
  * Pure aggregation of decoded columns into [Bucket]s for each of [metrics]. Feed it any number of
  * files (a UTC day's worth, in practice) through [add]; [buckets] returns one entry per non-empty
- * (resolution, start). Rows without UTC are skipped unless a [TimeEstimate.Anchor] dates them (§4.6).
- * A row already seen under the same [RowKey] is skipped, as in the daily file and the day chart.
+ * (resolution, start). Rows without UTC are skipped. A row already seen under the same [RowKey] is
+ * skipped, as in the daily file and the day chart.
  *
  * Each file is read by its own board template ([templates], from its `opensensor` footer). A
  * metric takes its gate and settle time from that template, and a file whose template lacks the metric
  * or stores it in another unit gives it no values, so units never mix in one bucket (rule 9). A file
  * no template resolves still counts its rows. Each metric rolls up with its own aggregate.
+ *
+ * A row is settling for a metric while its time since boot, from the footer [FileClock], is below the
+ * metric's settle time, whatever its status says. A file without a footer clock counts none.
  *
  * Accumulators live in primitive arrays, one slot per (resolution, bucket start), found through a
  * per-resolution `Long` to slot map with a one-entry cache, since rows arrive in time order (#63).
@@ -91,7 +94,6 @@ class Aggregator(
     private var slotStart = LongArray(capacity)
     private var slotInterval = LongArray(capacity)
     private var rows = IntArray(capacity)
-    private var estimated = IntArray(capacity)
     private var n = IntArray(capacity * m)
     private var settling = IntArray(capacity * m)
     private var sum = DoubleArray(capacity * m)
@@ -118,7 +120,8 @@ class Aggregator(
 
     /** The columns one file gives the aggregator, unboxed, with that file's gates and settle times. */
     internal class Columns(
-        val mono: LongColumn?,
+        /** The file's clock, null when its footer gives none, and no row of it counts as settling. */
+        val clock: FileClock?,
         /** Per metric, null when this file gives it no values. */
         val values: Array<DoubleColumn?>,
         /** Per metric, null when every non-null value counts. */
@@ -139,7 +142,7 @@ class Aggregator(
         fun double(name: String) = doubles.getOrPut(name) { column(name)?.let(DoubleColumn::of) }
         val gateCache = HashMap<ValidityGate, GateColumn>()
         return Columns(
-            mono = column(ParquetIndexer.MONO)?.let(LongColumn::of),
+            clock = file.footer?.clock,
             values = Array(m) { k ->
                 val spec = bound[k] ?: return@Array null
                 val stored = double(spec.column)
@@ -151,41 +154,28 @@ class Aggregator(
         )
     }
 
-    /** Adds every timed row of [file]; with an [anchor] for the file's boot, unsynced rows get an estimated time. */
-    fun add(file: ParquetFile, anchor: TimeEstimate.Anchor? = null) {
+    /** Adds every timed row of [file]. */
+    fun add(file: ParquetFile) {
         val md = file.metadata
         fun col(name: String): ColumnValues? = md.leaf(name)?.let { file.readColumn(it) }
         val utc = UtcColumns.readEventNs(file)?.let(LongColumn::of) ?: return
-        val applicable = anchor?.takeIf { it.boot == file.rowBootId() }
         val columns = columns(::col, md.keyValueMetadata)
-        val mono = if (applicable != null) columns.mono else null
-        val bootHi = col("boot_id_hi")?.let(LongColumn::of)
-        val bootLo = col("boot_id_lo")?.let(LongColumn::of)
+        val boot = col(BOOT_ID_COLUMN)?.let(LongColumn::of)
         val seq = col(ParquetIndexer.SEQ)?.let(LongColumn::of)
         for (i in 0 until utc.size) {
-            var isEstimate = false
-            val ns = if (utc.has(i)) {
-                utc.values[i]
-            } else {
-                if (mono == null || !mono.has(i)) continue
-                isEstimate = true
-                applicable!!.estimateNsOrNull(mono.values[i]) ?: continue
-            }
-            if (!seen.firstSight(bootHi.at(i), bootLo.at(i), seq != null && seq.has(i), if (seq != null && seq.has(i)) seq.values[i] else ns)) continue
-            accumulate(columns, i, ns, isEstimate)
+            if (!utc.has(i) || !seen.firstSight(boot, seq, i)) continue
+            accumulate(columns, i, utc.values[i])
         }
     }
 
     /** Adds row [i] at timeline [ns]. The caller has timed and de-duplicated it. */
-    internal fun accumulate(columns: Columns, i: Int, ns: Long, isEstimate: Boolean) {
+    internal fun accumulate(columns: Columns, i: Int, ns: Long) {
         val s = ns.floorDiv(1_000_000_000L)
-        val mono = columns.mono
-        val monoUs = if (mono != null && mono.has(i)) mono.values[i] else Long.MAX_VALUE
+        val sinceBootUs = columns.clock?.sinceBootUs(ns) ?: Long.MAX_VALUE
         val interval = columns.sampleIntervalMs
         for (r in res.indices) {
             val slot = slot(r, res[r].bucketStart(s))
             rows[slot]++
-            if (isEstimate) estimated[slot]++
             if (interval > 0 && (slotInterval[slot] == 0L || interval < slotInterval[slot])) slotInterval[slot] = interval
             val base = slot * m
             for (k in 0 until m) {
@@ -194,7 +184,7 @@ class Aggregator(
                 val at = base + k
                 n[at]++
                 val settle = columns.settleUs[k]
-                if (settle > 0 && monoUs < settle) settling[at]++
+                if (settle > 0 && sinceBootUs < settle) settling[at]++
                 sum[at] += v
                 val f = v.toFloat()
                 if (f < min[at]) min[at] = f
@@ -261,7 +251,6 @@ class Aggregator(
         slotStart = slotStart.copyOf(c)
         slotInterval = slotInterval.copyOf(c)
         rows = rows.copyOf(c)
-        estimated = estimated.copyOf(c)
         n = n.copyOf(c * m)
         settling = settling.copyOf(c * m)
         sum = sum.copyOf(c * m)
@@ -298,7 +287,7 @@ class Aggregator(
                 if (n[at] > 0) per[metrics[k].id] = MetricAgg(n[at], rolled(k, at), min[at], max[at], settling[at])
             }
             addCompanions(slot, per)
-            Bucket(thing, res[slotRes[slot]], slotStart[slot], rows[slot], estimated[slot], per, slotInterval[slot])
+            Bucket(thing, res[slotRes[slot]], slotStart[slot], rows[slot], estimatedRows = 0, per, slotInterval[slot])
         }
 
     /**

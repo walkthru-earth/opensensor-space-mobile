@@ -122,7 +122,7 @@ data class MetricSpec(
     /** True when [other] is the same quantity from the same sensor, as a column and its corrected view are. */
     fun sameSource(other: MetricSpec): Boolean = property == other.property && procedure == other.procedure
 
-    /** This metric with the words [own] shows it with on one Thing, its label, sensor, check, basis and primary flag. */
+    /** This metric with the words [own] shows it with on one Thing, its label, decimals, sensor, check, basis and primary flag. */
     internal fun shownAs(own: MetricSpec): MetricSpec = copy(
         label = own.label,
         labels = own.labels,
@@ -131,6 +131,7 @@ data class MetricSpec(
         check = own.check,
         basis = own.basis,
         primary = own.primary,
+        decimals = own.decimals,
     )
 
     /** The label in [language], else the English one. */

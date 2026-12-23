@@ -34,7 +34,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.SyncProgress
-import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.DeviceCapabilities
@@ -74,10 +73,9 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.family.air.AirProperty
 import space.opensensor.family.air.Averaging
 import space.opensensor.family.air.NowReading
-import space.opensensor.family.air.PlantowerBatchCandidate
 import space.opensensor.family.air.Pm25Basis
 import space.opensensor.family.air.QcFlags
-import space.opensensor.family.air.air
+import space.opensensor.family.air.airNow
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
 import space.opensensor.model.Datastream
@@ -85,14 +83,10 @@ import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
-import space.opensensor.strings.resources.batch_value
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.batch_explain
-import space.opensensor.today.resources.batch_title
-import space.opensensor.today.resources.batch_waiting
 import space.opensensor.today.resources.board_ambient_note
 import space.opensensor.today.resources.board_battery_critical
 import space.opensensor.today.resources.board_battery_low
@@ -143,6 +137,7 @@ import space.opensensor.today.resources.now_last_reading
 import space.opensensor.today.resources.now_live_value
 import space.opensensor.today.resources.now_right_now
 import space.opensensor.today.resources.now_sample_number
+import space.opensensor.today.resources.now_sensor_name
 import space.opensensor.today.resources.now_unrated_simple
 import space.opensensor.today.resources.particles_title
 import space.opensensor.today.resources.readings_absent
@@ -159,7 +154,6 @@ import space.opensensor.today.resources.storage_files_this_boot
 import space.opensensor.today.resources.storage_full
 import space.opensensor.today.resources.storage_heap
 import space.opensensor.today.resources.storage_microsd
-import space.opensensor.today.resources.storage_minutes
 import space.opensensor.today.resources.storage_missed
 import space.opensensor.today.resources.storage_none
 import space.opensensor.today.resources.storage_not_mounted
@@ -167,7 +161,6 @@ import space.opensensor.today.resources.storage_open
 import space.opensensor.today.resources.storage_open_row_groups
 import space.opensensor.today.resources.storage_partial
 import space.opensensor.today.resources.storage_problem
-import space.opensensor.today.resources.storage_rotation
 import space.opensensor.today.resources.storage_status_age
 import space.opensensor.today.resources.storage_title
 import space.opensensor.today.resources.storage_uptime
@@ -213,9 +206,13 @@ internal val LocalTodayUnits = staticCompositionLocalOf { UnitFormatter.Metric }
 
 /** The size bins (label, column) LIVE shows for [reading]'s thing, found by property. None without a thing. */
 internal fun particleBins(reading: LiveReading?): List<Pair<String, String>> =
-    reading?.thing?.air?.bins.orEmpty()
+    reading?.airNow?.bins.orEmpty()
         .filter { reading?.declares(it.name) == true }
         .map { AirProperty.binLabel(it.property?.id.orEmpty()) to it.name }
+
+/** The PM10 and PM1 columns LIVE shows for the sensor [reading] is read by, in that order. */
+internal fun particleSizes(reading: LiveReading?): List<ThingDatastream> =
+    reading?.airNow?.let { listOfNotNull(reading.column(it.pm10), reading.column(it.pm1)) }.orEmpty().filter { reading?.declares(it.name) == true }
 
 /** The column of [ds] on [live]'s thing, with its labels and display unit. */
 private fun LiveReading?.column(ds: Datastream?): ThingDatastream? = ds?.let { this?.thing?.datastream(it.name) }
@@ -344,7 +341,7 @@ internal fun MetricHeroCard(
                     // Value, unit and metric name read as one element ("12, µg/m³, PM2.5").
                     is NowReading.Reading -> Column(bodyModifier.semantics(mergeDescendants = true) {}) {
                         val value = fmtPm(reading.primary)
-                        val pm25 = live.column(live?.thing?.air?.pm25)
+                        val pm25 = live.column(live?.airNow?.pm25)
                         FitText(
                             value,
                             style = if (value.length > 2 || portraitSize < 176.dp) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
@@ -370,6 +367,10 @@ internal fun MetricHeroCard(
                         heading = true,
                     )
                     is NowReading.SensorNotReady -> Column(bodyModifier) {
+                        // On a board with several particle sensors, the one this state is of.
+                        live.column(live?.airNow?.pm25)?.sensorName?.takeUnless { reading.state.absent }?.let {
+                            FitText(stringResource(Res.string.now_sensor_name, it), style = MaterialTheme.typography.titleMedium, color = quiet)
+                        }
                         BodyText(reading.state.titleText(), style = MaterialTheme.typography.headlineSmall, heading = true)
                         BodyText(reading.state.hintText(), style = MaterialTheme.typography.bodyMedium, color = quiet)
                     }
@@ -654,33 +655,6 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
 }
 
 /**
- * Detailed level, on the reviewed dictionary after the board acknowledged the opt-in: the
- * unvalidated batch estimate. Only a fresh valid count received after that acknowledgement is used.
- */
-@Composable
-internal fun BatchEstimateCard(live: LiveReading?, receivedAtEpochMs: Long?, config: ConfigSnapshot?, modifier: Modifier = Modifier) {
-    val fresh = rememberIsFresh(receivedAtEpochMs) && receivedAtEpochMs != null && receivedAtEpochMs >= (config?.atEpochMs ?: Long.MAX_VALUE)
-    val estimate = if (fresh) {
-        PlantowerBatchCandidate.estimate(
-            config?.config?.sensor?.serial,
-            config?.config?.sensor?.batchCandidate,
-            live?.pmValid == true,
-            live?.thing?.air?.gt03?.let { live.value(it.name) }?.toLong(),
-        )
-    } else {
-        null
-    }
-    BrandCard(modifier = modifier) {
-        val title = stringResource(Res.string.batch_title)
-        CardHeader(title, info = InfoContent(title, stringResource(Res.string.batch_explain, PlantowerBatchCandidate.FACTOR.toString())))
-        Text(
-            if (estimate != null) stringResource(SharedRes.string.batch_value, fmt(estimate)) else stringResource(Res.string.batch_waiting),
-            style = MaterialTheme.typography.titleLarge,
-        )
-    }
-}
-
-/**
  * Detailed level: the other particle sizes beside the hero's PM2.5. Developer adds the CF=1 raw
  * values, which are a sensor-internal correction and easy to misread.
  */
@@ -694,9 +668,8 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            val air = live?.thing?.air
-            for (pm in listOfNotNull(live.column(air?.pm10), live.column(air?.pm1))) {
-                BigValue(pm.localLabel(), if (showPm) fmt(live.value(pm.name)) else NO_VALUE, pm.displayUnit.orEmpty(), Modifier.weight(1f))
+            for (pm in particleSizes(live)) {
+                BigValue(pm.localLabel(), if (showPm) fmt(live?.value(pm.name)) else NO_VALUE, pm.displayUnit.orEmpty(), Modifier.weight(1f))
             }
         }
         if (!showPm) {
@@ -711,7 +684,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val cf1 = live?.thing?.air?.cf1.orEmpty().map { ds -> ds?.let { live?.value(it.name) } }
+        val cf1 = live?.airNow?.cf1.orEmpty().map { ds -> ds?.let { live?.value(it.name) } }
         if (level.developer && showPm && cf1.any { it != null }) {
             Spacer(Modifier.height(10.dp))
             Text(
@@ -729,7 +702,7 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
     val counts = particleBins(live).map { (label, column) -> label to live?.value(column)?.toLong() }
     BrandCard(modifier = modifier) {
         // Not uppercased. "µ".uppercase() is the Greek capital mu, which once rendered as "(MM)".
-        val sensor = live.column(live?.thing?.air?.gt03)?.sensorName
+        val sensor = live.column(live?.airNow?.gt03)?.sensorName
         Eyebrow(SensorNames.label(stringResource(Res.string.particles_title), sensor), uppercase = false, heading = true)
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -805,7 +778,7 @@ private fun BatteryValue(battery: ThingDatastream, power: BoardPower, live: Live
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            Text(live?.value(battery.name)?.toLong()?.let { "$it" } ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+            Text(live?.value(battery.name)?.let(::batteryPercentText) ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
             Spacer(Modifier.width(4.dp))
             FitText(
                 battery.displayUnit.orEmpty(),
@@ -899,10 +872,6 @@ internal fun StorageCard(
                 )
             },
             valueColor = if (status.sd == 0) warn else MaterialTheme.colorScheme.onSurface,
-        )
-        StatLine(
-            stringResource(Res.string.storage_rotation),
-            status.intervalSeconds?.let { s -> stringResource(Res.string.storage_minutes, s / 60) } ?: NO_VALUE,
         )
         if (level.developer) {
             status.openRowGroups?.let { StatLine(stringResource(Res.string.storage_open_row_groups), pluralStringResource(Res.plurals.row_groups, it, it)) }

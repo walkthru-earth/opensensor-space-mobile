@@ -55,8 +55,6 @@ data class DeviceInfo(
 data class DeviceStatus(
     /** Seconds since boot. */
     @SerialName("up_s") val upSeconds: Long? = null,
-    /** Rotation interval in seconds: 600 or 900; firmware v6 adds 1800 and 3600 (set over serial only). */
-    @SerialName("int_s") val intervalSeconds: Int? = null,
     /** Rows buffered in RAM, not yet in any file. */
     val buf: Int? = null,
     /**
@@ -151,8 +149,6 @@ data class DeviceStatus(
  */
 data class LiveSample(
     val seq: Long? = null,
-    /** monotonic_us */
-    val mono: Long? = null,
     /** Every other key by its key name, `utc` included. [LiveReading.utc] reads it through the template. */
     val values: Map<String, Double?> = emptyMap(),
     /** True when every key of the object was `null`, the board's overflow sample. */
@@ -166,10 +162,9 @@ data class LiveSample(
 
     companion object {
         const val SEQ = "seq"
-        const val MONO = "mono"
 
         /** The typed header fields, never read as values. */
-        val HEADER: Set<String> = setOf(SEQ, MONO)
+        val HEADER: Set<String> = setOf(SEQ)
 
         /** @throws IllegalArgumentException when [text] is not a JSON object. */
         fun parse(text: String): LiveSample {
@@ -184,7 +179,6 @@ data class LiveSample(
             }
             return LiveSample(
                 seq = obj.header(SEQ),
-                mono = obj.header(MONO),
                 values = values,
                 overflow = obj.isNotEmpty() && obj.values.all { it is JsonNull },
             )

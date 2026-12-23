@@ -11,8 +11,6 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ArchiveWriters
-import space.opensensor.archive.ClockAnchorStore
-import space.opensensor.archive.EmptyClockAnchorStore
 import space.opensensor.archive.HivePartition
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ParquetFile
@@ -25,8 +23,8 @@ import kotlin.time.Clock
  * start and whenever the engine adds a record without index columns.
  *
  * [indexed] describes one file. [backfill] walks records that were never indexed (or whose last try
- * failed) in small batches, idempotently, safe to interrupt anywhere. [estimateTimes] gives files
- * without UTC an estimated span once their boot has a clock (§4.6). A file the reader refuses gets
+ * failed) in small batches, idempotently, safe to interrupt anywhere. [clearEstimates] takes the
+ * estimated span an older app gave a file without UTC. A file the reader refuses gets
  * `indexError` and stays out of History. It remains in the archive untouched, the raw copy is the
  * source of truth and the index only describes it. Each row update runs under the thing gate of the
  * [writers], so a row the old file cleanup removed is never written back.
@@ -37,7 +35,6 @@ class ArchiveIndexRepair(
     private val io: CoroutineDispatcher = Dispatchers.Default,
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val log: (String) -> Unit = {},
-    private val clockAnchors: ClockAnchorStore = EmptyClockAnchorStore,
     /** The archive's one set of writer gates, shared with sync. Each row update runs under its thing gate. */
     private val writers: ArchiveWriters = ArchiveGates(),
     /** Resolves each file's board template for its valid row count. */
@@ -99,7 +96,8 @@ class ArchiveIndexRepair(
         } else {
             val index = ParquetFile.open(reader(), record.name).use { file ->
                 val footer = file.metadata.footer
-                require(footer == null || footer.thingId == record.thing) { "file metadata belongs to another thing" }
+                val owner = FooterOrigin.of(file.metadata.keyValueMetadata).thingId
+                require(owner == null || owner == record.thing) { "file metadata belongs to another thing" }
                 ParquetIndexer.index(file, templates).also { footer?.let(seen) }
             }
             record.copy(
@@ -152,14 +150,14 @@ class ArchiveIndexRepair(
         }
     }
 
-    /** Runs [backfill] until nothing is left, bounded, then [estimateTimes]. */
+    /** Runs [backfill] until nothing is left, bounded, then [clearEstimates]. */
     suspend fun backfillAll(maxBatches: Int = 50) {
         var remaining = maxBatches
         while (remaining > 0) {
             if (backfill() == 0) break
             remaining--
         }
-        estimateTimes()
+        clearEstimates()
     }
 
     /**
@@ -186,28 +184,24 @@ class ArchiveIndexRepair(
     private suspend fun neverIndexedWaiting(): Boolean = index.unindexed(1).any { it.awaitsIndex }
 
     /**
-     * §4.6, gives every unsynced file whose boot later received a clock an estimated UTC span, from
-     * indexed spans and persisted boot anchors. The footer carries no clock anchor, the rows and
-     * the sync receipts do. Measurement columns are not decoded. Records whose estimate is unchanged are not
-     * rewritten. Returns how many records changed.
+     * Takes the estimated UTC span off every record that still has one. An older app dated rows without
+     * UTC from their time since power on. No board has written such a row since firmware decision 0005,
+     * and decision 0008 dropped the column the estimate read, so a day built from the span would hold no
+     * row. The file itself stays in the archive. Returns how many records changed.
      */
-    suspend fun estimateTimes(): Int = mutex.withLock {
+    suspend fun clearEstimates(): Int = mutex.withLock {
         withContext(io) {
             var changed = 0
             for (thing in index.things()) {
-                val files = index.indexedForThing(thing)
-                val anchors = TimeEstimate.anchors(files.map { it.info() }, clockAnchors.anchors(thing))
-                for (f in files) {
-                    val updated = estimated(f, anchors)
-                    if (updated != f) {
-                        writers.withThing(f.thing) {
-                            index.update(f.key) { latest -> latest.copy(estFirstUtcNs = updated.estFirstUtcNs, estLastUtcNs = updated.estLastUtcNs, estAnchorFile = updated.estAnchorFile) }
-                        }
-                        changed++
+                for (f in index.indexedForThing(thing)) {
+                    if (f.estFirstUtcNs == null && f.estLastUtcNs == null && f.estAnchorFile == null) continue
+                    writers.withThing(f.thing) {
+                        index.update(f.key) { latest -> latest.copy(estFirstUtcNs = null, estLastUtcNs = null, estAnchorFile = null) }
                     }
+                    changed++
                 }
             }
-            if (changed > 0) log("estimated time for $changed files")
+            if (changed > 0) log("cleared the estimated time of $changed files")
             changed
         }
     }
@@ -281,16 +275,5 @@ class ArchiveIndexRepair(
             dictionarySha256 = indexed.dictionarySha256,
             templateSha256 = indexed.templateSha256,
         )
-
-        /** [file] with its estimate set from [anchors], or cleared when the anchor is gone or the file now has UTC. */
-        fun estimated(file: ArchiveRecord, anchors: Map<String, TimeEstimate.Anchor>): ArchiveRecord {
-            val span = TimeEstimate.span(file.info(), anchors)
-            val anchor = file.bootId?.let { anchors[it] }
-            return when {
-                span != null && anchor != null -> file.copy(estFirstUtcNs = span.first, estLastUtcNs = span.second, estAnchorFile = anchor.sourceFile)
-                file.estFirstUtcNs != null || file.estAnchorFile != null -> file.copy(estFirstUtcNs = null, estLastUtcNs = null, estAnchorFile = null)
-                else -> file
-            }
-        }
     }
 }

@@ -36,7 +36,7 @@ class StoredQcTest {
 
     private fun record(bytes: ByteArray, name: String = "humid.parquet"): ArchiveRecord {
         val file = ParquetFile.wrap(bytes)
-        val index = ParquetIndexer.index(file, templates = CoreS3Files)
+        val index = ParquetIndexer.index(file, templates = FileTemplates.BUNDLED)
         return ArchiveRecord(
             file.metadata.footer?.thingId ?: "thing-a", name, bytes.size.toLong(), 123, "hash", 1, "device",
             indexedAtEpochMs = 1, rows = index.rows, bootId = index.bootId, utcRows = index.utcRows,
@@ -53,7 +53,7 @@ class StoredQcTest {
         val record = record(bytes)
         val day = record.firstUtcNs!! / 86_400_000_000_000L
         val sink = MemorySink()
-        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = CoreS3Files, checks = checks)
+        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = FileTemplates.BUNDLED, checks = checks)
         assertNotNull(pass.daily)
         return Day(pass, ParquetFile.wrap(sink.toByteArray()))
     }
@@ -66,7 +66,7 @@ class StoredQcTest {
         assertEquals(Above100.id, day.file.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
         // The raw columns stay as measured, the flagged 170 included.
         val source = ParquetFile.wrap(humidPm25Parquet())
-        for (name in listOf(AirMetrics.PM25.column, "pm25_cf1_ug_m3", "relative_humidity_percent", "pms_status")) {
+        for (name in listOf(AirMetrics.PM25.column, "pm25_cf1_ug_m3", "relative_humidity_percent", "sensor_status")) {
             assertContentEquals(source.readColumn(name).doubleValues().toList(), day.file.readColumn(name).doubleValues().toList(), name)
         }
     }
@@ -111,11 +111,11 @@ class StoredQcTest {
     @Test
     fun theCheckIdIsPartOfTheDaySignature() {
         val record = record(humidPm25Parquet())
-        val plain = DeriveSignature.sourceLine(record, CoreS3Files, RowChecks.NONE)
-        val checked = DeriveSignature.sourceLine(record, CoreS3Files, above100)
+        val plain = DeriveSignature.sourceLine(record, FileTemplates.BUNDLED, RowChecks.NONE)
+        val checked = DeriveSignature.sourceLine(record, FileTemplates.BUNDLED, above100)
         assertEquals("$plain:q${Above100.id}", checked)
         val next = object : RowCheck by Above100 { override val id = "test-above-100-v2" }
-        assertTrue(checked != DeriveSignature.sourceLine(record, CoreS3Files, RowChecks { listOf(next) }))
+        assertTrue(checked != DeriveSignature.sourceLine(record, FileTemplates.BUNDLED, RowChecks { listOf(next) }))
     }
 
     @Test

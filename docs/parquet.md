@@ -171,21 +171,27 @@ statistic matches the values, `TIMESTAMPTZ` read, range pruning, `time_bucket`).
 
 ## Device file layouts (`UtcColumns`)
 
-CoreS3 v6.12 and v6.13 (schema `cores3-telemetry-v5`, dictionary `-v4` and `-v5`) and Waveshare v2.6
-(schema and dictionary `waveshare-sim7670g-telemetry-v4`) write `event_time_utc_us` and
-`clock_anchor_utc_us` as `TIMESTAMP(MICROS, isAdjustedToUTC=true)`. Older files on the phone carry
-`event_time_utc_ns` and `clock_anchor_utc_ns` as `TIMESTAMP(NANOS, UTC)`, and the first CoreS3 files
-left them unannotated. The name only finds the column. The scale comes from the logical type unit,
+All four boards write the lean columns of firmware decision 0008. `event_time_utc_us` is
+`TIMESTAMP(MICROS, isAdjustedToUTC=true)`, `boot_id` is an INT64 on every row, `sequence` and the flags are INT32, the
+PM values and `battery_percent` are FLOAT, and the status columns are UINT8. The footer holds what is the same for
+the whole file, the `clock` anchor, the `sensors` with their column prefix and the `health` counters
+(`OpenSensorFooter`). Metrics lists each sensor with its model, firmware, serial and prefix. The app checks that
+`health` is there and shows none of its counters. Older files on the phone carry `event_time_utc_ns` as `TIMESTAMP(NANOS, UTC)`, and the first
+CoreS3 files left it unannotated. The name only finds the column. The scale comes from the logical type unit,
 an unannotated INT64 under an old `*_ns` name reads as nanoseconds, and any other unannotated or non
 INT64 column under a UTC name is refused. One rule covers every unit (`UtcColumns.fitsNs`). A value
 whose nanoseconds would not fit a Long, before 1677 or past 2262, reads as null instead of wrapping,
 in a MICROS column as much as in a NANOS one. The reader exposes `LeafColumn.timestampUtcUnit` and `LeafColumn.fieldId`.
 
-Every leaf of a current device file has `field_id` = its 1-based position in the board's
-`telemetry_fields.inc`, and dictionaries are append only, so an id never changes meaning. Older
-files have no ids and are mapped by name. A newer schema string is never a reason to refuse a file.
+Every leaf of a current device file has the `field_id` its column has in `registry/columns.json` of
+stac-opensensor, one list for all boards. A name has one id, one type and one unit on every board
+(`BundledCatalogTest`). Older files have other ids or none, so the app finds columns by name. A newer schema
+string is never a reason to refuse a file.
 
-Both layouts stay readable. A file that is no longer listed by the device is not data loss. The app never uploads a file to the device
+An older layout still opens, exports and shows in Metrics, and has no History value. Its footer lacks the
+`clock`, `sensors` and `health` members, so `OpenSensorFooter` does not trust it and no template is looked up,
+not even one a board served before. Only its thing and purpose still count (`FooterOrigin`), so a benchmark copy
+or a file of another thing stays out of History. A file that is no longer listed by the device is not data loss. The app never uploads a file to the device
 and never asks the firmware to delete or rewrite one.
 
 ### Removing old files from the phone
@@ -199,8 +205,10 @@ MICROS file and a file whose footer does not parse are always kept. Purpose play
 `LegacyFileCleanup` (`:core:history`, both phones) runs a dry run first (`plan`), which reads every
 footer and changes nothing. A file whose footer cannot be read is counted as skipped and kept, and
 Settings shows that count, so it never reads as none found. The first unreadable footer's exception
-class is logged once per run. A UTC day range is inclusive and matches a file whose real or estimated
+class is logged once per run. A UTC day range is inclusive and matches a file whose UTC
 span overlaps it. A file the timeline cannot place is included only when no range is set.
+A `data_` file without a slot name is ignored here too (`DataFileName.isIgnored`), so this never
+removes one.
 
 `remove` may run while a sync runs. Each file is handled under its writer lease of the archive's one
 `DeviceCoordinator` (`:core:sync`), so a sync of the same file waits, and a sync that waited finds

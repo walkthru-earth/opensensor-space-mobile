@@ -308,7 +308,6 @@ fun TodayContent(
                                     onStop = { onAction(TodayAction.StopSync) }.takeIf { snapshot.sync.running && !snapshot.heldInBackground },
                                 )
                                 TodayCard.CLOCK -> ClockCard(status = snapshot.status, live = reading)
-                                TodayCard.BATCH_ESTIMATE -> BatchEstimateCard(reading, receivedAt, snapshot.config)
                                 TodayCard.READINGS -> ReadingsCard(reading, receivedAt, level)
                                 TodayCard.PARTICLES -> ParticlesCard(reading)
                                 TodayCard.METRICS -> MetricsCard(state)

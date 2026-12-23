@@ -18,7 +18,7 @@ class ConfigFieldTest {
         addAll(ConfigPatch.build { blePair(PairMode.FIXED).blePin("000000").clearBonds() }.keys)
         addAll(ConfigPatch.build { wifiOn(true).wifiSsid("home").wifiPsk("").lanOn(true).rotateToken() }.keys)
         addAll(ConfigPatch.build { location("", "").thingMobility(ThingMobility.FIXED) }.keys)
-        addAll(ConfigPatch.build { sensorIdentity("Acme", "X1", "X1-0042", batchCandidate = false) }.keys)
+        addAll(ConfigPatch.build { sensorIdentity("Acme", "X1", "X1-0042") }.keys)
         addAll(ConfigPatch.build { site(SiteField.entries.associateWith { "" }) }.keys)
         addAll(ConfigPatch.build { setupAck(version = 7, ack = 0) }.keys)
         addAll(UPLOAD_KEYS)
@@ -64,7 +64,6 @@ class ConfigFieldTest {
             "sensor.vendor" to ConfigGroup.SENSOR,
             "sensor.model" to ConfigGroup.SENSOR,
             "sensor.serial" to ConfigGroup.SENSOR,
-            "sensor.batch_candidate" to ConfigGroup.SENSOR,
             "owner.title" to ConfigGroup.SITE,
             "owner.provider" to ConfigGroup.SITE,
             "owner.url" to ConfigGroup.SITE,

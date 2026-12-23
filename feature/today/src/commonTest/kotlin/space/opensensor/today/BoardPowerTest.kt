@@ -10,8 +10,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BoardPowerTest {
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
-    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
+    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6")
 
     private fun stateOf(info: DeviceInfo, json: String): BatteryState? {
         val capabilities = DeviceCapabilities.from(info)
@@ -28,6 +28,14 @@ class BoardPowerTest {
         assertEquals(BatteryState.Kind.EXTERNAL_POWER, external?.kind)
         assertTrue(external!!.charging)
         assertFalse(stateOf(waveshare, """{"bstate":2}""")!!.charging)
+    }
+
+    /** A Waveshare gauge has no cap and can report more than a full battery. */
+    @Test
+    fun aGaugeAboveFullShowsAHundred() {
+        assertEquals("100", batteryPercentText(119.6))
+        assertEquals("88", batteryPercentText(87.5))
+        assertEquals("0", batteryPercentText(-1.0))
     }
 
     @Test

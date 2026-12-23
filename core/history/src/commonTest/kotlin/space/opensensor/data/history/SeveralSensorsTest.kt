@@ -16,8 +16,8 @@ class SeveralSensorsTest {
         AirFamily.install()
     }
 
-    private val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" }
-    private val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v1" }
+    private val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+    private val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" }
     private val union = MetricCatalog().union.value
     private val shown = Metrics.pickerOrder(union.filter { template.datastream(it.column) != null }, template)
 
@@ -25,41 +25,43 @@ class SeveralSensorsTest {
 
     @Test
     fun eachSensorKeepsItsOwnMetric() {
-        val property = assertNotNull(shown.firstOrNull { it.id == AirFamily.PM25_ATMOSPHERIC }).property
+        val property = assertNotNull(shown.firstOrNull { it.id == AirFamily.PM25 }).property
         val pm25 = shown.filter { it.property == property }
-        assertEquals(listOf("pm25_epa", "pm25_atmospheric_ug_m3", "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3"), pm25.map { it.id })
+        assertEquals(listOf("pm25_epa", "pm25_ug_m3", "sen6x_pm25_ug_m3", "sps30_pm25_ug_m3"), pm25.map { it.id })
         assertEquals(listOf("PMS5003T", "PMS5003T", "SEN63C", "SPS30"), pm25.map { it.sensorName })
         assertEquals(pm25.size, pm25.map { it.label }.toSet().size)
         // Only the column the view corrects is behind it. The other sensors have no corrected view.
-        assertEquals(listOf("pm25_epa", "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3"), Metrics.withoutViewedRaw(pm25).map { it.id })
+        assertEquals(listOf("pm25_epa", "sen6x_pm25_ug_m3", "sps30_pm25_ug_m3"), Metrics.withoutViewedRaw(pm25).map { it.id })
     }
 
+    /** Firmware decision 0008. The main sensor owns the plain names on every board, whichever model it is. */
     @Test
     fun oneColumnShowsAsEachBoardNamesIt() {
-        val spec = assertNotNull(union.firstOrNull { it.id == "pm25_mass_ug_m3" })
+        val spec = assertNotNull(union.firstOrNull { it.id == "pm25_ug_m3" })
         val here = Metrics.pickerOrder(listOf(spec), template).single()
         val there = Metrics.pickerOrder(listOf(spec), crowpanel).single()
-        assertEquals("SEN63C PM2.5 mass concentration", here.label)
+        assertEquals("PMS5003T" to "pms5003t", here.sensorName to here.procedure)
         assertEquals("PM2.5 mass concentration", there.label)
-        assertNull(there.sensorName)
-        // It is the CrowPanel's headline and not this board's.
-        assertEquals(false to true, here.primary to there.primary)
+        // Alone on its board, so no sensor name, but still its own sensor and checks.
+        assertEquals(null to "sen63c", there.sensorName to there.procedure)
+        assertEquals("" to "sen63c", here.check?.key to there.check?.key)
+        assertEquals(true to true, here.primary to there.primary)
     }
 
     @Test
     fun theHeadlineIsTheFirstSensorAndAnotherOnlyUnderItsOwnName() {
         assertEquals("pm25_epa", Metrics.defaultOf(shown)?.id)
-        val all = mapOf("pm25_atmospheric_ug_m3" to day(9f), "pm25_mass_ug_m3" to day(20f), "sps30_pm25_mass_ug_m3" to day(30f))
+        val all = mapOf("pm25_ug_m3" to day(9f), "sen6x_pm25_ug_m3" to day(20f), "sps30_pm25_ug_m3" to day(30f))
         assertEquals("PMS5003T" to 9f, LatestDays.latest(all, shown)?.let { it.metric.sensorName to it.mean })
         // Without a reading of the first sensor the next one shows, named, never in the first one's place.
-        val without = LatestDays.latest(all - "pm25_atmospheric_ug_m3" + ("co2_ppm" to day(500f)), shown)
+        val without = LatestDays.latest(all - "pm25_ug_m3" + ("co2_ppm" to day(500f)), shown)
         assertEquals("SEN63C" to 20f, without?.let { it.metric.sensorName to it.mean })
     }
 
     /** Two sensors and two quantities, each with a stored column and a corrected view. */
     @Test
     fun aCorrectedViewStandsForItsOwnColumnOnly() {
-        val stored = assertNotNull(shown.firstOrNull { it.id == AirFamily.PM25_ATMOSPHERIC })
+        val stored = assertNotNull(shown.firstOrNull { it.id == AirFamily.PM25 })
         val view = assertNotNull(shown.firstOrNull { it.id == "pm25_epa" })
         val humidity = assertNotNull(shown.firstOrNull { it.id == AirFamily.RELATIVE_HUMIDITY }).property
         fun of(spec: MetricSpec, id: String, procedure: String, primary: Boolean = false) =

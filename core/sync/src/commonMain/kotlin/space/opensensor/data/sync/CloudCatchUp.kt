@@ -7,6 +7,7 @@ import space.opensensor.archive.FileIdentity
 import space.opensensor.archive.HivePartition
 import space.opensensor.archive.PrunedFile
 import space.opensensor.data.protocol.SafeName
+import space.opensensor.model.DataFileName
 import space.opensensor.model.FileChecksum
 
 /**
@@ -52,7 +53,7 @@ sealed interface CatchUpDecision {
 }
 
 enum class SkipReason {
-    /** The archive holds this file, the same Thing, File Item id and SHA-256. */
+    /** The archive holds this file, the same Thing, Hive path and SHA-256. */
     SAME_FILE,
 
     /** The archive holds this name at this size, but one side has no checksum to prove the bytes. */
@@ -76,7 +77,7 @@ enum class SkipReason {
     /** A key of another Thing. */
     OTHER_THING,
 
-    /** Not a dated Parquet file of a known prefix, such as an Item, a Collection or an unsynced file. */
+    /** Not a dated Parquet file of a known prefix, such as an Item, a Collection or a file with an ignored name. */
     NOT_A_DATA_FILE,
 }
 
@@ -129,9 +130,9 @@ data class CatchUpPlan(val thing: String, val entries: List<CatchUpEntry>) {
  * (#273). It is pure and does no I/O. A reader downloads [CatchUpPlan.toFetch] and commits each file
  * with the same size, CRC-32 and `PAR1` checks as a device download.
  *
- * - **Same file.** A board file whose File Item id and checksum match an archived file is skipped, so
- *   its rows are never stored or counted twice. Any other file, such as a compacted day file, is
- *   matched by its full Hive name, since its bare name repeats across days.
+ * - **Same file.** A file is matched by its full Hive path, never by its bare name, since `data_1300`
+ *   and a compacted day file come back every day. The same path and checksum is skipped, so its rows
+ *   are never stored or counted twice.
  * - **Never a second copy.** Bytes already archived under another name are skipped, a name already
  *   archived is never fetched again, and a file the listing repeats is planned once.
  * - **Never overwrite.** The same name with other bytes is a conflict, left for the owner.
@@ -148,17 +149,17 @@ object CatchUpPlanner {
         archived: Collection<ArchiveRecord>,
         pruned: Collection<PrunedFile> = emptyList(),
     ): CatchUpPlan {
-        val mine = archived.filter { it.thing == thing }
-        val byKey = mine.groupBy { matchKey(it.name) }
+        val mine = archived.filter { it.thing == thing && !DataFileName.isIgnored(it.name) }
+        val byName = mine.groupBy { it.name }
         val bySha = mine.filter { it.sha256.isNotEmpty() }.groupBy { it.sha256 }
         // Removed files by name, each with the sizes it was removed at. Another size is another file.
-        val removed = pruned.filter { it.thing == thing }.groupBy({ matchKey(it.name) }, { it.bytes })
+        val removed = pruned.filter { it.thing == thing }.groupBy({ it.name }, { it.bytes })
             .mapValues { (_, sizes) -> sizes.toSet() }
 
         // The tree of each UTC day. The archive decides first, then any raw file in the listing. Raw
         // files of a compacted day are settled before the repeat check, so they never stand for a
         // raw file of another day.
-        val (archivedRaw, archivedCompacted) = mine.partition { FileIdentity.isBoardFile(it.name) }
+        val (archivedRaw, archivedCompacted) = mine.partition { DataFileName.isSlot(it.name) }
         val rawDays = archivedRaw.mapNotNullTo(HashSet()) { dayOf(it.name) }
         val compactedDays = archivedCompacted.mapNotNullTo(HashSet()) { dayOf(it.name) } - rawDays
         val archivedRollUps = archivedCompacted.groupBy { dayOf(it.name) }
@@ -179,13 +180,13 @@ object CatchUpPlanner {
                 at.kind == CloudFileKind.COMPACTED && at.utcDate in rawDays -> skip(SkipReason.RAW_COVERS_DAY)
                 // The archive holds this day's compacted file, so the archive decides, never the listing.
                 at.kind == CloudFileKind.COMPACTED && at.utcDate in compactedDays ->
-                    againstArchive(at, byKey, bySha, removed).let { decision ->
+                    againstArchive(at, byName, bySha, removed).let { decision ->
                         if (decision != CatchUpDecision.Fetch) return@let decision
                         CatchUpDecision.Conflict(ConflictReason.DAY_HAS_OTHER_FILE, archivedRollUps[at.utcDate]?.firstOrNull())
                     }
                 at.kind == CloudFileKind.COMPACTED -> oneCompactedPerDay(at, listedCompacted.getValue(at.utcDate))
-                    ?: againstArchive(at, byKey, bySha, removed)
-                else -> repeats[index] ?: againstArchive(at, byKey, bySha, removed)
+                    ?: againstArchive(at, byName, bySha, removed)
+                else -> repeats[index] ?: againstArchive(at, byName, bySha, removed)
             }
             CatchUpEntry(at.remote, at.kind, at.name, at.utcDate, decision)
         }
@@ -211,16 +212,7 @@ object CatchUpPlanner {
         val name: String?,
         val utcDate: String?,
         val decision: CatchUpDecision? = null,
-    ) {
-        val key: String? get() = name?.let(::matchKey)
-    }
-
-    /**
-     * What names one file within a Thing. A board file's File Item id, the same in every tree and
-     * folder. Any other file's full Hive name, since its bare name, such as `day.parquet`, repeats
-     * across days. An id has no slash and a Hive name always has one, so the two never meet.
-     */
-    private fun matchKey(name: String): String = if (FileIdentity.isBoardFile(name)) FileIdentity.itemIdOf(name) else name
+    )
 
     private fun dayOf(name: String): String? = (HivePartition.of(name) as? HivePartition.Dated)?.isoDate
 
@@ -235,7 +227,7 @@ object CatchUpPlanner {
             ?: return Located(remote, CloudFileKind.OTHER, null, null, skip(SkipReason.NOT_A_DATA_FILE))
         val name = remote.key.removePrefix(root)
         val partition = HivePartition.of(name)
-        if (!SafeName.isValid(name) || partition !is HivePartition.Dated) {
+        if (!SafeName.isValid(name) || partition !is HivePartition.Dated || DataFileName.isIgnored(name)) {
             return Located(remote, kind, null, null, skip(SkipReason.NOT_A_DATA_FILE))
         }
         if (partition.thing != thing) return Located(remote, kind, name, partition.isoDate, skip(SkipReason.OTHER_THING))
@@ -243,15 +235,15 @@ object CatchUpPlanner {
     }
 
     /**
-     * Per listing index, the decision of a raw file the listing holds more than once, by [matchKey]
-     * or by checksum. A group that agrees plans one file and skips the rest, the first that carries a
-     * checksum, so its proof reaches [CatchUpPlan.uploaded]. A group with other bytes for one name is
+     * Per listing index, the decision of a raw file the listing holds more than once, by its full
+     * Hive path or by checksum. A group that agrees plans one file and skips the rest, the first that
+     * carries a checksum, so its proof reaches [CatchUpPlan.uploaded]. A group with other bytes for one name is
      * a conflict in every key, so neither copy is picked by chance.
      */
     private fun repeatsInListing(located: List<Located>): Map<Int, CatchUpDecision> {
         val out = HashMap<Int, CatchUpDecision>()
         val open = located.withIndex().filter { it.value.decision == null && it.value.kind == CloudFileKind.RAW }
-        for (group in open.groupBy { it.value.key }.values) {
+        for (group in open.groupBy { it.value.name }.values) {
             if (group.size < 2) continue
             if (!agree(group.map { it.value })) {
                 group.forEach { out[it.index] = CatchUpDecision.Conflict(ConflictReason.LISTING_DISAGREES) }
@@ -274,12 +266,12 @@ object CatchUpPlanner {
 
     private fun againstArchive(
         at: Located,
-        byKey: Map<String, List<ArchiveRecord>>,
+        byName: Map<String, List<ArchiveRecord>>,
         bySha: Map<String, List<ArchiveRecord>>,
         removed: Map<String, Set<Long>>,
     ): CatchUpDecision {
         val sha = at.remote.sha256
-        val local = byKey[at.key].orEmpty()
+        val local = byName[at.name].orEmpty()
         if (local.isNotEmpty()) {
             if (sha != null) {
                 local.firstOrNull { it.sha256 == sha }?.let { return skip(SkipReason.SAME_FILE) }
@@ -294,7 +286,7 @@ object CatchUpPlanner {
             return skip(SkipReason.SAME_NAME_UNPROVEN)
         }
         if (sha != null && bySha[sha] != null) return skip(SkipReason.SAME_BYTES_OTHER_NAME)
-        if (at.remote.bytes in removed[at.key].orEmpty()) return skip(SkipReason.REMOVED_BY_USER)
+        if (at.remote.bytes in removed[at.name].orEmpty()) return skip(SkipReason.REMOVED_BY_USER)
         return CatchUpDecision.Fetch
     }
 

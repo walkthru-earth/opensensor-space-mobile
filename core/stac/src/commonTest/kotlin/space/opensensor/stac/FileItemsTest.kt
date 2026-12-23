@@ -29,8 +29,7 @@ class FileItemsTest {
         mobility: Mobility?,
         template: space.opensensor.model.BoardTemplate = coreS3Template,
         name: String = FILE_NAME,
-        form: ItemForm = ItemForm.I1_COLLECTION_PARENT,
-    ) = FileItems.build(name, ByteArrayReader(bytes), footer(mobility), template, PUBLISHED_RES, form, h3)
+    ) = FileItems.build(name, ByteArrayReader(bytes), footer(mobility), template, PUBLISHED_RES, h3)
 
     private fun json(result: FileItemResult): JsonObject = Json.parseToJsonElement(assertIs<FileItemResult.Item>(result).json).jsonObject
 
@@ -66,7 +65,7 @@ class FileItemsTest {
     fun aPublishedResOutsideH3IsRefused() {
         val bytes = deviceFile(rowsIn(OSU_CELL, 6))
         for (res in listOf(-1, H3Index.MAX_RES + 1)) {
-            assertFailsWith<IllegalArgumentException> { FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED), coreS3Template, res, ItemForm.I1_COLLECTION_PARENT, h3) }
+            assertFailsWith<IllegalArgumentException> { FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED), coreS3Template, res, h3) }
         }
     }
 
@@ -74,8 +73,8 @@ class FileItemsTest {
     fun fixedThingGetsItsCellPolygonAndGridCode() {
         val bytes = deviceFile(rowsIn(OSU_CELL, 6))
         val result = assertIs<FileItemResult.Item>(item(bytes, Mobility.FIXED))
-        assertEquals("data_1300_0f3a9c2e5b7d41e8a6c3f0b2d9e4a713_2881-3240-0", result.id)
-        assertEquals("thing=$THING/year=2026/month=10/day=24/${result.id}.json", result.sidecarPath)
+        assertEquals("2026-10-24_data_1300", result.id)
+        assertEquals("thing=$THING/year=2026/month=10/day=24/data_1300.json", result.sidecarPath)
 
         val item = json(result)
         assertEquals("Feature", item["type"]!!.jsonPrimitive.content)
@@ -99,10 +98,11 @@ class FileItemsTest {
         assertEquals(FileItems.EXTENSIONS, item["stac_extensions"]!!.jsonArray.map { it.jsonPrimitive.content })
         val links = item["links"]!!.jsonArray.map { it.jsonObject["rel"]!!.jsonPrimitive.content }
         assertEquals(listOf("root", "parent", "collection"), links, "the profile's order")
+        assertEquals("../catalog.json", item["links"]!!.jsonArray[1].jsonObject["href"]!!.jsonPrimitive.content)
 
         val data = item["assets"]!!.jsonObject["data"]!!.jsonObject
         assertEquals("./$FILE_NAME", data["href"]!!.jsonPrimitive.content, "relative, so the Item stays valid when its folder moves")
-        assertEquals(setOf("href", "type", "roles", "file:size", "file:checksum", "table:row_count", "table:columns"), data.keys)
+        assertEquals(setOf("href", "type", "roles", "title", "description", "file:size", "file:checksum", "table:row_count", "table:columns"), data.keys)
         assertEquals(6, data["table:row_count"]!!.jsonPrimitive.int)
         assertEquals(bytes.size.toLong(), data["file:size"]!!.jsonPrimitive.long)
         val sha = Sha256().apply { update(bytes, 0, bytes.size) }.digest().toHex()
@@ -313,13 +313,12 @@ class FileItemsTest {
         val bytes = deviceFile(rowsIn(OSU_CELL))
         assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_unsynced_0001_ab_1-2-0.parquet"))
         assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "day_2026-10-24.parquet"))
-        assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_1300_0F3A9C2E5B7D41E8A6C3F0B2D9E4A713_2881-3240-0.parquet"))
-        assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_1300_0f3a_2881-3240-0.parquet"))
+        assertEquals(FileItemResult.NotDatedFile, item(bytes, Mobility.FIXED, name = "data_1300_${BOOT}_2881-3240-0.parquet"))
         assertEquals(FileItemResult.NoMobility, item(bytes, null))
-        assertEquals(FileItemResult.NoThingId, FileItems.build(FILE_NAME, ByteArrayReader(bytes), null, coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3))
+        assertEquals(FileItemResult.NoThingId, FileItems.build(FILE_NAME, ByteArrayReader(bytes), null, coreS3Template, PUBLISHED_RES, h3))
         assertEquals(
             FileItemResult.NoThingId,
-            FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED, thing = "not-a-uuid"), coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3),
+            FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED, thing = "not-a-uuid"), coreS3Template, PUBLISHED_RES, h3),
         )
         assertEquals(FileItemResult.NoRows, item(deviceFile(emptyList()), Mobility.FIXED))
     }
@@ -328,7 +327,7 @@ class FileItemsTest {
     fun onlyTelemetryFilesGetAnItem() {
         // A benchmark copy repeats rows of a telemetry file, so even a dated name and a located row give none.
         val bytes = deviceFile(rowsIn(OSU_CELL))
-        fun purpose(value: String?) = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(purpose = value), coreS3Template, PUBLISHED_RES, ItemForm.I1_COLLECTION_PARENT, h3)
+        fun purpose(value: String?) = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(purpose = value), coreS3Template, PUBLISHED_RES, h3)
         assertIs<FileItemResult.Item>(purpose("telemetry"))
         assertEquals(FileItemResult.NotTelemetry("codec-comparison-duplicate-rows"), purpose("codec-comparison-duplicate-rows"))
         assertEquals(FileItemResult.NotTelemetry("Telemetry"), purpose("Telemetry"))
@@ -344,15 +343,15 @@ class FileItemsTest {
             Row((HOUR_S + 20) * 1_000_000L, OSU_CELL, pmsStatus = 2, pm25 = 0, temperature = null),
             Row((HOUR_S + 30) * 1_000_000L, OSU_CELL, pmsStatus = 4, pm25 = null, temperature = Float.NaN),
         )
-        val columns = json(item(deviceFile(rows), Mobility.FIXED))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"]!!.jsonArray
+        val columns = json(item(deviceFile(rows), Mobility.FIXED, waveshareTemplate))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"]!!.jsonArray
         val byName = columns.associateBy { it.jsonObject["name"]!!.jsonPrimitive.content }
-        assertEquals(setOf("pm25_atmospheric_ug_m3", "ambient_temperature_c"), byName.keys, "only measurements the file holds")
+        assertEquals(setOf("pm25_ug_m3", "ambient_temperature_c"), byName.keys, "only measurements the file holds")
 
-        val pm25 = byName.getValue("pm25_atmospheric_ug_m3").jsonObject
-        assertEquals("int32", pm25["type"]!!.jsonPrimitive.content)
+        val pm25 = byName.getValue("pm25_ug_m3").jsonObject
+        assertEquals("float", pm25["type"]!!.jsonPrimitive.content)
         val pm = pm25["statistics"]!!.jsonObject
-        assertEquals(9L, pm["minimum"]!!.jsonPrimitive.long)
-        assertEquals(22L, pm["maximum"]!!.jsonPrimitive.long)
+        assertEquals(9.0, pm["minimum"]!!.jsonPrimitive.double)
+        assertEquals(22.0, pm["maximum"]!!.jsonPrimitive.double)
         assertEquals(15.5, pm["mean"]!!.jsonPrimitive.double)
         assertEquals(50.0, pm["valid_percent"]!!.jsonPrimitive.double)
         assertEquals(setOf("minimum", "maximum", "mean", "valid_percent"), pm.keys, "the profile's statistics")
@@ -368,7 +367,7 @@ class FileItemsTest {
     fun aColumnWithNoValidRowHasOnlyItsValidPercent() {
         val rows = rowsIn(OSU_CELL, 3).map { it.copy(pmsStatus = 1) }
         val columns = json(item(deviceFile(rows), Mobility.FIXED))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"] as JsonArray
-        val pm = columns.first { it.jsonObject["name"]!!.jsonPrimitive.content == "pm25_atmospheric_ug_m3" }.jsonObject["statistics"]!!.jsonObject
+        val pm = columns.first { it.jsonObject["name"]!!.jsonPrimitive.content == "pm25_ug_m3" }.jsonObject["statistics"]!!.jsonObject
         assertEquals(setOf("valid_percent"), pm.keys)
         assertEquals("0", pm["valid_percent"]!!.jsonPrimitive.content)
     }
@@ -393,14 +392,10 @@ class FileItemsTest {
 
     @Test
     fun thePartitionIsTheDateOfTheRotationWindow() {
-        // 13:17:30 falls in the 13:10, 13:15, 13:00 and 13:00 windows of 600, 900, 1800 and 3600 s.
-        val ns = (HOUR_S + 17 * 60 + 30) * 1_000_000_000L
-        assertEquals(HOUR_S + 600, FileItems.windowStart(ns, 600))
-        assertEquals(HOUR_S + 900, FileItems.windowStart(ns, 900))
-        assertEquals(HOUR_S, FileItems.windowStart(ns, 1800))
-        assertEquals(HOUR_S, FileItems.windowStart(ns, 3600))
+        // 13:17:30 falls in the slot of 13:15.
+        assertEquals(HOUR_S + 900, FileItems.windowStart((HOUR_S + 17 * 60 + 30) * 1_000_000_000L))
         // The window never crosses a day, so 23:59:59 stays on its own date.
-        assertEquals("thing=$THING/year=2026/month=10/day=24/x.json", FileItems.sidecarPath(THING, FileItems.windowStart((HOUR_S + 39_599) * 1_000_000_000L, 3600), "x"))
+        assertEquals("thing=$THING/year=2026/month=10/day=24/x.json", FileItems.sidecarPath(THING, FileItems.windowStart((HOUR_S + 39_599) * 1_000_000_000L), "x"))
         assertEquals("thing=$THING/year=2026/month=01/day=05/x.json", FileItems.sidecarPath(THING, 1_767_571_200L, "x"))
     }
 
@@ -408,7 +403,7 @@ class FileItemsTest {
     fun aFileNamedAfterAnotherWindowGetsNoItem() {
         // The first row is 13:00:00, so a 900 s board names the file 1300, never 1315.
         val bytes = deviceFile(rowsIn(OSU_CELL))
-        assertEquals(FileItemResult.WindowMismatch("1315", "1300"), item(bytes, Mobility.FIXED, name = FILE_NAME.replace("_1300_", "_1315_")))
+        assertEquals(FileItemResult.WindowMismatch("1315", "1300"), item(bytes, Mobility.FIXED, name = "data_1315.parquet"))
         val late = deviceFile(rowsIn(OSU_CELL).map { it.copy(utcUs = it.utcUs!! + 16 * 60 * 1_000_000L) })
         assertEquals(FileItemResult.WindowMismatch("1300", "1315"), item(late, Mobility.FIXED))
         val booted = deviceFile(rowsIn(OSU_CELL).map { it.copy(utcUs = it.utcUs!! + 7 * 60 * 1_000_000L) })
@@ -419,7 +414,7 @@ class FileItemsTest {
     fun aCellFaultIsReportedBeforeAWindowFault() {
         // `scripts/canonical.mjs` checks the cells before the HHMM window, so a file with both faults
         // gets the cell reason. Each file below is also named 1315 while its first row is at 13:00.
-        val wrongName = FILE_NAME.replace("_1300_", "_1315_")
+        val wrongName = "data_1315.parquet"
         fun build(rows: List<Row>, mobility: Mobility = Mobility.FIXED, withCells: Boolean = true) =
             item(deviceFile(rows, withCells), mobility, name = wrongName)
         assertEquals(FileItemResult.WindowMismatch("1315", "1300"), build(rowsIn(OSU_CELL)))
@@ -440,7 +435,6 @@ class FileItemsTest {
             footer(Mobility.FIXED).copy(rotationIntervalS = null),
             coreS3Template,
             PUBLISHED_RES,
-            ItemForm.I1_COLLECTION_PARENT,
             h3,
         )
         assertEquals(FileItemResult.NoRotationWindow, result)
@@ -454,48 +448,50 @@ class FileItemsTest {
             footer(Mobility.FIXED).copy(rotationIntervalS = rotationS),
             coreS3Template,
             PUBLISHED_RES,
-            ItemForm.I1_COLLECTION_PARENT,
             h3,
         )
-        // 300 divides an hour but is not one of 600, 900, 1800 or 3600, so stac and the board refuse it.
-        assertEquals(FileItemResult.NoRotationWindow, build(300))
+        for (other in listOf(300L, 600L, 1800L, 3600L)) assertEquals(FileItemResult.NoRotationWindow, build(other))
         // Checked right after the Thing and mobility, before the rows, as `scripts/canonical.mjs` does.
         assertEquals(FileItemResult.NoRotationWindow, build(300, rows = emptyList()))
-        assertIs<FileItemResult.Item>(build(3600))
+        assertIs<FileItemResult.Item>(build(900))
+    }
+
+    /** Six rows from 13:00:00 with the sequence 100 to 105, stored out of order as a file may. */
+    private fun slotRows() = rowsIn(OSU_CELL).reversed()
+
+    private fun slotItem(name: String = "data_1300.parquet", footer: space.opensensor.data.history.OpenSensorFooter = footer(Mobility.FIXED), rows: List<Row> = slotRows()) =
+        FileItems.build(name, ByteArrayReader(deviceFile(rows)), footer, coreS3Template, PUBLISHED_RES, h3)
+
+    @Test
+    fun aSlotNameItemHasTheDateInItsIdAndCarriesWhatTheNameLost() {
+        for (stem in listOf("data_1300", "data_1300_02")) {
+            val result = assertIs<FileItemResult.Item>(slotItem("$stem.parquet"))
+            assertEquals("2026-10-24_$stem", result.id)
+            assertEquals("thing=$THING/year=2026/month=10/day=24/$stem.json", result.sidecarPath)
+            val item = json(result)
+            assertEquals(result.id, item["id"]!!.jsonPrimitive.content)
+            assertEquals("./$stem.parquet", item["assets"]!!.jsonObject["data"]!!.jsonObject["href"]!!.jsonPrimitive.content)
+            val properties = item["properties"]!!.jsonObject
+            assertEquals(BOOT, properties[FileItems.BOOT_ID]!!.jsonPrimitive.content)
+            assertEquals(listOf(100L, 105L), properties[FileItems.SEQUENCE_RANGE]!!.jsonArray.map { it.jsonPrimitive.long })
+            assertEquals(4L, properties[FileItems.FILE_COUNTER]!!.jsonPrimitive.long)
+        }
     }
 
     @Test
-    fun theTwoFormsDifferOnlyInTheParentLinkAndTheAssetTitle() {
-        val bytes = deviceFile(rowsIn(OSU_CELL))
-        val i1 = json(item(bytes, Mobility.FIXED))
-        val i2 = json(item(bytes, Mobility.FIXED, form = ItemForm.I2_CATALOG_PARENT))
-        fun hrefs(item: JsonObject) = item["links"]!!.jsonArray.map { it.jsonObject["rel"]!!.jsonPrimitive.content to it.jsonObject["href"]!!.jsonPrimitive.content }
-        assertEquals(listOf("root" to "../../../../catalog.json", "parent" to "../../../collection.json", "collection" to "../../../collection.json"), hrefs(i1))
-        assertEquals(listOf("root" to "../../../../catalog.json", "parent" to "../catalog.json", "collection" to "../../../collection.json"), hrefs(i2))
-        val data1 = i1["assets"]!!.jsonObject["data"]!!.jsonObject
-        val data2 = i2["assets"]!!.jsonObject["data"]!!.jsonObject
-        assertFalse("title" in data1 || "description" in data1)
-        assertEquals(FileItems.DATA_TITLE, data2["title"]!!.jsonPrimitive.content)
-        assertEquals(FileItems.DATA_DESCRIPTION, data2["description"]!!.jsonPrimitive.content)
-        // Printed after roles and before file:size, as stac-opensensor dbcc4a41 orders them.
-        assertEquals(listOf("href", "type", "roles", "title", "description", "file:size"), data2.keys.take(6))
-        assertEquals(data1, JsonObject(data2 - "title" - "description"))
-        assertEquals(i1 - "links" - "assets", i2 - "links" - "assets")
-        assertEquals(ItemForm.I1_COLLECTION_PARENT, ItemForm.ofParent("../../../collection.json"))
-        assertEquals(ItemForm.I2_CATALOG_PARENT, ItemForm.ofParent("../catalog.json"))
-        assertNull(ItemForm.ofParent("../../catalog.json"))
-        assertNull(ItemForm.ofParent(null))
+    fun aSlotNameWithoutOneOfItsFactsGetsNoItem() {
+        assertEquals(FileItemResult.NoSlotFact(SlotFact.FILE_COUNTER), slotItem(footer = footer(Mobility.FIXED).copy(fileCounter = null)))
+        assertEquals(FileItemResult.NoSlotFact(SlotFact.BOOT_ID), slotItem(footer = footer(Mobility.FIXED).copy(bootId = null)))
+        assertEquals(FileItemResult.NoSlotFact(SlotFact.SEQUENCE), slotItem(rows = rowsIn(OSU_CELL).map { it.copy(sequence = null) }))
+        assertEquals(FileItemResult.NoSlotFact(SlotFact.SEQUENCE), slotItem(rows = slotRows().mapIndexed { i, row -> if (i == 2) row.copy(sequence = null) else row }))
     }
 
     @Test
-    fun oldFirmwareFilesGetNoItemInEitherForm() {
-        // Firmware before 2a467cd could name a file after another window or rotate every 300 s.
-        val bytes = deviceFile(rowsIn(OSU_CELL))
-        val wrongName = FILE_NAME.replace("_1300_", "_1315_")
-        for (form in ItemForm.entries) {
-            assertEquals(FileItemResult.WindowMismatch("1315", "1300"), item(bytes, Mobility.FIXED, name = wrongName, form = form), "$form")
-            val rotated = FileItems.build(FILE_NAME, ByteArrayReader(bytes), footer(Mobility.FIXED).copy(rotationIntervalS = 300), coreS3Template, PUBLISHED_RES, form, h3)
-            assertEquals(FileItemResult.NoRotationWindow, rotated, "$form")
+    fun aSlotNameIsAlwaysAWindowOf900Seconds() {
+        assertEquals(FileItemResult.NoRotationWindow, slotItem(footer = footer(Mobility.FIXED).copy(rotationIntervalS = 1800)))
+        assertEquals(FileItemResult.WindowMismatch("1315", "1300"), slotItem("data_1315.parquet"))
+        for (name in listOf("data_1307.parquet", "data_1300_01.parquet", "data_1300_100.parquet", "thing=$THING/data_1300.parquet")) {
+            assertEquals(FileItemResult.NotDatedFile, slotItem(name), name)
         }
     }
 }

@@ -27,8 +27,8 @@ class ThingTest {
         assertEquals(30.0, collection.sampleIntervalS)
         assertEquals(CORES3_DICT, collection.dict)
         assertEquals(DESC_A, collection.desc)
-        assertEquals("PM2.5", collection.columnTitles["pm25_atmospheric_ug_m3"])
-        assertEquals("who-2021-pm25", collection.columnScales["pm25_atmospheric_ug_m3"])
+        assertEquals("PM2.5", collection.columnTitles["pm25_ug_m3"])
+        assertEquals("who-2021-pm25", collection.columnScales["pm25_ug_m3"])
         val scale = collection.scales.getValue("who-2021-pm25")
         assertEquals(5.0, scale.guideline)
         assertEquals("ug/m3", scale.unit)
@@ -44,8 +44,8 @@ class ThingTest {
         assertEquals(CORES3_DICT, thing.dict)
         assertEquals("mood", thing.profile.hero)
         // The Collection scale makes PM2.5 the first measurement with a scale.
-        assertEquals("pm25_atmospheric_ug_m3", thing.primary?.name)
-        val pm25 = thing.datastream("pm25_atmospheric_ug_m3")!!
+        assertEquals("pm25_ug_m3", thing.primary?.name)
+        val pm25 = thing.datastream("pm25_ug_m3")!!
         // The Collection title is untagged, so every language reads it.
         assertEquals("PM2.5", pm25.label("ar"))
         assertEquals("who-2021-pm25", pm25.scale?.id)
@@ -56,23 +56,23 @@ class ThingTest {
         assertEquals(0, thing.datastream("battery_percent")!!.decimals)
         assertEquals(2, thing.datastream("imu_temperature_c")!!.decimals)
         assertEquals("°C", thing.datastream("imu_temperature_c")!!.displayUnit)
-        assertEquals("Particle sensor status", thing.datastream("pms_status")!!.label("en"))
+        assertEquals("Particle sensor status", thing.datastream("sensor_status")!!.label("en"))
         // The registry label of PM10, which has the registry WHO scale.
-        assertEquals("PM10 mass concentration", thing.datastream("pm10_atmospheric_ug_m3")!!.label("en"))
-        assertEquals("تركيز كتلة الجسيمات PM10", thing.datastream("pm10_atmospheric_ug_m3")!!.label("ar"))
-        assertEquals("who-2021-pm10", thing.datastream("pm10_atmospheric_ug_m3")!!.scale?.id)
+        assertEquals("PM10 mass concentration", thing.datastream("pm10_ug_m3")!!.label("en"))
+        assertEquals("تركيز كتلة الجسيمات PM10", thing.datastream("pm10_ug_m3")!!.label("ar"))
+        assertEquals("who-2021-pm10", thing.datastream("pm10_ug_m3")!!.scale?.id)
         // The CF=1 column has a registry entry without a scale, so it stays neutral.
         assertNull(thing.datastream("pm25_cf1_ug_m3")!!.scale)
-        assertEquals("pm25_atmospheric_ug_m3", thing.datastreamForLiveKey("pm25")?.name)
+        assertEquals("pm25_ug_m3", thing.datastreamForLiveKey("pm25")?.name)
         assertNull(thing.datastreamForLiveKey("zzz"))
     }
 
     @Test
     fun aHiddenColumnIsNeverPrimary() {
-        val hidden = profile.copy(hidden = setOf("pm25_atmospheric_ug_m3", "pm10_atmospheric_ug_m3"))
-        assertEquals("pm1_atmospheric_ug_m3", Thing.join("s", cores3, hidden).primary?.name)
-        val named = collection.copy(primary = "pm25_atmospheric_ug_m3")
-        assertEquals("pm1_atmospheric_ug_m3", Thing.join("s", cores3, hidden, named).primary?.name)
+        val hidden = profile.copy(hidden = setOf("pm25_ug_m3", "pm10_ug_m3"))
+        assertEquals("pm1_ug_m3", Thing.join("s", cores3, hidden).primary?.name)
+        val named = collection.copy(primary = "pm25_ug_m3")
+        assertEquals("pm1_ug_m3", Thing.join("s", cores3, hidden, named).primary?.name)
     }
 
     @Test
@@ -81,7 +81,7 @@ class ThingTest {
         assertEquals("battery_percent", named.primary)
         assertEquals("battery_percent", Thing.join("s", cores3, collection = named).primary?.name)
         // A primary the template lacks is skipped.
-        assertEquals("pm25_atmospheric_ug_m3", Thing.join("s", cores3, collection = named.copy(primary = "nope")).primary?.name)
+        assertEquals("pm25_ug_m3", Thing.join("s", cores3, collection = named.copy(primary = "nope")).primary?.name)
     }
 
     @Test
@@ -89,8 +89,8 @@ class ThingTest {
         val kelvin = BoardTemplate.parse(
             template(
                 """{"name": "air_temperature_k", "type": "float", "unit": "K", "roles": ["physicalMeasurement"]},
-                   {"name": "pm25_atmospheric_ug_m3", "type": "float", "unit": "ug/m3", "roles": ["physicalMeasurement"]}""",
-                liveKeys = """{"air_temperature_k": "tk", "pm25_atmospheric_ug_m3": "pm25"}""",
+                   {"name": "pm25_ug_m3", "type": "float", "unit": "ug/m3", "roles": ["physicalMeasurement"]}""",
+                liveKeys = """{"air_temperature_k": "tk", "pm25_ug_m3": "pm25"}""",
             ),
         )
         val thing = Thing.join("3f2b9c1e", kelvin)
@@ -104,10 +104,10 @@ class ThingTest {
         val thing = Thing.join("3f2b9c1e", cores3)
         assertNull(thing.profile.hero)
         // The first physicalMeasurement column with a registry scale.
-        assertEquals("pm25_atmospheric_ug_m3", thing.primary?.name)
-        assertEquals("PM2.5 mass concentration", thing.datastream("pm25_atmospheric_ug_m3")!!.label("en"))
-        assertEquals("PM1 mass concentration", thing.datastream("pm1_atmospheric_ug_m3")!!.label("en"))
-        assertNull(thing.datastream("pm1_atmospheric_ug_m3")!!.scale, "PM1 has no registry scale")
+        assertEquals("pm25_ug_m3", thing.primary?.name)
+        assertEquals("PM2.5 mass concentration", thing.datastream("pm25_ug_m3")!!.label("en"))
+        assertEquals("PM1 mass concentration", thing.datastream("pm1_ug_m3")!!.label("en"))
+        assertNull(thing.datastream("pm1_ug_m3")!!.scale, "PM1 has no registry scale")
     }
 
     @Test
@@ -130,7 +130,7 @@ class ThingTest {
 
     @Test
     fun profileForAnotherDictionaryIsNotUsed() {
-        val other = BoardTemplate.parse(template("""{"name": "pm25_atmospheric_ug_m3", "type": "int32", "roles": ["physicalMeasurement"]}"""))
+        val other = BoardTemplate.parse(template("""{"name": "pm25_ug_m3", "type": "int32", "roles": ["physicalMeasurement"]}"""))
         val thing = Thing.join("s", other, profile)
         assertNull(thing.profile.hero)
         assertEquals(OTHER_DICT, thing.profile.dict)
@@ -139,7 +139,7 @@ class ThingTest {
     @Test
     fun aScaleInAnotherUnitIsNeverApplied() {
         val ppb = collection.copy(scales = collection.scales.mapValues { (_, s) -> s.copy(unit = "[ppb]") })
-        assertNull(Thing.join("s", cores3, collection = ppb).datastream("pm25_atmospheric_ug_m3")!!.scale)
+        assertNull(Thing.join("s", cores3, collection = ppb).datastream("pm25_ug_m3")!!.scale)
     }
 
     @Test
@@ -173,10 +173,10 @@ class ThingTest {
         assertEquals(0, derived.decimalsOf(cores3.datastream("particles_gt03_per_01l")!!))
         assertEquals(0, derived.decimalsOf(cores3.datastream("battery_percent")!!))
         assertEquals(2, derived.decimalsOf(cores3.datastream("imu_temperature_c")!!))
-        assertEquals(1, derived.decimalsOf(cores3.datastream("pm25_atmospheric_ug_m3")!!))
+        assertEquals(1, derived.decimalsOf(cores3.datastream("pm25_ug_m3")!!))
         val hinted = BoardTemplate.parse(
             template(
-                """{"name": "pm25_atmospheric_ug_m3", "type": "float", "unit": "ug/m3", "roles": ["physicalMeasurement"],
+                """{"name": "pm25_ug_m3", "type": "float", "unit": "ug/m3", "roles": ["physicalMeasurement"],
                 "opensensor:property": "http://vocab.nerc.ac.uk/collection/P07/current/YUDG9DXK/", "opensensor:decimals": 3}"""
             ),
         )

@@ -8,6 +8,7 @@ import kotlinx.datetime.toLocalDateTime
 import space.opensensor.archive.HivePartition
 import space.opensensor.data.sync.FileSyncState
 import space.opensensor.data.sync.ManifestEntry
+import space.opensensor.model.DataFileName
 import kotlin.time.Instant
 
 /**
@@ -15,6 +16,9 @@ import kotlin.time.Instant
  * name carries no time). [thing] is the archive folder the verified copy lives in, when known.
  */
 data class FileItem(val entry: ManifestEntry, val localTime: String?, val thing: String? = null) {
+    /** 2 and up for a further file of the same slot, which shows the same [localTime] as the first. Else null. */
+    val furtherFile: Int? get() = DataFileName.furtherFile(entry.name)
+
     /** Unique across things, for list keys. */
     val key: String get() = "${thing.orEmpty()}/${entry.name}"
 }
@@ -23,7 +27,7 @@ data class FileItem(val entry: ManifestEntry, val localTime: String?, val thing:
  * Files shown under one header, in display order.
  *
  * Dated files are grouped by the **local** calendar day of their window start, not by the SD card's
- * `day=` folder. The firmware partitions and names files in UTC (`day=DD/data_HHMM_...`), so east of
+ * `day=` folder. The firmware partitions and names files in UTC (`day=DD/data_HHMM...`), so east of
  * Greenwich the evening's files sit in tomorrow's folder and, west of it, the morning's in
  * yesterday's. The archive path stays verbatim, only the header changes.
  */
@@ -58,13 +62,14 @@ data class GroupDetail(
 
 /** Pure display grouping of listed or archived files. `zone` is a parameter so tests can pin it. */
 object FileGrouping {
-    /** `data_HHMM_<boot>_<first>-<last>-<n>.parquet`, HHMM is the UTC start of the file's window. */
-    private val WINDOW = Regex("""^data_(\d{2})(\d{2})_""")
+    /** The HHMM of a slot name ([DataFileName]), the UTC start of the file's slot. */
+    private val SLOT_START = Regex("""^data_(\d{2})(\d{2})""")
 
     /** UTC window start of a dated file, from its Hive day and its name, null for any other layout. */
     fun windowStartUtc(entry: ManifestEntry): Instant? {
         val p = entry.partition as? HivePartition.Dated ?: return null
-        val m = WINDOW.find(entry.name.substringAfterLast('/')) ?: return null
+        if (!DataFileName.isSlot(entry.name)) return null
+        val m = SLOT_START.find(entry.name.substringAfterLast('/')) ?: return null
         val (hh, mm) = m.destructured
         return runCatching { LocalDateTime(p.year, p.month, p.day, hh.toInt(), mm.toInt()).toInstant(TimeZone.UTC) }.getOrNull()
     }

@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
 
 class SyncPlannerTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
-    private val dated = "thing=$thing/year=2026/month=09/day=16/data_1800_b41d37a48c04031e9397e28ce48c2f43_27-28-1.parquet"
-    private val unsynced = "thing=$thing/unsynced/boot=b41d37a48c04031e9397e28ce48c2f43/data_unsynced_b41d37a48c04031e9397e28ce48c2f43_0-26-0.parquet"
+    private val dated = "thing=$thing/year=2026/month=09/day=16/data_1800.parquet"
+    private val unsynced = "thing=$thing/unsynced/boot=b41d37a48c04031e9397e28ce48c2f43/rows.parquet"
     private val bench = "benchmarks/boot=e452563e96c72ca057a48924550779b6/lz4_raw_e452563e96c72ca057a48924550779b6_0-59-1.parquet"
     private val legacy = "legacy-parquet/f1179d54856fa20c31038836e5ec177e-0-6-0.parquet"
 
@@ -154,8 +154,8 @@ class SyncPlannerTest {
     @Test
     fun filesListedUnderAnotherThingAreLeftOutOfThePlan() {
         val old = "0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f0"
-        val oldDated = "thing=$old/year=2026/month=09/day=15/data_1800_b41d37a48c04031e9397e28ce48c2f43_1-2-1.parquet"
-        val oldUnsynced = "thing=$old/unsynced/boot=b41d37a48c04031e9397e28ce48c2f43/data_unsynced_b41d37a48c04031e9397e28ce48c2f43_0-1-0.parquet"
+        val oldDated = "thing=$old/year=2026/month=09/day=15/data_1800.parquet"
+        val oldUnsynced = "thing=$old/unsynced/boot=b41d37a48c04031e9397e28ce48c2f43/rows.parquet"
         val listed = listOf(Frame.File(10, oldDated), Frame.File(20, dated), Frame.File(30, oldUnsynced), Frame.File(40, bench), Frame.File(50, legacy))
         // Held under the old Thing, and under the new one with the old path from before this rule.
         val archived = listOf(ArchivedIdentity(old, oldDated, 10, null))
@@ -174,5 +174,57 @@ class SyncPlannerTest {
         assertFalse(SyncPlanner.namesOtherThing(thing, unsynced))
         assertFalse(SyncPlanner.namesOtherThing(thing, bench))
         assertFalse(SyncPlanner.namesOtherThing(thing, legacy))
+    }
+
+    /** Decision 0007. `data_1300` comes back every day, so a held copy, a partial or a removal of one day says nothing of another. */
+    @Test
+    fun oneSlotNameOnTwoDaysIsTwoFiles() {
+        fun name(day: Int, stem: String) = "thing=$thing/year=2026/month=10/day=$day/$stem.parquet"
+        for (stem in listOf("data_1300", "data_1300_02")) {
+            val listed = listOf(24, 25, 26, 27).map { Frame.File(1000, name(it, stem)) }
+            val plan = SyncPlanner.plan(
+                thing,
+                listed,
+                archived = listOf(ArchivedIdentity(thing, name(24, stem), 1000, 1)),
+                partials = mapOf(name(25, stem) to 400L),
+                pruned = listOf(PrunedFile(thing, name(26, stem), 1000, 1, 5)),
+            )
+            assertEquals(listOf(FileSyncState.SYNCED, FileSyncState.PARTIAL, FileSyncState.REMOVED, FileSyncState.NOT_SYNCED), plan.entries.map { it.state }, stem)
+            assertEquals(listOf(name(25, stem), name(27, stem)), plan.toDownload.map { it.name })
+        }
+    }
+
+    @Test
+    fun theFilesOfOneFolderSyncInTimeOrder() {
+        val day = "thing=$thing/year=2026/month=10/day=24"
+        val names = listOf("$day/data_1245.parquet", "$day/data_1300.parquet", "$day/data_1300_02.parquet", "$day/data_1315.parquet")
+        val plan = SyncPlanner.plan(thing, names.reversed().map { Frame.File(1000, it) }, archived = emptyList())
+        assertEquals(names, plan.toDownload.map { it.name })
+    }
+
+    @Test
+    fun aDataFileWithoutASlotNameIsLeftOutAndCounted() {
+        val day = "thing=$thing/year=2026/month=10/day=24"
+        val old = "$day/data_1300_b41d37a48c04031e9397e28ce48c2f43_1-90-0.parquet"
+        val undated = "thing=$thing/unsynced/boot=b41d/data_unsynced_b41d_0-26-0.parquet"
+        val pruned = listOf(PrunedFile(thing, old, 1000, 1, 5))
+        val plan = SyncPlanner.plan(thing, listOf(old, "$day/data_1300.parquet", undated).map { Frame.File(1000, it) }, emptyList(), pruned = pruned)
+        assertEquals(listOf("$day/data_1300.parquet"), plan.entries.map { it.name })
+        assertEquals(listOf("$day/data_1300.parquet"), plan.toDownload.map { it.name })
+        assertEquals(listOf(old, undated), plan.ignored)
+        // The device still lists it, so its removed record stays.
+        assertTrue(plan.unlistedRemoved.isEmpty())
+    }
+
+    /** A board with STAC on lists `data_1300.json` beside each file. That is a good file, not a wrong name. */
+    @Test
+    fun aStacItemBesideADataFileIsNeitherAnEntryNorAWrongName() {
+        val day = "thing=$thing/year=2026/month=10/day=24"
+        val names = listOf("$day/data_1300.json", "$day/data_1300.parquet", "$day/data_1300_02.json", "$day/data_1300_02.parquet", "$day/data_1310.parquet")
+        val plan = SyncPlanner.plan(thing, names.map { Frame.File(1000, it) }, archived = emptyList())
+        assertEquals(listOf("$day/data_1300.parquet", "$day/data_1300_02.parquet"), plan.entries.map { it.name })
+        assertEquals(listOf("$day/data_1310.parquet"), plan.ignored)
+        assertEquals(listOf("$day/data_1300.json", "$day/data_1300_02.json"), plan.sidecars)
+        assertEquals(3, plan.unread.size)
     }
 }

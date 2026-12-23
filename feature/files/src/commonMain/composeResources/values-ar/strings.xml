@@ -99,6 +99,7 @@
     <string name="file_mismatch">غير مطابق</string>
     <string name="file_invalid">اسم غير صالح</string>
     <string name="file_removed">حُذف من الهاتف</string>
+    <string name="file_time_further">%1$s، ملف %2$d</string>
     <string name="file_metrics_named">مقاييس %1$s</string>
     <string name="file_share_named">مشاركة %1$s</string>
     <string name="files_no_daily">لا توجد ملفات يومية بعد. تحتاج إلى ملفات متزامنة فيها وقت.</string>

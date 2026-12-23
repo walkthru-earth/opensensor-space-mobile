@@ -26,7 +26,7 @@ class UtcColumnsTest {
      * The fixture in the current device layout. [seqOffset] makes the rows new to a day that already
      * holds the original file.
      */
-    private fun current(seqOffset: Long = 0, idShift: Int = 0): ByteArray = microsLayout(fixtureBytes(fixture), seqOffset, idShift)
+    private fun current(seqOffset: Long = 0, idShift: Int = 0): ByteArray = microsLayout(oldFixtureBytes(fixture), seqOffset, idShift)
 
     private fun write(columns: List<ParquetWriter.Column>, values: List<ColumnValues>, meta: Map<String, String> = emptyMap()): ByteArray = writeParquet(columns, values, meta)
 
@@ -35,7 +35,7 @@ class UtcColumnsTest {
 
     @Test
     fun microsAndNanosFilesOfTheSameInstantsIndexAndSummariseTheSame() {
-        val old = ParquetFile.wrap(fixtureBytes(fixture))
+        val old = ParquetFile.wrap(oldFixtureBytes(fixture))
         val new = ParquetFile.wrap(current())
         assertEquals(TimeUnit.NANOS, old.leaf(UtcColumns.EVENT_NS).timestampUtcUnit)
         assertEquals(TimeUnit.MICROS, new.leaf(UtcColumns.EVENT_US).timestampUtcUnit)
@@ -121,7 +121,7 @@ class UtcColumnsTest {
 
     @Test
     fun aDayOfOldNanosAndNewMicrosFilesIsWrittenInMicrosWithTheDeviceFieldIds() {
-        val oldBytes = fixtureBytes(fixture)
+        val oldBytes = oldFixtureBytes(fixture)
         val newBytes = current(seqOffset = 1_000_000)
         val old = ParquetFile.wrap(oldBytes)
         val thing = old.metadata.footer?.thingId ?: "thing-a"
@@ -153,7 +153,7 @@ class UtcColumnsTest {
         // Every device column takes the id of its position, the old file having none.
         val newLeaves = ParquetFile.wrap(newBytes).leaves.associate { it.name to it.fieldId }
         for (leaf in daily.leaves) {
-            if (leaf.name == DailyParquetBuilder.SOURCE_INDEX || leaf.name == DailyParquetBuilder.ESTIMATED_UTC) {
+            if (leaf.name == DailyParquetBuilder.SOURCE_INDEX) {
                 assertNull(leaf.fieldId, "${leaf.name} is added by the phone")
             } else {
                 assertEquals(newLeaves[leaf.name], leaf.fieldId, leaf.name)
@@ -185,6 +185,29 @@ class UtcColumnsTest {
         assertEquals(ids.size, ids.toSet().size, "every field id names one column")
     }
 
+    /** The first CoreS3 files left `clock_anchor_utc_ns` without an annotation and later ones have it. A day can hold both. */
+    @Test
+    fun aDayOfBothOldAnchorLayoutsWritesOneAnchorColumnInMicros() {
+        val at = 1_789_638_155_000_000_000L
+        fun file(seq: Int, unit: TimeUnit?): ByteArray = write(
+            listOf(
+                ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = unit),
+                ParquetWriter.Column("clock_anchor_utc_ns", ParquetType.INT64, timestampUtc = unit),
+                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64),
+            ),
+            listOf(at + seq, at, seq.toLong()).map { ColumnValues.Int64(longArrayOf(it), null) },
+        )
+        val sources = listOf(file(1, null), file(2, TimeUnit.NANOS)).mapIndexed { n, bytes ->
+            DailyParquetSource(ArchiveRecord("thing-a", "$n.parquet", bytes.size.toLong(), n.toLong(), "sha-$n", 1, "made")) { ParquetFile.wrap(bytes, "$n.parquet") }
+        }
+        val sink = MemorySink()
+        assertNotNull(DailyParquetBuilder.build("thing-a", ThingDays.dayOf(at), sources, sink, nowEpochS = 0))
+        val daily = ParquetFile.wrap(sink.toByteArray())
+        assertNull(daily.metadata.leaf("clock_anchor_utc_ns"))
+        val anchor = daily.readColumn(daily.leaf("clock_anchor_utc_us"))
+        assertEquals(listOf<Long?>(at / 1_000, at / 1_000), listOf(anchor.asLong(0), anchor.asLong(1)))
+    }
+
     @Test
     fun aDayFileLeavesOutTheGeometryColumnAndTheGeoKey() {
         val raw = ParquetFile.wrap(current())
@@ -212,7 +235,7 @@ class UtcColumnsTest {
         val daily = ParquetFile.wrap(sink.toByteArray())
         assertNull(daily.metadata.leaf("geometry"))
         assertNull(daily.metadata.keyValueMetadata["geo"])
-        val added = setOf(DailyParquetBuilder.SOURCE_INDEX, DailyParquetBuilder.ESTIMATED_UTC)
+        val added = setOf(DailyParquetBuilder.SOURCE_INDEX)
         assertEquals(raw.leaves.map { it.name }.toSet(), daily.leaves.map { it.name }.toSet() - added, "every device column, no geometry")
     }
 }

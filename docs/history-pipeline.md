@@ -1,13 +1,13 @@
 # History pipeline, index → tiers → derived day → charts
 
-**Scope:** everything between a verified file in the archive and a coloured column on screen: the file index, the metric registry, aggregation tiers, the derived daily Parquet, time estimation for unsynced boots, the friendly layer, chart binning.
-**Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `TimeEstimate.kt`, `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`, `HistoryDeriver.kt` (`HistoryDeriver`, `HistoryRefresher`, `DeriveBackfill`), `DeriveSignature.kt`, `DerivedStore.kt` (`DerivedStore`, `DailyManifest`, `DailyDerivedBuilder`, `DerivedDayReader`), `DerivedDays.kt`, `DerivedFileSystem.kt`.
+**Scope:** everything between a verified file in the archive and a coloured column on screen: the file index, the metric registry, aggregation tiers, the derived daily Parquet, the friendly layer, chart binning.
+**Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`, `HistoryDeriver.kt` (`HistoryDeriver`, `HistoryRefresher`, `DeriveBackfill`), `DeriveSignature.kt`, `DerivedStore.kt` (`DerivedStore`, `DailyManifest`, `DailyDerivedBuilder`, `DerivedDayReader`), `DerivedDays.kt`, `DerivedFileSystem.kt`.
 **Code (`:core:templates` `commonMain`, JVM and iOS):** `BoardDescriptors.kt`, `TemplateHrefs.kt`. History holds what they verify in `ServedTemplates` and names a footer link `TemplateLink`.
 **Code (`:core:database`):** `RoomDerivedDays` and `RoomHistoryTiers`, the Room adapters of both phones.
 **Code (`:family:air`):** `AirMood.kt` (with `NowReading`), `WhoGuidelines`, `EpaPm25Correction.kt`, `AirQc`.
 **Code (`:app`):** `data/history/HistoryModule.kt` (Hilt wiring of the shared deriver), `HistoryIndexer.kt`, `HistoryRepository.kt`, `ui/history/` (the Android host), `ui/files/FileChartCard.kt`.
 **Code (shared screen):** `feature/history/`.
-**Tests:** `AggregationTest`, `TimeEstimateTest`, `ColumnsTest`, `AirMoodTest`, `FileSummaryTest`, `ParquetIndexerTest`, `RealArchiveTest` (the real archive when the firmware repo is a sibling), `HistoryDeriverTest` (`commonTest`, on the JVM and the iOS simulator over each platform's real derived files); `HistoryIndexerTest`, `HistoryRepositoryTest`.
+**Tests:** `AggregationTest`, `ColumnsTest`, `AirMoodTest`, `FileSummaryTest`, `ParquetIndexerTest`, `RealArchiveTest` (the real archive when the firmware repo is a sibling), `HistoryDeriverTest` (`commonTest`, on the JVM and the iOS simulator over each platform's real derived files); `HistoryIndexerTest`, `HistoryRepositoryTest`.
 **Related:** [parquet.md](parquet.md) (the reader/writer underneath), [data-model.md](data-model.md) (the tables), [screens.md](screens.md) (what is drawn).
 
 ## Flow
@@ -16,8 +16,6 @@
 flowchart LR
   F[("archive/*.parquet<br/>verified")] --> I["HistoryIndexer<br/>(ParquetIndexer)"]
   I --> AF[("archived_file<br/>index cols")]
-  AF --> TE["TimeEstimate<br/>anchor per boot"]
-  TE --> AF
   AF --> DV["HistoryDeriver.deriveStale()<br/>per UTC thing-day, signature-gated"]
   DV --> AG["Aggregator → metric_bucket<br/>15 min · 1 h · 1 day, one row per metric"]
   DV --> DD["DailyDerivedBuilder → derived/v1/…/day=….parquet + manifest"]
@@ -29,7 +27,7 @@ flowchart LR
 
 **When it runs:** index at sync time (same upsert as the row), then the shared start order below
 (back-fill in batches of 100, never-indexed rows first, failures retried once per pass),
-`estimateTimes()` at the start of every derive pass, and `deriveStale()` at process start
+`clearEstimates()` at the start of every derive pass, and `deriveStale()` at process start
 (`OpenSensorApplication`), in `DeriveWorker` for the days a post-sync pass deferred, and from the
 Settings storage controls (`AppStorageControls`). After a sync the pass is
 `historyDeriver.deriveAfterSync(startedMs)`, which `DeviceLinkOwner.collectionFinished` launches in
@@ -111,11 +109,8 @@ flowchart LR
   derive after 30 s, 1, 2, 4 and 8 min (`RETRY_DELAYS`), then waits for the next index change. The
   first index emission is the start pass, so a record still waiting is not retried twice. The
   index flow emits only when waiting changes, so without the retry it would wait for the next start.
-- **Time estimates.** `estimateTimes` rewrites the estimated spans a derive reads for its source sets
-  and signatures, so it runs only inside a pass. A derive pass re-dates first. iOS's clock receipt
-  follow-up calls `HistoryOrchestrator.afterClockReceipt`, which estimates as one pass and then
-  derives. Android's SET_TIME saves the receipt on the link, then starts `deriveThing` off it, so a
-  pass in flight never holds the link.
+- **Old time estimates.** `clearEstimates` takes the estimated span an older app wrote off the index. It runs
+  inside a pass, first. A clock answer starts no derive, since it dates no file.
 - **Every derive is a pass.** `HistoryDeriver.deriveStale` and `ensureDailyFiles` each run inside one
   `derivePass`, which is not reentrant. Both phones call the same deriver, Android through Hilt
   (`HistoryModule`) and iOS through `IosArchive`. The daily export calls `ensureDailyFiles` on both.
@@ -126,14 +121,14 @@ flowchart LR
 ## Index (`ParquetIndexer` → `archived_file`)
 
 Derived from the **file**, never its name: rows, row groups, `file.purpose` from the `opensensor`
-footer JSON, the boot from the first row's `boot_id_hi` and `boot_id_lo`, then the UTC row count + span, monotonic span, sequence span, the valid rows of the headline metric (the template's primary column through its gate and settle time, null when no bundled template knows the file or the column cannot be read),
+footer JSON, the boot from the footer, its first 16 hex digits being the row `boot_id`, then the UTC row count + span, that span as time since boot from the footer `clock`, sequence span, the valid rows of the headline metric (the template's primary column through its gate and settle time, null when no bundled template knows the file or the column cannot be read),
 the footer `dictionary.sha256` and `template.sha256` as they are,
 `indexedAt`/`indexError`. The repair hands the footer `template.sha256` of each file that indexes to
 `BoardDescriptors.confirm`, which evicts a served template with the same 16 hex prefix and another
 full digest (see `protocol-quickref.md`). v6 footers answer spans from statistics without decoding
 (`fromStatistics`); v1/v2 files decode three columns. Statistics with a negative null count or a
 minimum above the maximum are no answer, the column is decoded instead. `purpose = codec-comparison-duplicate-rows`
-(benchmark copies) is indexed but excluded from every history query (`withUtcBetween` filters on
+(benchmark copies, read by `FooterOrigin` also from an older footer) is indexed but excluded from every history query (`withUtcBetween` filters on
 `purpose`). A refused file keeps its row with `indexError`. `ArchiveRecord.isIndexed` (indexed and no
 error) is the one test of whether a row's index columns can be read, and `withUtcBetween` applies the
 same test in SQL. `ArchiveRecord.awaitsIndex` (never indexed, or reopened) marks a row the back-fill
@@ -147,10 +142,14 @@ reaches it, such a row awaits its index.
 
 A file is the same file wherever it sits, on the card, in the phone archive or in the cloud, when its
 Thing id, its File Item id and its SHA-256 match. `FileIdentity` (`:core:archive`) holds the three, and
-`ArchiveRecord.identity` gives it for a record whose `sha256` is known. The File Item id is the file
-name without folders or `.parquet`, as `FileItems.build` sets it. It names one file only for a board
-file, `data_HHMM_<boot>_...` (`FileIdentity.isBoardFile`). Any other file, such as a compacted
-`day.parquet`, repeats its bare name across days, so the planner matches it by its full Hive name. `FileChecksum` (`:core:model`) is the
+`ArchiveRecord.identity` gives it for a record whose `sha256` is known. The File Item id is the UTC
+date of its folder and the file name without `.parquet`, `2026-10-24_data_1300`, as `FileItems.build`
+sets it. A bare name such as `data_1300.parquet` or `day.parquet` comes back every day, so the planner
+matches every file by its full Hive path. `DataFileName` (`:core:model`) is the one reader of the slot
+name `data_HHMM.parquet`, with `_02` to `_99` for a further file of the slot. A `data_` file with any
+other name is ignored on the card, in the cloud and in the phone archive, and never deleted, renamed or
+rewritten. The collection and the startup janitor count them in a log line. `CloudCatchUp` skips them as
+`NOT_A_DATA_FILE`. `FileChecksum` (`:core:model`) is the
 one parser and writer of the `file:checksum` multihash, `1220` then 64 hex characters, used by the
 File Item writer, the Collection parser and the planner below.
 
@@ -161,7 +160,7 @@ nothing. No reader exists yet. Each entry gets one decision.
 
 | Remote file | Decision |
 | --- | --- |
-| Same file as an archived one, by File Item id for a board file and full name otherwise, with the same checksum | Skip, `SAME_FILE`. Listed in `CatchUpPlan.uploaded` for raw files |
+| Same full Hive path as an archived file, with the same checksum | Skip, `SAME_FILE`. Listed in `CatchUpPlan.uploaded` for raw files |
 | Same name, other checksum | Conflict, `OTHER_CHECKSUM`. The archived copy is never overwritten |
 | Same name, no checksum on one side, same size | Skip, `SAME_NAME_UNPROVEN`. Never fetched again |
 | Same name, no checksum on one side, other size | Conflict, `OTHER_SIZE` |
@@ -181,7 +180,7 @@ can still add raw files to a restored compacted day. A day with no raw file fetc
 file. Several compacted files for one day in the listing are fetched once only when their checksums
 are known and equal, else they are a conflict. On a day whose compacted file is archived, another
 compacted name is a conflict (`DAY_HAS_OTHER_FILE`) unless it holds the same bytes.
-Keys outside both prefixes, Items, Collections, unsynced files and other Things are skipped.
+Keys outside both prefixes, Items, Collections, ignored names and other Things are skipped.
 
 A fetched file must pass the same size, CRC-32 and `PAR1` checks as a device download before it is
 archived, and `RowKey` still drops repeated rows of one Thing and time. `CloudCatchUp.markUploaded`
@@ -253,8 +252,8 @@ with no app change. A spec whose column a file lacks yields **no values, never z
 any patch, since a minor bump breaks readers while the profile is 0.x, and only when every member
 `footer.json` requires is present and not null (`OpenSensorFooter.REQUIRED`, which `FooterSchemaTest`
 checks against the schema). It reads only `template.sha256`, `dictionary.sha256`,
-`acquisition.sample_interval_ms`, `file.rotation_interval_s`, `thing.id`, `thing.mobility` and
-`file.purpose` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
+`acquisition.sample_interval_ms`, `file.rotation_interval_s`, `file.counter`, `firmware.boot_id`, `thing.id`,
+`thing.mobility` and `file.purpose` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
 and is ignored. A missing key, JSON that is not an object, another major or minor version, a missing
 required member (so an old `station` footer), a digest that is not 64 lowercase hex, an interval that
 is not an integer, a mobility other than `fixed` or `moving`, or a Thing id or purpose that is not a
@@ -263,9 +262,8 @@ unprefixed keys has no footer, so it keeps its rows and has no
 metrics. A file with no `opensensor` key is not checked against its Thing. A rebuilt partial file carries no `opensensor` key either
 (stac-opensensor question 30), so it reads the same way. Such files are wiped after the matched reflash (decision 14). The repair checks a file's
 `thing.id` against its archive Thing, and the daily builder checks each source the same way.
-The boot is not read from `firmware.boot_id`. Every row carries `boot_id_hi` and `boot_id_lo`, and
-`rowBootId` formats the first pair as 32 lowercase hex digits, the same text firmware writes and sends
-in its clock receipts. The schema name is not read at all.
+Every row carries `boot_id`, the first 64 bits of the boot id as a signed INT64. `rowBootId` takes all 32 hex digits from
+`firmware.boot_id` when they start with those of the first row, else the 16 digits of the row. The schema name is not read at all.
 The template (`FileTemplates.SERVED`) is the one whose exact bytes hash to `template.sha256`, a
 template a board served and the app verified (`ServedTemplates`) first, then the bundled one (the build
 precomputes that digest for every bundled file). A template digest whose dict disagrees with the footer's is
@@ -335,11 +333,11 @@ is not a gate. No screen shows a named index such as "AQI".
 footer's sample interval, and 0 when no interval is known. Identity `(thing, metricId, resolution,
 startEpochS)`; per row: `rows`, `validRows` (passed the gate), `estimatedRows`, `mean`, `min`, `max`
 and `sampleIntervalMs`. The value follows the metric's aggregate (`Rollup.kt`), so a sum adds, a
-mode keeps the most common value and a point keeps the last. `coverage = validRows / expected`. Rows without UTC are off the timeline unless dated by `TimeEstimate`. Built per UTC
+mode keeps the most common value and a point keeps the last. `coverage = validRows / expected`. Rows without UTC are off the timeline. Built per UTC
 thing-day, replaced atomically per day. **Duplicate rows** across files are skipped on one
-shared key, `RowKey` in `:core:history`: `(boot_id_hi, boot_id_lo, sequence)`, or
-`(boot_id_hi, boot_id_lo, timeline ns)` when the sequence is absent or null, a missing boot half
-counting as 0. The tiers, the day chart and the daily file all use it, so their row counts agree.
+shared key, `RowKey` in `:core:history`, the `boot_id` and the `sequence` inside one Thing. Time is never
+part of it. A row without a `boot_id` or a `sequence` has no key and is never dropped, so boots without an id
+never count as one boot. The tiers, the day chart and the daily file all use it, so their row counts agree.
 Means over a span are weighted by valid rows, never averages of averages.
 
 ### Stored row checks (#91)
@@ -384,23 +382,19 @@ about 10 MB instead of 45 MB (`DailyParquetMemoryTest`), and the bytes are the s
 was held (`HistoryGoldenTest`). A source that cannot be reopened, or whose row count changed, fails the
 daily file and is listed in `failedSources`. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
-**one row group per UTC hour**. Columns: union of sources (v1 files leave the four v2
-columns null) + `source_file_index` (INT32 into the manifest's `sources`) +
-`event_time_utc_estimated_us` for estimated rows (with `event_time_utc_us` null). UTC instants are
-written as `event_time_utc_us` and `clock_anchor_utc_us`, `TIMESTAMP(MICROS, UTC)`, whatever the
-source stored, so a day that mixes older NANOS files and current MICROS files still has one
+**one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are
+written as `TIMESTAMP(MICROS, UTC)`, whatever the source stored, so a day that mixes older NANOS files and current MICROS files still has one
 `event_time_utc_us` column in microseconds (`UtcColumns`). Device columns keep their `field_id`. An
 older source without ids takes the id of the same name from a newer source. An id two sources
 disagree on, or one that two names share, is dropped. A day whose rows a `RowCheck` read
 also has, per check, a nullable INT32 `qc_flags` column, null for a row the check did not read and 0 for one
 where it found nothing, the `qc_checks` key with the check id and the `qc_columns` key that lists the columns
 the flags speak for. Each name ends in `_<key>` for a check with a key. The raw columns are written as read.
-`source_file_index`, the flag columns and the estimate column have no id. **No thing
+`source_file_index` and the flag columns have no id. **No thing
 string column** (deviation from the evaluation). It stays flat numeric so our reader reads it back,
 and the thing is in the path. Metadata: the `app_day` key above, `derived_by`
 (`DailyParquetBuilder.BUILDER`), `derived_version` (`DERIVED_VERSION`), `source_count`, `coverage_rows`, `complete`
-(every known file in and the day ended > 30 min ago), `day`, and the
-`time_estimate` note. Measured 188 B/row vs 512 B/row for device files (5–9× smaller). Validated by
+(every known file in and the day ended > 30 min ago) and `day`. Measured 188 B/row vs 512 B/row for device files (5–9× smaller). Validated by
 PyArrow 25 + DuckDB 1.5.5 (`TIMESTAMPTZ`, range pruning, `time_bucket`).
 
 Both phones commit through the shared `DailyDerivedBuilder` in `:core:history`, over the platform
@@ -408,7 +402,7 @@ Both phones commit through the shared `DailyDerivedBuilder` in `:core:history`, 
 and the old cache manifest is invalidated before replacement. A matching manifest and an
 opened file descriptor are acquired under the same short lock as replacement. A missing or
 stale manifest sends chart reads to immutable raw files (`DerivedDayReader`). Both phones rebuild
-at startup, after a sync and after a new clock receipt, without a History screen visit.
+at startup and after a sync, without a History screen visit.
 
 Footer reuse. `DayPass` opens each source at most twice per derive, once to time it and once for the
 hours it fills, so a footer cache would save one parse per source. The repeats are on the read side. `HistorySeriesReader` opens a day's derived file again for
@@ -433,7 +427,7 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 ### When a day is rebuilt
 
 `derived_day.sourceSignature` = `DeriveSignature.of`, SHA-256 over `derive-v<VERSION>` + the day's sorted
-`DeriveSignature.sourceLine`s, `name:crc32`, the anchor of an estimated file and `t<template>`,
+`DeriveSignature.sourceLine`s, `name:crc32` and `t<template>`,
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
 `-` for none, then `q<check id>` when a row check reads the file, with several ids joined by `+`. A rule
 change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
@@ -446,7 +440,7 @@ at most. A stopped rebuild keeps its finished days and goes on with the rest at 
 still starts at app start and does not wait for a charger. Its time on a phone is not measured.
 
 `deriveStale()` rebuilds exactly the days
-whose set changed (late file, re-synced mismatch, deleted file, new anchor, a template that starts or
+whose set changed (late file, re-synced mismatch, deleted file, a template that starts or
 stops resolving) and drops days with no sources. `HistoryStartup` derives a thing again when
 `TemplateRederive` finds a template change that touched one of its files, and the derived day reader (`DerivedDayReader`) uses the deriver's
 templates, so a reader never takes a day file built under another template. A day with no
@@ -459,21 +453,15 @@ phones agree. A day that lost every source while a record holds it keeps what wa
 in Room, until the record indexes again. Healthy log
 line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)` (debug level).
 
-## Time for rows logged before the clock (`TimeEstimate`)
+## Time since boot and settling
 
-A successful automatic clock handshake persists the acknowledged UTC/monotonic pair in
-app-private clock receipts, scoped to the original thing and full 128-bit boot ID.
-History uses the earliest receipt or fully-timed file of that boot. A footer carries no clock
-anchor, the rows and the receipts do, so History does not wait for a fully-timed file to finalize.
-For that boot's unsynced files,
-`estimated_utc_ns = anchor_utc_ns + (monotonic_us − anchor_mono_us) * 1000`, never across a
-reboot, never overwriting the event time column. The 50 ppm drift assumption is not a measured
-accuracy bound and excludes phone clock error and transport latency. Stored as `archived_file.estFirstUtcNs/estLastUtcNs/estAnchorFile` (index only, no
-decode). A row's estimate is kept in a column with its own validity array, so no Long value stands
-for "no estimate". Tiers carry `estimatedRows`; charts draw estimated stretches **dashed** and say so. Boots
-that never retained a time anchor stay off the timeline. Durable receipts survive app restarts;
-a new receipt rebuilds affected UTC days, including files whose estimated rows
-cross midnight. See [UTC reconciliation](time-reconciliation.md).
+The footer `clock` gives the time since boot of a row (`FileClock`, see [time-reconciliation.md](time-reconciliation.md)).
+A valid row is settled when that time is at least the `settle_s` of its column, 180 s on the Plantower boards and
+30 s on the SEN63C boards. A file without a clock counts no row as settling. One column name has a different
+sensor, settle time and decimals per board, so every reader takes them from the template of the file.
+
+The app dates no row on its own. `estimatedRows` stays 0, and `clearEstimates` empties the estimated spans an older
+app left in the index.
 
 ## Friendly layer (`AirMood`, `NowReading`)
 
@@ -533,7 +521,7 @@ guideline line (PM2.5 15, PM10 45) in view and lets two days compare on one scal
 top is a round number. Columns above are capped and labelled (one label per run). Following Mazama
 Science's qualitative display advice and the South Coast AQMD accessible scale: bars coloured by
 their own WHO step on a neutral background (no shaded bands), neutral ink for metrics without a
-scale, opacity = coverage, dashed outline = estimated time, whisker = peak. A caption states the
+scale, opacity = coverage, whisker = peak. A caption states the
 averaging (hourly, daily or weekly means against a 24-hour guideline), and the touch readout names
 the mood and WHO step in words, the step by its registry scale label (`MetricSpec.stepName`). Time labels
 in the phone's zone, buckets UTC-aligned. **Files › Chart by file** (`FileSummary`) is the same column style in file
@@ -571,7 +559,7 @@ of its own that tells what the maker recommends. No line ever says that a readin
 | Index repair | `HistoryStartup.start` from `OpenSensorApplication`. The engine indexes each file in the same upsert, so a record waits only after a migration reopens it | `HistoryStartup.start` from `IosArchive.startIndexRepair`. The engine adds records without index columns, so a back-fill follows each new file. On both phones changes during a pass are conflated, and passes repeat until no record is waiting |
 | Header | the shared `HistoryTopBar`, a `ThingTopBar` with a back arrow to the Station page and the link chip from Detailed | the same `HistoryTopBar` and chip, opened from the History button on My devices or the Station page More card |
 
-Repair writes only its own columns. It merges the index and estimate columns onto the latest
+Repair writes only its own columns. It merges the index columns onto the latest
 record with `ArchiveIndex.update`, so a fingerprint the engine fills during a pass survives.
 On both phones that read and write is one Room transaction (`ArchivedFileDao.update`). The engine's own
 fingerprint fill still writes back a whole record. When that snapshot lacks the index columns,
@@ -587,12 +575,11 @@ controller over a fake archive. It runs as the Android host test and on the iOS 
 | A bundled template or app profile, or `Metrics` | `metric_bucket.metricId` strings, picker chips and the default metric, `DailyDerivedBuilder` columns, the Today cards if PM2.5. Bump `DeriveSignature.VERSION` |
 | `WhoGuidelines` edges (`:family:air`) | `AirMood`, `MetricSpec.healthScale`, chart axis snap and colours, Home/Today moods, calendar colours, Discover |
 | `Aggregator` semantics | `DeriveSignature.VERSION`, `AggregationTest`, `HistoryDeriverTest` |
-| `TimeEstimate` | day signatures (anchor), dashed drawing, daily file's estimated column |
 | `Columns.slotSeconds` / `axisMax` | every chart; `ColumnsTest` |
 | `HistoryRepository.observe` | History and Today (local-day fold), `HistoryRepositoryTest` |
 | `:feature:history` (`HistoryController`, charts, strings) | History on both apps, the Files chart by file on Android, `feature/history/src/commonTest` |
 | `ParquetWriter` (in parquet.md) | daily file layout → re-run `tools/validate_parquet_samples.py` |
-| `FileIdentity`, `FileChecksum` or `CatchUpPlanner` | File Item `file:checksum`, Collection parsing, `CatchUpPlannerTest`, `CloudCatchUpHistoryTest` |
+| `DataFileName`, `FileIdentity`, `FileChecksum` or `CatchUpPlanner` | File Item `file:checksum`, Collection parsing, `CatchUpPlannerTest`, `CloudCatchUpHistoryTest` |
 
 ## Incremental history and flow inputs
 

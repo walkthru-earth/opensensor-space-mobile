@@ -4,10 +4,13 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.startOfDay
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.model.BundledCatalog
 import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,21 +88,26 @@ class HistoryPresentationTest {
         assertEquals(listOf("b", "a"), archiveThings(listOf(lowest, untimed)))
     }
 
+    /** The metrics as a Waveshare board shows them, the only board with a corrected PM2.5. */
+    private val waveshare = Metrics.pickerOrder(MetricCatalog.shared.union.value, BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" })
+    private val corrected = waveshare.single { it.id == AirMetrics.PM25_CORRECTED.id }
+    private val raw = waveshare.single { it.id == AirMetrics.PM25.id }
+
     @Test
     fun simpleOffersCorrectedPm25OnlyAndDetailedOffersCorrectedThenRaw() {
-        val both = listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM25, AirMetrics.AMBIENT_TEMP)
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED), pickerMetrics(both, DetailLevel.SIMPLE))
+        val both = listOf(corrected, raw, AirMetrics.AMBIENT_TEMP)
+        assertEquals(listOf(corrected), pickerMetrics(both, DetailLevel.SIMPLE))
         assertEquals(both, pickerMetrics(both, DetailLevel.DETAILED))
         // No humidity anywhere, so Simple keeps raw PM2.5, labelled raw.
-        val rawOnly = listOf(AirMetrics.PM25, AirMetrics.AMBIENT_TEMP)
-        assertEquals(listOf(AirMetrics.PM25), pickerMetrics(rawOnly, DetailLevel.SIMPLE))
+        val rawOnly = listOf(raw, AirMetrics.AMBIENT_TEMP)
+        assertEquals(listOf(raw), pickerMetrics(rawOnly, DetailLevel.SIMPLE))
     }
 
     @Test
     fun simpleOffersOnlyThePrimaryMetric() {
-        val measured = listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM25, AirMetrics.PM10, AirMetrics.PARTICLES_GT03, AirMetrics.PM1, AirMetrics.PARTICLES_GT25)
-        assertTrue(AirMetrics.PM25.primary && AirMetrics.PM25_CORRECTED.primary && !AirMetrics.PM10.primary && !AirMetrics.PM1.primary)
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED), pickerMetrics(measured, DetailLevel.SIMPLE))
+        val measured = listOf(corrected, raw, AirMetrics.PM10, AirMetrics.PARTICLES_GT03, AirMetrics.PM1, AirMetrics.PARTICLES_GT25)
+        assertTrue(raw.primary && corrected.primary && !AirMetrics.PM10.primary && !AirMetrics.PM1.primary)
+        assertEquals(listOf(corrected), pickerMetrics(measured, DetailLevel.SIMPLE))
         assertEquals(measured, pickerMetrics(measured, DetailLevel.DETAILED))
         assertEquals(measured, pickerMetrics(measured, DetailLevel.DEVELOPER))
         // A board with no primary metric still offers its metrics in Simple.
@@ -110,8 +118,8 @@ class HistoryPresentationTest {
     @Test
     fun anAuxiliaryMetricChartsInDetailedOnly() {
         val battery = MetricSpec(id = "battery_mv", column = "battery_mv", label = "battery", unit = "mV", auxiliary = true)
-        val withPrimary = listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM10, battery)
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED), pickerMetrics(withPrimary, DetailLevel.SIMPLE))
+        val withPrimary = listOf(corrected, AirMetrics.PM10, battery)
+        assertEquals(listOf(corrected), pickerMetrics(withPrimary, DetailLevel.SIMPLE))
         assertEquals(withPrimary, pickerMetrics(withPrimary, DetailLevel.DETAILED))
         val noPrimary = listOf(AirMetrics.PARTICLES_GT03, battery)
         assertEquals(listOf(AirMetrics.PARTICLES_GT03), pickerMetrics(noPrimary, DetailLevel.SIMPLE))

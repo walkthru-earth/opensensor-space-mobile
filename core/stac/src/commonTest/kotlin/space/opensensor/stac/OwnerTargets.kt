@@ -11,7 +11,7 @@ import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadTarget
 
 /**
- * The upload target a board reports for the `target` of a stac-opensensor `owner.json` (dbcc4a41
+ * The upload target a board reports for the `target` of a stac-opensensor `owner.json` (f7f251e1
  * `scripts/canonical.mjs` `targetOf`), so a test reaches the Collection storage through
  * [CollectionStorage.of], the path the app takes. A generic `endpoint` that starts `{bucket}.` is the
  * `virtual` style with that part dropped, as `up.s3.style` and `up.endpoint` hold it
