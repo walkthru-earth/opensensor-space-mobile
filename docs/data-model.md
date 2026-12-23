@@ -431,7 +431,7 @@ which is what Android 12 and newer read.
 | Edit… | Affects… |
 | --- | --- |
 | any entity | a new explicit or auto migration, `core/database/schemas/<n+1>.json`, `exportSchema` check in CI |
-| `archived_file` index columns | `ArchivedFile.info()` → `IndexedFileInfo` (pure), `HistoryIndexer`, `withUtcBetween` (filters `purpose`) |
+| `archived_file` index columns | `ArchivedFile.toRecord()` and `ArchiveRecord` (pure), `ArchiveIndexRepair`, `HistoryIndexer`, `withUtcBetween` (filters `purpose`) |
 | `metric_bucket` meaning | bump `DeriveSignature.VERSION` (part of every day's signature on both phones) |
 | `derived_day.sourceSignature` inputs | which days rebuild after a sync, keep `name:crc32` + anchor |
 | `known_device` columns | `insertIfAbsent` defaults and `recordConnection` in `openSession`; `KnownDevice.toString` redaction |
