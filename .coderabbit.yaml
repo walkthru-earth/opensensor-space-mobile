@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit skips a pull request with too many files. These are tests, fixtures,
+# byte for byte copies and generated files, checked by `./gradlew verify`. The
+# product code, the app profiles, the tools and the docs stay in the review.
+reviews:
+  path_filters:
+    - "!**/src/*Test/**"
+    - "!**/src/test/**"
+    - "!**/src/*Fixtures/**"
+    - "!core/model/bundled/templates/**"
+    - "!core/model/bundled/registry/**"
+    - "!core/database/schemas/**"
