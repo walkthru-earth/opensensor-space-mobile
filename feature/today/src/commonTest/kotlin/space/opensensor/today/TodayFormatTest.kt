@@ -38,26 +38,10 @@ class TodayFormatTest {
     }
 
     @Test
-    fun readingsDropATrailingZeroAndMissingStaysMissing() {
+    fun readingsDropATrailingZero() {
         assertEquals("21", fmt(21.0))
         assertEquals("21.5", fmt(21.46))
         assertEquals("1000.0", fmt(1000.0))
-        assertEquals(NO_VALUE, fmt(null))
-    }
-
-    @Test
-    fun bytesUseBinaryUnits() {
-        assertEquals("512 B", formatBytes(512))
-        assertEquals("1.5 KiB", formatBytes(1536))
-        assertEquals("2.00 MiB", formatBytes(2L * 1024 * 1024))
-        assertEquals("1.00 GiB", formatBytes(1024L * 1024 * 1024))
-    }
-
-    @Test
-    fun uptimeKeepsTheTwoLargestUnits() {
-        assertEquals("1m 5s", formatUptime(65))
-        assertEquals("2h 3m", formatUptime(2 * 3600 + 3 * 60))
-        assertEquals("1d 4h", formatUptime(86_400 + 4 * 3600))
     }
 
     @Test

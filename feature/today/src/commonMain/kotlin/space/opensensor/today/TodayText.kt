@@ -5,6 +5,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.moodLineRes
 import space.opensensor.designsystem.moodWord
+import space.opensensor.designsystem.notAvailableText
 import space.opensensor.family.air.AirMood
 import space.opensensor.family.air.Averaging
 import space.opensensor.family.air.NowReading
@@ -49,39 +50,21 @@ import space.opensensor.today.resources.pms_warming_hint
 import space.opensensor.today.resources.pms_warming_title
 import space.opensensor.units.formatFixed
 
-/** Shown where a value is missing or not read yet. Never a long dash (copy rules). */
-internal const val NO_VALUE = "n/a"
-
 /** A reading older than this is shown as stale (the device samples every 10 s). */
 internal const val STALE_AFTER_MS = 30_000L
 
-/** Readings print without a trailing `.0` and with one decimal otherwise (the app's `fmt`). */
-internal fun fmt(v: Double?): String = when {
-    v == null -> NO_VALUE
+/** Readings print without a trailing `.0` and with one decimal otherwise. */
+internal fun fmt(v: Double): String = when {
     v == kotlin.math.floor(v) && v < 1000 -> formatFixed(v, 0)
     else -> formatFixed(v, 1)
 }
 
+/** [fmt] of [v], or the words for a missing value. */
+@Composable
+internal fun valueText(v: Double?): String = v?.let(::fmt) ?: notAvailableText()
+
 /** PM values, the shared rule both apps use ([formatPm] in `:core:units`). */
 internal fun fmtPm(v: Double): String = formatPm(v)
-
-internal fun formatBytes(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${formatFixed(bytes / 1024.0, 1)} KiB"
-    bytes < 1024L * 1024 * 1024 -> "${formatFixed(bytes / 1048576.0, 2)} MiB"
-    else -> "${formatFixed(bytes / 1073741824.0, 2)} GiB"
-}
-
-internal fun formatUptime(seconds: Long): String {
-    val d = seconds / 86_400
-    val h = (seconds % 86_400) / 3600
-    val m = (seconds % 3600) / 60
-    return when {
-        d > 0 -> "${d}d ${h}h"
-        h > 0 -> "${h}h ${m}m"
-        else -> "${m}m ${seconds % 60}s"
-    }
-}
 
 /** Fills the first `%1$s` or `%1$d` of a template read once, for leaf lambdas that tick each second. */
 internal fun fill(template: String, value: String): String =

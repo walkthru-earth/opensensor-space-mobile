@@ -107,6 +107,11 @@ Rules.
 4. Optional. A family may provide a `FamilyPresenter` with its own hero, registered in
    `HeroRegistry` under the profile `hero` id (`air-mood` is the air-quality mood face). Without
    one, `GenericMetricHero` shows the first `primary` reading and a metrics card lists the rest.
+   The air family shows the same metrics card, with every measured LIVE column no other card shows,
+   such as CO2 and PM4. The CF=1 values and raw counts (`{raw_count}`) show at Developer only. A code
+   column shows the `title` of its class, else its `name`.
+   A PM board needs no status column. When `opensensor:valid_when` compares a status with `equals`,
+   that status decides. With a `finite` gate or none, a finite PM2.5 is a reading and a null one is missing.
 
 ## Part 2. Discover public sensors near you
 

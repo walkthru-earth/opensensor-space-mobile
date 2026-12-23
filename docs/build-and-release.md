@@ -1,7 +1,7 @@
 # Build, verify, release. Stack, hooks, CI, signing, the demo sensor
 
 **Scope:** toolchain versions, permissions declared, the `verify` gate, git hooks, GitHub Actions, release signing, and the debug-only demo sensor used by tests and demos.
-**Code:** `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `build.gradle.kts` (`verify`), `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/workflows/{verify,release,codeql}.yml`, `.github/actions/`, `.github/dependabot.yml`, `build-logic/`, `tools/pins/`, `tools/ci/requirements.txt`, `tools/setup-hooks.sh`, `tools/setup-signing.sh`, `tools/check_no_demo.py`, `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`, `AndroidManifest.xml`.
+**Code:** `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `build.gradle.kts` (`verify`), `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/workflows/{verify,release,codeql,ios-device-release,ios-swift-tests,retry-ios-runner}.yml`, `.github/actions/`, `.github/dependabot.yml`, `build-logic/`, `tools/pins/`, `tools/ci/requirements.txt`, `tools/setup-hooks.sh`, `tools/setup-signing.sh`, `tools/check_no_demo.py`, `tools/retry_unstarted_ios.py`, `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`, `AndroidManifest.xml`.
 **Related:** [architecture.md](architecture.md) (modules the gate builds), [status.md](status.md) (what the gate proves and what it cannot).
 
 ## Gate
@@ -12,8 +12,9 @@ flowchart LR
   P[push] --> V["pre-push: ./gradlew verify"]
   V --> T[":app lintDebug + assembleDebug + testDebugUnitTest<br/>+ every shared module's host tests<br/>+ verifyIos on a Mac"]
   GH[GitHub PR or push to main] --> W["verify.yml: pre-commit --all-files + ./gradlew verify → debug APK + reports"]
-  GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build for app and Swift tests"]
-  GH --> D["verify.yml: macOS device Release build job, main and by hand only"]
+  GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build of the app and the Swift test target"]
+  N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, also on a v* tag"]
+  N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
   GH --> Q["codeql.yml: actions, C, JS and Python scans on Linux · Swift scan on macOS 26 weekly and by hand only"]
   GH --> R["release.yml: build job (read-only, R8 + signing) → publish job (contents: write) · main → rolling 'latest' · v* tag → permanent release"]
 ```
@@ -37,21 +38,39 @@ and commit again. CI has **no phone or Android emulator**; the iOS job runs shar
 tests on a simulator. BLE, mDNS, permissions and background behavior require hardware
 checks, recorded separately in [status.md](status.md) and the firmware repo's `bench-verified.md`.
 
-CI minutes cost money and macOS minutes cost the most, so `verify.yml` runs once per change.
+The repository is public, so standard GitHub-hosted runners, `xcode-27` included, are
+[free and unlimited](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+macOS runners are scarce, though, and a job can wait for one, so `verify.yml` runs once per change.
 Pull requests run on `pull_request` only, not again on the branch push. `main` runs on push.
 Changes to `docs/` or Markdown alone skip the gate (`paths-ignore`). A branch without a PR runs it
 with `workflow_dispatch`. On a pull request a newer push cancels the older run
 (`concurrency.cancel-in-progress`). On `main` every run finishes, so each merged commit has its own
-result and its run saves the `main` caches. The device Release build runs on `main` and by hand,
-not on pull requests, in its own job ("iOS device Release build", 45 minute timeout) beside "iOS
-native validation" (60 minutes). The Release job only reads the Gradle and Kotlin/Native caches, so
-it never saves over the ones the validation job writes. In "iOS native validation" the Kotlin tests
-stop after 40 minutes, the Xcode build after 20 and the Swift tests after 15. The caches are saved
+result and its run saves the `main` caches. In "iOS native validation" (60 minutes) the Kotlin tests
+stop after 40 minutes and the Xcode build after 20. The caches are saved
 right after the Kotlin tests, so a later step that hangs cannot lose them. The step limits add up
 to more than the job limit, so a late hang can still reach the 60 minutes first and end the job
-before its logs upload. The job takes about 22 minutes, even with an empty Gradle home. A slow
+before its logs upload. A slow
 macOS runner can still end a step at its limit, and so can a hung test. Read the log of the last
 step that ran, then rerun the job when it shows a slow runner.
+
+Two iOS checks run every night and by hand, not on pull requests or `main` pushes.
+
+- `ios-device-release.yml`, job "iOS device Release build" (45 minutes). `release.yml` also calls it on
+  a `v*` tag, and the tag publishes nothing when it fails. It only reads the Gradle and Kotlin/Native
+  caches, so it never saves over the ones the validation job writes.
+- `ios-swift-tests.yml`, job "iOS Swift tests on simulator" (30 minutes). `verify.yml` runs the same
+  checks on the Mac host and compiles the target on every run. The scheme `OpenSensorTests` builds only
+  the hostless target, so this job needs no JDK, Gradle or cache.
+
+`retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
+iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
+concludes as failure. `tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
+passed or was skipped, the pull request is open with the same head, and the attempt is below 3. The
+head is read again right before the rerun, because a rerun of an old head would cancel the newer run. A job that ran a step
+and did not pass is never rerun, so a flaky test stays visible. The hooks job runs the script's self test
+on recorded runs (`tools/fixtures/ios_retry.json`). The workflow runs from the default branch only and
+never checks out pull request code.
+
 CI runs ktlint on every file, while the local hook checks only staged files, so run
 `pre-commit run --all-files` before a merge that touches many Kotlin files.
 
@@ -59,12 +78,12 @@ The `:ui:strings` host audits read source files across the repository. Their Gra
 the scanned presentation Kotlin, Android and Compose string catalogues, and platform language
 and permission declarations (`ui/strings/build.gradle.kts`). A change to those files must rerun
 the audits even when `:ui:strings` compiled classes have not changed, so a previous passing result
-cannot hide new untranslated copy or missing semantics. The release workflow runs the same host
-audits through `verify`; release-only APK optimization and signer checks remain additional steps.
+cannot hide new untranslated copy or missing semantics. A release by hand or from a `v*` tag runs the same host audits
+through `verify`. Release-only APK optimization and signer checks remain additional steps.
 
 `FirmwareTemplatesTest` (`:core:model`) compares `core/model/bundled/templates` with
 opensensor-space-firmware `docs/shared/templates` byte for byte (#261). The `verify.yml` gradle job
-and the `release.yml` `apk` job check the firmware out at the commit the bundle was copied from, a
+and the `release.yml` `build` job check the firmware out at the commit the bundle was copied from, a
 literal `ref` in each workflow (opensensor-space-firmware `48fec03`, the lean columns of firmware decision 0008), and set
 `OPENSENSOR_FIRMWARE_DIR`. The sparse checkout also takes `tools/fixtures/stac/collection_cases.json` and `tools/fixtures/stac/templates/` for `FirmwareCollectionStorageTest` and `FirmwareCollectionCasesTest` (`:core:stac`, #266), which fail the same way when those files are missing. The `ref` stays a literal because CodeQL reports a checkout ref read
 from a repository file as cache poisoning. With that variable set, a missing checkout fails the test. Locally the
@@ -74,7 +93,7 @@ template the app has not bundled yet turns that run red. The firmware folders ar
 `:core:model` test task, so a cached result never stands in for other firmware bytes.
 
 GitHub Actions runs `verify.yml` on pull requests, on pushes to `main` and by hand, never on a
-schedule. `live-key-drift.yml` runs weekly and by hand only, so a green pull request run says nothing
+schedule. Scheduled workflows run from the default branch. `live-key-drift.yml` runs weekly and by hand only, so a green pull request run says nothing
 about the firmware `main` check. `release.yml` runs on pushes to `main`, on `v*` tags and by hand.
 A push to `main` that only touches `docs/**` or Markdown builds nothing. The rolling tag still moves to
 a code build when main is ahead of it by such commits only.
@@ -174,16 +193,16 @@ current feature scope and simulator versus phone qualification.
 
 ### GitHub Actions iOS validation
 
-Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks, plus the
-`iOS device Release build` job that runs off pull requests only. The validation job runs on
+Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks. The device
+Release build and the Swift simulator run have their own nightly workflows. The validation job runs on
 pushes, pull requests and manual dispatch, so its check is present if made required in a
 branch ruleset. Changes to `docs/` or Markdown alone start no run. The workflow
 uses read-only repository permissions and cancels an older run only on a pull request. Validation needs
 no Apple account, provisioning profile or signing secret.
 
 The project's chosen validation toolchain is **Xcode 27.2 / iOS 27.2 SDK** for every
-run, including PRs. Pin the installed release explicitly, not the image default (27.1). GitHub still labels the `xcode-27` runner
-[public preview](https://github.blog/changelog/2026-09-10-xcode-27-runner-image-now-runs-on-macos-27/).
+run, including PRs. Pin the installed release explicitly, not the image default (27.1). The `xcode-27` image is
+[generally available](https://github.blog/changelog/2026-10-15-xcode-27-runner-image-generally-available/).
 The iOS 18.5 deployment target is a minimum, not a maximum; building with a newer
 SDK does not require dropping older devices. See
 [Apple's Xcode requirements](https://developer.apple.com/xcode/system-requirements)
@@ -191,7 +210,7 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 
 | Choice | Reason / behavior |
 | --- | --- |
-| `xcode-27` (standard ARM64 runner, public preview) | Matches `iosSimulatorArm64`; validates the latest chosen Apple SDK without an Intel target or a multi-version matrix. |
+| `xcode-27` (standard ARM64 runner) | Matches `iosSimulatorArm64`; validates the latest chosen Apple SDK without an Intel target or a multi-version matrix. |
 | Explicit Xcode 27.2 through `DEVELOPER_DIR` | Matches the locally checked release build (27B52); avoids the runner's moving default and pre-release Xcode installations. |
 | Temurin, version read from `gradle/gradle-daemon-jvm.properties`, + repository Gradle wrapper | Uses the same Java major as Linux CI and local builds, and keeps the project's pinned Gradle distribution. |
 | `setup-gradle` with `cache-provider: external`, Gradle home through `actions/cache` | `setup-gradle` validates the wrapper and the job caches `~/.gradle/caches` and `~/.gradle/wrapper` itself, with a restore key, so a build file change starts from the previous entry (see CI caches). Do not also enable Gradle caching in `setup-java`. |
@@ -200,10 +219,11 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 | `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation and Bluetooth GATT queue checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
 | `verifyIos` | Runs the simulator tests of every shared module (every `:core`, `:family`, `:ui` and `:feature` module and `:ios:shared`), compiles the `iosMain`, `appleMain` and `nativeMain` metadata, and links the Debug framework. |
 | Xcode Debug simulator build | Compiles Swift adapters, app entry point and the Compose framework through the existing direct-integration build phase. |
-| Xcode Release device build, signing disabled, own job off pull requests | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. |
+| Xcode Release device build, signing disabled, own workflow, nightly and on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. |
 
 The shared Xcode scheme has one hostless Swift Testing target, `OpenSensorTests`, which runs the
-`verify-native.sh` checks on a simulator. Do not substitute `xcodebuild test` for the Kotlin
+`verify-native.sh` checks on a simulator. `verify.yml` only compiles it, and `ios-swift-tests.yml` runs
+it nightly through the scheme of the same name. Do not substitute `xcodebuild test` for the Kotlin
 simulator tests or claim native UI test coverage. Give each test action an explicit installed
 simulator destination and preserve its result bundle. No simulator result qualifies device
 Bluetooth, Bonjour, permission prompts or background behavior.
@@ -342,9 +362,13 @@ Signing is **fail-closed**. Release tasks require all four `OPENSENSOR_*` signin
 existing keystore. Gradle substitutes the debug signing config only for the explicit local
 `-Popensensor.localRelease=true` check, which is refused on CI. The release job requires the
 four keystore secrets plus `RELEASE_CERT_SHA256`, validates that the alias/private-key entry opens,
-compares its certificate fingerprint to the configured value, checks out the pinned firmware and
-runs the full `verify` suite in the same job, builds the APK, and checks the APK signer with `apksigner` before publishing. A missing,
-partial, wrong, or debug configuration fails before release creation. The expected project key is
+compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner` before publishing. A missing,
+partial, wrong, or debug configuration fails before release creation. A push to `main` runs only
+`:app:checkNoDemoShipped` and `:app:assembleRelease`, because `verify.yml` tests the same commit at the
+same time. It does not wait for that result, so check the `verify` run of the commit before relying on a
+rolling APK. A run by hand and a `v*` tag run the full `verify` suite against the pinned firmware in the
+same job, because a commit from a docs push has no `verify` run of its own. A `v*` tag also runs the iOS
+device Release build in its own job, and publishes only when both pass. The expected project key is
 `CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
 `tools/setup-signing.sh` generates `secrets/release.jks` (PKCS12, RSA 4096, 30 y) and
@@ -354,11 +378,16 @@ uploads the four Actions secrets. Local signed release:
 `set -a; source secrets/.env; set +a; ./gradlew :app:assembleRelease`. `secrets/` is git-ignored.
 **Back the keystore up.** Without it no future release installs over an existing one.
 
-The workflow runs as two jobs. The `build` job validates the keystore, runs `verify`, builds and
-checks the signed APK, writes the notes and uploads `dist/` with a `contents: read` token. It reads
+The workflow runs as two jobs, plus the iOS device build on a tag. The `build` job validates the keystore, builds and
+checks the signed APK (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
 the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
 build never writes a cache entry. The `publish` job is the only
-one with `contents: write`. It downloads `dist/` and moves the tag and release.
+one with `contents: write`. It downloads `dist/`, attests the APK, then moves the tag and release,
+so a signing failure changes nothing public. A rolling build that main has overtaken is attested but not
+published.
+The attestation is signed build provenance (`actions/attest`, which needs `id-token: write` and
+`attestations: write`, held by this job only). Check a downloaded APK with
+`gh attestation verify <file>.apk --repo walkthru-earth/opensensor-space-mobile`.
 
 Rolling publication uses GitHub's [reference REST API](https://docs.github.com/en/rest/git/refs)
 with the publish job's `contents: write` token. It creates or updates `latest`
@@ -415,7 +444,7 @@ job restores only.
 | Cache | Saved by | Read by |
 | --- | --- | --- |
 | Gradle on Linux (`setup-gradle`, `cache-read-only` off `main`) | the Linux gradle job on `main` | the Linux gradle and release jobs |
-| Gradle home on macOS (`actions/cache/restore` and `actions/cache/save`) | "iOS native validation" on every `main` push | both macOS jobs |
+| Gradle home on macOS (`actions/cache/restore` and `actions/cache/save`) | "iOS native validation" on every `main` push | "iOS native validation" and "iOS device Release build" |
 | `~/.konan` (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job and "iOS native validation" on `main`, when the exact key missed | every Gradle job |
 | pre-commit hook environments | the hooks job on `main`, when the exact key missed | the hooks job |
 
