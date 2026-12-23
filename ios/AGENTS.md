@@ -142,8 +142,9 @@ The iOS app entry point is the Xcode project in this directory. Read the root
 `tests/ArchiveChecks.swift`, `tests/TransferChecks.swift`, `tests/CancellationChecks.swift` and
 `tests/BleGattChecks.swift`, so it needs neither the app host
 nor the Kotlin framework. Run it
-with `xcodebuild ... -destination 'platform=iOS Simulator,name=<installed iPhone>'
+with `xcodebuild -scheme OpenSensorTests ... -destination 'platform=iOS Simulator,name=<installed iPhone>'
 CODE_SIGNING_ALLOWED=NO test`. `tests/verify-native.sh` runs the same checks on the Mac host.
+CI runs the host checks on every change and the simulator run nightly (`ios-swift-tests.yml`).
 Add new socket or archive cases to the shared check files so both runners exercise them. File
 sync cases belong in `shared/src/iosTest` (`SensorSyncTest`, `SensorCollectionsTest`) and `core/sync` tests,
 and setup link mapping in `SetupIosLinkTest`.

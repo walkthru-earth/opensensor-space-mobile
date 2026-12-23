@@ -10,6 +10,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
+import space.opensensor.designsystem.notAvailableText
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.BundledCatalog
 import space.opensensor.settings.DetailLevel
@@ -19,7 +20,7 @@ import space.opensensor.today.resources.pms_absent_title
 import space.opensensor.today.resources.sensor_absent
 import kotlin.test.Test
 
-/** The other sensors card names each sensor and shows no reading as [NO_VALUE], never as zero. */
+/** The other sensors card names each sensor and shows a missing reading in words, never as zero. */
 @OptIn(ExperimentalTestApi::class)
 class OtherSensorsRenderTest {
     init {
@@ -27,12 +28,14 @@ class OtherSensorsRenderTest {
     }
 
     private var absent = ""
+    private var missing = ""
 
     private fun ComposeUiTest.show(live: String) {
         val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
         val state = TodayUiState(TodaySnapshot(info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict), live = LiveSample.parse(live)), DetailLevel.DETAILED)
         setContent {
             absent = stringResource(Res.string.sensor_absent)
+            missing = notAvailableText()
             MaterialTheme { OtherSensorsCard(state) }
         }
     }
@@ -88,7 +91,7 @@ class OtherSensorsRenderTest {
         count(absent, 1)
         count("SEN63C PM2.5", 0, substring = true)
         count("SPS30 PM2.5", 1, substring = true)
-        count(NO_VALUE, 1)
+        count(missing, 1)
         count("0", 0)
         count("µg/m³", 0, substring = true)
     }

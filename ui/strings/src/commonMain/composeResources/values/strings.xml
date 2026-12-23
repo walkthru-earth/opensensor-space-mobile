@@ -218,6 +218,9 @@
     <string name="unit_kilobytes">%1$s KB</string>
     <string name="unit_megabytes">%1$s MB</string>
     <string name="unit_gigabytes">%1$s GB</string>
+    <string name="uptime_days_hours">%1$dd %2$dh</string>
+    <string name="uptime_hours_minutes">%1$dh %2$dm</string>
+    <string name="uptime_minutes_seconds">%1$dm %2$ds</string>
     <string name="ago_just_now">just now</string>
     <string name="ago_seconds">%1$d s ago</string>
     <string name="ago_minutes">%1$d min ago</string>

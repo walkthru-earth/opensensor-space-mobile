@@ -35,6 +35,9 @@ import space.opensensor.strings.resources.msg_unplaced
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.resources.unit_kilobytes
 import space.opensensor.strings.resources.unit_megabytes
+import space.opensensor.strings.resources.uptime_days_hours
+import space.opensensor.strings.resources.uptime_hours_minutes
+import space.opensensor.strings.resources.uptime_minutes_seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -72,6 +75,13 @@ class DeviceMessageTextTest {
         )
         assertEquals(UiText.Resource(Res.string.unit_kilobytes, listOf("1.5")), bytesText(1536))
         assertEquals(UiText.Resource(Res.string.unit_bytes, listOf("512")), bytesText(512))
+    }
+
+    @Test
+    fun `an uptime keeps its two largest units`() {
+        assertEquals(UiText.Resource(Res.string.uptime_minutes_seconds, listOf(1L, 5L)), uptimeText(65))
+        assertEquals(UiText.Resource(Res.string.uptime_hours_minutes, listOf(2L, 3L)), uptimeText(2 * 3600 + 3 * 60))
+        assertEquals(UiText.Resource(Res.string.uptime_days_hours, listOf(1L, 4L)), uptimeText(86_400 + 4 * 3600))
     }
 
     @Test
