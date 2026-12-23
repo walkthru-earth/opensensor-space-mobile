@@ -22,13 +22,18 @@ import kotlinx.coroutines.IO
  * adds the footer digests to `archived_file` through [Migration4To5], which reopens every indexed row.
  * Version 6 adds the upload time and the `(thing, sha256)` index to `archived_file` (#273) through an
  * automatic migration. Version 7 adds `moving` to `thing_place` (#263) through an automatic
- * migration, false for every place already stored.
+ * migration, false for every place already stored. Version 8 clears plaintext LAN tokens through
+ * [Migration7To8].
+ *
+ * There is no destructive fallback. `sensor_installation` holds what a person typed or scanned, and
+ * published builds carried every version from 1 to 5, so each step stays and a version with no step
+ * fails to open instead of losing rows.
  * `metric_bucket` and `derived_day` are caches of the archive that `HistoryDeriver` rebuilds.
  */
 @ConstructedBy(AppDatabaseConstructor::class)
 @Database(
     entities = [KnownDevice::class, ArchivedFile::class, MetricBucket::class, DerivedDay::class, ThingEpoch::class, SensorInstallation::class, PrunedFileEntity::class, ListCursorEntity::class, ThingSourceEntity::class, ThingPlaceEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
@@ -54,7 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
          */
         fun configured(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase = builder
             .setDriver(BundledSQLiteDriver())
-            .addMigrations(Migration2To3, Migration4To5)
+            .addMigrations(Migration2To3, Migration4To5, Migration7To8)
             .setQueryCoroutineContext(Dispatchers.IO)
             .build()
     }

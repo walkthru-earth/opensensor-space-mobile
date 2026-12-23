@@ -251,8 +251,28 @@ than the session's INFO, so a file is never collected under a thing it does not 
 silently reparent old files or relabel their rows as the current generation. Collection routing and history interpretation must preserve that distinction
 ([canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md#phone-sync-algorithm)).
 
-No destructive fallback. Every version's JSON is exported to `core/database/schemas/`. Token encryption does
-not change the SQL schema: `SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
+No destructive fallback. Every version's JSON is exported to `core/database/schemas/`, and every step from
+version 1 stays, since published builds carried versions 1 to 5 and a phone can still be on one. A version
+with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (`Migration7To8`) clears every
+`lanToken` that is not `enc1` ciphertext, with its `lanPort`, and overwrites the freed bytes. No other row changes.
+
+What a person would lose with the database file, and where it comes back from:
+
+| Lost | Comes back |
+| --- | --- |
+| Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
+| Known sensors, names and last seen times | Connect to each sensor again |
+| Auto-sync and wake when nearby | Set them again |
+| LAN tokens on Android | The next bonded Bluetooth session |
+| Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
+| Earlier Thing IDs of a sensor, sync times and the source of each file | Never. Files keep their own Thing ID in their path |
+| Files marked as removed | Never, so sync can download them again |
+
+Archive files, clock anchors, settings, nicknames, iOS Keychain tokens and system Bluetooth bonds are not in
+the database. Neither is the upload switch. It is `up.on` on the board, so a board that uploads keeps
+uploading until the owner turns it off on that board. The app never sends `up.on=0` on its own.
+
+`SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
 non-exportable Android Keystore key. Row reads return the ciphertext unchanged, so ViewModels never
 hold plaintext, and an upsert of a read row stores the same ciphertext again. Only
 `LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. If an

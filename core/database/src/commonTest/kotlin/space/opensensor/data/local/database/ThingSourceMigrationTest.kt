@@ -86,7 +86,7 @@ class ThingSourceMigrationTest {
             assertEquals(7L to 3, cursor.wholeAtEpochMs to cursor.sinceWhole)
             assertEquals(listOf("day=03/data.parquet"), db.prunedFileDao().forThing("thing-a").map { it.name })
             val version = db.useReaderConnection { c -> c.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0) } }
-            assertEquals(7L, version)
+            assertEquals(8L, version)
             // Version 6 starts every archived file as not uploaded.
             assertEquals(listOf(null, null), RoomArchiveIndex(db.archivedFileDao()).observeThing("thing-ios").first().map { it.uploadedAtEpochMs })
             // Version 4 adds the own Thing places empty. A pin waits for the next location read.
@@ -139,7 +139,7 @@ class ThingSourceMigrationTest {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** The version 2 tables, from `schemas/.../2.json`, as Room created them. */
         val V2_SCHEMA = listOf(
             "CREATE TABLE IF NOT EXISTS `known_device` (`address` TEXT NOT NULL, `name` TEXT, `thing` TEXT, `deviceId` TEXT, `firmware` TEXT, `lastSeenEpochMs` INTEGER NOT NULL, `lastConnectedEpochMs` INTEGER, `lanToken` TEXT, `lanPort` INTEGER, `autoSync` INTEGER NOT NULL, `companionAssociationId` INTEGER, PRIMARY KEY(`address`))",
