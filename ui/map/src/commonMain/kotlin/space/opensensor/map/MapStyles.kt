@@ -39,20 +39,29 @@ object MapStyles {
 }
 
 /**
- * The style for the system theme. The basemap when [networkAllowed] (the Settings switch for public
- * data), otherwise or when it fails to load the paper style in [paper]. Null while it loads.
+ * The style for the system theme. The basemap while [LocalMapNetwork] is on, or the paper style in
+ * [paper] while it is off or when the basemap fails to load. Null while the basemap loads. The switch is
+ * read here and no screen passes its own, so a screen opened again never starts from an old value.
  */
 @Composable
-fun rememberMapStyle(networkAllowed: Boolean, paper: Color = MaterialTheme.colorScheme.surfaceContainerLow): String? {
+fun rememberMapStyle(paper: Color = MaterialTheme.colorScheme.surfaceContainerLow): String? = rememberMapStyle(paper, MapStyles::basemap)
+
+/** [rememberMapStyle] with the basemap read by [basemap], so a test can count its requests. */
+@Composable
+internal fun rememberMapStyle(paper: Color, basemap: suspend (dark: Boolean) -> String): String? {
+    val allowed = LocalMapNetwork.current
     val dark = isSystemInDarkTheme()
-    val style by produceState<String?>(null, networkAllowed, dark) {
-        value = MapStyles.choose(networkAllowed, { MapStyles.paper(paper) }) { MapStyles.basemap(dark) }
+    val style by produceState<String?>(null, allowed, dark) {
+        value = MapStyles.choose(allowed, { MapStyles.paper(paper) }) { basemap(dark) }
     }
-    return style
+    // Off takes effect in this composition. The state above still holds the online style for one more.
+    return if (allowed) style else MapStyles.paper(paper)
 }
 
 /**
- * The Settings switch for public data, which also allows the basemap. Each app provides it at its
- * root. Off by default, so a map that is not told stays offline on the paper style.
+ * The Settings switch for public data, which also allows the basemap. The one value every map reads,
+ * Discover, the area picker of setup and Device settings, and the History track. Each app provides it
+ * at its root, which follows the saved switch while the app is open, false until it is read. Off by
+ * default, so a map that is not told stays offline on the paper style.
  */
 val LocalMapNetwork = compositionLocalOf { false }

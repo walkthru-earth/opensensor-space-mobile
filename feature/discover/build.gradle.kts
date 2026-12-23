@@ -1,7 +1,6 @@
 // The Discover map (docs/devices-and-discovery.md Part 2). Shared Compose in `commonMain` for the
 // Android app and the iOS framework. The map itself, its styles, zoom, tile cache and Near me come
-// from :ui:map. Discover draws the public cells, own pins and legend on it. The bundled sample feed
-// is a Compose resource (tools/discover-fixture).
+// from :ui:map. Discover draws the public cells, own pins and legend on it.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
 plugins {
     id("opensensor.kmp.compose-feature")

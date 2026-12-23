@@ -25,7 +25,7 @@
     <string name="settings_units_auto">يتبع منطقة هاتفك، حاليًا %1$s</string>
 
     <string name="settings_public_sensors">عرض المستشعرات العامة</string>
-    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت وتعرض بيانات تجريبية فقط.</string>
+    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة.</string>
 
     <string name="settings_storage">التخزين</string>
     <string name="storage_sensor_files">ملفات المستشعر</string>

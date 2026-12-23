@@ -24,8 +24,11 @@ Re-check the linked store pages before each submission. They change yearly.
   See [device-location.md](device-location.md).
 - The app has no server of its own. Discover reads anonymous public files with read-only GETs
   (the OpenAQ aggregates and the basemap on `data.source.coop`, map glyphs and sprites on
-  `protomaps.github.io`), all under the "Show public sensors" switch. Per-device uploads are not
-  built. When they ship they change the answers below, see
+  `protomaps.github.io`), all under the "Show public sensors" switch. The switch is
+  on by default, so the first open of Discover reads the aggregates and the basemap. No request
+  leaves before the saved switch is read, and none while it is off. The app bundles no sample
+  readings (`:app:checkNoCellsFeedShipped`). Per-device uploads are not built. When they ship they
+  change the answers below, see
   [Decisions for Discover and uploads](#decisions-for-discover-and-uploads).
 - Under the same "Show public sensors" switch, the app may make an anonymous, read-only GET for a
   board template a synced file names and the phone lacks, from the firmware template host on

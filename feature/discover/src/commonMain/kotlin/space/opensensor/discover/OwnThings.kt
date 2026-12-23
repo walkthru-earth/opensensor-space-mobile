@@ -129,9 +129,6 @@ internal fun DiscoverUiState.newestOwnReadingS(): Long? =
 internal fun localDay(epochMs: Long, zone: TimeZone = TimeZone.currentSystemDefault()): LocalDate =
     Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(zone).date
 
-/** The UTC day of [epochMs], for the bundled sample, whose rows are dated in UTC. */
-internal fun utcDay(epochMs: Long): LocalDate = localDay(epochMs, TimeZone.UTC)
-
 /**
  * The own Things layer, its pins sorted by name and their GeoJSON. [trackGeoJson] outlines the
  * cells the moving Things' rows reported.

@@ -7,7 +7,7 @@ import kotlin.test.assertFailsWith
 /**
  * The page index against a real PyArrow file. `parquet/discover/cells-24h-res7-pageindex.parquet` is the
  * Discover sample `cells/window=24h/date=2026-10-08/hour=10/h3_res=7/data.parquet` written by
- * `tools/discover-fixture/make_discover_sample.py` with PyArrow 25.0.1: one row group of 190 rows sorted
+ * `tools/discover-fixture/make_hourly_fixture.py` with PyArrow 25.0.1: one row group of 190 rows sorted
  * by `h3_index`, SNAPPY, PLAIN, data page V1, `write_batch_size=16` (pages of 16 rows) and
  * `write_page_index=True`. The per-page h3 bounds and null counts below come from PyArrow
  * (`uv run --with pyarrow==25.0.1`) over the same rows split in sixteens; PyArrow has no offset index API,

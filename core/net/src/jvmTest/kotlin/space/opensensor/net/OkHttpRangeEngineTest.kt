@@ -11,6 +11,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockResponseBody
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okio.Buffer
 import okio.BufferedSink
@@ -19,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import space.opensensor.data.history.parquet.SourceChangedException
 import space.opensensor.data.history.parquet.SourceId
+import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -108,6 +110,66 @@ class OkHttpRangeEngineTest {
             c.connectionPool.evictAll()
         }
         assertEquals(200, engine.get(server.url("/moved").toString(), null, null, null, roomy).status)
+    }
+
+    @Test
+    fun `the shared client follows a redirect on its own origin and keeps the range`() = runBlocking<Unit> {
+        special = { r -> if (r.url.encodedPath == "/moved") MockResponse.Builder().code(302).addHeader("Location", "/feed/part.parquet").build() else null }
+        withSharedClient { shared ->
+            val answer = shared.get(server.url("/moved").toString(), "bytes=0-9", "\"e1\"", null, roomy)
+            assertEquals(206, answer.status)
+            assertContentEquals(bytes.copyOfRange(0, 10), answer.body)
+            assertEquals(listOf("/moved", "/feed/part.parquet"), requests.map { it.url.encodedPath })
+        }
+    }
+
+    @Test
+    fun `the shared client never contacts another host a redirect names`() = runBlocking<Unit> {
+        val lookups = CopyOnWriteArrayList<String>()
+        val dns = Dns { host ->
+            lookups += host
+            listOf(InetAddress.getLoopbackAddress())
+        }
+        MockWebServer().use { other ->
+            other.start()
+            val targets = listOf("http://other.test:${server.port}/x", "https://other.test/x", other.url("/x").toString(), "https://feed.test:${server.port}/x")
+            withSharedClient(dns) { shared ->
+                for (code in listOf(301, 302, 303, 307, 308)) {
+                    for (target in targets) {
+                        requests.clear()
+                        // The second hop leaves the origin, so every hop is checked, not the first alone.
+                        special = { r ->
+                            val to = if (r.url.encodedPath == "/moved") "/hop" else target
+                            MockResponse.Builder().code(code).addHeader("Location", to).build()
+                        }
+                        val answer = shared.get("http://feed.test:${server.port}/moved", null, null, null, roomy)
+                        assertEquals(code, answer.status, target)
+                        assertEquals(listOf("/moved", "/hop"), requests.map { it.url.encodedPath }, target)
+                    }
+                }
+            }
+            assertEquals(0, other.requestCount)
+        }
+        assertEquals(setOf("feed.test"), lookups.toSet())
+    }
+
+    @Test
+    fun `a redirect loop on one origin ends`() = runBlocking<Unit> {
+        special = { MockResponse.Builder().code(302).addHeader("Location", "/moved").build() }
+        withSharedClient { shared ->
+            assertEquals(302, shared.get(server.url("/moved").toString(), null, null, null, roomy).status)
+            assertTrue(requests.size <= 21, "${requests.size} requests")
+        }
+    }
+
+    private inline fun withSharedClient(dns: Dns = Dns.SYSTEM, block: (OkHttpRangeEngine) -> Unit) {
+        val c = OkHttpRangeEngine.newClient().newBuilder().dns(dns).build()
+        try {
+            block(OkHttpRangeEngine(c))
+        } finally {
+            c.dispatcher.executorService.shutdown()
+            c.connectionPool.evictAll()
+        }
     }
 
     @Test

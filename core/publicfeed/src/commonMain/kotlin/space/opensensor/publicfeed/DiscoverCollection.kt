@@ -110,7 +110,7 @@ class DiscoverCollection private constructor(
         fun parse(json: String, root: String): DiscoverCollection {
             val stac = ThingCollection.parse(withoutBrokenScales(json))
             val dto = try {
-                FeedPaths.json.decodeFromString<Dto>(json)
+                FeedJson.json.decodeFromString<Dto>(json)
             } catch (e: SerializationException) {
                 throw IllegalArgumentException(e.message, e)
             }
@@ -157,7 +157,7 @@ class DiscoverCollection private constructor(
          */
         private fun withoutBrokenScales(json: String): String {
             val tree = try {
-                FeedPaths.json.parseToJsonElement(json) as? JsonObject
+                FeedJson.json.parseToJsonElement(json) as? JsonObject
             } catch (e: SerializationException) {
                 throw IllegalArgumentException(e.message, e)
             } ?: return json
@@ -201,8 +201,8 @@ class DiscoverCollection private constructor(
         private const val ISO_DATE_LENGTH = 10
 
         /**
-         * The Collection the app's families ship, for a feed that has no Collection yet (the bundled
-         * sample and the OpenAQ manifest feed). It names no scale until an app entry point installs
+         * The Collection the app's families ship, for a feed that has no Collection (the
+         * OpenAQ manifest feed). It names no scale until an app entry point installs
          * the families' collection ([installBundled]).
          */
         val BUNDLED: DiscoverCollection get() = bundled

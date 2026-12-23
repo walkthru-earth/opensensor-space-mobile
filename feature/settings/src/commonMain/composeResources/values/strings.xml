@@ -25,7 +25,7 @@
     <string name="settings_units_auto">Follows your phone's region, now %1$s</string>
 
     <string name="settings_public_sensors">Show public sensors</string>
-    <string name="settings_public_sensors_body">When off, the map uses no internet and shows only sample data.</string>
+    <string name="settings_public_sensors_body">When off, the map uses no internet and shows no public sensors.</string>
 
     <string name="settings_storage">Storage</string>
     <string name="storage_sensor_files">Sensor files</string>

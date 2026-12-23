@@ -22,7 +22,7 @@ jsonSchemaValidator = "3.0.9"
 # Android framework on the host for :ui:designsystem window and font scale tests (#170, #115).
 robolectric = "4.18.1"
 kotlin = "2.5.0"
-ksp = "2.3.15"
+ksp = "2.3.16"
 # Must equal the runtime that the JetBrains navigation3-ui POM names (docs/adr/0001-shared-navigation.md).
 nav3Core = "1.2.0"
 # Multiplatform Navigation 3 UI, the version the CMP 1.13.0 release notes name. Pins nav3Core 1.2.0.

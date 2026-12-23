@@ -85,10 +85,6 @@ class CellMapTest {
     fun `window chip cycles`() {
         assertEquals(FeedWindow.DAY, FeedWindow.LAST_HOUR.next())
         assertEquals(FeedWindow.LAST_HOUR, FeedWindow.WEEK.next())
-        assertEquals(
-            "cells/window=24h/date=2026-10-08/hour=09/h3_res=7/data.parquet",
-            FeedPaths.cells(FeedPartition("2026-10-08", 9), FeedWindow.DAY, 7),
-        )
     }
 
     /** A daily row as [DailyCellFold] makes it, updated at the UTC midnight after its newest day. */

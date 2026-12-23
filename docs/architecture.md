@@ -23,7 +23,7 @@ flowchart TB
     HI[":core:history<br/>metric registry, file index, tiers, daily Parquet, calendar windows"]
     TP[":core:templates<br/>served board templates, footer href fetch"]
     DB[":core:database<br/>Room KMP AppDatabase, DAOs, migrations"]
-    PF[":core:publicfeed<br/>Discover feed port, H3, viewport cover, sample and OpenAQ feeds"]
+    PF[":core:publicfeed<br/>Discover feed port, H3, viewport cover, OpenAQ feed"]
     SE[":core:settings<br/>DataStore preferences, detail level, cache quotas"]
     SC[":core:stac<br/>STAC File Item and Thing Collection"]
     TH[":core:thing<br/>ThingKind contract, board kind, ThingKinds registry, PublishGate, PlatformNeedsTable"]
@@ -108,7 +108,7 @@ same package. Separately,
 `OpenAqAggregatesFeed` takes an `HttpRangeEngine` and reads through `HttpRangeSource`) and
 kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:parquet`. Android
 `DiscoverViewModel` (`OkHttpRangeEngine`) and iOS `AppRoot` (`UrlSessionRangeEngine`) each build one
-`OpenAqAggregatesFeed` per process for Discover's Real source. A `:core` class cannot import
+`OpenAqAggregatesFeed` per process for Discover. A `:core` class cannot import
 `android.*`, and the build enforces it. Every `:core` module compiles for JVM and iOS from
 `src/commonMain`, except `:core:database`, which targets Android and iOS because Room ships
 separate Android and iOS artifacts. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
@@ -222,7 +222,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `parquet` | Closeable positional readers, zero-copy byte views, footer cache, page index, range planning, codecs and writer |
 | `net` | HTTP range reads through OkHttp on JVM and NSURLSession on iOS |
 | `history` | Metric registry, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
-| `publicfeed` | Discover feed port, the sample and OpenAQ feeds, H3 and viewport cover |
+| `publicfeed` | Discover feed port, the OpenAQ feed, H3 and viewport cover |
 | `units` | Display units and axis ticks |
 | `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure |
 | `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
