@@ -42,4 +42,18 @@ jobs:
           python3 -I tools/retry_unstarted_ios.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/pulls.json" >> "$GITHUB_OUTPUT"
       - name: Rerun the jobs that never started
         if: steps.decide.outputs.retry == 'true'
-        run: gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+        env:
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        # A rerun shares the concurrency group of its pull request, so rerunning an old head would cancel
+        # the run of a newer one. The head is read again here. A push in the moment between this read and
+        # the rerun can still lose its run and then needs a rerun by hand.
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            current="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" --jq 'any(.[]; .head.sha == env.HEAD_SHA)')"
+            if [ "$current" != true ]; then
+              echo "::notice::The pull request moved on, so its old run is not rerun"
+              exit 0
+            fi
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"

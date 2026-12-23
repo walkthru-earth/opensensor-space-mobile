@@ -4,8 +4,9 @@
 #   assets replaced after upload), so the newest build is at .../releases/tag/latest.
 # - A `v*` tag (e.g. `v1.2.0`) publishes a proper, permanent release with the same assets.
 #
-# verify.yml tests every main commit, so a rolling build runs only what the APK needs. A `v*` tag runs
-# the full `verify` and the iOS device Release build here, and publishes only when both pass.
+# verify.yml tests every main push that builds here, so a push build runs only what the APK needs. A run
+# by hand may be on a commit without a verify run (a docs push), so it runs the full `verify`. A `v*` tag
+# runs that and the iOS device Release build, and publishes only when both pass.
 #
 # One APK carries the two ARM ABIs every native library ships (x86 lacks h3, #61). Room uses the bundled SQLite
 # driver. The Parquet reader is pure Kotlin with no native codec.
@@ -152,7 +153,7 @@ jobs:
           echo "file=$keystore" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=$actual" >> "$GITHUB_OUTPUT"
 
-      - name: Build the release APK, after the full verification suite on a tag
+      - name: Build the release APK, after the full verification suite unless main was pushed
         shell: bash
         env:
           CHANNEL: ${{ steps.meta.outputs.channel }}
@@ -165,8 +166,10 @@ jobs:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
         run: |
           set -euo pipefail
-          tasks=(:app:checkNoDemoShipped :app:assembleRelease)
-          if [ "$CHANNEL" = tag ]; then tasks=(verify :app:assembleRelease); fi
+          tasks=(verify :app:assembleRelease)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$CHANNEL" = rolling ]; then
+            tasks=(:app:checkNoDemoShipped :app:assembleRelease)
+          fi
           # Maven may redirect a Kotlin compiler artifact to a GitHub release asset.
           # Gradle itself retries dependency downloads on 408, 429 and 5xx (gradle.properties). This loop
           # is the outer net for downloads outside that retry, such as the Kotlin toolchain fetch. It

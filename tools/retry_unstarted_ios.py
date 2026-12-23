@@ -19,8 +19,8 @@ MAX_ATTEMPTS = 3
 CASES = pathlib.Path(__file__).parent / "fixtures" / "ios_retry.json"
 
 
-def never_started(job: dict) -> bool:
-    return job["conclusion"] == "cancelled" and not job["steps"]
+def ios_never_started(job: dict) -> bool:
+    return job["name"].startswith("iOS ") and job["conclusion"] == "cancelled" and not job["steps"]
 
 
 def decide(run: dict, jobs: list[dict], open_heads: list[str]) -> tuple[bool, str]:
@@ -29,10 +29,10 @@ def decide(run: dict, jobs: list[dict], open_heads: list[str]) -> tuple[bool, st
         return False, f"the run concluded as {run['conclusion']}"
     if run["run_attempt"] >= MAX_ATTEMPTS:
         return False, f"attempt {run['run_attempt']} is the last one"
-    ran = [j["name"] for j in jobs if j["conclusion"] not in ("success", "skipped") and not never_started(j)]
-    if ran:
-        return False, f"did not pass on a runner: {', '.join(ran)}"
-    waiting = [j["name"] for j in jobs if j["name"].startswith("iOS ") and never_started(j)]
+    others = [j["name"] for j in jobs if j["conclusion"] not in ("success", "skipped") and not ios_never_started(j)]
+    if others:
+        return False, f"did not pass: {', '.join(others)}"
+    waiting = [j["name"] for j in jobs if ios_never_started(j)]
     if not waiting:
         return False, "no iOS job waited for a runner"
     if run["event"] == "pull_request" and run["head_sha"] not in open_heads:
@@ -55,8 +55,10 @@ def self_test() -> int:
         other = next(j for j in changed if j["conclusion"] == "success")
         other["conclusion"] = conclusion
         checks.append((f"another job ran and ended as {conclusion}", False, run, changed, [run["head_sha"]]))
-    linux = [{**j, "name": "Linux job"} if never_started(j) else j for j in jobs]
+    linux = [{**j, "name": "Linux job"} if ios_never_started(j) else j for j in jobs]
     checks.append(("only a Linux job never started", False, run, linux, [run["head_sha"]]))
+    mixed = [{**j, "conclusion": "cancelled", "steps": []} if j["name"] == "./gradlew verify" else j for j in jobs]
+    checks.append(("a Linux job never started either", False, run, mixed, [run["head_sha"]]))
 
     failed = [name for name, want, *args in checks if decide(*args)[0] != want]
     for name in failed:

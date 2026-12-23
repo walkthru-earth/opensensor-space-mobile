@@ -65,7 +65,8 @@ Two iOS checks run every night and by hand, not on pull requests or `main` pushe
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
 concludes as failure. `tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
-passed, the pull request is open with the same head, and the attempt is below 3. A job that ran a step
+passed or was skipped, the pull request is open with the same head, and the attempt is below 3. The
+head is read again right before the rerun, because a rerun of an old head would cancel the newer run. A job that ran a step
 and did not pass is never rerun, so a flaky test stays visible. The hooks job runs the script's self test
 on recorded runs (`tools/fixtures/ios_retry.json`). The workflow runs from the default branch only and
 never checks out pull request code.
@@ -77,7 +78,7 @@ The `:ui:strings` host audits read source files across the repository. Their Gra
 the scanned presentation Kotlin, Android and Compose string catalogues, and platform language
 and permission declarations (`ui/strings/build.gradle.kts`). A change to those files must rerun
 the audits even when `:ui:strings` compiled classes have not changed, so a previous passing result
-cannot hide new untranslated copy or missing semantics. A `v*` tag release runs the same host audits
+cannot hide new untranslated copy or missing semantics. A release by hand or from a `v*` tag runs the same host audits
 through `verify`. Release-only APK optimization and signer checks remain additional steps.
 
 `FirmwareTemplatesTest` (`:core:model`) compares `core/model/bundled/templates` with
@@ -362,11 +363,12 @@ existing keystore. Gradle substitutes the debug signing config only for the expl
 `-Popensensor.localRelease=true` check, which is refused on CI. The release job requires the
 four keystore secrets plus `RELEASE_CERT_SHA256`, validates that the alias/private-key entry opens,
 compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner` before publishing. A missing,
-partial, wrong, or debug configuration fails before release creation. A rolling build runs only
+partial, wrong, or debug configuration fails before release creation. A push to `main` runs only
 `:app:checkNoDemoShipped` and `:app:assembleRelease`, because `verify.yml` tests the same commit at the
 same time. It does not wait for that result, so check the `verify` run of the commit before relying on a
-rolling APK. A `v*` tag runs the full `verify` suite against the pinned firmware in the same job, and the
-iOS device Release build in its own job, and publishes only when both pass. The expected project key is
+rolling APK. A run by hand and a `v*` tag run the full `verify` suite against the pinned firmware in the
+same job, because a commit from a docs push has no `verify` run of its own. A `v*` tag also runs the iOS
+device Release build in its own job, and publishes only when both pass. The expected project key is
 `CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
 `tools/setup-signing.sh` generates `secrets/release.jks` (PKCS12, RSA 4096, 30 y) and
@@ -377,7 +379,7 @@ uploads the four Actions secrets. Local signed release:
 **Back the keystore up.** Without it no future release installs over an existing one.
 
 The workflow runs as two jobs, plus the iOS device build on a tag. The `build` job validates the keystore, builds and
-checks the signed APK (after `verify` on a tag), writes the notes and uploads `dist/` with a `contents: read` token. It reads
+checks the signed APK (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
 the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
 build never writes a cache entry. The `publish` job is the only
 one with `contents: write`. It downloads `dist/`, attests the APK, then moves the tag and release,
