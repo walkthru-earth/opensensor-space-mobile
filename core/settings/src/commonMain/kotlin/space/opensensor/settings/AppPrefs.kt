@@ -25,19 +25,6 @@ enum class DetailLevel {
     val developer: Boolean get() = this == DEVELOPER
 }
 
-/** Which public feed the Discover map reads. Unknown stored names read as [SAMPLE]. */
-enum class DiscoverSource {
-    /** The bundled sample feed. */
-    SAMPLE,
-
-    /** Live licensed things (OpenAQ). */
-    OPENAQ,
-}
-
-/** The feed Discover actually uses. Public sensors off always means the bundled [DiscoverSource.SAMPLE]. */
-fun effectiveDiscoverSource(source: DiscoverSource, showPublicSensors: Boolean): DiscoverSource =
-    if (showPublicSensors) source else DiscoverSource.SAMPLE
-
 /**
  * Every app-level preference with its default in one place. Nothing here is a device setting, those
  * live on the device and are read and written with `GET_CONFIG` and `SET_CONFIG`.
@@ -46,13 +33,12 @@ data class AppPrefs(
     val detailLevel: DetailLevel = DetailLevel.SIMPLE,
     /**
      * "Show public sensors". Off, Discover makes no network request at all (no basemap, no public
-     * feed) and shows the bundled sample on a plain background (AGENTS.md network boundary).
+     * feed) and shows that public sensors are off, with a button to turn them on (AGENTS.md network
+     * boundary). On, Discover reads the OpenAQ aggregates, the one public feed there is.
      */
     val showPublicSensors: Boolean = true,
     /** Display units, Automatic (the phone's region) by default. Display only, stored data stays SI. */
     val unitSystem: UnitSystem = UnitSystem.AUTO,
     /** Byte caps of the rebuildable caches (#61). No screen edits them yet, the stored value wins at start. */
     val retention: RetentionPolicy = RetentionPolicy(),
-    /** Which public feed Discover reads. Applies only while [showPublicSensors] is on. */
-    val discoverSource: DiscoverSource = DiscoverSource.SAMPLE,
 )

@@ -1,9 +1,6 @@
 package space.opensensor.discover
 
-import space.opensensor.discover.resources.Res
-import space.opensensor.publicfeed.BundledSampleFeed
 import space.opensensor.publicfeed.FeedProperty
-import space.opensensor.publicfeed.PublicFeed
 import space.opensensor.units.UnitFormatter
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -12,9 +9,6 @@ import kotlin.math.roundToLong
 internal expect fun currentTimeZoneId(): String
 
 internal expect fun nowEpochMillis(): Long
-
-/** The bundled sample feed, read from this module's Compose resources. */
-fun bundledSampleFeed(): PublicFeed = BundledSampleFeed { path -> Res.readBytes(path) }
 
 /**
  * A value at the property's precision from the dictionary (1 → "14", 0.5 → "21.5"). Without a

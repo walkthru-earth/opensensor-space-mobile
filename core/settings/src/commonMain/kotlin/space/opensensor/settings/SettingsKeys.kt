@@ -36,9 +36,6 @@ object SettingsKeys {
     /** `RetentionPolicy.mapCacheBytes`. Missing or negative reads as the default. */
     val MAP_CACHE_BYTES: Preferences.Key<Long> = longPreferencesKey("map_cache_bytes")
 
-    /** The [DiscoverSource] name. Missing or unknown reads as [DiscoverSource.SAMPLE]. */
-    val DISCOVER_SOURCE: Preferences.Key<String> = stringPreferencesKey("discover_source")
-
     /** One phone only nickname per sensor, `nickname:<lowercase id>`. Never sent to the sensor. */
     const val NICKNAME_PREFIX: String = "nickname:"
 
@@ -46,5 +43,5 @@ object SettingsKeys {
 
     /** The app wide keys. The per sensor nicknames are not in it. */
     val ALL: List<Preferences.Key<*>> =
-        listOf(DETAIL_LEVEL, ADVANCED_MODE, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, DISCOVER_SOURCE)
+        listOf(DETAIL_LEVEL, ADVANCED_MODE, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES)
 }

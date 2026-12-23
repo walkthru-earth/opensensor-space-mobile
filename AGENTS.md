@@ -127,7 +127,10 @@ CI (`.github/workflows/verify.yml`) runs the same gates. On a pull request a new
 the older run, which then shows as cancelled. On `main` every run finishes. The "iOS native
 validation" job has a 60 minute timeout. A run cancelled by a newer push is not a code failure.
 A timed out job is often a slow macOS runner, but a hung test also times out, so read its log
-before calling it either. The unsigned device Release build is its own job, "iOS device
-Release build", with a 45 minute timeout. It runs on `main` and by hand, never on a pull request.
+before calling it either. `retry-ios-runner.yml` reruns an iOS job that never got a runner (cancelled
+with no steps), up to attempt 3. It never reruns a job that ran a step. Two iOS checks run nightly and
+by hand only, the unsigned device Release build (`ios-device-release.yml`, also required by a `v*`
+tag release) and the Swift tests on a simulator (`ios-swift-tests.yml`). Pull requests and `main`
+compile the Swift tests and run the same checks on the Mac host.
 A change that only touches `docs/**` or Markdown starts no CI run (`paths-ignore`). Rerun the job, or run `./gradlew --no-daemon verify` and
 `verifyIos` locally before calling a change broken.

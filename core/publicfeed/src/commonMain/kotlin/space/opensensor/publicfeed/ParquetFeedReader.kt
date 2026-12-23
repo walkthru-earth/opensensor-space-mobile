@@ -15,8 +15,8 @@ import space.opensensor.data.history.parquet.ScanRequest
  * Reads a cells file through the portable `:core:parquet` reader, on Android and iOS alike. One
  * [ParquetReader.scan] reads the footer from the tail, skips row groups and pages whose `h3_index`
  * statistics miss every range, fetches the rest in as few requests as [policy] allows and filters rows
- * exactly. A [CellRow] is built only for a row that matched. The bundled sample is read from memory,
- * the live feed over HTTP ranges, with no other change.
+ * exactly. A [CellRow] is built only for a row that matched. The bytes come
+ * from any [RangeSource], HTTP ranges for the live feed.
  *
  * Two schemas are read. The hourly cells file has `updated` (a TIMESTAMP). The daily cells file (the
  * OpenAQ aggregates) has no `updated` but a `date` (DATE, INT32 days since 1970-01-01, the thing
@@ -42,9 +42,8 @@ class ParquetFeedReader(
     private suspend fun read(file: ParquetReader, ranges: List<LongRange>?, days: ClosedRange<LocalDate>?): CellsTable {
         val meta = file.metadata
         val kv = meta.keyValueMetadata
-        val properties = FeedPaths.parseDictionary(kv["dictionary"])
+        val properties = FeedJson.parseDictionary(kv["dictionary"])
         val info = CellsFileInfo(
-            sample = kv["sample"]?.equals("true", ignoreCase = true) == true,
             window = kv["window"],
             h3Res = kv["h3_res"]?.toIntOrNull(),
             properties = properties,

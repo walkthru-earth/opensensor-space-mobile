@@ -16,6 +16,9 @@ data class BoardPower(
     val usbMillivolts: ThingDatastream? = null,
     val state: ThingDatastream? = null,
 ) {
+    /** The names of the columns the board card shows. */
+    val columns: Set<String> get() = listOfNotNull(battery, millivolts, usbMillivolts, state).mapTo(HashSet()) { it.name }
+
     /** The battery state LIVE shows now, null without a state column, a reading or a known class. */
     fun stateOf(reading: LiveReading?): BatteryState? {
         val column = state ?: return null

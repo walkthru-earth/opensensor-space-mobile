@@ -38,8 +38,9 @@ import kotlin.coroutines.resumeWithException
  *
  * Each task gets its own delegate ([BodyCollector]) instead of a completion handler, so the body is
  * copied once, chunk by chunk, into the array the response carries, and the task is cancelled as soon as
- * the body passes its [BodyLimit]. With [followRedirects] false a 3xx answer comes back as it is, its
- * target never requested.
+ * the body passes its [BodyLimit]. A redirect is followed only on the origin first asked, so no other
+ * host learns of the phone. With [followRedirects] false none is. A 3xx answer not followed comes back
+ * as it is, its target never requested.
  */
 class UrlSessionRangeEngine(private val session: NSURLSession, private val followRedirects: Boolean = true) : HttpRangeEngine {
     override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse {
@@ -128,7 +129,10 @@ private class BodyCollector(
         completionHandler(NSURLSessionResponseAllow)
     }
 
-    /** Without [followRedirects] the 3xx answer itself becomes the response, its target never requested. */
+    /**
+     * Asked before each hop. Without [followRedirects], or when the target is not on the scheme, host and
+     * port of the first request, the 3xx answer itself becomes the response, its target never requested.
+     */
     override fun URLSession(
         session: NSURLSession,
         task: NSURLSessionTask,
@@ -136,7 +140,9 @@ private class BodyCollector(
         newRequest: NSURLRequest,
         completionHandler: (NSURLRequest?) -> Unit,
     ) {
-        completionHandler(if (followRedirects) newRequest else null)
+        val from = task.originalRequest?.URL
+        val to = newRequest.URL
+        completionHandler(newRequest.takeIf { followRedirects && from != null && to != null && sameOrigin(from, to) })
     }
 
     override fun URLSession(session: NSURLSession, dataTask: NSURLSessionDataTask, didReceiveData: NSData) {
@@ -182,3 +188,7 @@ private class BodyCollector(
 
 /** The first allocation for a body of unknown length, doubled as it grows. */
 private const val INITIAL_BYTES = 64L * 1024
+
+private fun sameOrigin(a: NSURL, b: NSURL): Boolean = a.scheme?.lowercase() == b.scheme?.lowercase() && a.host?.lowercase() == b.host?.lowercase() && port(a) == port(b)
+
+private fun port(url: NSURL): Int = url.port?.intValue ?: if (url.scheme?.lowercase() == "https") 443 else 80

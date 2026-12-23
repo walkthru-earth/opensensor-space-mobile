@@ -58,7 +58,7 @@ private val STOP = FloatingControl.Size
  * a drag, so a slow reach never lands on the map. Tapping the chosen stop folds it without a change.
  * Screen readers get one button whose state is the window name and whose actions pick the other
  * windows, and a double tap opens or folds it.
- * [windows] are the ones the feed on screen offers, so the real feed shows no last hour stop.
+ * [windows] are the ones the feed offers, so the OpenAQ aggregates show no last hour stop.
  */
 @Composable
 internal fun WindowSlider(
@@ -88,7 +88,7 @@ internal fun WindowSlider(
     val shift by animateFloatAsState(if (expanded) 0f else index.toFloat(), spring<Float>(dampingRatio = 0.8f).orSnap(reduce))
 
     // The window on screen is always reported too, so choosing a coerced one (24 hours standing in
-    // for a saved last hour in Real) saves it. The controller ignores a repeat.
+    // for a saved last hour) saves it. The controller ignores a repeat.
     fun pick(w: FeedWindow) {
         if (w != current) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         report(w)

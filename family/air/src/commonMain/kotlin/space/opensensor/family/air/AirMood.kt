@@ -97,15 +97,18 @@ sealed interface NowReading {
     companion object {
         /**
          * The Now card for [live], read by column through the thing template. No reading, an
-         * overflow sample (every value null) or an unknown dictionary is [Waiting]. A [nowCast]
+         * overflow sample (every value null) or an unknown dictionary is [Waiting]. A board whose
+         * template names no status column has no state to report, so a finite value is a reading. A [nowCast]
          * becomes the number and the mood once the sensor reports valid, the live value then shows
          * second. [flags] are the quality flags of the live sample. While the sensor the thing opens on is
          * absent, all of it is of the sensor that stands in ([airNow]), without the [nowCast].
          */
         fun of(live: LiveReading?, nowCast: Pm25NowCast? = null, flags: Int = QcFlags.NONE): NowReading {
             if (live == null) return Waiting
-            val state = live.pmState ?: return Waiting
-            if (!state.valid) return SensorNotReady(state, hint(state))
+            if (live.pmGated) {
+                val state = live.pmState ?: return Waiting
+                if (!state.valid) return SensorNotReady(state, hint(state))
+            }
             val air = live.airNow ?: return Waiting
             val raw = live.value(air.pm25.name)
             // The correction reads the Plantower CF=1 PM2.5 and the sensor's RH, the inputs it was fitted on.

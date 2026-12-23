@@ -8,6 +8,8 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * #145 and #350. Discover names the feed properties it knows in the app's language from the
@@ -69,9 +71,49 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
-    fun theArabicSampleTagIsTheTextTheFontScaleTestRenders() {
-        // SampleTagFontScaleTest renders this text on the iOS simulator, which cannot pick the catalogue's locale.
-        assertEquals("بيانات تجريبية", ar.getValue("discover_sample_data"))
+    fun everyCategoryOfTheFeedHasAnAppStringInEnglishAndArabic() {
+        // The committed copy of the OpenAQ aggregates manifest carries the live feed's dictionary.
+        val manifest = File("../../core/publicfeed/src/commonTest/fixtures/openaq-aggregates/manifest.json").readText()
+        val categories = Regex("\"category\"\\s*:\\s*\"([^\"]+)\"").findAll(manifest).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("Air", "Weather"), categories)
+        for (category in categories) {
+            for (language in listOf(en, ar)) assertTrue(shownCategory(category) { language.getValue(it.key) }.isNotBlank(), category)
+            assertNotEquals(category, shownCategory(category) { ar.getValue(it.key) }, "$category is translated")
+        }
+    }
+
+    @Test
+    fun everyLineAboutTheFeedCarriesItsDataDay() {
+        // The kept copy's age alone would make months old readings look hours old. The day comes first.
+        for (language in listOf(en, ar)) {
+            for (key in listOf("discover_real_data_to", "discover_data_to", "discover_sources_public")) assertTrue("%1\$s" in language.getValue(key), key)
+            for (key in listOf("discover_real_cached", "discover_sources_public_cached")) {
+                assertTrue(language.getValue(key).indexOf("%1\$s") in 0 until language.getValue(key).indexOf("%2\$s"), key)
+            }
+            assertTrue("%3\$d" in language.getValue("discover_day_month_year"))
+        }
+        assertEquals("OpenAQ, data to %1\$s, cached %2\$s", en["discover_real_cached"])
+        assertEquals("OpenAQ، بيانات حتى %1\$s، محفوظة %2\$s", ar["discover_real_cached"])
+    }
+
+    @Test
+    fun onlyTheNearLineSaysNearYou() {
+        assertEquals(listOf("discover_first_run_near"), en.filterValues { "near you" in it.lowercase() }.keys.toList())
+        assertEquals(listOf("discover_first_run_near"), ar.filterValues { "القريبة منك" in it }.keys.toList())
+        for (language in listOf(en, ar)) for (key in listOf("discover_covers", "discover_covers_more")) assertTrue("%1\$s" in language.getValue(key))
+    }
+
+    @Test
+    fun noStringOffersSampleData() {
+        val copy = listOf("values", "values-ar").flatMap { folder -> catalogue("src/commonMain/composeResources/$folder/strings.xml").entries }
+        assertEquals(emptyList(), copy.filter { "sample" in it.key || "sample" in it.value.lowercase() || "تجريبي" in it.value }.map { it.key })
+    }
+
+    @Test
+    fun theArabicPublicOffLineIsTheTextTheFontScaleTestRenders() {
+        // PeekFontScaleTest renders this text on the iOS simulator, which cannot pick the catalogue's locale.
+        assertEquals("المستشعرات العامة متوقفة، لذا لا تستخدم الخريطة الإنترنت", ar.getValue("discover_public_off"))
+        assertEquals("تشغيل المستشعرات العامة", ar.getValue("discover_public_turn_on"))
     }
 
     @Test

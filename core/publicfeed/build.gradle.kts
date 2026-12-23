@@ -1,6 +1,6 @@
 // The public Discover feed (docs/devices-and-discovery.md Part 2). `commonMain` holds the feed port,
 // the Parquet feed reader (the portable :core:parquet reader, so Android and iOS share one path),
-// the H3 interface, the viewport cover, the bundled sample source and the colour scale. `jvmMain`
+// the H3 interface, the viewport cover and the colour scale. `jvmMain`
 // binds H3 to com.uber:h3. `iosMain` holds the iOS H3 binding. The live OpenAQ aggregates feed reads
 // over :core:net HTTP ranges and folds daily rows with kotlinx-datetime local dates.
 plugins {
@@ -12,7 +12,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":core:parquet"))
-            // ByteBudgetLru and MemoryPressure bound the bundled sample cache (#61).
+            // ByteBudgetLru and MemoryPressure bound the kept daily rows (#61).
             api(project(":core:storage"))
             // The discover Collection is read with the shared STAC model (Scale, ThingCollection).
             api(project(":core:model"))
@@ -23,7 +23,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
-            // Tests only. The bundled sample and the OpenAQ fixtures are described by the air family's scales.
+            // Tests only. The fixtures are described by the air family's scales.
             implementation(project(":family:air"))
             implementation(libs.kotlinx.coroutines.test)
         }
@@ -77,22 +77,16 @@ if (iosBuildsEnabled) {
     }
 }
 
-// The bundled sample feed lives once, as Compose resources of :feature:discover. The common tests
-// read it from there on the JVM and in the simulator (which sees the host file system), so the files
-// the app ships are the files the tests check. `SIMCTL_CHILD_` variables reach the simulator process
-// without the prefix.
-val sampleRoot = rootProject.file("feature/discover/src/commonMain/composeResources/files/discover-sample")
-// Test only fixtures of this module (tools/discover-fixture/make_openaq_fixture.py), read the same way.
+// The test fixtures of this module (tools/discover-fixture). Every number in them is made up, so they
+// live in commonTest and no app module reads them (:app:checkNoCellsFeedShipped). The common tests read
+// them from here on the JVM and in the simulator, which sees the host file system. `SIMCTL_CHILD_`
+// variables reach the simulator process without the prefix.
 val fixtureRoot = layout.projectDirectory.dir("src/commonTest/fixtures").asFile
 tasks.withType<Test>().configureEach {
-    systemProperty("discover.sample.root", sampleRoot.absolutePath)
     systemProperty("publicfeed.fixture.root", fixtureRoot.absolutePath)
-    inputs.dir(sampleRoot).withPropertyName("discoverSample")
     inputs.dir(fixtureRoot).withPropertyName("publicfeedFixtures")
 }
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
-    environment("SIMCTL_CHILD_DISCOVER_SAMPLE_ROOT", sampleRoot.absolutePath)
     environment("SIMCTL_CHILD_PUBLICFEED_FIXTURE_ROOT", fixtureRoot.absolutePath)
-    inputs.dir(sampleRoot).withPropertyName("discoverSample")
     inputs.dir(fixtureRoot).withPropertyName("publicfeedFixtures")
 }

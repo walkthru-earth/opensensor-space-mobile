@@ -78,7 +78,13 @@ anonymous downloads.
 These hosts are run by others and see your IP address. The requests also show which part of the map is
 being loaded, such as the area around you after you tap Near me, or around your sensor. They carry no
 account, no name and none of your readings. The hosts may keep logs under their own policies. The app
-sends us no copy of these requests. Turn off Show public sensors and the app makes none of these
+sends us no copy of these requests.
+
+For readings and sensor descriptions, the app contacts no other host, even when one of these points to
+another. The map is different. These hosts can send a request for a map piece on to another host. That host
+then also sees your IP address and which map pieces were asked for.
+
+Turn off Show public sensors and the app makes none of these
 downloads. Links you tap open in your browser, under the rules of the site they lead to.
 
 Your sensor makes its own requests once you put it on Wi-Fi. To set its clock it asks your router and any

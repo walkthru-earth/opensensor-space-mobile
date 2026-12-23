@@ -29,7 +29,15 @@ Re-check the linked store pages before each submission. They change yearly.
   See [device-location.md](device-location.md).
 - The app has no server of its own. Discover reads anonymous public files with read-only GETs
   (the OpenAQ aggregates and the basemap on `data.source.coop`, map glyphs and sprites on
-  `protomaps.github.io`), all under the "Show public sensors" switch, which is on by default.
+  `protomaps.github.io`), all under the "Show public sensors" switch. The switch is
+  on by default, so the first open of Discover reads the aggregates and the basemap. No request
+  leaves before the saved switch is read, and none while it is off. The app bundles no sample
+  readings (`:app:checkNoCellsFeedShipped`).
+- The readings of Discover follow a redirect only on the scheme, host and port first asked, and a
+  board template follows none, so no other host learns of the phone from them. The basemap is
+  different. MapLibre loads its map file, lettering and symbols itself and follows a redirect to another host on both
+  phones. That host then sees the network address and which map pieces were asked for. The privacy policy
+  and the in-app note say so.
 - The phone uploads no readings or files. The board can upload its own files to object storage the
   owner holds, set from the Cloud upload card of that device (`CloudUploadCard`,
   `DeviceUploadController`). It is off by default and `up.on=1` goes out only after a confirmation that
@@ -53,7 +61,7 @@ Re-check the linked store pages before each submission. They change yearly.
 | Target API | Targets 37. Play requires API 36 for new apps and updates from 2026-08-31 ([target SDK](https://developer.android.com/google/play/requirements/target-sdk)) | `build-logic` `OpenSensorConventions` |
 | Runtime permissions | Asked in context from the action that needs them, never at launch (`PermissionTriggers`). In-app rationale only when `shouldShowRequestPermissionRationale` is true. Settings link on Android after a denial that an earlier rationale or request proves permanent (a dismissed first prompt stays quiet) and after a reported denial on iOS, for Bluetooth, Local Network, Near me location and the iOS sticker camera | `:ui:permissions` (`PermissionFlow`, `PermissionTriggers`, `PermissionFlowTest`), `app/.../ui/permissions/RuntimeAccess.kt`, `ios/App/BluetoothCompanion.swift`, `ios/App/LanPolicy.swift` |
 | Location | Only `ACCESS_COARSE_LOCATION`, asked on the Near me or area map Use phone location tap, foreground only. `BLUETOOTH_SCAN` carries `neverForLocation`. No fine or background location, so no Play location declaration. The original fix never leaves the phone. A chosen H3 cell is deliberately sent to the owner's local sensor. Review store form answers for this device-to-device flow and the selected precision before submission | `ManifestPermissionsTest`, `ui/map/.../NearMe*.kt`, `ui/map/.../CellPicker.kt`, `PickerPrivacyTest` |
-| Location in map requests | **Owner or counsel to confirm.** After Near me, and on the area map after Use phone location, the map loads tiles around the user, so `data.source.coop` sees that part of the map with the IP address. Near me opens at zoom 10.5, the area map at zoom 14, where one tile covers about 6 km² at the equator, 3 km² at latitude 45 and 1.5 km² at latitude 60. Our reading is that this is not "Approximate location", because the request names a map tile and not a position, the same request goes out when anyone pans there, and the host uses it to serve the tile. If that is not accepted, declare "Approximate location", or "Precise location" where the tile is below 3 km², as collected for App functionality, optional | `NearMe.kt` `NEAR_ME_ZOOM`, `CellPicker.kt` `PICK_ZOOM` |
+| Location in map requests | **Owner or counsel to confirm.** After Near me, and on the area map after Use phone location, the map loads tiles around the user, so `data.source.coop`, or a host it redirects to, sees that part of the map with the IP address. Near me opens at zoom 10.5, the area map at zoom 14, where one tile covers about 6 km² at the equator, 3 km² at latitude 45 and 1.5 km² at latitude 60. Our reading is that this is not "Approximate location", because the request names a map tile and not a position, the same request goes out when anyone pans there, and the host uses it to serve the tile. If that is not accepted, declare "Approximate location", or "Precise location" where the tile is below 3 km², as collected for App functionality, optional | `NearMe.kt` `NEAR_ME_ZOOM`, `CellPicker.kt` `PICK_ZOOM` |
 | Prominent disclosure | Not required. It applies when an app collects personal or sensitive data in a way users would not expect. The user starts every share, and turns on a board upload only after a confirmation. The scanner's usage logging is disclosed in the privacy policy. Recheck this answer while the scanner ships | Play [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) |
 | Data safety form | "Yes", the app collects data, because the sticker scanner does. "No data collected" is not supported while it ships. Answers in [Google code scanner](#google-code-scanner). The readings are not collected, since data processed only on the device is exempt, and data the user sends with the share sheet is not sharing | Play [Data safety help](https://support.google.com/googleplay/android-developer/answer/10787469), `app/build.gradle.kts` |
 | Encryption in transit | "Yes" for the scanner data, which Google says ML Kit sends over HTTPS. The LAN stream to the user's own sensor is not encrypted and stays on the local network. We read that device-to-device flow as outside this question. If counsel decides that it is collection, the saved area cell is declared too and this answer becomes "No" | [ML Kit disclosure](https://developers.google.com/ml-kit/android-data-disclosure), `docs/transports.md` |
@@ -193,8 +201,8 @@ Have counsel read the privacy policy before the first public release.
    not before. Still open are the effective date, the publisher's legal name, the privacy contact and
    the host. Until `opensensor.privacyPolicyUrl` in `gradle.properties` holds the public https address,
    Settings, About, *Privacy policy* shows the bundled draft on both phones. `checkStorePrivacyPolicy`
-   then fails `:app:bundleRelease` and an Xcode archive. The APKs of the rolling and `v*` GitHub
-   releases and plain Xcode builds do not run it.
+   then fails `:app:bundleRelease`, an Xcode archive and the APK of a `v*` GitHub release. The rolling
+   release and plain Xcode builds do not run it.
 6. **Children.** Target audience 13 and over in Play's target audience form, and no claims of
    being made for children, so the Families policy and COPPA rules for child-directed apps do not
    apply.
