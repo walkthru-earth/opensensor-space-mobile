@@ -151,6 +151,13 @@ class OpenAqAggregatesFeed(
         )
     }
 
+    override suspend fun heldCells(partition: FeedPartition, window: FeedWindow, res: Int): List<CellRow>? {
+        if (window !in WINDOWS) return null
+        val asOf = LocalDate.parse(partition.date)
+        val table = rowsLock.withLock { if (partition == lastManifest) daily[DailyKey(res, asOf)] else null } ?: return null
+        return DailyCellFold.fold(table.rows, window, asOf)
+    }
+
     /**
      * The kept daily rows of [key], or one download shared with every concurrent caller of [key].
      * [CellsTable.EMPTY] without a request when the Collection has no file for the resolution.

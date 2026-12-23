@@ -249,6 +249,23 @@ class OpenAqAggregatesFeedTest {
     }
 
     @Test
+    fun `held cells are every cell of the last read and never a request`() = runTest {
+        val p = feed.latest()!!
+        assertNull(feed.heldCells(p, FeedWindow.WEEK, 5), "nothing is read yet")
+        assertEquals(0, cellsReads())
+        // A view with no cell of the feed in it still leaves the whole table in memory.
+        assertTrue(feed.cells(p, FeedWindow.DAY, 5, listOf(1L..2L)).rows.isEmpty())
+        val before = store.requests.size
+        val held = feed.heldCells(p, FeedWindow.WEEK, 5)
+        assertEquals(feed.cells(p, FeedWindow.WEEK, 5, null).rows, held)
+        assertTrue(held!!.isNotEmpty())
+        assertNull(feed.heldCells(p, FeedWindow.WEEK, 4), "another resolution is not held")
+        feed.trim(MemoryPressure.Level.Critical)
+        assertNull(feed.heldCells(p, FeedWindow.WEEK, 5), "dropped under memory pressure")
+        assertEquals(before, store.requests.size)
+    }
+
+    @Test
     fun `concurrent callers for one resolution share one download`() = runTest {
         val partition = feed.latest()!!
         val gate = CompletableDeferred<Unit>()

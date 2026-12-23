@@ -115,8 +115,8 @@ data class DiscoverUiState(
     val newestUpdateEpochMs: Long? = null,
     val firstRun: Boolean = false,
     /**
-     * The countries the feed has data in, ISO codes, most cells first. Read from the feed's own cells
-     * the first time a view is empty, so an empty map says where the data is. Empty while not known.
+     * The countries the feed has data in, ISO codes, most cells first, while the view is empty, so an
+     * empty map says where the data is. From cells already in memory. Empty while not known.
      */
     val covered: List<String> = emptyList(),
     /** True when an area in view is within [DiscoverController.NEAR_KM] of where "Near me" last moved the map. */
@@ -242,10 +242,6 @@ class DiscoverController(
     private var partition: FeedPartition? = null
     private var restyleJob: Job? = null
     private var windowsJob: Job? = null
-    private var coverageJob: Job? = null
-
-    /** The partition [coverageJob] read [DiscoverUiState.covered] from. */
-    private var coverageFor: FeedPartition? = null
 
     /** The coarse cell centre "Near me" last moved to. In memory only, never the fix. */
     private var nearMe: LatLng? = null
@@ -357,8 +353,6 @@ class DiscoverController(
         rowsWindow = null
         partition = null
         restyleJob?.cancel()
-        coverageJob?.cancel()
-        coverageFor = null
         _state.update {
             it.copy(
                 publicSensors = on,
@@ -502,6 +496,7 @@ class DiscoverController(
         val rows = table.rows
         val here = nearMe
         val near = here != null && withContext(io) { catching { rows.any { distanceKm(h3.cellToLatLng(it.h3), here) <= NEAR_KM } }.getOrDefault(false) }
+        val covered = if (rows.isEmpty()) coveredCountries(p, res) else emptyList()
         if (!publicSensors) return
         val dictionary = table.info.properties.ifEmpty { current.dictionary }
         val ranked = PropertyRanking.rank(rows, dictionary)
@@ -517,6 +512,7 @@ class DiscoverController(
                 loadFailed = false,
                 dataDate = partitionDate(p),
                 nearYou = near,
+                covered = covered,
                 dictionary = dictionary,
                 ranked = ranked,
                 rows = rows,
@@ -540,31 +536,21 @@ class DiscoverController(
             if (missing.isNotEmpty()) readWindows(selected, missing)
         }
         restyle(property?.id)
-        if (rows.isEmpty()) readCoverage(p)
     }
 
     /**
-     * Finds the countries [p] has data in, once per partition, from every cell of its longest window at
-     * [COVERAGE_RES]. A failure leaves them unknown, and the next empty view tries again.
+     * The countries [p] has data in, most cells first, from the table the view of [res] just left in
+     * memory ([PublicFeed.heldCells]). It makes no request. Empty when that table is no longer held.
      */
-    private fun readCoverage(p: FeedPartition) {
-        if (coverageFor == p && (coverageJob?.isActive == true || _state.value.covered.isNotEmpty())) return
-        coverageJob?.cancel()
-        coverageFor = p
-        coverageJob = scope.launch {
-            val countries = withContext(io) {
-                catching {
-                    val window = if (FeedWindow.WEEK in feed.windows) FeedWindow.WEEK else FeedWindow.DAY
-                    feed.cells(p, window, feed.resolutionFor(COVERAGE_RES), ranges = null).rows
-                        .mapNotNull { countryAt(h3.cellToLatLng(it.h3)) }
-                        .groupingBy { it }.eachCount().entries
-                        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-                        .map { it.key }
-                }.getOrDefault(emptyList())
-            }
-            ensureActive()
-            if (publicSensors && partition == p) _state.update { it.copy(covered = countries) }
-        }
+    private suspend fun coveredCountries(p: FeedPartition, res: Int): List<String> = withContext(io) {
+        catching {
+            val window = if (FeedWindow.WEEK in feed.windows) FeedWindow.WEEK else FeedWindow.DAY
+            feed.heldCells(p, window, res).orEmpty()
+                .mapNotNull { countryAt(h3.cellToLatLng(it.h3)) }
+                .groupingBy { it }.eachCount().entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .map { it.key }
+        }.getOrDefault(emptyList())
     }
 
     /**
@@ -662,9 +648,6 @@ class DiscoverController(
 
         /** An area this close to the phone's coarse cell is "near you". */
         const val NEAR_KM = 50.0
-
-        /** Cells of about 9 km a side, small enough that a cell's centre is in the cell's own country. */
-        const val COVERAGE_RES = 5
 
         /** The distance on a sphere, exact enough at [NEAR_KM]. */
         private fun distanceKm(a: LatLng, b: LatLng): Double {

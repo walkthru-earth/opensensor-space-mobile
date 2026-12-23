@@ -225,10 +225,10 @@ an info button.
   switch on (`turnOnPublicSensors`). A failed read shows "Could not load public sensors" with Retry
   (`retry`). Both come ahead of the first-run card. A feed that answers with nothing published, or a
   view with no cells, says "No public data in this area yet", with the countries the data covers under
-  it, as in "Data covers Ghana, Egypt". The countries come from the feed's own cells of the last 7
-  days at resolution 5 and the country outlines bundled with the app (`DiscoverUiState.covered`), at
-  most three by name. They are read once per partition, the first time a view is empty, and left out
-  when that read fails. None of these states shows a value.
+  it, as in "Data covers Ghana, Egypt". The countries come from the feed's cells of the last 7
+  days that the view's own read left in memory (`PublicFeed.heldCells`) and the country outlines
+  bundled with the app (`DiscoverUiState.covered`), at most three by name. This makes no request. The
+  line is left out when that table is no longer in memory. None of these states shows a value.
 - **One switch for every map.** `rememberMapStyle` reads the switch from `LocalMapNetwork` itself, so
   Discover, the area picker of setup and Device settings, and the History track share one rule and no
   screen passes its own value. Each app root follows the saved switch while it is open and provides it,

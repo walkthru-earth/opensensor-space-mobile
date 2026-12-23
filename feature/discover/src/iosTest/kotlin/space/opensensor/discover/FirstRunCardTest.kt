@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import platform.Foundation.NSArgumentDomain
+import platform.Foundation.NSUserDefaults
 import space.opensensor.publicfeed.CellRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,6 +102,29 @@ class FirstRunCardTest {
         show(first.copy(rows = areas, nearYou = true))
         assertEquals(1, count("Public sensors near you, shown as areas"))
         assertActionsInsideThePeek()
+    }
+
+    /**
+     * The app in Arabic, so the line, its comma and the country names all come out as a user sees them.
+     * The language is set in the argument domain, which lives in this process only. A stored default
+     * would stay on the simulator and turn every other module's tests Arabic.
+     */
+    @Test
+    fun theCountryLineRendersInArabic() {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val before = defaults.volatileDomainForName(NSArgumentDomain)
+        defaults.removeVolatileDomainForName(NSArgumentDomain)
+        defaults.setVolatileDomain(before + mapOf("AppleLanguages" to listOf("ar")), NSArgumentDomain)
+        try {
+            runComposeUiTest {
+                show(first.copy(covered = listOf("GH", "EG")))
+                assertEquals(1, count("لا توجد بيانات عامة في هذه المنطقة بعد"))
+                assertEquals(1, count("تغطي البيانات غانا، مصر"))
+            }
+        } finally {
+            defaults.removeVolatileDomainForName(NSArgumentDomain)
+            defaults.setVolatileDomain(before, NSArgumentDomain)
+        }
     }
 
     private companion object {

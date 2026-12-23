@@ -985,17 +985,19 @@ class DiscoverControllerTest {
         assertNull(c.state.value.cachedAtEpochMs)
     }
 
-    /** Cell A in Ghana with two cells, the rest in Egypt, one at sea. Every cell has its own place. */
-    private inner class CoverageFeed(private val feed: FakeFeed = liveFeed()) : PublicFeed by feed {
-        var reads = 0
-        var fails = false
+    /** Every view is empty. With [isHeld] the last read left a table in memory. */
+    private inner class CoverageFeed(var fails: Boolean = false, var isHeld: Boolean = true) : PublicFeed by liveFeed() {
+        val reads = mutableListOf<List<LongRange>?>()
 
         override suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable {
-            if (ranges != null) return feed.cells(partition, window, res, ranges).copy(rows = emptyList())
-            reads++
+            reads += ranges
             if (fails) throw IllegalStateException("offline")
-            return CellsTable(CellsFileInfo(null, res, listOf(pm25)), (1L..4L).map { CellRow(it, 1, 1_000L, emptyMap()) }, 1, 1)
+            return CellsTable(CellsFileInfo(null, res, listOf(pm25)), emptyList(), 1, 1)
         }
+
+        /** One cell in Egypt, two in Ghana and one at sea. */
+        override suspend fun heldCells(partition: FeedPartition, window: FeedWindow, res: Int): List<CellRow>? =
+            (1L..4L).map { CellRow(it, 1, 1_000L, emptyMap()) }.takeIf { isHeld }
     }
 
     private val placedGrid = object : H3Grid by FakeGrid {
@@ -1003,37 +1005,54 @@ class DiscoverControllerTest {
     }
     private val country: suspend (LatLng) -> String? = { mapOf(1.0 to "EG", 2.0 to "GH", 3.0 to "GH")[it.lat] }
 
+    /** [n] pans, each to its own camera. */
+    private fun TestScope.panAround(c: DiscoverController, n: Int) = repeat(n) { i ->
+        pan(c, zoom = 6.26 + i * 0.01)
+        settle()
+    }
+
     @Test
-    fun anEmptyViewNamesTheCountriesTheFeedCoversMostCellsFirst() = runTest {
+    fun anEmptyViewNamesTheCountriesFromMemoryWithNoReadOfItsOwn() = runTest {
         val feed = CoverageFeed()
         val c = controller(feed, grid = placedGrid, countryAt = country)
         assertTrue(c.state.value.rows.isEmpty())
         assertEquals(listOf("GH", "EG"), c.state.value.covered)
-        pan(c)
-        settle()
-        assertEquals(1, feed.reads, "read once per partition")
+        assertEquals(1, feed.reads.size, "only the view's own read")
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size, "one view read per pan")
+        assertTrue(feed.reads.none { it == null }, "never the whole feed")
         c.onPublicSensors(false)
         settle()
         assertEquals(emptyList(), c.state.value.covered)
     }
 
     @Test
-    fun coverageThatCannotBeReadIsLeftOutAndTriedAgain() = runTest {
-        val feed = CoverageFeed().apply { fails = true }
+    fun repeatedPansWithAFailingFeedAddNoRead() = runTest {
+        val feed = CoverageFeed(fails = true)
         val c = controller(feed, grid = placedGrid, countryAt = country)
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size, "one view read per camera rest and nothing more")
+        assertTrue(c.state.value.loadFailed)
         assertEquals(emptyList(), c.state.value.covered)
-        assertFalse(c.state.value.loadFailed, "the view itself was read")
-        feed.fails = false
-        pan(c)
-        settle()
-        assertEquals(listOf("GH", "EG"), c.state.value.covered)
     }
 
     @Test
-    fun aViewWithAreasReadsNoCoverage() = runTest {
-        val feed = FakeFeed()
-        controller(feed)
-        assertTrue(feed.calls.none { it.second == null })
+    fun whenNothingIsHeldTheCountriesAreLeftOut() = runTest {
+        val feed = CoverageFeed(isHeld = false)
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size)
+        assertEquals(emptyList(), c.state.value.covered)
+        assertFalse(c.state.value.loadFailed, "the view itself was read")
+    }
+
+    @Test
+    fun aRealFeedThatFailsIsAskedNoMoreThanItsIndexPerRest() = runTest {
+        // OpenAqAggregatesFeed keeps no index offline, so each rest asks for the index once.
+        val engine = OfflineEngine()
+        val c = controller(OpenAqAggregatesFeed(engine))
+        panAround(c, 5)
+        assertEquals(List(6) { "${OpenAqAggregatesFeed.DEFAULT_ROOT}/collection.json" }, engine.urls)
     }
 
     @Test

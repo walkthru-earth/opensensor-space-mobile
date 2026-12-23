@@ -157,6 +157,12 @@ interface PublicFeed {
     suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable
 
     /**
+     * Every cell of [partition] at [res] when an earlier [cells] left them in memory, else null. It
+     * never makes a request, so a caller may ask at any time.
+     */
+    suspend fun heldCells(partition: FeedPartition, window: FeedWindow, res: Int): List<CellRow>? = null
+
+    /**
      * The resolution to read for a zoom that asks for [res]. [res] itself unless the feed lists only
      * some resolutions, then the nearest listed one. Read after [latest].
      */
