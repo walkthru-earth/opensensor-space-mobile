@@ -1009,6 +1009,22 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a stored plaintext LAN token is never used and the Bluetooth session renews it`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null))
+        h.rawKnown.renew(ADDRESS, OLD_TOKEN, 47390)
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.repo.connectionState.value.isReady }
+
+        assertEquals(TransportKind.FAKE, h.repo.activeTransport.value)
+        assertTrue("no LAN link was built with it", h.factory.lanTransports.isEmpty())
+        val stored = h.rawKnown.get(ADDRESS)?.lanToken
+        assertTrue("the renewed token is ciphertext", stored != null && stored.startsWith("enc1:"))
+        assertFalse(h.knownDao.lanToken(ADDRESS) == OLD_TOKEN)
+    }
+
+    @Test
     fun `a rotated LAN token is cleared and the Bluetooth session renews it`() = harnessTest { h ->
         h.knownDao.upsert(h.enrolled(token = OLD_TOKEN))
         h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
@@ -1994,9 +2010,11 @@ class DeviceFacadeTest {
 
     private class PrefixCipher : LanTokenCipherContract {
         override fun encrypt(tokenHex: String) = if (tokenHex.startsWith("enc1:")) tokenHex else "enc1:$tokenHex"
-        override fun decrypt(stored: String) = stored.removePrefix("enc1:")
-        override fun migrationRequired() = false
-        override fun markMigrationComplete() = Unit
+        override fun decrypt(stored: String): String {
+            // The real cipher's answer to anything it did not write.
+            require(stored.startsWith("enc1:")) { "Malformed encrypted LAN token" }
+            return stored.removePrefix("enc1:")
+        }
     }
 
     private class InMemoryKnownDeviceDao(private val epochs: InMemoryThingEpochDao) : KnownDeviceDao {

@@ -255,13 +255,10 @@ No destructive fallback. Every version's JSON is exported to `core/database/sche
 not change the SQL schema: `SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
 non-exportable Android Keystore key. Row reads return the ciphertext unchanged, so ViewModels never
 hold plaintext, and an upsert of a read row stores the same ciphertext again. Only
-`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. On first launch after upgrade,
-existing 64-character plaintext values are encrypted in place before the scheduler or event triggers
-start; a dedicated `LanTokenMigration` binding avoids casting the DAO implementation. A marker in
-`noBackupFilesDir` makes that migration idempotent without putting key state into backup. If an
+`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. If an
 encrypted value cannot be authenticated (`AEADBadTagException`, also the result when the key was
 regenerated, for example after device-to-device transfer), its key was permanently invalidated, or it
-has malformed `enc1` framing, `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
+is not a well formed `enc1` value (a plaintext value is not one), `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
 the device and settings, and returns no credential until a later bonded BLE session refreshes it. A
 transient `KeyStoreException` or `UnrecoverableKeyException` propagates and keeps the credential.
 Unrelated crypto, programming and database failures also propagate.
@@ -413,7 +410,7 @@ flowchart LR
   DB --> T["Device-to-device transfer"]
   AR["archive/"] --> T
   AP["archive-partial/"] -.excluded.-> X[( )]
-  KEY["Android Keystore key + noBackup marker"] -.never backed up.-> X
+  KEY["Android Keystore key"] -.never backed up.-> X
 ```
 
 Cloud backup excludes the complete Room database: Android extraction rules cannot redact one column,
