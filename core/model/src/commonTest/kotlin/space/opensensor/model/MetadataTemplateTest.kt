@@ -102,6 +102,13 @@ class MetadataTemplateTest {
         assertEquals(listOf(0 to 1, 4 to 2), flags.bitfields.map { it.offset to it.length })
         assertEquals(listOf(0L to "ok", 1L to "set"), disconnected.classes.map { it.value to it.name })
         assertEquals(listOf("empty", "low", "half", "full"), battery.classes.map { it.name })
+        // 0b110001, bit 0 set and bits 4 and 5 hold 3.
+        val raw = 0x31L
+        assertEquals("set", disconnected.classIn(raw)!!.name)
+        assertEquals(3, battery.valueIn(raw))
+        assertEquals("full", battery.classIn(raw)!!.name)
+        assertEquals("empty", battery.classIn(0x0FL)!!.name)
+        assertEquals("ok", disconnected.classIn(0x30L)!!.name)
     }
 
     @Test
@@ -110,7 +117,7 @@ class MetadataTemplateTest {
         assertFailsWith<IllegalArgumentException> { BitField(offset = 0, length = 0, classes = emptyList()) }
         assertFailsWith<IllegalArgumentException> { BitField(offset = Int.MAX_VALUE, length = 1, classes = emptyList()) }
         assertFailsWith<IllegalArgumentException> { BitField(offset = -1, length = 1, classes = emptyList()) }
-        assertEquals(64, BitField(offset = 0, length = 64, classes = emptyList()).length)
+        assertEquals(-1L, BitField(offset = 0, length = 64, classes = emptyList()).valueIn(-1L))
     }
 
     @Test
