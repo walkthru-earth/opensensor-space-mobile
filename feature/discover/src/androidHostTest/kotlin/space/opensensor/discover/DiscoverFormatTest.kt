@@ -36,6 +36,22 @@ class DiscoverFormatTest {
     }
 
     @Test
+    fun imperialKeepsThePrecisionOfTheProperty() {
+        val imperial = UnitFormatter(UnitSystem.IMPERIAL)
+        assertEquals("71", formatValue(21.5, FeedProperty("t", "T", "°C", "Weather", 1.0), imperial))
+        assertEquals("70.70", formatValue(21.5, FeedProperty("t", "T", "°C", "Weather", 0.01), imperial))
+        assertEquals("29.92", formatValue(1013.25, FeedProperty("p", "P", "hPa", "Weather"), imperial))
+    }
+
+    @Test
+    fun aMeanFollowsTheAverageRuleOfHistory() {
+        val m = UnitFormatter.Metric
+        assertEquals("13.6", formatMean(13.6, p(1.0), m))
+        assertEquals("612", formatMean(612.4, p(null), m))
+        assertEquals("0.04", formatMean(0.04, p(0.01), m))
+    }
+
+    @Test
     fun copyFollowsTheCopyRules() {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/commonMain/composeResources/values/strings.xml"))
         val all = listOf("string", "item").flatMap { tag ->

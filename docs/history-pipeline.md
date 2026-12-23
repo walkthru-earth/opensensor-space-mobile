@@ -545,7 +545,8 @@ print a number on the other side of a scale bound, up to two more decimals show,
 screen reader hears "above 15" (`spokenValues`). A stored `Float`
 becomes the decimal number it stands for once (`Float.decimal`), before both judging and formatting, so a
 mean of 0.1 stays in the step whose bound is 0.1. A peak, minimum or maximum is one sample, yet it takes the
-average rule beside an average, so one card shows one precision. An axis label shows the decimals of the axis step. A converted unit keeps
+average rule beside an average, so one card shows one precision. Discover shows the mean, lowest and highest of an area, and the
+newest reading of an own sensor, by the same rule (`formatMean`). An axis label shows the decimals of the axis step. A converted unit keeps
 the column's precision through the factor, 1.23 m is 4.04 ft and 21.5 °C is 70.7 °F, and hPa and Pa stop at
 two decimals of inHg.
 

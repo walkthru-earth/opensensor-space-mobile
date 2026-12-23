@@ -13,7 +13,7 @@ val HealthScale.citesWho: Boolean get() = WHO_ADDRESS.matches(source)
 
 /**
  * True when this scale speaks in moods, the peacock and the WHO colours, that is when it is one of the two
- * WHO 2021 PM scales by source and edges, the rule of `StepScale.who`. Another WHO scale, such as one
+ * WHO 2021 PM scales by source and edges ([whoPmScale], shared with Discover). Another WHO scale, such as one
  * for nitrogen dioxide, has none, and six steps alone do not give a scale any.
  */
 val HealthScale.hasMoods: Boolean get() = whoPm != null
@@ -24,5 +24,8 @@ val HealthScale.hasMoods: Boolean get() = whoPm != null
  */
 val HealthScale.hasWhoLine: Boolean get() = whoPm?.line == line
 
-/** The bundled WHO PM scale with this scale's source and edges, or null. */
-private val HealthScale.whoPm: HealthScale? get() = if (source == WhoGuidelines.URL) WhoGuidelines.all.firstOrNull { it.edges == edges } else null
+private val HealthScale.whoPm: HealthScale? get() = whoPmScale(source, edges)
+
+/** The bundled WHO PM scale with this [source] and these [edges], or null. The one rule that gives a scale moods. */
+internal fun whoPmScale(source: String, edges: List<Double>): HealthScale? =
+    if (source == WhoGuidelines.URL) WhoGuidelines.all.firstOrNull { it.edges == edges } else null
