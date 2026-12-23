@@ -239,6 +239,9 @@
     <string name="unit_kilobytes">%1$s كيلوبايت</string>
     <string name="unit_megabytes">%1$s ميغابايت</string>
     <string name="unit_gigabytes">%1$s غيغابايت</string>
+    <string name="uptime_days_hours">%1$d ي %2$d س</string>
+    <string name="uptime_hours_minutes">%1$d س %2$d د</string>
+    <string name="uptime_minutes_seconds">%1$d د %2$d ث</string>
     <string name="ago_just_now">الآن</string>
     <string name="ago_seconds">قبل %1$d ث</string>
     <string name="ago_minutes">قبل %1$d د</string>

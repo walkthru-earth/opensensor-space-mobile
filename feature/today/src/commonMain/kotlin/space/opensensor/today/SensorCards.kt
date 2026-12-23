@@ -47,11 +47,10 @@ fun otherSensors(thing: Thing, headline: ThingDatastream, unshown: Set<String> =
 /**
  * Detailed level: each other sensor of the board under its own name, with its state when it is not
  * valid. A sensor that is absent lists no values. One that is warming up, stale or failed lists them
- * as [NO_VALUE], never as zero.
+ * as not available, never as zero.
  */
 @Composable
 internal fun OtherSensorsCard(state: TodayUiState, modifier: Modifier = Modifier) {
-    val units = LocalTodayUnits.current
     val reading = state.reading
     BrandCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -71,9 +70,7 @@ internal fun OtherSensorsCard(state: TodayUiState, modifier: Modifier = Modifier
             }
             if (now?.absent != true) {
                 sensor.columns.forEach { column ->
-                    val unit = column.displayUnit?.takeIf { it.isNotEmpty() }?.let(units::unit)
-                    val value = formatReading(reading?.value(column.name), column, units)
-                    StatLine(column.localLabel(), if (unit == null || value == NO_VALUE) value else "$value $unit")
+                    StatLine(column.localLabel(), readingText(reading, column))
                 }
             }
         }

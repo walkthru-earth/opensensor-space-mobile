@@ -66,6 +66,17 @@ class LiveReadingTest {
     }
 
     @Test
+    fun `CoreS3 light is read only while its light sensor is valid`() {
+        fun light(json: String) = LiveReading(LiveSample.parse(json), cores3).value("light_ch0_raw")
+        assertEquals(412.0, light("""{"als":412,"lst":3}""")!!, 0.0)
+        // Status 0 unavailable 1 not fresh 2 invalid 4 I/O error.
+        for (status in listOf("0", "1", "2", "4", "null")) assertNull(light("""{"als":412,"lst":$status}"""), "status $status")
+        assertNull(light("""{"als":null,"lst":3}"""))
+        // The particle sensor's own status never gates it.
+        assertEquals(0.0, light("""{"st":0,"als":0,"lst":3}""")!!, 0.0)
+    }
+
+    @Test
     fun `a value that overflows to infinity reads as no reading`() {
         val reading = LiveReading(LiveSample.parse("""{"st":4,"pm25":1e999,"imu_t":-1e999}"""), cores3)
         assertTrue(reading.carries("pm25_ug_m3"))

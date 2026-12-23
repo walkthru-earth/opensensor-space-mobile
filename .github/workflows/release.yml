@@ -4,6 +4,10 @@
 #   assets replaced after upload), so the newest build is at .../releases/tag/latest.
 # - A `v*` tag (e.g. `v1.2.0`) publishes a proper, permanent release with the same assets.
 #
+# verify.yml tests every main push that builds here, so a push build runs only what the APK needs. A run
+# by hand may be on a commit without a verify run (a docs push), so it runs the full `verify`. A `v*` tag
+# runs that and the iOS device Release build, and publishes only when both pass.
+#
 # One APK carries the two ARM ABIs every native library ships (x86 lacks h3, #61). Room uses the bundled SQLite
 # driver. The Parquet reader is pure Kotlin with no native codec.
 # `minSdk 31` → Android 12 and newer, phones and tablets.
@@ -13,7 +17,8 @@
 #   KEYSTORE_BASE64  = base64 of the .jks   ·   KEYSTORE_PASSWORD · KEY_ALIAS · KEY_PASSWORD
 #
 # Least privilege. The `build` job builds and signs with a read-only token and a read-only Gradle
-# cache, then hands dist/ to the `publish` job, the only one allowed to write tags and releases.
+# cache, then hands dist/ to the `publish` job, the only one allowed to write tags and releases. That
+# job also signs the build provenance of the APK (gh attestation verify).
 # The release APK is minified by R8, so mapping.txt is required and published gzipped for retrace.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: release
@@ -148,9 +153,10 @@ jobs:
           echo "file=$keystore" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=$actual" >> "$GITHUB_OUTPUT"
 
-      - name: Run the full verification suite and build the release APK
+      - name: Build the release APK, after the full verification suite unless main was pushed
         shell: bash
         env:
+          CHANNEL: ${{ steps.meta.outputs.channel }}
           OPENSENSOR_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           OPENSENSOR_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           OPENSENSOR_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
@@ -160,6 +166,10 @@ jobs:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
         run: |
           set -euo pipefail
+          tasks=(verify :app:assembleRelease)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$CHANNEL" = rolling ]; then
+            tasks=(:app:checkNoDemoShipped :app:assembleRelease)
+          fi
           # Maven may redirect a Kotlin compiler artifact to a GitHub release asset.
           # Gradle itself retries dependency downloads on 408, 429 and 5xx (gradle.properties). This loop
           # is the outer net for downloads outside that retry, such as the Kotlin toolchain fetch. It
@@ -171,7 +181,7 @@ jobs:
           for attempt in 1 2 3; do
             log="${RUNNER_TEMP}/release-gradle-attempt-${attempt}.log"
             status=0
-            ./gradlew --no-daemon verify :app:assembleRelease 2>&1 | tee "$log" || status=$?
+            ./gradlew --no-daemon "${tasks[@]}" 2>&1 | tee "$log" || status=$?
             if [ "$status" -eq 0 ]; then
               break
             fi
@@ -248,7 +258,7 @@ jobs:
             echo "### iOS"
             echo "The iOS app shares the protocol and sensor rules with Android. It shows Bluetooth live readings, finds sensors with Bonjour, collects verified archives from several sensors over authenticated Wi-Fi, and exports Parquet files through the Files app."
             echo "Host, simulator and build checks cover these features. Qualification on a real iPhone (Wi-Fi collection, background recovery and export) is still pending, so treat iOS as a preview."
-            echo "Xcode 27 validation builds an unsigned ARM64 simulator app and checks the device Release build."
+            echo "Xcode 27 validation builds an unsigned ARM64 simulator app. The device Release build is checked every night and before a versioned release."
             echo "Download the simulator app ZIP from a successful [verify workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/verify.yml) for this commit. It runs in Xcode's iOS Simulator; it cannot be installed on an iPhone."
             echo "Signed iPhone/TestFlight distribution is not available yet. See the [iOS build and release guide](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/build-and-release.md#later-ios-release-start-with-testflight)."
             echo
@@ -264,18 +274,34 @@ jobs:
           path: dist/
           retention-days: 14   # the organisation maximum
 
+  ios-device-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ios-device-release.yml
+
   publish:
-    needs: build
+    needs: [build, ios-device-release]
+    # The iOS build is skipped on a rolling build, and a skipped need would skip this job too.
+    if: >-
+      !cancelled() && needs.build.result == 'success'
+      && (needs.build.outputs.channel == 'rolling' || needs.ios-device-release.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # tags and releases, nothing else
+      contents: write # tags and releases
+      id-token: write # the signing identity of the attestation
+      attestations: write # stores the attestation
     steps:
       - name: Fetch the verified build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: opensensor-space-${{ needs.build.outputs.version_name }}
           path: dist
+
+      # Before anything public moves, so a signing failure leaves the tag and the release as they were.
+      - name: Attest the APK build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.apk
 
       - name: Move the rolling tag to the verified commit
         if: needs.build.outputs.channel == 'rolling'

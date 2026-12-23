@@ -22,6 +22,7 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
@@ -37,15 +38,25 @@ import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * [value] in [column]'s display units, shown with the profile's decimals. A unit the reader's
- * system converts keeps its own decimals.
+ * system converts keeps its own decimals. A code shows the title of its class, else the class name.
+ * Null for no reading, no class or a `nodata` one.
  */
-internal fun formatReading(value: Double?, column: ThingDatastream, units: UnitFormatter): String {
+internal fun formatReading(value: Double?, column: ThingDatastream, units: UnitFormatter): String? {
     val unit = column.displayUnit.orEmpty()
-    val shown = units.value(value, unit)?.takeIf { it.isFinite() } ?: return NO_VALUE
-    column.datastream.classes.takeIf { it.isNotEmpty() }?.let { _ ->
-        return column.datastream.classOf(shown.toLong())?.takeUnless { it.nodata }?.name ?: NO_VALUE
+    val shown = units.value(value, unit)?.takeIf { it.isFinite() } ?: return null
+    if (column.datastream.classes.isNotEmpty()) {
+        return column.datastream.classOf(shown.toLong())?.takeUnless { it.nodata }?.let { it.title ?: it.name }
     }
     return units.format(value!!, unit, column.decimals)
+}
+
+/** The value of [column] in [reading] with its unit, or the words for a missing one. */
+@Composable
+internal fun readingText(reading: LiveReading?, column: ThingDatastream): String {
+    val units = LocalTodayUnits.current
+    val value = formatReading(reading?.value(column.name), column, units) ?: return notAvailableText()
+    val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
+    return if (unit == null) value else "$value $unit"
 }
 
 /** The ARGB of a `#RRGGBB` colour hint, or null for any other text. */
@@ -89,7 +100,7 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
     // Label, value and unit read as one element ("Soil moisture, 31, %").
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         FitText(column.localLabel(), style = MaterialTheme.typography.titleMedium, color = quiet)
-        FitText(formatReading(raw, column, units), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
+        FitText(formatReading(raw, column, units) ?: notAvailableText(), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
         column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let {
             FitText(units.unit(it), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
         }
@@ -108,21 +119,15 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
     }
 }
 
-/** Detailed level: the thing's other readings, from [otherReadings], one line each. */
+/** Detailed level: the thing's other readings, from [FamilyPresenter.otherReadings], one line each. */
 @Composable
 internal fun MetricsCard(state: TodayUiState, modifier: Modifier = Modifier) {
-    val thing = state.capabilities.thing ?: return
-    val units = LocalTodayUnits.current
     BrandCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(stringResource(Res.string.metrics_title), modifier = Modifier.weight(1f), heading = true)
             FreshnessLabel(state.snapshot.liveAtEpochMs)
         }
         Spacer(Modifier.height(8.dp))
-        otherReadings(thing).forEach { column ->
-            val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
-            val value = formatReading(state.reading?.value(column.name), column, units)
-            StatLine(column.localLabel(), if (unit == null || value == NO_VALUE) value else "$value $unit")
-        }
+        state.presenter.otherReadings(state).forEach { StatLine(it.localLabel(), readingText(state.reading, it)) }
     }
 }
