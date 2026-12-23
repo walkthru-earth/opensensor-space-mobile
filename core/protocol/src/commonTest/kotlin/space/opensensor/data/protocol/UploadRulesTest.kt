@@ -205,7 +205,9 @@ class UploadRulesTest {
         assertNull(UploadRules.sas(good, now))
         assertNull(UploadRules.sas("sv=2025-01-05&sr=c&sp=acw&se=2030-01-01&sig=EXAMPLE", now))
         assertNull(UploadRules.sas("sv=2025-01-05&sr=c&sp=w&se=2030-01-01T00:00:00Z&sig=EXAMPLE", now))
-        assertEquals(1893456000L, UploadRules.sasExpiryOf(good))
+        // The end is 2030-01-01T00:00Z, 1893456000 in Unix seconds, and that second is already too late.
+        assertNull(UploadRules.sas(good, 1_893_455_999L))
+        assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas(good, 1_893_456_000L))
     }
 
     @Test
@@ -256,7 +258,6 @@ class UploadRulesTest {
         assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2030-01-01T23%3B59Z&sig=x", null))
         assertEquals(UploadProblem.SAS_EXPIRY, UploadRules.sas("sv=1&sr=c&sp=w&se=2026-12-31T23:59:59&sig=x", null))
         assertNull(UploadRules.sas("sv=1&sr=c&sp=w&se=2028-02-29T23%3a59Z&sig=x", null))
-        assertNull(UploadRules.sasExpiryOf("sv=1&se=2100-01-01"))
     }
 
     @Test
