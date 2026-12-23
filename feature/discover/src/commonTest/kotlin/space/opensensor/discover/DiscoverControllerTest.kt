@@ -17,6 +17,10 @@ import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.WhoStep
 import space.opensensor.map.CameraRest
+import space.opensensor.net.BodyLimit
+import space.opensensor.net.HttpRangeEngine
+import space.opensensor.net.HttpRangeResponse
+import space.opensensor.net.HttpTransportException
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellStat
 import space.opensensor.publicfeed.CellsFileInfo
@@ -30,9 +34,9 @@ import space.opensensor.publicfeed.GeoBounds
 import space.opensensor.publicfeed.H3Grid
 import space.opensensor.publicfeed.H3Index
 import space.opensensor.publicfeed.LatLng
+import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.PublicFeed
 import space.opensensor.publicfeed.ViewportCover
-import space.opensensor.settings.DiscoverSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -59,7 +63,6 @@ class DiscoverControllerTest {
     }
 
     private inner class FakeFeed(
-        override val isSample: Boolean = true,
         override val windows: List<FeedWindow> = FeedWindow.entries,
         /** What [latest] answers. A newer one is a new day published while the screen is open. */
         var partition: FeedPartition = FeedPartition("2026-10-12", 10),
@@ -102,7 +105,20 @@ class DiscoverControllerTest {
         /** When set, [snapshot] answers a kept index read at this time, as a feed offline does. */
         var cachedAt: Long? = null
 
-        override suspend fun snapshot() = FeedSnapshot(latest(), cachedAt)
+        /** How many times the index was asked for. */
+        var snapshots = 0
+
+        /** True answers an index that names no partition, a feed with nothing published. */
+        var nothingPublished = false
+
+        /** True answers every viewport read with no rows. */
+        var noCells = false
+
+        override suspend fun snapshot(): FeedSnapshot {
+            snapshots++
+            val partition = latest()
+            return FeedSnapshot(partition.takeUnless { nothingPublished }, cachedAt)
+        }
 
         /** When set, the only resolution this feed lists, so every zoom snaps to it. */
         var listedRes: Int? = null
@@ -130,9 +146,9 @@ class DiscoverControllerTest {
                 if (viewportFails) throw IllegalStateException("viewport failed")
             }
             val rows = listOf(cellA, cellB)
-                .filter { c -> ranges == null || ranges.any { c in it } }
+                .filter { c -> !noCells && (ranges == null || ranges.any { c in it }) }
                 .map { c -> CellRow(c, devices = 3, updatedEpochMs = updatedMs, stats = mapOf("pm25" to CellStat(3, value(c, window) + offset, null, null)), updatedByProperty = pmUpdatedMs?.let { mapOf("pm25" to it) }.orEmpty()) }
-            return CellsTable(CellsFileInfo(sample = isSample, window = null, h3Res = res, properties = listOf(pm25)), rows, 1, 1)
+            return CellsTable(CellsFileInfo(window = null, h3Res = res, properties = listOf(pm25)), rows, 1, 1)
         }
     }
 
@@ -170,13 +186,15 @@ class DiscoverControllerTest {
     }
 
     private fun TestScope.controller(
-        feed: FakeFeed,
-        live: FakeFeed? = null,
-        saved: MutableList<DiscoverSource>? = null,
+        feed: PublicFeed,
+        /** What the host reported before the camera rested. Null, nothing yet. */
+        publicSensors: Boolean? = true,
+        turnedOn: () -> Unit = {},
         prefs: MemoryPrefs = MemoryPrefs(),
         io: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
         nowMs: Long = 1_000L,
         grid: H3Grid = FakeGrid,
+        countryAt: suspend (LatLng) -> String? = { null },
     ): DiscoverController {
         val c = DiscoverController(
             backgroundScope,
@@ -186,9 +204,10 @@ class DiscoverControllerTest {
             "UTC",
             now = { nowMs },
             io = io,
-            liveFeed = live,
-            saveSource = { saved?.add(it) },
+            savePublicSensorsOn = { turnedOn() },
+            countryAt = countryAt,
         )
+        if (publicSensors != null) c.onPublicSensors(publicSensors)
         // Zoom 6.25 reads resolution 5, the resolution of both test cells.
         c.onCamera(CameraRest(GeoBounds(-122.01, 36.99, -121.99, 37.01), zoom = 6.25, lat = 37.0, lng = -122.0))
         settle()
@@ -412,7 +431,7 @@ class DiscoverControllerTest {
         assertEquals(3, c.state.value.selectedWindows.size)
     }
 
-    private fun liveFeed() = FakeFeed(isSample = false, windows = listOf(FeedWindow.DAY, FeedWindow.WEEK), partition = FeedPartition("2026-10-08", 0))
+    private fun liveFeed() = FakeFeed(windows = listOf(FeedWindow.DAY, FeedWindow.WEEK), partition = FeedPartition("2026-10-08", 0))
 
     @Test
     fun aPanAfterAFailedWindowKeepsItFailedUntilTheRereadLands() = runTest {
@@ -458,6 +477,7 @@ class DiscoverControllerTest {
         assertEquals(3, c.state.value.selectedWindows.size)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun theDayWindowIsReadFirstSoAFailingWindowNeverDelaysIt() = runTest {
         val feed = FakeFeed()
@@ -473,9 +493,7 @@ class DiscoverControllerTest {
 
     /** Real on the 7 day map with cell A selected, every window read, on 8 Oct. */
     private fun TestScope.realWeekWithCellA(live: FakeFeed): DiscoverController {
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live)
         c.selectWindow(FeedWindow.WEEK)
         settle()
         c.selectCell(H3Index.toHex(cellA))
@@ -492,8 +510,9 @@ class DiscoverControllerTest {
         settle()
     }
 
-    private fun pan(c: DiscoverController) {
-        c.onCamera(CameraRest(GeoBounds(-122.02, 36.98, -121.98, 37.02), zoom = 6.25, lat = 37.0, lng = -122.0))
+    /** A camera rest equal to the last one reads nothing, so a second pan needs its own [zoom]. */
+    private fun pan(c: DiscoverController, zoom: Double = 6.25) {
+        c.onCamera(CameraRest(GeoBounds(-122.02, 36.98, -121.98, 37.02), zoom = zoom, lat = 37.0, lng = -122.0))
     }
 
     @Test
@@ -547,9 +566,7 @@ class DiscoverControllerTest {
      */
     private fun TestScope.oldWindowResultIsDropped(next: FeedPartition) {
         val live = liveFeed()
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live)
         c.selectWindow(FeedWindow.WEEK)
         settle()
         val slow = CompletableDeferred<Unit>()
@@ -575,16 +592,13 @@ class DiscoverControllerTest {
         // The cell has something from 8 Oct, but its PM2.5 is from 5 Oct (#109).
         val endOf = { d: Int -> LocalDate(2026, 10, d + 1).toEpochDays() * 86_400_000L }
         val live = FakeFeed(
-            isSample = false,
             windows = listOf(FeedWindow.DAY, FeedWindow.WEEK),
             partition = FeedPartition("2026-10-08", 0),
             isDaily = true,
             updatedMs = endOf(8),
             pmUpdatedMs = endOf(5),
         )
-        val c = controller(FakeFeed(), live, nowMs = endOf(8))
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live, nowMs = endOf(8))
         val json = c.state.value.geoJson
         assertTrue("\"stale\":true" in json, json)
         assertFalse("\"stale\":false" in json, json)
@@ -593,9 +607,7 @@ class DiscoverControllerTest {
     @Test
     fun aSlowReadOfTheOldPartitionNeverLandsOverTheNewOne() = runTest {
         val live = liveFeed()
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live)
         c.selectWindow(FeedWindow.WEEK)
         settle()
         // The 24 hours of 8 Oct is held until 9 Oct is on screen.
@@ -624,15 +636,12 @@ class DiscoverControllerTest {
         // Rows that ran to 8 Oct end at midnight UTC on 9 Oct. The phone reads them 98 hours later.
         val endOfDay = LocalDate(2026, 10, 9).toEpochDays() * 86_400_000L
         val live = FakeFeed(
-            isSample = false,
             windows = listOf(FeedWindow.DAY, FeedWindow.WEEK),
             partition = FeedPartition("2026-10-08", 0),
             isDaily = true,
             updatedMs = endOfDay,
         )
-        val c = controller(FakeFeed(), live, nowMs = endOfDay + 98 * 3_600_000L)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live, nowMs = endOfDay + 98 * 3_600_000L)
         val s = c.state.value
         assertTrue(s.daily)
         assertEquals(LocalDate(2026, 10, 8), s.dataDate)
@@ -641,133 +650,172 @@ class DiscoverControllerTest {
         assertFalse("\"stale\":true" in s.geoJson, s.geoJson)
     }
 
-    @Test
-    fun switchingToRealReadsTheLiveFeedAndClearsEverything() = runTest {
-        val sample = FakeFeed()
-        val live = liveFeed()
-        val c = controller(sample, live)
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        assertTrue(c.state.value.isSample)
-        assertTrue(c.state.value.sourceEnabled)
-        c.selectCell(H3Index.toHex(cellA))
-        settle()
-        assertTrue(live.calls.isEmpty())
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        val s = c.state.value
-        assertFalse(s.isSample)
-        assertEquals(DiscoverSource.OPENAQ, s.source)
+    /** Every request this feed got, its index and its cells files. */
+    private fun FakeFeed.requests() = snapshots + calls.size
+
+    /** No reading, colour, date or label of the feed is left on screen. */
+    private fun assertNothingPublic(s: DiscoverUiState) {
+        assertTrue(s.rows.isEmpty() && s.dictionary.isEmpty() && s.ranked.isEmpty() && s.chips.isEmpty())
+        assertTrue(s.selectedWindows.isEmpty() && s.failedWindows.isEmpty())
+        assertEquals(DiscoverUiState.EMPTY_GEOJSON, s.geoJson)
+        assertNull(s.property)
+        assertNull(s.scale)
         assertNull(s.selected)
-        assertTrue(s.selectedWindows.isEmpty() && s.failedWindows.isEmpty() && s.rows.isEmpty())
-        assertEquals(listOf(FeedWindow.DAY, FeedWindow.WEEK), s.windows)
-        sample.calls.clear()
+        assertNull(s.dataDate)
+        assertNull(s.cachedAtEpochMs)
+        assertNull(s.newestUpdateEpochMs)
+    }
+
+    @Test
+    fun publicSensorsOnReadsTheFeedWithNoOtherChoice() = runTest {
+        val feed = liveFeed()
+        val c = controller(feed)
+        val s = c.state.value
+        assertEquals(true, s.publicSensors)
+        assertFalse(s.loading)
+        assertEquals(setOf(cellA, cellB), s.rows.map { it.h3 }.toSet())
+        assertEquals(LocalDate(2026, 10, 8), s.dataDate)
+    }
+
+    @Test
+    fun publicSensorsOffMakesNoRequestWhateverTheUserDoes() = runTest {
+        val feed = liveFeed()
+        val c = controller(feed, publicSensors = false)
+        pan(c)
         settle()
-        assertTrue(live.calls.isNotEmpty())
-        assertTrue(sample.calls.isEmpty())
+        c.selectWindow(FeedWindow.WEEK)
+        settle()
+        c.selectCell(H3Index.toHex(cellA))
+        c.retry()
+        c.retryWindows()
+        retriesDone()
+        assertEquals(0, feed.requests())
+        val s = c.state.value
+        assertEquals(false, s.publicSensors)
+        assertFalse(s.loading)
+        assertFalse(s.loadFailed)
+        assertNothingPublic(s)
+        assertEquals(SheetBody.PUBLIC_OFF, s.sheetBody(showAll = false, simple = true))
+    }
+
+    /** An HTTP client that records each URL and has no network. */
+    private class OfflineEngine : HttpRangeEngine {
+        val urls = mutableListOf<String>()
+
+        override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse {
+            urls += url
+            throw HttpTransportException("offline")
+        }
+    }
+
+    @Test
+    fun theOpenAqFeedSendsNothingWhileOffAndOfflineWithNothingKeptIsAnError() = runTest {
+        val engine = OfflineEngine()
+        val c = controller(OpenAqAggregatesFeed(engine), publicSensors = false)
+        pan(c)
+        settle()
+        assertEquals(emptyList(), engine.urls)
+        c.onPublicSensors(true)
+        settle()
+        assertEquals(listOf("${OpenAqAggregatesFeed.DEFAULT_ROOT}/collection.json"), engine.urls)
+        assertTrue(c.state.value.loadFailed)
+        assertNothingPublic(c.state.value)
+        assertEquals(SheetBody.LOAD_FAILED, c.state.value.sheetBody(showAll = false, simple = true))
+    }
+
+    @Test
+    fun noRequestLeavesBeforeTheSavedSwitchIsRead() = runTest {
+        val feed = liveFeed()
+        val c = controller(feed, publicSensors = null)
+        assertEquals(0, feed.requests())
+        assertNull(c.state.value.publicSensors)
+        assertTrue(c.state.value.loading, "not known yet, so neither off nor empty")
+        c.onPublicSensors(true)
+        settle()
         assertEquals(2, c.state.value.rows.size)
-        assertEquals(LocalDate(2026, 10, 8), c.state.value.dataDate)
-        // Back to the sample.
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        settle()
-        assertTrue(c.state.value.isSample)
-        assertNull(c.state.value.dataDate)
-        assertEquals(FeedWindow.entries, c.state.value.windows)
     }
 
     @Test
-    fun publicSensorsOffKeepsTheSampleAndDisablesTheToggle() = runTest {
-        val live = liveFeed()
-        val saved = mutableListOf<DiscoverSource>()
-        val c = controller(FakeFeed(), live, saved)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = false)
+    fun turningPublicSensorsOnFromTheSheetSavesItAndReadsOnceTheHostReportsIt() = runTest {
+        val feed = liveFeed()
+        var saved = 0
+        val c = controller(feed, publicSensors = false, turnedOn = { saved++ })
+        c.turnOnPublicSensors()
         settle()
-        assertTrue(c.state.value.isSample)
-        assertFalse(c.state.value.sourceEnabled)
-        c.chooseSource(DiscoverSource.OPENAQ)
+        assertEquals(1, saved)
+        assertEquals(0, feed.requests(), "the saved switch decides, not the tap")
+        c.onPublicSensors(true)
         settle()
-        assertTrue(c.state.value.isSample)
-        assertTrue(saved.isEmpty())
-        assertTrue(live.calls.isEmpty(), "no live request while public sensors is off")
+        assertEquals(2, c.state.value.rows.size)
+        // On already, so there is nothing to save. The same report again reads nothing.
+        val requests = feed.requests()
+        c.turnOnPublicSensors()
+        c.onPublicSensors(true)
+        settle()
+        assertEquals(1, saved)
+        assertEquals(requests, feed.requests())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun publicSensorsOffStopsARealReadThatIsRetrying() = runTest {
-        val live = liveFeed()
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        FeedWindow.entries.forEach { live.failures[cellA to it] = 3 }
+    fun publicSensorsOffClearsTheMapAndStopsAReadThatIsRetrying() = runTest {
+        val feed = liveFeed()
+        val c = controller(feed)
+        FeedWindow.entries.forEach { feed.failures[cellA to it] = 3 }
         c.selectCell(H3Index.toHex(cellA))
         runCurrent()
-        assertTrue(live.calls.any { it.second == listOf(cellA..cellA) }, "the first window read went out")
+        assertTrue(feed.calls.any { it.second == listOf(cellA..cellA) }, "the first window read went out")
         // Settings turns public sensors off while the read waits for its retry.
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = false)
-        live.calls.clear()
+        c.onPublicSensors(false)
+        val requests = feed.requests()
         retriesDone()
-        assertTrue(live.calls.isEmpty(), "no live request after public sensors is off, got ${live.calls}")
-        assertTrue(c.state.value.isSample)
+        assertEquals(requests, feed.requests(), "no request after public sensors is off")
+        assertNothingPublic(c.state.value)
     }
 
     @Test
-    fun choosingRealSavesItAndSwitches() = runTest {
-        val live = liveFeed()
-        val saved = mutableListOf<DiscoverSource>()
-        val c = controller(FakeFeed(), live, saved)
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        c.chooseSource(DiscoverSource.OPENAQ)
+    fun publicSensorsOffWhileTheIndexAnswersReadsNoCellsAndShowsNone() = runTest {
+        val feed = liveFeed().apply { latestGate = CompletableDeferred() }
+        // Unconfined io resumes the gated index read at once, so its answer is queued on the
+        // controller before the switch reaches the loader.
+        val c = controller(feed, io = Dispatchers.Unconfined)
+        feed.latestGate!!.complete(Unit)
+        c.onPublicSensors(false)
         settle()
-        assertEquals(listOf(DiscoverSource.OPENAQ), saved)
-        assertFalse(c.state.value.isSample)
-        assertTrue(live.calls.isNotEmpty())
-        // The saved value comes back from the settings flow. Nothing reloads.
-        live.calls.clear()
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        assertTrue(live.calls.isEmpty())
+        assertTrue(feed.calls.isEmpty(), "reads ${feed.calls}")
+        assertFalse(c.state.value.loading)
+        assertNothingPublic(c.state.value)
     }
 
     @Test
-    fun theLastHourMovesToTheDayInRealMode() = runTest {
-        val live = liveFeed()
-        val c = controller(FakeFeed(), live)
-        c.selectWindow(FeedWindow.LAST_HOUR)
-        settle()
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        assertEquals(FeedWindow.DAY, c.state.value.window)
-        c.selectWindow(FeedWindow.LAST_HOUR)
-        assertEquals(FeedWindow.DAY, c.state.value.window)
-        settle()
-        assertTrue(live.calls.none { it.first == FeedWindow.LAST_HOUR })
+    fun aFeedThatPublishesNothingIsEmptyNotFailed() = runTest {
+        val feed = liveFeed().apply { nothingPublished = true }
+        val s = controller(feed).state.value
+        assertFalse(s.loadFailed)
+        assertFalse(s.loading)
+        assertTrue(feed.calls.isEmpty())
+        assertNothingPublic(s)
+        assertEquals(SheetBody.IN_VIEW, s.sheetBody(showAll = false, simple = true))
     }
 
     @Test
-    fun aRealCellReadsOnlyTheRealWindowsAndHasTwoBlocks() = runTest {
-        val live = liveFeed()
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        live.calls.clear()
-        c.selectCell(H3Index.toHex(cellA))
-        settle()
-        assertEquals(listOf(FeedWindow.WEEK), live.calls.map { it.first })
-        assertEquals(setOf(FeedWindow.DAY, FeedWindow.WEEK), c.state.value.selectedWindows.keys)
-        assertEquals(listOf(WhoStep.GUIDELINE, WhoStep.IT3), c.state.value.selectedSummary(pm25)!!.blocks.map { it.step })
-        assertEquals(SimpleHeadline.SHOWN, c.state.value.simpleHeadline())
-    }
-
-    @Test
-    fun aFailedRealLoadIsAnErrorWithRetryNeverTheSample() = runTest {
-        val sample = FakeFeed()
-        val live = liveFeed().apply { viewportFails = true }
-        val c = controller(sample, live)
-        sample.calls.clear()
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        val s = c.state.value
-        assertTrue(s.loadFailed)
-        assertFalse(s.isSample)
+    fun aViewWithNoCellsIsEmptyNotFailed() = runTest {
+        val s = controller(liveFeed().apply { noCells = true }).state.value
+        assertFalse(s.loadFailed)
         assertFalse(s.loading)
         assertTrue(s.rows.isEmpty())
-        assertTrue(sample.calls.isEmpty(), "no silent fallback to the sample")
+        assertEquals(LocalDate(2026, 10, 8), s.dataDate)
+    }
+
+    @Test
+    fun aFailedLoadIsAnErrorWithRetryNeverAValue() = runTest {
+        val live = liveFeed().apply { viewportFails = true }
+        val c = controller(live)
+        val s = c.state.value
+        assertTrue(s.loadFailed)
+        assertFalse(s.loading)
+        assertTrue(s.rows.isEmpty())
+        assertEquals(DiscoverUiState.EMPTY_GEOJSON, s.geoJson)
         live.viewportFails = false
         c.retry()
         assertFalse(c.state.value.loadFailed)
@@ -778,11 +826,38 @@ class DiscoverControllerTest {
     }
 
     @Test
+    fun aSavedLastHourShowsTheDayAndChoosingTheDaySavesIt() = runTest {
+        val prefs = MemoryPrefs().apply { saved = saved.copy(window = FeedWindow.LAST_HOUR) }
+        val live = liveFeed()
+        val c = controller(live, prefs = prefs)
+        assertEquals(FeedWindow.DAY, c.state.value.window)
+        assertEquals(FeedWindow.LAST_HOUR, prefs.saved.window, "the coercion alone is not saved")
+        c.selectWindow(FeedWindow.LAST_HOUR)
+        assertEquals(FeedWindow.DAY, c.state.value.window)
+        settle()
+        assertTrue(live.calls.none { it.first == FeedWindow.LAST_HOUR })
+        c.selectWindow(FeedWindow.DAY)
+        settle()
+        assertEquals(FeedWindow.DAY, prefs.saved.window)
+    }
+
+    @Test
+    fun aRealCellReadsOnlyTheRealWindowsAndHasTwoBlocks() = runTest {
+        val live = liveFeed()
+        val c = controller(live)
+        live.calls.clear()
+        c.selectCell(H3Index.toHex(cellA))
+        settle()
+        assertEquals(listOf(FeedWindow.WEEK), live.calls.map { it.first })
+        assertEquals(setOf(FeedWindow.DAY, FeedWindow.WEEK), c.state.value.selectedWindows.keys)
+        assertEquals(listOf(WhoStep.GUIDELINE, WhoStep.IT3), c.state.value.selectedSummary(pm25)!!.blocks.map { it.step })
+        assertEquals(SimpleHeadline.SHOWN, c.state.value.simpleHeadline())
+    }
+
+    @Test
     fun anUnreadableManifestIsAnErrorAndRetryReadsItAgain() = runTest {
         val live = liveFeed().apply { latestFails = true }
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live)
         assertTrue(c.state.value.loadFailed)
         assertTrue(live.calls.isEmpty())
         live.latestFails = false
@@ -791,53 +866,6 @@ class DiscoverControllerTest {
         assertFalse(c.state.value.loadFailed)
         assertEquals(LocalDate(2026, 10, 8), c.state.value.dataDate)
         assertEquals(2, c.state.value.rows.size)
-    }
-
-    @Test
-    fun withoutALiveFeedTheToggleIsDisabled() = runTest {
-        val c = controller(FakeFeed())
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        assertFalse(c.state.value.sourceEnabled)
-        assertTrue(c.state.value.isSample)
-    }
-
-    @Test
-    fun aSwitchToSampleWhileTheLiveManifestIsAnsweringNeverLeavesTheSampleOnTheLivePartition() = runTest {
-        val sample = FakeFeed()
-        val live = liveFeed()
-        // Unconfined io resumes the gated manifest read at once, so its answer is queued on the
-        // controller before the switch back reaches the loader.
-        val c = controller(sample, live, io = Dispatchers.Unconfined)
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        live.latestGate = CompletableDeferred()
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        live.latestGate!!.complete(Unit)
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        settle()
-        val s = c.state.value
-        assertTrue(s.isSample)
-        assertFalse(s.loading)
-        assertEquals(2, s.rows.size, "the sample reads its own partition")
-    }
-
-    @Test
-    fun choosingTheDayInRealSavesItOverASavedLastHour() = runTest {
-        val prefs = MemoryPrefs()
-        val c = controller(FakeFeed(), liveFeed(), prefs = prefs)
-        c.selectWindow(FeedWindow.LAST_HOUR)
-        settle()
-        assertEquals(FeedWindow.LAST_HOUR, prefs.saved.window)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
-        assertEquals(FeedWindow.DAY, c.state.value.window)
-        assertEquals(FeedWindow.LAST_HOUR, prefs.saved.window, "the coercion alone is not saved")
-        c.selectWindow(FeedWindow.DAY)
-        settle()
-        assertEquals(FeedWindow.DAY, prefs.saved.window)
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
-        settle()
-        assertEquals(FeedWindow.DAY, c.state.value.window)
     }
 
     private val ownUuid = "3f6c2a9e-8d41-4b7a-9e2c-5a1d0b7c4e11"
@@ -931,9 +959,7 @@ class DiscoverControllerTest {
     @Test
     fun aKeptIndexOnAColdOfflineStartShowsItsCellsAsCachedWithItsTime() = runTest {
         val live = liveFeed().apply { cachedAt = 400L }
-        val c = controller(FakeFeed(), live)
-        c.onSourceSettings(DiscoverSource.OPENAQ, publicSensors = true)
-        settle()
+        val c = controller(live)
         val s = c.state.value
         assertEquals(400L, s.cachedAtEpochMs)
         assertEquals(LocalDate(2026, 10, 8), s.dataDate)
@@ -945,15 +971,110 @@ class DiscoverControllerTest {
         assertNull(c.state.value.cachedAtEpochMs)
         // A failed read with nothing kept leaves the label as it was, never cached.
         live.latestFails = true
-        pan(c)
+        pan(c, zoom = 6.26)
         settle()
         assertNull(c.state.value.cachedAtEpochMs)
-        // The sample is never cached.
+        // Off, nothing is on screen, so nothing is cached.
         live.cachedAt = 400L
         live.latestFails = false
-        c.onSourceSettings(DiscoverSource.SAMPLE, publicSensors = true)
+        pan(c, zoom = 6.27)
+        settle()
+        assertEquals(400L, c.state.value.cachedAtEpochMs)
+        c.onPublicSensors(false)
         settle()
         assertNull(c.state.value.cachedAtEpochMs)
+    }
+
+    /** Every view is empty. With [isHeld] the last read left a table in memory. */
+    private inner class CoverageFeed(var fails: Boolean = false, var isHeld: Boolean = true) : PublicFeed by liveFeed() {
+        val reads = mutableListOf<List<LongRange>?>()
+
+        override suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable {
+            reads += ranges
+            if (fails) throw IllegalStateException("offline")
+            return CellsTable(CellsFileInfo(null, res, listOf(pm25)), emptyList(), 1, 1)
+        }
+
+        /** One cell in Egypt, two in Ghana and one at sea. */
+        override suspend fun heldCells(partition: FeedPartition, window: FeedWindow, res: Int): List<CellRow>? =
+            (1L..4L).map { CellRow(it, 1, 1_000L, emptyMap()) }.takeIf { isHeld }
+    }
+
+    private val placedGrid = object : H3Grid by FakeGrid {
+        override fun cellToLatLng(cell: Long) = LatLng(cell.toDouble(), 0.0)
+    }
+    private val country: suspend (LatLng) -> String? = { mapOf(1.0 to "EG", 2.0 to "GH", 3.0 to "GH")[it.lat] }
+
+    /** [n] pans, each to its own camera. */
+    private fun TestScope.panAround(c: DiscoverController, n: Int) = repeat(n) { i ->
+        pan(c, zoom = 6.26 + i * 0.01)
+        settle()
+    }
+
+    @Test
+    fun anEmptyViewNamesTheCountriesFromMemoryWithNoReadOfItsOwn() = runTest {
+        val feed = CoverageFeed()
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        assertTrue(c.state.value.rows.isEmpty())
+        assertEquals(listOf("GH", "EG"), c.state.value.covered)
+        assertEquals(1, feed.reads.size, "only the view's own read")
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size, "one view read per pan")
+        assertTrue(feed.reads.none { it == null }, "never the whole feed")
+        c.onPublicSensors(false)
+        settle()
+        assertEquals(emptyList(), c.state.value.covered)
+    }
+
+    @Test
+    fun repeatedPansWithAFailingFeedAddNoRead() = runTest {
+        val feed = CoverageFeed(fails = true)
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size, "one view read per camera rest and nothing more")
+        assertTrue(c.state.value.loadFailed)
+        assertEquals(emptyList(), c.state.value.covered)
+    }
+
+    @Test
+    fun whenNothingIsHeldTheCountriesAreLeftOut() = runTest {
+        val feed = CoverageFeed(isHeld = false)
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        panAround(c, 5)
+        assertEquals(6, feed.reads.size)
+        assertEquals(emptyList(), c.state.value.covered)
+        assertFalse(c.state.value.loadFailed, "the view itself was read")
+    }
+
+    @Test
+    fun aRealFeedThatFailsIsAskedNoMoreThanItsIndexPerRest() = runTest {
+        // OpenAqAggregatesFeed keeps no index offline, so each rest asks for the index once.
+        val engine = OfflineEngine()
+        val c = controller(OpenAqAggregatesFeed(engine))
+        panAround(c, 5)
+        assertEquals(List(6) { "${OpenAqAggregatesFeed.DEFAULT_ROOT}/collection.json" }, engine.urls)
+    }
+
+    @Test
+    fun nearYouNeedsNearMeAndAnAreaCloseToIt() = runTest {
+        // Every cell of this grid is at 37, -122.
+        val c = controller(liveFeed())
+        assertFalse(c.state.value.nearYou, "the phone's place is not known")
+        c.nearMeTarget(37.0, -122.0)
+        pan(c)
+        settle()
+        assertTrue(c.state.value.nearYou)
+        // The same areas in view, the phone about 110 km away.
+        val far = object : H3Grid by FakeGrid {
+            override fun latLngToCell(lat: Double, lng: Double, res: Int) = 1L
+            override fun cellToLatLng(cell: Long) = if (cell == 1L) LatLng(38.0, -122.0) else LatLng(37.0, -122.0)
+        }
+        val d = controller(liveFeed(), grid = far)
+        d.nearMeTarget(38.0, -122.0)
+        pan(d)
+        settle()
+        assertTrue(d.state.value.rows.isNotEmpty())
+        assertFalse(d.state.value.nearYou)
     }
 
     private fun status(endS: Long = 900L, shared: Boolean = false, live: Boolean = false) =

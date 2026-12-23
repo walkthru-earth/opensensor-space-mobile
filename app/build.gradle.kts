@@ -380,3 +380,31 @@ val checkNoDemoShipped = tasks.register("checkNoDemoShipped") {
         report.get().asFile.writeText("release runtime projects\n${releaseProjects.get()}\n")
     }
 }
+
+// The app ships no public reading, real or made up (Discover reads the live feed only). This fails
+// `verify` when the merged release assets, where Compose resources of every module land, hold a cells
+// file of the public feed. The country outlines of :ui:map are Parquet too, but carry no `h3_index`.
+// tools/check_no_cells_feed.py scans the built APK and the iOS app the same way.
+val checkNoCellsFeedShipped = tasks.register("checkNoCellsFeedShipped") {
+    group = "verification"
+    description = "Fails when the release assets hold readings for the Discover map"
+    val shippedAssets = objects.fileCollection()
+    inputs.files(shippedAssets).withPropertyName("shippedAssets").withPathSensitivity(PathSensitivity.RELATIVE)
+    val report = layout.buildDirectory.file("reports/checkNoCellsFeedShipped.txt")
+    outputs.file(report)
+    doLast {
+        val files = shippedAssets.asFileTree.files.sortedBy { it.path }
+        // Without the merged assets the check would pass on nothing.
+        if (files.none { "composeResources" in it.invariantSeparatorsPath }) throw GradleException("No Compose resources in the release assets, so this check sees nothing")
+        val cells = files.filter { it.extension == "parquet" && "h3_index" in it.readText(Charsets.ISO_8859_1) }
+        if (cells.isNotEmpty()) throw GradleException("The release assets hold a public cells file\n" + cells.joinToString("\n"))
+        report.get().asFile.writeText("${files.size} release assets, no cells file\n")
+    }
+    extra["shippedAssets"] = shippedAssets
+}
+androidComponents {
+    onVariants(selector().withName("release")) { variant ->
+        val assets = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.ASSETS)
+        checkNoCellsFeedShipped.configure { (extra["shippedAssets"] as ConfigurableFileCollection).from(assets) }
+    }
+}

@@ -12,14 +12,12 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.sync.ThingPlace
 import space.opensensor.data.sync.ThingPlaces
-import space.opensensor.settings.DiscoverSource
 
 /**
  * What Discover reads from the phone, given by each app (#303). Every source here is local. The
  * public feed stays inside [DiscoverController] and reads only while [publicSensors] is on.
  */
 class DiscoverPorts(
-    val source: Flow<DiscoverSource>,
     val publicSensors: Flow<Boolean>,
     /** Each own Thing's saved cell (#226). Only the cell, never coordinates. */
     val places: ThingPlaces,
@@ -44,9 +42,7 @@ class DiscoverPorts(
  * Settings is open, and turning public sensors off cancels it before another request leaves.
  */
 fun followPhone(controller: DiscoverController, scope: CoroutineScope, ports: DiscoverPorts) {
-    combine(ports.source, ports.publicSensors, ::Pair)
-        .onEach { (source, publicSensors) -> controller.onSourceSettings(source, publicSensors) }
-        .launchIn(scope)
+    ports.publicSensors.onEach(controller::onPublicSensors).launchIn(scope)
     val saved = ports.places.observeAll()
     // The user's own Things, each at its saved cell (#226).
     observeKnownOwnThings(saved, ports.knownNames)

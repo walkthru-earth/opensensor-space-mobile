@@ -130,8 +130,7 @@ internal fun HistoryTrackCard(track: HistoryTrack) {
 private fun TrackMap(track: HistoryTrack, colours: TrackColours, description: String) {
     val h3 = remember { platformH3Grid() }
     if (!h3.available) return
-    val networkAllowed = LocalMapNetwork.current
-    val style = rememberMapStyle(networkAllowed)
+    val style = rememberMapStyle()
     val shape = remember(track, colours) { HistoryTrackMap.shape(h3, track) { colours.of(it).toArgb() } } ?: return
     val ink = MaterialTheme.colorScheme.onSurface
     Box(Modifier.fillMaxWidth().height(MAP_HEIGHT).clip(CardInsetShape).semantics { contentDescription = description }) {
@@ -148,7 +147,7 @@ private fun TrackMap(track: HistoryTrack, colours: TrackColours, description: St
             }
             BaseMap(state, Modifier.fillMaxSize(), fitOnce = shape.bounds, movable = false)
         }
-        if (networkAllowed) Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { MapCredits(networkAllowed, basemapInfo()) }
+        if (LocalMapNetwork.current) Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { MapCredits(basemapInfo()) }
     }
 }
 

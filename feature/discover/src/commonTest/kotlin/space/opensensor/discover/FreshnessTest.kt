@@ -4,6 +4,7 @@ import kotlinx.datetime.LocalDate
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellStat
 import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.publicfeed.FeedWindow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -53,6 +54,16 @@ class FreshnessTest {
         // The cell has something from 8 Oct, but its PM2.5 is from 5 Oct.
         val cell = row(1L, pmDay = 5)
         assertEquals(Freshness.DataTo(LocalDate(2026, 10, 5)), daily(listOf(cell)).cellFreshness(cell, endOf(8)))
+    }
+
+    @Test
+    fun theSimpleSheetDatesAMoodThatOnlyTheWeekHolds() {
+        // The latest day has nothing for the cell, the 7 days have PM2.5 to 5 Oct. The mood still has a date.
+        val week = row(1L, pmDay = 5)
+        val s = daily(listOf(week)).copy(selected = week, selectedWindows = mapOf(FeedWindow.DAY to null, FeedWindow.WEEK to week))
+        assertEquals(Freshness.DataTo(LocalDate(2026, 10, 5)), s.simpleFreshness(endOf(8)))
+        assertEquals(Freshness.DataTo(LocalDate(2026, 10, 8)), s.copy(selectedWindows = mapOf(FeedWindow.DAY to row(1L, pmDay = 8))).simpleFreshness(endOf(8)))
+        assertNull(s.copy(selectedWindows = mapOf(FeedWindow.WEEK to week)).simpleFreshness(endOf(8)), "no date while the day loads")
     }
 
     @Test

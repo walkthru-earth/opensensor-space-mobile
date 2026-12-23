@@ -12,18 +12,21 @@
     <string name="discover_window_last_hour">Last hour</string>
     <string name="discover_window_24_hours">24 hours</string>
     <string name="discover_window_7_days">7 days</string>
-    <string name="discover_sample_data">Sample data</string>
-    <string name="discover_sample_info">These numbers are made up for a preview. Choose Real to see OpenAQ sensors.</string>
     <string name="discover_scale_title">Colour scale</string>
     <string name="discover_scale_info1">No health scale is published for this measurement. Colours stretch from low to high across the areas in view, leaving out the lowest and highest 5 percent.</string>
     <string name="discover_scale_info2">Each area shows hourly means from three or more sensors. A faded area has no new value for 3 hours. An outline only means the area does not measure this.</string>
-    <string name="discover_no_areas">No sensor areas here yet</string>
+    <string name="discover_no_areas">No public data in this area yet</string>
+    <!-- Under it, the countries the feed has data in, as in "Data covers Ghana, Egypt". -->
+    <string name="discover_covers">Data covers %1$s</string>
+    <string name="discover_covers_more">Data covers %1$s and more</string>
     <string name="discover_not_measured">Not measured here</string>
     <string name="discover_stale">No new value for 3 hours</string>
     <string name="discover_avg">avg</string>
     <string name="discover_min">min</string>
     <string name="discover_max">max</string>
-    <string name="discover_first_run">Public sensors near you, shown as areas</string>
+    <string name="discover_first_run">Public sensors, shown as areas</string>
+    <!-- Only when an area on the map is near the phone. -->
+    <string name="discover_first_run_near">Public sensors near you, shown as areas</string>
     <string name="discover_explore">Explore</string>
     <string name="discover_all_measurements">All measurements</string>
     <string name="discover_unavailable">Public sensors are not available on this phone yet</string>
@@ -80,15 +83,13 @@
     <string name="discover_map_label">Map of public sensor areas</string>
     <!-- Spread chart's spoken summary, the bar that holds the most areas (CellCharts). -->
     <string name="discover_spread_peak">Most areas from %1$s to %2$s %3$s</string>
-    <!-- The Sample and Real toggle on the map (DiscoverScreen). Real reads OpenAQ, only with public sensors on. -->
-    <string name="discover_source_label">Data source</string>
-    <string name="discover_source_sample">Sample</string>
-    <string name="discover_source_real">Real</string>
-    <!-- The Real label, the local day the OpenAQ data runs to, as in "OpenAQ, data to 8 Oct". -->
+    <!-- The feed label, the local day the OpenAQ data runs to, as in "OpenAQ, data to 8 Oct". -->
     <string name="discover_real_data_to">OpenAQ, data to %1$s</string>
     <string name="discover_data_to">Data to %1$s</string>
     <!-- A short date, day then month, as in "8 Oct". -->
     <string name="discover_day_month">%1$d %2$s</string>
+    <!-- A date of another year, as in "8 Oct 2026", so an old reading never reads as this year's. -->
+    <string name="discover_day_month_year">%1$d %2$s %3$d</string>
     <string-array name="discover_months_short">
         <item>Jan</item>
         <item>Feb</item>
@@ -103,13 +104,14 @@
         <item>Nov</item>
         <item>Dec</item>
     </string-array>
-    <!-- Spoken on the disabled toggle. -->
-    <string name="discover_source_off">Turn on Show public sensors in Settings to see real data</string>
-    <!-- The attribution in Real mode, it opens the OpenAQ licenses. -->
+    <!-- The sheet while the Settings switch Show public sensors is off, with a button that turns it on. -->
+    <string name="discover_public_off">Public sensors are off, so the map uses no internet</string>
+    <string name="discover_public_turn_on">Turn on public sensors</string>
+    <!-- The data attribution on the map, it opens the OpenAQ licenses. -->
     <string name="discover_data_openaq">Data OpenAQ</string>
     <string name="discover_real_title">OpenAQ data</string>
-    <string name="discover_real_info">Real data comes from OpenAQ, as daily means from one or more public sensors per area, for the latest day of data. Each data provider keeps its own license.</string>
-    <!-- The real feed could not be read, with Retry beside it. -->
+    <string name="discover_real_info">Readings come from OpenAQ, as daily means from one or more public sensors per area, for the latest day of data. Each data provider keeps its own license.</string>
+    <!-- The feed could not be read, with Retry beside it. -->
     <string name="discover_load_failed">Could not load public sensors</string>
     <string name="discover_window_latest_day">Latest day</string>
     <string name="discover_window_short_latest_day">Day</string>
@@ -126,8 +128,8 @@
     <string name="discover_own_show">Show %1$s on the map</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">Live</string>
-    <!-- The Real label while the network fails and the last read data is shown, as in "OpenAQ, cached 2 h ago". -->
-    <string name="discover_real_cached">OpenAQ, cached %1$s</string>
+    <!-- The feed label while the network fails and the last read data is shown, as in "OpenAQ, data to 8 Oct, cached 2 h ago". -->
+    <string name="discover_real_cached">OpenAQ, data to %1$s, cached %2$s</string>
     <!-- On a public area that folds in a sensor the user shares. -->
     <string name="discover_includes_own">Includes your sensor</string>
     <!-- The sources lines of the info sheets, each with its date. -->
@@ -135,5 +137,4 @@
     <string name="discover_sources_own_none">Your sensors, from this phone, no readings yet</string>
     <string name="discover_sources_public">Public sensors, OpenAQ, data to %1$s</string>
     <string name="discover_sources_public_cached">Public sensors, OpenAQ, data to %1$s, cached %2$s</string>
-    <string name="discover_sources_sample">Sample, bundled with the app, data to %1$s</string>
 </resources>

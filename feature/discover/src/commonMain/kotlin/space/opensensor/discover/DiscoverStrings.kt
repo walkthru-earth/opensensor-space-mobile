@@ -15,11 +15,15 @@ import space.opensensor.discover.resources.discover_areas_in_view
 import space.opensensor.discover.resources.discover_average_summary
 import space.opensensor.discover.resources.discover_avg
 import space.opensensor.discover.resources.discover_clear_filter
+import space.opensensor.discover.resources.discover_covers
+import space.opensensor.discover.resources.discover_covers_more
 import space.opensensor.discover.resources.discover_data_openaq
 import space.opensensor.discover.resources.discover_data_to
 import space.opensensor.discover.resources.discover_day_month
+import space.opensensor.discover.resources.discover_day_month_year
 import space.opensensor.discover.resources.discover_explore
 import space.opensensor.discover.resources.discover_first_run
+import space.opensensor.discover.resources.discover_first_run_near
 import space.opensensor.discover.resources.discover_higher_than
 import space.opensensor.discover.resources.discover_includes_own
 import space.opensensor.discover.resources.discover_live
@@ -40,6 +44,8 @@ import space.opensensor.discover.resources.discover_off_scale
 import space.opensensor.discover.resources.discover_own_heading
 import space.opensensor.discover.resources.discover_own_show
 import space.opensensor.discover.resources.discover_own_unnamed
+import space.opensensor.discover.resources.discover_public_off
+import space.opensensor.discover.resources.discover_public_turn_on
 import space.opensensor.discover.resources.discover_range_summary
 import space.opensensor.discover.resources.discover_range_to
 import space.opensensor.discover.resources.discover_read_failed
@@ -48,8 +54,6 @@ import space.opensensor.discover.resources.discover_real_data_to
 import space.opensensor.discover.resources.discover_real_info
 import space.opensensor.discover.resources.discover_real_title
 import space.opensensor.discover.resources.discover_retry
-import space.opensensor.discover.resources.discover_sample_data
-import space.opensensor.discover.resources.discover_sample_info
 import space.opensensor.discover.resources.discover_scale_info1
 import space.opensensor.discover.resources.discover_scale_info2
 import space.opensensor.discover.resources.discover_scale_info2_real
@@ -58,15 +62,10 @@ import space.opensensor.discover.resources.discover_scale_title
 import space.opensensor.discover.resources.discover_sensors
 import space.opensensor.discover.resources.discover_sheet_collapse
 import space.opensensor.discover.resources.discover_sheet_expand
-import space.opensensor.discover.resources.discover_source_label
-import space.opensensor.discover.resources.discover_source_off
-import space.opensensor.discover.resources.discover_source_real
-import space.opensensor.discover.resources.discover_source_sample
 import space.opensensor.discover.resources.discover_sources_own
 import space.opensensor.discover.resources.discover_sources_own_none
 import space.opensensor.discover.resources.discover_sources_public
 import space.opensensor.discover.resources.discover_sources_public_cached
-import space.opensensor.discover.resources.discover_sources_sample
 import space.opensensor.discover.resources.discover_spread_peak
 import space.opensensor.discover.resources.discover_spread_summary
 import space.opensensor.discover.resources.discover_stale
@@ -114,8 +113,6 @@ class DiscoverStrings internal constructor(
     val window7Days: String,
     /** The DAY window of a daily feed, its newest day of data. */
     val windowLatestDay: String,
-    val sampleData: String,
-    val sampleInfo: InfoText,
     val scaleInfo: InfoText,
     /** [scaleInfo] for the daily public feed, one or more things, the latest day. */
     val scaleInfoReal: InfoText,
@@ -128,6 +125,8 @@ class DiscoverStrings internal constructor(
     val min: String,
     val max: String,
     val firstRunLine: String,
+    /** [firstRunLine] when an area in view is near the user. */
+    val firstRunNear: String,
     val explore: String,
     val allMeasurements: String,
     val unavailable: String,
@@ -172,16 +171,13 @@ class DiscoverStrings internal constructor(
     val to: String,
     /** The map's spoken name, followed by the chosen measurement. */
     val mapLabel: String,
-    /** The Sample and Real toggle, its spoken name and its two choices. */
-    val sourceLabel: String,
-    val sourceSample: String,
-    val sourceReal: String,
-    /** Spoken on the toggle while public sensors is off. */
-    val sourceOff: String,
-    /** The Real mode attribution, opening the OpenAQ licenses. */
+    /** The sheet while "Show public sensors" is off, with [publicTurnOn] under it. */
+    val publicOff: String,
+    val publicTurnOn: String,
+    /** The data attribution, opening the OpenAQ licenses. */
     val dataOpenAq: String,
     val realInfo: InfoText,
-    /** The real feed could not be read, with [retry] beside it. */
+    /** The feed could not be read, with [retry] beside it. */
     val loadFailed: String,
     /** Short month names, January first, for [dayMonth]. */
     val monthsShort: List<String>,
@@ -203,10 +199,12 @@ class DiscoverStrings internal constructor(
      * shared words of every screen. Under a minute reads just now.
      */
     val ago: (Long) -> String,
+    /** The phone's current year. A date of another year is shown with its year. */
+    val thisYear: Int,
 ) {
-    /** The Real label while the kept data is on screen, as in "OpenAQ, cached 2 h ago". */
+    /** The feed label while the kept data is on screen, as in "OpenAQ, data to 8 Oct, cached 2 h ago". The data day comes first, the age is only the copy's. */
     @Composable
-    fun realCached(age: String): String = stringResource(Res.string.discover_real_cached, age)
+    fun realCached(date: LocalDate, age: String): String = stringResource(Res.string.discover_real_cached, dayMonth(date), age)
 
     /** The sources line of the own sensors, with the day of their newest reading on this phone. */
     @Composable
@@ -221,15 +219,11 @@ class DiscoverStrings internal constructor(
         stringResource(Res.string.discover_sources_public_cached, dayMonth(dataTo), cachedAge)
     }
 
-    /** The sources line of the bundled sample, with the day its data runs to. */
-    @Composable
-    fun sourcesSample(dataTo: LocalDate): String = stringResource(Res.string.discover_sources_sample, dayMonth(dataTo))
-
     /** Spoken on an own Thing row. A tap moves the map to it. */
     @Composable
     fun ownShow(name: String): String = stringResource(Res.string.discover_own_show, name)
 
-    /** The Real label, as in "OpenAQ, data to 8 Oct". */
+    /** The feed label, as in "OpenAQ, data to 8 Oct". */
     @Composable
     fun realDataTo(date: LocalDate): String = stringResource(Res.string.discover_real_data_to, dayMonth(date))
 
@@ -237,13 +231,24 @@ class DiscoverStrings internal constructor(
     @Composable
     fun dataTo(date: LocalDate): String = stringResource(Res.string.discover_data_to, dayMonth(date))
 
-    /** A short local date, day then month. */
+    /** A short local date, day then month, and the year when it is not [thisYear]. */
     @Composable
-    fun dayMonth(date: LocalDate): String =
-        stringResource(Res.string.discover_day_month, date.day, monthsShort.getOrElse(date.month.ordinal) { date.month.name })
+    fun dayMonth(date: LocalDate): String {
+        val month = monthsShort.getOrElse(date.month.ordinal) { date.month.name }
+        return if (date.year == thisYear) {
+            stringResource(Res.string.discover_day_month, date.day, month)
+        } else {
+            stringResource(Res.string.discover_day_month_year, date.day, month, date.year)
+        }
+    }
 
     /** The name of step [i] of [scale] in [language], so colour is never the only cue. */
     fun stepName(scale: StepScale, i: Int): String = scale.label(i, language)
+
+    /** "Data covers Ghana, Egypt", with "and more" when [more] countries are left out. */
+    @Composable
+    fun covers(countries: String, more: Boolean): String =
+        stringResource(if (more) Res.string.discover_covers_more else Res.string.discover_covers, countries)
 
     @Composable
     fun areasInView(n: Int): String = pluralStringResource(Res.plurals.discover_areas_in_view, n, n)
@@ -292,11 +297,10 @@ class DiscoverStrings internal constructor(
 
 /** Discover's copy in the phone's language, from the shared Compose resources. */
 @Composable
-fun discoverStrings(): DiscoverStrings = DiscoverStrings(
-    sourceLabel = stringResource(Res.string.discover_source_label),
-    sourceSample = stringResource(Res.string.discover_source_sample),
-    sourceReal = stringResource(Res.string.discover_source_real),
-    sourceOff = stringResource(Res.string.discover_source_off),
+fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverStrings = DiscoverStrings(
+    thisYear = thisYear,
+    publicOff = stringResource(Res.string.discover_public_off),
+    publicTurnOn = stringResource(Res.string.discover_public_turn_on),
     dataOpenAq = stringResource(Res.string.discover_data_openaq),
     realInfo = InfoText(stringResource(Res.string.discover_real_title), listOf(stringResource(Res.string.discover_real_info))),
     loadFailed = stringResource(Res.string.discover_load_failed),
@@ -315,8 +319,6 @@ fun discoverStrings(): DiscoverStrings = DiscoverStrings(
     window24Hours = stringResource(Res.string.discover_window_24_hours),
     window7Days = stringResource(Res.string.discover_window_7_days),
     windowLatestDay = stringResource(Res.string.discover_window_latest_day),
-    sampleData = stringResource(Res.string.discover_sample_data),
-    sampleInfo = InfoText(stringResource(Res.string.discover_sample_data), listOf(stringResource(Res.string.discover_sample_info))),
     scaleInfo = InfoText(
         stringResource(Res.string.discover_scale_title),
         listOf(stringResource(Res.string.discover_scale_info1), stringResource(Res.string.discover_scale_info2)),
@@ -334,6 +336,7 @@ fun discoverStrings(): DiscoverStrings = DiscoverStrings(
     min = stringResource(Res.string.discover_min),
     max = stringResource(Res.string.discover_max),
     firstRunLine = stringResource(Res.string.discover_first_run),
+    firstRunNear = stringResource(Res.string.discover_first_run_near),
     explore = stringResource(Res.string.discover_explore),
     allMeasurements = stringResource(Res.string.discover_all_measurements),
     unavailable = stringResource(Res.string.discover_unavailable),
