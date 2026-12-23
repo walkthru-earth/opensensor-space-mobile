@@ -77,6 +77,7 @@ import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.Pm25Basis
 import space.opensensor.family.air.QcFlags
 import space.opensensor.family.air.airNow
+import space.opensensor.family.air.pmGated
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
 import space.opensensor.model.Datastream
@@ -661,11 +662,13 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
 
 /**
  * Detailed level: the other particle sizes beside the hero's PM2.5. Developer adds the CF=1 raw
- * values, which are a sensor-internal correction and easy to misread.
+ * values, which are a sensor-internal correction and easy to misread. A status that is not valid hides
+ * them all. Without a status gate ([pmGated]) each value stands on its own.
  */
 @Composable
 internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: DetailLevel, modifier: Modifier = Modifier) {
-    val showPm = live?.pmValid == true
+    val showPm = live != null && (!live.pmGated || live.pmValid)
+    val sizes = particleSizes(live).map { it to if (showPm) live?.value(it.name) else null }
     BrandCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(stringResource(Res.string.readings_title), modifier = Modifier.weight(1f), heading = true)
@@ -673,11 +676,11 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            for (pm in particleSizes(live)) {
-                BigValue(pm.localLabel(), if (showPm) valueText(live?.value(pm.name)) else notAvailableText(), pm.displayUnit.orEmpty(), Modifier.weight(1f))
+            for ((pm, value) in sizes) {
+                BigValue(pm.localLabel(), valueText(value), pm.displayUnit.orEmpty(), Modifier.weight(1f))
             }
         }
-        if (!showPm) {
+        if (live?.pmValid != true && sizes.all { (_, value) -> value == null }) {
             val state = live?.pmState
             Text(
                 when {
