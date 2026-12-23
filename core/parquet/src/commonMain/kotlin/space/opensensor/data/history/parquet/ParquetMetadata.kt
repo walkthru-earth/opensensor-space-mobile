@@ -99,8 +99,6 @@ data class BoundingBox(
     val mmin: Double? = null,
     val mmax: Double? = null,
 ) {
-    val wrapsAntimeridian: Boolean get() = xmin > xmax
-
     /** The union of two boxes (no antimeridian reasoning: a wrapped input yields a wrapped output only when identical). */
     fun union(other: BoundingBox): BoundingBox = BoundingBox(
         minOf(xmin, other.xmin),
@@ -306,22 +304,6 @@ data class ParquetFileMetadata(
                 st?.nullCount != null && st.nullCount == rg.numRows -> LongStatistics(g, rg.numRows, null, null, st.nullCount)
                 else -> null
             }
-        }
-    }
-
-    /**
-     * The row groups whose [column] values may fall inside one of [ranges] (inclusive), judged by the footer
-     * statistics alone. A row group without statistics is kept (it cannot be ruled out); one whose values
-     * are all null is dropped. The caller still filters the decoded rows exactly. [ParquetReader.scan]
-     * applies the same rule and then prunes pages by the column index (docs/parquet.md).
-     */
-    fun rowGroupsOverlapping(column: String, ranges: List<LongRange>): List<Int> {
-        val stats = longStatistics(column)
-        return stats.indices.filter { g ->
-            val s = stats[g] ?: return@filter true
-            val lo = s.min ?: return@filter false
-            val hi = s.max ?: return@filter false
-            ranges.any { r -> !r.isEmpty() && r.first <= hi && r.last >= lo }
         }
     }
 
