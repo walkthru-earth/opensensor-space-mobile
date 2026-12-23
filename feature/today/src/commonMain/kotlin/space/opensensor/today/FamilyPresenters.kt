@@ -111,7 +111,7 @@ object AirPresenter : FamilyPresenter {
             // Without particles the hero shows the humidity, with them only the card of an air temperature does.
             if (!particles || state.capabilities.ambientTemperature) state.capabilities.humidity?.let { add(it.name) }
             state.otherSensors.flatMap { it.columns }.mapTo(this) { it.name }
-            addAll(state.power.shown)
+            addAll(state.power.shown(state.level))
         }
         val cf1 = AirColumns.all(thing.template).flatMap { it.cf1 }.mapNotNull { it?.name }.toSet()
         return thing.listable(state.level).filter {
@@ -167,7 +167,7 @@ fun heroColumn(thing: Thing): ThingDatastream? = thing.primary
  * other [listable] column at [level], in template order, less the power columns the board card shows.
  */
 fun otherReadings(thing: Thing, level: DetailLevel = DetailLevel.DETAILED): List<ThingDatastream> {
-    val skip = BoardPower.of(thing).shown + setOfNotNull(heroColumn(thing)?.name)
+    val skip = BoardPower.of(thing).shown(level) + setOfNotNull(heroColumn(thing)?.name)
     return thing.listable(level).filter { it.name !in skip }
 }
 
@@ -176,6 +176,6 @@ fun otherReadings(thing: Thing, level: DetailLevel = DetailLevel.DETAILED): List
  * the board card leaves out ([BoardPower.unshown]), such as a voltage without a state of charge.
  */
 private fun Thing.listable(level: DetailLevel): List<ThingDatastream> {
-    val power = if (level.developer) BoardPower.of(this).unshown else emptySet()
+    val power = if (level.developer) BoardPower.of(this).unshown(level) else emptySet()
     return datastreams.filter { it.datastream.liveKey in live.keys && (it.datastream.role == Role.PHYSICAL_MEASUREMENT || it.name in power) }
 }

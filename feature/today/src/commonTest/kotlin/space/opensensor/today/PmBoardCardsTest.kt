@@ -89,6 +89,22 @@ class PmBoardCardsTest {
     }
 
     @Test
+    fun aMeasuredVoltageBesideAStateOfChargeShowsFromDetailed() {
+        val base = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+        val template = base.copy(
+            datastreams = base.datastreams.map { if (it.name == "battery_mv") it.copy(role = Role.PHYSICAL_MEASUREMENT) else it },
+            key = base.key.copy(desc = KitchenFixture.DESC),
+        )
+        val info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict, desc = KitchenFixture.DESC.take(16))
+        val snapshot = TodaySnapshot(info = info, live = LiveSample.parse("""{"st":4,"pm25":5.5,"pct":80,"bat":3900}"""))
+        fun at(level: DetailLevel) = TodayUiState(snapshot, level, DeviceCapabilities.from(info, served = listOf(template)))
+        assertEquals(listOf("battery_mv"), at(DetailLevel.DETAILED).metrics())
+        assertEquals(listOf("battery_mv"), otherReadings(at(DetailLevel.DETAILED).capabilities.thing!!, DetailLevel.DETAILED).map { it.name }.filter { it.startsWith("battery") })
+        // The board card shows the voltage at Developer, so it is not listed twice.
+        assertEquals(emptyList(), at(DetailLevel.DEVELOPER).metrics())
+    }
+
+    @Test
     fun aVoltageBesideAStateOfChargeStaysOnTheBoardCard() {
         val live = """{"st":4,"pm25":5.5,"pct":80,"bat":3900,"vbus":5000}"""
         for (id in listOf("cores3-telemetry-v7", "waveshare-sim7670g-telemetry-v8")) {
