@@ -80,7 +80,10 @@ class SyncEngine(
      * its thing gate around each index write, and its tombstones of files the user removed.
      */
     val coordinator: DeviceCoordinator = DeviceCoordinator(),
-    /** One line per file this phone failed to store, file name and error class and message only. */
+    /**
+     * One line per file this phone failed to store, [logName] and error class and message only, and one
+     * per change of a link's `READ` window, its old and new length and the reason (#98).
+     */
     private val log: (String) -> Unit = {},
     /** Where partial files are written, one file at a time. Tests pass their virtual-time dispatcher. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -164,7 +167,7 @@ class SyncEngine(
                 // to be free of paths and thing ids, so any other cause reports its class alone.
                 val cause = e.cause ?: e
                 val reason = if (cause is StorageException) "storage ${cause::class.simpleName}: ${cause.message}" else "storage ${cause::class.simpleName}"
-                log("$name not saved, $reason")
+                log("${logName(name)} not saved, $reason")
                 FileOutcome.Failed(name, reason, storage = true)
             } catch (e: DeviceErrorException) {
                 if (e.endsSession) throw e
@@ -322,7 +325,7 @@ class SyncEngine(
                     progress.report(offset, windowsRecovered)
                 }
             } catch (e: WindowLostException) {
-                window.onLost()
+                window.change("lost window") { onLost() }
                 attempt++
                 // Bytes queued before the gap are good (absolute offsets). The next READ starts at
                 // our own `offset`, never the device's count (e.receivedUpTo is the session's view of it).
@@ -342,7 +345,7 @@ class SyncEngine(
                 // and the same bytes are asked again, smaller. A timeout is never clean. A send
                 // timeout, or one past the retry budget, ends the attempt as before.
                 if (e.timeout.phase != TimeoutPhase.FIRST_FRAME && e.timeout.phase != TimeoutPhase.INTER_FRAME) throw e
-                window.onLost()
+                window.change("${e.timeout.phase} timeout") { onLost() }
                 attempt++
                 if (WindowRetryPolicy.givesUp(attempt)) throw e
                 delay(WindowRetryPolicy.backoffMs(attempt, windowRetryBackoffMs))
@@ -358,7 +361,7 @@ class SyncEngine(
             if (offset == before && offset < size) {
                 return FileOutcome.Failed(name, "READ at $offset returned no data before end of file")
             }
-            window.onClean()
+            window.change("clean windows") { onClean() }
             if (attempt > 0) {
                 windowsRecovered++
                 recovered(windowsRecovered)
@@ -367,6 +370,16 @@ class SyncEngine(
             }
         }
         return null
+    }
+
+    /** [name] for the log, without the `thing=` folder that carries the sensor's full id. */
+    private fun logName(name: String): String = name.split('/').filterNot { it.startsWith("thing=") }.joinToString("/")
+
+    /** Runs [step] on this window and logs its length when it changed. A step at the cap or the floor is silent. */
+    private inline fun AdaptiveReadWindow.change(reason: String, step: AdaptiveReadWindow.() -> Unit) {
+        val before = current
+        step()
+        if (current != before) log("READ window $before to $current bytes, $reason")
     }
 
     /** The waiter's path: the file was committed while it waited. Rechecks the bytes and the record. */
