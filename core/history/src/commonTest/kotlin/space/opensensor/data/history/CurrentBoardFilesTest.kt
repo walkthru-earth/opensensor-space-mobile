@@ -12,6 +12,7 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.model.BoardTemplate
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -300,6 +301,9 @@ class CurrentBoardFilesTest {
         val own = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, boot = 7, footer = mapOf(OpenSensorFooter.KEY to json))), templates = FileTemplates.BUNDLED)
         assertEquals("telemetry", own.purpose)
         assertEquals("the first half of the footer boot_id", "0000000000000007", own.bootId)
+        // About half of all boots have the top bit set, so the column value is negative.
+        val high = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, boot = Long.MIN_VALUE + 7)), templates = FileTemplates.BUNDLED)
+        assertEquals("a negative boot_id", "8000000000000007", high.bootId)
         // The old unprefixed keys alone are not read.
         val old = LegacyFooterKeys.footer(thing = "other", purpose = "telemetry", boot = "0f3a", schema = "cores3-telemetry-v3")
         val legacy = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, footer = old)), templates = FileTemplates.BUNDLED)
@@ -340,6 +344,29 @@ class CurrentBoardFilesTest {
         assertTrue(got.isNotEmpty())
         assertTrue(got.all { it.metrics.isEmpty() }, got.toString())
     }
+
+    @Test
+    fun aFooterOfAnOlderLayoutBindsNoTemplateEvenAKnownOne() {
+        // The template resolves, as one a board served before the update still does, and the columns are there.
+        assertSame(coreS3Template, FileTemplates.BUNDLED.template(coreS3Template.dict, coreS3Template.key.desc))
+        val old = boardFile(coreS3Template, footer = mapOf(OpenSensorFooter.KEY to olderFooter()))
+        val got = buckets(old)
+        assertTrue(got.isNotEmpty())
+        assertTrue(got.all { it.metrics.isEmpty() }, got.toString())
+        assertEquals(null, ParquetIndexer.index(ParquetFile.wrap(old), templates = FileTemplates.BUNDLED).validRows)
+    }
+
+    @Test
+    fun anOlderLayoutKeepsItsPurpose() {
+        val copy = "codec-comparison-duplicate-rows"
+        val benchmark = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, footer = mapOf(OpenSensorFooter.KEY to olderFooter(purpose = copy)))), templates = FileTemplates.BUNDLED)
+        assertEquals(copy, benchmark.purpose)
+        assertFalse(benchmark.isTelemetry)
+        assertEquals(null, benchmark.templateSha256)
+    }
+
+    private fun olderFooter(purpose: String = "telemetry") =
+        opensensorFooterJson(coreS3Template.dict, coreS3Template.key.desc, 10_000, thing = thing, purpose = purpose, lean = false)
 
     @Test
     fun aFileWithOnlyTheOldFooterKeysHasNoFooter() {

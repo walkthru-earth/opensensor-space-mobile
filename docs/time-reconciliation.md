@@ -55,8 +55,8 @@ invalidate the clock while the same boot continues. A reboot starts a new boot i
 seed it, otherwise the board records nothing until a new anchor.
 
 Files an older firmware wrote without UTC sit under `thing=<id>/unsynced/boot=<id>/` with names that are not
-a slot name. The app takes files with a slot name only (`DataFileName`, firmware decision 0007), so it neither
-lists nor collects these. They stay on the card.
+a slot name. Of the `data_` files the app takes only those with a slot name (`DataFileName`, firmware decision
+0007), so it neither lists nor collects these. They stay on the card.
 
 ## Time since boot
 

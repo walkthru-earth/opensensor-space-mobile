@@ -300,7 +300,7 @@ internal object IosArchive {
      */
     suspend fun dailyFiles(): List<ExportEntry> {
         deriver.ensureDailyFiles()
-        return withContext(Dispatchers.IO) { directoryEntries(derivedStore.root, ArchiveLayout.DERIVED) }
+        return withContext(Dispatchers.IO) { derivedStore.shareable(directoryEntries(derivedStore.root, ArchiveLayout.DERIVED)) }
     }
 
     /** Runs [block] with the derived quota paused, the hold of the daily export. */

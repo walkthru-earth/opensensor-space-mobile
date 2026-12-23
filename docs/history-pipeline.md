@@ -128,7 +128,7 @@ the footer `dictionary.sha256` and `template.sha256` as they are,
 full digest (see `protocol-quickref.md`). v6 footers answer spans from statistics without decoding
 (`fromStatistics`); v1/v2 files decode three columns. Statistics with a negative null count or a
 minimum above the maximum are no answer, the column is decoded instead. `purpose = codec-comparison-duplicate-rows`
-(benchmark copies) is indexed but excluded from every history query (`withUtcBetween` filters on
+(benchmark copies, read by `FooterOrigin` also from an older footer) is indexed but excluded from every history query (`withUtcBetween` filters on
 `purpose`). A refused file keeps its row with `indexError`. `ArchiveRecord.isIndexed` (indexed and no
 error) is the one test of whether a row's index columns can be read, and `withUtcBetween` applies the
 same test in SQL. `ArchiveRecord.awaitsIndex` (never indexed, or reopened) marks a row the back-fill

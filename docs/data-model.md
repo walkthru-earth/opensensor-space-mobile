@@ -364,7 +364,8 @@ evicted day its file back and drops a day with no source left, by the derive pas
 then lists and zips the day files inside
 `DerivedQuota.holding`, so no eviction runs until the zip is staged. iOS does it through
 `IosArchive.dailyFiles` and lists `derived/v1` with the iOS `directoryEntries` (#301). A day that
-fails to build is not listed, and the other days of that thing still build. `ArchiveExport.dailyEntries`
+fails to build is not listed, a day an older app built and a waiting file still holds is left out
+(`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
 no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
 are never read or exported, and the quota skips them. The History cache size in Settings counts

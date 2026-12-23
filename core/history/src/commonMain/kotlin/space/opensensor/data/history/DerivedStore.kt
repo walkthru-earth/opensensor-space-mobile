@@ -17,6 +17,7 @@ import kotlinx.serialization.json.put
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
+import space.opensensor.archive.ExportEntry
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.storage.AtomicFiles
@@ -61,7 +62,25 @@ class DerivedStore(
         null
     }
 
+    /**
+     * [entries] of the daily export without the days an older app built. History may keep such a day while a
+     * file waits for its index ([ThingDays.kept]), but it can hold estimated times or old columns, so it is
+     * not shared until it is built again. [ExportEntry.path] is relative to the base, as both phones list it.
+     * Only a manifest that names another builder drops a day, with its manifest.
+     */
+    fun shareable(entries: List<ExportEntry>): List<ExportEntry> {
+        val outdated = entries.map { it.path }.filter { it.endsWith(MANIFEST_SUFFIX) && builderOf(it).let { b -> b != null && b != DailyParquetBuilder.BUILDER } }
+            .mapTo(HashSet()) { it.removeSuffix(MANIFEST_SUFFIX) }
+        return entries.filter { it.path.removeSuffix(MANIFEST_SUFFIX).removeSuffix(".parquet") !in outdated }
+    }
+
+    /** The builder the manifest at [path] names, null when it does not read. */
+    private fun builderOf(path: String): String? =
+        runCatching { files.readBytes("$base/$path", MAX_MANIFEST_BYTES)?.let { DailyManifest.decode(it.decodeToString()).builder } }.getOrNull()
+
     companion object {
+        private const val MANIFEST_SUFFIX = ".manifest.json"
+
         /** A manifest larger than this is not one the builder wrote. */
         const val MAX_MANIFEST_BYTES: Long = 1_048_576
 

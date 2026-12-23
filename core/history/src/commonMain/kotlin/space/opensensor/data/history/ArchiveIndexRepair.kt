@@ -96,7 +96,8 @@ class ArchiveIndexRepair(
         } else {
             val index = ParquetFile.open(reader(), record.name).use { file ->
                 val footer = file.metadata.footer
-                require(footer == null || footer.thingId == record.thing) { "file metadata belongs to another thing" }
+                val owner = FooterOrigin.of(file.metadata.keyValueMetadata).thingId
+                require(owner == null || owner == record.thing) { "file metadata belongs to another thing" }
                 ParquetIndexer.index(file, templates).also { footer?.let(seen) }
             }
             record.copy(

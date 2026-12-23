@@ -3,6 +3,7 @@
 # CodeRabbit skips a pull request with too many files. These are tests, fixtures,
 # byte for byte copies and generated files, checked by `./gradlew verify`. The
 # product code, the app profiles, the tools and the docs stay in the review.
+# CodeRabbit does not check out an excluded path, so it cannot read these files.
 reviews:
   path_filters:
     - "!**/src/*Test/**"

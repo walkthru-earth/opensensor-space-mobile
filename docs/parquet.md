@@ -188,8 +188,10 @@ stac-opensensor, one list for all boards. A name has one id, one type and one un
 (`BundledCatalogTest`). Older files have other ids or none, so the app finds columns by name. A newer schema
 string is never a reason to refuse a file.
 
-An older layout still opens, exports and shows in Metrics, and has no History value, since no bundled template
-knows its dictionary. A file that is no longer listed by the device is not data loss. The app never uploads a file to the device
+An older layout still opens, exports and shows in Metrics, and has no History value. Its footer lacks the
+`clock`, `sensors` and `health` members, so `OpenSensorFooter` does not trust it and no template is looked up,
+not even one a board served before. Only its thing and purpose still count (`FooterOrigin`), so a benchmark copy
+or a file of another thing stays out of History. A file that is no longer listed by the device is not data loss. The app never uploads a file to the device
 and never asks the firmware to delete or rewrite one.
 
 ### Removing old files from the phone

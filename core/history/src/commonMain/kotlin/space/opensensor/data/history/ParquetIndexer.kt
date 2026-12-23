@@ -23,7 +23,7 @@ data class ParquetIndex(
     val createdBy: String?,
     /** The boot of the file's rows, as [rowBootId] reads it. */
     val bootId: String?,
-    /** Footer `file.purpose`: `telemetry`, or `codec-comparison-duplicate-rows` for benchmark copies that must stay out of History. */
+    /** Footer `file.purpose`: `telemetry`, or `codec-comparison-duplicate-rows` for benchmark copies that must stay out of History. Read by [FooterOrigin], so an older layout keeps it. */
     val purpose: String?,
     /** Rows whose event time is set, and its range in nanoseconds. */
     val utcRows: Long,
@@ -92,7 +92,7 @@ object ParquetIndexer {
             columns = md.leaves.size,
             createdBy = md.createdBy,
             bootId = file.rowBootId(),
-            purpose = footer?.purpose,
+            purpose = FooterOrigin.of(md.keyValueMetadata).purpose,
             utcRows = utc?.count ?: 0L,
             firstUtcNs = utc?.min,
             lastUtcNs = utc?.max,

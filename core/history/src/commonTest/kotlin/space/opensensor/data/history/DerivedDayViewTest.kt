@@ -106,6 +106,72 @@ class DerivedDayViewTest {
         assertTrue(rawReader.observe(thing, LightMetric, HistoryRange.DAY, windows.last()).first().points.isEmpty())
     }
 
+    /**
+     * The day chart keeps the rows of two boots with equal sequences, drops only a true repeat, and keeps
+     * every row without a boot (firmware decision 0008), from the raw files and from the day file.
+     */
+    @Test
+    fun bootsWithEqualSequencesStayApartOnTheDayChart() = runTest {
+        // Each file is a boot, or null for rows without one, its first hour and its four counts.
+        val top = Long.MIN_VALUE + 5
+        val twoBoots = listOf(Triple(top, 1L, 10), Triple(0L, 6L, 30), Triple(top, 1L, 10))
+        val noBoot = listOf(Triple(null, 1L, 10), Triple(null, 6L, 30))
+        val bootZeroAndNone = listOf(Triple(0L, 1L, 10), Triple(null, 6L, 30))
+        for ((case, files) in listOf("two boots" to twoBoots, "no boot" to noBoot, "boot 0 and none" to bootZeroAndNone)) {
+            val thing = "boot-thing"
+            val store = Store()
+            val index = Index()
+            for ((n, file) in files.withIndex()) {
+                val (boot, hour, count) = file
+                val bytes = bootFile(thing, boot, hour, count)
+                val summary = ParquetFile.wrap(bytes).use(ParquetIndexer::index)
+                val record = ArchiveRecord(thing, "$n.parquet", bytes.size.toLong(), n.toLong(), "test", 1, "fake", indexedAtEpochMs = 1, rows = summary.rows, utcRows = summary.utcRows, firstUtcNs = summary.firstUtcNs, lastUtcNs = summary.lastUtcNs)
+                store.files[record.key] = bytes
+                index.put(record)
+            }
+            val sources = index.rows.value.map { r -> DailyParquetSource(r) { ParquetFile.wrap(store.files.getValue(r.key)) } }
+            val sink = MemorySink()
+            DayPass.run(thing, day, sources, sink, nowEpochS = 0, templates = CoreS3Files)
+            val dayFile = DerivedDayFiles { _, _, _ -> MemoryRangeSource(sink.toByteArray(), "boots") }
+            val tiers = MemoryTiers(store, index, templates = CoreS3Files)
+            val window = HistoryWindow(day * 86_400, (day + 1) * 86_400, TimeZone.UTC)
+
+            val raw = HistorySeriesReader(store, index, tiers, templates = CoreS3Files).observe(thing, LightMetric, HistoryRange.DAY, window).first()
+            assertEquals(8L, raw.validRows, "$case, raw files")
+            assertEquals(20f, raw.mean, "$case, raw files")
+
+            val reads = store.reads
+            val derived = HistorySeriesReader(store, index, tiers, derived = dayFile, templates = CoreS3Files).observe(thing, LightMetric, HistoryRange.DAY, window).first()
+            assertEquals(reads, store.reads, "$case, the day file was read, not the raw files")
+            assertEquals(raw, derived, "$case, day file")
+        }
+    }
+
+    /** Four rows of [boot] a minute apart from [hour] of [day], sequences 0 to 3, each [count]. */
+    private fun bootFile(thing: String, boot: Long?, hour: Long, count: Int): ByteArray {
+        val sink = MemorySink()
+        val columns = listOf(
+            ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+            ParquetWriter.Column(BOOT_ID_COLUMN, ParquetType.INT64),
+            ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT32),
+            ParquetWriter.Column(LightMetric.column, ParquetType.INT32),
+            ParquetWriter.Column("light_status", ParquetType.INT32),
+        )
+        val writer = ParquetWriter(sink, columns, keyValueMetadata = mapOf(OpenSensorFooter.KEY to opensensorFooterJson(dict = null, desc = null, intervalMs = 10_000, thing = thing)))
+        writer.begin()
+        writer.rowGroup(
+            listOf(
+                ColumnValues.Int64(LongArray(4) { (day * 86_400 + hour * 3_600 + it * 60) * 1_000_000 }, null),
+                ColumnValues.Int64(LongArray(4) { boot ?: 0 }, if (boot == null) BooleanArray(4) else null),
+                ColumnValues.Int32(IntArray(4) { it }, null),
+                ColumnValues.Int32(IntArray(4) { count }, null),
+                ColumnValues.Int32(IntArray(4) { 3 }, null),
+            ),
+        )
+        writer.finish()
+        return sink.toByteArray()
+    }
+
     private class Store : ArchiveStore {
         val files = HashMap<ArchiveKey, ByteArray>()
         var reads = 0

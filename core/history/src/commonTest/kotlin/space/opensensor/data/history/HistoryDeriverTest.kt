@@ -13,10 +13,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ClockAnchorStore
+import space.opensensor.archive.ExportEntry
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.history.parquet.ByteArrayReader
@@ -623,6 +625,39 @@ class HistoryDeriverTest {
             assertEquals(1, backfill.daysRebuilt)
             assertEquals(0, backfill.daysDeferred)
             assertTrue(days.rows.single { it.epochDay == SEP_08 }.sourceSignature != "old")
+        }
+    }
+
+    /** The thing check of the index reads an older footer too, though History trusts nothing else in it. */
+    @Test
+    fun anOlderFileOfAnotherThingStaysOutOfHistory() = runTest {
+        withRig(Rig()) {
+            val old = oldFixtureBytes("parquet/$board")
+            assertEquals(null, ParquetFile.wrap(old).metadata.footer)
+            suspend fun errorAs(owner: String): String? =
+                repair.indexed(ArchiveRecord(owner, "readings.parquet", 1, 1, "s", 1, "d"), { ByteArrayReader(old) }).indexError
+            assertEquals(null, errorAs(fixtureThing("parquet/$board")))
+            assertTrue(errorAs("other").orEmpty().contains("another thing"))
+        }
+    }
+
+    /** History keeps a day an older app built while a file waits for its index, but no export shares it. */
+    @Test
+    fun aKeptDayOfAnOlderBuilderIsNotShared() = runTest {
+        withRig(Rig()) {
+            val indexed = put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            deriver.deriveStale()
+            index.put(indexed.copy(indexedAtEpochMs = null))
+            deriver.ensureDailyFiles()
+            assertTrue(isDayFile(SEP_17))
+            val day = ArchiveLayout.derivedDayPath(thing, SEP_17)
+            val listed = listOf(day, ArchiveLayout.derivedManifestPath(thing, SEP_17), ArchiveLayout.derivedDayPath(thing, SEP_08))
+                .map { ExportEntry(it, 1) { error("not opened") } }
+            assertEquals("a current day is shared, with or without a manifest", listed, derived.shareable(listed))
+
+            writeManifest(SEP_17, manifest(SEP_17).copy(builder = "opensensor.space shared derived-v4"))
+            assertEquals(listOf(listed.last()), derived.shareable(listed))
+            assertTrue(isDayFile(SEP_17))
         }
     }
 

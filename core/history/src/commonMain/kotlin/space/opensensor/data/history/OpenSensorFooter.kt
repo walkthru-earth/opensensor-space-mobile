@@ -38,6 +38,30 @@ data class FileClock(val anchorUtcUs: Long, val anchorMonoUs: Long) {
 }
 
 /**
+ * Whose rows a file holds and what they are for, the footer `thing.id` and `file.purpose`. Read from a footer
+ * of any layout, also one [OpenSensorFooter] does not trust, since these two only keep a file out of
+ * History. A file of an older layout that is a benchmark copy or belongs to another thing stays out too.
+ * Each is null when the footer has none of the right kind.
+ */
+data class FooterOrigin(val thingId: String?, val purpose: String?) {
+    companion object {
+        private val NONE = FooterOrigin(null, null)
+
+        /** The origin a file with Parquet [keyValues] names. Never throws. */
+        fun of(keyValues: Map<String, String>): FooterOrigin {
+            val root = try {
+                keyValues[OpenSensorFooter.KEY]?.let(Json::parseToJsonElement) as? JsonObject
+            } catch (_: IllegalArgumentException) {
+                null
+            } ?: return NONE
+            fun text(obj: String, field: String): String? =
+                ((root[obj] as? JsonObject)?.get(field) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
+            return FooterOrigin(text("thing", "id"), text("file", "purpose"))
+        }
+    }
+}
+
+/**
  * The fields the app reads from a file's `opensensor` footer, the one Parquet key-value entry of the
  * stac-opensensor v0.1.0 footer contract (compact UTF-8 JSON, in the style of GeoParquet `geo`). The
  * standard GeoParquet `geo` key may sit beside it and is not read here. No other footer key is read.
