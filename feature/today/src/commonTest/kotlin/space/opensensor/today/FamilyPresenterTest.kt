@@ -100,7 +100,7 @@ class FamilyPresenterTest {
         val reading = SoilFixture.capabilities().reading(soilSample)
         val units = UnitFormatter(UnitSystem.METRIC)
         assertEquals(0.31, reading?.value(moisture.name))
-        assertEquals(NO_VALUE, formatReading(null, moisture, units))
+        assertEquals(null, formatReading(null, moisture, units))
         assertEquals(formatFixed(0.31, 2), formatReading(0.31, moisture, units), "a float without a decimals hint shows two")
     }
 }
