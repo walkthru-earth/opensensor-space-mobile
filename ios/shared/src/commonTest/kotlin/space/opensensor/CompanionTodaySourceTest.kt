@@ -87,7 +87,7 @@ class CompanionTodaySourceTest {
         settle(this)
         assertEquals(12.0, source.snapshot.value.live?.get("pm25"))
         assertEquals(1_000L, source.snapshot.value.liveAtEpochMs)
-        state.connectionClosed("gone")
+        state.connectionClosedNoticed(CompanionNotice.DISCONNECTED)
         settle(this)
         assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
         assertNull(source.snapshot.value.transport)

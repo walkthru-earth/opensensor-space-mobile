@@ -470,16 +470,9 @@ class CompanionState {
         bluetoothPoweredOff = poweredOff
     }
 
-    internal fun bluetoothChanged(available: Boolean, explanation: String) {
-        bluetooth(available, UiText.plain(explanation))
-    }
-
     /** The central manager state. A null [notice] means nothing to say, as when the radio is on. */
     fun bluetoothNoticed(available: Boolean, notice: CompanionNotice?) {
-        bluetooth(available, notice?.text ?: UiText.None)
-    }
-
-    private fun bluetooth(available: Boolean, explanation: UiText) {
+        val explanation = notice?.text ?: UiText.None
         bluetoothAvailable = available
         message = explanation
         if (!available) {
@@ -563,10 +556,6 @@ class CompanionState {
         live = null
         liveAtEpochMs = null
         if (connected) message = UiText.of(Res.string.now_waiting)
-    }
-
-    internal fun connectionClosed(explanation: String) {
-        close(UiText.plain(explanation))
     }
 
     /** True only while the sensor [id] is connected over Bluetooth and its STATUS says it saves its rows. */
