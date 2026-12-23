@@ -25,7 +25,7 @@
     <string name="settings_units_auto">يتبع منطقة هاتفك، حاليًا %1$s</string>
 
     <string name="settings_public_sensors">عرض المستشعرات العامة</string>
-    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت وتعرض بيانات تجريبية فقط.</string>
+    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة.</string>
 
     <string name="settings_storage">التخزين</string>
     <string name="storage_sensor_files">ملفات المستشعر</string>
@@ -77,7 +77,9 @@
 
     <string name="settings_about">حول التطبيق</string>
     <string name="settings_about_body">opensensor.space %1$s</string>
-    <string name="info_privacy">لا يصل Bluetooth وشبكة Wi-Fi المحلية إلا إلى مستشعراتك. لا حساب ولا تحليلات ولا رفع. يُستخدم الموقع التقريبي فقط عند النقر على بالقرب مني، لتحريك الخريطة. تبقى ملفاتك على هذا الهاتف ما لم تشاركها.</string>
+    <!-- Opens the published policy, or the bundled draft while no address is configured. -->
+    <string name="settings_privacy_policy">سياسة الخصوصية</string>
+    <string name="settings_privacy_draft">مسودة لم تُنشر بعد. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
     <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>

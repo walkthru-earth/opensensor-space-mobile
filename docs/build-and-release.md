@@ -347,6 +347,11 @@ runs the full `verify` suite in the same job, builds the APK, and checks the APK
 partial, wrong, or debug configuration fails before release creation. The expected project key is
 `CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
+A **store** build also needs the public privacy policy address, `opensensor.privacyPolicyUrl` in
+`gradle.properties`. `checkStorePrivacyPolicy` fails `:app:bundleRelease` and an Xcode archive
+(`ACTION=install`) without it. `:app:assembleRelease`, the rolling and `v*` APKs and plain Xcode builds do
+not run it. A set value that is not a real https address fails every build.
+
 `tools/setup-signing.sh` generates `secrets/release.jks` (PKCS12, RSA 4096, 30 y) and
 `secrets/.env` with the `OPENSENSOR_*` variables `app/build.gradle.kts` reads
 (`OPENSENSOR_KEYSTORE_FILE/PASSWORD`, `OPENSENSOR_KEY_ALIAS/PASSWORD`, `OPENSENSOR_VERSION_CODE/NAME`) and

@@ -22,6 +22,11 @@ checkLibraryNotices(
     ios = false,
 )
 
+// Google Play takes an app bundle, so building one needs the published privacy policy address. The
+// APK of the rolling and tagged GitHub releases does not (docs/store-compliance.md).
+val checkStorePrivacyPolicy = registerStorePrivacyPolicyCheck()
+tasks.matching { it.name == "packageReleaseBundle" }.configureEach { dependsOn(checkStorePrivacyPolicy) }
+
 // CI (.github/workflows/release.yml) stamps the build through the environment; a local build keeps
 // the defaults. Read through providers so the configuration cache stays valid. A variable that is
 // set but blank (GitHub exports an unset secret as "") counts as absent.

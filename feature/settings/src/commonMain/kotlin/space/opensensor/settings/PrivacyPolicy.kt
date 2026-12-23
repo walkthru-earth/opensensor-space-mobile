@@ -1,0 +1,57 @@
+package space.opensensor.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.DocumentSection
+import space.opensensor.designsystem.DocumentSheet
+import space.opensensor.settings.resources.Res
+import space.opensensor.settings.resources.settings_privacy_draft
+import space.opensensor.settings.resources.settings_privacy_policy
+
+/** Where *Privacy policy* under Settings, About leads, the same on both phones. */
+sealed interface PrivacyPolicy {
+    /** Not published yet. The app shows the bundled draft, `files/privacy/privacy-policy.md`. */
+    data object Bundled : PrivacyPolicy
+
+    /** Published at [url], which opens in the browser. */
+    data class Published(val url: String) : PrivacyPolicy
+
+    companion object {
+        /** What this build was configured with, `opensensor.privacyPolicyUrl` in `gradle.properties`. */
+        val Configured: PrivacyPolicy = of(PRIVACY_POLICY_URL)
+
+        internal fun of(url: String): PrivacyPolicy = if (url.isBlank()) Bundled else Published(url)
+    }
+}
+
+/**
+ * The `## ` sections of the bundled policy as plain paragraphs. What stands before the first section
+ * is a note for the repository and is left out. A wrapped line joins the one before it, and each
+ * list item is its own paragraph.
+ */
+internal fun policySections(markdown: String): List<DocumentSection> =
+    markdown.replace("\r\n", "\n").split(Regex("(?m)^## ")).drop(1).map { section ->
+        val body = section.substringAfter('\n', "").trim()
+        val paragraphs = body.split(Regex("\n\\s*\n|\n(?=- )")).map { paragraph ->
+            paragraph.lines().joinToString(" ") { it.trim() }.replace("**", "").replace(Regex("^- "), "• ")
+        }
+        DocumentSection(section.substringBefore('\n').trim(), paragraphs.joinToString("\n\n"))
+    }
+
+/** The bundled policy, shown once its text is read off the main thread. */
+@Composable
+internal fun PrivacyPolicySheet(onDismiss: () -> Unit) {
+    val sections by produceState<List<DocumentSection>?>(null) {
+        value = withContext(Dispatchers.Default) { policySections(Res.readBytes("files/privacy/privacy-policy.md").decodeToString()) }
+    }
+    DocumentSheet(
+        title = stringResource(Res.string.settings_privacy_policy),
+        intro = stringResource(Res.string.settings_privacy_draft),
+        sections = sections ?: return,
+        onDismiss = onDismiss,
+    )
+}
