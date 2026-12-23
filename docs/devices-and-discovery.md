@@ -224,8 +224,15 @@ an info button.
   sensors are off, so the map uses no internet" with a "Turn on public sensors" button that saves the
   switch on (`turnOnPublicSensors`). A failed read shows "Could not load public sensors" with Retry
   (`retry`). Both come ahead of the first-run card. A feed that answers with nothing published, or a
-  view with no cells, says "No sensor areas here yet". None of these states shows a value. The
-  OpenAQ aggregates do not cover every country, so a first open can be empty.
+  view with no cells, says "No public data in this area yet", with the countries the data covers under
+  it, as in "Data covers Ghana, Egypt". The countries come from the feed's own cells of the last 7
+  days at resolution 5 and the country outlines bundled with the app (`DiscoverUiState.covered`), at
+  most three by name. They are read once per partition, the first time a view is empty, and left out
+  when that read fails. None of these states shows a value.
+- **One switch for every map.** `rememberMapStyle` reads the switch from `LocalMapNetwork` itself, so
+  Discover, the area picker of setup and Device settings, and the History track share one rule and no
+  screen passes its own value. Each app root follows the saved switch while it is open and provides it,
+  false until it is read. Off gives the paper style in the same composition, so no tile is asked for.
 - **Zoom.** A compact floating pair of Zoom in and Zoom out buttons bottom right, above Near me,
   each a 48 dp target with its own spoken name, so the map never needs a pinch. One step per tap.
   The map holds pinch and the buttons to the same zoom 1 to 16. With Reduce Motion on, zoom, place search and Near me move the camera
@@ -234,9 +241,12 @@ an info button.
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
   also shows "Data OpenAQ", which stays while the map is on screen and opens
   https://docs.openaq.org/resources/licenses.
-- **First run.** The peek area holds one card instead of the summary. A 48 dp peacock, one line
-  "Public sensors near you, shown as areas", and two actions "Add your sensor" and "Explore".
-  Either action dismisses it for good. The card carries no numbers. The mascot stays away from
+- **First run.** The peek area holds one card instead of the summary. An 80 dp peacock, one line and
+  two actions "Add your sensor" and "Explore".
+  Either action dismisses it for good. The line says what the map has, "Loading", "No public data
+  in this area yet" with the countries covered, or "Public sensors, shown as areas". It says "Public
+  sensors near you, shown as areas" only when an area in view is within 50 km of where Near me moved
+  the map (`DiscoverUiState.nearYou`). The card carries no numbers. The mascot stays away from
   charts and numbers at Detailed and Developer. At Simple the cell sheet places it beside the
   mood word and its one value, the only exception.
 
@@ -269,7 +279,7 @@ leaves the screen. Both apps draw the same Compose `BottomSheetScaffold` standar
 | [green..yellow..red  µg/m³]  © OSM i |
 +--------------------------------------+
 | ----                                 |
-| (peacock) Public sensors near you,   |
+| (peacock) Public sensors,            |
 |           shown as areas             |
 |  [Add your sensor]   [Explore]       |
 +--------------------------------------+
@@ -856,7 +866,7 @@ read.
 | `:core:templates` | `BoardDescriptors` caches the template a board serves over `GET_DESCRIPTOR`, and `TemplateHrefs` fetches the one a file footer links to. Each binds only when its SHA-256 is the expected desc and adds it to History's `ServedTemplates` |
 | `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |
 | `:core:parquet` | The portable reader, with `RangeSource`, `ParquetReader` (footer cache, coalesced reads, one-pass decoding), row group pruning by INT64 statistics and page pruning by the column and offset indexes |
-| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when public data is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
+| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when `LocalMapNetwork` is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
 | `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps. Targets Android (`com.android.kotlin.multiplatform.library`) and iOS, not the JVM |
 | `tools/discover-fixture/` | `make_hourly_fixture.py` writes the hourly test fixture (Python `h3`, PyArrow, SNAPPY, one row group per file sorted by `h3_index`, 16-row pages with page indexes, about 270 KB for 18 files, made-up cells around Berlin, Cairo, Lisbon, Nairobi, New York, Jakarta and Accra). `make_basemap_style.mjs` writes the light and dark styles from `@protomaps/basemaps`. `make_openaq_fixture.py` writes the OpenAQ and STAC test fixtures. The feed fixtures are committed under `core/publicfeed/src/commonTest/fixtures/`, the styles under `ui/map/src/commonMain/composeResources/files/basemap/` |
 

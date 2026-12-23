@@ -101,11 +101,13 @@ import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
 import space.opensensor.map.BaseMap
+import space.opensensor.map.LocalMapNetwork
 import space.opensensor.map.MapZoom
 import space.opensensor.map.NearMeButton
 import space.opensensor.map.Place
 import space.opensensor.map.PlaceSearchField
 import space.opensensor.map.ZoomControls
+import space.opensensor.map.countryName
 import space.opensensor.map.moveCamera
 import space.opensensor.map.rememberMapStyle
 import space.opensensor.map.rememberNearMe
@@ -138,7 +140,7 @@ private const val OWN_CLUSTER_STEP = 2
  * at the Simple level"). Zero taps shows the map, the metric and window chips, the legend, the
  * feed label and the sheet at peek height. Explanations sit behind info buttons.
  *
- * [networkAllowed] is the Settings switch. Off, the basemap is a plain paper background and no
+ * While the Settings switch ([LocalMapNetwork]) is off the basemap is a plain paper background and no
  * request leaves the phone. The copy comes from this module's Compose resources. [infoButton] lets the host reuse its own info affordance. [units] is
  * the host's resolved Settings choice (METRIC or IMPERIAL). It changes labels only, never the scale.
  * [level] is the host's Settings detail level. Simple speaks in moods, Detailed and Developer show the WHO scale.
@@ -147,7 +149,6 @@ private const val OWN_CLUSTER_STEP = 2
 @Composable
 fun DiscoverScreen(
     controller: DiscoverController,
-    networkAllowed: Boolean,
     level: DetailLevel,
     onAddSensor: () -> Unit,
     modifier: Modifier = Modifier,
@@ -158,7 +159,7 @@ fun DiscoverScreen(
     val strings = discoverStrings()
     val formatter = remember(units) { UnitFormatter(units) }
     CompositionLocalProvider(LocalDiscoverUnits provides formatter) {
-        DiscoverContent(controller, strings, networkAllowed, level == DetailLevel.SIMPLE, onAddSensor, modifier, infoButton)
+        DiscoverContent(controller, strings, level == DetailLevel.SIMPLE, onAddSensor, modifier, infoButton)
     }
 }
 
@@ -166,7 +167,6 @@ fun DiscoverScreen(
 private fun DiscoverContent(
     controller: DiscoverController,
     strings: DiscoverStrings,
-    networkAllowed: Boolean,
     simple: Boolean,
     onAddSensor: () -> Unit,
     modifier: Modifier,
@@ -185,7 +185,7 @@ private fun DiscoverContent(
     val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.copy(body = info.body + sources), m) }
     val paper = MaterialTheme.colorScheme.surfaceContainerLow
     val ink = MaterialTheme.colorScheme.onSurface
-    val styleJson = rememberMapStyle(networkAllowed, paper)
+    val styleJson = rememberMapStyle(paper)
     val scope = rememberCoroutineScope()
     val sheet = rememberBottomSheetScaffoldState(rememberBottomSheetState(SheetValue.PartiallyExpanded, setOf(SheetValue.PartiallyExpanded, SheetValue.Expanded)))
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -355,7 +355,7 @@ private fun DiscoverContent(
                         }
                     }
                     // Under the legend and the controls, on its own line, at the end.
-                    if (networkAllowed) Attribution(strings, attributionOpen, infoButton)
+                    if (LocalMapNetwork.current) Attribution(strings, attributionOpen, infoButton)
                 }
             }
         }
@@ -624,7 +624,7 @@ internal fun SheetContent(
             SheetBody.CELL -> CellDetail(state.selected!!, state, strings, now, clearSignal, onHighlight, onShowProperty)
             SheetBody.PUBLIC_OFF -> PublicOff(strings.publicOff, strings.publicTurnOn, onTurnOn)
             SheetBody.LOAD_FAILED -> LoadFailed(strings, onRetryLoad)
-            SheetBody.FIRST_RUN -> FirstRunCard(strings, onAddSensor, onExplore)
+            SheetBody.FIRST_RUN -> FirstRunCard(state, strings, onAddSensor, onExplore)
             SheetBody.IN_VIEW -> InView(state, strings, simple, now, highlight, clearSignal, onHighlight, onPickCell)
         }
         if (body.listsOwn) OwnList(state.own, state.ownStatus, now, strings, simple, onPickOwn)
@@ -677,10 +677,49 @@ private fun LoadFailed(strings: DiscoverStrings, onRetry: () -> Unit) {
 }
 
 @Composable
-internal fun FirstRunCard(strings: DiscoverStrings, onAddSensor: () -> Unit, onExplore: () -> Unit) {
+private fun CoverageText(state: DiscoverUiState, strings: DiscoverStrings) {
+    coverageLine(state, strings)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** What is known of the areas in view. */
+internal enum class ViewContent { LOADING, EMPTY, AREAS }
+
+internal val DiscoverUiState.viewContent: ViewContent
+    get() = when {
+        rows.isNotEmpty() -> ViewContent.AREAS
+        loading -> ViewContent.LOADING
+        else -> ViewContent.EMPTY
+    }
+
+/** "Data covers Ghana, Egypt", from the feed's own cells. Null while they are not known. */
+@Composable
+private fun coverageLine(state: DiscoverUiState, strings: DiscoverStrings): String? {
+    if (state.covered.isEmpty()) return null
+    val names = state.covered.take(COVERED_SHOWN).map { countryName(it, strings.language) }
+    return strings.covers(spokenList(names, listSeparator()), more = state.covered.size > COVERED_SHOWN)
+}
+
+private const val COVERED_SHOWN = 3
+
+/**
+ * The first run card. Its line says what the map has. Loading, no public data here with the countries
+ * the data covers, or the areas on the map, "near you" only when one is ([DiscoverUiState.nearYou]).
+ */
+@Composable
+internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: () -> Unit, onExplore: () -> Unit) {
+    val content = state.viewContent
+    val (line, expression) = when (content) {
+        ViewContent.LOADING -> strings.loading to PeacockExpression.WORKING
+        ViewContent.EMPTY -> strings.noAreas to PeacockExpression.CONFUSED
+        ViewContent.AREAS -> (if (state.nearYou) strings.firstRunNear else strings.firstRunLine) to PeacockExpression.WELCOME
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Peacock(size = 80.dp, expression = PeacockExpression.WELCOME)
-        Text(strings.firstRunLine, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+        Peacock(size = 80.dp, expression = expression)
+        // Read out when the areas arrive or turn out to be none.
+        Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(line, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            if (content == ViewContent.EMPTY) CoverageText(state, strings)
+        }
     }
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -712,17 +751,16 @@ private fun InView(
     val property = state.property
     val values = property?.let { p -> state.rows.mapNotNull { it.mean(p.id) } }.orEmpty()
     val health = state.scale.who
-    if (state.loading && state.rows.isEmpty()) {
+    if (state.viewContent == ViewContent.LOADING) {
         // Read out when the areas arrive or fail to, while the user waits.
         DiscoverStateMessage(strings.loading, PeacockExpression.WORKING, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         return
     }
-    if (state.rows.isEmpty()) {
-        DiscoverStateMessage(
-            strings.noAreas,
-            PeacockExpression.CONFUSED,
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
+    if (state.viewContent == ViewContent.EMPTY) {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            DiscoverStateMessage(strings.noAreas, PeacockExpression.CONFUSED)
+            CoverageText(state, strings)
+        }
         return
     }
     // The chart comes first, so the peeking sheet shows it while the map is explored. Text follows.

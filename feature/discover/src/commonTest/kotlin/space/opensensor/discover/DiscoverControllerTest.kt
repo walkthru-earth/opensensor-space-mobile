@@ -194,6 +194,7 @@ class DiscoverControllerTest {
         io: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
         nowMs: Long = 1_000L,
         grid: H3Grid = FakeGrid,
+        countryAt: suspend (LatLng) -> String? = { null },
     ): DiscoverController {
         val c = DiscoverController(
             backgroundScope,
@@ -204,6 +205,7 @@ class DiscoverControllerTest {
             now = { nowMs },
             io = io,
             savePublicSensorsOn = { turnedOn() },
+            countryAt = countryAt,
         )
         if (publicSensors != null) c.onPublicSensors(publicSensors)
         // Zoom 6.25 reads resolution 5, the resolution of both test cells.
@@ -981,6 +983,79 @@ class DiscoverControllerTest {
         c.onPublicSensors(false)
         settle()
         assertNull(c.state.value.cachedAtEpochMs)
+    }
+
+    /** Cell A in Ghana with two cells, the rest in Egypt, one at sea. Every cell has its own place. */
+    private inner class CoverageFeed(private val feed: FakeFeed = liveFeed()) : PublicFeed by feed {
+        var reads = 0
+        var fails = false
+
+        override suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable {
+            if (ranges != null) return feed.cells(partition, window, res, ranges).copy(rows = emptyList())
+            reads++
+            if (fails) throw IllegalStateException("offline")
+            return CellsTable(CellsFileInfo(null, res, listOf(pm25)), (1L..4L).map { CellRow(it, 1, 1_000L, emptyMap()) }, 1, 1)
+        }
+    }
+
+    private val placedGrid = object : H3Grid by FakeGrid {
+        override fun cellToLatLng(cell: Long) = LatLng(cell.toDouble(), 0.0)
+    }
+    private val country: suspend (LatLng) -> String? = { mapOf(1.0 to "EG", 2.0 to "GH", 3.0 to "GH")[it.lat] }
+
+    @Test
+    fun anEmptyViewNamesTheCountriesTheFeedCoversMostCellsFirst() = runTest {
+        val feed = CoverageFeed()
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        assertTrue(c.state.value.rows.isEmpty())
+        assertEquals(listOf("GH", "EG"), c.state.value.covered)
+        pan(c)
+        settle()
+        assertEquals(1, feed.reads, "read once per partition")
+        c.onPublicSensors(false)
+        settle()
+        assertEquals(emptyList(), c.state.value.covered)
+    }
+
+    @Test
+    fun coverageThatCannotBeReadIsLeftOutAndTriedAgain() = runTest {
+        val feed = CoverageFeed().apply { fails = true }
+        val c = controller(feed, grid = placedGrid, countryAt = country)
+        assertEquals(emptyList(), c.state.value.covered)
+        assertFalse(c.state.value.loadFailed, "the view itself was read")
+        feed.fails = false
+        pan(c)
+        settle()
+        assertEquals(listOf("GH", "EG"), c.state.value.covered)
+    }
+
+    @Test
+    fun aViewWithAreasReadsNoCoverage() = runTest {
+        val feed = FakeFeed()
+        controller(feed)
+        assertTrue(feed.calls.none { it.second == null })
+    }
+
+    @Test
+    fun nearYouNeedsNearMeAndAnAreaCloseToIt() = runTest {
+        // Every cell of this grid is at 37, -122.
+        val c = controller(liveFeed())
+        assertFalse(c.state.value.nearYou, "the phone's place is not known")
+        c.nearMeTarget(37.0, -122.0)
+        pan(c)
+        settle()
+        assertTrue(c.state.value.nearYou)
+        // The same areas in view, the phone about 110 km away.
+        val far = object : H3Grid by FakeGrid {
+            override fun latLngToCell(lat: Double, lng: Double, res: Int) = 1L
+            override fun cellToLatLng(cell: Long) = if (cell == 1L) LatLng(38.0, -122.0) else LatLng(37.0, -122.0)
+        }
+        val d = controller(liveFeed(), grid = far)
+        d.nearMeTarget(38.0, -122.0)
+        pan(d)
+        settle()
+        assertTrue(d.state.value.rows.isNotEmpty())
+        assertFalse(d.state.value.nearYou)
     }
 
     private fun status(endS: Long = 900L, shared: Boolean = false, live: Boolean = false) =

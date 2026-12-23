@@ -89,9 +89,6 @@ class DiscoverViewModel @Inject constructor(
         followPhone(controller, viewModelScope, ports)
     }
 
-    /** Starts false, so no request leaves the phone before the saved switch is read. */
-    val showPublicSensors: StateFlow<Boolean> = settings.showPublicSensors.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     /** Simple until the saved level is read, so nothing more technical flashes first. */
     val level: StateFlow<DetailLevel> = settings.detailLevel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailLevel.SIMPLE)
 }
@@ -103,11 +100,9 @@ class DiscoverViewModel @Inject constructor(
  */
 @Composable
 fun DiscoverRoute(onAddSensor: () -> Unit, viewModel: DiscoverViewModel = hiltViewModel()) {
-    val showPublic by viewModel.showPublicSensors.collectAsStateWithLifecycle()
     val level by viewModel.level.collectAsStateWithLifecycle()
     DiscoverScreen(
         controller = viewModel.controller,
-        networkAllowed = showPublic,
         level = level,
         onAddSensor = onAddSensor,
         modifier = Modifier.fillMaxSize(),

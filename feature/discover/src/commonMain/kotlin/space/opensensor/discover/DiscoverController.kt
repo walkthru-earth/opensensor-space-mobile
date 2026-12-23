@@ -21,6 +21,7 @@ import space.opensensor.data.history.CellTrack
 import space.opensensor.family.air.PublicSummary
 import space.opensensor.family.air.ThingSummary
 import space.opensensor.map.CameraRest
+import space.opensensor.map.CountryLookup
 import space.opensensor.map.nearMeTarget
 import space.opensensor.publicfeed.CellFreshness
 import space.opensensor.publicfeed.CellGeoJson
@@ -39,6 +40,12 @@ import space.opensensor.publicfeed.TimeZoneRegions
 import space.opensensor.publicfeed.ViewportCover
 import space.opensensor.storage.MemoryTrimmable
 import space.opensensor.storage.trimOnMemoryPressure
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** A camera worth restoring: where the map was last left. */
 data class SavedCamera(val lat: Double, val lng: Double, val zoom: Double)
@@ -107,6 +114,13 @@ data class DiscoverUiState(
     val loadFailed: Boolean = false,
     val newestUpdateEpochMs: Long? = null,
     val firstRun: Boolean = false,
+    /**
+     * The countries the feed has data in, ISO codes, most cells first. Read from the feed's own cells
+     * the first time a view is empty, so an empty map says where the data is. Empty while not known.
+     */
+    val covered: List<String> = emptyList(),
+    /** True when an area in view is within [DiscoverController.NEAR_KM] of where "Near me" last moved the map. */
+    val nearYou: Boolean = false,
     val res: Int = ViewportCover.MIN_RES,
     /** The user's own placed Things, sorted by name, each at its cell centre. The sheet lists them. */
     val own: List<OwnPin> = emptyList(),
@@ -211,6 +225,8 @@ class DiscoverController(
     private val io: CoroutineDispatcher = Dispatchers.Default,
     /** Turns the "Show public sensors" switch on. The host's settings flow then reports it back. */
     private val savePublicSensorsOn: suspend () -> Unit = {},
+    /** The country a point is in, from the outlines bundled with the app. Null at sea or on a border. */
+    private val countryAt: suspend (LatLng) -> String? = { CountryLookup.index().countryFor(it.lat, it.lng) },
 ) {
     private val _state = MutableStateFlow(DiscoverUiState(available = feed.available && h3.available, daily = feed.isDaily, windows = feed.windows, foldsShared = feed.foldsSharedSensors))
     val state: StateFlow<DiscoverUiState> = _state.asStateFlow()
@@ -226,6 +242,13 @@ class DiscoverController(
     private var partition: FeedPartition? = null
     private var restyleJob: Job? = null
     private var windowsJob: Job? = null
+    private var coverageJob: Job? = null
+
+    /** The partition [coverageJob] read [DiscoverUiState.covered] from. */
+    private var coverageFor: FeedPartition? = null
+
+    /** The coarse cell centre "Near me" last moved to. In memory only, never the fix. */
+    private var nearMe: LatLng? = null
 
     /**
      * The cell, window, resolution and partition [windowsJob] read for, so a pan does not read them
@@ -296,7 +319,7 @@ class DiscoverController(
     }
 
     /** The coarse cell centre "Near me" moves the camera to, so the saved camera never holds the fix. */
-    fun nearMeTarget(lat: Double, lng: Double): LatLng? = nearMeTarget(h3, lat, lng)
+    fun nearMeTarget(lat: Double, lng: Double): LatLng? = nearMeTarget(h3, lat, lng)?.also { nearMe = it }
 
     fun selectProperty(id: String) {
         if (_state.value.property?.id == id) return
@@ -334,9 +357,13 @@ class DiscoverController(
         rowsWindow = null
         partition = null
         restyleJob?.cancel()
+        coverageJob?.cancel()
+        coverageFor = null
         _state.update {
             it.copy(
                 publicSensors = on,
+                covered = emptyList(),
+                nearYou = false,
                 dataDate = null,
                 cachedAtEpochMs = null,
                 loadFailed = false,
@@ -473,6 +500,9 @@ class DiscoverController(
             return
         }
         val rows = table.rows
+        val here = nearMe
+        val near = here != null && withContext(io) { catching { rows.any { distanceKm(h3.cellToLatLng(it.h3), here) <= NEAR_KM } }.getOrDefault(false) }
+        if (!publicSensors) return
         val dictionary = table.info.properties.ifEmpty { current.dictionary }
         val ranked = PropertyRanking.rank(rows, dictionary)
         val wanted = current.property?.id ?: saved.property
@@ -486,6 +516,7 @@ class DiscoverController(
                 loading = false,
                 loadFailed = false,
                 dataDate = partitionDate(p),
+                nearYou = near,
                 dictionary = dictionary,
                 ranked = ranked,
                 rows = rows,
@@ -509,6 +540,31 @@ class DiscoverController(
             if (missing.isNotEmpty()) readWindows(selected, missing)
         }
         restyle(property?.id)
+        if (rows.isEmpty()) readCoverage(p)
+    }
+
+    /**
+     * Finds the countries [p] has data in, once per partition, from every cell of its longest window at
+     * [COVERAGE_RES]. A failure leaves them unknown, and the next empty view tries again.
+     */
+    private fun readCoverage(p: FeedPartition) {
+        if (coverageFor == p && (coverageJob?.isActive == true || _state.value.covered.isNotEmpty())) return
+        coverageJob?.cancel()
+        coverageFor = p
+        coverageJob = scope.launch {
+            val countries = withContext(io) {
+                catching {
+                    val window = if (FeedWindow.WEEK in feed.windows) FeedWindow.WEEK else FeedWindow.DAY
+                    feed.cells(p, window, feed.resolutionFor(COVERAGE_RES), ranges = null).rows
+                        .mapNotNull { countryAt(h3.cellToLatLng(it.h3)) }
+                        .groupingBy { it }.eachCount().entries
+                        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                        .map { it.key }
+                }.getOrDefault(emptyList())
+            }
+            ensureActive()
+            if (publicSensors && partition == p) _state.update { it.copy(covered = countries) }
+        }
     }
 
     /**
@@ -601,24 +657,37 @@ class DiscoverController(
 
     private data class WindowsKey(val cell: Long, val window: FeedWindow, val res: Int, val partition: FeedPartition)
 
-    private companion object {
-        const val REST_MS = 400L
+    internal companion object {
+        private const val REST_MS = 400L
+
+        /** An area this close to the phone's coarse cell is "near you". */
+        const val NEAR_KM = 50.0
+
+        /** Cells of about 9 km a side, small enough that a cell's centre is in the cell's own country. */
+        const val COVERAGE_RES = 5
+
+        /** The distance on a sphere, exact enough at [NEAR_KM]. */
+        private fun distanceKm(a: LatLng, b: LatLng): Double {
+            val rad = PI / 180
+            val h = sin((b.lat - a.lat) * rad / 2).pow(2) + cos(a.lat * rad) * cos(b.lat * rad) * sin((b.lng - a.lng) * rad / 2).pow(2)
+            return 2 * 6371.0 * asin(sqrt(h.coerceIn(0.0, 1.0)))
+        }
 
         /** The waits before the second and third try of a failed window read. */
-        val RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L)
+        private val RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L)
 
         /** [window] when [windows] offers it, else the 24 hours. */
-        fun offered(window: FeedWindow, windows: List<FeedWindow>): FeedWindow = if (window in windows) window else FeedWindow.DAY
+        private fun offered(window: FeedWindow, windows: List<FeedWindow>): FeedWindow = if (window in windows) window else FeedWindow.DAY
 
         /** The partition's local day. Null when the date does not parse. */
-        fun partitionDate(p: FeedPartition): LocalDate? = try {
+        private fun partitionDate(p: FeedPartition): LocalDate? = try {
             LocalDate.parse(p.date)
         } catch (e: IllegalArgumentException) {
             null
         }
 
         /** [runCatching] that lets cancellation through, so a cancelled read stops instead of reading on. */
-        inline fun <T> catching(block: () -> T): Result<T> = try {
+        private inline fun <T> catching(block: () -> T): Result<T> = try {
             Result.success(block())
         } catch (e: CancellationException) {
             throw e

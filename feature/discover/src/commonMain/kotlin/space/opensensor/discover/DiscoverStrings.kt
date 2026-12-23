@@ -15,12 +15,15 @@ import space.opensensor.discover.resources.discover_areas_in_view
 import space.opensensor.discover.resources.discover_average_summary
 import space.opensensor.discover.resources.discover_avg
 import space.opensensor.discover.resources.discover_clear_filter
+import space.opensensor.discover.resources.discover_covers
+import space.opensensor.discover.resources.discover_covers_more
 import space.opensensor.discover.resources.discover_data_openaq
 import space.opensensor.discover.resources.discover_data_to
 import space.opensensor.discover.resources.discover_day_month
 import space.opensensor.discover.resources.discover_day_month_year
 import space.opensensor.discover.resources.discover_explore
 import space.opensensor.discover.resources.discover_first_run
+import space.opensensor.discover.resources.discover_first_run_near
 import space.opensensor.discover.resources.discover_higher_than
 import space.opensensor.discover.resources.discover_includes_own
 import space.opensensor.discover.resources.discover_live
@@ -122,6 +125,8 @@ class DiscoverStrings internal constructor(
     val min: String,
     val max: String,
     val firstRunLine: String,
+    /** [firstRunLine] when an area in view is near the user. */
+    val firstRunNear: String,
     val explore: String,
     val allMeasurements: String,
     val unavailable: String,
@@ -240,6 +245,11 @@ class DiscoverStrings internal constructor(
     /** The name of step [i] of [scale] in [language], so colour is never the only cue. */
     fun stepName(scale: StepScale, i: Int): String = scale.label(i, language)
 
+    /** "Data covers Ghana, Egypt", with "and more" when [more] countries are left out. */
+    @Composable
+    fun covers(countries: String, more: Boolean): String =
+        stringResource(if (more) Res.string.discover_covers_more else Res.string.discover_covers, countries)
+
     @Composable
     fun areasInView(n: Int): String = pluralStringResource(Res.plurals.discover_areas_in_view, n, n)
 
@@ -326,6 +336,7 @@ fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverSt
     min = stringResource(Res.string.discover_min),
     max = stringResource(Res.string.discover_max),
     firstRunLine = stringResource(Res.string.discover_first_run),
+    firstRunNear = stringResource(Res.string.discover_first_run_near),
     explore = stringResource(Res.string.discover_explore),
     allMeasurements = stringResource(Res.string.discover_all_measurements),
     unavailable = stringResource(Res.string.discover_unavailable),

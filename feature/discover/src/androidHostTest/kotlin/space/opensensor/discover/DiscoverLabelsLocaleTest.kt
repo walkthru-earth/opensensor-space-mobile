@@ -97,6 +97,13 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
+    fun onlyTheNearLineSaysNearYou() {
+        assertEquals(listOf("discover_first_run_near"), en.filterValues { "near you" in it.lowercase() }.keys.toList())
+        assertEquals(listOf("discover_first_run_near"), ar.filterValues { "القريبة منك" in it }.keys.toList())
+        for (language in listOf(en, ar)) for (key in listOf("discover_covers", "discover_covers_more")) assertTrue("%1\$s" in language.getValue(key))
+    }
+
+    @Test
     fun noStringOffersSampleData() {
         val copy = listOf("values", "values-ar").flatMap { folder -> catalogue("src/commonMain/composeResources/$folder/strings.xml").entries }
         assertEquals(emptyList(), copy.filter { "sample" in it.key || "sample" in it.value.lowercase() || "تجريبي" in it.value }.map { it.key })

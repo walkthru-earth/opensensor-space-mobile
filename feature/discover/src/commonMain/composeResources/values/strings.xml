@@ -15,13 +15,18 @@
     <string name="discover_scale_title">Colour scale</string>
     <string name="discover_scale_info1">No health scale is published for this measurement. Colours stretch from low to high across the areas in view, leaving out the lowest and highest 5 percent.</string>
     <string name="discover_scale_info2">Each area shows hourly means from three or more sensors. A faded area has no new value for 3 hours. An outline only means the area does not measure this.</string>
-    <string name="discover_no_areas">No sensor areas here yet</string>
+    <string name="discover_no_areas">No public data in this area yet</string>
+    <!-- Under it, the countries the feed has data in, as in "Data covers Ghana, Egypt". -->
+    <string name="discover_covers">Data covers %1$s</string>
+    <string name="discover_covers_more">Data covers %1$s and more</string>
     <string name="discover_not_measured">Not measured here</string>
     <string name="discover_stale">No new value for 3 hours</string>
     <string name="discover_avg">avg</string>
     <string name="discover_min">min</string>
     <string name="discover_max">max</string>
-    <string name="discover_first_run">Public sensors near you, shown as areas</string>
+    <string name="discover_first_run">Public sensors, shown as areas</string>
+    <!-- Only when an area on the map is near the phone. -->
+    <string name="discover_first_run_near">Public sensors near you, shown as areas</string>
     <string name="discover_explore">Explore</string>
     <string name="discover_all_measurements">All measurements</string>
     <string name="discover_unavailable">Public sensors are not available on this phone yet</string>

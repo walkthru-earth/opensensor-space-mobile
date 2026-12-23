@@ -230,7 +230,7 @@ internal fun AppRoot(
             AppShell(
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, networkAllowed = showPublic, level = level, units = units, onAddSensor = { nav.openSetup() })
+                        DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup() })
                     }
                     entry<ScanKey> {
                         MyDevicesEntry(
@@ -478,11 +478,10 @@ private fun MyDevicesEntry(
 
 /** Discover with its controller kept per entry. The shared screen takes Back, or the edge swipe, while a sheet is open. */
 @Composable
-private fun DiscoverEntry(devices: DevicesBridge, networkAllowed: Boolean, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
+private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
     val controller = viewModel { DiscoverHolder(devices.known, snapshotFlow { devices.state.linkedThings() }) }.controller
     DiscoverScreen(
         controller = controller,
-        networkAllowed = networkAllowed,
         level = level,
         onAddSensor = onAddSensor,
         units = units,

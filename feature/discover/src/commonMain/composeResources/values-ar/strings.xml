@@ -15,13 +15,18 @@
     <string name="discover_scale_title">مقياس الألوان</string>
     <string name="discover_scale_info1">لا يوجد مقياس صحي منشور لهذا القياس. تمتد الألوان من الأدنى إلى الأعلى عبر المناطق الظاهرة، مع استبعاد أدنى 5 بالمئة وأعلى 5 بالمئة.</string>
     <string name="discover_scale_info2">تعرض كل منطقة متوسطات كل ساعة من ثلاثة مستشعرات أو أكثر. المنطقة الباهتة ليس لها قيمة جديدة منذ 3 ساعات. الحدود وحدها تعني أن المنطقة لا تقيس هذا.</string>
-    <string name="discover_no_areas">لا توجد مناطق مستشعرات هنا بعد</string>
+    <string name="discover_no_areas">لا توجد بيانات عامة في هذه المنطقة بعد</string>
+    <!-- Under it, the countries the feed has data in, as in "Data covers Ghana, Egypt". -->
+    <string name="discover_covers">تغطي البيانات %1$s</string>
+    <string name="discover_covers_more">تغطي البيانات %1$s وغيرها</string>
     <string name="discover_not_measured">لا يُقاس هنا</string>
     <string name="discover_stale">لا قيمة جديدة منذ 3 ساعات</string>
     <string name="discover_avg">متوسط</string>
     <string name="discover_min">أدنى</string>
     <string name="discover_max">أعلى</string>
-    <string name="discover_first_run">المستشعرات العامة القريبة منك، معروضة كمناطق</string>
+    <string name="discover_first_run">المستشعرات العامة، معروضة كمناطق</string>
+    <!-- Only when an area on the map is near the phone. -->
+    <string name="discover_first_run_near">المستشعرات العامة القريبة منك، معروضة كمناطق</string>
     <string name="discover_explore">استكشف</string>
     <string name="discover_all_measurements">كل القياسات</string>
     <string name="discover_unavailable">المستشعرات العامة غير متاحة على هذا الهاتف بعد</string>
