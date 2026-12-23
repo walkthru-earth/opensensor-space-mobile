@@ -289,9 +289,9 @@ private fun DiscoverContent(
                     attributionOpen = false
                 }
                 val shownAt = remember { nowEpochMillis() }
-                // Screen readers name the map and the measurement it colours. Its gestures stay as
+                // Screen readers name the map, the measurement it colours and the day its data runs to. Its gestures stay as
                 // they are, the sheet's list reads each area.
-                val mapLabel = spokenList(listOfNotNull(strings.mapLabel, state.property?.shownLabel()), listSeparator())
+                val mapLabel = mapName(state, strings)
                 BaseMap(
                     modifier = Modifier.semantics { contentDescription = mapLabel },
                     state = mapState,
@@ -436,18 +436,24 @@ private fun TopControls(
     }
 }
 
+/** The map's spoken name, with the measurement it colours and the day its data runs to. */
+@Composable
+internal fun mapName(state: DiscoverUiState, strings: DiscoverStrings): String =
+    spokenList(listOfNotNull(strings.mapLabel, state.property?.shownLabel(), state.dataDate?.let { strings.dataTo(it) }), listSeparator())
+
 /**
  * The feed on the map, OpenAQ, with the day its data runs to, or, while the network fails and the kept
- * copy is on screen, with the age of that copy. The info button explains the feed and lists the sources.
+ * copy is on screen, with that day and the age of the copy, so old data never reads as new. The info
+ * button explains the feed and lists the sources.
  */
 @Composable
-private fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Long, infoButton: @Composable (InfoText, Modifier) -> Unit) {
+internal fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Long, infoButton: @Composable (InfoText, Modifier) -> Unit) {
     val date = state.dataDate
     val cachedAt = state.cachedAtEpochMs
     val label = when {
-        cachedAt != null -> strings.realCached(strings.ago(now - cachedAt))
-        date != null -> strings.realDataTo(date)
-        else -> strings.realInfo.title
+        date == null -> strings.realInfo.title
+        cachedAt != null -> strings.realCached(date, strings.ago(now - cachedAt))
+        else -> strings.realDataTo(date)
     }
     FloatingSurface(shape = FloatingControl.SmallShape) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
@@ -1058,10 +1064,9 @@ private fun SimpleCellDetail(
         Spacer(Modifier.height(8.dp))
         // Sensors, freshness and the other values come from the 24 hour row, like the headline.
         val facts = state.simpleCellFacts()
-        val updated = facts.updatedEpochMs
         val parts = listOfNotNull(
             facts.devices?.let { strings.sensors(it) },
-            freshness(strings, freshnessOf(updated, reference, state.dailyAsOf)),
+            freshness(strings, state.simpleFreshness(reference)),
             strings.includesOwn.takeIf { state.includesOwn(state.selected) },
         )
         if (parts.isNotEmpty()) Text(spokenList(parts, listSeparator()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

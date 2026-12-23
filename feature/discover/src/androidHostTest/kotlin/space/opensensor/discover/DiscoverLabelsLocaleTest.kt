@@ -83,6 +83,20 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
+    fun everyLineAboutTheFeedCarriesItsDataDay() {
+        // The kept copy's age alone would make months old readings look hours old. The day comes first.
+        for (language in listOf(en, ar)) {
+            for (key in listOf("discover_real_data_to", "discover_data_to", "discover_sources_public")) assertTrue("%1\$s" in language.getValue(key), key)
+            for (key in listOf("discover_real_cached", "discover_sources_public_cached")) {
+                assertTrue(language.getValue(key).indexOf("%1\$s") in 0 until language.getValue(key).indexOf("%2\$s"), key)
+            }
+            assertTrue("%3\$d" in language.getValue("discover_day_month_year"))
+        }
+        assertEquals("OpenAQ, data to %1\$s, cached %2\$s", en["discover_real_cached"])
+        assertEquals("OpenAQ، بيانات حتى %1\$s، محفوظة %2\$s", ar["discover_real_cached"])
+    }
+
+    @Test
     fun noStringOffersSampleData() {
         val copy = listOf("values", "values-ar").flatMap { folder -> catalogue("src/commonMain/composeResources/$folder/strings.xml").entries }
         assertEquals(emptyList(), copy.filter { "sample" in it.key || "sample" in it.value.lowercase() || "تجريبي" in it.value }.map { it.key })

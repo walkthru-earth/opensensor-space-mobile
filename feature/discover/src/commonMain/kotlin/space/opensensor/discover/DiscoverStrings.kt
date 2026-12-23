@@ -18,6 +18,7 @@ import space.opensensor.discover.resources.discover_clear_filter
 import space.opensensor.discover.resources.discover_data_openaq
 import space.opensensor.discover.resources.discover_data_to
 import space.opensensor.discover.resources.discover_day_month
+import space.opensensor.discover.resources.discover_day_month_year
 import space.opensensor.discover.resources.discover_explore
 import space.opensensor.discover.resources.discover_first_run
 import space.opensensor.discover.resources.discover_higher_than
@@ -193,10 +194,12 @@ class DiscoverStrings internal constructor(
      * shared words of every screen. Under a minute reads just now.
      */
     val ago: (Long) -> String,
+    /** The phone's current year. A date of another year is shown with its year. */
+    val thisYear: Int,
 ) {
-    /** The feed label while the kept data is on screen, as in "OpenAQ, cached 2 h ago". */
+    /** The feed label while the kept data is on screen, as in "OpenAQ, data to 8 Oct, cached 2 h ago". The data day comes first, the age is only the copy's. */
     @Composable
-    fun realCached(age: String): String = stringResource(Res.string.discover_real_cached, age)
+    fun realCached(date: LocalDate, age: String): String = stringResource(Res.string.discover_real_cached, dayMonth(date), age)
 
     /** The sources line of the own sensors, with the day of their newest reading on this phone. */
     @Composable
@@ -223,10 +226,16 @@ class DiscoverStrings internal constructor(
     @Composable
     fun dataTo(date: LocalDate): String = stringResource(Res.string.discover_data_to, dayMonth(date))
 
-    /** A short local date, day then month. */
+    /** A short local date, day then month, and the year when it is not [thisYear]. */
     @Composable
-    fun dayMonth(date: LocalDate): String =
-        stringResource(Res.string.discover_day_month, date.day, monthsShort.getOrElse(date.month.ordinal) { date.month.name })
+    fun dayMonth(date: LocalDate): String {
+        val month = monthsShort.getOrElse(date.month.ordinal) { date.month.name }
+        return if (date.year == thisYear) {
+            stringResource(Res.string.discover_day_month, date.day, month)
+        } else {
+            stringResource(Res.string.discover_day_month_year, date.day, month, date.year)
+        }
+    }
 
     /** The name of step [i] of [scale] in [language], so colour is never the only cue. */
     fun stepName(scale: StepScale, i: Int): String = scale.label(i, language)
@@ -278,7 +287,8 @@ class DiscoverStrings internal constructor(
 
 /** Discover's copy in the phone's language, from the shared Compose resources. */
 @Composable
-fun discoverStrings(): DiscoverStrings = DiscoverStrings(
+fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverStrings = DiscoverStrings(
+    thisYear = thisYear,
     publicOff = stringResource(Res.string.discover_public_off),
     publicTurnOn = stringResource(Res.string.discover_public_turn_on),
     dataOpenAq = stringResource(Res.string.discover_data_openaq),

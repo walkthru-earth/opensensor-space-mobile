@@ -83,6 +83,8 @@
     <string name="discover_data_to">Data to %1$s</string>
     <!-- A short date, day then month, as in "8 Oct". -->
     <string name="discover_day_month">%1$d %2$s</string>
+    <!-- A date of another year, as in "8 Oct 2026", so an old reading never reads as this year's. -->
+    <string name="discover_day_month_year">%1$d %2$s %3$d</string>
     <string-array name="discover_months_short">
         <item>Jan</item>
         <item>Feb</item>
@@ -121,8 +123,8 @@
     <string name="discover_own_show">Show %1$s on the map</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">Live</string>
-    <!-- The feed label while the network fails and the last read data is shown, as in "OpenAQ, cached 2 h ago". -->
-    <string name="discover_real_cached">OpenAQ, cached %1$s</string>
+    <!-- The feed label while the network fails and the last read data is shown, as in "OpenAQ, data to 8 Oct, cached 2 h ago". -->
+    <string name="discover_real_cached">OpenAQ, data to %1$s, cached %2$s</string>
     <!-- On a public area that folds in a sensor the user shares. -->
     <string name="discover_includes_own">Includes your sensor</string>
     <!-- The sources lines of the info sheets, each with its date. -->

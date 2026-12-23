@@ -46,6 +46,19 @@ internal val DiscoverUiState.newestShownUpdateEpochMs: Long?
 internal fun DiscoverUiState.inViewFreshness(reference: Long): Freshness? =
     freshnessOf(newestShownUpdateEpochMs, reference, dailyAsOf, staleShown = false)
 
+/**
+ * The Simple cell sheet's freshness, from the 24 hour row like the headline. When that row is empty but
+ * another window still shows the property, its newest day, so a mood on the sheet always has a date.
+ */
+internal fun DiscoverUiState.simpleFreshness(reference: Long): Freshness? {
+    val facts = simpleCellFacts()
+    if (facts.loading) return null
+    val updated = facts.updatedEpochMs ?: property?.let { p ->
+        selectedWindows.values.filterNotNull().filter { it.mean(p.id) != null }.maxOfOrNull { it.updatedEpochMs(p.id) }
+    }
+    return freshnessOf(updated, reference, dailyAsOf)
+}
+
 /** The Detailed sheet's freshness of [row], dated by the shown property's own update. */
 internal fun DiscoverUiState.cellFreshness(row: CellRow, reference: Long): Freshness? =
     freshnessOf(row.updatedEpochMs(property?.id), reference, dailyAsOf)

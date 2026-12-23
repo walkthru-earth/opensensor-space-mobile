@@ -214,7 +214,8 @@ an info button.
 - **Feed label.** A small floating card top right under the chips names the feed with the day its
   data runs to in the phone's language, as in "OpenAQ, data to 8 Oct". On a start with no network
   that still has a kept index, Discover shows the cells read before and the label says "OpenAQ,
-  cached 2 h ago" with the age of that read. Its info button explains the feed and lists the
+  data to 8 Oct, cached 2 h ago" with the data day first, then the age of that read. A date of
+  another year shows its year, and the map's spoken name carries the date too. Its info button explains the feed and lists the
   sources. There is no feed to choose. The card and the time slider are hidden while Show public
   sensors is off.
 - **Public sensors off, failed and empty.** The feed follows the Show public sensors switch
