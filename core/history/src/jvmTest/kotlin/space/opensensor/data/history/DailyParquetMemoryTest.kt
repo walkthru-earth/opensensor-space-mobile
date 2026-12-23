@@ -9,6 +9,9 @@ import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetWriter
+import space.opensensor.family.air.AirFamily
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 
 /**
  * #98. Peak heap of one thing-day build, the streaming [DailyParquetBuilder] against the builder
@@ -17,6 +20,10 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * reachable, not what it allocates on the way. A JVM measurement, the 2 GB phone is still to measure.
  */
 class DailyParquetMemoryTest {
+    init {
+        AirFamily.install()
+    }
+
     private val board = fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet")
 
     /** [files] files of [rowsPerFile] rows over [fileSeconds] each, every column of the board file, one UTC day. */
@@ -82,15 +89,26 @@ class DailyParquetMemoryTest {
         }
     }
 
+    /** [check] with the heap probed as it starts and ends. */
+    private class ProbedCheck(private val check: RowCheck, private val probe: Probe) : RowCheck by check {
+        override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray {
+            probe.sample()
+            return check.flags(timeMs, values).also { probe.sample() }
+        }
+    }
+
     private class Measured(val peakBytes: Long, val bytes: ByteArray, val millis: Long)
 
     /**
      * One build. With [probed] the heap is sampled at every 4th source open and every 16th sink write,
      * enough to catch the old builder holding the day and the new one holding its hour. Without it the
-     * build runs untouched and only its time counts.
+     * build runs untouched and only its time counts. [checks] applies to the streaming builder only, the
+     * old one predates them.
      */
-    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean): Measured {
+    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
         val probe = Probe()
+        val probedChecks = HashMap<RowCheck, RowCheck>()
+        val ran = if (!probed || checks === RowChecks.NONE) checks else RowChecks { t -> checks.of(t).map { c -> probedChecks.getOrPut(c) { ProbedCheck(c, probe) } } }
         var writes = 0
         var opens = 0
         val out = MemorySinkProbe { if (probed && writes++ % 16 == 0) probe.sample() }
@@ -99,7 +117,7 @@ class DailyParquetMemoryTest {
         val baseline = if (probed) probe.used() else 0L
         val start = System.nanoTime()
         if (streaming) {
-            DailyParquetBuilder.build(thing, epochDay, sources, out, 0, checks = RowChecks.NONE)
+            DailyParquetBuilder.build(thing, epochDay, sources, out, 0, templates = CoreS3Files, checks = ran)
         } else {
             PreStreamingDailyParquetBuilder.build(thing, epochDay, sources, out, 0)
         }
@@ -171,4 +189,35 @@ class DailyParquetMemoryTest {
         // Measured 2.9x to 4.6x apart, the hour of 1 s columns swings with GC. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
     }
+
+    /**
+     * The path production takes, the installed air check on every row. [RowCheckPass] keeps the check's
+     * columns of the whole day packed until the check has run, before the first hour is written, and the
+     * bound is the one of the cases without checks. The heap is probed as the check starts and ends too,
+     * when the day is still held.
+     */
+    private fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
+        val epochDay = 20_000L
+        val files = day(epochDay, rowsPerFile)
+        val old = measure(files, epochDay, streaming = false, probed = true)
+        val plain = measure(files, epochDay, streaming = true, probed = true)
+        val checked = measure(files, epochDay, streaming = true, probed = true, checks = RowChecks.INSTALLED)
+        println(
+            "DailyParquetMemoryTest $label with row checks, 96 files × $rowsPerFile rows: peak before ${old.peakBytes / 1024} KiB, " +
+                "after ${plain.peakBytes / 1024} KiB without checks and ${checked.peakBytes / 1024} KiB with them",
+        )
+        // The check really ran, on every row of the day.
+        val out = ParquetFile.wrap(checked.bytes)
+        assertEquals(RowChecks.INSTALLED.of(coreS3Template).single().id, out.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
+        val flags = out.readColumn(RowChecks.FLAGS_COLUMN)
+        assertEquals(96 * rowsPerFile, flags.size)
+        assertTrue("every row was read by the check", (0 until flags.size).none { flags.isNull(it) })
+        assertTrue("before ${old.peakBytes}, checked ${checked.peakBytes}", checked.peakBytes * 2 < old.peakBytes)
+    }
+
+    @Test
+    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("10 s cadence", 90)
+
+    @Test
+    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("1 s cadence", 900)
 }

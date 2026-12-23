@@ -378,8 +378,11 @@ directory under the derived quota (`docs/data-model.md`, Quotas and memory press
 closes it before the next. The daily file is then written one hourly row group at a time. A source is
 opened again and decoded when its first hour is written and dropped after its last, so the builder holds
 the columns of about one hour of sources, not the whole day (#98). On a JVM, 96 files of 900 rows peak at
-about 10 MB instead of 45 MB (`DailyParquetMemoryTest`), and the bytes are the same as when every column
-was held (`HistoryGoldenTest`). A source that cannot be reopened, or whose row count changed, fails the
+about 8 MB instead of 20 MB without row checks and at about 9 MB with the installed air check
+(`DailyParquetMemoryTest`, 2026-12-23), and the bytes are the same as when every column was held
+(`HistoryGoldenTest`). A check needs the rows of the whole day in timeline order, so `RowCheckPass` keeps its
+columns packed in blocks of two byte whole numbers, floats or doubles, whichever holds every value exactly.
+The checks read them in place through `RowValues`, and they are dropped before the first hour is written. A source that cannot be reopened, or whose row count changed, fails the
 daily file and is listed in `failedSources`. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
 **one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are

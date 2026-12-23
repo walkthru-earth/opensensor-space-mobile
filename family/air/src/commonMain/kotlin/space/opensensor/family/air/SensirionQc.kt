@@ -1,6 +1,7 @@
 package space.opensensor.family.air
 
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 
 /**
  * The quality rules of the Sensirion SEN63C and SPS30 on a thing-day of stored rows (#91), the same for
@@ -31,7 +32,7 @@ data class SensirionQc(
 
     override val columns: List<String> = listOf(pm25, pm10.orEmpty(), rh.orEmpty(), status.orEmpty())
 
-    override fun flags(timeMs: LongArray, values: List<DoubleArray>): IntArray {
+    override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray {
         val (pm25, pm10, rh, status) = values
         return IntArray(timeMs.size) { i -> flags(pm25[i], pm10[i], rh[i], status[i].let { it.isFinite() && it.toLong() and fanWarning != 0L }) }
     }
