@@ -1,6 +1,7 @@
 package space.opensensor.files
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -9,9 +10,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
@@ -25,13 +28,8 @@ import space.opensensor.archive.ExportSpace
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.archive.StagedFile
-import space.opensensor.data.history.opensensorFooterJson
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
-import space.opensensor.data.history.parquet.ColumnValues
-import space.opensensor.data.history.parquet.ParquetSink
-import space.opensensor.data.history.parquet.ParquetType
-import space.opensensor.data.history.parquet.ParquetWriter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -43,11 +41,14 @@ import kotlin.test.assertTrue
 class FilesControllerTest {
     private val nameA = "thing=s/year=2026/month=09/day=17/data_0900.parquet"
     private val nameB = "thing=s/year=2026/month=09/day=17/data_1000.parquet"
-    private val bytesA = "PAR1-a-PAR1".encodeToByteArray()
-    private val bytesB = "PAR1-b-PAR1".encodeToByteArray()
+    private val bytesA = recorded("fixed", 1)
+    private val bytesB = recorded("fixed", 2)
 
     private class Store(val finals: Map<ArchiveKey, ByteArray>) : ArchiveStore {
         var reads = 0
+
+        /** Runs once, on the first read, to change the archive in the middle of an export. */
+        var onFirstRead: (() -> Unit)? = null
 
         /** Finals removed after the listing, such as by the old format cleanup. */
         val gone = mutableSetOf<ArchiveKey>()
@@ -58,6 +59,7 @@ class FilesControllerTest {
         override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             check(!partial)
             reads++
+            onFirstRead?.also { onFirstRead = null }?.invoke()
             if (key in gone) throw ArchiveFileMissingException("gone: ${key.name}")
             return ByteArrayReader(finals.getValue(key))
         }
@@ -179,6 +181,7 @@ class FilesControllerTest {
         owner: String?,
         daily: (suspend () -> List<ExportEntry>)? = null,
         holdDaily: suspend (suspend () -> Unit) -> Unit = { it() },
+        io: CoroutineDispatcher = UnconfinedTestDispatcher(scope.testScheduler),
     ) {
         val space = Space()
         val owner = MutableStateFlow(owner)
@@ -196,7 +199,7 @@ class FilesControllerTest {
             daily,
             holdDaily,
             now = { 1_790_000_000_000L },
-            io = UnconfinedTestDispatcher(scope.testScheduler),
+            io = io,
         )
     }
 
@@ -214,24 +217,9 @@ class FilesControllerTest {
         return Fixture(this, store, Index(listOf(a, b, other)), owner, daily, holdDaily)
     }
 
-    /** One file of [thing] with a real footer, recorded in [mobility] mode. */
-    private fun recorded(mobility: String): ByteArray {
-        val out = mutableListOf<Byte>()
-        val sink = object : ParquetSink {
-            override fun write(bytes: ByteArray) {
-                out += bytes.toList()
-            }
-        }
-        val footer = opensensorFooterJson(dict = null, desc = null, intervalMs = 10_000, thing = "s", mobility = mobility)
-        val writer = ParquetWriter(sink, listOf(ParquetWriter.Column("seq", ParquetType.INT64)), keyValueMetadata = mapOf("opensensor" to footer))
-        writer.begin()
-        writer.rowGroup(listOf(ColumnValues.Int64(longArrayOf(1), null)))
-        writer.finish()
-        return out.toByteArray()
-    }
+    private fun TestScope.trackFixture(mobility: String, daily: (suspend () -> List<ExportEntry>)? = null) = trackFixture(recorded(mobility), daily)
 
-    private fun TestScope.trackFixture(mobility: String, daily: (suspend () -> List<ExportEntry>)? = null): Fixture {
-        val moving = recorded(mobility)
+    private fun TestScope.trackFixture(moving: ByteArray, daily: (suspend () -> List<ExportEntry>)? = null): Fixture {
         val a = record("s", nameA, bytesA)
         val b = record("s", nameB, moving)
         return Fixture(this, Store(mapOf(a.key to bytesA, b.key to moving)), Index(listOf(a, b)), "s", daily)
@@ -258,17 +246,18 @@ class FilesControllerTest {
             val p = Presenter()
             export(f.controller, p)
             advanceUntilIdle()
-            assertTrue(f.controller.state.value.asksTrack, name)
+            assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion, name)
             assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
             f.controller.answerTrack(false)
             advanceUntilIdle()
-            assertFalse(f.controller.state.value.asksTrack || f.controller.state.value.exporting, name)
+            assertNull(f.controller.state.value.trackQuestion, name)
+            assertFalse(f.controller.state.value.exporting, name)
             assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no")
             export(f.controller, p)
             f.controller.answerTrack(true)
             advanceUntilIdle()
             assertEquals(1, p.shared.size + p.saved.size, name)
-            assertFalse(f.controller.state.value.asksTrack, name)
+            assertNull(f.controller.state.value.trackQuestion, name)
         }
     }
 
@@ -280,7 +269,7 @@ class FilesControllerTest {
             val p = Presenter()
             export(f.controller, p)
             advanceUntilIdle()
-            assertFalse(f.controller.state.value.asksTrack, name)
+            assertNull(f.controller.state.value.trackQuestion, name)
             assertEquals(1, p.shared.size + p.saved.size, name)
         }
         // Only the shared file counts, not another one of the same sensor.
@@ -290,6 +279,118 @@ class FilesControllerTest {
         f.controller.shareFile(f.controller.archived(nameA)!!, p)
         advanceUntilIdle()
         assertEquals(1, p.shared.size)
+    }
+
+    @Test
+    fun aFileThatDoesNotSayItWasFixedAsksToo() = runTest {
+        val unknown = mapOf(
+            "not Parquet" to "PAR1-x-PAR1".encodeToByteArray(),
+            "no footer" to recorded(null),
+            "a mobility of a later version" to recorded("orbiting"),
+        )
+        for ((why, bytes) in unknown) {
+            for ((name, export) in exports) {
+                val f = trackFixture(bytes, oneDay)
+                advanceUntilIdle()
+                val p = Presenter()
+                export(f.controller, p)
+                advanceUntilIdle()
+                assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, "$name, $why")
+                f.controller.answerTrack(false)
+                advanceUntilIdle()
+                assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no, $why")
+            }
+        }
+    }
+
+    @Test
+    fun aKnownTrackIsNamedEvenAfterAFileThatCannotBeRead() = runTest {
+        val broken = "PAR1-x-PAR1".encodeToByteArray()
+        val moving = recorded("moving")
+        val a = record("s", nameA, broken)
+        val b = record("s", nameB, moving)
+        val f = Fixture(this, Store(mapOf(a.key to broken, b.key to moving)), Index(listOf(a, b)), "s")
+        advanceUntilIdle()
+        f.controller.shareZip(Presenter())
+        advanceUntilIdle()
+        assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion)
+    }
+
+    /** A moving file that finishes syncing during the check is not in the checked list, so it stays out. */
+    @Test
+    fun aZipHoldsExactlyTheFilesThatWereChecked() = runTest {
+        for (name in listOf("all", "zip", "save")) {
+            val moving = recorded("moving")
+            val a = record("s", nameA, bytesA)
+            val late = record("s", nameB, moving)
+            // The check runs on its own dispatcher, so the list is up to date when it returns.
+            val f = Fixture(this, Store(mapOf(a.key to bytesA, late.key to moving)), Index(listOf(a)), "s", io = StandardTestDispatcher(testScheduler))
+            f.store.onFirstRead = { f.index.rows.value += late }
+            runCurrent()
+            exports.getValue(name)(f.controller, Presenter())
+            runCurrent()
+            assertEquals(2, f.controller.state.value.shown.size, "the late file is listed")
+            val files = f.space.runs.single().files
+            val names = if (name == "all") files.keys.toList() else zipNames(files.values.single())
+            assertEquals(1, names.size, "$name $names")
+            assertTrue(names.single().endsWith("data_0900.parquet"), "$name $names")
+        }
+    }
+
+    /** The day files are built after the check, so a file that arrived by then is checked before they leave. */
+    @Test
+    fun aDayBuiltFromALateMovingFileAsksBeforeItLeaves() = runTest {
+        for (go in listOf(false, true)) {
+            val moving = recorded("moving")
+            val a = record("s", nameA, bytesA)
+            val late = record("s", nameB, moving)
+            lateinit var f: Fixture
+            f = Fixture(this, Store(mapOf(a.key to bytesA, late.key to moving)), Index(listOf(a)), "s", daily = {
+                f.index.rows.value = listOf(a, late)
+                oneDay()
+            })
+            advanceUntilIdle()
+            val p = Presenter()
+            f.controller.shareDaily(p)
+            advanceUntilIdle()
+            assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion)
+            assertTrue(p.shared.isEmpty())
+            f.controller.answerTrack(go)
+            advanceUntilIdle()
+            assertEquals(if (go) 1 else 0, p.shared.size)
+            assertTrue(f.space.runs.all { it.deleted })
+            assertFalse(f.controller.state.value.exporting)
+        }
+    }
+
+    /** Android recreates the screen while the question is open. The new screen's sheet is used, never the old one. */
+    @Test
+    fun anExportAskedOnAnOldScreenIsShownByTheNewOne() = runTest {
+        for (name in listOf("file", "all", "zip", "save")) {
+            val f = trackFixture("moving")
+            advanceUntilIdle()
+            val old = Presenter()
+            val new = Presenter()
+            val screen = f.controller.presenter
+            screen.attach(old)
+            when (name) {
+                "file" -> f.controller.shareFile(f.controller.archived(nameB)!!, screen)
+                "all" -> f.controller.shareAll(screen)
+                "zip" -> f.controller.shareZip(screen)
+                else -> f.controller.saveZip(screen)
+            }
+            screen.detach(old)
+            f.controller.answerTrack(true)
+            advanceUntilIdle()
+            assertTrue(f.controller.state.value.exporting, "$name waits for a screen")
+            screen.attach(new)
+            // A late dispose of the old screen changes nothing.
+            screen.detach(old)
+            advanceUntilIdle()
+            assertEquals(0, old.shared.size + old.saved.size, name)
+            assertEquals(1, new.shared.size + new.saved.size, name)
+            assertFalse(f.controller.state.value.exporting, name)
+        }
     }
 
     private val orphanName = "thing=s/year=2026/month=09/day=17/data_1100.parquet"

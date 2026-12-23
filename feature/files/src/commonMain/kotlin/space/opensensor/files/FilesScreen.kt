@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -116,6 +117,8 @@ import space.opensensor.files.resources.files_list_failed_detail
 import space.opensensor.files.resources.files_list_failed_simple
 import space.opensensor.files.resources.files_listed
 import space.opensensor.files.resources.files_listing
+import space.opensensor.files.resources.files_maybe_track_body
+import space.opensensor.files.resources.files_maybe_track_title
 import space.opensensor.files.resources.files_more
 import space.opensensor.files.resources.files_no_daily
 import space.opensensor.files.resources.files_none_detailed
@@ -205,7 +208,7 @@ fun FilesScreen(
     progress: StateFlow<SyncProgress>? = null,
 ) {
     val state by controller.state.collectAsState()
-    val presenter = rememberExportPresenter()
+    val presenter = rememberScreenPresenter(controller)
     val zone = rememberSystemTimeZone()
 
     LaunchedEffect(controller) {
@@ -237,7 +240,7 @@ fun FilesScreen(
     }
     var menu by remember { mutableStateOf(false) }
 
-    if (state.asksTrack) TrackDialog(controller::answerTrack)
+    state.trackQuestion?.let { TrackDialog(it, controller::answerTrack) }
 
     Scaffold(
         topBar = {
@@ -646,13 +649,25 @@ private fun groupDetail(detail: GroupDetail): String? = listOfNotNull(
     stringResource(Res.string.files_group_unrecognised).takeIf { detail.unrecognised },
 ).joinToString(" · ").ifEmpty { null }
 
-/** Asked before files of a moving sensor leave the phone. Cancel and a tap outside stage nothing. */
+/** The presenter the exports of [controller] go through, with this screen's sheet and picker attached. */
 @Composable
-internal fun TrackDialog(onAnswer: (Boolean) -> Unit) {
+internal fun rememberScreenPresenter(controller: FilesController): ExportPresenter {
+    val platform = rememberExportPresenter()
+    DisposableEffect(controller, platform) {
+        controller.presenter.attach(platform)
+        onDispose { controller.presenter.detach(platform) }
+    }
+    return controller.presenter
+}
+
+/** Asked before files that hold, or may hold, the track of a moving sensor leave the phone. Cancel and a tap outside stage nothing. */
+@Composable
+internal fun TrackDialog(question: TrackQuestion, onAnswer: (Boolean) -> Unit) {
+    val known = question == TrackQuestion.HOLDS
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(Res.string.files_track_title), Modifier.headingSemantics()) },
-        text = { Text(stringResource(Res.string.files_track_body)) },
+        title = { Text(stringResource(if (known) Res.string.files_track_title else Res.string.files_maybe_track_title), Modifier.headingSemantics()) },
+        text = { Text(stringResource(if (known) Res.string.files_track_body else Res.string.files_maybe_track_body)) },
         confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(SharedRes.string.perm_continue)) } },
         dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )

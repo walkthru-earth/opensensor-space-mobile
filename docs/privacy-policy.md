@@ -29,7 +29,8 @@ tools, or move the app to a new Android phone.
 Each reading can carry the area the sensor was in. A sensor set to Fixed writes the area you chose. A
 sensor set to Moving writes the area from its own GPS for each reading, with the time. **Its files are
 then a dated track of areas of about 0.74 km², which can show where a person was and when.** This stays
-true for every copy you share, save or upload. The app reminds you before you share or save such files.
+true for every copy you share, save or upload. The app asks before you share or save such files,
+and before files that do not say how the sensor was set.
 
 ## What the app sends to your sensor
 
