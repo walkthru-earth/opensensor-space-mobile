@@ -87,14 +87,6 @@ data class OpenSensorFooter(
     /** `sensors`, the main one first. An entry of the wrong kind is left out. */
     val sensors: List<FooterSensor> = emptyList(),
 ) {
-    /**
-     * The sensor that wrote the stored [column], by the start of its name. The longest prefix of
-     * [sensors] that starts [column] wins, so a plain name is of the main sensor, the one with the empty
-     * prefix. Null when only a second sensor answered and [column] is a plain name. It says nothing
-     * about a column no sensor of the list writes, such as a battery voltage.
-     */
-    fun sensorOf(column: String): FooterSensor? = sensors.filter { column.startsWith(it.prefix) }.maxByOrNull { it.prefix.length }
-
     companion object {
         /** The only footer key of the contract. */
         const val KEY = "opensensor"

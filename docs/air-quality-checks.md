@@ -44,7 +44,7 @@ speed. The SEN6x datasheet says more than 10 percent off, and that the particle 
 The SPS30 has the same bit [4]. The app finds it by the name `fan-speed-warning` in the template. The
 firmware already leaves out the particle values of a row with a sensor error bit. It stores the warning only.
 
-**SPS30 firmware before 2.2.** It has no status register, so `sps30_device_status` is null. The fan rule does
+**SPS30 firmware before 2.2.** It has no status register, so `sps30_flags` is null. The fan rule does
 not run then. That is not a pass, and the app does not show it as one.
 
 **Humidity, SEN63C.** Sensirion recommends 20 to 80 percent for both sensors [3, 4]. Outside that range the

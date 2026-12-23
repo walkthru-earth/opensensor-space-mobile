@@ -175,7 +175,8 @@ All four boards write the lean columns of firmware decision 0008. `event_time_ut
 `TIMESTAMP(MICROS, isAdjustedToUTC=true)`, `boot_id` is an INT64 on every row, `sequence` and the flags are INT32, the
 PM values and `battery_percent` are FLOAT, and the status columns are UINT8. The footer holds what is the same for
 the whole file, the `clock` anchor, the `sensors` with their column prefix and the `health` counters
-(`OpenSensorFooter`). Older files on the phone carry `event_time_utc_ns` as `TIMESTAMP(NANOS, UTC)`, and the first
+(`OpenSensorFooter`). Metrics lists each sensor with its model, firmware, serial and prefix. The app checks that
+`health` is there and shows none of its counters. Older files on the phone carry `event_time_utc_ns` as `TIMESTAMP(NANOS, UTC)`, and the first
 CoreS3 files left it unannotated. The name only finds the column. The scale comes from the logical type unit,
 an unannotated INT64 under an old `*_ns` name reads as nanoseconds, and any other unannotated or non
 INT64 column under a UTC name is refused. One rule covers every unit (`UtcColumns.fitsNs`). A value

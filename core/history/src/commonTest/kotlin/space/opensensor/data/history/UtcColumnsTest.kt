@@ -185,6 +185,29 @@ class UtcColumnsTest {
         assertEquals(ids.size, ids.toSet().size, "every field id names one column")
     }
 
+    /** The first CoreS3 files left `clock_anchor_utc_ns` without an annotation and later ones have it. A day can hold both. */
+    @Test
+    fun aDayOfBothOldAnchorLayoutsWritesOneAnchorColumnInMicros() {
+        val at = 1_789_638_155_000_000_000L
+        fun file(seq: Int, unit: TimeUnit?): ByteArray = write(
+            listOf(
+                ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = unit),
+                ParquetWriter.Column("clock_anchor_utc_ns", ParquetType.INT64, timestampUtc = unit),
+                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64),
+            ),
+            listOf(at + seq, at, seq.toLong()).map { ColumnValues.Int64(longArrayOf(it), null) },
+        )
+        val sources = listOf(file(1, null), file(2, TimeUnit.NANOS)).mapIndexed { n, bytes ->
+            DailyParquetSource(ArchiveRecord("thing-a", "$n.parquet", bytes.size.toLong(), n.toLong(), "sha-$n", 1, "made")) { ParquetFile.wrap(bytes, "$n.parquet") }
+        }
+        val sink = MemorySink()
+        assertNotNull(DailyParquetBuilder.build("thing-a", ThingDays.dayOf(at), sources, sink, nowEpochS = 0))
+        val daily = ParquetFile.wrap(sink.toByteArray())
+        assertNull(daily.metadata.leaf("clock_anchor_utc_ns"))
+        val anchor = daily.readColumn(daily.leaf("clock_anchor_utc_us"))
+        assertEquals(listOf<Long?>(at / 1_000, at / 1_000), listOf(anchor.asLong(0), anchor.asLong(1)))
+    }
+
     @Test
     fun aDayFileLeavesOutTheGeometryColumnAndTheGeoKey() {
         val raw = ParquetFile.wrap(current())

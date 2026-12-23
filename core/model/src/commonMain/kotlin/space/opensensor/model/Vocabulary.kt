@@ -60,7 +60,7 @@ value class Capability(val id: String) {
         /** Pairing, Wi-Fi, LAN and bonds can be edited (sync protocol v2 or later). */
         val CONFIG = Capability("config")
 
-        /** The board stores the fitted sensor's sticker serial and can opt in to a batch estimate. */
+        /** The board stores the fitted sensor's sticker serial. */
         val SENSOR_IDENTITY = Capability("sensor-identity")
     }
 }

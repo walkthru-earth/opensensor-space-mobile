@@ -12,7 +12,7 @@ import space.opensensor.model.ThingDatastream
 /**
  * How one family draws Today, picked by the app profile's `hero` or the Thing's capabilities
  * through [HeroRegistry]. [Hero] fills the [TodayCard.NOW] slot. [simpleCards] sit after today so
- * far and [detailedCards] after the batch estimate, so the shared cards never move. A presenter reads [TodayUiState] only, never
+ * far and [detailedCards] before the board card, so the shared cards never move. A presenter reads [TodayUiState] only, never
  * the transport, and is the same on Android and iOS.
  */
 interface FamilyPresenter {

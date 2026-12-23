@@ -234,7 +234,8 @@ under `core/model/bundled/templates/` with the app profile under `core/model/bun
 byte, `<board>/<dict>.json` and `index.json`, and their `live_keys` list the keys in board LIVE order.
 Only the current digest of each board is bundled, the lean columns of firmware decision 0008. Every board sends
 `utc`, `seq`, `st`, `pm1`, `pm25` and `pm10`, the state and the values of its main particle sensor. `st` is 0
-missing, 1 warming, 2 stale, 3 sensor error and 4 valid. CoreS3 (`66a8ddb5…`) also sends `imu_t`, the IMU die
+missing, 1 warming, 2 stale, 3 sensor error and 4 valid, and on the Waveshare SIM7670G also 5 model mismatch
+and 6 sleeping. CoreS3 (`66a8ddb5…`) also sends `imu_t`, the IMU die
 temperature, shown as board temperature, and `lst`, the light sensor state. Waveshare SIM7670G (`af5cb12e…`)
 sends `t`, ambient air temperature, `rh` and `bstate`, the battery health code, then `sen`, `m1`, `m25`, `m10`,
 `m4` and `co2` of its SEN63C and `sps` and `s25` of its SPS30, where `sen` and `sps` have the values of `st`. `pct`

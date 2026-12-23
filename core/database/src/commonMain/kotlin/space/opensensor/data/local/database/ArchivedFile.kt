@@ -67,8 +67,8 @@ data class ArchivedFile(
     val firstSeq: Long? = null,
     val lastSeq: Long? = null,
 
-    // ---- Estimated time (schema v6). Set only for files with no UTC rows whose boot later received a
-    // time anchor (`TimeEstimate`): the span of the file on the estimated UTC axis and the anchor file.
+    // ---- Estimated time (schema v6). An older app set it for files with no UTC rows.
+    // `ArchiveIndexRepair.clearEstimates` empties it, and nothing writes it now.
     val estFirstUtcNs: Long? = null,
     val estLastUtcNs: Long? = null,
     val estAnchorFile: String? = null,

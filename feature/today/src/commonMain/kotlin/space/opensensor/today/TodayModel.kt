@@ -64,7 +64,7 @@ data class TodaySnapshot(
     val liveAtEpochMs: Long? = null,
     val sync: SyncProgress = SyncProgress(),
     val archive: TodayArchive = TodayArchive(),
-    /** The last `GET_CONFIG` answer, for the board's batch estimate opt-in. */
+    /** The last `GET_CONFIG` answer. */
     val config: ConfigSnapshot? = null,
     val reconnecting: LinkRetry? = null,
     /** The link failed because the phone and the sensor disagree about the pairing. The platform decides. */

@@ -145,18 +145,10 @@ class OpenSensorFooterTest {
     }
 
     @Test
-    fun theSensorOfAColumnIsTheLongestPrefixThatStartsIt() {
+    fun theFooterNamesEachSensorWithThePrefixOfItsColumns() {
         val several = """[{"model":"PMS5003T","prefix":"","firmware":"145"},{"model":"SEN63C","prefix":"sen6x_","serial":"S-1"},{"model":"SPS30","prefix":"sps30_"}]"""
-        val footer = assertNotNull(parse(opensensorFooterJson(dict, desc, 10_000, sensors = several)))
-        assertEquals(listOf("PMS5003T", "SEN63C", "SPS30"), footer.sensors.map { it.model })
-        assertEquals("PMS5003T", footer.sensorOf("pm25_ug_m3")?.model)
-        assertEquals("SEN63C", footer.sensorOf("sen6x_pm25_ug_m3")?.model)
-        assertEquals("SPS30", footer.sensorOf("sps30_status")?.model)
-        assertEquals("S-1", footer.sensorOf("sen6x_pm25_ug_m3")?.serial)
-        // The main sensor did not answer, so nothing wrote the plain columns.
-        val second = assertNotNull(parse(opensensorFooterJson(dict, desc, 10_000, sensors = """[{"model":"SEN63C","prefix":"sen6x_"}]""")))
-        assertNull(second.sensorOf("pm25_ug_m3"))
-        assertEquals("SEN63C", second.sensorOf("sen6x_status")?.model)
+        val expected = listOf(FooterSensor("PMS5003T", "", firmware = "145"), FooterSensor("SEN63C", "sen6x_", serial = "S-1"), FooterSensor("SPS30", "sps30_"))
+        assertEquals(expected, parse(opensensorFooterJson(dict, desc, 10_000, sensors = several))?.sensors)
     }
 
     @Test

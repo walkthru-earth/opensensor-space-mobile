@@ -179,9 +179,9 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                     stringResource(Res.string.fm_columns),
                     if (developer) stringResource(Res.string.fm_columns_codec, idx.columns, s.codec?.toString() ?: NO_VALUE) else idx.columns.toString(),
                 )
-                // The sensors the footer names, the main one first.
+                // The sensors the footer names, the main one first. A second one shows the start of its column names.
                 idx.sensors.forEach { sensor ->
-                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware).joinToString(" · "))
+                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).joinToString(" · "))
                 }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_writer), idx.createdBy ?: NO_VALUE)
