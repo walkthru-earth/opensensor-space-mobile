@@ -569,7 +569,7 @@ The board, not the phone, uploads its own files to object storage the owner hold
 decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
 the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
-uploads (every 10 second row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
+uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
 states CC BY 4.0 and says a public bucket cannot be taken back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.

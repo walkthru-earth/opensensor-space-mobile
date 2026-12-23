@@ -170,7 +170,7 @@ Have counsel read the privacy policy before the first public release.
    App functionality, not linked to the user, no tracking. Never add a tracking domain to the
    privacy manifest.
 3. **Uploads are opt-in per device and off by default**, with one confirmation (owner decision).
-   The board's upload to the owner's storage ships. Its confirmation lists every 10 second
+   The board's upload to the owner's storage ships. Its confirmation lists every
    reading, the resolution 8 cell, the Thing ID, the file footer with the device ID, the sensor
    serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that files in a public bucket cannot be taken
    back. The switch or *Forget storage* in that device's settings stops it, and files already uploaded stay
