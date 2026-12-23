@@ -27,12 +27,6 @@ class CountryIndex internal constructor(private val shapes: List<CountryShape>) 
     val size: Int get() = shapes.size
 
     /**
-     * The ISO 3166-1 alpha-2 code whose polygon contains ([lat], [lng]). Null in the sea, outside
-     * the bundled boundaries, or where two simplified borders overlap.
-     */
-    fun countryFor(lat: Double, lng: Double): String? = codesAt(lat, lng).singleOrNull()
-
-    /**
      * The country of H3 cell [cellHex] when its centre and corners name exactly one country. A
      * corner or centre in the sea is ignored, so a coastal cell still finds its country. A cell that
      * touches two countries is a border cell and gets null, so a border cell never guesses.

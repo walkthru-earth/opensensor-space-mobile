@@ -26,11 +26,6 @@ interface ClockAnchorStore {
     suspend fun put(anchor: ClockAnchor)
 }
 
-object EmptyClockAnchorStore : ClockAnchorStore {
-    override suspend fun anchors(thing: String): List<ClockAnchor> = emptyList()
-    override suspend fun put(anchor: ClockAnchor) = Unit
-}
-
 private fun Char.isAsciiIdentifier(): Boolean = this in '0'..'9' || this in 'a'..'z' || this in 'A'..'Z' || this == '_' || this == '-'
 
 /** Small, versioned receipts have the same encoding on both platforms. No platform JSON dependency. */
