@@ -169,7 +169,7 @@ class UnitFormatter(system: UnitSystem) {
      * up a column of 0 or 1 decimals shows none. [edges] are the bounds of the column's scale in [unit].
      * The step is judged on the unrounded value, so where rounding would print a number on the other
      * side of a bound, up to two more decimals keep the number and its step from contradicting each other.
-     * A value closer than that says its side of the bound, "> 15". A stored `Float` comes in through [decimal].
+     * A value closer than that says its side of the bound, "> 15", with [ABOVE] or [BELOW] in front. A stored `Float` comes in through [decimal].
      */
     fun formatAverage(value: Double, unit: String, decimals: Int, edges: List<Double> = emptyList()): String {
         val shown = value(value, unit)
@@ -181,9 +181,9 @@ class UnitFormatter(system: UnitSystem) {
         (usual..usual + 2).map { formatFixed(shown, it) }.firstOrNull { step(it.toDouble()) == step(shown) }?.let { return it }
         // Rounding crosses a bound whatever the decimals, so the bound itself is shown with the side the value is on.
         val above = bounds.lastOrNull { it < shown }
-        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return "> " + boundText(above)
+        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return ABOVE + boundText(above)
         val below = bounds.firstOrNull { it >= shown } ?: return formatFixed(shown, usual)
-        return if (below == shown) boundText(below) else "< " + boundText(below)
+        return if (below == shown) boundText(below) else BELOW + boundText(below)
     }
 
     /** [bound] with only the decimals it needs. */
@@ -192,6 +192,12 @@ class UnitFormatter(system: UnitSystem) {
 
     companion object {
         val Metric = UnitFormatter(UnitSystem.METRIC)
+
+        /** The sign before a bound a value is just above. A screen reader gets a word for it. */
+        const val ABOVE = "> "
+
+        /** The sign before a bound a value is just below. */
+        const val BELOW = "< "
 
         /** From here up an average of a column with 0 or 1 decimals is whole. */
         private const val WHOLE_FROM = 100.0

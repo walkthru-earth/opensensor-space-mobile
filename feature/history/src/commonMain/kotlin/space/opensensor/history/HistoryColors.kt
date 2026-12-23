@@ -12,6 +12,7 @@ import space.opensensor.family.air.AirMood
 import space.opensensor.family.air.WhoStep
 import space.opensensor.family.air.citesWho
 import space.opensensor.family.air.hasMoods
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.HealthScale
 import space.opensensor.units.UnitFormatter
@@ -28,8 +29,11 @@ internal fun WhoStep.color(): Color = designSystemColor()
 
 internal fun AirMood.color(): Color = step.color()
 
-/** This metric's scale when it speaks in moods ([hasMoods]), with the WHO colours and the 24 hour guideline words. */
+/** This metric's scale when it speaks in moods ([hasMoods]), with the WHO colours. */
 internal val MetricSpec.moodScale: HealthScale? get() = healthScale?.takeIf { it.hasMoods }
+
+/** True when the dashed line is the WHO 24 hour guideline ([hasWhoLine]), so it may carry those words. */
+internal val MetricSpec.whoLine: Boolean get() = healthScale?.hasWhoLine == true
 
 /** The mood of [value], or null for a metric whose scale has none. */
 internal fun MetricSpec.scaleMoodOf(value: Double): AirMood? = moodScale?.stepOf(value)?.let { AirMood.of(it) }

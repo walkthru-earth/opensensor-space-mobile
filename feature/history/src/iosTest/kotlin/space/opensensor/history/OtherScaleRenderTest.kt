@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.datetime.TimeZone
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
+import space.opensensor.data.history.HistorySeries
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
@@ -23,6 +25,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A soil board on its own published scale reads by that scale, at its own decimals, and never as WHO or PM2.5. */
 @OptIn(ExperimentalTestApi::class)
@@ -181,6 +184,66 @@ class OtherScaleRenderTest {
             assertEquals(1, infoTexts(listOf(AirMetrics.PM25_CORRECTED, soil), level, "EPA"))
         }
         assertEquals(1, infoTexts(listOf(soil), DetailLevel.DETAILED, ScaleFixture.SOURCE))
+    }
+
+    /** A value too close to a bound shows "> 15". A screen reader gets a word for the sign, on every History view. */
+    @Test
+    fun aSignBesideABoundIsSpokenAsAWord() = runComposeUiTest {
+        val pm = AirMetrics.PM25
+        val near = 15.0004f
+        val hours = listOf(hour(0, near)) + (1 until 24).map { hour(it, null) }
+        val series = HistorySeries(pm, HistoryRange.DAY, 0, DAY, emptyList(), validRows = 100, expectedRows = 100, mean = near, max = near, binned = false)
+        setContent {
+            MaterialTheme {
+                Column {
+                    BandColumnChart(hours, pm, HistoryRange.DAY, 0, DAY, null, {}, zone = TimeZone.UTC)
+                    DayRing(hours, pm, 0, DAY, near, 0.1f, null, null, TimeZone.UTC, UnitFormatter.Metric)
+                    CalendarHeatmap(listOf(HistoryColumn(0, DAY, near, near, 1f, 0f)), pm, 0, 7 * DAY, {}, TimeZone.UTC)
+                    SelectedColumn(hours.first(), HistoryUiState(metric = pm, range = HistoryRange.DAY, zone = TimeZone.UTC), UnitFormatter.Metric, stepNamed = true)
+                    Summary(series, UnitFormatter.Metric, stepNamed = true)
+                }
+            }
+        }
+        waitForIdle()
+        onAllNodesWithContentDescription(">", substring = true).assertCountEquals(0)
+        onAllNodesWithContentDescription("00:00, above 15 µg/m³", substring = true).assertCountEquals(2)
+        onNodeWithContentDescription("Thursday 1 January, above 15 µg/m³", substring = true).assertExists()
+        onNodeWithContentDescription("average above 15 µg/m³", substring = true, ignoreCase = true).assertExists()
+        onNodeWithContentDescription("average, above 15").assertExists()
+        onNodeWithContentDescription("peak, above 15").assertExists()
+        // The touched column still shows the sign and speaks the word.
+        val touched = onNode(hasText("> 15", substring = true)).fetchSemanticsNode().config
+        assertTrue("above 15" in touched[SemanticsProperties.ContentDescription].joinToString())
+    }
+
+    /** A copy of the WHO PM2.5 scale with a guideline of its own keeps its moods, and its line is not WHO's. */
+    @Test
+    fun aPmScaleWithAnotherGuidelineIsNotLabelledAsWho() {
+        val who = checkNotNull(AirMetrics.PM25.healthScale)
+        for ((guideline, label, note) in listOf(
+            Triple(who.guideline, "WHO 24 h guideline", "The dashed line is the WHO 24 hour guideline."),
+            Triple(null, "WHO 24 h guideline", "The dashed line is the WHO 24 hour guideline."),
+            Triple(25.0, "Guideline value, 24 hours", "The dashed line is the guideline"),
+        )) {
+            val metric = AirMetrics.PM25.copy(healthScale = who.copy(guideline = guideline))
+            var frame: ChartDrawing? = null
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalChartDrawRecorder provides { frame = it }) {
+                        MaterialTheme {
+                            Column {
+                                BandColumnChart(listOf(hour(0, 20f)), metric, HistoryRange.DAY, 0, DAY, null, {}, zone = TimeZone.UTC)
+                                Text(averagingNote(HistoryRange.DAY, metric))
+                            }
+                        }
+                    }
+                }
+                waitForIdle()
+                onNode(hasText(note, substring = true)).assertExists()
+                onNodeWithContentDescription("00:00, 20.0 µg/m³, Fair", substring = true).assertExists()
+            }
+            assertEquals(label, checkNotNull(frame).labels.single { it.kind == LabelKind.GUIDE }.layout.layoutInput.text.text, "$guideline")
+        }
     }
 
     private companion object {

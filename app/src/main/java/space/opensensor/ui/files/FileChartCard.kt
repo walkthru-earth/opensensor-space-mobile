@@ -42,6 +42,7 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.BandColumnChart
 import space.opensensor.ui.components.LocalUnits
 import space.opensensor.units.UnitFormatter
@@ -175,10 +176,22 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val say = spokenValues()
+
+        // The line as [value] writes each number, shown as it is and spoken with a word for a sign beside a bound.
+        @Composable
+        fun stats(value: (String) -> String) = if (a != null) {
+            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), units.unit(u), value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
+        } else {
+            stringResource(R.string.file_chart_no_valid, metricLabel(metric))
+        }
+        val shown = stats { it }
+        val spoken = stats(say)
         Text(
-            if (a != null) stringResource(R.string.file_chart_stats, fileValue(a.mean, metric, units), units.unit(u), fileValue(a.min, metric, units), fileValue(a.max, metric, units)) else stringResource(R.string.file_chart_no_valid, metricLabel(metric)),
+            shown,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (spoken != shown) Modifier.semantics { contentDescription = spoken } else Modifier,
         )
     }
 }

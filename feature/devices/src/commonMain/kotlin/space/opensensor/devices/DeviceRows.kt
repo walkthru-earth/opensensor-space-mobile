@@ -46,6 +46,7 @@ import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -311,18 +312,19 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val (dayOfMonth, month) = DeviceText.utcDayMonth(day.startEpochS)
         val label = metricLabel(metric)
         val date = "$dayOfMonth ${stringResource(MONTHS[month - 1])}"
-        // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit.
+        // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit
+        // and a word for a sign beside a bound.
         val template = stringResource(if (judged != null) Res.string.scan_archive_day else Res.string.scan_archive_day_plain)
-        fun sentence(unit: String) = if (judged != null) {
-            DeviceText.fill(template, judged, label, line.value, unit, date)
+        fun sentence(value: String, unit: String) = if (judged != null) {
+            DeviceText.fill(template, judged, label, value, unit, date)
         } else {
-            DeviceText.fill(template, label, line.value, unit, date)
+            DeviceText.fill(template, label, value, unit, date)
         }
         val coverage = day.coverage?.takeIf { level.detailed }
             ?.let { ", " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
         val fileCount = if (level.detailed) ", $files" else ""
-        val shown = sentence(wholeUnit(line.unit)) + coverage + fileCount
-        val spoken = sentence(line.unit) + coverage + fileCount
+        val shown = sentence(line.value, wholeUnit(line.unit)) + coverage + fileCount
+        val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             StatusDot(line.color ?: MaterialTheme.colorScheme.onSurfaceVariant)
             val synced = glance.lastSyncedMs

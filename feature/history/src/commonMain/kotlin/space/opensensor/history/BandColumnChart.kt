@@ -65,6 +65,7 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_bars_title
 import space.opensensor.history.resources.chart_guideline_24h
@@ -182,9 +183,10 @@ fun BandColumnChart(
     val separator = listSeparator()
     val estimated = stringResource(Res.string.history_estimated_time)
     val words = stepWords(metric, level.detailed)
+    val say = spokenValues()
     val spoken = bars.map { c ->
         val m = c.mean ?: 0f
-        val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
+        val value = say(metric.valueText(m, units)) + " " + units.unit(metric.unit)
         spokenList(listOfNotNull(slot?.invoke(c), value) + words(m.decimal()) + listOfNotNull(estimated.takeIf { c.estimated }), separator)
     }
 
@@ -546,8 +548,8 @@ internal fun readableBars(columns: List<HistoryColumn>): List<HistoryColumn> =
     columns.filter { it.mean?.isFinite() == true }.sortedBy { it.startS }
 
 /**
- * What each column of [range] averages, and what the dashed line of [metric]'s scale is. A scale without
- * moods names its declared guideline, or else its first step, whose upper edge the line marks, and the
+ * What each column of [range] averages, and what the dashed line of [metric]'s scale is. A line that
+ * is not the WHO one ([whoLine]) names its declared guideline, or else its first step, whose upper edge the line marks, and the
  * averaging period it gives.
  * Stated under the chart, because a 1-hour mean may be read against a 24-hour value.
  */
@@ -561,7 +563,7 @@ fun averagingNote(range: HistoryRange, metric: MetricSpec, level: DetailLevel = 
         },
     )
     val scale = metric.healthScale ?: return mean
-    if (metric.moodScale != null) return mean + " " + stringResource(guidelineNoteRes(level))
+    if (metric.whoLine) return mean + " " + stringResource(guidelineNoteRes(level))
     val first = scale.names.firstOrNull()?.get(preferredLanguage())?.takeIf { metric.namesSteps(level.detailed) }
     return listOfNotNull(
         mean,
@@ -596,14 +598,14 @@ internal fun guidelineLabelsRes(level: DetailLevel): List<StringResource> = list
 )
 
 /**
- * The label texts of [metric]'s dashed line, longest first, the chart draws the first that fits. A scale
- * without moods names its declared guideline, or else the upper limit of its first step, with its
+ * The label texts of [metric]'s dashed line, longest first, the chart draws the first that fits. A line
+ * that is not the WHO one ([whoLine]) names its declared guideline, or else the upper limit of its first step, with its
  * period. Empty without a scale.
  */
 @Composable
 fun guidelineLabels(metric: MetricSpec, level: DetailLevel): List<String> {
     val scale = metric.healthScale ?: return emptyList()
-    if (metric.moodScale != null) return guidelineLabelsRes(level).map { stringResource(it) }
+    if (metric.whoLine) return guidelineLabelsRes(level).map { stringResource(it) }
     val first = scale.names.firstOrNull()?.get(preferredLanguage())?.takeIf { metric.namesSteps(level.detailed) }
     val limit = when {
         scale.guideline != null -> stringResource(Res.string.chart_scale_guideline)
@@ -654,7 +656,7 @@ internal fun periodOf(period: String): Pair<Int, PeriodUnit>? {
 /** The WHO note under the chart about the dashed line. Simple never names WHO. */
 internal fun guidelineNoteRes(level: DetailLevel): StringResource = if (level.detailed) Res.string.chart_guideline_note else Res.string.chart_guideline_note_simple
 
-/** The highest mean of [columns] with the time [slot] names (when given) and its step, null without readings. */
+/** For a screen reader, the highest mean of [columns] with the time [slot] names (when given) and its step, null without readings. */
 @Composable
 internal fun chartHighest(
     columns: List<HistoryColumn>,
@@ -666,7 +668,7 @@ internal fun chartHighest(
 ): String? {
     val top = columns.filter { it.mean?.isFinite() == true }.maxByOrNull { it.mean ?: Float.NEGATIVE_INFINITY }
     val mean = top?.mean ?: return null
-    val value = metric.valueText(mean, units)
+    val value = spokenValues()(metric.valueText(mean, units))
     val unit = units.unit(metric.unit)
     val highest = if (slot != null) stringResource(Res.string.chart_highest_at, value, unit, slot(top)) else stringResource(Res.string.chart_highest, value, unit)
     val step = if (metric.namesSteps(stepNamed)) metric.stepName(mean.decimal(), preferredLanguage()) else null

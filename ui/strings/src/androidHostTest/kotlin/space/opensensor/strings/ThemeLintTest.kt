@@ -30,8 +30,6 @@ class ThemeLintTest {
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverMap.kt size",
         // The legend swatches and the scale bar are small map key shapes, not cards.
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverScreen.kt shape",
-        // A colour the sensor declares in its template, parsed from its hex string.
-        "feature/today/src/commonMain/kotlin/space/opensensor/today/GenericCards.kt colour",
     )
 
     @Test

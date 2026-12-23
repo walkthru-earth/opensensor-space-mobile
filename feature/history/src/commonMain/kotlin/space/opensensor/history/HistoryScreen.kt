@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -77,6 +78,8 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
+import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_touch
@@ -463,10 +466,12 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
 
 /** What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not. */
 @Composable
-private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
+internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
     val zone = state.zone
-    val text = if (c == null) {
-        stringResource(Res.string.chart_touch)
+    val say = spokenValues()
+    // The shown line, and the same line for a screen reader, which gets a word for a sign beside a bound.
+    val (text, spoken) = if (c == null) {
+        stringResource(Res.string.chart_touch).let { it to it }
     } else {
         val pattern = when (state.range) {
             HistoryRange.DAY -> "HH:mm"
@@ -484,15 +489,22 @@ private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Unit
         val unit = state.metric.unit
         val words = stepWords(state.metric, stepNamed)
         if (m == null) {
-            slot + " · " + stringResource(Res.string.history_no_readings_short)
+            (slot + " · " + stringResource(Res.string.history_no_readings_short)).let { it to it }
         } else {
-            val value = state.metric.valueText(m, units) + " " + units.unit(unit)
+            val value = state.metric.valueText(m, units)
+            val peak = c.max?.takeIf { it > m * 1.15f }?.let { state.metric.valueText(it, units) }
             val rest = listOfNotNull(
-                c.max?.takeIf { it > m * 1.15f }?.let { stringResource(Res.string.history_peak_value, state.metric.valueText(it, units)) },
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
             )
-            (listOf(slot, value) + words(m.decimal()) + rest).joinToString(" · ")
+            val steps = words(m.decimal())
+
+            @Composable
+            fun line(value: String, peak: String?) = (
+                listOf(slot, value + " " + units.unit(unit)) + steps +
+                    listOfNotNull(peak?.let { stringResource(Res.string.history_peak_value, it) }) + rest
+                ).joinToString(" · ")
+            line(value, peak) to line(say(value), peak?.let(say))
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.
@@ -500,12 +512,15 @@ private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Unit
         text,
         style = MaterialTheme.typography.bodySmall,
         color = if (c == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.padding(top = 6.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (spoken != text) contentDescription = spoken
+        },
     )
 }
 
 @Composable
-private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) {
+internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) {
     // Moods and colours read the SI value. Only the printed number converts.
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
@@ -513,19 +528,21 @@ private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) 
     val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
     val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Column(Modifier.semantics(mergeDescendants = true) { meanState?.let { stateDescription = it } }) {
+        val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
+        Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
             Eyebrow(stringResource(Res.string.history_average))
             Text(
-                s.mean?.let { s.metric.valueText(it, units) } ?: noValue,
+                mean,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = s.metric.valueTextColor(s.mean?.decimal()),
             )
         }
-        Column(Modifier.semantics(mergeDescendants = true) { peakState?.let { stateDescription = it } }) {
+        val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
+        Column(Modifier.figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
             Eyebrow(stringResource(Res.string.history_peak))
             Text(
-                s.max?.let { s.metric.valueText(it, units) } ?: noValue,
+                peak,
                 style = MaterialTheme.typography.headlineSmall,
                 color = s.metric.valueTextColor(s.max?.decimal()),
             )
@@ -537,6 +554,24 @@ private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) 
         }
     }
     if (s.coverage < 0.5f) InfoNote(stringResource(Res.string.history_low_coverage))
+}
+
+/**
+ * One stop for a figure of the summary, its label, its value and its step as the state. A value with a sign
+ * beside a bound is read with a word for the sign instead of the shown text.
+ */
+@Composable
+private fun Modifier.figureSemantics(label: String, value: String, state: String?): Modifier {
+    val spoken = spokenValues()(value)
+    val separator = listSeparator()
+    return if (spoken == value) {
+        semantics(mergeDescendants = true) { state?.let { stateDescription = it } }
+    } else {
+        clearAndSetSemantics {
+            contentDescription = spokenList(listOf(label, spoken), separator)
+            state?.let { stateDescription = it }
+        }
+    }
 }
 
 @Composable

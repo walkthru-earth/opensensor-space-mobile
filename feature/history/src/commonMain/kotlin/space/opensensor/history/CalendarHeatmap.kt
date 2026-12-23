@@ -45,6 +45,7 @@ import space.opensensor.data.history.startOfDay
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_calendar_title
 import space.opensensor.history.resources.chart_days_with_readings
@@ -105,6 +106,7 @@ internal fun CalendarHeatmap(
     ).let { spokenList(it, separator) }
     val estimated = stringResource(Res.string.history_estimated_time)
     val words = stepWords(metric, showStep)
+    val say = spokenValues()
 
     Box(modifier.fillMaxWidth().height(heightDp).semantics { isTraversalGroup = true }) {
         Canvas(
@@ -192,7 +194,7 @@ internal fun CalendarHeatmap(
                         // Only days with a reading get a button (P68). Empty days stay out of the swipe order.
                         val col = readable[startS] ?: continue
                         val m = col.mean ?: continue
-                        val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
+                        val value = say(metric.valueText(m, units)) + " " + units.unit(metric.unit)
                         val description = spokenList(
                             listOf(formatEpoch(startS, zone, DAY_SPOKEN), value) + words(m.decimal()) + listOfNotNull(estimated.takeIf { col.estimated }),
                             separator,

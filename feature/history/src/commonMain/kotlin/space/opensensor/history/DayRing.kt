@@ -44,6 +44,7 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_average_value
 import space.opensensor.history.resources.chart_ring_title
@@ -104,7 +105,8 @@ internal fun DayRing(
     val mood = mean?.let { metric.scaleMoodOf(it.decimal()) }
     // The summary for the ring and its centre: the day's average with its step in words
     // (a WHO step only when `showStep`, Simple never names WHO), the coverage, then the highest hour.
-    val average = mean?.let { stringResource(Res.string.chart_average_value, metric.valueText(it, units), units.unit(metric.unit)) }
+    val say = spokenValues()
+    val average = mean?.let { stringResource(Res.string.chart_average_value, say(metric.valueText(it, units)), units.unit(metric.unit)) }
     val separator = listSeparator()
     val words = stepWords(metric, showStep)
     val description = spokenList(
@@ -121,7 +123,7 @@ internal fun DayRing(
     val hours = columns.filter { it.mean?.isFinite() == true }.sortedBy { it.startS }
     val hourDescriptions = hours.map { col ->
         val v = col.mean!!
-        val value = metric.valueText(v, units) + " " + units.unit(metric.unit)
+        val value = say(metric.valueText(v, units)) + " " + units.unit(metric.unit)
         spokenList(listOf(slotLabel(col, HistoryRange.DAY, zone), value) + words(v.decimal()) + listOfNotNull(estimated.takeIf { col.estimated }), separator)
     }
     val daySeconds = (dayEndS - dayStartS).toFloat()
