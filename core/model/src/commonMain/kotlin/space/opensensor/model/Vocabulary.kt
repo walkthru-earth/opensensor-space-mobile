@@ -143,15 +143,6 @@ data class BitField(
     init {
         require(length in 1..Long.SIZE_BITS && offset in 0..Long.SIZE_BITS - length) { "bit field $name has $length bits from bit $offset" }
     }
-
-    /** The value of this field in [raw], the bits shifted down to start at 0. */
-    fun valueIn(raw: Long): Long {
-        val shifted = raw ushr offset
-        return if (length == Long.SIZE_BITS) shifted else shifted and ((1L shl length) - 1)
-    }
-
-    /** The class of this field's value in [raw], or null for a value the field does not list. */
-    fun classIn(raw: Long): CodeClass? = valueIn(raw).let { v -> classes.firstOrNull { it.value == v } }
 }
 
 /**
