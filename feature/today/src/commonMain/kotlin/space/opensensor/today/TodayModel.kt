@@ -186,8 +186,8 @@ enum class TodayCard(val key: String) {
  * Sync. Detailed adds the board, storage and the device card. Developer adds
  * the clock. The
  * [FamilyPresenter] adds its own cards after today so far and before the board, so the air
- * family keeps its environment, readings and particle cards, and every thing gets one card of the
- * measured columns no other card shows. A thing with several sensors for one quantity gets a card of the other
+ * family keeps its environment, readings and particle cards. A thing gets one card of the readings no
+ * other card shows, only when there is one, and an air thing only once a sample is there. A thing with several sensors for one quantity gets a card of the other
  * sensors, whether the headline one answers or not. Conditional cards sit after the first one, so a
  * level change never moves the
  * top of the list.

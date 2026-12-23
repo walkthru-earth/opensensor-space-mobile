@@ -6,6 +6,7 @@ import space.opensensor.data.protocol.LiveSample
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.NowReading
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.Role
 import space.opensensor.settings.DetailLevel
 import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
@@ -64,6 +65,54 @@ class PmBoardCardsTest {
         assertFalse(TodayCard.READINGS in at(DetailLevel.DEVELOPER).cards)
         assertEquals(emptyList(), at(DetailLevel.DETAILED).metrics())
         assertEquals(listOf("pm1_cf1_ug_m3", "pm25_cf1_ug_m3", "pm10_cf1_ug_m3"), at(DetailLevel.DEVELOPER).metrics())
+    }
+
+    /** The Waveshare or soil board without its state of charge, its voltage in [role]. */
+    private fun voltageOnly(role: Role, level: DetailLevel, air: Boolean): TodayUiState {
+        val base = if (air) BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" } else SoilFixture.template
+        val voltage = assertNotNull(BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }.datastream("battery_mv")).copy(role = role)
+        val kept = base.datastreams.filter { it.property?.id != BoardPower.STATE_OF_CHARGE && it.property?.id != BoardPower.HEALTH_STATE && it.name != voltage.name }
+        val template = base.copy(datastreams = kept + voltage, key = base.key.copy(desc = KitchenFixture.DESC))
+        val info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict, desc = KitchenFixture.DESC.take(16))
+        val live = LiveSample.parse("""{"st":4,"pm25":5.5,"sm":0.31,"bat":3900}""")
+        return TodayUiState(TodaySnapshot(info = info, live = live), level, DeviceCapabilities.from(info, served = listOf(template)))
+    }
+
+    @Test
+    fun aVoltageWithoutAStateOfChargeIsNotLost() {
+        for (air in listOf(true, false)) {
+            // Measured, it lists like any reading. As a board fact it is a Developer value, as on the board card.
+            assertTrue("battery_mv" in voltageOnly(Role.PHYSICAL_MEASUREMENT, DetailLevel.DETAILED, air).metrics(), "air $air")
+            assertTrue("battery_mv" in voltageOnly(Role.AUXILIARY_INFORMATION, DetailLevel.DEVELOPER, air).metrics(), "air $air")
+            assertFalse("battery_mv" in voltageOnly(Role.AUXILIARY_INFORMATION, DetailLevel.DETAILED, air).metrics(), "air $air")
+        }
+    }
+
+    @Test
+    fun aMeasuredVoltageBesideAStateOfChargeShowsFromDetailed() {
+        val base = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+        val template = base.copy(
+            datastreams = base.datastreams.map { if (it.name == "battery_mv") it.copy(role = Role.PHYSICAL_MEASUREMENT) else it },
+            key = base.key.copy(desc = KitchenFixture.DESC),
+        )
+        val info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict, desc = KitchenFixture.DESC.take(16))
+        val snapshot = TodaySnapshot(info = info, live = LiveSample.parse("""{"st":4,"pm25":5.5,"pct":80,"bat":3900}"""))
+        fun at(level: DetailLevel) = TodayUiState(snapshot, level, DeviceCapabilities.from(info, served = listOf(template)))
+        assertEquals(listOf("battery_mv"), at(DetailLevel.DETAILED).metrics())
+        assertEquals(listOf("battery_mv"), otherReadings(at(DetailLevel.DETAILED).capabilities.thing!!, DetailLevel.DETAILED).map { it.name }.filter { it.startsWith("battery") })
+        // The board card shows the voltage at Developer, so it is not listed twice.
+        assertEquals(emptyList(), at(DetailLevel.DEVELOPER).metrics())
+    }
+
+    @Test
+    fun aVoltageBesideAStateOfChargeStaysOnTheBoardCard() {
+        val live = """{"st":4,"pm25":5.5,"pct":80,"bat":3900,"vbus":5000}"""
+        for (id in listOf("cores3-telemetry-v7", "waveshare-sim7670g-telemetry-v8")) {
+            for (level in listOf(DetailLevel.DETAILED, DetailLevel.DEVELOPER)) {
+                val state = state(id, live, level)
+                assertEquals(emptySet(), state.metrics().toSet() intersect setOf("battery_mv", "vbus_mv", "battery_percent"), "$id $level")
+            }
+        }
     }
 
     @Test

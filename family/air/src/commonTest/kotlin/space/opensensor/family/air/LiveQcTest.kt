@@ -1,7 +1,12 @@
 package space.opensensor.family.air
 
+import space.opensensor.data.protocol.LiveReading
+import space.opensensor.data.protocol.LiveSample
+import space.opensensor.model.BundledCatalog
+import space.opensensor.model.Thing
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 class LiveQcTest {
     /** A Waveshare LIVE sample [i], ten seconds apart, with steady counts unless given. */
@@ -83,6 +88,42 @@ class LiveQcTest {
         val flags = (1..QcRules.FLATLINE_ROWS).map { i ->
             qc.add(LiveFixtures.waveshare("""{"st":4,"pm25":10,"pm10":12,"n03":900,"n05":250,"n1":30,"n25":2}"""), i * 10_000L)
         }
+        assertEquals(QcFlags.FLATLINE, flags.last())
+    }
+
+    /** A board with the gated PMS5003T and a second Plantower sensor whose template names no status, its LIVE keys prefixed with b. */
+    private val twoPlantowers: Thing = run {
+        val template = assertNotNull(BundledCatalog.template(LiveFixtures.waveshareDict))
+        val own = AirColumns.all(template).first().let { air -> (listOf(air.pm25) + air.bins).map { it.name } }
+        val backup = template.datastreams.filter { it.name in own }.map {
+            it.copy(name = "b_${it.name}", liveKey = "b${it.liveKey}", sensor = it.sensor?.copy(procedure = "pmsa003"), validWhen = null)
+        }
+        Thing.join("t", template.copy(datastreams = template.datastreams + backup))
+    }
+
+    /** Sample [i] with the same steady counts, of the backup while [backup], else of the primary. */
+    private fun handoff(i: Int, backup: Boolean): LiveReading {
+        val counts = if (backup) """"st":0,"bpm25":12,"bn03":900,"bn05":250,"bn1":30,"bn25":2""" else """"st":4,"pm25":12,"n03":900,"n05":250,"n1":30,"n25":2"""
+        return LiveReading(LiveSample.parse("""{"seq":$i,"utc":${1_757_990_410_000_000L + i * 10_000_000L},$counts}"""), twoPlantowers)
+    }
+
+    @Test
+    fun aHandoffBetweenTwoSensorsNeverAddsUpToAFlatline() {
+        val half = QcRules.FLATLINE_ROWS - 5
+        for (backupFirst in listOf(true, false)) {
+            val qc = LiveQc()
+            assertEquals(backupFirst, handoff(1, backupFirst).airStandsIn)
+            val flags = (1..2 * half).map { qc.add(handoff(it, backup = (it <= half) == backupFirst), null) }
+            assertEquals(List(flags.size) { QcFlags.NONE }, flags, "backup first $backupFirst")
+        }
+    }
+
+    @Test
+    fun aSensorOnItsOwnStillFlatlinesAfterAHandoff() {
+        val qc = LiveQc()
+        qc.add(handoff(1, backup = true), null)
+        val flags = (2..QcRules.FLATLINE_ROWS + 1).map { qc.add(handoff(it, backup = false), null) }
+        assertEquals(QcFlags.NONE, flags[QcRules.FLATLINE_ROWS - 2])
         assertEquals(QcFlags.FLATLINE, flags.last())
     }
 }
