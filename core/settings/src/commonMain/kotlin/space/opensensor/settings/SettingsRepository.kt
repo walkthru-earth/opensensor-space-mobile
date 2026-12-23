@@ -97,8 +97,9 @@ fun Preferences.toAppPrefs(): AppPrefs {
 /**
  * The settings DataStore at [absolutePath], which ends in [SettingsKeys.RELATIVE_PATH]. A damaged
  * file is replaced instead of failing the app. Every value is the default again, except that public
- * sensors stay off until the person turns them on, since the lost choice may have been off. [migrations] run once before the
- * first read (iOS imports its old UserDefaults values this way).
+ * sensors stay off until the person turns them on, since the lost choice may have been off. A file of zero
+ * bytes is not damaged, removing the last value leaves one, so it reads as the defaults.
+ * [migrations] run once before the first read (iOS imports its old UserDefaults values this way).
  */
 fun createSettingsDataStore(
     absolutePath: String,

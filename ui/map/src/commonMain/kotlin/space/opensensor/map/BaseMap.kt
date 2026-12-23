@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraPosition
-import org.maplibre.compose.camera.Viewport
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.map.CameraConstraints
@@ -91,50 +90,29 @@ fun BaseMap(
     onMapClick: () -> Unit = {},
     movable: Boolean = true,
 ) {
-    val onRest by rememberUpdatedState(onCameraRest)
-    val onMove by rememberUpdatedState(onMoved)
-    // A map the person moves fits once, kept across a rotation, so a rebuilt map never refits over
-    // their view. A still map fits each new area, so cells that arrive later stay in sight.
-    var fitted by rememberSaveable { mutableStateOf(false) }
-    var fittedTo by remember { mutableStateOf<GeoBounds?>(null) }
-    LaunchedEffect(state, fitOnce, movable, viewportInsets) {
-        val area = fitOnce ?: return@LaunchedEffect
-        MapFit.whenRoom(
-            views = snapshotFlow { state.viewport?.let { MapFit.View(it.size, it.cameraPosition) } }.filterNotNull(),
-            due = { MapFit.due(area, movable, fitted, fittedTo) },
-            // Null when the insets leave no room. An unready map counts as that too. Cancellation propagates.
-            cameraFor = {
-                catchingNonCancel {
-                    // No camera padding, or the engine reads the current one from a copy that may still
-                    // hold the insets of a moment ago, and new insets that leave room look too large.
-                    state.cameraForBounds(
-                        BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north),
-                        CameraFit(cameraPadding = DpPadding.Zero),
-                    )
-                }.getOrNull()
-            },
-            move = state::setCameraPosition,
-            onFitted = {
-                fitted = true
-                fittedTo = area
-            },
-            // The view is the person's now. A still map has no view of theirs, so its fit stays due.
-            onMovedAway = { if (movable) fitted = true },
-        )
-    }
-    val fitArea by rememberUpdatedState(fitOnce)
-    val canMove by rememberUpdatedState(movable)
-    LaunchedEffect(state) {
-        var last: Viewport? = null
-        // A fit that is no longer pending is reported again, also when the camera stays where it is.
-        snapshotFlow { state.viewport?.let { it to MapFit.pending(fitArea, canMove, fitted, fittedTo) } }.filterNotNull().collectLatest { (vp, pending) ->
-            val bounds = vp.visibleBounds
-            val center = vp.cameraPosition.center
-            onRest(CameraRest(GeoBounds(bounds.west, bounds.south, bounds.east, bounds.north), vp.cameraPosition.zoom, center.latitude, center.longitude, pending))
-            if (last != null && last != vp) onMove()
-            last = vp
-        }
-    }
+    FitAndRestEffects(
+        map = state,
+        shown = {
+            state.viewport?.let {
+                val seen = it.visibleBounds
+                MapFit.View(it.size, it.cameraPosition, GeoBounds(seen.west, seen.south, seen.east, seen.north))
+            }
+        },
+        cameraOver = { area ->
+            // No camera padding, or the engine reads the current one from a copy that may still
+            // hold the insets of a moment ago, and new insets that leave room look too large.
+            state.cameraForBounds(
+                BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north),
+                CameraFit(cameraPadding = DpPadding.Zero),
+            )
+        },
+        moveMap = state::setCameraPosition,
+        viewportInsets = viewportInsets,
+        fitOnce = fitOnce,
+        movable = movable,
+        onCameraRest = onCameraRest,
+        onMoved = onMoved,
+    )
     MaplibreMap(
         modifier = modifier,
         state = state,
@@ -165,6 +143,61 @@ fun BaseMap(
     )
 }
 
+/**
+ * Fits [fitOnce] and reports each rest of the camera, for [BaseMap]. [map] is the map they belong to.
+ * It is reached only through [shown], [cameraOver] and [moveMap], so a test runs this without an engine.
+ */
+@Composable
+internal fun FitAndRestEffects(
+    map: Any,
+    shown: () -> MapFit.View?,
+    cameraOver: suspend (GeoBounds) -> CameraPosition?,
+    moveMap: (CameraPosition) -> Unit,
+    viewportInsets: PaddingValues,
+    fitOnce: GeoBounds?,
+    movable: Boolean,
+    onCameraRest: (CameraRest) -> Unit,
+    onMoved: () -> Unit,
+) {
+    val onRest by rememberUpdatedState(onCameraRest)
+    val onMove by rememberUpdatedState(onMoved)
+    val view by rememberUpdatedState(shown)
+    val fit by rememberUpdatedState(cameraOver)
+    val moveTo by rememberUpdatedState(moveMap)
+    // A map the person moves fits once, kept across a rotation, so a rebuilt map never refits over
+    // their view. A still map fits each new area, so cells that arrive later stay in sight.
+    var fitted by rememberSaveable { mutableStateOf(false) }
+    var fittedTo by remember { mutableStateOf<GeoBounds?>(null) }
+    LaunchedEffect(map, fitOnce, movable, viewportInsets) {
+        val area = fitOnce ?: return@LaunchedEffect
+        MapFit.whenRoom(
+            views = snapshotFlow { view() }.filterNotNull(),
+            due = { MapFit.due(area, movable, fitted, fittedTo) },
+            // Null when the insets leave no room. An unready map counts as that too. Cancellation propagates.
+            cameraFor = { catchingNonCancel { fit(area) }.getOrNull() },
+            move = { moveTo(it) },
+            onFitted = {
+                fitted = true
+                fittedTo = area
+            },
+            // The view is the person's now. A still map has no view of theirs, so its fit stays due.
+            onMovedAway = { if (movable) fitted = true },
+        )
+    }
+    val fitArea by rememberUpdatedState(fitOnce)
+    val canMove by rememberUpdatedState(movable)
+    LaunchedEffect(map) {
+        var last: MapFit.View? = null
+        // A fit that is no longer pending is reported again, also when the camera stays where it is.
+        snapshotFlow { view()?.let { it to MapFit.pending(fitArea, canMove, fitted, fittedTo) } }.filterNotNull().collectLatest { (now, pending) ->
+            val center = now.camera.center
+            onRest(CameraRest(now.bounds, now.camera.zoom, center.latitude, center.longitude, pending))
+            if (last != null && last != now) onMove()
+            last = now
+        }
+    }
+}
+
 /** When [BaseMap] fits its area. */
 object MapFit {
     /**
@@ -186,8 +219,8 @@ object MapFit {
             abs(to.center.longitude - from.center.longitude) > STILL ||
             abs(to.zoom - from.zoom) > STILL
 
-    /** The size of the map and the camera it shows. */
-    internal data class View(val size: DpSize, val camera: CameraPosition)
+    /** The size of the map, the camera it shows and the area in sight. */
+    internal data class View(val size: DpSize, val camera: CameraPosition, val bounds: GeoBounds)
 
     /**
      * Fits the map when it first has a size and again on each new size, while the fit is still [due].
