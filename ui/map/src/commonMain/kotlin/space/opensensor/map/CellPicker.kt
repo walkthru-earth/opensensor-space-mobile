@@ -163,7 +163,7 @@ data class CellFocus(val cell: String, val serial: Int)
  * filled in the brand blue. [focus] moves the camera to a cell without choosing it.
  *
  * The camera centre is turned into a cell as soon as it rests and is never kept, so no coordinate
- * reaches UI state, a log or storage. With [networkAllowed] off, or when the basemap cannot load,
+ * reaches UI state, a log or storage. With [LocalMapNetwork] off, or when the basemap cannot load,
  * the map is a plain paper grid. [controls] draws above the zoom buttons, such as a phone location
  * button. [enabled] false ignores taps.
  */
@@ -174,11 +174,10 @@ fun CellPicker(
     modifier: Modifier = Modifier,
     focus: CellFocus? = null,
     enabled: Boolean = true,
-    networkAllowed: Boolean = LocalMapNetwork.current,
     controls: @Composable ColumnScope.() -> Unit = {},
 ) {
     val h3 = remember { platformH3Grid() }
-    val style = rememberMapStyle(networkAllowed)
+    val style = rememberMapStyle()
     Box(modifier.fillMaxSize()) {
         if (!h3.available) {
             FloatingSurface(Modifier.align(Alignment.Center).padding(FloatingControl.Margin)) {
@@ -187,7 +186,7 @@ fun CellPicker(
             return@Box
         }
         if (style == null) return@Box
-        PickerMap(h3, style, selected, onSelect, focus, enabled, networkAllowed, controls)
+        PickerMap(h3, style, selected, onSelect, focus, enabled, controls)
     }
 }
 
@@ -199,7 +198,6 @@ private fun PickerMap(
     onSelect: (String) -> Unit,
     focus: CellFocus?,
     enabled: Boolean,
-    networkAllowed: Boolean,
     controls: @Composable ColumnScope.() -> Unit,
 ) {
     val pick by rememberUpdatedState<(String?) -> Unit> { hex -> CellPickerGrid.pick(enabled, hex, onSelect) }
@@ -294,7 +292,7 @@ private fun PickerMap(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(MinTouchSpacing),
         ) {
-            Box(Modifier.weight(1f)) { MapCredits(networkAllowed, pickerMapInfo(networkAllowed)) }
+            Box(Modifier.weight(1f)) { MapCredits(pickerMapInfo(LocalMapNetwork.current)) }
             Column(Modifier.width(FloatingControl.Size), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
                 controls()
                 ZoomControls(mapState)
@@ -305,7 +303,8 @@ private fun PickerMap(
 
 /** The OpenStreetMap credit while the basemap may load, and the map info with each of [lines]. */
 @Composable
-fun MapCredits(networkAllowed: Boolean, lines: List<StringResource>) {
+fun MapCredits(lines: List<StringResource>) {
+    val networkAllowed = LocalMapNetwork.current
     val info = InfoContent(mapInfoTitle(), lines.map { stringResource(it) })
     FloatingSurface(shape = FloatingControl.SmallShape) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (networkAllowed) 10.dp else 0.dp)) {

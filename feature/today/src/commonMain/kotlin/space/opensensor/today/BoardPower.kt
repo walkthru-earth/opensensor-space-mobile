@@ -3,6 +3,7 @@ package space.opensensor.today
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.model.Thing
 import space.opensensor.model.ThingDatastream
+import space.opensensor.settings.DetailLevel
 import kotlin.math.roundToInt
 
 /**
@@ -16,8 +17,17 @@ data class BoardPower(
     val usbMillivolts: ThingDatastream? = null,
     val state: ThingDatastream? = null,
 ) {
-    /** The names of the columns the board card shows. */
-    val columns: Set<String> get() = listOfNotNull(battery, millivolts, usbMillivolts, state).mapTo(HashSet()) { it.name }
+    /** The names of the power columns the board card shows at [level], none without a [battery]. The voltages show at Developer only. */
+    fun shown(level: DetailLevel): Set<String> = when {
+        battery == null -> emptySet()
+        level.developer -> names(battery, state, millivolts, usbMillivolts)
+        else -> names(battery, state)
+    }
+
+    /** The names of the power columns the board card does not show at [level]. */
+    fun unshown(level: DetailLevel): Set<String> = names(battery, state, millivolts, usbMillivolts) - shown(level)
+
+    private fun names(vararg columns: ThingDatastream?): Set<String> = columns.mapNotNullTo(HashSet()) { it?.name }
 
     /** The battery state LIVE shows now, null without a state column, a reading or a known class. */
     fun stateOf(reading: LiveReading?): BatteryState? {

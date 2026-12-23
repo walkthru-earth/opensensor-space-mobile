@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Bytes allocated on this thread to decode every bundled sample file, against the decoder this one
+ * Bytes allocated on this thread to decode every hourly cells fixture, against the decoder this one
  * replaced. The baselines were measured with the same probe and the same fixtures on main at bed7949
  * (the `SuspendByteReader` feed reader and the per-page `ColumnChunkDecoder`), JDK 21 from Android
  * Studio. Each workload is warmed up, then the smallest of 15 runs counts. A cold reader is built per
@@ -36,10 +36,9 @@ class AllocationTest {
     }
 
     @Test
-    fun `decoding the sample feed allocates at most 70 percent of the old decoder`() {
-        val partition = FeedPartition("2026-10-08", 10)
-        val paths = FeedWindow.entries.flatMap { w -> (2..7).map { r -> "v1/${FeedPaths.cells(partition, w, r)}" } }
-        val bytes = paths.associateWith { sampleBytes(it) }
+    fun `decoding the hourly fixture allocates at most 70 percent of the old decoder`() {
+        val paths = FeedWindow.entries.flatMap { w -> (2..7).map { r -> HourlyFixture.path(w, r) } }
+        val bytes = paths.associateWith { fixtureBytes(it) }
         val berlin = ViewportCover.cover(platformH3Grid(), GeoBounds(13.2, 52.4, 13.6, 52.65), dataRes = 7).ranges
 
         val all = measure {

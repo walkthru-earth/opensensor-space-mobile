@@ -267,7 +267,7 @@ files are unchanged; import UI and map are separate decisions (D4/D5).
 | `parquet/device/` | 11 real `AQ-6b40` files: v1 (73 col) and v2 (77 col), UNCOMPRESSED and LZ4, dated and unsynced, 1–90 rows; plus the board's first two **firmware-v6** files (`v3-board-2rg-105rows` 2026-09-17 09:42–09:59Z, 90+15 rows, SHA-256 `1a06e93b…f3cf`; `v3-board-2rg-180rows`, full 1800 s window, 2×90, SHA-256 `a8ceaebe…`) | copied by `make_parquet_fixtures.py`; board files fetched over serial by the firmware-side session | `expected.json` from PyArrow: footer facts, per-row-group statistics decoded from raw bytes, per-column null count / first / last / min / max / sum |
 | `parquet/v3/` | 12 firmware writer fixtures (up to 8 row groups, statistics, `TIMESTAMP(NANOS, UTC)`) | the firmware's own fixture writers, compiled by the script | same `expected.json` |
 | `geoparquet/pyarrow/` + `duckdb/` | 20 files: PyArrow 25 `{none,snappy,gzip,zstd} × {plain,dict} × {page v1,v2}` + native-only + multipage; DuckDB 1.5.5 `GEOPARQUET_VERSION 'V1'` and `'V2'` | `make_geoparquet_fixtures.py` (PyArrow + DuckDB) | `expected.json`; decoded cell-for-cell |
-| `parquet/discover/` | `cells-24h-res7-pageindex.parquet`, one Discover sample file (190 rows, one row group sorted by `h3_index`, 16-row pages, page index) | `tools/discover-fixture/make_discover_sample.py` (PyArrow 25.0.1) | per-page `h3_index` bounds and null counts from PyArrow in `PageIndexTest` |
+| `parquet/discover/` | `cells-24h-res7-pageindex.parquet`, one file of the hourly cells layout (190 rows, one row group sorted by `h3_index`, 16-row pages, page index) | `tools/discover-fixture/make_hourly_fixture.py` (PyArrow 25.0.1) | per-page `h3_index` bounds and null counts from PyArrow in `PageIndexTest` |
 | `parquet/encodings/` | 7 files of one seeded 500 row table (2 row groups, 256 byte pages, page index): PyArrow `{none,lz4_raw} × {page v1,v2}` with DELTA_BINARY_PACKED on integers and BYTE_STREAM_SPLIT on floats and two integer columns, a one row PyArrow file, DuckDB `PARQUET_VERSION V2` uncompressed and SNAPPY | `make_encoding_fixtures.py` (PyArrow + DuckDB) | `expected.json`, footer encodings, null counts and an FNV-1a 64 digest of every value's bits, checked by `EncodingFixtureTest` with full reads and pruned scans |
 | `RealArchiveTest` (`:core:history`) | sweeps every real archive file when `../opensensor-space-firmware` is a sibling and skips otherwise | none | footer statistics vs decoded rows |
 
@@ -290,7 +290,7 @@ checkout through `PARQUET_FIXTURES`, which the build passes as `SIMCTL_CHILD_PAR
 skips the ZSTD fixtures. `JvmParquetFileTest` (no mapping, descriptors given back, threads,
 `OutputStream`) and `IosParquetFileTest` cover the platform edges. `AllocationTest` in
 `:core:publicfeed` `jvmTest` holds the one-pass decoder to at most 70 percent of its recorded
-baselines, for the whole sample feed, a Berlin viewport and every column through `ParquetFile`.
+baselines, for the whole hourly cells fixture, a Berlin viewport and every column through `ParquetFile`.
 
 Regenerate fixtures when the firmware writer changes; commit the result. Writer samples land in
 `core/parquet/build/parquet-samples/` and derived days in `core/history/build/parquet-samples/` after

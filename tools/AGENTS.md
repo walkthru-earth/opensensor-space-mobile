@@ -10,6 +10,7 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `setup-signing.sh` | Creates the release keystore under `secrets/` and sets the GitHub Actions signing secrets. It never prints a password |
 | `check_apk_abis.py` | Fails when an APK ships native code for an ABI the app does not support. `verify.yml` and `release.yml` run it |
 | `check_no_demo.py` | Fails when a release APK, its R8 mapping or an iOS Release `.app` carries the debug demo sensor of `:core:demo`. `release.yml` runs it on the release APK. `verify.yml` runs it with `--expect-present` on the debug APK and the Debug simulator app. `ios-device-release.yml` runs it on the device Release app |
+| `check_no_cells_feed.py` | Fails when a built APK or iOS `.app` bundles a cells file of the public feed. `verify.yml` runs it on the debug APK and the Debug simulator app, `ios-device-release.yml` on the device Release app, `release.yml` on the release APK |
 | `check_live_key_drift.py` | Fails when the firmware has a LIVE dictionary digest the app fixtures do not know. `live-key-drift.yml` runs it |
 | `check_discover_collection.py` | Fails when the live Discover Collection lists no cells file the app can draw. `live-key-drift.yml` runs it |
 | `retry_unstarted_ios.py` | Decides whether a failed run only lacked a macOS runner. `retry-ios-runner.yml` runs it, and the hooks job of `verify.yml` runs its `--self-test` on the recorded runs in `fixtures/ios_retry.json` |
@@ -17,7 +18,7 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `make_encoding_fixtures.py` | Builds the `DELTA_BINARY_PACKED` and `BYTE_STREAM_SPLIT` fixtures |
 | `make_geoparquet_fixtures.py` | Builds the GeoParquet fixtures with PyArrow and DuckDB as oracles |
 | `validate_parquet_samples.py` | Reads the files the Kotlin `ParquetWriter` tests write with PyArrow and DuckDB |
-| `discover-fixture/make_discover_sample.py` | Writes the bundled Discover sample feed |
+| `discover-fixture/make_hourly_fixture.py` | Writes the hourly cells fixture of the `:core:publicfeed` tests. Its numbers are made up, no app ships it |
 | `discover-fixture/make_openaq_fixture.py` | Writes the OpenAQ aggregates fixture of the `:core:publicfeed` tests |
 | `discover-fixture/make_basemap_style.mjs` | Writes the light and dark basemap styles of `:ui:map` |
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |

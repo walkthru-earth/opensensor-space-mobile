@@ -35,13 +35,11 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
 import space.opensensor.discover.DiscoverScreen
-import space.opensensor.discover.bundledSampleFeed
 import space.opensensor.discover.followPhone
 import space.opensensor.net.BlockCache
 import space.opensensor.net.OkHttpRangeEngine
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
-import space.opensensor.settings.DiscoverSource
 import space.opensensor.ui.components.LocalUnits
 import java.util.TimeZone
 import javax.inject.Inject
@@ -62,14 +60,13 @@ class DiscoverViewModel @Inject constructor(
 ) : ViewModel() {
     val controller = DiscoverController(
         scope = viewModelScope,
-        feed = bundledSampleFeed(),
+        // Read only while public sensors is on. Anonymous GETs, no identifiers.
+        feed = OpenAqAggregatesFeed(OkHttpRangeEngine(publicFeedClient), blocks = blocks),
         h3 = platformH3Grid(),
         prefs = store,
         timeZoneId = TimeZone.getDefault().id,
         now = System::currentTimeMillis,
-        // Read only while public sensors is on and Real is chosen. Anonymous GETs, no identifiers.
-        liveFeed = OpenAqAggregatesFeed(OkHttpRangeEngine(publicFeedClient), blocks = blocks),
-        saveSource = settings::setDiscoverSource,
+        savePublicSensorsOn = { settings.setShowPublicSensors(true) },
     )
 
     init {
@@ -79,7 +76,6 @@ class DiscoverViewModel @Inject constructor(
             devices.filter { it.address in ready }.mapNotNullTo(mutableSetOf()) { it.thing }
         }.distinctUntilChanged()
         val ports = DiscoverPorts(
-            source = settings.discoverSource,
             publicSensors = settings.showPublicSensors,
             places = places,
             knownNames = known.observeAll().map { devices -> devices.mapNotNull { d -> d.thing?.let { it to d.name } }.toMap() },
@@ -93,12 +89,6 @@ class DiscoverViewModel @Inject constructor(
         followPhone(controller, viewModelScope, ports)
     }
 
-    /** The saved Discover source. Sample until it is read, so nothing is fetched before then. */
-    val source: StateFlow<DiscoverSource> = settings.discoverSource.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiscoverSource.SAMPLE)
-
-    /** Starts false, so no request leaves the phone before the saved switch is read. */
-    val showPublicSensors: StateFlow<Boolean> = settings.showPublicSensors.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     /** Simple until the saved level is read, so nothing more technical flashes first. */
     val level: StateFlow<DetailLevel> = settings.detailLevel.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailLevel.SIMPLE)
 }
@@ -110,18 +100,14 @@ class DiscoverViewModel @Inject constructor(
  */
 @Composable
 fun DiscoverRoute(onAddSensor: () -> Unit, viewModel: DiscoverViewModel = hiltViewModel()) {
-    val showPublic by viewModel.showPublicSensors.collectAsStateWithLifecycle()
     val level by viewModel.level.collectAsStateWithLifecycle()
-    val source by viewModel.source.collectAsStateWithLifecycle()
     DiscoverScreen(
         controller = viewModel.controller,
-        networkAllowed = showPublic,
         level = level,
         onAddSensor = onAddSensor,
         modifier = Modifier.fillMaxSize(),
         infoButton = { info, modifier -> InfoButton(InfoContent(info.title, info.body), modifier) },
         units = LocalUnits.current.system,
-        savedSource = source,
     )
 }
 

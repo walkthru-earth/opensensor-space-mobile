@@ -11,7 +11,6 @@ import space.opensensor.publicfeed.OpenAqFixture.endOf
 import space.opensensor.publicfeed.OpenAqFixture.oct
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** [ParquetFeedReader] over the daily layout of the OpenAQ aggregates, through a [MemoryRangeSource]. */
@@ -23,7 +22,6 @@ class DailyFeedReaderTest {
     @Test
     fun `every daily row keeps its date and its things and null stays null`() = runTest {
         val table = ParquetFeedReader().readCells(source(), ranges = null)
-        assertFalse(table.info.sample)
         assertEquals("1d", table.info.window)
         assertEquals(5, table.info.h3Res)
         assertEquals(listOf("pm25", "pm10", "pm1", "no2", "temperature", "humidity", "um003"), table.info.properties.map { it.id })

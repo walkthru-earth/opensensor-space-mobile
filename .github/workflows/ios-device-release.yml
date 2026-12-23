@@ -79,6 +79,10 @@ jobs:
         run: |
           python3 tools/check_no_demo.py \
             ios/build/DerivedData-device/Build/Products/Release-iphoneos/OpenSensor.app
+      - name: Check the Release app bundles no public readings
+        run: |
+          python3 tools/check_no_cells_feed.py \
+            ios/build/DerivedData-device/Build/Products/Release-iphoneos/OpenSensor.app
       - name: Package Xcode result bundle
         if: always()
         run: |
