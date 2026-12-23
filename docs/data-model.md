@@ -363,7 +363,8 @@ then lists and zips the day files inside
 fails to build is not listed, a day an older app built and a waiting file still holds is left out
 (`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
-no manifest alone (#395).
+no manifest alone (#395). Clear History cache deletes every file under `derived/v1` but the
+manifests, whatever wrote it, while the quota only ever evicts day files.
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt

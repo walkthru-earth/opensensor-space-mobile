@@ -35,20 +35,27 @@ class QuotaEnforcer(
             "derived quota: $bytesBefore to $bytesAfter bytes, evicted $evicted, refused $refused, failures $failures"
     }
 
-    /** Evicts day files until they are under [quotaBytes]. */
-    fun enforce(quotaBytes: Long): Report {
+    /**
+     * Evicts day files until they are under [quotaBytes]. Only they count, so any other file, a
+     * manifest included, never keeps the total over the quota.
+     */
+    fun enforce(quotaBytes: Long): Report = evict(quotaBytes) { it.endsWith(DAY_SUFFIX) }
+
+    /** Deletes every file under the derived root but the manifests, whatever wrote it. */
+    fun clear(): Report = evict(quotaBytes = null) { !it.endsWith(MANIFEST_SUFFIX) }
+
+    /** Deletes the files [counts] takes, oldest first, until they are under [quotaBytes], or all of them when it is null. */
+    private fun evict(quotaBytes: Long?, counts: (String) -> Boolean): Report {
         val dir = roots[StorageRole.Derived] ?: return Report()
-        // Only the day files count, the one kind it can evict. Any other file, a manifest included, never
-        // keeps the total over the quota.
-        val files = tree.list(dir).filter { !it.isDirectory && it.path.endsWith(DAY_SUFFIX) }
+        val files = tree.list(dir).filter { !it.isDirectory && counts(it.path) }
         val before = files.sumOf { it.bytes }
         var report = Report(bytesBefore = before, bytesAfter = before)
-        if (before <= quotaBytes) return report
+        if (files.isEmpty() || (quotaBytes != null && before <= quotaBytes)) return report
         // Least recently written first. The path breaks ties so the order is stable.
         val candidates = files.sortedWith(compareBy({ it.modifiedEpochMs }, { it.path }))
         var current = before
         for (entry in candidates) {
-            if (current <= quotaBytes) break
+            if (quotaBytes != null && current <= quotaBytes) break
             report = when (delete("$dir/${entry.path}")) {
                 Outcome.DELETED -> {
                     current -= entry.bytes
@@ -78,6 +85,7 @@ class QuotaEnforcer(
 
     private companion object {
         const val DAY_SUFFIX = ".parquet"
+        const val MANIFEST_SUFFIX = "manifest.json"
     }
 }
 
@@ -103,7 +111,7 @@ class DerivedQuota(
 
     suspend fun enforce(): QuotaEnforcer.Report = evict(clearing = false)
 
-    /** Evicts every derived day file, the Settings clear action. Manifests stay, so a read rebuilds. */
+    /** The Settings clear action. Every derived file goes but the manifests, so a read rebuilds a day. */
     suspend fun clear(): QuotaEnforcer.Report = evict(clearing = true)
 
     /**
@@ -121,8 +129,7 @@ class DerivedQuota(
             withContext(NonCancellable + io) {
                 lock.withLock {
                     if (--holders == 0) {
-                        val quota = if (clearDeferred) 0 else runCatching { quotaBytes() }.getOrNull()
-                        if (quota != null) runCatching { enforcer.enforce(quota) }.onSuccess { clearDeferred = false }
+                        runCatching { if (clearDeferred) enforcer.clear() else enforcer.enforce(quotaBytes()) }.onSuccess { clearDeferred = false }
                     }
                 }
             }
@@ -132,7 +139,8 @@ class DerivedQuota(
     private suspend fun evict(clearing: Boolean): QuotaEnforcer.Report = lock.withLock {
         when {
             holders == 0 -> {
-                enforcer.enforce(if (clearing || clearDeferred) 0 else quotaBytes()).also { clearDeferred = false }
+                val report = if (clearing || clearDeferred) enforcer.clear() else enforcer.enforce(quotaBytes())
+                report.also { clearDeferred = false }
             }
             clearing -> QuotaEnforcer.Report().also { clearDeferred = true }
             else -> QuotaEnforcer.Report()
