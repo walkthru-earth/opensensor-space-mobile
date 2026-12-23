@@ -281,7 +281,8 @@ class DiscoverController(
 
     /**
      * Where a map built again should start, the last camera that rested, else [DiscoverUiState.start].
-     * A rotation rebuilds the map, and it should not fit the region again over the user's view.
+     * A rotation rebuilds the map, and it should not fit the region again over the user's view. While
+     * the first fit is pending no camera is saved, so the map built again fits the region.
      */
     fun resumeStart(): StartView? = saved.camera?.let { StartView.Camera(it) } ?: _state.value.start
 
@@ -431,8 +432,12 @@ class DiscoverController(
     }
 
     private suspend fun load(r: CameraRest) {
-        saved = saved.copy(camera = SavedCamera(r.lat, r.lng, r.zoom))
-        persist()
+        // Before the first fit the camera is no view of the person's. Saved, it would open the map there
+        // after a rotation and on the next launch, and the region would never be fitted.
+        if (!r.fitPending) {
+            saved = saved.copy(camera = SavedCamera(r.lat, r.lng, r.zoom))
+            persist()
+        }
         val zoomRes = ViewportCover.resolutionForZoom(r.zoom)
         // Off, or not reported yet. Nothing is read, and [clear] already set what is shown.
         if (!publicSensors) {

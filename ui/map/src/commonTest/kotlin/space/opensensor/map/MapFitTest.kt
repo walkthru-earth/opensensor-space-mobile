@@ -40,6 +40,13 @@ class MapFitTest {
         assertTrue(MapFit.due(town, movable = false, fitted = true, fittedTo = null))
     }
 
+    @Test
+    fun aFitIsPendingOnlyWithAnAreaThatIsStillDue() {
+        assertTrue(MapFit.pending(town, movable = true, fitted = false, fittedTo = null))
+        assertFalse(MapFit.pending(town, movable = true, fitted = true, fittedTo = null))
+        assertFalse(MapFit.pending(null, movable = true, fitted = false, fittedTo = null))
+    }
+
     /** A map of [height] dp under Discover's insets. No camera fits when they leave no room. */
     private inner class FakeMap(scope: TestScope, height: Int, movable: Boolean = true) {
         private val views = MutableStateFlow(MapFit.View(size(height), START))

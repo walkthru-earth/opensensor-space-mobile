@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraPosition
+import org.maplibre.compose.camera.Viewport
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.map.CameraConstraints
@@ -26,6 +28,7 @@ import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.style.BaseStyle
+import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
@@ -33,8 +36,12 @@ import space.opensensor.publicfeed.GeoBounds
 import space.opensensor.publicfeed.LatLng
 import kotlin.math.abs
 
-/** Where the camera came to rest. [bounds] is the visible area, [lat] and [lng] its centre. */
-data class CameraRest(val bounds: GeoBounds, val zoom: Double, val lat: Double, val lng: Double)
+/**
+ * Where the camera came to rest. [bounds] is the visible area, [lat] and [lng] its centre.
+ * [fitPending] is true while the first fit of the map was not made yet and nobody moved the map, so
+ * this is not a view to come back to.
+ */
+data class CameraRest(val bounds: GeoBounds, val zoom: Double, val lat: Double, val lng: Double, val fitPending: Boolean = false)
 
 /**
  * The caller's sources and layers, drawn above the style. One line, because ktlint's annotation and
@@ -98,7 +105,12 @@ fun BaseMap(
             // Null when the insets leave no room. An unready map counts as that too. Cancellation propagates.
             cameraFor = {
                 catchingNonCancel {
-                    state.cameraForBounds(BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north))
+                    // No camera padding, or the engine reads the current one from a copy that may still
+                    // hold the insets of a moment ago, and new insets that leave room look too large.
+                    state.cameraForBounds(
+                        BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north),
+                        CameraFit(cameraPadding = DpPadding.Zero),
+                    )
                 }.getOrNull()
             },
             move = state::setCameraPosition,
@@ -110,14 +122,17 @@ fun BaseMap(
             onMovedAway = { if (movable) fitted = true },
         )
     }
+    val fitArea by rememberUpdatedState(fitOnce)
+    val canMove by rememberUpdatedState(movable)
     LaunchedEffect(state) {
-        var first = true
-        snapshotFlow { state.viewport }.filterNotNull().collectLatest { vp ->
+        var last: Viewport? = null
+        // A fit that is no longer pending is reported again, also when the camera stays where it is.
+        snapshotFlow { state.viewport?.let { it to MapFit.pending(fitArea, canMove, fitted, fittedTo) } }.filterNotNull().collectLatest { (vp, pending) ->
             val bounds = vp.visibleBounds
             val center = vp.cameraPosition.center
-            onRest(CameraRest(GeoBounds(bounds.west, bounds.south, bounds.east, bounds.north), vp.cameraPosition.zoom, center.latitude, center.longitude))
-            if (!first) onMove()
-            first = false
+            onRest(CameraRest(GeoBounds(bounds.west, bounds.south, bounds.east, bounds.north), vp.cameraPosition.zoom, center.latitude, center.longitude, pending))
+            if (last != null && last != vp) onMove()
+            last = vp
         }
     }
     MaplibreMap(
@@ -158,6 +173,10 @@ object MapFit {
      */
     fun due(target: GeoBounds, movable: Boolean, fitted: Boolean, fittedTo: GeoBounds?): Boolean =
         if (movable) !fitted else target != fittedTo
+
+    /** True while [target] is an area the map still has to fit. False with no area. */
+    fun pending(target: GeoBounds?, movable: Boolean, fitted: Boolean, fittedTo: GeoBounds?): Boolean =
+        target != null && due(target, movable, fitted, fittedTo)
 
     /** Less than a pixel at [MapZoom.MAX], in degrees and in zoom, so engine rounding is no move. */
     private const val STILL = 1e-6

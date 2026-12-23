@@ -6,7 +6,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -96,14 +96,15 @@ fun Preferences.toAppPrefs(): AppPrefs {
 
 /**
  * The settings DataStore at [absolutePath], which ends in [SettingsKeys.RELATIVE_PATH]. A damaged
- * file reads as empty (every default) instead of failing the app. [migrations] run once before the
+ * file is replaced instead of failing the app. Every value is the default again, except that public
+ * sensors stay off until the person turns them on, since the lost choice may have been off. [migrations] run once before the
  * first read (iOS imports its old UserDefaults values this way).
  */
 fun createSettingsDataStore(
     absolutePath: String,
     migrations: List<DataMigration<Preferences>> = emptyList(),
 ): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+    corruptionHandler = ReplaceFileCorruptionHandler { mutablePreferencesOf(SettingsKeys.SHOW_PUBLIC_SENSORS to false) },
     migrations = migrations,
     produceFile = { absolutePath.toPath() },
 )
