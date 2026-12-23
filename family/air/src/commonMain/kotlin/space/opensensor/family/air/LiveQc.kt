@@ -4,8 +4,8 @@ import space.opensensor.data.protocol.LiveReading
 import space.opensensor.model.Datastream
 
 /**
- * The quality rules of the headline sensor's model on the live samples of one thing (issue #91),
- * [QcRules] for a Plantower sensor and [SensirionQc] for a SEN63C or SPS30. LIVE is the same row
+ * The quality rules on the live samples of one thing (issue #91), those of the model of the sensor a
+ * sample is read by ([airNow]), [QcRules] for a Plantower sensor and [SensirionQc] for a SEN63C or SPS30. LIVE is the same row
  * the board queues for storage, so a window of recent samples gives the checks the neighbours they
  * need. [add] returns the flags of the newest sample, and never changes a value.
  *
@@ -27,7 +27,7 @@ class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
      */
     fun add(live: LiveReading?, receivedAtMs: Long?): Int {
         if (live == null || !live.pmValid) return QcFlags.NONE
-        val procedure = live.thing.air?.pm25?.sensor?.procedure
+        val procedure = live.airNow?.pm25?.sensor?.procedure
         if (procedure in SensirionQc.PROCEDURES) return rowOf(live, 0L).run { SensirionQc.flags(pm25, pm10, rh, fanWarning = false) }
         if (procedure !in AirProperty.PLANTOWER) return QcFlags.NONE
         val timeMs = live.value(LiveReading.EVENT_TIME_UTC_US)?.let { (it / 1_000).toLong() } ?: receivedAtMs ?: return QcFlags.NONE
@@ -43,7 +43,7 @@ class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
     }
 
     private fun rowOf(live: LiveReading, timeMs: Long): QcRow {
-        val air = live.thing.air
+        val air = live.airNow
         fun value(ds: Datastream?): Double = ds?.let { live.value(it.name) } ?: Double.NaN
         val bins = air?.bins.orEmpty().filter { live.declares(it.name) }
         val counts = bins.map { live.value(it.name) }

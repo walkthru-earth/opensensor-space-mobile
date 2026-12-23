@@ -21,6 +21,7 @@ import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.designsystem.nowEpochMillis
+import space.opensensor.family.air.AirColumns
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.model.Basis
@@ -41,7 +42,8 @@ fun localDayStarts(zone: TimeZone, periodMs: Long = 60_000): Flow<Long> = flow {
  * The metrics Today so far averages for [capabilities], in preference order. An air board with
  * particles takes its corrected PM2.5 and falls back to raw, both found by property ([AirMetrics.pm25]).
  * The stored pick is always raw, also on a template without humidity where it has no corrected
- * view, so it keeps its "PM2.5 raw" label and PM format. Any other thing takes the metric of
+ * view, so it keeps its "PM2.5 raw" label and PM format. The raw PM2.5 of the board's other particle
+ * sensors comes last, each under its own name, so a day only they measured still has an average. Any other thing takes the metric of
  * its first visible primary column, so a soil board averages its soil reading. Each metric is the one
  * the hourly tiers hold for the thing's template ([MetricCatalog.tiered]), so a template that stores a column
  * in another unit or rollup drops it rather than label buckets built under another spec. Empty when
@@ -52,8 +54,9 @@ fun todayMetrics(capabilities: DeviceCapabilities): List<MetricSpec> {
     val specs = MetricCatalog.of(thing).mapNotNull { MetricCatalog.shared.tiered(it, thing.template) }
     if (AirFamily.PARTICLES in capabilities) {
         val stored = AirMetrics.pm25(thing)?.id
-        val pm = listOfNotNull(AirMetrics.pm25Corrected(thing)?.id, stored).mapNotNull { id -> specs.firstOrNull { it.id == id } }
-            .map { if (it.id == stored && it.basis == null) it.copy(basis = Basis.RAW) else it }
+        val others = AirColumns.all(thing.template).mapNotNull { AirMetrics.of(thing, it.pm25)?.id } - listOfNotNull(stored).toSet()
+        val pm = (listOfNotNull(AirMetrics.pm25Corrected(thing)?.id, stored) + others).mapNotNull { id -> specs.firstOrNull { it.id == id } }
+            .map { if (!it.derived && it.basis == null) it.copy(basis = Basis.RAW) else it }
         if (pm.isNotEmpty()) return pm
     }
     val primary = thing.primary ?: return emptyList()

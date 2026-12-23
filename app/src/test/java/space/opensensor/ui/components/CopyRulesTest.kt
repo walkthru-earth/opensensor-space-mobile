@@ -9,6 +9,7 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.NowReading
+import space.opensensor.family.air.airNow
 import space.opensensor.model.BundledCatalog
 import space.opensensor.publicfeed.DiscoverCollection
 import java.io.File
@@ -82,5 +83,19 @@ class CopyRulesTest {
             val state = NowReading.of(DeviceCapabilities.from(waveshare).reading(sample)) as NowReading.SensorNotReady
             assertEquals("pms $code", today.getValue(key), state.hint)
         }
+    }
+
+    @Test
+    fun `Today names the sensor that is there in English and Arabic`() {
+        // A Waveshare V2 whose SEN63C warms up while its PMS5003T is not fitted.
+        val waveshare = DeviceInfo(dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
+        val reading = DeviceCapabilities.from(waveshare).reading(LiveSample.parse("""{"st":0,"pm25":null,"sen":1,"m25":null,"sps":0}"""))
+        val state = NowReading.of(reading) as NowReading.SensorNotReady
+        val sensor = reading?.airNow?.let { reading.thing.datastream(it.pm25.name)?.sensorName }
+        val english = sharedStrings().getValue("today")
+        val arabic = sharedStrings("values-ar").getValue("today")
+        assertEquals(english.getValue("pms_warming_hint"), state.hint)
+        assertEquals("Sensor SEN63C", english.getValue("now_sensor_name").format(sensor))
+        assertEquals("المستشعر SEN63C", arabic.getValue("now_sensor_name").format(sensor))
     }
 }

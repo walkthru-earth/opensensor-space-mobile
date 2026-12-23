@@ -75,7 +75,7 @@ import space.opensensor.family.air.Averaging
 import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.Pm25Basis
 import space.opensensor.family.air.QcFlags
-import space.opensensor.family.air.air
+import space.opensensor.family.air.airNow
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
 import space.opensensor.model.Datastream
@@ -137,6 +137,7 @@ import space.opensensor.today.resources.now_last_reading
 import space.opensensor.today.resources.now_live_value
 import space.opensensor.today.resources.now_right_now
 import space.opensensor.today.resources.now_sample_number
+import space.opensensor.today.resources.now_sensor_name
 import space.opensensor.today.resources.now_unrated_simple
 import space.opensensor.today.resources.particles_title
 import space.opensensor.today.resources.readings_absent
@@ -205,9 +206,13 @@ internal val LocalTodayUnits = staticCompositionLocalOf { UnitFormatter.Metric }
 
 /** The size bins (label, column) LIVE shows for [reading]'s thing, found by property. None without a thing. */
 internal fun particleBins(reading: LiveReading?): List<Pair<String, String>> =
-    reading?.thing?.air?.bins.orEmpty()
+    reading?.airNow?.bins.orEmpty()
         .filter { reading?.declares(it.name) == true }
         .map { AirProperty.binLabel(it.property?.id.orEmpty()) to it.name }
+
+/** The PM10 and PM1 columns LIVE shows for the sensor [reading] is read by, in that order. */
+internal fun particleSizes(reading: LiveReading?): List<ThingDatastream> =
+    reading?.airNow?.let { listOfNotNull(reading.column(it.pm10), reading.column(it.pm1)) }.orEmpty().filter { reading?.declares(it.name) == true }
 
 /** The column of [ds] on [live]'s thing, with its labels and display unit. */
 private fun LiveReading?.column(ds: Datastream?): ThingDatastream? = ds?.let { this?.thing?.datastream(it.name) }
@@ -336,7 +341,7 @@ internal fun MetricHeroCard(
                     // Value, unit and metric name read as one element ("12, µg/m³, PM2.5").
                     is NowReading.Reading -> Column(bodyModifier.semantics(mergeDescendants = true) {}) {
                         val value = fmtPm(reading.primary)
-                        val pm25 = live.column(live?.thing?.air?.pm25)
+                        val pm25 = live.column(live?.airNow?.pm25)
                         FitText(
                             value,
                             style = if (value.length > 2 || portraitSize < 176.dp) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
@@ -362,6 +367,10 @@ internal fun MetricHeroCard(
                         heading = true,
                     )
                     is NowReading.SensorNotReady -> Column(bodyModifier) {
+                        // On a board with several particle sensors, the one this state is of.
+                        live.column(live?.airNow?.pm25)?.sensorName?.takeUnless { reading.state.absent }?.let {
+                            FitText(stringResource(Res.string.now_sensor_name, it), style = MaterialTheme.typography.titleMedium, color = quiet)
+                        }
                         BodyText(reading.state.titleText(), style = MaterialTheme.typography.headlineSmall, heading = true)
                         BodyText(reading.state.hintText(), style = MaterialTheme.typography.bodyMedium, color = quiet)
                     }
@@ -659,9 +668,8 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            val air = live?.thing?.air
-            for (pm in listOfNotNull(live.column(air?.pm10), live.column(air?.pm1))) {
-                BigValue(pm.localLabel(), if (showPm) fmt(live.value(pm.name)) else NO_VALUE, pm.displayUnit.orEmpty(), Modifier.weight(1f))
+            for (pm in particleSizes(live)) {
+                BigValue(pm.localLabel(), if (showPm) fmt(live?.value(pm.name)) else NO_VALUE, pm.displayUnit.orEmpty(), Modifier.weight(1f))
             }
         }
         if (!showPm) {
@@ -676,7 +684,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val cf1 = live?.thing?.air?.cf1.orEmpty().map { ds -> ds?.let { live?.value(it.name) } }
+        val cf1 = live?.airNow?.cf1.orEmpty().map { ds -> ds?.let { live?.value(it.name) } }
         if (level.developer && showPm && cf1.any { it != null }) {
             Spacer(Modifier.height(10.dp))
             Text(
@@ -694,7 +702,7 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
     val counts = particleBins(live).map { (label, column) -> label to live?.value(column)?.toLong() }
     BrandCard(modifier = modifier) {
         // Not uppercased. "µ".uppercase() is the Greek capital mu, which once rendered as "(MM)".
-        val sensor = live.column(live?.thing?.air?.gt03)?.sensorName
+        val sensor = live.column(live?.airNow?.gt03)?.sensorName
         Eyebrow(SensorNames.label(stringResource(Res.string.particles_title), sensor), uppercase = false, heading = true)
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {

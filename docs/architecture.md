@@ -267,7 +267,7 @@ Plantower sensor. `SensirionQc` holds the rules of the SEN63C and SPS30. The rea
 in [air-quality-checks.md](air-quality-checks.md). Any other model has no rules.
 
 `QcRules.flags(rows)` returns one `QcFlags` bitmask per `QcRow` and never changes a value
-([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the headline sensor over a
+([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the sensor the hero shows (`LiveReading.airNow`) over a
 rolling window of the last 40 valid LIVE samples of one thing. LIVE is the same row the board
 queues for storage, so the window gives the checks their neighbours. A sample read again (the same
 `seq`) joins once, and a new device or thing starts a new window. `TodayController` feeds

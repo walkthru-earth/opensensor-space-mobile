@@ -24,6 +24,7 @@
     <string name="now_nowcast_note_simple">A mean of the last 12 hours that leans on the latest ones.</string>
     <string name="now_live_value">Live %1$s</string>
     <string name="now_unrated_simple">This reading looks off, so it is not rated.</string>
+    <string name="now_sensor_name">Sensor %1$s</string>
     <string name="now_sample_number">sample %1$d</string>
     <string name="mood_fresh_advice">Within the WHO guideline. Enjoy it.</string>
     <string name="mood_fair_advice">A little above the WHO guideline. Fine for most people.</string>

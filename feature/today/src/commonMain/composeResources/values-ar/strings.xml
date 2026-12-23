@@ -24,6 +24,7 @@
     <string name="now_nowcast_note_simple">متوسط آخر 12 ساعة يعتمد أكثر على الساعات الأحدث.</string>
     <string name="now_live_value">مباشر %1$s</string>
     <string name="now_unrated_simple">تبدو هذه القراءة غير سليمة، لذا لا تُقيَّم.</string>
+    <string name="now_sensor_name">المستشعر %1$s</string>
     <string name="now_sample_number">العيّنة %1$d</string>
     <string name="mood_fresh_advice">ضمن إرشاد منظمة الصحة العالمية. استمتع به.</string>
     <string name="mood_fair_advice">أعلى قليلًا من إرشاد منظمة الصحة العالمية. مناسب لمعظم الناس.</string>

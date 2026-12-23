@@ -30,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TodayFormatTest {
     init {
@@ -83,7 +84,21 @@ class TodayFormatTest {
         assertEquals(TodaySoFar(12.5f, 30, 0.5f, value.metric), value)
         assertEquals(AirMetrics.PM25_CORRECTED.id to "PMS5003T", value.metric.id to value.metric.sensorName)
         assertEquals(Pm25Basis.CORRECTED, value.metric.basis)
-        assertEquals(listOf("st-1", "st-1"), seen)
+        assertEquals(List(todayMetrics(DeviceCapabilities.from(info.value)).size) { "st-1" }, seen, "each metric is read once, for this thing")
+    }
+
+    @Test
+    fun todaySoFarOfADayOnlyTheSen63cMeasuredIsUnderItsName() = runTest {
+        val observe = { _: String, metric: MetricSpec, window: HistoryWindow ->
+            val mean = if (metric.id == "sen6x_pm25_ug_m3") 7.2f else null
+            flowOf(
+                HistorySeries(metric, HistoryRange.DAY, window.fromS, window.toS, emptyList(), validRows = if (mean == null) 0 else 30, expectedRows = 60, mean = mean, max = mean, binned = false),
+            ) as Flow<HistorySeries>
+        }
+        val value = todaySoFar(MutableStateFlow<DeviceInfo?>(WAVESHARE.copy(thing = "st-1")), observe, TimeZone.UTC, flowOf(1_767_225_600L)).filterNotNull().first()
+        assertEquals(7.2f, value.primaryMean)
+        assertEquals("SEN63C", value.metric.sensorName)
+        assertEquals(Pm25Basis.RAW, value.metric.basis)
     }
 
     @Test
@@ -155,15 +170,19 @@ class TodayFormatTest {
         val dry = bundled.copy(key = TemplateKey(bundled.dict, desc), datastreams = bundled.datastreams.filterNot { it.name == AirFamily.RELATIVE_HUMIDITY })
         val info = WAVESHARE.copy(thing = "st-1", desc = desc.take(TemplateKey.DESC_PREFIX_HEX))
         val metrics = todayMetrics(DeviceCapabilities.from(info, listOf(dry)))
-        assertEquals(listOf(AirFamily.PM25), metrics.map { it.id }, "no corrected PM2.5 without humidity")
-        assertEquals(Pm25Basis.RAW, metrics.single().basis)
+        assertEquals(AirFamily.PM25, metrics.first().id, "no corrected PM2.5 without humidity")
+        assertTrue(metrics.all { it.basis == Pm25Basis.RAW })
     }
 
     @Test
     fun todaySoFarOfAThingWithoutParticlesAveragesItsFirstPrimary() {
         val soil = SoilFixture.capabilities()
         assertEquals(listOf(SoilFixture.MOISTURE), todayMetrics(soil).map { it.id })
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id), todayMetrics(DeviceCapabilities.from(WAVESHARE)).map { it.id })
+        val air = todayMetrics(DeviceCapabilities.from(WAVESHARE))
+        // The other particle sensors come last, each under its own column and name, never as the plain one.
+        assertEquals(listOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id, "sen6x_pm25_ug_m3", "sps30_pm25_ug_m3"), air.map { it.id })
+        assertEquals(listOf("PMS5003T", "PMS5003T", "SEN63C", "SPS30"), air.map { it.sensorName })
+        assertEquals(listOf(Pm25Basis.CORRECTED, Pm25Basis.RAW, Pm25Basis.RAW, Pm25Basis.RAW), air.map { it.basis })
         assertEquals(emptyList(), todayMetrics(DeviceCapabilities.NONE))
     }
 

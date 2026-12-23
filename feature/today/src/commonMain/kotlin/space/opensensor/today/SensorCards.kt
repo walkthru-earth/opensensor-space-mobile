@@ -36,9 +36,10 @@ data class SensorReadings(val name: String, val columns: List<ThingDatastream>) 
  * The sensors of [thing] beside the one [headline] comes from, the column the hero shows, each with its own columns, so
  * two sensors that measure one quantity show side by side and never as one value. Only sensors the
  * profile names ([ThingDatastream.sensorName]), so a board with one sensor per quantity has none.
+ * [unshown] are columns of the headline sensor no other card shows ([FamilyPresenter.unshown]), listed here.
  */
-fun otherSensors(thing: Thing, headline: ThingDatastream): List<SensorReadings> = thing.datastreams
-    .filter { it.datastream.role == Role.PHYSICAL_MEASUREMENT && it.datastream.liveKey in thing.live.keys && it.sensorName != headline.sensorName }
+fun otherSensors(thing: Thing, headline: ThingDatastream, unshown: Set<String> = emptySet()): List<SensorReadings> = thing.datastreams
+    .filter { it.datastream.role == Role.PHYSICAL_MEASUREMENT && it.datastream.liveKey in thing.live.keys && (it.sensorName != headline.sensorName || it.name in unshown) }
     .mapNotNull { column -> column.sensorName?.let { it to column } }
     .groupBy({ it.first }, { it.second })
     .map { (name, columns) -> SensorReadings(name, columns) }
