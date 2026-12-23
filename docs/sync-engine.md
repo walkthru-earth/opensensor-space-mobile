@@ -289,7 +289,10 @@ offset with the smaller window, under the same retry budget, and a timeout never
 A send timeout, or a timeout past the budget, ends the attempt, and a reconnect starts again at
 `max_read`. The size, CRC-32 and `PAR1` checks still gate the commit. The window lives as long as the link, so the next
 file on a weak link starts small. The window changes only the `READ` length, the wire frames are
-the contract's.
+the contract's. The engine logs one line per real change with the old length, the new length and the
+reason, `READ window 16384 to 8112 bytes, lost window` for one. A window that stays at the cap or the
+floor logs nothing. The lines go to logcat under the tag `SyncEngine` on Android and to the device log
+through `syncLog` on iOS. A file that could not be stored is named there without its `thing=` folder.
 
 ## Requests over the link (#55)
 

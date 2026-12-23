@@ -1,5 +1,6 @@
 package space.opensensor.data.archive
 
+import android.util.Log
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -70,7 +71,16 @@ object SyncEngineModule {
         historyIndexer: HistoryIndexer,
         clock: WallClock,
         coordinator: DeviceCoordinator,
-    ): SyncEngine = SyncEngine(store, index, historyIndexer.asRecordIndexer(archive), clock = clock::nowEpochMs, coordinator = coordinator)
+    ): SyncEngine = SyncEngine(
+        store,
+        index,
+        historyIndexer.asRecordIndexer(archive),
+        clock = clock::nowEpochMs,
+        coordinator = coordinator,
+        log = { Log.i(TAG, it) },
+    )
+
+    private const val TAG = "SyncEngine"
 }
 
 /** Indexes the committed copy in `filesDir`, the file [HistoryIndexer] reads. */
