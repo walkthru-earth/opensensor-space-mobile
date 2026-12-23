@@ -9,6 +9,7 @@ import space.opensensor.model.Basis
 import space.opensensor.model.Datastream
 import space.opensensor.model.SensorState
 import space.opensensor.model.Thing
+import space.opensensor.model.stateGate
 
 /**
  * The air metrics of one Thing, each found by `opensensor:property` ([AirColumns]) and taken from the
@@ -58,14 +59,15 @@ object AirMetrics {
  * The air columns this sample is read by, those of the sensor the thing opens on ([Thing.air]). While that
  * sensor is absent, another particle sensor of the board that is there stands in, one with a valid reading
  * first and else the first in template order. It keeps its own columns and name, so nothing is read or
- * stored under the name of the absent one. With no other sensor there, the absent one stays.
+ * stored under the name of the absent one. With no other sensor there, the absent one stays. A sensor
+ * whose template names no status column is there while it has a value ([hasValidPm25]).
  */
 val LiveReading.airNow: AirColumns?
     get() {
         val opens = thing.air ?: return null
         if (stateOf(opens.pm25.name)?.absent != true) return opens
-        val there = AirColumns.all(thing.template).filter { declares(it.pm25.name) && stateOf(it.pm25.name)?.absent == false }
-        return there.firstOrNull { stateOf(it.pm25.name)?.valid == true } ?: there.firstOrNull() ?: opens
+        val there = AirColumns.all(thing.template).filter { declares(it.pm25.name) && (hasValidPm25(it) || stateOf(it.pm25.name)?.absent == false) }
+        return there.firstOrNull(::hasValidPm25) ?: there.firstOrNull() ?: opens
     }
 
 /** True while [airNow] is another sensor than the one the thing opens on. */
@@ -74,9 +76,16 @@ val LiveReading.airStandsIn: Boolean get() = airNow?.pm25?.name != thing.air?.pm
 /**
  * The particle sensor state, the state of the status column that gates the PM2.5 of [airNow]
  * (`sensor_status` on every board for its plain columns). Null when the thing has no
- * PM2.5 or the sample has no reading of its status now. Absent only when no particle sensor answers.
+ * PM2.5, its template gates it by no status column ([pmGated]) or the sample has no reading of its status
+ * now. Absent only when no particle sensor answers.
  */
 val LiveReading.pmState: SensorState? get() = airNow?.let { stateOf(it.pm25.name) }
 
-/** True when the particle sensor reports a valid reading now. */
-val LiveReading.pmValid: Boolean get() = pmState?.valid == true
+/** True when the template gates the PM2.5 of [airNow] by a status column. A `finite` gate or none at all has no state to wait for. */
+val LiveReading.pmGated: Boolean get() = airNow?.let { thing.stateGate(it.pm25.name) } != null
+
+/** True when the particle sensor has a valid reading now, by its status, or by a finite value when no status gates it. */
+val LiveReading.pmValid: Boolean get() = airNow?.let(::hasValidPm25) == true
+
+private fun LiveReading.hasValidPm25(air: AirColumns): Boolean =
+    if (thing.stateGate(air.pm25.name) != null) stateOf(air.pm25.name)?.valid == true else value(air.pm25.name) != null

@@ -63,6 +63,7 @@ import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.describe
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.nowEpochMillis
 import space.opensensor.designsystem.peacockExpressionFor
 import space.opensensor.designsystem.pm25CorrectionInfo
@@ -82,10 +83,14 @@ import space.opensensor.model.Datastream
 import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.bytesText
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.sync_some_failed
+import space.opensensor.strings.resources.unit_bytes
+import space.opensensor.strings.uptimeText
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.board_ambient_note
 import space.opensensor.today.resources.board_battery_critical
@@ -226,7 +231,7 @@ internal fun ThingDatastream.localLabel(): String = label(preferredLanguage())
 private fun TemperatureValue(datastream: ThingDatastream, reading: LiveReading?, modifier: Modifier = Modifier) {
     val units = LocalTodayUnits.current
     val unit = datastream.displayUnit.orEmpty()
-    BigValue(datastream.localLabel(), fmt(units.value(reading?.value(datastream.name), unit)), units.unit(unit), modifier)
+    BigValue(datastream.localLabel(), valueText(units.value(reading?.value(datastream.name), unit)), units.unit(unit), modifier)
 }
 
 /**
@@ -456,7 +461,7 @@ internal fun EnvironmentCard(
         val humidity = capabilities.humidity
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             temperature?.let { TemperatureValue(it, live, Modifier.weight(1f)) }
-            humidity?.let { BigValue(it.localLabel(), fmt(live?.value(it.name)), it.displayUnit.orEmpty(), Modifier.weight(1f)) }
+            humidity?.let { BigValue(it.localLabel(), valueText(live?.value(it.name)), it.displayUnit.orEmpty(), Modifier.weight(1f)) }
         }
         if (live == null) {
             Spacer(Modifier.height(8.dp))
@@ -669,7 +674,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (pm in particleSizes(live)) {
-                BigValue(pm.localLabel(), if (showPm) fmt(live?.value(pm.name)) else NO_VALUE, pm.displayUnit.orEmpty(), Modifier.weight(1f))
+                BigValue(pm.localLabel(), if (showPm) valueText(live?.value(pm.name)) else notAvailableText(), pm.displayUnit.orEmpty(), Modifier.weight(1f))
             }
         }
         if (!showPm) {
@@ -688,7 +693,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
         if (level.developer && showPm && cf1.any { it != null }) {
             Spacer(Modifier.height(10.dp))
             Text(
-                stringResource(Res.string.readings_cf1, fmt(cf1[0]), fmt(cf1[1]), fmt(cf1[2])),
+                stringResource(Res.string.readings_cf1, valueText(cf1[0]), valueText(cf1[1]), valueText(cf1[2])),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -709,7 +714,7 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
             counts.forEach { (label, n) ->
                 // The count and its size bin read as one element.
                 Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(n?.toString() ?: NO_VALUE, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    Text(n?.toString() ?: notAvailableText(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
@@ -744,7 +749,7 @@ internal fun BoardCard(
                     if (temperature != null) {
                         TemperatureValue(temperature, live)
                     } else {
-                        BigValue(stringResource(Res.string.board_temp_label), NO_VALUE, LocalTodayUnits.current.unit("°C"))
+                        BigValue(stringResource(Res.string.board_temp_label), notAvailableText(), LocalTodayUnits.current.unit("°C"))
                     }
                     BodyText(
                         stringResource(
@@ -778,7 +783,7 @@ private fun BatteryValue(battery: ThingDatastream, power: BoardPower, live: Live
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            Text(live?.value(battery.name)?.let(::batteryPercentText) ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+            Text(live?.value(battery.name)?.let(::batteryPercentText) ?: notAvailableText(), style = MaterialTheme.typography.displaySmall)
             Spacer(Modifier.width(4.dp))
             FitText(
                 battery.displayUnit.orEmpty(),
@@ -863,22 +868,22 @@ internal fun StorageCard(
         StatLine(
             stringResource(Res.string.storage_microsd),
             when {
-                status.sd == null -> NO_VALUE
+                status.sd == null -> notAvailableText()
                 !status.sdMounted -> stringResource(Res.string.storage_not_mounted)
                 else -> stringResource(
                     Res.string.storage_used_of,
-                    status.sdUsedKib?.let { formatBytes(it * 1024) } ?: "?",
-                    status.sdKib?.let { formatBytes(it * 1024) } ?: "?",
+                    status.sdUsedKib?.let { bytesText(it * 1024).resolve() } ?: "?",
+                    status.sdKib?.let { bytesText(it * 1024).resolve() } ?: "?",
                 )
             },
             valueColor = if (status.sd == 0) warn else MaterialTheme.colorScheme.onSurface,
         )
         if (level.developer) {
             status.openRowGroups?.let { StatLine(stringResource(Res.string.storage_open_row_groups), pluralStringResource(Res.plurals.row_groups, it, it)) }
-            StatLine(stringResource(Res.string.storage_codec), status.codec ?: NO_VALUE)
-            StatLine(stringResource(Res.string.storage_partial), status.part?.toString() ?: NO_VALUE)
-            StatLine(stringResource(Res.string.storage_uptime), status.upSeconds?.let(::formatUptime) ?: NO_VALUE)
-            StatLine(stringResource(Res.string.storage_heap), status.heap?.let { formatBytes(it) } ?: NO_VALUE)
+            StatLine(stringResource(Res.string.storage_codec), status.codec ?: notAvailableText())
+            StatLine(stringResource(Res.string.storage_partial), status.part?.toString() ?: notAvailableText())
+            StatLine(stringResource(Res.string.storage_uptime), status.upSeconds?.let { uptimeText(it).resolve() } ?: notAvailableText())
+            StatLine(stringResource(Res.string.storage_heap), status.heap?.let { bytesText(it).resolve() } ?: notAvailableText())
         }
         if (status.storageFailed) {
             Spacer(Modifier.height(8.dp))
@@ -902,7 +907,7 @@ private fun Counter(label: String, value: Long?, color: Color? = null) {
             if (color != null) {
                 Icon(AppIcons.Warning, contentDescription = stringResource(Res.string.storage_problem), tint = color, modifier = Modifier.size(18.dp))
             }
-            Text(value?.toString() ?: NO_VALUE, style = MaterialTheme.typography.titleLarge, color = color ?: MaterialTheme.colorScheme.onSurface)
+            Text(value?.toString() ?: notAvailableText(), style = MaterialTheme.typography.titleLarge, color = color ?: MaterialTheme.colorScheme.onSurface)
         }
         FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -914,7 +919,7 @@ private fun todayMean(today: TodaySoFar): String =
     if (today.metric.basis != null) {
         fmtPm(today.primaryMean.toDouble())
     } else {
-        fmt(LocalTodayUnits.current.value(today.primaryMean.toDouble(), today.metric.unit))
+        valueText(LocalTodayUnits.current.value(today.primaryMean.toDouble(), today.metric.unit))
     }
 
 /**
@@ -947,20 +952,20 @@ internal fun DeviceInfoCard(
         )
         if (level.detailed) {
             Spacer(Modifier.height(8.dp))
-            StatLine(stringResource(Res.string.device_firmware), info?.fw ?: NO_VALUE)
-            StatLine(stringResource(Res.string.device_protocol), info?.proto?.let { "v$it" } ?: NO_VALUE)
+            StatLine(stringResource(Res.string.device_firmware), info?.fw ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_protocol), info?.proto?.let { "v$it" } ?: notAvailableText())
         }
         if (level.developer) {
-            StatLine(stringResource(Res.string.device_schema), stringResource(Res.string.device_schema_cols, info?.schema ?: NO_VALUE, info?.cols?.toString() ?: NO_VALUE))
-            StatLine(stringResource(Res.string.device_thing), info?.thing ?: NO_VALUE)
-            StatLine(stringResource(Res.string.device_id), info?.dev ?: NO_VALUE)
-            StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: NO_VALUE)
-            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: NO_VALUE)
-            StatLine(stringResource(Res.string.device_max_read), info?.maxRead?.let { "$it B" } ?: stringResource(Res.string.device_default))
+            StatLine(stringResource(Res.string.device_schema), stringResource(Res.string.device_schema_cols, info?.schema ?: notAvailableText(), info?.cols?.toString() ?: notAvailableText()))
+            StatLine(stringResource(Res.string.device_thing), info?.thing ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_id), info?.dev ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_max_read), info?.maxRead?.let { stringResource(SharedRes.string.unit_bytes, it.toString()) } ?: stringResource(Res.string.device_default))
             val payload = (connection as? ConnectionState.Ready)?.mtu?.takeIf { it > 3 }?.let { stringResource(Res.string.device_payload, it - 3) }
             StatLine(
                 stringResource(Res.string.device_link),
-                spokenList(listOfNotNull(transport?.labelText(), payload), listSeparator()).ifEmpty { NO_VALUE },
+                spokenList(listOfNotNull(transport?.labelText(), payload), listSeparator()).ifEmpty { notAvailableText() },
             )
             if (configReadAtEpochMs != null) {
                 val label = stringResource(Res.string.device_config_read)

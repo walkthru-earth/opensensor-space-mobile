@@ -101,6 +101,9 @@ import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.resources.unit_gigabytes
 import space.opensensor.strings.resources.unit_kilobytes
 import space.opensensor.strings.resources.unit_megabytes
+import space.opensensor.strings.resources.uptime_days_hours
+import space.opensensor.strings.resources.uptime_hours_minutes
+import space.opensensor.strings.resources.uptime_minutes_seconds
 import space.opensensor.units.ByteUnit
 import space.opensensor.units.byteSize
 
@@ -254,6 +257,18 @@ fun bytesText(bytes: Long): UiText {
         ByteUnit.GB -> Res.string.unit_gigabytes
     }
     return UiText.of(res, size.number)
+}
+
+/** How long a sensor has been on, its two largest units, `1d 4h`, `2h 3m` or `1m 5s`. */
+fun uptimeText(seconds: Long): UiText {
+    val days = seconds / 86_400
+    val hours = seconds % 86_400 / 3600
+    val minutes = seconds % 3600 / 60
+    return when {
+        days > 0 -> UiText.of(Res.string.uptime_days_hours, days, hours)
+        hours > 0 -> UiText.of(Res.string.uptime_hours_minutes, hours, minutes)
+        else -> UiText.of(Res.string.uptime_minutes_seconds, minutes, seconds % 60)
+    }
 }
 
 private fun Long.toCount(): Int = coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
