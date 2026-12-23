@@ -26,7 +26,7 @@ class OtherSensorsRenderTest {
     private var absent = ""
 
     private fun ComposeUiTest.show(live: String) {
-        val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" }
+        val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
         val state = TodayUiState(TodaySnapshot(info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict), live = LiveSample.parse(live)), DetailLevel.DETAILED)
         setContent {
             absent = stringResource(Res.string.sensor_absent)
@@ -40,7 +40,7 @@ class OtherSensorsRenderTest {
 
     @Test
     fun validSensorsShowTheirOwnValues() = runComposeUiTest {
-        show("""{"pms":4,"pm25":5.5,"sen":4,"m1":3.1,"m25":7.2,"m4":7.9,"m10":8.4,"co2":612,"sps":4,"s25":9.3}""")
+        show("""{"st":4,"pm25":5.5,"sen":4,"m1":3.1,"m25":7.2,"m4":7.9,"m10":8.4,"co2":612,"sps":4,"s25":9.3}""")
         count("SEN63C", 1)
         count("SPS30", 1)
         count("7.2 µg/m³", 1)
@@ -51,7 +51,7 @@ class OtherSensorsRenderTest {
 
     @Test
     fun anAbsentSensorSaysSoAndAWarmingOneHasNoValue() = runComposeUiTest {
-        show("""{"pms":4,"pm25":5.5,"sen":0,"m25":0,"co2":0,"sps":1,"s25":0}""")
+        show("""{"st":4,"pm25":5.5,"sen":0,"m25":0,"co2":0,"sps":1,"s25":0}""")
         count("SEN63C", 1)
         count(absent, 1)
         count("SEN63C PM2.5", 0, substring = true)

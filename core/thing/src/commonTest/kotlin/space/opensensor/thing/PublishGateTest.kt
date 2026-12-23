@@ -267,7 +267,7 @@ class PublishGateTest {
 
     private fun cleared(check: PublishCheck): Publication = assertIs<PublishCheck.Cleared>(check, "cleared, not $check").publication
 
-    private val template = checkNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
+    private val template = checkNotNull(BundledCatalog.template("66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"))
 
     private fun footer(thing: String) = OpenSensorFooter(
         sampleIntervalMs = 10_000,

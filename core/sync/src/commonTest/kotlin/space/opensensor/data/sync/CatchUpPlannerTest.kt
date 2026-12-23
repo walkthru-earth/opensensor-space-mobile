@@ -53,6 +53,16 @@ class CatchUpPlannerTest {
         assertEquals(listOf(FileIdentity.of(thing, n, shaA)), result.uploaded)
     }
 
+    /** Only the archive of this Thing decides. The same bytes held for another Thing are not this file. */
+    @Test
+    fun theSameBytesInTheArchiveOfAnotherThingDoNotCount() {
+        val remote = raw(name(15, "1000"), sha = shaA)
+        val elsewhere = archived(name(15, "1000", other)).copy(thing = other)
+        val result = plan(listOf(remote), elsewhere)
+        assertEquals(listOf(remote), result.toFetch.map { it.remote })
+        assertTrue(result.uploaded.isEmpty())
+    }
+
     @Test
     fun sameNameWithOtherChecksumIsAConflictThatKeepsTheArchivedCopy() {
         val n = name(15, "1000")

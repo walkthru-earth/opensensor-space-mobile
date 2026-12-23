@@ -89,7 +89,7 @@ class SensirionQcTest {
         assertEquals("air-qc-v2", checks.getValue("").id, "the Plantower rules keep their id, so no day of theirs rebuilds again")
         assertEquals(0, checks.getValue("").notes)
         val sps = checks.getValue("sps30") as SensirionQc
-        assertEquals("sps30_device_status", sps.status)
+        assertEquals("sps30_flags", sps.status)
         assertNull(sps.rh, "the SPS30 has no humidity and takes none of another particle sensor")
     }
 

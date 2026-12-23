@@ -10,8 +10,6 @@ import kotlinx.coroutines.sync.withLock
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
-import space.opensensor.archive.ClockAnchorStore
-import space.opensensor.archive.EmptyClockAnchorStore
 import space.opensensor.data.history.parquet.ParquetFile
 
 /**
@@ -22,7 +20,6 @@ import space.opensensor.data.history.parquet.ParquetFile
 class MemoryTiers(
     private val store: ArchiveStore,
     private val index: ArchiveIndex,
-    private val clockAnchors: ClockAnchorStore = EmptyClockAnchorStore,
     private val templates: FileTemplates = FileTemplates.SERVED,
 ) : HistoryTiers {
     private class Day(val signature: String, val buckets: Map<Resolution, Map<String, List<TierBucket>>>)
@@ -55,21 +52,20 @@ class MemoryTiers(
         index.observeThing(thing).mapLatest { records -> build(thing, records.filter { it.thing == thing && it.isIndexed }) }
 
     private suspend fun build(thing: String, own: List<ArchiveRecord>): Map<Long, Day> = mutex.withLock {
-        val anchors = TimeEstimate.anchors(own.map { it.info() }, clockAnchors.anchors(thing))
         val out = HashMap<Long, Day>()
         for ((day, files) in ThingDays.sourcesByDay(own) { it }) {
             val sig = DeriveSignature.of(files, templates)
             val cached = cache[thing to day]
-            out[day] = if (cached?.signature == sig) cached else decode(thing, day, files, anchors, sig).also { cache[thing to day] = it }
+            out[day] = if (cached?.signature == sig) cached else decode(thing, day, files, sig).also { cache[thing to day] = it }
         }
         cache.keys.removeAll { it.first == thing && it.second !in out }
         out
     }
 
-    private fun decode(thing: String, epochDay: Long, files: List<ArchiveRecord>, anchors: Map<String, TimeEstimate.Anchor>, sig: String): Day {
+    private fun decode(thing: String, epochDay: Long, files: List<ArchiveRecord>, sig: String): Day {
         decodedDays++
         val sources = files.map { src -> DailyParquetSource(src) { ParquetFile.open(store.reader(src.key), src.name) } }
-        val pass = DayPass.run(thing, epochDay, sources, sink = null, anchors = anchors, nowEpochS = 0, templates = templates)
+        val pass = DayPass.run(thing, epochDay, sources, sink = null, nowEpochS = 0, templates = templates)
         val buckets = pass.buckets.groupBy { it.resolution }.mapValues { (_, list) ->
             val perMetric = HashMap<String, MutableList<TierBucket>>()
             for (b in list) for ((id, t) in b.tierBuckets()) perMetric.getOrPut(id) { ArrayList() } += t

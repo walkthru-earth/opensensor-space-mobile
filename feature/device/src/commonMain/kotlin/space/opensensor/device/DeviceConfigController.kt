@@ -782,10 +782,10 @@ class DeviceConfigController(
 
     /**
      * Save the fitted module from its sticker. Only a PMS5003T sticker with a real batch date is
-     * sent. The phone keeps its record only after the board echoes the same vendor, model, serial
-     * and estimate switch.
+     * sent. The phone keeps its record only after the board echoes the same vendor, model and
+     * serial.
      */
-    fun saveSensor(sticker: String, batchEstimate: Boolean, stickerSource: String) {
+    fun saveSensor(sticker: String, stickerSource: String) {
         val label = SensorLabel.parse(sticker)
         if (label == null || label.model != SUPPORTED_MODEL) {
             _notices.tryEmit(DeviceConfigNotice.StickerInvalid)
@@ -797,7 +797,7 @@ class DeviceConfigController(
             return
         }
         val patch = try {
-            ConfigPatch.build { sensorIdentity(label.serial, batchEstimate) }
+            ConfigPatch.build { sensorIdentity(label.serial) }
         } catch (e: ConfigValidationException) {
             _notices.tryEmit(DeviceConfigNotice.Problem(e.problem))
             return
@@ -807,13 +807,13 @@ class DeviceConfigController(
             try {
                 val acknowledged = source.applySensorConfig(patch).config.sensor
                 val confirmed = acknowledged?.serial == label.serial && acknowledged.model == label.model &&
-                    acknowledged.vendor == label.vendor && acknowledged.batchCandidate == (if (batchEstimate) 1 else 0)
+                    acknowledged.vendor == label.vendor
                 if (!confirmed) {
                     _notices.tryEmit(DeviceConfigNotice.SensorNotConfirmed)
                     return@launch
                 }
                 source.recordSensor(label.serial, label.vendor, label.model, label.batch, stickerSource)
-                _notices.tryEmit(DeviceConfigNotice.SensorSaved(batchEstimate))
+                _notices.tryEmit(DeviceConfigNotice.SensorSaved)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

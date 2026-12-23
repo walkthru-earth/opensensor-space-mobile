@@ -18,15 +18,12 @@ import space.opensensor.publicfeed.DiscoverCollection
  * properties gets it with no app change. A template that stores a Plantower CF=1 PM2.5 and RH gets the
  * US EPA corrected PM2.5 ([EpaPm25Correction], #92), a corrected view of its PM2.5 that shares its
  * scale and primary flag. Nothing stored changes. Scales come from the template and the registries,
- * never from this family. A Thing gets [BATCH_ESTIMATE] and [PARTICLES] by property too.
+ * never from this family. A Thing gets [PARTICLES] by property too.
  *
  * The EPA NowCast for short PM windows ([PmNowCast], #93) and the quality checks for suspect PM
  * readings ([QcRules], [LiveQc], #91) live here too, next to the correction.
  */
 object AirFamily : DerivedMetricProvider {
-    /** The board writes the unvalidated Plantower batch estimate ([AirProperty.BATCH_ESTIMATE]). */
-    val BATCH_ESTIMATE = Capability("batch-estimate")
-
     /** A Thing whose LIVE shows a physical PM2.5 ([AirProperty.PM25]) on the PM2.5 scale, the particle cards. */
     val PARTICLES = Capability("particles")
 
@@ -41,10 +38,10 @@ object AirFamily : DerivedMetricProvider {
      * itself reads columns by property ([AirColumns]).
      */
     const val PM25_CF1 = "pm25_cf1_ug_m3"
-    const val PM25_ATMOSPHERIC = "pm25_atmospheric_ug_m3"
+    const val PM25 = "pm25_ug_m3"
     const val RELATIVE_HUMIDITY = "relative_humidity_percent"
-    const val PM1_ATMOSPHERIC = "pm1_atmospheric_ug_m3"
-    const val PM10_ATMOSPHERIC = "pm10_atmospheric_ug_m3"
+    const val PM1 = "pm1_ug_m3"
+    const val PM10 = "pm10_ug_m3"
 
     /** The bundled CoreS3 count bin names, per 0.1 L, from the smallest size up, for tests. */
     val PARTICLE_BINS: List<String> = listOf("gt03", "gt05", "gt10", "gt25", "gt50", "gt100").map { "particles_${it}_per_01l" }
@@ -85,7 +82,6 @@ object AirFamily : DerivedMetricProvider {
 
     override fun capabilitiesOf(thing: Thing): Set<Capability> = buildSet {
         val air = thing.air ?: return@buildSet
-        if (air.batchEstimate != null) add(BATCH_ESTIMATE)
         if (thing.showsPm25Live(air)) add(PARTICLES)
     }
 

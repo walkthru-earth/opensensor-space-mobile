@@ -34,8 +34,7 @@
     <string name="msg_sensor_busy">اتصل بالمستشعر وانتظر حتى تنتهي مهامه.</string>
     <string name="msg_sensor_failed">لم يُحفظ الملصق. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="msg_sensor_not_confirmed">لم يؤكد المستشعر الملصق.</string>
-    <string name="msg_sensor_saved_off">حُفظ الملصق. تقدير الدفعة متوقف.</string>
-    <string name="msg_sensor_saved_on">حُفظ الملصق. تقدير الدفعة مفعّل.</string>
+    <string name="msg_sensor_saved">حُفظ الملصق.</string>
     <string name="pairing_default_pin">رمز PIN ما زال الافتراضي القديم. عيّن رمزًا جديدًا.</string>
     <string name="pairing_display">شاشة اكتُشفت عند أول تشغيل</string>
     <string name="pairing_fixed">رمز PIN ثابت. رمز واحد من 6 أرقام تختاره أنت. للمستشعرات التي بلا شاشة.</string>
@@ -67,10 +66,6 @@
     <string name="sensor_batch">دفعة معروفة</string>
     <string name="sensor_check_model">يقرأ هذا البرنامج الثابت مستشعرات Plantower PMS5003T. تحقّق من الطراز المطبوع على الوحدة المركّبة قبل الحفظ.</string>
     <string name="sensor_device_sticker">ملصق الجهاز</string>
-    <string name="sensor_estimate_explain">لهذه الدفعة فقط، التقدير هو %1$s ضعف عدد الجسيمات الأكبر من 0.3 µm في كل 0.1 L. إنه تقدير غير مُتحقَّق منه من الشركة المصنّعة للدفعة، وليس معايرة مرجعية. تبقى القراءة الخام متاحة.</string>
-    <string name="sensor_estimate_none">لا يوجد معامل دفعة مُراجَع لهذا الملصق.</string>
-    <string name="sensor_estimate_on">مفعّل، غير مُتحقَّق منه</string>
-    <string name="sensor_estimate_state">تقدير الدفعة</string>
     <string name="sensor_installed">وحدة الجسيمات المركّبة</string>
     <string name="sensor_mismatch">الملصق على المستشعر يختلف عن سجل هذا الهاتف. احفظه مرة أخرى.</string>
     <string name="sensor_model">الطراز</string>
@@ -84,7 +79,6 @@
     <string name="sensor_sticker">ملصق المستشعر</string>
     <string name="sensor_sticker_other_model">يمكن حفظ ملصقات %1$s فقط على هذا المستشعر.</string>
     <string name="sensor_sticker_invalid">المتوقع PMS5003T وتاريخ (YYYYMMDD) ومن 1 إلى 9 أرقام للوحدة.</string>
-    <string name="sensor_store_estimate">حفظ تقدير الدفعة الاختياري</string>
     <string name="sensor_title">مستشعر الجسيمات</string>
     <string name="sensor_vendor">الشركة المصنّعة</string>
     <string name="v1_body">تحتاج الإعدادات إلى برنامج ثابت أحدث. المزامنة ما زالت تعمل.</string>

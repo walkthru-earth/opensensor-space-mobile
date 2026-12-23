@@ -30,7 +30,7 @@ class HistoryRepositoryTest {
         AirFamily.install()
     }
 
-    private fun bytes(path: String) = migrateLegacyFooter(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
+    private fun bytes(path: String) = leanLayout(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
     private val dayStart = 1_789_603_200L // 2026-09-17T00:00Z
 
@@ -111,7 +111,7 @@ class HistoryRepositoryTest {
         assertEquals(27.93f, day.mean!!, 0.01f)
         assertEquals(105f / 8640f, day.coverage, 1e-6f)
         assertTrue(day.points.all { it.endS - it.startS == 10L })
-        // The light count is gated by its own status, not pms_status, and has no envelope.
+        // The light count is gated by its own status, not sensor_status, and has no envelope.
         val light = repo.observe(thing, MetricCatalog.shared.byId("light_ch0_raw")!!, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
         assertEquals(2.03f, light.mean!!, 0.01f)
         assertNull(light.points.first().min)

@@ -9,6 +9,7 @@ import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
 import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.model.Role
+import space.opensensor.model.StepId
 import space.opensensor.model.Thing
 import space.opensensor.model.ThingDatastream
 
@@ -24,8 +25,8 @@ import space.opensensor.model.ThingDatastream
  *   `opensensor:plausible_range` and `opensensor:valid_when` checks.
  * - [Capability.LIVE] is a resolved [thing].
  * - [Capability.CONFIG] is protocol v2 or later: pairing, Wi-Fi, LAN and bonds can be edited.
- * - [Capability.SENSOR_IDENTITY] is a template with the `sensor_serial_code` column, a board that
- *   stores the fitted sensor module's sticker (`sensor` config) and can opt in to a batch estimate.
+ * - [Capability.SENSOR_IDENTITY] is a template that lists the `sensor` settings section, a board that
+ *   stores the fitted sensor module's sticker (`sensor` config). The serial goes to the file footer.
  * - Every other capability is a family's ([DerivedMetricProvider.capabilitiesOf]), from the
  *   providers [Metrics] installed.
  */
@@ -51,8 +52,8 @@ data class DeviceCapabilities(
     val ambientTemperature: Boolean get() = temperature?.datastream?.role == Role.PHYSICAL_MEASUREMENT
 
     companion object {
-        /** The column that holds the fitted sensor module's sticker serial. */
-        const val SENSOR_SERIAL_COLUMN = "sensor_serial_code"
+        /** The `firmware.settings` section of the fitted sensor module's sticker. */
+        private val SENSOR_SECTION = StepId("sensor")
 
         /** Nothing known yet (no `INFO`): no live interpretation, no configuration. */
         val NONE = DeviceCapabilities(thing = null, capabilities = emptySet())
@@ -75,7 +76,7 @@ data class DeviceCapabilities(
         fun capabilitiesOf(thing: Thing?, proto: Int, providers: List<DerivedMetricProvider> = Metrics.providers): Set<Capability> = buildSet {
             if (proto >= 2) add(Capability.CONFIG)
             if (thing == null) return@buildSet
-            if (thing.datastream(SENSOR_SERIAL_COLUMN) != null) add(Capability.SENSOR_IDENTITY)
+            if (thing.template.setup.settings.any { it.id == SENSOR_SECTION }) add(Capability.SENSOR_IDENTITY)
             add(Capability.LIVE)
             providers.forEach { addAll(it.capabilitiesOf(thing)) }
         }

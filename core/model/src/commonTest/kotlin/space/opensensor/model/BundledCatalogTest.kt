@@ -13,12 +13,12 @@ class BundledCatalogTest {
     private val indexFile = "templates/index.json"
 
     // The current digests, opensensor-space-firmware docs/shared/templates (#86). A desc move keeps them.
-    private val cores3Dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
-    private val waveshareDict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"
+    private val cores3Dict = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"
+    private val waveshareDict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"
 
     // CrowPanel and ePaper-3.97 are bundled with no reviewed profile, so they render with a derived one.
-    private val crowpanelDict = "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243"
-    private val epaper397Dict = "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db"
+    private val crowpanelDict = "4d346d345f8035bdf6e51f88e28e182223ef916e125bb33f7febc8e03907ed12"
+    private val epaper397Dict = "158c62c61074d1d1cd48622792f693b94f24255b8c3ae8d52e5ac0f9ad923c63"
     private val unknownDict = "a".repeat(64)
     private val cores3File = "templates/m5stack-cores3/$cores3Dict.json"
     private val waveshareFile = "templates/waveshare-esp32-s3-sim7670g/$waveshareDict.json"
@@ -56,42 +56,18 @@ class BundledCatalogTest {
         }
     }
 
+    /** Firmware decision 0008. A name means one thing on every board, so one reader reads all of them. */
     @Test
-    fun theBundledCores3TemplateKeepsTheReviewedA017edfColumns() {
-        // The a017edf bytes carry the retired e5060fb7 digest. The firmware bytes keep every fact it
-        // reviewed and only add what it left out, a unit, property, aggregate, code classes or a display
-        // hint (title, Arabic title, class titles, decimals, group, scale or bitfields). A unit
-        // of 1 now sits in the column, so the firmware drops its unit label. A plausible range may only
-        // widen, as the board temperature range did to the BMI270 rating of -40 to 85. Dictionary v7
-        // replaces the two H3 centre columns with location_source and geometry, and the sensor board
-        // follows the schema name.
-        val reviewed = BoardTemplate.parse(CORES3_TEMPLATE)
-        val bundled = assertNotNull(BundledCatalog.template(cores3Dict))
-        val replaced = setOf("h3_center_lat_e7", "h3_center_lon_e7")
-        reviewed.datastreams.filterNot { it.name in replaced }.forEach { column ->
-            val b = assertNotNull(bundled.datastream(column.name), column.name)
-            val filled = column.copy(
-                sensor = column.sensor?.copy(board = b.sensor?.board),
-                fieldId = b.fieldId,
-                unit = column.unit ?: b.unit,
-                property = column.property ?: b.property,
-                aggregate = column.aggregate ?: b.aggregate,
-                classes = column.classes.ifEmpty { b.classes }.map { c ->
-                    val firmware = b.classes.firstOrNull { it.value == c.value && it.name == c.name }
-                    c.copy(title = c.title ?: firmware?.title, description = c.description ?: firmware?.description)
-                },
-                unitLabel = column.unitLabel?.takeIf { it != b.unit },
-                plausibleRange = column.plausibleRange?.let { r -> b.plausibleRange?.takeIf { it.min <= r.min && it.max >= r.max } ?: r },
-                title = column.title ?: b.title,
-                titleI18n = column.titleI18n.ifEmpty { b.titleI18n },
-                decimals = column.decimals ?: b.decimals,
-                group = column.group ?: b.group,
-                scale = column.scale ?: b.scale,
-                bitfields = column.bitfields.ifEmpty { b.bitfields },
-            )
-            assertEquals(filled, b, column.name)
+    fun aColumnNameHasOneTypeOneFieldIdAndOneUnitOnEveryBoard() {
+        val byName = BundledCatalog.templates.flatMap { it.datastreams }.groupBy { it.name }
+        byName.forEach { (name, columns) ->
+            assertEquals(1, columns.map { Triple(it.type, it.fieldId, it.unit) }.toSet().size, name)
         }
-        reviewed.liveKeys.forEach { (column, key) -> assertEquals(key, bundled.liveKeys[column], column) }
+        val ids = byName.values.map { assertNotNull(it.first().fieldId, it.first().name) }
+        assertEquals(ids.size, ids.toSet().size, "two names share a field id")
+        BundledCatalog.templates.forEach { t ->
+            assertTrue(t.datastreams.map { it.name }.containsAll(listOf("event_time_utc_us", "boot_id", "sequence", "sensor_status", "pm25_ug_m3")), t.id)
+        }
     }
 
     @Test
@@ -113,8 +89,8 @@ class BundledCatalogTest {
     fun theBundledJoinReadsTheRegistry() {
         val thing = assertNotNull(BundledCatalog.thing("s1", waveshareDict))
         assertEquals("air-mood", thing.profile.hero)
-        assertEquals("pm25_atmospheric_ug_m3", thing.primary?.name)
-        val pm25 = thing.datastream("pm25_atmospheric_ug_m3")!!
+        assertEquals("pm25_ug_m3", thing.primary?.name)
+        val pm25 = thing.datastream("pm25_ug_m3")!!
         assertEquals("PM2.5 mass concentration · PMS5003T", pm25.label("en"))
         assertEquals("تركيز كتلة الجسيمات PM2.5 · PMS5003T", pm25.label("ar"))
         assertEquals("µg/m³", pm25.displayUnit)
@@ -127,15 +103,14 @@ class BundledCatalogTest {
     fun theCrowPanelDerivesItsProfileFromTheRegistry() {
         val thing = assertNotNull(BundledCatalog.thing("s1", crowpanelDict))
         assertNull(thing.profile.hero)
-        // No template primary, so the first measurement with a registry scale.
-        assertEquals("pm25_mass_ug_m3", thing.primary?.name)
-        val pm25 = thing.datastream("pm25_mass_ug_m3")!!
+        assertEquals("pm25_ug_m3", thing.primary?.name)
+        val pm25 = thing.datastream("pm25_ug_m3")!!
         assertEquals("PM2.5 mass concentration", pm25.label("en"))
         assertEquals("µg/m³", pm25.displayUnit)
         assertEquals(1, pm25.decimals)
         assertEquals("who-2021-pm25", pm25.scale?.id)
-        assertEquals("who-2021-pm10", thing.datastream("pm10_mass_ug_m3")!!.scale?.id)
-        listOf("pm1_mass_ug_m3", "pm4_mass_ug_m3", "co2_ppm").forEach { assertNull(thing.datastream(it)!!.scale, it) }
+        assertEquals("who-2021-pm10", thing.datastream("pm10_ug_m3")!!.scale?.id)
+        listOf("pm1_ug_m3", "pm4_ug_m3", "co2_ppm").forEach { assertNull(thing.datastream(it)!!.scale, it) }
         assertEquals("ppm", thing.datastream("co2_ppm")!!.displayUnit)
         assertEquals(0, thing.datastream("co2_ppm")!!.decimals)
         assertEquals("°C", thing.datastream("ambient_temperature_c")!!.displayUnit)
@@ -147,8 +122,8 @@ class BundledCatalogTest {
         val served = BoardTemplate.parse(json, desc = DESC_B)
         val thing = assertNotNull(BundledCatalog.thing("s1", unknownDict, desc = DESC_B, served = listOf(served)))
         assertNull(thing.profile.hero)
-        assertEquals("PM2.5 mass concentration · PMS5003T", thing.datastream("pm25_atmospheric_ug_m3")!!.label("en"))
-        assertEquals("µg/m³", thing.datastream("pm25_atmospheric_ug_m3")!!.displayUnit)
+        assertEquals("PM2.5 mass concentration · PMS5003T", thing.datastream("pm25_ug_m3")!!.label("en"))
+        assertEquals("µg/m³", thing.datastream("pm25_ug_m3")!!.displayUnit)
         assertEquals("°C", thing.datastream("ambient_temperature_c")!!.displayUnit)
         // Nothing is hidden, so LIVE carries every key the template maps.
         assertEquals(served.liveKeys.values.toSet(), thing.live.keys)
@@ -169,7 +144,7 @@ class BundledCatalogTest {
     }
 
     @Test
-    fun theCores3LiveViewHidesTheAlwaysNullAmbientColumns() {
+    fun theCores3LiveViewHasNoAmbientColumns() {
         val live = assertNotNull(BundledCatalog.live(cores3Dict))
         assertFalse("t" in live.keys)
         assertFalse("rh" in live.keys)
@@ -200,8 +175,10 @@ class BundledCatalogTest {
 
     @Test
     fun anAirTemperatureWinsOverABoardTemperatureThatComesFirst() {
-        // CoreS3 lists imu_temperature_c (auxiliaryInformation) before ambient_temperature_c.
-        val template = assertNotNull(BundledCatalog.template(cores3Dict))
+        // A board that lists imu_temperature_c (auxiliaryInformation) before ambient_temperature_c.
+        val cores3 = assertNotNull(BundledCatalog.template(cores3Dict))
+        val ambient = assertNotNull(BundledCatalog.template(waveshareDict)?.datastream("ambient_temperature_c"))
+        val template = cores3.copy(datastreams = cores3.datastreams + ambient, liveKeys = cores3.liveKeys + (ambient.name to "t"))
         val live = LiveColumns.of(template, AppProfile.derive(template))
         assertEquals("t", live.temperature?.liveKey)
     }
@@ -214,7 +191,7 @@ class BundledCatalogTest {
         assertTrue("PM2.5" in template.keywords)
         val state = template.datastream("battery_health_state")!!
         assertTrue(state.classOf(0)!!.nodata)
-        assertTrue(template.datastream("pms_status")!!.classes.isNotEmpty())
+        assertTrue(template.datastream("sensor_status")!!.classes.isNotEmpty())
     }
 
     @Test
@@ -222,7 +199,7 @@ class BundledCatalogTest {
         val index = ModelJson.parseTemplateIndex(BundledFiles.files.getValue("templates/index.json")).associate { it.dict to it.desc }
         assertEquals(index.getValue(cores3Dict), BundledCatalog.template(cores3Dict)?.key?.desc)
         assertEquals(index.getValue(waveshareDict), BundledCatalog.template(waveshareDict)?.key?.desc)
-        assertEquals(listOf("cores3-telemetry-v6", "waveshare-sim7670g-telemetry-v7", "crowpanel-epaper-telemetry-v1", "waveshare-epaper-397-telemetry-v1"), BundledCatalog.templates.map { it.schema })
+        assertEquals(listOf("waveshare-epaper-397-telemetry-v2", "crowpanel-epaper-telemetry-v2", "cores3-telemetry-v7", "waveshare-sim7670g-telemetry-v8"), BundledCatalog.templates.map { it.schema })
     }
 
     @Test
@@ -247,7 +224,7 @@ class BundledCatalogTest {
     @Test
     fun theIndexSchemaMustMatchTheTemplateSchema() {
         val index = BundledFiles.files.getValue(indexFile)
-        val renamed = index.replace("\"schema\": \"cores3-telemetry-v6\"", "\"schema\": \"cores3-telemetry-v99\"")
+        val renamed = index.replace("\"schema\": \"cores3-telemetry-v7\"", "\"schema\": \"cores3-telemetry-v99\"")
         assertTrue(renamed != index)
         val error = assertFailsWith<IllegalArgumentException> { BundledCatalog.templatesOf(BundledFiles.files + (indexFile to renamed)) }
         assertTrue("schema" in error.message.orEmpty(), error.message)
@@ -263,7 +240,7 @@ class BundledCatalogTest {
     @Test
     fun aRealFirmwareDescResolvesWithoutADict() {
         // The desc firmware writes in template.sha256 for the CoreS3 template.
-        val desc = "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319"
+        val desc = "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13"
         val template = assertNotNull(BundledCatalog.templateByDesc(desc))
         assertEquals(cores3Dict, template.dict)
         assertEquals(desc, template.key.desc)

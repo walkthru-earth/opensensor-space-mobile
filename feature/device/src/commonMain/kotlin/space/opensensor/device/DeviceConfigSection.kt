@@ -63,8 +63,7 @@ import space.opensensor.device.resources.msg_board_action_sent
 import space.opensensor.device.resources.msg_sensor_busy
 import space.opensensor.device.resources.msg_sensor_failed
 import space.opensensor.device.resources.msg_sensor_not_confirmed
-import space.opensensor.device.resources.msg_sensor_saved_off
-import space.opensensor.device.resources.msg_sensor_saved_on
+import space.opensensor.device.resources.msg_sensor_saved
 import space.opensensor.device.resources.msg_sticker_invalid
 import space.opensensor.device.resources.msg_wifi_still_joining
 import space.opensensor.device.resources.pairing_none_button
@@ -151,7 +150,7 @@ sealed interface DeviceConfigAction {
 
     /** Sends the changed values of one settings section, then reads page 7 back. */
     data class SaveBoard(val fields: List<PlanField>) : DeviceConfigAction
-    data class SaveSensor(val sticker: String, val batchEstimate: Boolean, val source: String) : DeviceConfigAction
+    data class SaveSensor(val sticker: String, val source: String) : DeviceConfigAction
 
     /** Reads the upload pages again after a failed read. */
     data object UploadRetryRead : DeviceConfigAction
@@ -220,7 +219,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         DeviceConfigAction.RequestRotateToken -> requestRotateToken()
         DeviceConfigAction.ReconnectOverBluetooth -> reconnectOverBluetooth()
         DeviceConfigAction.RequestForgetBonds -> requestForgetBonds()
-        is DeviceConfigAction.SaveSensor -> saveSensor(action.sticker, action.batchEstimate, action.source)
+        is DeviceConfigAction.SaveSensor -> saveSensor(action.sticker, action.source)
         is DeviceConfigAction.BoardValue -> editBoard(action.key, action.value)
         is DeviceConfigAction.BoardAction -> requestBoardAction(action.action)
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
@@ -297,7 +296,7 @@ fun LazyListScope.deviceSettingsItems(
                     state = state,
                     scan = scan,
                     onScan = if (canScan) ({ onAction(DeviceConfigAction.ScanSticker) }) else null,
-                    onSave = { sticker, batch, source -> onAction(DeviceConfigAction.SaveSensor(sticker, batch, source)) },
+                    onSave = { sticker, source -> onAction(DeviceConfigAction.SaveSensor(sticker, source)) },
                 )
             }
             is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
@@ -378,7 +377,7 @@ suspend fun deviceConfigNoticeText(notice: DeviceConfigNotice): String = when (n
     )
     DeviceConfigNotice.StickerInvalid -> getString(Res.string.msg_sticker_invalid)
     DeviceConfigNotice.SensorBusy -> getString(Res.string.msg_sensor_busy)
-    is DeviceConfigNotice.SensorSaved -> getString(if (notice.batchEstimate) Res.string.msg_sensor_saved_on else Res.string.msg_sensor_saved_off)
+    DeviceConfigNotice.SensorSaved -> getString(Res.string.msg_sensor_saved)
     DeviceConfigNotice.SensorNotConfirmed -> getString(Res.string.msg_sensor_not_confirmed)
     DeviceConfigNotice.SensorFailed -> getString(Res.string.msg_sensor_failed)
     is DeviceConfigNotice.Device -> notice.message.text().load()

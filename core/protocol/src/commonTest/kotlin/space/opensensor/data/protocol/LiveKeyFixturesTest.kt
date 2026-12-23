@@ -18,10 +18,10 @@ class LiveKeyFixturesTest {
     private data class FixtureBuild(val board: String, val digest: String, val keys: List<String>)
 
     private val current = listOf(
-        FixtureBuild("cores3", "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "n5", "n10", "imu_t", "als", "lst", "vbus", "bat", "pct", "chg", "t", "rh")),
-        FixtureBuild("waveshare", "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8", listOf("seq", "mono", "utc", "pms", "c1", "c25", "c10", "pm1", "pm25", "pm10", "n03", "n05", "n1", "n25", "t", "rh", "bat", "pct", "bstate", "sen", "m1", "m25", "m4", "m10", "co2", "sps", "s25")),
-        FixtureBuild("crowpanel", "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
-        FixtureBuild("epaper397", "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db", listOf("seq", "mono", "utc", "sen", "m1", "m25", "m4", "m10", "t", "rh", "co2")),
+        FixtureBuild("cores3", "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6", listOf("utc", "seq", "st", "pm1", "pm25", "pm10", "c1", "c25", "c10", "n03", "n05", "n1", "n25", "n5", "n10", "imu_t", "als", "lst", "vbus", "bat", "pct", "chg")),
+        FixtureBuild("waveshare", "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c", listOf("utc", "seq", "st", "pm1", "pm25", "pm10", "t", "rh", "c1", "c25", "c10", "n03", "n05", "n1", "n25", "bat", "pct", "bstate", "sen", "m1", "m25", "m10", "m4", "co2", "sps", "s25")),
+        FixtureBuild("crowpanel", "4d346d345f8035bdf6e51f88e28e182223ef916e125bb33f7febc8e03907ed12", listOf("utc", "seq", "st", "pm1", "pm25", "pm10", "pm4", "t", "rh", "co2")),
+        FixtureBuild("epaper397", "158c62c61074d1d1cd48622792f693b94f24255b8c3ae8d52e5ac0f9ad923c63", listOf("utc", "seq", "st", "pm1", "pm25", "pm10", "pm4", "t", "rh", "co2")),
     )
 
     /** Released digests the app no longer bundles. Boards on them get no LIVE view until reflashed. */
@@ -43,10 +43,11 @@ class LiveKeyFixturesTest {
         "a8605aafb6f76b794e9e7fb32927be6d203afeeb14527206c0e49c1eb0436809", // Waveshare dictionary waveshare-sim7670g-telemetry-v8, before the salted dev
         "e7279c4edbe87071e4a51889124a43d7ffcd1977c79c8575887ae35bdee10903", // CrowPanel dictionary crowpanel-epaper-telemetry-v1, before the salted dev
         "c99e8c9551568c4e98dd47663b98cec4f3b25c856aa94b5d8dd878bd6a655d40", // Waveshare dictionary waveshare-sim7670g-telemetry-v9, without SEN63C and SPS30
+        "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309", // CoreS3 dictionary cores3-telemetry-v9, before the lean columns
+        "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8", // Waveshare dictionary waveshare-sim7670g-telemetry-v10, before the lean columns
+        "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243", // CrowPanel, before the lean columns
+        "ebe7a1c200fb2e94d94df6dd6bb1bde8a6633fa6efe34b48e2d833de8bb727db", // Waveshare e-Paper 3.97, before the lean columns
     )
-
-    /** The CoreS3 contract maps `t` and `rh` but they are always null there, so its profile hides them. */
-    private val cores3AlwaysNull = setOf("t", "rh")
 
     @Test
     fun `every current digest has a bundled template with the fixture LIVE keys in board order`() {
@@ -61,8 +62,7 @@ class LiveKeyFixturesTest {
     fun `every current digest shows the fixture LIVE keys of its board`() {
         current.forEach { build ->
             val thing = assertNotNull(BundledCatalog.thing("thing", build.digest), "${build.board} has no LIVE thing")
-            val expected = if (build.board == "cores3") build.keys.toSet() - cores3AlwaysNull else build.keys.toSet()
-            assertEquals(expected, thing.live.keys, build.board)
+            assertEquals(build.keys.toSet(), thing.live.keys, build.board)
         }
     }
 

@@ -17,7 +17,6 @@ class FileSummaryTest {
         val s = FileSummary.of("data_0930.parquet", ParquetFile.wrap(bytes("device/v3-board-2rg-105rows.parquet")), templates = CoreS3Files)
         assertEquals(105, s.rows)
         assertEquals(105, s.timedRows)
-        assertEquals(0, s.estimatedRows)
         assertFalse(s.untimed)
         assertEquals(1_789_638_155L, s.firstS) // 2026-09-17T09:42:35Z
         assertEquals(1_789_639_195L, s.lastS) // 09:59:55Z
@@ -33,16 +32,13 @@ class FileSummaryTest {
     }
 
     @Test
-    fun `an unsynced file without an anchor still has readings but no place on the timeline`() {
+    fun `an old file without UTC has rows but no place on the timeline and no reading`() {
         val s = FileSummary.of("data_unsynced.parquet", ParquetFile.wrap(bytes("device/v2-none-90rows-unsynced.parquet")), templates = CoreS3Files)
         assertEquals(90, s.rows)
         assertEquals(0, s.timedRows)
-        assertEquals(0, s.estimatedRows)
         assertTrue(s.untimed)
         assertNull(s.firstS)
-        assertNotNull(s.agg(LightMetric))
-        val c = s.column(0, LightMetric)
-        assertNotNull(c.mean)
-        assertFalse(c.estimated)
+        assertNotNull(s.agg(LightMetric)) // CoreS3Files reads it, the app itself resolves no template for it
+        assertTrue(FileSummary.of("old.parquet", ParquetFile.wrap(bytes("device/v2-none-90rows-unsynced.parquet"))).metrics.isEmpty())
     }
 }

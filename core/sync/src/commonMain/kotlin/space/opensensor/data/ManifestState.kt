@@ -31,7 +31,7 @@ sealed interface ManifestState {
         override val last: Loaded get() = this
 
         /** The device's file count without the files [plan] ignores, which no row shows. */
-        fun shownCount(plan: SyncPlan?): Long = end.count - (plan?.ignored?.size ?: 0)
+        fun shownCount(plan: SyncPlan?): Long = end.count - (plan?.unread?.size ?: 0)
     }
 
     /** The most recent `LIST` failed with [message]; [last] remains visible as a previous snapshot. */
@@ -45,11 +45,11 @@ sealed interface ManifestState {
 
     /**
      * A success banner requires verified or user removed entries from this exact successful listing.
-     * Files of another Thing ([SyncPlan.otherThing]) and files with an ignored name ([SyncPlan.ignored]) do not count.
+     * Files of another Thing ([SyncPlan.otherThing]) and files with an ignored name ([SyncPlan.unread]) do not count.
      */
     fun confirmsAllSynced(plan: SyncPlan?): Boolean {
         if (this !is Loaded || plan == null) return false
-        val left = plan.otherThing + plan.ignored
+        val left = plan.otherThing + plan.unread
         val own = if (left.isEmpty()) files else left.toHashSet().let { out -> files.filter { it.name !in out } }
         if (own.isEmpty() || own.size != plan.entries.size) return false
         // SyncPlanner preserves FILE order. Compare directly without allocating a second index;

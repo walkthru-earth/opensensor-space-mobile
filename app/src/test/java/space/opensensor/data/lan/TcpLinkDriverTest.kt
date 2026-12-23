@@ -142,7 +142,7 @@ class TcpLinkDriverTest {
             when (req[0].toInt()) {
                 Opcode.LIST -> listOf(
                     FrameCodec.encode(Frame.File(100, "a.parquet")),
-                    FrameCodec.encode(Frame.LivePush("""{"seq":1,"pms":4,"pm25":9}""")),
+                    FrameCodec.encode(Frame.LivePush("""{"seq":1,"st":4,"pm25":9}""")),
                     FrameCodec.encode(Frame.File(200, "b.parquet")),
                     FrameCodec.encode(Frame.StatusPush("""{"up_s":42}""")),
                     FrameCodec.encode(Frame.ListEnd(2, 0, 1, 1)),

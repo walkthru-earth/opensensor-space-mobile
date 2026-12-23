@@ -34,6 +34,7 @@ import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.model.BoardTemplate
+import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Datastream
 import space.opensensor.model.Role
 import space.opensensor.model.TemplateKey
@@ -229,10 +230,12 @@ class HistoryControllerTest {
 
     @Test
     fun opensOnCorrectedPm25WhenTheArchiveHasIt() = runTest {
-        val c = controller(metricIds = setOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id, AirMetrics.HUMIDITY.id))
+        val waveshare = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+        val file = record("s1").copy(dictionarySha256 = waveshare.dict, templateSha256 = waveshare.key.desc)
+        val c = controller(metricIds = setOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id, AirMetrics.HUMIDITY.id), index = Index(listOf(file)))
         val s = c.state.first { !it.initializing && it.toS == lastDayEndS }
-        assertEquals(AirMetrics.PM25_CORRECTED, s.metric)
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM25), s.availableMetrics.take(2))
+        assertEquals(AirMetrics.PM25_CORRECTED.id, s.metric.id)
+        assertEquals(listOf(AirMetrics.PM25_CORRECTED.id, AirMetrics.PM25.id), s.availableMetrics.take(2).map { it.id })
     }
 
     @Test

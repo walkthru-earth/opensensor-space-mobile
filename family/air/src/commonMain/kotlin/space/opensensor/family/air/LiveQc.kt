@@ -11,32 +11,31 @@ import space.opensensor.model.Datastream
  *
  * A spike needs the row after it, so the newest sample can never be a spike. The flatline, PM2.5
  * above PM10 and high humidity checks apply as soon as their data is there. Only samples whose
- * sensor reports valid join the window. A sample read again (the same `seq` and `mono`) is not
+ * sensor reports valid join the window. A sample read again (the same `seq`) is not
  * added twice. Use one window per thing, a new thing needs a new window. LIVE carries no device
  * status, so the fan speed rule runs on stored rows only. A model without rules has no flag.
  */
 class LiveQc(private val capacity: Int = QcRules.FLATLINE_ROWS + 10) {
     private val rows = ArrayDeque<QcRow>()
-    private var last: Pair<Long?, Long?>? = null
+    private var last: Long? = null
     private var flags = QcFlags.NONE
 
     /**
      * Adds [live], received at [receivedAtMs], and returns the flags of the newest sample in the
-     * window, or [QcFlags.NONE] when [live] is missing or its sensor is not valid. A sample without
-     * `mono` takes [receivedAtMs] as its time.
+     * window, or [QcFlags.NONE] when [live] is missing or its sensor is not valid. The
+     * time of the sample is its own `utc`, else [receivedAtMs].
      */
     fun add(live: LiveReading?, receivedAtMs: Long?): Int {
         if (live == null || !live.pmValid) return QcFlags.NONE
         val procedure = live.thing.air?.pm25?.sensor?.procedure
         if (procedure in SensirionQc.PROCEDURES) return rowOf(live, 0L).run { SensirionQc.flags(pm25, pm10, rh, fanWarning = false) }
         if (procedure !in AirProperty.PLANTOWER) return QcFlags.NONE
-        val sample = live.sample
-        val id = sample.seq to sample.mono
-        if (id.first != null || id.second != null) {
-            if (id == last) return flags
-            last = id
+        val timeMs = live.value(LiveReading.EVENT_TIME_UTC_US)?.let { (it / 1_000).toLong() } ?: receivedAtMs ?: return QcFlags.NONE
+        val seq = live.sample.seq
+        if (seq != null) {
+            if (seq == last) return flags
+            last = seq
         }
-        val timeMs = sample.mono?.let { it / 1_000 } ?: receivedAtMs ?: return QcFlags.NONE
         rows.addLast(rowOf(live, timeMs))
         while (rows.size > capacity) rows.removeFirst()
         flags = QcRules.flags(rows.toList()).last()

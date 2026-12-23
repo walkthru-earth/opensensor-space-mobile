@@ -89,7 +89,6 @@ class DemoSensorTest {
             if (stream.classes.isNotEmpty()) assertTrue(stream.classes.any { it.value.toDouble() == value && !it.nodata }, "$key $value is no class")
         }
         assertNotNull(sample.seq)
-        assertNotNull(sample.mono)
     }
 
     @Test
@@ -126,7 +125,7 @@ class DemoSensorTest {
 
         // One key it does not know refuses the whole patch, like the firmware, so nothing applies.
         val refused = assertFailsWith<DeviceErrorException> {
-            session.setConfig(ConfigPatch.build { thingMobility(ThingMobility.FIXED).sensorIdentity("acme", "x1", "42", false) })
+            session.setConfig(ConfigPatch.build { thingMobility(ThingMobility.FIXED).sensorIdentity("acme", "x1", "42") })
         }
         assertEquals(ProtocolError.INVALID_CONFIG, refused.protocolError)
         assertEquals("moving", demo.mobility)

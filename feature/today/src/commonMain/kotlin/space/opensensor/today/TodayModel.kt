@@ -22,7 +22,6 @@ import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.Pm25NowCast
 import space.opensensor.family.air.QcFlags
 import space.opensensor.family.air.showsAirCards
-import space.opensensor.family.air.showsBatchEstimate
 import space.opensensor.settings.DetailLevel
 
 /** How the phone archive places this device's readings in time, for the Smart Sync card. */
@@ -136,9 +135,6 @@ data class TodayUiState(
     /** The particle reading (mood and PM2.5) applies to this device and sample. */
     val showsAirCards: Boolean get() = capabilities.showsAirCards(snapshot.live)
 
-    /** The board opted in to the unvalidated batch estimate and its dictionary is reviewed. */
-    val showsBatchEstimate: Boolean get() = capabilities.showsBatchEstimate(snapshot.config?.config?.sensor?.batchCandidate)
-
     /** The family presenter the app profile's `hero` or the Thing's capabilities pick, see [HeroRegistry]. */
     val presenter: FamilyPresenter = HeroRegistry.presenterFor(capabilities.thing?.profile?.hero, capabilities.capabilities)
 
@@ -172,7 +168,6 @@ enum class TodayCard(val key: String) {
     ENVIRONMENT("environment"),
     SMART_SYNC("smart-sync"),
     CLOCK("clock"),
-    BATCH_ESTIMATE("batch-estimate"),
     READINGS("readings"),
     PARTICLES("particles"),
 
@@ -188,9 +183,9 @@ enum class TodayCard(val key: String) {
 
 /**
  * Which cards Today shows, the same on both platforms. Simple has the hero, today so far and Smart
- * Sync. Detailed adds the board, storage, the batch estimate and the device card. Developer adds
+ * Sync. Detailed adds the board, storage and the device card. Developer adds
  * the clock. The
- * [FamilyPresenter] adds its own cards after today so far and after the batch estimate, so the air
+ * [FamilyPresenter] adds its own cards after today so far and before the board, so the air
  * family keeps its environment, readings and particle cards and any other thing gets one card of
  * its other readings. A thing with several sensors for one quantity gets a card of the other
  * sensors, whether the headline one answers or not. Conditional cards sit after the first one, so a
@@ -206,7 +201,6 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
     // The clock is set automatically. Only Developer sees its state.
     if (state.level.developer) add(TodayCard.CLOCK)
     if (state.level.detailed) {
-        if (state.showsBatchEstimate) add(TodayCard.BATCH_ESTIMATE)
         addAll(presenter.detailedCards(state))
         if (state.otherSensors.isNotEmpty()) add(TodayCard.SENSORS)
         if (presenter.boardTemperature(state) || state.power.battery != null) add(TodayCard.BOARD)

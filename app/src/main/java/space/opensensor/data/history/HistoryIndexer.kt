@@ -51,7 +51,6 @@ class HistoryIndexer internal constructor(
         store = FileArchiveStore(archive, Dispatchers.IO),
         index = RoomArchiveIndex(archivedFileDao),
         io = Dispatchers.IO,
-        clockAnchors = clockAnchors,
         writers = coordinator,
         log = { Log.i(TAG, it) },
         templates = templates,
@@ -66,15 +65,8 @@ class HistoryIndexer internal constructor(
     /** Indexes up to [limit] rows that need it. Returns how many rows were updated (0 means nothing is left). */
     suspend fun backfill(limit: Int = 100): Int = repair.backfill(limit)
 
-    /** Runs [backfill] until nothing is left, bounded, then the time-estimate pass. */
+    /** Runs [backfill] until nothing is left, bounded, then clears old time estimates. */
     suspend fun backfillAll(maxBatches: Int = 50) = repair.backfillAll(maxBatches)
-
-    /**
-     * §4.6 estimated spans for unsynced files whose boot later received a clock. Returns how many rows
-     * changed. Call it only inside a History pass, as [HistoryDeriver.deriveStale] does, since a derive
-     * reads these columns.
-     */
-    suspend fun estimateTimes(): Int = repair.estimateTimes()
 
     private companion object {
         const val TAG = "HistoryIndexer"

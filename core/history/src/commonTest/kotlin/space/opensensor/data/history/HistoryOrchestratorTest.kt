@@ -340,44 +340,6 @@ class HistoryOrchestratorTest {
     }
 
     @Test
-    fun timeEstimatesWaitForADeriveInFlight() = runTest {
-        waiting("a")
-        val history = orchestrator()
-        val inDerive = CompletableDeferred<Unit>()
-        val endDerive = CompletableDeferred<Unit>()
-        val derive = launch { history.derivePass { inDerive.complete(Unit); endDerive.await() } }
-        inDerive.await()
-
-        var estimated = false
-        val estimate = launch { history.estimateTimes(); estimated = true }
-        runCurrent()
-        assertFalse(estimated, "the estimates wait for the derive that reads them")
-        endDerive.complete(Unit)
-        derive.join()
-        estimate.join()
-        assertTrue(estimated)
-    }
-
-    @Test
-    fun aClockReceiptFollowUpEstimatesOnlyInsideAPassThenDerives() = runTest {
-        waiting("a")
-        val history = orchestrator()
-        val inDerive = CompletableDeferred<Unit>()
-        val endDerive = CompletableDeferred<Unit>()
-        val derive = launch { history.derivePass { inDerive.complete(Unit); endDerive.await() } }
-        inDerive.await()
-
-        val events = ArrayList<String>()
-        val followUp = launch { history.afterClockReceipt { history.derivePass { events += "derive after ${index.thingReads} estimate" } } }
-        runCurrent()
-        assertEquals(0, index.thingReads, "the estimates wait for the derive that reads them")
-        endDerive.complete(Unit)
-        derive.join()
-        followUp.join()
-        assertEquals(listOf("derive after 1 estimate"), events)
-    }
-
-    @Test
     fun startSweepsThenAppliesTheFeedQuotaThenIndexesWhatTheJanitorAdopted() = runTest {
         // A final on disk with no record, as a crash between commit and insert leaves it.
         val orphan = ArchiveRecord(thing, "thing=$thing/day/orphan.parquet", bytes.size.toLong(), 1, "s", 1, "fake")

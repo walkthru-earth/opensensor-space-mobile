@@ -75,10 +75,10 @@ class CopyRulesTest {
     @Test
     fun `Today owns the sensor state hints`() {
         // Today (`:feature:today`) owns the hints on both apps, keyed by the class name of the state.
-        val waveshare = DeviceInfo(dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+        val waveshare = DeviceInfo(dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
         val today = sharedStrings().getValue("today")
         for ((code, key) in listOf(0 to "pms_absent_hint", 1 to "pms_warming_hint", 2 to "pms_stale_hint", 3 to "pms_error_hint", 5 to "pms_mismatch_hint", 6 to "pms_sleeping_hint", 9 to "pms_other_hint")) {
-            val sample = LiveSample.parse("""{"pms":$code}""")
+            val sample = LiveSample.parse("""{"st":$code}""")
             val state = NowReading.of(DeviceCapabilities.from(waveshare).reading(sample)) as NowReading.SensorNotReady
             assertEquals("pms $code", today.getValue(key), state.hint)
         }

@@ -32,6 +32,15 @@ class DataFileNameTest {
     }
 
     @Test
+    fun aStacItemBesideADataFileIsASidecar() {
+        for (name in listOf("data_1300.json", "$day/data_1300_02.json")) {
+            assertTrue(DataFileName.isSidecar(name), name)
+            assertTrue(DataFileName.isIgnored(name), name)
+        }
+        for (name in listOf("data_1300.parquet", "data_1310.json", "collection.json", boot)) assertFalse(DataFileName.isSidecar(name), name)
+    }
+
+    @Test
     fun onlyAFurtherFileOfASlotHasANumber() {
         assertNull(DataFileName.furtherFile("$day/data_1300.parquet"))
         assertEquals(2, DataFileName.furtherFile("$day/data_1300_02.parquet"))

@@ -104,7 +104,7 @@ internal object IosArchive {
     /** The History tiers, Room's `metric_bucket`, which [deriver] keeps in step with the archive. */
     val tiers: HistoryTiers get() = database.tiers
     val reader: HistorySeriesReader by lazy {
-        HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, derived = DerivedDayReader(derivedStore, database.derivedDays))
+        HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derivedStore, database.derivedDays))
     }
 
     /**
@@ -113,12 +113,11 @@ internal object IosArchive {
      */
     val coordinator: DeviceCoordinator by lazy { DeviceCoordinator(pruned) }
 
-    /** The shared index repair. Only [history] and [deriver] run it, so no backfill or time estimate runs outside a pass. */
+    /** The shared index repair. Only [history] and [deriver] run it, so no backfill runs outside a pass. */
     private val repair by lazy {
         ArchiveIndexRepair(
             store,
             index,
-            clockAnchors = clockAnchors,
             writers = coordinator,
             onTemplateDigest = boardDescriptors::confirm,
             onTemplateLink = templateHrefs::request,
@@ -287,16 +286,9 @@ internal object IosArchive {
     )
     private var started = false
 
-    /**
-     * Estimating times opens every indexed footer and the rebuild touches every thing, so both run
-     * here, never under the sync lease that recorded the anchor. A first sync starts downloading at once.
-     */
-    private val anchorFollowUp by lazy { clockAnchorFollowUp(scope, history) { deriver.deriveStale() } }
-
-    /** Called under the SYNC or COMMAND lease. Only the anchor is saved there, the rest follows later. */
+    /** Called under the SYNC or COMMAND lease, so it only saves the receipt. */
     suspend fun recordClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
         deriver.persistClockAnchor(thing, boot, utcNs, monotonicUs)
-        anchorFollowUp.request()
     }
 
     /**
@@ -349,13 +341,6 @@ internal object IosArchive {
         }
     }
 }
-
-/**
- * The follow-up to a saved clock anchor, run on [scope] after each request. The shared
- * [HistoryOrchestrator.afterClockReceipt] runs the time estimates as one pass, then [derive].
- */
-internal fun clockAnchorFollowUp(scope: CoroutineScope, history: HistoryOrchestrator, derive: suspend () -> Unit): CoalescedWork =
-    CoalescedWork(scope, "clock anchor estimate") { history.afterClockReceipt(derive) }
 
 /**
  * The sync runner over the process archive, so History sees what it saves. Swift calls this once

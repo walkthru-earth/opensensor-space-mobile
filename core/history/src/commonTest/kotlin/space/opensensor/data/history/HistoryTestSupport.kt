@@ -19,10 +19,16 @@ expect fun rawFixtureBytes(path: String): ByteArray
 
 /**
  * Bytes of a fixture under `core/parquet/src/test/resources`, for example `parquet/expected.json`. A
- * device `.parquet` fixture predates the `opensensor` footer, so its old unprefixed keys are moved
- * into one by [migrateLegacyFooter] first. The app reads no unprefixed key (decision 25).
+ * device `.parquet` fixture is older than firmware decision 0008, so [leanLayout] writes its rows in the
+ * documented layout first. It is not real output of the new firmware. [oldFixtureBytes] keeps the old columns.
  */
-fun fixtureBytes(path: String): ByteArray = rawFixtureBytes(path).let { if (path.endsWith(".parquet")) migrateLegacyFooter(it) else it }
+fun fixtureBytes(path: String): ByteArray = rawFixtureBytes(path).let { if (path.endsWith(".parquet")) leanLayout(it) else it }
+
+/** The `.parquet` fixture at [path] with the columns the board wrote before decision 0008 and a footer without `clock`. */
+fun oldFixtureBytes(path: String): ByteArray = migrateLegacyFooter(rawFixtureBytes(path))
+
+/** The thing of the board that wrote the fixture at [path]. */
+fun fixtureThing(path: String): String = ParquetFile.wrap(rawFixtureBytes(path)).metadata.keyValueMetadata[LegacyFooterKeys.THING_ID].orEmpty()
 
 /** A fresh empty directory on the platform's file system, for a test that writes the derived tree. */
 expect fun newTestDir(prefix: String): String
@@ -87,29 +93,30 @@ const val HUMID_HOUR_S = 1_789_639_200L
 /**
  * #92. Five rows 10 s apart from [HUMID_HOUR_S], with CF=1 PM2.5 10, 250, 40, 41, 60, atmospheric
  * PM2.5 9, 170, 30, 31, 50 and RH 50, 80, null, 120, 50. The last row has a stale sensor. So the
- * corrected PM2.5 has two rows (10 at 50 percent, 250 at 80 percent) and the raw PM2.5 has four.
+ * corrected PM2.5 has two rows (10 at 50 percent, 250 at 80 percent) and the raw PM2.5 has four. It is a
+ * Waveshare file, the one board with a Plantower sensor and a humidity column.
  */
 fun humidPm25Parquet(thing: String = "thing-a"): ByteArray {
     val out = MemorySink()
     val w = ParquetWriter(
         out,
         listOf(
-            ParquetWriter.Column("event_time_utc_ns", ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.NANOS),
-            ParquetWriter.Column("pms_status", ParquetType.INT32),
-            ParquetWriter.Column("pm25_atmospheric_ug_m3", ParquetType.INT32),
-            ParquetWriter.Column("pm25_cf1_ug_m3", ParquetType.INT32),
+            ParquetWriter.Column("event_time_utc_us", ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+            ParquetWriter.Column("sensor_status", ParquetType.INT32),
+            ParquetWriter.Column("pm25_ug_m3", ParquetType.FLOAT),
+            ParquetWriter.Column("pm25_cf1_ug_m3", ParquetType.FLOAT),
             ParquetWriter.Column("relative_humidity_percent", ParquetType.FLOAT),
         ),
         ParquetCodec.UNCOMPRESSED,
-        keyValueMetadata = coreS3Footer(thing = thing),
+        keyValueMetadata = opensensorFooter(waveshareTemplate, thing = thing),
     )
     w.begin()
     w.rowGroup(
         listOf(
-            ColumnValues.Int64(LongArray(5) { (HUMID_HOUR_S + it * 10L) * 1_000_000_000L }, null),
+            ColumnValues.Int64(LongArray(5) { (HUMID_HOUR_S + it * 10L) * 1_000_000L }, null),
             ColumnValues.Int32(intArrayOf(4, 4, 4, 4, 2), null),
-            ColumnValues.Int32(intArrayOf(9, 170, 30, 31, 50), null),
-            ColumnValues.Int32(intArrayOf(10, 250, 40, 41, 60), null),
+            ColumnValues.Float32(floatArrayOf(9f, 170f, 30f, 31f, 50f), null),
+            ColumnValues.Float32(floatArrayOf(10f, 250f, 40f, 41f, 60f), null),
             ColumnValues.Float32(floatArrayOf(50f, 80f, 0f, 120f, 50f), booleanArrayOf(true, true, false, true, true)),
         ),
     )
@@ -130,8 +137,8 @@ val waveshareTemplate: space.opensensor.model.BoardTemplate = checkNotNull(space
 val CoreS3Files: FileTemplates = FileTemplates { _, _ -> coreS3Template }
 
 /** The `opensensor` footer entry of a file written under [template], with its dict, its desc and [intervalMs]. */
-fun opensensorFooter(template: space.opensensor.model.BoardTemplate, intervalMs: Long = 10_000, desc: String? = template.key.desc, thing: String = "thing-a"): Map<String, String> =
-    mapOf(OpenSensorFooter.KEY to opensensorFooterJson(template.dict, desc, intervalMs, thing = thing))
+fun opensensorFooter(template: space.opensensor.model.BoardTemplate, intervalMs: Long = 10_000, desc: String? = template.key.desc, thing: String = "thing-a", clock: Pair<Long, Long> = 0L to 0L): Map<String, String> =
+    mapOf(OpenSensorFooter.KEY to opensensorFooterJson(template.dict, desc, intervalMs, thing = thing, clock = clock))
 
 /** A footer naming the bundled CoreS3 template and a 10 s cadence, as a current CoreS3 file carries. */
 fun coreS3Footer(extra: Map<String, String> = emptyMap(), thing: String = "thing-a"): Map<String, String> = opensensorFooter(coreS3Template, thing = thing) + extra
@@ -149,7 +156,7 @@ fun withCoreS3Dict(
 ): ByteArray = ParquetFile.wrap(bytes).use { file ->
     val sink = MemorySink()
     val own = file.metadata.footer
-    val json = edit(opensensorFooterJson(dict, desc, 10_000, thing = own?.thingId ?: "thing-a", purpose = own?.purpose ?: "telemetry"))
+    val json = edit(opensensorFooterJson(dict, desc, 10_000, thing = own?.thingId ?: "thing-a", purpose = own?.purpose ?: "telemetry", clock = own?.clock?.let { it.anchorUtcUs to it.anchorMonoUs } ?: (0L to 0L)))
     val w = ParquetWriter(
         sink,
         file.leaves.map { ParquetWriter.Column(it.name, it.type, timestampUtc = it.timestampUtcUnit, fieldId = it.fieldId) },

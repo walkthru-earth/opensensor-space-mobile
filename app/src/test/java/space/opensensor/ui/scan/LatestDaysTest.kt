@@ -38,7 +38,8 @@ class LatestDaysTest {
                 else -> emptyList()
             }
         }
-        val out = latestDays(rows, metrics)
+        val waveshare = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+        val out = latestDays(rows, metrics, listOf("humid", "old-rh", "empty").associateWith { waveshare })
         assertEquals(corrected to 8f, out.getValue("humid").let { it.metric.id to it.mean })
         // No humidity sensor, so raw.
         assertEquals(raw to 20f, out.getValue("cores3").let { it.metric.id to it.mean })
@@ -52,16 +53,16 @@ class LatestDaysTest {
     @Test
     fun `a thing names its value by its own board`() {
         val metrics = MetricCatalog.shared.union.value
-        val mass = "pm25_mass_ug_m3"
+        val mass = "pm25_ug_m3"
         val rows = metrics.map { m -> if (m.id == mass) listOf(day("three", mass, 86_400, 7f), day("one", mass, 86_400, 9f)) else emptyList() }
         val boards = BundledCatalog.templates.associateBy { it.id }
         val out = latestDays(
             rows,
             metrics,
-            mapOf("three" to boards.getValue("waveshare-sim7670g-telemetry-v7"), "one" to boards.getValue("crowpanel-epaper-telemetry-v1")),
+            mapOf("three" to boards.getValue("waveshare-sim7670g-telemetry-v8"), "one" to boards.getValue("crowpanel-epaper-telemetry-v2")),
         )
-        assertEquals("SEN63C" to 7f, out.getValue("three").let { it.metric.sensorName to it.mean })
-        assertEquals("SEN63C PM2.5 mass concentration", out.getValue("three").metric.label)
+        assertEquals("PMS5003T" to 7f, out.getValue("three").let { it.metric.sensorName to it.mean })
+        assertEquals("PM2.5 mass concentration · PMS5003T", out.getValue("three").metric.label)
         assertNull(out.getValue("one").metric.sensorName)
         assertEquals("PM2.5 mass concentration", out.getValue("one").metric.label)
     }

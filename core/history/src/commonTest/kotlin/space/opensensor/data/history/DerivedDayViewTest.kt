@@ -10,8 +10,6 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
-import space.opensensor.archive.ClockAnchor
-import space.opensensor.archive.ClockAnchorStore
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.history.parquet.ByteArrayReader
@@ -45,122 +43,8 @@ class DerivedDayViewTest {
 
     private val day = 20_000L
 
-    @Test
-    fun estimatedOnlyDerivedRowsMatchRawRowsForFullAndFractionalWindows() = runTest {
-        assertEstimatedParity(includeRealRows = false)
-    }
-
-    @Test
-    fun mixedRealAndEstimatedDerivedRowsMatchRawRowsForFullAndFractionalWindows() = runTest {
-        assertEstimatedParity(includeRealRows = true)
-    }
-
-    private suspend fun assertEstimatedParity(includeRealRows: Boolean) {
-        val store = Store()
-        val index = Index()
-        // Actual all-null UTC device bytes. A durable same-boot receipt places these rows at noon.
-        val bytes = withCoreS3Dict(fixtureBytes("parquet/device/v1-none-64rows-unsynced.parquet"))
-        val (thing, summary) = ParquetFile.wrap(bytes).use { file ->
-            (file.metadata.footer?.thingId ?: "estimated-thing") to ParquetIndexer.index(file, templates = CoreS3Files)
-        }
-        assertEquals(0L, summary.utcRows)
-        val startS = day * 86_400 + 12 * 3_600
-        val receipt = ClockAnchor(thing, summary.bootId!!, startS * 1_000_000_000L, summary.firstMonoUs!!)
-        val clockAnchors = object : ClockAnchorStore {
-            override suspend fun anchors(thing: String): List<ClockAnchor> = listOf(receipt).filter { it.thing == thing }
-            override suspend fun put(anchor: ClockAnchor) = error("read only")
-        }
-        val anchor = TimeEstimate.anchors(emptyList(), listOf(receipt)).getValue(receipt.boot)
-        val estimatedTimes = ParquetFile.wrap(bytes).use { file -> file.readColumn(ParquetIndexer.MONO).longValues().map(anchor::estimateNs) }
-        suspend fun put(name: String, raw: ByteArray) {
-            val record = ArchiveRecord(thing, name, raw.size.toLong(), index.rows.value.size.toLong(), "test", 1, "fake")
-            store.files[record.key] = raw
-            index.put(record)
-        }
-        put("estimated.parquet", bytes)
-        if (includeRealRows) {
-            // Another immutable source with distinct sequence identities, its real UTC interleaved
-            // five seconds after the estimated rows. Both kinds must survive the shared pass.
-            val sink = MemorySink()
-            ParquetFile.wrap(bytes).use { file ->
-                val mono = file.readColumn(ParquetIndexer.MONO).longValues()
-                val values = file.leaves.map { leaf ->
-                    val column = file.readColumn(leaf)
-                    when (leaf.name) {
-                        UtcColumns.EVENT_NS -> ColumnValues.Int64(LongArray(column.size) { anchor.estimateNs(mono[it]) + 5_000_000_000L }, null)
-                        ParquetIndexer.SEQ -> ColumnValues.Int64(LongArray(column.size) { column.asLong(it)!! + 10_000 }, null)
-                        else -> column
-                    }
-                }
-                val writer = ParquetWriter(sink, file.leaves.map { ParquetWriter.Column(it.name, it.type, timestampUtc = it.timestampUtcUnit, fieldId = it.fieldId) }, keyValueMetadata = file.metadata.keyValueMetadata)
-                writer.begin()
-                writer.rowGroup(values)
-                writer.finish()
-            }
-            put("real.parquet", sink.toByteArray())
-        }
-        ArchiveIndexRepair(store, index, clockAnchors = clockAnchors, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val estimatedSource = index.rows.value.single { it.name == "estimated.parquet" }
-        assertTrue(estimatedSource.hasEstimatedUtc)
-        assertEquals(64L, estimatedSource.rows)
-        val anchors = TimeEstimate.anchors(index.rows.value.map { it.info() }, listOf(receipt))
-        val sink = MemorySink()
-        val pass = DayPass.run(thing, day, index.rows.value.map { record -> DailyParquetSource(record) { ParquetFile.wrap(store.files.getValue(record.key)) } }, sink, anchors, nowEpochS = (day + 2) * 86_400, templates = CoreS3Files)
-        val daily = assertNotNull(pass.daily)
-        assertEquals(if (includeRealRows) 128 else 64, daily.rows)
-        val derivedBytes = sink.toByteArray()
-        val estimatedUs = ParquetFile.wrap(derivedBytes).use { file ->
-            assertEquals(64, file.readColumn(UtcColumns.EVENT_US).nullCount)
-            val est = file.readColumn(DailyParquetBuilder.ESTIMATED_UTC)
-            assertEquals(ParquetLogicalType.TimeUnit.MICROS, file.leaf(DailyParquetBuilder.ESTIMATED_UTC).timestampUtcUnit)
-            assertEquals(64L, file.numRows - est.nullCount)
-            (0 until est.size).mapNotNull { est.asLong(it) }
-        }
-        // Each estimated row is stored in microseconds and reads back at estimated_us * 1000.
-        assertEquals(estimatedTimes.sorted(), estimatedUs.map { it * 1_000L }.sorted())
-        var derivedOpens = 0
-        val derived = DerivedDayFiles { _, epochDay, _, _ ->
-            assertEquals(day, epochDay)
-            derivedOpens++
-            MemoryRangeSource(derivedBytes, "estimated/$includeRealRows")
-        }
-        val tiers = MemoryTiers(store, index, clockAnchors = clockAnchors, templates = CoreS3Files)
-        val rawReader = HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, templates = CoreS3Files)
-        val derivedReader = HistorySeriesReader(store, index, tiers, clockAnchors = clockAnchors, derived = derived, templates = CoreS3Files)
-        val windows = listOf(
-            HistoryWindow(day * 86_400, (day + 1) * 86_400, TimeZone.UTC),
-            HistoryWindow(startS + 125, startS + 425, TimeZone.UTC),
-        )
-        for (window in windows) {
-            val fromNs = window.fromS * 1_000_000_000L
-            val toNs = window.toS * 1_000_000_000L
-            val expectedEstimated = estimatedTimes.count { it in fromNs until toNs }
-            val expectedReal = if (includeRealRows) estimatedTimes.count { it + 5_000_000_000L in fromNs until toNs } else 0
-            for (metric in listOf(AirMetrics.PM25, LightMetric)) {
-                val raw = rawReader.observe(thing, metric, HistoryRange.DAY, window).first()
-                store.reads = 0
-                val fromDerived = derivedReader.observe(thing, metric, HistoryRange.DAY, window).first()
-                assertEquals(0, store.reads, "derived estimated rows never fall back to raw")
-                assertTrue(raw.points.isNotEmpty())
-                assertTrue(raw.estimatedRows > 0, "null UTC rows survive the derived scan")
-                assertTrue(raw.points.any { it.estimated })
-                assertEquals(includeRealRows, raw.points.any { !it.estimated })
-                assertEquals(expectedEstimated, raw.points.count { it.estimated })
-                assertEquals(expectedReal, raw.points.count { !it.estimated })
-                assertEquals(expectedEstimated.toLong(), raw.estimatedRows)
-                assertEquals((expectedEstimated + expectedReal).toLong(), raw.validRows)
-                assertEquals(raw.points, fromDerived.points)
-                val estimatedStarts = estimatedUs.map { (it * 1_000L).floorDiv(1_000_000_000L) }.filter { it >= window.fromS && it < window.toS }
-                assertEquals(estimatedStarts.sorted(), fromDerived.points.filter { it.estimated }.map { it.startS }.sorted())
-                assertEquals(raw.validRows, fromDerived.validRows)
-                assertEquals(raw.estimatedRows, fromDerived.estimatedRows)
-                assertEquals(raw.mean, fromDerived.mean)
-                assertEquals(raw.max, fromDerived.max)
-                assertEquals(raw, fromDerived)
-            }
-        }
-        assertEquals(4, derivedOpens)
-    }
+    /** The metric [id] as a Waveshare board shows it, with the row check of its own sensor. */
+    private fun onWaveshare(id: String): MetricSpec = Metrics.pickerOrder(MetricCatalog.shared.union.value, waveshareTemplate).single { it.id == id }
 
     @Test
     fun conflictingDuplicatesUseTheBuilderChoiceForFullDaysAndFractionalWindows() = runTest {
@@ -170,10 +54,9 @@ class DerivedDayViewTest {
         fun put(name: String, hours: LongArray, counts: IntArray) {
             val sink = MemorySink()
             val columns = listOf(
-                ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.NANOS),
-                ParquetWriter.Column("boot_id_hi", ParquetType.INT64),
-                ParquetWriter.Column("boot_id_lo", ParquetType.INT64),
-                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64),
+                ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+                ParquetWriter.Column("boot_id", ParquetType.INT64),
+                ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT32),
                 ParquetWriter.Column(LightMetric.column, ParquetType.INT32),
                 ParquetWriter.Column("light_status", ParquetType.INT32),
             )
@@ -181,10 +64,9 @@ class DerivedDayViewTest {
             writer.begin()
             writer.rowGroup(
                 listOf(
-                    ColumnValues.Int64(LongArray(hours.size) { (day * 86_400 + hours[it] * 3_600) * 1_000_000_000 }, null),
+                    ColumnValues.Int64(LongArray(hours.size) { (day * 86_400 + hours[it] * 3_600) * 1_000_000 }, null),
                     ColumnValues.Int64(LongArray(hours.size) { 1 }, null),
-                    ColumnValues.Int64(LongArray(hours.size) { 2 }, null),
-                    ColumnValues.Int64(LongArray(hours.size) { it.toLong() }, null),
+                    ColumnValues.Int32(IntArray(hours.size) { it }, null),
                     ColumnValues.Int32(IntArray(counts.size) { counts[it] }, null),
                     ColumnValues.Int32(IntArray(counts.size) { 3 }, null),
                 )
@@ -207,7 +89,7 @@ class DerivedDayViewTest {
         val sink = MemorySink()
         val pass = DayPass.run(thing, day, sources, sink, nowEpochS = 0, templates = CoreS3Files)
         assertEquals(15f, pass.buckets.first { it.resolution == Resolution.DAY }.metrics.getValue(LightMetric.id).mean)
-        val derived = DerivedDayFiles { _, _, _, _ -> MemoryRangeSource(sink.toByteArray(), "duplicates") }
+        val derived = DerivedDayFiles { _, _, _ -> MemoryRangeSource(sink.toByteArray(), "duplicates") }
         val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val rawReader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
         val derivedReader = HistorySeriesReader(store, index, tiers, derived = derived, templates = CoreS3Files)
@@ -266,11 +148,11 @@ class DerivedDayViewTest {
         val raw = ParquetFile.wrap(fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet"))
         val values = raw.leaves.map { leaf ->
             val col = raw.readColumn(leaf)
-            if (leaf.name != UtcColumns.EVENT_NS) {
+            if (leaf.name != UtcColumns.EVENT_US) {
                 col
             } else {
                 val step = 36 * 3_600L / col.size
-                ColumnValues.Int64(LongArray(col.size) { i -> (day * 86_400L + 6 * 3_600L + i * step) * 1_000_000_000L }, BooleanArray(col.size) { it >= nullBefore })
+                ColumnValues.Int64(LongArray(col.size) { i -> (day * 86_400L + 6 * 3_600L + i * step) * 1_000_000L }, BooleanArray(col.size) { it >= nullBefore })
             }
         }
         val sink = MemorySink()
@@ -295,9 +177,9 @@ class DerivedDayViewTest {
         ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
         val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         var opened = 0
-        val derived = DerivedDayFiles { s, epochDay, sources, anchors ->
+        val derived = DerivedDayFiles { s, epochDay, sources ->
             val sink = MemorySink()
-            val pass = DayPass.run(s, epochDay, sources.map { r -> DailyParquetSource(r) { ParquetFile.wrap(store.files.getValue(r.key), r.name) } }, sink, anchors, (epochDay + 2) * 86_400, tiers = false, templates = CoreS3Files)
+            val pass = DayPass.run(s, epochDay, sources.map { r -> DailyParquetSource(r) { ParquetFile.wrap(store.files.getValue(r.key), r.name) } }, sink, (epochDay + 2) * 86_400, tiers = false, templates = CoreS3Files)
             pass.daily?.let {
                 opened++
                 MemoryRangeSource(sink.toByteArray(), "derived/$epochDay")
@@ -339,16 +221,16 @@ class DerivedDayViewTest {
         val r = ArchiveRecord(thing, "humid.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
         store.files[r.key] = bytes
         index.put(r)
-        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = FileTemplates.BUNDLED).backfillAll()
+        val tiers = MemoryTiers(store, index, templates = FileTemplates.BUNDLED)
         val sink = MemorySink()
-        val pass = DayPass.run(thing, humidDay, index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }, sink, emptyMap(), (humidDay + 2) * 86_400, tiers = false, templates = CoreS3Files)
+        val pass = DayPass.run(thing, humidDay, index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }, sink, (humidDay + 2) * 86_400, tiers = false, templates = FileTemplates.BUNDLED)
         assertNotNull(pass.daily)
         val derivedBytes = sink.toByteArray()
-        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid") else null }
+        val derived = DerivedDayFiles { _, epochDay, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid") else null }
         val window = HistoryWindow(humidDay * 86_400, (humidDay + 1) * 86_400, TimeZone.UTC)
-        val rawReader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
-        val derivedReader = HistorySeriesReader(store, index, tiers, derived = derived, templates = CoreS3Files)
+        val rawReader = HistorySeriesReader(store, index, tiers, templates = FileTemplates.BUNDLED)
+        val derivedReader = HistorySeriesReader(store, index, tiers, derived = derived, templates = FileTemplates.BUNDLED)
         val first = EpaPm25Correction.correct(10.0, 50.0)!!.toFloat()
         val second = EpaPm25Correction.correct(250.0, 80.0)!!.toFloat()
         store.reads = 0
@@ -381,16 +263,16 @@ class DerivedDayViewTest {
         val r = ArchiveRecord(thing, "humid.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
         store.files[r.key] = bytes
         index.put(r)
-        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = FileTemplates.BUNDLED).backfillAll()
         val sink = MemorySink()
         val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
-        assertNotNull(DayPass.run(thing, humidDay, sources, sink, emptyMap(), (humidDay + 2) * 86_400, tiers = false, templates = CoreS3Files, checks = RowChecks { listOf(above100) }).daily)
+        assertNotNull(DayPass.run(thing, humidDay, sources, sink, (humidDay + 2) * 86_400, tiers = false, templates = FileTemplates.BUNDLED, checks = RowChecks { listOf(above100) }).daily)
         val derivedBytes = sink.toByteArray()
-        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid-checked") else null }
+        val derived = DerivedDayFiles { _, epochDay, _ -> if (epochDay == humidDay) MemoryRangeSource(derivedBytes, "humid-checked") else null }
         val window = HistoryWindow(humidDay * 86_400, (humidDay + 1) * 86_400, TimeZone.UTC)
-        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index, templates = CoreS3Files), derived = derived, templates = CoreS3Files)
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index, templates = FileTemplates.BUNDLED), derived = derived, templates = FileTemplates.BUNDLED)
         store.reads = 0
-        val series = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first()
+        val series = reader.observe(thing, onWaveshare(AirMetrics.PM25.id), HistoryRange.DAY, window).first()
         assertEquals(0, store.reads, "the day comes from its day file")
         // Every row as measured, the flagged 170 included.
         assertEquals(listOf(9f, 170f, 30f, 31f), series.points.mapNotNull { it.mean })
@@ -415,17 +297,16 @@ class DerivedDayViewTest {
         val hourDay = HUMID_HOUR_S / 86_400
         val sink = MemorySink()
         val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
-        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, emptyMap(), (hourDay + 2) * 86_400, tiers = false).daily)
+        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, (hourDay + 2) * 86_400, tiers = false).daily)
         val dayBytes = sink.toByteArray()
-        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
+        val derived = DerivedDayFiles { _, epochDay, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
         val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), derived = derived)
         val window = HistoryWindow(hourDay * 86_400, (hourDay + 1) * 86_400, TimeZone.UTC)
         store.reads = 0
-        val left = listOf("pm25_epa", "pm25_atmospheric_ug_m3", "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3").associateWith { id ->
-            val metric = assertNotNull(MetricCatalog.shared.byId(id))
-            reader.observe("thing-a", metric, HistoryRange.DAY, window).first().let { it.validRows to it.withoutFlagged().validRows }
+        val left = listOf("pm25_epa", "pm25_ug_m3", "sen6x_pm25_ug_m3", "sps30_pm25_ug_m3").associateWith { id ->
+            reader.observe("thing-a", onWaveshare(id), HistoryRange.DAY, window).first().let { it.validRows to it.withoutFlagged().validRows }
         }
-        assertEquals(mapOf("pm25_epa" to (5L to 3L), "pm25_atmospheric_ug_m3" to (5L to 3L), "pm25_mass_ug_m3" to (5L to 5L), "sps30_pm25_mass_ug_m3" to (5L to 5L)), left)
+        assertEquals(mapOf("pm25_epa" to (5L to 3L), "pm25_ug_m3" to (5L to 3L), "sen6x_pm25_ug_m3" to (5L to 5L), "sps30_pm25_ug_m3" to (5L to 5L)), left)
         assertEquals(0, store.reads, "the day comes from its day file")
     }
 
@@ -442,48 +323,20 @@ class DerivedDayViewTest {
         val hourDay = HUMID_HOUR_S / 86_400
         val sink = MemorySink()
         val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
-        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, emptyMap(), (hourDay + 2) * 86_400, tiers = false).daily)
+        assertNotNull(DayPass.run("thing-a", hourDay, sources, sink, (hourDay + 2) * 86_400, tiers = false).daily)
         val dayBytes = sink.toByteArray()
-        val derived = DerivedDayFiles { _, epochDay, _, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
+        val derived = DerivedDayFiles { _, epochDay, _ -> if (epochDay == hourDay) MemoryRangeSource(dayBytes, "hour") else null }
         val reader = HistorySeriesReader(store, index, MemoryTiers(store, index), derived = derived)
         val window = HistoryWindow(hourDay * 86_400, (hourDay + 1) * 86_400, TimeZone.UTC)
-        suspend fun read(id: String) = reader.observe("thing-a", assertNotNull(MetricCatalog.shared.byId(id)), HistoryRange.DAY, window).first()
-        val sen = read("pm25_mass_ug_m3")
+        suspend fun read(id: String) = reader.observe("thing-a", onWaveshare(id), HistoryRange.DAY, window).first()
+        val sen = read("sen6x_pm25_ug_m3")
         assertEquals(0L to QcFlags.HUMIDITY_ABOVE_RECOMMENDED, sen.flaggedRows to sen.flags)
         assertEquals(sen, sen.withoutFlagged(), "every row stays in the average of Simple too")
-        val sps = read("sps30_pm25_mass_ug_m3")
+        val sps = read("sps30_pm25_ug_m3")
         assertEquals(1L to QcFlags.FAN_SPEED, sps.flaggedRows to sps.flags)
         assertEquals(4L, sps.withoutFlagged().validRows)
-        val pms = read("pm25_atmospheric_ug_m3")
+        val pms = read("pm25_ug_m3")
         assertEquals(0L to 0, pms.flaggedRows to pms.flags)
-    }
-
-    @Test
-    fun aRawMicrosDayGivesTheSamePointsAsItsNanosOriginal() = runTest {
-        val nanos = respread()
-        val micros = microsLayout(nanos)
-        val thing = ParquetFile.wrap(nanos).metadata.footer?.thingId ?: "derived-thing"
-        assertEquals(ParquetLogicalType.TimeUnit.MICROS, ParquetFile.wrap(micros).leaf(UtcColumns.EVENT_US).timestampUtcUnit)
-        suspend fun reader(bytes: ByteArray): HistorySeriesReader {
-            val store = Store()
-            val index = Index()
-            val r = ArchiveRecord(thing, "thing=$thing/day/part.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
-            store.files[r.key] = bytes
-            index.put(r)
-            ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-            return HistorySeriesReader(store, index, MemoryTiers(store, index), templates = CoreS3Files)
-        }
-        val old = reader(nanos)
-        val new = reader(micros)
-        // Both sides of midnight, so both UTC days of the file are read raw.
-        val window = HistoryWindow(day * 86_400 + 9 * 3_600, (day + 1) * 86_400 + 9 * 3_600, TimeZone.UTC)
-        for (metric in listOf(AirMetrics.PM25, LightMetric)) {
-            val expected = old.observe(thing, metric, HistoryRange.DAY, window).first()
-            val actual = new.observe(thing, metric, HistoryRange.DAY, window).first()
-            assertTrue(expected.points.isNotEmpty())
-            assertEquals(expected.points, actual.points, "$metric")
-            assertEquals(expected, actual)
-        }
     }
 
     @Test
@@ -499,7 +352,7 @@ class DerivedDayViewTest {
         val tiers = MemoryTiers(store, index, templates = CoreS3Files)
         val window = HistoryWindow.endingAt((day + 1) * 86_400 + 9 * 3_600, HistoryRange.DAY, TimeZone.UTC)
         val expected = HistorySeriesReader(store, index, tiers, templates = CoreS3Files).observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first()
-        val broken = DerivedDayFiles { _, _, _, _ -> MemoryRangeSource(ByteArray(64), "broken") }
+        val broken = DerivedDayFiles { _, _, _ -> MemoryRangeSource(ByteArray(64), "broken") }
         val actual = HistorySeriesReader(store, index, tiers, derived = broken, templates = CoreS3Files).observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first()
         assertEquals(expected.points, actual.points)
         assertTrue(actual.points.isNotEmpty())
@@ -507,9 +360,9 @@ class DerivedDayViewTest {
         // A close failure happens after rows were extracted. The raw fallback must still see all
         // their identities instead of dropping keys left behind by the failed cache read.
         var failedCloses = 0
-        val failsAfterReading = DerivedDayFiles { s, epochDay, sources, anchors ->
+        val failsAfterReading = DerivedDayFiles { s, epochDay, sources ->
             val sink = MemorySink()
-            val pass = DayPass.run(s, epochDay, sources.map { source -> DailyParquetSource(source) { ParquetFile.wrap(store.files.getValue(source.key)) } }, sink, anchors, 0, tiers = false, templates = CoreS3Files)
+            val pass = DayPass.run(s, epochDay, sources.map { source -> DailyParquetSource(source) { ParquetFile.wrap(store.files.getValue(source.key)) } }, sink, 0, tiers = false, templates = CoreS3Files)
             pass.daily?.let {
                 object : RangeSource by MemoryRangeSource(sink.toByteArray(), "close-failure/$epochDay") {
                     override fun close() {
@@ -538,13 +391,13 @@ class DerivedDayViewTest {
         val days = HashMap<Long, ByteArray>()
         for (epochDay in listOf(day, day + 1)) {
             val sink = MemorySink()
-            DayPass.run(thing, epochDay, index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }, sink, emptyMap(), 0, tiers = false, templates = CoreS3Files)
+            DayPass.run(thing, epochDay, index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }, sink, 0, tiers = false, templates = CoreS3Files)
             days[epochDay] = sink.toByteArray()
         }
         // The same identity as the good file, but the footer in its tail is garbage. Only a reader
         // that already holds the parsed footer can read it.
         var corrupt = false
-        val derived = DerivedDayFiles { _, epochDay, _, _ ->
+        val derived = DerivedDayFiles { _, epochDay, _ ->
             val good = days[epochDay] ?: return@DerivedDayFiles null
             val source = MemoryRangeSource(good, "derived/$epochDay", "v1")
             if (!corrupt) return@DerivedDayFiles source

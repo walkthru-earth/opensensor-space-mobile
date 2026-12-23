@@ -86,7 +86,6 @@ class ChartAxisTest {
         assertEquals(100f, ChartAxes.of(List(10) { column(70f) }, AirMetrics.PM10).max)
         assertNull(ChartAxes.guidelineOf(AirMetrics.PM1))
         assertNull(ChartAxes.guidelineOf(AirMetrics.AMBIENT_TEMP))
-        assertNull(ChartAxes.guidelineOf(AirMetrics.PM25_BATCH_ESTIMATE))
     }
 
     @Test

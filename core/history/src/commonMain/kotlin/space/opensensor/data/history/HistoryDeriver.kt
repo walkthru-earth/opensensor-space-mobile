@@ -24,9 +24,6 @@ fun interface HistoryRefresher {
 
     /** Persist an accepted collection clock receipt without starting a history pass. */
     suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {}
-
-    /** Re-dates and derives [thing] in one History pass, after a clock receipt was persisted. */
-    suspend fun deriveThing(thing: String) {}
 }
 
 /** Queues the stale days a post-sync pass skipped for a full pass under a charging constraint. */
@@ -54,7 +51,7 @@ class HistoryDeriver(
     private val index: ArchiveIndex,
     private val days: DerivedDays,
     private val derived: DerivedStore,
-    /** The shared repair, whose time estimates a pass refreshes first. */
+    /** The shared repair, which a pass has clear old time estimates first. */
     private val repair: ArchiveIndexRepair,
     private val clockAnchors: ClockAnchorStore,
     private val quota: DerivedQuota,
@@ -78,17 +75,9 @@ class HistoryDeriver(
     /** The shared [DeriveSignature] of [files], under the templates this deriver reads with. */
     fun signature(files: List<ArchiveRecord>): String = DeriveSignature.of(files, templates)
 
-    /** Only the accepted receipt. Collection reconciliation runs in its cancellable finalization. */
+    /** Only the accepted receipt. It dates no file, so nothing derives after it. */
     override suspend fun persistClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
         clockAnchors.put(ClockAnchor(thing, boot, utcNs, monotonicUs))
-    }
-
-    /**
-     * Re-dates and derives [thing] in one pass. The re-dating runs inside the pass ([deriveStale]
-     * estimates first), never beside a derive or a backfill that reads the estimates.
-     */
-    override suspend fun deriveThing(thing: String) {
-        deriveStale(listOf(thing))
     }
 
     override suspend fun deriveStale(): Result = deriveStale(null)
@@ -134,20 +123,18 @@ class HistoryDeriver(
             var rebuilt = 0
             var rows = 0L
             var deferred = 0
-            // A file that just arrived may be the first timed file of a boot. Re-date that boot's unsynced files first.
-            repair.estimateTimes()
+            // An old estimated span would put a file on a day where none of its rows has a time.
+            repair.clearEstimates()
             val all = index.observeAll().first()
             val wanted = ThingDays.of(all)
             val byThing = all.groupBy { it.thing }
             // Things that only have derived days left (every dated file gone) must be visited too, to drop them.
-            // Read after the re-dating above, so a file that just got its time counts on its real days.
             val touched = touchedSinceEpochMs?.let { since -> ThingDays.of(all.filter { it.syncedAtEpochMs >= since }) }
             val allThings = (wanted.keys + days.things()).filter { (things == null || it in things) && (touched == null || it in touched) }
             for (thing in allThings) {
                 val files = byThing[thing].orEmpty()
                 val thingDays = wanted[thing] ?: emptySet()
                 val known = days.forThing(thing).associateBy { it.epochDay }
-                val anchors = anchorsOf(thing, files)
                 // One listing for every day of the thing, not a time query per day (#63).
                 val sourcesByDay = sourcesByDay(files)
                 for (day in thingDays.sorted()) {
@@ -167,7 +154,7 @@ class HistoryDeriver(
                         deferred++
                         continue
                     }
-                    rows += buildDay(thing, day, sources, anchors)
+                    rows += buildDay(thing, day, sources)
                     rebuilt++
                     built++
                 }
@@ -214,14 +201,13 @@ class HistoryDeriver(
                     }
                 }
                 if (work.isEmpty()) continue
-                val anchors = anchorsOf(s, files)
                 for (w in work) {
                     try {
                         if (w.stale) {
-                            buildDay(s, w.epochDay, w.sources, anchors)
+                            buildDay(s, w.epochDay, w.sources)
                             if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
                         } else {
-                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, anchors, nowEpochMs() / 1000) } ?: continue
+                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, nowEpochMs() / 1000) } ?: continue
                             rebuilt++
                         }
                     } catch (e: CancellationException) {
@@ -262,9 +248,6 @@ class HistoryDeriver(
     /** One day [ensureDailyFiles] writes, [stale] when its sources changed since its record or it has none. */
     private class DayWork(val epochDay: Long, val sources: List<ArchiveRecord>, val signature: String, val stale: Boolean)
 
-    private suspend fun anchorsOf(thing: String, files: List<ArchiveRecord>): Map<String, TimeEstimate.Anchor> =
-        TimeEstimate.anchors(files.map { it.info() }, clockAnchors.anchors(thing))
-
     private suspend fun enforceQuota() {
         try {
             val report = quota.enforce()
@@ -280,9 +263,9 @@ class HistoryDeriver(
      * Aggregates one thing-day from [sources], replaces its tiers and writes its daily file, from one
      * decode of each source (#63). Returns the rows read.
      */
-    suspend fun buildDay(thing: String, epochDay: Long, sources: List<ArchiveRecord>, anchors: Map<String, TimeEstimate.Anchor> = emptyMap()): Long {
+    suspend fun buildDay(thing: String, epochDay: Long, sources: List<ArchiveRecord>): Long {
         val sig = signature(sources)
-        val run = withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, anchors, nowEpochMs() / 1000) }
+        val run = withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, nowEpochMs() / 1000) }
         val pass = run.pass
         if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
         // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.

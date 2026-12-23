@@ -25,13 +25,12 @@ class ParquetIndexerTest {
         expected(label)["column_details"]!!.jsonArray.map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == name }
 
     @Test
-    fun `real v2 file - index comes from decoding and matches PyArrow`() {
+    fun `real v2 file - the index matches PyArrow`() {
         val index = ParquetIndexer.index(ParquetFile.wrap(bytes("device/v2-lz4-4rows-dated.parquet")), templates = CoreS3Files)
-        assertFalse(index.fromStatistics)
         assertEquals(4L, index.rows)
         assertEquals(1, index.rowGroups)
-        assertEquals(77, index.columns)
-        // The row boot is the text firmware wrote in its old boot_id key.
+        assertEquals(ParquetFile.wrap(bytes("device/v2-lz4-4rows-dated.parquet")).leaves.size, index.columns)
+        // The rows hold the first 64 bits, and the footer has the rest of the text firmware wrote in its old boot_id key.
         assertEquals(oldBootKey("device/v2-lz4-4rows-dated.parquet"), index.bootId)
         assertEquals("telemetry", index.purpose)
         assertTrue(index.isTelemetry)
@@ -40,6 +39,7 @@ class ParquetIndexerTest {
         assertEquals(utc["min"]!!.jsonPrimitive.long, index.firstUtcNs)
         assertEquals(utc["max"]!!.jsonPrimitive.long, index.lastUtcNs)
         val mono = column("v2-lz4-4rows-dated", "monotonic_us")
+        // The time since boot of the first and last row, from the footer clock. The old column is the reference.
         assertEquals(mono["min"]!!.jsonPrimitive.long, index.firstMonoUs)
         assertEquals(mono["max"]!!.jsonPrimitive.long, index.lastMonoUs)
         val seq = column("v2-lz4-4rows-dated", "sequence")
@@ -48,14 +48,21 @@ class ParquetIndexerTest {
     }
 
     @Test
-    fun `unsynced file has no UTC span but a monotonic one`() {
-        val index = ParquetIndexer.index(ParquetFile.wrap(bytes("device/v1-none-64rows-unsynced.parquet")), templates = CoreS3Files)
-        assertEquals(0L, index.utcRows)
-        assertNull(index.firstUtcNs)
-        assertFalse(index.hasUtc)
-        assertNotNull(index.firstMonoUs)
-        assertTrue(index.lastMonoUs!! > index.firstMonoUs!!)
-        assertEquals(64L, index.rows)
+    fun `an old file is indexed for its rows and has no time since boot and no template`() {
+        val index = ParquetIndexer.index(ParquetFile.wrap(oldFixtureBytes("parquet/device/v2-lz4-4rows-dated.parquet")))
+        assertEquals(4L, index.rows)
+        assertEquals(4L, index.utcRows)
+        assertNull(index.firstMonoUs)
+        assertNull(index.bootId)
+        assertNull(index.dictionarySha256)
+        assertNull(index.validRows)
+        assertTrue(index.sensors.isEmpty())
+    }
+
+    @Test
+    fun `the footer names the sensors of the file`() {
+        val index = ParquetIndexer.index(ParquetFile.wrap(bytes("device/v2-lz4-4rows-dated.parquet")))
+        assertEquals(listOf(FooterSensor("PMSA003", "")), index.sensors)
     }
 
     @Test
@@ -63,13 +70,13 @@ class ParquetIndexerTest {
         val file = ParquetFile.wrap(bytes("v3/v3-contract-lz4-anchored.parquet"))
         val index = ParquetIndexer.index(file, templates = CoreS3Files)
         assertTrue("v6 footer statistics used", index.fromStatistics)
-        for (name in listOf(UtcColumns.EVENT_NS, ParquetIndexer.MONO, ParquetIndexer.SEQ)) {
+        for (name in listOf(UtcColumns.EVENT_US, ParquetIndexer.SEQ)) {
             val leaf = file.leaf(name)
             val stats = ParquetIndexer.rangeFromStatistics(file, leaf)
             val decoded = ParquetIndexer.rangeByDecoding(file.readColumn(leaf))
             assertEquals(name, decoded, stats)
         }
-        // 89 of 90 rows have pms_status 4 in the contract fixture (row 0 has no PMS frame yet).
+        // 89 of 90 rows have sensor_status 4 in the contract fixture (row 0 has no PMS frame yet).
         assertEquals(89L, index.validRows)
     }
 

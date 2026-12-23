@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 class CompanionStateTest {
     /** The bundled Waveshare dictionary, so LIVE has a thing to read through. */
-    private val dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"
+    private val dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"
 
     private fun lanConnected(state: CompanionState, name: String, thing: String = "thing-$name") {
         state.lanSessionChanged(name, true, false, "connected", 0, 0, 0)
@@ -82,7 +82,7 @@ class CompanionStateTest {
 
     @Test fun waitingForLanPermissionKeepsDiscoveryAliveAndDoesNotClearBle() {
         val state = connected()
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         state.lanScanStarted()
         state.lanScanWaiting()
         assertTrue(state.lanScanning)
@@ -120,8 +120,8 @@ class CompanionStateTest {
         lanConnected(state, "b")
         state.lanSessionChanged("a", true, true, "syncing", 1, 4, 100)
         state.lanSessionChanged("b", true, false, "ready", 0, 0, 0)
-        state.lanReadingReceived("a", "{\"pms\":4,\"pm25\":12.0}")
-        state.lanReadingReceived("b", "{\"pms\":4,\"pm25\":22.0}")
+        state.lanReadingReceived("a", "{\"st\":4,\"pm25\":12.0}")
+        state.lanReadingReceived("b", "{\"st\":4,\"pm25\":22.0}")
         assertTrue(state.lanSessions.getValue("a").busy)
         assertFalse(state.lanSessions.getValue("b").busy)
         assertEquals(12.0, (state.lanReadings.getValue("a") as NowReading.Reading).primary)
@@ -140,11 +140,11 @@ class CompanionStateTest {
     @Test fun disconnectedLanSensorCannotKeepOrRestoreAnOldReading() {
         val state = CompanionState()
         lanConnected(state, "a")
-        state.lanReadingReceived("a", "{\"pms\":4,\"pm25\":12.0}")
+        state.lanReadingReceived("a", "{\"st\":4,\"pm25\":12.0}")
         assertIs<NowReading.Reading>(state.lanReadings["a"])
         state.lanSessionChanged("a", false, false, "disconnected", 0, 0, 0)
         assertFalse("a" in state.lanReadings)
-        state.lanReadingReceived("a", "{\"pms\":4,\"pm25\":99.0}")
+        state.lanReadingReceived("a", "{\"st\":4,\"pm25\":99.0}")
         assertFalse("a" in state.lanReadings)
         state.lanSessionChanged("a", true, false, "reconnected", 0, 0, 0)
         assertFalse("a" in state.lanReadings)
@@ -166,7 +166,7 @@ class CompanionStateTest {
         val state = CompanionState()
         lanConnected(state, "kitchen", thing = "thing-a")
         state.lanStatusReceived("kitchen", "{\"utc\":1,\"clk\":1}")
-        state.lanReadingReceived("kitchen", "{\"pms\":4,\"pm25\":12.0}")
+        state.lanReadingReceived("kitchen", "{\"st\":4,\"pm25\":12.0}")
         assertEquals("kitchen", state.connectedLanForThing("thing-a"))
         assertNull(state.connectedLanForThing("thing-b"))
         assertEquals("112233445566", state.lanInfo["kitchen"]?.dev)
@@ -180,11 +180,11 @@ class CompanionStateTest {
 
     @Test fun malformedOrExpiredReadingClearsPreviousValue() {
         val state = connected()
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         assertIs<NowReading.Reading>(state.reading)
         state.receiveLive("bad JSON")
         assertEquals(NowReading.Waiting, state.reading)
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         state.readingExpired()
         assertEquals(NowReading.Waiting, state.reading)
         assertEquals(UiText.of(Res.string.now_waiting), state.message)
@@ -192,9 +192,9 @@ class CompanionStateTest {
 
     @Test fun anOverflowSampleClearsTheLiveValues() {
         val state = connected()
-        state.receiveLive("{\"seq\":1,\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"seq\":1,\"st\":4,\"pm25\":12.0}")
         assertIs<NowReading.Reading>(state.reading)
-        state.receiveLive("{\"seq\":null,\"mono\":null,\"utc\":null,\"pms\":null,\"pm25\":null}")
+        state.receiveLive("{\"seq\":null,\"utc\":null,\"st\":null,\"pm25\":null}")
         assertTrue(state.live?.overflow == true)
         assertNull(state.live?.get("pm25"))
         assertEquals(NowReading.Waiting, state.reading)
@@ -204,7 +204,7 @@ class CompanionStateTest {
         val state = CompanionState()
         state.connectionStarted("device")
         assertTrue(state.receiveInfo("{\"proto\":3,\"dev\":\"112233445566\",\"dict\":\"${"0".repeat(64)}\"}"))
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         assertEquals(NowReading.Waiting, state.reading)
     }
 
@@ -223,21 +223,21 @@ class CompanionStateTest {
     @Test fun warmingCopyMatchesAndroid() {
         // Same words as the shared Today pms_warming_hint.
         val state = connected()
-        state.receiveLive("{\"pms\":1}")
+        state.receiveLive("{\"st\":1}")
         val warming = state.reading
         assertEquals("The sensor is warming up. It takes about a minute after power on.", (warming as NowReading.SensorNotReady).hint)
     }
 
     @Test fun disconnectAndRadioLossClearDeviceAndValues() {
         val state = connected()
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         state.bluetoothChanged(false, "Bluetooth is off")
         assertNull(state.selectedId)
         assertNull(state.live)
         assertNull(state.info)
         assertFalse(state.connected)
         // Late notifications must not resurrect a closed session.
-        state.receiveLive("{\"pms\":4,\"pm25\":99.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":99.0}")
         assertNull(state.live)
     }
 
@@ -384,7 +384,7 @@ class CompanionStateTest {
         val state = linked()
         var now = 5L
         state.clock = { now }
-        state.receiveLive("{\"pms\":4,\"pm25\":12.0}")
+        state.receiveLive("{\"st\":4,\"pm25\":12.0}")
         now = 50L
         assertEquals(5L, state.liveAtEpochMs)
         state.readingExpired()

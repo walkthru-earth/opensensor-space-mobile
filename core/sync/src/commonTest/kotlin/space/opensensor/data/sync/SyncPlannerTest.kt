@@ -215,4 +215,16 @@ class SyncPlannerTest {
         // The device still lists it, so its removed record stays.
         assertTrue(plan.unlistedRemoved.isEmpty())
     }
+
+    /** A board with STAC on lists `data_1300.json` beside each file. That is a good file, not a wrong name. */
+    @Test
+    fun aStacItemBesideADataFileIsNeitherAnEntryNorAWrongName() {
+        val day = "thing=$thing/year=2026/month=10/day=24"
+        val names = listOf("$day/data_1300.json", "$day/data_1300.parquet", "$day/data_1300_02.json", "$day/data_1300_02.parquet", "$day/data_1310.parquet")
+        val plan = SyncPlanner.plan(thing, names.map { Frame.File(1000, it) }, archived = emptyList())
+        assertEquals(listOf("$day/data_1300.parquet", "$day/data_1300_02.parquet"), plan.entries.map { it.name })
+        assertEquals(listOf("$day/data_1310.parquet"), plan.ignored)
+        assertEquals(listOf("$day/data_1300.json", "$day/data_1300_02.json"), plan.sidecars)
+        assertEquals(3, plan.unread.size)
+    }
 }

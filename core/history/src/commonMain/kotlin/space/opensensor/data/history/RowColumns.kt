@@ -24,9 +24,6 @@ internal class LongColumn(val values: LongArray, private val valid: BooleanArray
     }
 }
 
-/** The value at [i] of an optional column, 0 when the column or the cell is missing (the [RowKey] rule). */
-internal fun LongColumn?.at(i: Int): Long = if (this != null && has(i)) values[i] else 0L
-
 /** A decoded numeric column as unboxed doubles, as [ColumnValues.asDouble] reads it. Binary columns are all null. */
 internal class DoubleColumn(val values: DoubleArray, private val valid: BooleanArray?) {
     val size: Int get() = values.size

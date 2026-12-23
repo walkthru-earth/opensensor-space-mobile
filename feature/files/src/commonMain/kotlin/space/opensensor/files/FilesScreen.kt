@@ -398,7 +398,7 @@ fun FilesScreen(
                         MascotGuide(title = stringResource(Res.string.files_all_synced_title), body = stringResource(Res.string.files_all_synced_body), expression = PeacockExpression.HAPPY)
                     }
                 }
-                if (listing.files.size == (plan?.ignored?.size ?: 0)) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
+                if (listing.files.size == (plan?.unread?.size ?: 0)) item(key = "none") { Hint(stringResource(noFilesText(level.detailed, device?.savesRows == true))) }
             }
             groups.forEach { group ->
                 item(key = "g:" + group.key) { GroupHeader(group, level) }

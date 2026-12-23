@@ -13,7 +13,7 @@ class LiveQcTest {
         n03: String = "${900 + i}",
         pms: Int = 4,
     ) = LiveFixtures.waveshare(
-        """{"seq":$i,"mono":${i * 10_000_000L},"pms":$pms,"pm1":8,"pm25":$pm25,"pm10":$pm10,"n03":$n03,"n05":250,"n1":30,"n25":2,"rh":$rh}""",
+        """{"seq":$i,"utc":${1_757_990_410_000_000L + i * 10_000_000L},"st":$pms,"pm1":8,"pm25":$pm25,"pm10":$pm10,"n03":$n03,"n05":250,"n1":30,"n25":2,"rh":$rh}""",
     )
 
     @Test
@@ -78,10 +78,10 @@ class LiveQcTest {
     }
 
     @Test
-    fun aSampleWithoutMonoTakesTheReceivedTime() {
+    fun aSampleWithoutUtcTakesTheReceivedTime() {
         val qc = LiveQc()
         val flags = (1..QcRules.FLATLINE_ROWS).map { i ->
-            qc.add(LiveFixtures.waveshare("""{"pms":4,"pm25":10,"pm10":12,"n03":900,"n05":250,"n1":30,"n25":2}"""), i * 10_000L)
+            qc.add(LiveFixtures.waveshare("""{"st":4,"pm25":10,"pm10":12,"n03":900,"n05":250,"n1":30,"n25":2}"""), i * 10_000L)
         }
         assertEquals(QcFlags.FLATLINE, flags.last())
     }

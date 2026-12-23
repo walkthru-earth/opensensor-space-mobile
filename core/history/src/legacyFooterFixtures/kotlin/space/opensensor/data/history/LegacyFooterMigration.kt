@@ -12,6 +12,8 @@ package space.opensensor.data.history
  * Only the key-value list of the Thrift FileMetaData changes. The data pages, the row groups and every
  * other footer field stay byte for byte, so a migrated fixture decodes to the same rows. A file that
  * already has an `opensensor` entry, or none of the old keys, comes back unchanged.
+ * Such a file has the old columns, so its footer has no `clock`, `sensors` and `health`.
+ * [leanLayout] adds them and rewrites the columns.
  */
 fun migrateLegacyFooter(bytes: ByteArray): ByteArray {
     if (bytes.size < 12 || !bytes.endsWithMagic()) return bytes
@@ -30,6 +32,7 @@ fun migrateLegacyFooter(bytes: ByteArray): ByteArray {
         thing = old[LegacyFooterKeys.THING_ID]?.takeIf { it.isNotEmpty() } ?: "thing-a",
         purpose = old[LegacyFooterKeys.PURPOSE]?.takeIf { it.isNotEmpty() } ?: "telemetry",
         boot = old[LegacyFooterKeys.BOOT_ID] ?: UNKNOWN_DIGEST.take(32),
+        lean = false,
     )
     val kept = keyValues.filter { (k, _) -> !LegacyFooterKeys.isLegacy(k) } + (OpenSensorFooter.KEY to json)
     val newFooter = footer.copyOfRange(0, list.start) + encodeKeyValues(kept) + footer.copyOfRange(list.end, footer.size)

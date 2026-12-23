@@ -2,16 +2,12 @@ package space.opensensor.today
 
 import space.opensensor.collection.SyncEndReason
 import space.opensensor.data.SyncProgress
-import space.opensensor.data.ble.ConfigSnapshot
-import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.data.protocol.SensorConfig
 import space.opensensor.data.sync.FileOutcome
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.pmState
 import space.opensensor.settings.DetailLevel
-import space.opensensor.today.TodayCard.BATCH_ESTIMATE
 import space.opensensor.today.TodayCard.BOARD
 import space.opensensor.today.TodayCard.CLOCK
 import space.opensensor.today.TodayCard.DEVICE_INFO
@@ -35,16 +31,15 @@ class TodayCardsTest {
         AirFamily.install()
     }
 
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
-    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
-    private val particleSample = LiveSample.parse("""{"pms":4,"pm25":14.9}""")
-    private val absentSensor = LiveSample.parse("""{"pms":0,"pm25":null}""")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
+    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6")
+    private val particleSample = LiveSample.parse("""{"st":4,"pm25":14.9}""")
+    private val absentSensor = LiveSample.parse("""{"st":0,"pm25":null}""")
 
-    private fun state(info: DeviceInfo?, live: LiveSample?, level: DetailLevel, batch: Int? = null) = TodayUiState(
+    private fun state(info: DeviceInfo?, live: LiveSample?, level: DetailLevel) = TodayUiState(
         snapshot = TodaySnapshot(
             info = info,
             live = live,
-            config = batch?.let { ConfigSnapshot(DeviceConfig(sensor = SensorConfig(batchCandidate = it)), false, "{}", 0) },
         ),
         level = level,
     )
@@ -76,7 +71,7 @@ class TodayCardsTest {
     @Test
     fun aBoardTemperatureDeviceGetsTheEnvironmentHeroAndNoParticleCards() {
         // A CoreS3 sample without a PM sensor reports board temperature only, so neither the mood nor the ambient card applies.
-        val boardOnly = LiveSample.parse("""{"pms":0,"imu_t":31.0}""")
+        val boardOnly = LiveSample.parse("""{"st":0,"imu_t":31.0}""")
         assertEquals(listOf(NOW, TODAY_SO_FAR, SMART_SYNC), state(cores3, boardOnly, DetailLevel.SIMPLE).cards)
         assertEquals(
             listOf(NOW, TODAY_SO_FAR, SMART_SYNC, BOARD, STORAGE, DEVICE_INFO),
@@ -101,14 +96,6 @@ class TodayCardsTest {
     }
 
     @Test
-    fun theBatchEstimateNeedsTheOptInAndADetailedLevel() {
-        assertTrue(BATCH_ESTIMATE in state(waveshare, particleSample, DetailLevel.DETAILED, batch = 1).cards)
-        assertFalse(BATCH_ESTIMATE in state(waveshare, particleSample, DetailLevel.SIMPLE, batch = 1).cards)
-        assertFalse(BATCH_ESTIMATE in state(waveshare, particleSample, DetailLevel.DETAILED, batch = 0).cards)
-        assertFalse(BATCH_ESTIMATE in state(waveshare, particleSample, DetailLevel.DETAILED).cards)
-    }
-
-    @Test
     fun theDeviceCardNeedsInfo() {
         assertFalse(DEVICE_INFO in state(null, null, DetailLevel.DEVELOPER).cards)
     }
@@ -117,7 +104,7 @@ class TodayCardsTest {
     fun cardKeysAreUniqueWithinOneList() {
         for (level in DetailLevel.entries) {
             for (live in listOf(particleSample, absentSensor, null)) {
-                val keys = state(waveshare, live, level, batch = 1).cards.map { it.key }
+                val keys = state(waveshare, live, level).cards.map { it.key }
                 assertEquals(keys.size, keys.toSet().size, "duplicate key at $level with $live")
             }
         }
@@ -173,7 +160,7 @@ class TodayCardsTest {
     @Test
     fun unknownDictionaryShowsNoLiveReadings() {
         val unknown = waveshare.copy(dict = "0".repeat(64))
-        val state = state(unknown, LiveSample.parse("""{"pms":4,"pm25":14.9,"t":22.5,"imu_t":40.0,"rh":50.0}"""), DetailLevel.SIMPLE)
+        val state = state(unknown, LiveSample.parse("""{"st":4,"pm25":14.9,"t":22.5,"imu_t":40.0,"rh":50.0}"""), DetailLevel.SIMPLE)
         assertNull(state.capabilities.thing)
         assertNull(state.reading)
         assertEquals(LiveSupport.UNSUPPORTED, state.liveSupport)
@@ -191,11 +178,11 @@ class TodayCardsTest {
 
     @Test
     fun anOverflowSampleClearsEveryLiveValueAndKeepsTheCards() {
-        val overflow = LiveSample.parse("""{"seq":null,"mono":null,"utc":null,"pms":null,"pm25":null,"t":null,"rh":null}""")
+        val overflow = LiveSample.parse("""{"seq":null,"utc":null,"st":null,"pm25":null,"t":null,"rh":null}""")
         val before = state(waveshare, particleSample, DetailLevel.DETAILED)
         val after = state(waveshare, overflow, DetailLevel.DETAILED)
-        assertEquals(14.9, before.reading?.value("pm25_atmospheric_ug_m3"))
-        assertNull(after.reading?.value("pm25_atmospheric_ug_m3"))
+        assertEquals(14.9, before.reading?.value("pm25_ug_m3"))
+        assertNull(after.reading?.value("pm25_ug_m3"))
         assertNull(after.reading?.value("ambient_temperature_c"))
         assertNull(after.reading?.pmState)
         assertEquals(before.cards, after.cards, "a null reading never hides a card")

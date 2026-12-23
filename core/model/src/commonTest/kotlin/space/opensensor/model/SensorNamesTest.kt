@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 /** Boards whose sensors measure one quantity more than once, over the bundled firmware templates. */
 class SensorNamesTest {
-    private val waveshare = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" }
+    private val waveshare = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
     private val thing = Thing.join("w", waveshare)
     private val pm25 = "http://vocab.nerc.ac.uk/collection/P07/current/YUDG9DXK/"
 
@@ -34,7 +34,7 @@ class SensorNamesTest {
                 group.zip(labels).forEach { (ds, label) -> assertTrue(ds.sensor!!.procedure.uppercase() in label, label) }
             }
         }
-        val label = thing.datastream("pm25_mass_ug_m3")!!.labels
+        val label = thing.datastream("sen6x_pm25_ug_m3")!!.labels
         assertEquals("SEN63C PM2.5 mass concentration", label.get("en"))
         assertEquals(label.get("en"), label.get("fr"))
     }
@@ -43,7 +43,7 @@ class SensorNamesTest {
     fun theOtherQuantitiesAndTheStatusOfSuchASensorNameItToo() {
         assertEquals("Carbon dioxide · SEN63C", thing.datastream("co2_ppm")!!.label("en"))
         assertEquals("ثاني أكسيد الكربون · SEN63C", thing.datastream("co2_ppm")!!.label("ar"))
-        assertEquals("Particle sensor status · PMS5003T", thing.datastream("pms_status")!!.label("en"))
+        assertEquals("Particle sensor status · PMS5003T", thing.datastream("sensor_status")!!.label("en"))
         assertNull(thing.datastream("battery_percent")!!.sensorName)
         assertEquals("Battery charge", thing.datastream("battery_percent")!!.label("en"))
     }
@@ -57,7 +57,7 @@ class SensorNamesTest {
 
     @Test
     fun theHeadlineAndTheClimateStayTheFirstSensor() {
-        assertEquals("pm25_atmospheric_ug_m3", thing.primary?.name)
+        assertEquals("pm25_ug_m3", thing.primary?.name)
         assertEquals("ambient_temperature_c", thing.live.temperature?.name)
         assertEquals("relative_humidity_percent", thing.live.humidity?.name)
     }

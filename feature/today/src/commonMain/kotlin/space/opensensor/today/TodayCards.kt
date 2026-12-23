@@ -34,7 +34,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.SyncProgress
-import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.DeviceCapabilities
@@ -74,7 +73,6 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.family.air.AirProperty
 import space.opensensor.family.air.Averaging
 import space.opensensor.family.air.NowReading
-import space.opensensor.family.air.PlantowerBatchCandidate
 import space.opensensor.family.air.Pm25Basis
 import space.opensensor.family.air.QcFlags
 import space.opensensor.family.air.air
@@ -85,14 +83,10 @@ import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
-import space.opensensor.strings.resources.batch_value
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.today.resources.Res
-import space.opensensor.today.resources.batch_explain
-import space.opensensor.today.resources.batch_title
-import space.opensensor.today.resources.batch_waiting
 import space.opensensor.today.resources.board_ambient_note
 import space.opensensor.today.resources.board_battery_critical
 import space.opensensor.today.resources.board_battery_low
@@ -652,33 +646,6 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
 }
 
 /**
- * Detailed level, on the reviewed dictionary after the board acknowledged the opt-in: the
- * unvalidated batch estimate. Only a fresh valid count received after that acknowledgement is used.
- */
-@Composable
-internal fun BatchEstimateCard(live: LiveReading?, receivedAtEpochMs: Long?, config: ConfigSnapshot?, modifier: Modifier = Modifier) {
-    val fresh = rememberIsFresh(receivedAtEpochMs) && receivedAtEpochMs != null && receivedAtEpochMs >= (config?.atEpochMs ?: Long.MAX_VALUE)
-    val estimate = if (fresh) {
-        PlantowerBatchCandidate.estimate(
-            config?.config?.sensor?.serial,
-            config?.config?.sensor?.batchCandidate,
-            live?.pmValid == true,
-            live?.thing?.air?.gt03?.let { live.value(it.name) }?.toLong(),
-        )
-    } else {
-        null
-    }
-    BrandCard(modifier = modifier) {
-        val title = stringResource(Res.string.batch_title)
-        CardHeader(title, info = InfoContent(title, stringResource(Res.string.batch_explain, PlantowerBatchCandidate.FACTOR.toString())))
-        Text(
-            if (estimate != null) stringResource(SharedRes.string.batch_value, fmt(estimate)) else stringResource(Res.string.batch_waiting),
-            style = MaterialTheme.typography.titleLarge,
-        )
-    }
-}
-
-/**
  * Detailed level: the other particle sizes beside the hero's PM2.5. Developer adds the CF=1 raw
  * values, which are a sensor-internal correction and easy to misread.
  */
@@ -803,7 +770,7 @@ private fun BatteryValue(battery: ThingDatastream, power: BoardPower, live: Live
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            Text(live?.value(battery.name)?.toLong()?.let { "$it" } ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
+            Text(live?.value(battery.name)?.let(::batteryPercentText) ?: NO_VALUE, style = MaterialTheme.typography.displaySmall)
             Spacer(Modifier.width(4.dp))
             FitText(
                 battery.displayUnit.orEmpty(),

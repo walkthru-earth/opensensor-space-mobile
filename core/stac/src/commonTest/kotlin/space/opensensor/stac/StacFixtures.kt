@@ -25,8 +25,8 @@ const val FILE_NAME = "data_1300.parquet"
 const val BOOT = "0f3a9c2e5b7d41e8a6c3f0b2d9e4a713"
 
 /** The bundled CoreS3 and Waveshare templates, pinned by dictionary. */
-val coreS3Template: BoardTemplate = checkNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
-val waveshareTemplate: BoardTemplate = checkNotNull(BundledCatalog.template("b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"))
+val coreS3Template: BoardTemplate = checkNotNull(BundledCatalog.template("66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"))
+val waveshareTemplate: BoardTemplate = checkNotNull(BundledCatalog.template("af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"))
 
 val h3: H3Grid = platformH3Grid()
 
@@ -65,11 +65,11 @@ fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
     val out = MemorySink()
     val columns = buildList {
         add(ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS))
-        add(ParquetWriter.Column("pms_status", ParquetType.INT32))
-        add(ParquetWriter.Column("pm25_atmospheric_ug_m3", ParquetType.INT32))
+        add(ParquetWriter.Column("sensor_status", ParquetType.INT32))
+        add(ParquetWriter.Column("pm25_ug_m3", ParquetType.FLOAT))
         add(ParquetWriter.Column("ambient_temperature_c", ParquetType.FLOAT))
         if (withCells) add(ParquetWriter.Column(FileItems.H3_CELL_COLUMN, ParquetType.INT64))
-        if (rows.any { it.sequence != null }) add(ParquetWriter.Column(FileItems.SEQUENCE_COLUMN, ParquetType.INT64))
+        if (rows.any { it.sequence != null }) add(ParquetWriter.Column(FileItems.SEQUENCE_COLUMN, ParquetType.INT32))
     }
     val w = ParquetWriter(out, columns, ParquetCodec.UNCOMPRESSED)
     w.begin()
@@ -77,10 +77,10 @@ fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
         buildList {
             add(longs(rows.map { it.utcUs }))
             add(ints(rows.map { it.pmsStatus }))
-            add(ints(rows.map { it.pm25 }))
-            add(ColumnValues.Float32(FloatArray(rows.size) { rows[it].temperature ?: 0f }, BooleanArray(rows.size) { rows[it].temperature != null }))
+            add(floats(rows.map { it.pm25?.toFloat() }))
+            add(floats(rows.map { it.temperature }))
             if (withCells) add(longs(rows.map { it.cell }))
-            if (rows.any { it.sequence != null }) add(longs(rows.map { it.sequence }))
+            if (rows.any { it.sequence != null }) add(ints(rows.map { it.sequence?.toInt() }))
         },
     )
     w.finish()
@@ -89,6 +89,9 @@ fun deviceFile(rows: List<Row>, withCells: Boolean = true): ByteArray {
 
 private fun longs(values: List<Long?>) =
     ColumnValues.Int64(LongArray(values.size) { values[it] ?: 0L }, BooleanArray(values.size) { values[it] != null })
+
+private fun floats(values: List<Float?>) =
+    ColumnValues.Float32(FloatArray(values.size) { values[it] ?: 0f }, BooleanArray(values.size) { values[it] != null })
 
 private fun ints(values: List<Int?>) =
     ColumnValues.Int32(IntArray(values.size) { values[it] ?: 0 }, BooleanArray(values.size) { values[it] != null })

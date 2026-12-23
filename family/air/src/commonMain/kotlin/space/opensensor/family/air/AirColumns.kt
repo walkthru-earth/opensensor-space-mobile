@@ -20,7 +20,6 @@ object AirProperty {
     const val CARBON_DIOXIDE = "http://vocab.nerc.ac.uk/standard_name/mole_fraction_of_carbon_dioxide_in_air/"
     const val NITROGEN_DIOXIDE = "http://vocab.nerc.ac.uk/standard_name/mole_fraction_of_nitrogen_dioxide_in_air/"
     const val AIR_PRESSURE = "http://vocab.nerc.ac.uk/standard_name/air_pressure/"
-    const val BATCH_ESTIMATE = "urn:walkthru-earth:property:pm25_batch_candidate_mass_concentration"
 
     /** The prefix of a particle count bin, `particle_count_gt_<size>`, per 0.1 L. */
     const val PARTICLE_COUNT_PREFIX = "urn:walkthru-earth:property:particle_count_gt_"
@@ -54,9 +53,8 @@ class AirColumns private constructor(
     val humidity: Datastream?,
     /** The particle count bins the template declares, from the smallest size up. */
     val bins: List<Datastream>,
-    val batchEstimate: Datastream?,
 ) {
-    /** The count of particles larger than 0.3 µm, the input of the batch estimate. */
+    /** The count of particles larger than 0.3 µm, the first bin. */
     val gt03: Datastream? get() = bins.firstOrNull { it.property?.id == AirProperty.PARTICLE_COUNTS.first() }
 
     /** True when the US EPA correction applies, a Plantower CF=1 PM2.5 with the sensor's RH. */
@@ -95,8 +93,6 @@ class AirColumns private constructor(
                 humidity = column(AirProperty.RELATIVE_HUMIDITY)
                     ?: measured(template, AirProperty.RELATIVE_HUMIDITY).firstOrNull { rh -> particles.none { it.sensor == rh.sensor } },
                 bins = AirProperty.PARTICLE_COUNTS.mapNotNull(::column),
-                // The board computes the batch estimate itself, so it is a stored column marked derived.
-                batchEstimate = template.datastreams.firstOrNull { it.property?.id == AirProperty.BATCH_ESTIMATE },
             )
         }
     }

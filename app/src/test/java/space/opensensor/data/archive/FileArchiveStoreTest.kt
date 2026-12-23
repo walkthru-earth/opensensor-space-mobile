@@ -11,7 +11,6 @@ import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveVerifier
 import space.opensensor.archive.PartialMeta
-import space.opensensor.data.history.info
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.FileArchive
@@ -97,6 +96,5 @@ class FileArchiveStoreTest {
         assertEquals(entity, record.toEntity(id = 9))
         assertEquals(entity.timelineFirstNs, record.timelineFirstNs)
         assertEquals(entity.hasEstimatedUtc, record.hasEstimatedUtc)
-        assertEquals(entity.info(), record.info())
     }
 }

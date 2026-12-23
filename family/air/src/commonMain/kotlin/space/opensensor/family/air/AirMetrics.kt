@@ -36,19 +36,14 @@ object AirMetrics {
         return MetricCatalog.of(thing).firstOrNull { !it.derived && it.column == name }
     }
 
-    /** The bundled batch estimate column. */
-    const val BATCH_ESTIMATE_COLUMN = "pm25_batch_candidate_ug_m3"
-
     /** PM2.5 with the US EPA humidity correction, from the stored CF=1 PM2.5 and RH, row by row. Nothing stored changes. */
     val PM25_CORRECTED: MetricSpec get() = named(AirFamily.PM25_CORRECTED_ID)
 
     /** The sensor's own atmospheric PM2.5, as stored. */
-    val PM25: MetricSpec get() = named(AirFamily.PM25_ATMOSPHERIC)
-    val PM10: MetricSpec get() = named(AirFamily.PM10_ATMOSPHERIC)
-    val PM1: MetricSpec get() = named(AirFamily.PM1_ATMOSPHERIC)
+    val PM25: MetricSpec get() = named(AirFamily.PM25)
+    val PM10: MetricSpec get() = named(AirFamily.PM10)
+    val PM1: MetricSpec get() = named(AirFamily.PM1)
 
-    /** Optional Plantower batch equation, gated separately and never used as the primary PM2.5 reading. */
-    val PM25_BATCH_ESTIMATE: MetricSpec get() = named(BATCH_ESTIMATE_COLUMN)
     val PARTICLES_GT03: MetricSpec get() = named("particles_gt03_per_01l")
     val PARTICLES_GT25: MetricSpec get() = named("particles_gt25_per_01l")
 
@@ -61,7 +56,7 @@ object AirMetrics {
 
 /**
  * The particle sensor state, the state of the status column that gates the thing's PM2.5
- * (`pms_status` on a Plantower board, `sen6x_status` on a Sensirion one). Null when the thing has no
+ * (`sensor_status` on every board for its plain columns). Null when the thing has no
  * PM2.5 or the sample has no reading of its status now.
  */
 val LiveReading.pmState: SensorState? get() = thing.air?.let { stateOf(it.pm25.name) }

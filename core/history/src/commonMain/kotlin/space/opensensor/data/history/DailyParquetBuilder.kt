@@ -20,7 +20,7 @@ import space.opensensor.data.history.parquet.ParquetWriter
  */
 data class DailyParquetSource(val record: ArchiveRecord, val open: () -> ParquetFile)
 
-data class DailyParquetContribution(val record: ArchiveRecord, val rowsUsed: Int, val timeAnchor: String?)
+data class DailyParquetContribution(val record: ArchiveRecord, val rowsUsed: Int)
 
 data class DailyParquetResult(
     val rows: Int,
@@ -53,7 +53,7 @@ class DayPassResult(
  * One pass over a thing-day's sources feeds both the tier [Aggregator] and the derived daily file
  * (#63). Each source is opened once to time its rows and feed the tiers. With a sink it is opened
  * once more and decoded only while its hourly row groups are written, then dropped, so the day's
- * columns are never all held at once (#98). Rows are timed (UTC or the same-boot estimate), kept when they fall in the UTC day, and
+ * columns are never all held at once (#98). Rows with a time are kept when they fall in the UTC day, and
  * de-duplicated once with [RowKeys], so the tiers and the daily file count the same rows.
  *
  * A source that fails to open or decode is left out of the tiers, like before, and stops the daily
@@ -65,7 +65,6 @@ object DayPass {
         epochDay: Long,
         sources: List<DailyParquetSource>,
         sink: ParquetSink?,
-        anchors: Map<String, TimeEstimate.Anchor> = emptyMap(),
         nowEpochS: Long,
         tiers: Boolean = true,
         templates: FileTemplates = FileTemplates.SERVED,
@@ -75,7 +74,6 @@ object DayPass {
         epochDay,
         sources,
         sink,
-        anchors,
         nowEpochS,
         if (tiers) Aggregator(thing, templates = templates) else null,
         strict = false,
@@ -85,13 +83,12 @@ object DayPass {
 }
 
 /**
- * Shared Android/iOS derived UTC-day writer. Originals and their null UTC values are preserved;
- * same-boot estimates occupy a separate microsecond timestamp column. UTC instants are written as
- * `TIMESTAMP(MICROS, UTC)` under their current names (`event_time_utc_us`, `clock_anchor_utc_us`),
- * converted by unit from older nanosecond sources, and each device column keeps its `field_id`. Callers commit the sink only
+ * Shared Android/iOS derived UTC-day writer. UTC instants are written as `TIMESTAMP(MICROS, UTC)`,
+ * the event time as `event_time_utc_us`, converted by unit from older nanosecond sources, and each device
+ * column keeps its `field_id`. Callers commit the sink only
  * after success. Sources are de-duplicated by boot and sequence and split at UTC day/hour boundaries.
- * The rows are written in timeline order with a page index, and `sorting_columns = [utc]` when no
- * estimate interleaves them. GEOMETRY and GEOGRAPHY columns are left out, the day file carries no `geo` key.
+ * Two sources may store one column in two number types, and [wider] picks the type that holds both.
+ * The rows are written in timeline order with a page index and `sorting_columns = [utc]`. GEOMETRY and GEOGRAPHY columns are left out, the day file carries no `geo` key.
  */
 object DailyParquetBuilder {
     fun build(
@@ -99,26 +96,24 @@ object DailyParquetBuilder {
         epochDay: Long,
         sources: List<DailyParquetSource>,
         sink: ParquetSink,
-        anchors: Map<String, TimeEstimate.Anchor> = emptyMap(),
         nowEpochS: Long,
         templates: FileTemplates = FileTemplates.SERVED,
         checks: RowChecks = RowChecks.INSTALLED,
-    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, anchors, nowEpochS, aggregator = null, strict = true, templates, checks).daily
+    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, nowEpochS, aggregator = null, strict = true, templates, checks).daily
 
     /**
-     * The estimated instant of each of [rows] rows from [mono] and [anchor]. A row without a monotonic
-     * time, or one the anchor cannot place, is invalid, so no value of the Long range doubles as "none".
+     * The type a day file stores a column in when its sources store it as [a] and as [b], one that holds
+     * every value of both exactly. Null when there is none. On the day a board changes its firmware the
+     * same name can be an INT64 in one file and an INT32 in the next, and such a day must still build.
      */
-    internal fun estimates(rows: Int, mono: LongColumn, anchor: TimeEstimate.Anchor): LongColumn {
-        val values = LongArray(rows)
-        val valid = BooleanArray(rows)
-        for (i in 0 until rows) {
-            if (!mono.has(i)) continue
-            val ns = anchor.estimateNsOrNull(mono.values[i]) ?: continue
-            values[i] = ns
-            valid[i] = true
+    internal fun wider(a: ParquetType, b: ParquetType): ParquetType? {
+        val types = setOf(a, b)
+        return when {
+            a == b -> a
+            types == setOf(ParquetType.INT32, ParquetType.INT64) -> ParquetType.INT64
+            types.all { it == ParquetType.INT32 || it == ParquetType.FLOAT || it == ParquetType.DOUBLE } -> ParquetType.DOUBLE
+            else -> null
         }
-        return LongColumn(values, valid)
     }
 
     /** One source after its first pass. Its columns are decoded later, only while its hours are written. */
@@ -126,8 +121,6 @@ object DailyParquetBuilder {
         val source: DailyParquetSource,
         val numRows: Long,
         val keepCount: Int,
-        /** The estimated instant of each row, valid only where the anchor gave one. Null without an anchor. */
-        val estimated: LongColumn?,
         /** The source's `opensensor` footer, null when it has none. */
         val footer: OpenSensorFooter?,
     ) {
@@ -148,7 +141,6 @@ object DailyParquetBuilder {
         epochDay: Long,
         sources: List<DailyParquetSource>,
         sink: ParquetSink?,
-        anchors: Map<String, TimeEstimate.Anchor>,
         nowEpochS: Long,
         aggregator: Aggregator?,
         strict: Boolean,
@@ -165,9 +157,7 @@ object DailyParquetBuilder {
 
         // 1. Open one source at a time, time its rows, keep those of this day seen for the first time,
         // feed them to the tiers and close it before the next (#61). No other column is decoded yet (#98).
-        // Estimated times (§4.6) per source: monotonic → UTC for unsynced files whose boot has an anchor.
         val opened = ArrayList<Src>()
-        var anyEstimated = false
         val columnOrder = LinkedHashMap<String, ParquetType>()
         val timestampColumns = HashSet<String>()
         // Output name to the sources' field_id. Older files have none and take the id of the same name
@@ -196,22 +186,17 @@ object DailyParquetBuilder {
                     val cache = HashMap<String, ColumnValues?>()
                     fun col(name: String): ColumnValues? = cache.getOrPut(name) { md.leaf(name)?.let { pf.readColumn(it) } }
                     val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use null
-                    val bootHi = col("boot_id_hi")?.let(LongColumn::of)
-                    val bootLo = col("boot_id_lo")?.let(LongColumn::of)
+                    val boot = col(BOOT_ID_COLUMN)?.let(LongColumn::of)
                     val seq = col(ParquetIndexer.SEQ)?.let(LongColumn::of)
-                    val anchor = if (src.hasEstimatedUtc) anchors[src.bootId]?.takeIf { it.boot == pf.rowBootId() } else null
-                    val mono = if (anchor != null) col(ParquetIndexer.MONO)?.let(LongColumn::of) else null
-                    val estimated = if (anchor != null && mono != null) estimates(utc.size, mono, anchor) else null
                     val tierColumns = aggregator?.columns(::col, md.keyValueMetadata)
                     val rules = if (checks === RowChecks.NONE) emptyList() else checks.of(templates.of(footer).template)
                     val checked = rules.map { check -> qc.source(check) { name -> col(name)?.let(DoubleColumn::of) } }
                     for (i in 0 until utc.size) {
-                        val real = utc.has(i)
-                        val ns = if (real) utc.values[i] else estimated?.takeIf { it.has(i) }?.values?.get(i) ?: continue
+                        if (!utc.has(i)) continue
+                        val ns = utc.values[i]
                         if (ns < dayStartNs || ns >= dayEndNs) continue
-                        val bySeq = seq != null && seq.has(i)
-                        if (!seen.firstSight(bootHi.at(i), bootLo.at(i), bySeq, if (bySeq) seq!!.values[i] else ns)) continue
-                        if (tierColumns != null) aggregator.accumulate(tierColumns, i, ns, !real)
+                        if (!seen.firstSight(boot, seq, i)) continue
+                        if (tierColumns != null) aggregator.accumulate(tierColumns, i, ns)
                         if (kept == keptUtc.size) {
                             keptUtc = keptUtc.copyOf(kept * 2)
                             keptRow = keptRow.copyOf(kept * 2)
@@ -229,8 +214,7 @@ object DailyParquetBuilder {
                             for (leaf in pf.leaves.filterNot { it.isGeospatial }) {
                                 val name = UtcColumns.canonical(leaf.name)
                                 val prev = columnOrder[name]
-                                if (prev == null) columnOrder[name] = leaf.type
-                                if (prev != null && prev != leaf.type) throw ParquetFormatException("'$name' is $prev in one file and ${leaf.type} in another")
+                                columnOrder[name] = if (prev == null) leaf.type else wider(prev, leaf.type) ?: throw ParquetFormatException("'$name' is $prev in one file and ${leaf.type} in another")
                                 if (UtcColumns.isUtcInstant(leaf)) {
                                     UtcColumns.nanosPerUnit(leaf)
                                     timestampColumns += name
@@ -246,8 +230,7 @@ object DailyParquetBuilder {
                             writing = false
                         }
                     }
-                    if (estimated != null && keepCount > 0) anyEstimated = true
-                    Src(source, pf.numRows, keepCount, estimated, footer)
+                    Src(source, pf.numRows, keepCount, footer)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -276,11 +259,11 @@ object DailyParquetBuilder {
         if (!writing || opened.isEmpty() || kept == 0) return DayPassResult(buckets, null, rowsRead, failed, dailyError)
         starts += kept
 
-        // 2. Sort the kept rows by timeline, real UTC or the estimate, keeping source order for ties.
+        // 2. Sort the kept rows by timeline, keeping source order for ties.
         val order = IntArray(kept) { it }
         sortByTimeline(order, keptUtc)
 
-        // 3. Columns to write: the union, the manifest index, and — when any row is estimated — the estimate.
+        // 3. Columns to write: the union, the manifest index and the check flags.
         // UTC instants are TIMESTAMP(MICROS, UTC) like current device files, and every device column keeps
         // its field_id. The two columns the phone adds have no device id.
         // An id is also dropped when two names carry it, a field id must name one column.
@@ -296,8 +279,7 @@ object DailyParquetBuilder {
             )
         } +
             ParquetWriter.Column(SOURCE_INDEX, ParquetType.INT32) +
-            flags.keys.map { ParquetWriter.Column(it, ParquetType.INT32) } +
-            (if (anyEstimated) listOf(ParquetWriter.Column(ESTIMATED_UTC, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS)) else emptyList())
+            flags.keys.map { ParquetWriter.Column(it, ParquetType.INT32) }
         val utcIndex = columns.indexOfFirst { it.name == UtcColumns.EVENT_US }
         val startsArray = starts.toIntArray()
 
@@ -317,20 +299,15 @@ object DailyParquetBuilder {
                 put(RowChecks.checksKey(key), ran.joinToString(",") { it.id })
                 put(RowChecks.judgedKey(key), ran.flatMapTo(HashSet()) { it.judged }.sorted().joinToString(","))
             }
-            if (anyEstimated) {
-                put("estimated_rows", opened.filter { it.estimated != null }.sumOf { it.keepCount }.toString())
-                put("time_estimate", "rows with null ${UtcColumns.EVENT_US} carry $ESTIMATED_UTC = anchor_utc_ns / 1000 + (monotonic_us - anchor_mono_us) from a same-boot UTC anchor; source/transport error unmeasured; drift not corrected (assume ±${TimeEstimate.DRIFT_PPM.toInt()} ppm)")
-            }
         }
 
-        // Keep the partition's timeline order. With estimates interleaved, raw UTC is not sorted.
         val writer = ParquetWriter(
             sink!!,
             columns,
             ParquetCodec.LZ4_RAW,
             meta,
             BUILDER,
-            sortedBy = utcIndex.takeIf { it >= 0 && !anyEstimated },
+            sortedBy = utcIndex.takeIf { it >= 0 },
             pageIndex = true,
         )
         // 5. One hourly row group at a time. A source is decoded when its first hour is written and
@@ -378,7 +355,7 @@ object DailyParquetBuilder {
             columns.map { it.name },
             groups,
             complete,
-            opened.map { s -> DailyParquetContribution(s.row, s.keepCount, anchors[s.row.bootId]?.sourceFile.takeIf { s.estimated != null }) },
+            opened.map { s -> DailyParquetContribution(s.row, s.keepCount) },
         )
         return DayPassResult(buckets, daily, rowsRead, failed, null)
     }
@@ -470,13 +447,6 @@ object DailyParquetBuilder {
                 val valid = BooleanArray(n) { v[it] >= 0 }
                 for (k in 0 until n) if (!valid[k]) v[k] = 0
                 ColumnValues.Int32(v, valid.takeIf { it.any { b -> !b } })
-            } else if (c.name == ESTIMATED_UTC) {
-                val v = LongArray(n); val valid = BooleanArray(n)
-                for (k in 0 until n) {
-                    val e = opened[src[k]].estimated ?: continue
-                    if (e.has(row[k])) { v[k] = UtcColumns.nsToUs(e.values[row[k]]); valid[k] = true }
-                }
-                ColumnValues.Int64(v, valid.takeIf { it.any { b -> !b } })
             } else {
                 val perSource = Array(opened.size) { live[it]?.get(c.name) }
                 when (c.type) {
@@ -487,7 +457,7 @@ object DailyParquetBuilder {
                     }
                     ParquetType.INT64 -> {
                         val v = LongArray(n); val valid = BooleanArray(n)
-                        for (k in 0 until n) { val col = perSource[src[k]]; val i = row[k]; if (col != null && !col.isNull(i)) { v[k] = (col as ColumnValues.Int64).values[i]; valid[k] = true } }
+                        for (k in 0 until n) { val col = perSource[src[k]]; val i = row[k]; if (col != null && !col.isNull(i)) { v[k] = if (col is ColumnValues.Int32) col.values[i].toLong() else (col as ColumnValues.Int64).values[i]; valid[k] = true } }
                         ColumnValues.Int64(v, valid.takeIf { it.any { b -> !b } })
                     }
                     ParquetType.FLOAT -> {
@@ -497,7 +467,7 @@ object DailyParquetBuilder {
                     }
                     ParquetType.DOUBLE -> {
                         val v = DoubleArray(n); val valid = BooleanArray(n)
-                        for (k in 0 until n) { val col = perSource[src[k]]; val i = row[k]; if (col != null && !col.isNull(i)) { v[k] = (col as ColumnValues.Float64).values[i]; valid[k] = true } }
+                        for (k in 0 until n) { val col = perSource[src[k]]; val i = row[k]; if (col != null && !col.isNull(i)) { v[k] = col.asDouble(i)!!; valid[k] = true } }
                         ColumnValues.Float64(v, valid.takeIf { it.any { b -> !b } })
                     }
                     ParquetType.BYTE_ARRAY -> {
@@ -523,7 +493,7 @@ object DailyParquetBuilder {
         }
     }
 
-    const val BUILDER = "opensensor.space shared derived-v4"
+    const val BUILDER = "opensensor.space shared derived-v5"
 
     /**
      * The `derived_version` of a day file, in step with [BUILDER]. A change a reader of the day file
@@ -531,9 +501,8 @@ object DailyParquetBuilder {
      * [RowChecks.FLAGS_COLUMN] of #91, does not, because a reader without it reads every row as before.
      * The day signature, not this value, decides which days rebuild.
      */
-    const val DERIVED_VERSION = "4"
+    const val DERIVED_VERSION = "5"
     const val SOURCE_INDEX = "source_file_index"
-    const val ESTIMATED_UTC = "event_time_utc_estimated_us"
     const val HOUR_NS = 3_600L * 1_000_000_000L
     const val COMPLETE_GRACE_S = 30 * 60L
 

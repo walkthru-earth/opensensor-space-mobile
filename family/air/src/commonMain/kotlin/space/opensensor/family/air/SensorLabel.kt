@@ -37,10 +37,10 @@ data class SensorLabel(val vendor: String, val model: String, val serial: String
  * The Plantower PMS5003T identity from its sticker [serial], the one module the current Waveshare
  * UART parser reads. Refuses a sticker that is not `PMS5003T-` plus the date and unit digits.
  */
-fun ConfigPatch.Builder.sensorIdentity(serial: String, enableBatchCandidate: Boolean): ConfigPatch.Builder {
+fun ConfigPatch.Builder.sensorIdentity(serial: String): ConfigPatch.Builder {
     val normalized = serial.trim().uppercase()
     if (!Regex("PMS5003T-[0-9]{9,17}").matches(normalized)) {
         throw ConfigValidationException(ConfigProblem.STICKER_FORMAT, "sensor sticker must be PMS5003T-YYYYMMDD plus 1 to 9 unit digits")
     }
-    return sensorIdentity("Plantower", "PMS5003T", normalized, enableBatchCandidate)
+    return sensorIdentity("Plantower", "PMS5003T", normalized)
 }

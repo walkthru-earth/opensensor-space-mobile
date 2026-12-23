@@ -9,7 +9,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * What the archive index remembers about one verified file so that History never re-opens files it
- * does not need: the row count, the time span (UTC where the rows have it, monotonic always), the
+ * does not need: the row count, the time span (UTC, and since boot from the footer clock), the
  * sequence range and how many rows hold a valid reading of the file's headline metric.
  *
  * Every field is derived from the file itself, never from its name: the Hive path says which UTC
@@ -25,10 +25,11 @@ data class ParquetIndex(
     val bootId: String?,
     /** Footer `file.purpose`: `telemetry`, or `codec-comparison-duplicate-rows` for benchmark copies that must stay out of History. */
     val purpose: String?,
-    /** Rows whose event time (`event_time_utc_us`, or `event_time_utc_ns` on older files) is set, and its range in nanoseconds. */
+    /** Rows whose event time is set, and its range in nanoseconds. */
     val utcRows: Long,
     val firstUtcNs: Long?,
     val lastUtcNs: Long?,
+    /** The same range as time since boot, from the footer [FileClock]. Null without a clock. */
     val firstMonoUs: Long?,
     val lastMonoUs: Long?,
     val firstSeq: Long?,
@@ -44,6 +45,8 @@ data class ParquetIndex(
     /** Footer `dictionary.sha256` and `template.sha256`, null when the footer has none. */
     val dictionarySha256: String? = null,
     val templateSha256: String? = null,
+    /** Footer `sensors`, the main one first. Empty when the footer names none. */
+    val sensors: List<FooterSensor> = emptyList(),
 ) {
     val hasUtc: Boolean get() = utcRows > 0
     val isTelemetry: Boolean get() = purpose == null || purpose == "telemetry"
@@ -54,24 +57,20 @@ object ParquetIndexer {
 
     /** The current event time column. Read it through [UtcColumns], which also finds the older name. */
     const val UTC = UtcColumns.EVENT_US
-    const val MONO = "monotonic_us"
     const val SEQ = "sequence"
 
     fun index(file: ParquetFile, templates: FileTemplates = FileTemplates.SERVED): ParquetIndex {
         val md = file.metadata
         val utcLeaf = UtcColumns.eventLeaf(md)
         val utcScale = utcLeaf?.let(UtcColumns::nanosPerUnit)
-        val monoLeaf = md.leaf(MONO)
         val seqLeaf = md.leaf(SEQ)
 
         // Fast path: v6 footers carry min/max + null_count per row group for every column.
         val utcStats = utcLeaf?.let { rangeFromStatistics(file, it) }?.scaled(utcScale!!)
-        val monoStats = monoLeaf?.let { rangeFromStatistics(file, it) }
         val seqStats = seqLeaf?.let { rangeFromStatistics(file, it) }
-        val fromStats = utcStats != null && monoStats != null && seqStats != null
+        val fromStats = utcStats != null && seqStats != null
 
         val utc = utcStats ?: utcLeaf?.let { rangeByDecoding(UtcColumns.readNs(file, it)) }
-        val mono = monoStats ?: monoLeaf?.let { rangeByDecoding(file.readColumn(it)) }
         val seq = seqStats ?: seqLeaf?.let { rangeByDecoding(file.readColumn(it)) }
         val footer = md.footer
         val headline = templates.of(footer).template?.let { t ->
@@ -97,14 +96,15 @@ object ParquetIndexer {
             utcRows = utc?.count ?: 0L,
             firstUtcNs = utc?.min,
             lastUtcNs = utc?.max,
-            firstMonoUs = mono?.min,
-            lastMonoUs = mono?.max,
+            firstMonoUs = utc?.min?.let { footer?.clock?.sinceBootUs(it)?.coerceAtLeast(0) },
+            lastMonoUs = utc?.max?.let { footer?.clock?.sinceBootUs(it)?.coerceAtLeast(0) },
             firstSeq = seq?.min,
             lastSeq = seq?.max,
             validRows = validRows,
             fromStatistics = fromStats,
             dictionarySha256 = footer?.dictionarySha256,
             templateSha256 = footer?.templateSha256,
+            sensors = footer?.sensors.orEmpty(),
         )
     }
 

@@ -26,9 +26,9 @@ class FamilyPresenterTest {
         AirFamily.install()
     }
 
-    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
-    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309")
-    private val crowpanel = DeviceInfo(proto = 3, schema = "crowpanel-epaper-telemetry-v1", dict = "c0d0e077186369e6bb68ec598748a538f3d781012cb101ff1d73423ebdd19243")
+    private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
+    private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6")
+    private val crowpanel = DeviceInfo(proto = 3, schema = "crowpanel-epaper-telemetry-v2", dict = "4d346d345f8035bdf6e51f88e28e182223ef916e125bb33f7febc8e03907ed12")
     private val soilSample = LiveSample.parse("""{"sm":0.31,"st":18.5,"pct":80}""")
 
     private fun state(info: DeviceInfo?, live: LiveSample?, level: DetailLevel) = TodayUiState(TodaySnapshot(info = info, live = live), level)

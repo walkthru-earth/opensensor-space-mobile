@@ -343,15 +343,15 @@ class FileItemsTest {
             Row((HOUR_S + 20) * 1_000_000L, OSU_CELL, pmsStatus = 2, pm25 = 0, temperature = null),
             Row((HOUR_S + 30) * 1_000_000L, OSU_CELL, pmsStatus = 4, pm25 = null, temperature = Float.NaN),
         )
-        val columns = json(item(deviceFile(rows), Mobility.FIXED))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"]!!.jsonArray
+        val columns = json(item(deviceFile(rows), Mobility.FIXED, waveshareTemplate))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"]!!.jsonArray
         val byName = columns.associateBy { it.jsonObject["name"]!!.jsonPrimitive.content }
-        assertEquals(setOf("pm25_atmospheric_ug_m3", "ambient_temperature_c"), byName.keys, "only measurements the file holds")
+        assertEquals(setOf("pm25_ug_m3", "ambient_temperature_c"), byName.keys, "only measurements the file holds")
 
-        val pm25 = byName.getValue("pm25_atmospheric_ug_m3").jsonObject
-        assertEquals("int32", pm25["type"]!!.jsonPrimitive.content)
+        val pm25 = byName.getValue("pm25_ug_m3").jsonObject
+        assertEquals("float", pm25["type"]!!.jsonPrimitive.content)
         val pm = pm25["statistics"]!!.jsonObject
-        assertEquals(9L, pm["minimum"]!!.jsonPrimitive.long)
-        assertEquals(22L, pm["maximum"]!!.jsonPrimitive.long)
+        assertEquals(9.0, pm["minimum"]!!.jsonPrimitive.double)
+        assertEquals(22.0, pm["maximum"]!!.jsonPrimitive.double)
         assertEquals(15.5, pm["mean"]!!.jsonPrimitive.double)
         assertEquals(50.0, pm["valid_percent"]!!.jsonPrimitive.double)
         assertEquals(setOf("minimum", "maximum", "mean", "valid_percent"), pm.keys, "the profile's statistics")
@@ -367,7 +367,7 @@ class FileItemsTest {
     fun aColumnWithNoValidRowHasOnlyItsValidPercent() {
         val rows = rowsIn(OSU_CELL, 3).map { it.copy(pmsStatus = 1) }
         val columns = json(item(deviceFile(rows), Mobility.FIXED))["assets"]!!.jsonObject["data"]!!.jsonObject["table:columns"] as JsonArray
-        val pm = columns.first { it.jsonObject["name"]!!.jsonPrimitive.content == "pm25_atmospheric_ug_m3" }.jsonObject["statistics"]!!.jsonObject
+        val pm = columns.first { it.jsonObject["name"]!!.jsonPrimitive.content == "pm25_ug_m3" }.jsonObject["statistics"]!!.jsonObject
         assertEquals(setOf("valid_percent"), pm.keys)
         assertEquals("0", pm["valid_percent"]!!.jsonPrimitive.content)
     }

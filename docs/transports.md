@@ -323,7 +323,7 @@ files with a slot name if the transport survives; later connections retry automa
 are unavailable on both platforms.
 
 The shared session sends epoch seconds plus microseconds and falls back to the legacy
-seconds-only request only on MALFORMED_REQUEST. Reconciliation records the acknowledged UTC
+seconds-only request only on MALFORMED_REQUEST. The receipt records the acknowledged UTC
 and device monotonic pair, bound to the full thing and boot identity from INFO or HELLO.
 A legacy reply contributes whole seconds only; request fractions are never invented in an
 acknowledgement. Hardware radio and power-loss qualification remains separate from host tests.

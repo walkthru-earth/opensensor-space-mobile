@@ -24,19 +24,19 @@ class OtherSensorsTest {
         return TodayUiState(TodaySnapshot(info = DeviceInfo(proto = 3, schema = id, dict = template.dict), live = LiveSample.parse(live)), level)
     }
 
-    private fun waveshare(live: String, level: DetailLevel = DetailLevel.DETAILED) = state("waveshare-sim7670g-telemetry-v7", live, level)
+    private fun waveshare(live: String, level: DetailLevel = DetailLevel.DETAILED) = state("waveshare-sim7670g-telemetry-v8", live, level)
 
     @Test
     fun eachOtherSensorListsItsOwnLiveColumns() {
         val sensors = waveshare("{}").otherSensors
         assertEquals(listOf("SEN63C", "SPS30"), sensors.map { it.name })
-        assertEquals(listOf("pm1_mass_ug_m3", "pm25_mass_ug_m3", "pm4_mass_ug_m3", "pm10_mass_ug_m3", "co2_ppm"), sensors[0].columns.map { it.name })
-        assertEquals(listOf("sps30_pm25_mass_ug_m3"), sensors[1].columns.map { it.name })
+        assertEquals(listOf("sen6x_pm1_ug_m3", "sen6x_pm25_ug_m3", "sen6x_pm10_ug_m3", "sen6x_pm4_ug_m3", "co2_ppm"), sensors[0].columns.map { it.name })
+        assertEquals(listOf("sps30_pm25_ug_m3"), sensors[1].columns.map { it.name })
     }
 
     @Test
     fun eachSensorSaysItsOwnState() {
-        val state = waveshare("""{"pms":4,"pm25":5.5,"sen":0,"m25":null,"sps":1,"s25":null}""")
+        val state = waveshare("""{"st":4,"pm25":5.5,"sen":0,"m25":null,"sps":1,"s25":null}""")
         val (sen, sps) = state.otherSensors
         assertTrue(sen.stateIn(state.reading)!!.absent)
         assertFalse(sps.stateIn(state.reading)!!.absent)
@@ -45,14 +45,14 @@ class OtherSensorsTest {
 
     @Test
     fun theCardIsDetailedOnlyAndStaysWithoutTheHeadlineSensor() {
-        assertFalse(TodayCard.SENSORS in waveshare("""{"pms":4,"pm25":5.5}""", DetailLevel.SIMPLE).cards)
-        assertTrue(TodayCard.SENSORS in waveshare("""{"pms":0,"pm25":null,"sen":4,"m25":7.2}""").cards)
+        assertFalse(TodayCard.SENSORS in waveshare("""{"st":4,"pm25":5.5}""", DetailLevel.SIMPLE).cards)
+        assertTrue(TodayCard.SENSORS in waveshare("""{"st":0,"pm25":null,"sen":4,"m25":7.2}""").cards)
     }
 
     @Test
     fun theHeroAndTheCardFollowTheDeclaredPrimary() {
-        val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v7" }
-        for (primary in listOf(null, "pm25_mass_ug_m3", "sps30_pm25_mass_ug_m3", "co2_ppm", "battery_percent")) {
+        val template = BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" }
+        for (primary in listOf(null, "sen6x_pm25_ug_m3", "sps30_pm25_ug_m3", "co2_ppm", "battery_percent")) {
             val thing = Thing.join("t", template.copy(primary = primary))
             val hero = assertNotNull(AirPresenter.headline(thing))
             assertEquals(hero.name, thing.air?.pm25?.name)
@@ -63,8 +63,8 @@ class OtherSensorsTest {
 
     @Test
     fun aBoardWithOneSensorPerQuantityHasNoSuchCard() {
-        BundledCatalog.templates.filter { it.id != "waveshare-sim7670g-telemetry-v7" }.forEach {
-            assertFalse(TodayCard.SENSORS in state(it.id, """{"pms":4,"sen":4}""").cards, it.id)
+        BundledCatalog.templates.filter { it.id != "waveshare-sim7670g-telemetry-v8" }.forEach {
+            assertFalse(TodayCard.SENSORS in state(it.id, """{"st":4,"sen":4}""").cards, it.id)
         }
     }
 }

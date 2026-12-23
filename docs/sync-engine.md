@@ -511,11 +511,10 @@ only when a pushed `STATUS` measured it within a minute of the phone and it is s
 minute off, or not measured, it is kept. The full rules are in
 [time-reconciliation.md](time-reconciliation.md).
 
-The accepted UTC/monotonic acknowledgement is bound to the full thing and boot identity,
-allowing the local archive to reconcile earlier untimed rows from that boot. Android collection
+The accepted UTC/monotonic acknowledgement is bound to the full thing and boot identity. It is kept as
+evidence and dates no file. Android collection
 persists the exact accepted receipt before LIST, retaining its verified session identity even if
-the link then closes. Persistence completes independently of cancellation; reconciliation and
-touched-day derivation stay cancellable within the collection or worker run. Platform link cleanup
+the link then closes. Persistence completes independently of cancellation; touched-day derivation stays cancellable within the collection or worker run. Platform link cleanup
 also completes before the controller releases its shared permit and PROCESS lease.
 Original archive files remain immutable. Clock rejection leaves time unconfirmed but does not
 prevent collecting original files over a healthy transport. Future connections retry.

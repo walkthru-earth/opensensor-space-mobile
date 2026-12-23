@@ -34,8 +34,7 @@
     <string name="msg_sensor_busy">Connect to the sensor and wait for its tasks to finish.</string>
     <string name="msg_sensor_failed">Sticker not saved. Check the link and try again.</string>
     <string name="msg_sensor_not_confirmed">The sensor did not confirm the sticker.</string>
-    <string name="msg_sensor_saved_off">Sticker saved. Batch estimate off.</string>
-    <string name="msg_sensor_saved_on">Sticker saved. Batch estimate on.</string>
+    <string name="msg_sensor_saved">Sticker saved.</string>
     <string name="pairing_default_pin">The PIN is still the old default. Set a new one.</string>
     <string name="pairing_display">display found at first boot</string>
     <string name="pairing_fixed">Fixed PIN. One 6 digit PIN you choose. For sensors without a screen.</string>
@@ -67,10 +66,6 @@
     <string name="sensor_batch">recognized batch</string>
     <string name="sensor_check_model">This firmware reads Plantower PMS5003T sensors. Check the model printed on the fitted module before saving.</string>
     <string name="sensor_device_sticker">device sticker</string>
-    <string name="sensor_estimate_explain">For this batch only, the estimate is %1$s times the count of particles above 0.3 µm per 0.1 L. It is an unvalidated manufacturer batch estimate, not a reference calibration. The raw reading stays available.</string>
-    <string name="sensor_estimate_none">No reviewed batch factor for this sticker.</string>
-    <string name="sensor_estimate_on">on, unvalidated</string>
-    <string name="sensor_estimate_state">batch estimate</string>
     <string name="sensor_installed">Installed particle module</string>
     <string name="sensor_mismatch">The sticker on the sensor differs from this phone’s record. Save it again.</string>
     <string name="sensor_model">Model</string>
@@ -84,7 +79,6 @@
     <string name="sensor_sticker">Sensor sticker</string>
     <string name="sensor_sticker_other_model">Only %1$s stickers can be saved on this sensor.</string>
     <string name="sensor_sticker_invalid">Expected PMS5003T, a date (YYYYMMDD) and 1 to 9 unit digits.</string>
-    <string name="sensor_store_estimate">Store the optional batch estimate</string>
     <string name="sensor_title">Particle sensor</string>
     <string name="sensor_vendor">Vendor</string>
     <string name="v1_body">Settings need newer firmware. Sync still works.</string>

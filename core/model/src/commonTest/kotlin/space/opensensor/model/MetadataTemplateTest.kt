@@ -246,8 +246,8 @@ class MetadataTemplateTest {
 
     @Test
     fun everyBundledTemplateParsesWithItsStatusClasses() {
-        val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v1" }
-        val status = crowpanel.datastream("sen6x_status")!!
+        val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" }
+        val status = crowpanel.datastream("sensor_status")!!
         assertEquals(listOf("missing", "warming", "stale", "sensor-error", "valid"), status.classes.map { it.name })
         BundledCatalog.templates.forEach { t ->
             assertTrue(t.primary == null || t.datastream(t.primary!!) != null, t.id)

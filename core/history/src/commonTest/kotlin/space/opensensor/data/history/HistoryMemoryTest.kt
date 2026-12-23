@@ -86,11 +86,11 @@ class HistoryMemoryTest {
         val raw = ParquetFile.wrap(board)
         val values = raw.leaves.map { leaf ->
             val col = raw.readColumn(leaf)
-            if (leaf.name != UtcColumns.EVENT_NS) {
+            if (leaf.name != UtcColumns.EVENT_US) {
                 col
             } else {
                 val step = 86_400L / col.size
-                ColumnValues.Int64(LongArray(col.size) { i -> (epochDay * 86_400L + i * step) * 1_000_000_000L }, null)
+                ColumnValues.Int64(LongArray(col.size) { i -> (epochDay * 86_400L + i * step) * 1_000_000L }, null)
             }
         }
         val sink = MemorySink()

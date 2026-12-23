@@ -112,9 +112,6 @@
     <string name="sync_end_link_lost">Sync stopped. The connection dropped. The next sync resumes where this one stopped.</string>
     <string name="sync_end_other">Sync stopped. Try again.</string>
     <string name="sync_stop">Stop</string>
-    <string name="batch_title">Batch estimate, unvalidated</string>
-    <string name="batch_explain">%1$s times particles above 0.3 µm per 0.1 L. The raw reading stays the main value. It still needs a reference comparison.</string>
-    <string name="batch_waiting">Waiting for a fresh valid count…</string>
     <string name="readings_title">More particle sizes</string>
     <string name="readings_absent">Particle values are missing (shown as empty, not zero)</string>
     <string name="readings_cf1">CF=1 raw %1$s, %2$s, %3$s µg/m³ (PM1, PM2.5, PM10)</string>

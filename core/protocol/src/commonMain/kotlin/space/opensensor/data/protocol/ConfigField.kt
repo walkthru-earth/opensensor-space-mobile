@@ -95,7 +95,6 @@ object ConfigFields {
     const val SENSOR_VENDOR = "sensor.vendor"
     const val SENSOR_MODEL = "sensor.model"
     const val SENSOR_SERIAL = "sensor.serial"
-    const val SENSOR_BATCH_CANDIDATE = "sensor.batch_candidate"
     const val OWNER_TITLE = "owner.title"
     const val OWNER_PROVIDER = "owner.provider"
     const val OWNER_URL = "owner.url"
@@ -191,7 +190,6 @@ object ConfigFields {
         ConfigField(SENSOR_VENDOR, FieldType.Text(1, 32), Applies.IMMEDIATELY),
         ConfigField(SENSOR_MODEL, FieldType.Text(1, 32), Applies.IMMEDIATELY),
         ConfigField(SENSOR_SERIAL, FieldType.Text(1, 32), Applies.IMMEDIATELY),
-        ConfigField(SENSOR_BATCH_CANDIDATE, FieldType.Toggle, Applies.IMMEDIATELY),
         // Empty clears each one. SiteRules holds the character rules.
         ConfigField(OWNER_TITLE, FieldType.Text(0, SiteField.TITLE.maxBytes), Applies.IMMEDIATELY),
         ConfigField(OWNER_PROVIDER, FieldType.Text(0, SiteField.PROVIDER.maxBytes), Applies.IMMEDIATELY),

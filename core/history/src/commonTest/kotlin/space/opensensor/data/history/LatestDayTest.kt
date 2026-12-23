@@ -24,7 +24,9 @@ class LatestDayTest {
 
     private val corrected = AirMetrics.PM25_CORRECTED.id
     private val raw = AirMetrics.PM25.id
-    private val union get() = MetricCatalog.shared.union.value
+
+    /** The union as a Waveshare board shows it, the one with a corrected PM2.5. */
+    private val union get() = Metrics.pickerOrder(MetricCatalog.shared.union.value, waveshareTemplate)
 
     @Test
     fun `the corrected day wins when it is the newest and raw shows otherwise`() {

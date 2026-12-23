@@ -41,7 +41,7 @@ class LanFramingTest {
     fun `a captured stream with a LIVE push between two CHUNKs demultiplexes in order`() {
         val payload1 = ByteArray(1017) { (it % 251).toByte() } // largest CHUNK payload on LAN
         val payload2 = ByteArray(300) { (it * 3).toByte() }
-        val live = Frame.LivePush("""{"seq":15022,"pms":4,"pm25":8}""")
+        val live = Frame.LivePush("""{"seq":15022,"st":4,"pm25":8}""")
         val status = Frame.StatusPush("""{"up_s":12355,"buf":13}""")
         val wire = ByteArrayOutputStream()
         LanFraming.write(wire, FrameCodec.encode(Frame.Chunk(1, 0, payload1)))

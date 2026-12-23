@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SensorStateTest {
-    private val crowpanel = Thing.join("crowpanel", BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v1" })
+    private val crowpanel = Thing.join("crowpanel", BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" })
     private val acme = Thing.join("acme", BoardTemplate.parse(ACME_SOIL_PROBE_TEMPLATE, desc = ACME_DESC))
 
     private fun Thing.state(column: String, raw: Double?): SensorState? {
@@ -16,16 +16,16 @@ class SensorStateTest {
     }
 
     @Test
-    fun theCrowPanelSen6xStatusFourIsValidAndOneIsWarming() {
-        val valid = crowpanel.state("pm25_mass_ug_m3", 4.0)!!
-        assertEquals("sen6x_status", valid.column)
+    fun theCrowPanelStatusFourIsValidAndOneIsWarming() {
+        val valid = crowpanel.state("pm25_ug_m3", 4.0)!!
+        assertEquals("sensor_status", valid.column)
         assertTrue(valid.valid)
         assertEquals("valid", valid.cls?.name)
-        val warming = crowpanel.state("pm25_mass_ug_m3", 1.0)!!
+        val warming = crowpanel.state("pm25_ug_m3", 1.0)!!
         assertFalse(warming.valid)
         assertEquals("warming", warming.cls?.name)
         assertEquals("Warming up", warming.label)
-        assertTrue(crowpanel.state("pm25_mass_ug_m3", 0.0)!!.absent)
+        assertTrue(crowpanel.state("pm25_ug_m3", 0.0)!!.absent)
     }
 
     @Test

@@ -15,7 +15,7 @@ class AirFamilyTest {
         AirFamily.install()
     }
 
-    private val waveshare = assertNotNull(BundledCatalog.template("b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8"))
+    private val waveshare = assertNotNull(BundledCatalog.template("af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"))
 
     @Test
     fun `a template with CF1 PM2_5 and RH derives the corrected PM2_5`() {
@@ -23,7 +23,7 @@ class AirFamilyTest {
         assertEquals(AirFamily.PM25_CORRECTED_ID, metric.datastream.name)
         assertEquals(listOf(AirFamily.PM25_CF1, AirFamily.RELATIVE_HUMIDITY), metric.datastream.sourceColumns)
         assertEquals(AirFamily.EPA_METHOD, metric.datastream.derived?.method)
-        assertEquals(AirFamily.PM25_ATMOSPHERIC, metric.viewOf)
+        assertEquals(AirFamily.PM25, metric.viewOf)
         assertEquals(EpaPm25Correction.correct(20.0, 50.0), metric.formula.valueOf(20.0, 50.0))
     }
 
@@ -48,14 +48,13 @@ class AirFamilyTest {
         assertTrue(particles())
     }
 
-    private val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v1" }
+    private val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" }
 
     @Test
     fun `the CrowPanel is air by its properties with no bundled profile`() {
         val thing = Thing.join("c", crowpanel)
         assertTrue(AirFamily.PARTICLES in AirFamily.capabilitiesOf(thing))
-        assertFalse(AirFamily.BATCH_ESTIMATE in AirFamily.capabilitiesOf(thing))
-        assertEquals("pm25_mass_ug_m3", thing.air?.pm25?.name)
+        assertEquals("pm25_ug_m3", thing.air?.pm25?.name)
     }
 
     @Test
@@ -63,17 +62,20 @@ class AirFamilyTest {
         assertTrue(AirFamily.derive(crowpanel).isEmpty())
         assertEquals(false, AirColumns.of(crowpanel)?.epa)
         assertEquals(true, AirColumns.of(waveshare)?.epa)
-        val cores3 = assertNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))
-        assertEquals(AirFamily.PM25_ATMOSPHERIC, AirFamily.derive(cores3).single().viewOf)
+        val cores3 = assertNotNull(BundledCatalog.template("66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"))
+        // The correction reads a humidity, and a CoreS3 stores none.
+        assertEquals(false, AirColumns.of(cores3)?.epa)
+        assertTrue(AirFamily.derive(cores3).isEmpty())
+        assertEquals(AirFamily.PM25, AirFamily.derive(waveshare).single().viewOf)
     }
 
     @Test
     fun `the PM2_5 metrics resolve per Thing`() {
         val panel = Thing.join("c", crowpanel)
-        assertEquals("pm25_mass_ug_m3", AirMetrics.pm25(panel)?.column)
+        assertEquals("pm25_ug_m3", AirMetrics.pm25(panel)?.column)
         assertEquals(null, AirMetrics.pm25Corrected(panel), "a Sensirion PM2.5 has no EPA view")
         val board = Thing.join("w", waveshare, overlay)
-        assertEquals(AirFamily.PM25_ATMOSPHERIC, AirMetrics.pm25(board)?.column)
+        assertEquals(AirFamily.PM25, AirMetrics.pm25(board)?.column)
         assertEquals(AirFamily.PM25_CORRECTED_ID, AirMetrics.pm25Corrected(board)?.id)
     }
 
@@ -97,12 +99,13 @@ class AirFamilyTest {
 
     @Test
     fun `the air columns are found by property in size order`() {
-        val air = assertNotNull(AirColumns.of(assertNotNull(BundledCatalog.template("336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"))))
+        val air = assertNotNull(AirColumns.of(assertNotNull(BundledCatalog.template("66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"))))
         assertEquals(AirFamily.PARTICLE_BINS, air.bins.map { it.name })
         assertEquals(AirFamily.PARTICLE_BINS.first(), air.gt03?.name)
         assertEquals(listOf(">0.3", ">0.5", ">1", ">2.5", ">5", ">10"), air.bins.map { AirProperty.binLabel(it.property!!.id) })
         assertEquals(AirFamily.PM25_CF1, air.cf1[1]?.name)
-        assertEquals(AirFamily.RELATIVE_HUMIDITY, air.humidity?.name)
+        assertEquals(null, air.humidity, "a CoreS3 has no humidity sensor")
+        assertEquals(AirFamily.RELATIVE_HUMIDITY, AirColumns.of(waveshare)?.humidity?.name)
     }
 
     @Test

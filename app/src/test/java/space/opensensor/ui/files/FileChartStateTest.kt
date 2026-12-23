@@ -8,9 +8,11 @@ import space.opensensor.data.history.ArchiveQueryResult
 import space.opensensor.data.history.FileSummary
 import space.opensensor.data.history.MetricAgg
 import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.model.BundledCatalog
 
 class FileChartStateTest {
     init {
@@ -27,9 +29,13 @@ class FileChartStateTest {
         sourceDevice = thing,
     )
 
-    private val catalog get() = MetricCatalog.shared.union.value
+    /** The union as a Waveshare board shows it, the one with a corrected PM2.5. */
+    private val catalog get() = Metrics.pickerOrder(MetricCatalog.shared.union.value, BundledCatalog.templates.single { it.id == "waveshare-sim7670g-telemetry-v8" })
 
-    private fun summary(name: String) = FileSummary(name, 1, 1, 0, 0L, 0L, emptyMap())
+    private val corrected get() = catalog.single { it.id == AirMetrics.PM25_CORRECTED.id }
+    private val raw get() = catalog.single { it.id == AirMetrics.PM25.id }
+
+    private fun summary(name: String) = FileSummary(name, 1, 1, 0L, 0L, emptyMap())
 
     @Test
     fun `old thing results cannot appear while the new thing is loading`() {
@@ -37,12 +43,12 @@ class FileChartStateTest {
         val second = FileSummaryRequest("thing-b", listOf(file("thing-b", "two.parquet")))
         val oldResult = ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(first, listOf(summary("one.parquet")))
 
-        val loading = fileChartState(AirMetrics.PM25, true, null, second, oldResult, catalog)
+        val loading = fileChartState(raw, true, null, second, oldResult, catalog)
         assertTrue(loading.loading)
         assertTrue(loading.page.isEmpty())
         assertEquals(0, loading.total)
 
-        val loaded = fileChartState(AirMetrics.PM25, true, null, second, ArchiveQueryResult(second, listOf(summary("two.parquet"))), catalog)
+        val loaded = fileChartState(raw, true, null, second, ArchiveQueryResult(second, listOf(summary("two.parquet"))), catalog)
         assertFalse(loaded.loading)
         assertEquals("two.parquet", loaded.page.single().name)
     }
@@ -63,9 +69,9 @@ class FileChartStateTest {
         assertEquals(2, loaded.page.size)
     }
 
-    private fun humid(name: String) = FileSummary(name, 2, 2, 0, 0L, 10L, mapOf(AirMetrics.PM25.id to MetricAgg(2, 20f, 10f, 30f), AirMetrics.PM25_CORRECTED.id to MetricAgg(2, 12f, 6f, 18f)))
+    private fun humid(name: String) = FileSummary(name, 2, 2, 0L, 10L, mapOf(AirMetrics.PM25.id to MetricAgg(2, 20f, 10f, 30f), AirMetrics.PM25_CORRECTED.id to MetricAgg(2, 12f, 6f, 18f)))
 
-    private fun dry(name: String) = FileSummary(name, 2, 2, 0, 0L, 10L, mapOf(AirMetrics.PM25.id to MetricAgg(2, 20f, 10f, 30f)))
+    private fun dry(name: String) = FileSummary(name, 2, 2, 0L, 10L, mapOf(AirMetrics.PM25.id to MetricAgg(2, 20f, 10f, 30f)))
 
     @Test
     fun `the chart opens on corrected PM2_5 and Simple never offers raw beside it`() {
@@ -73,14 +79,14 @@ class FileChartStateTest {
         val request = FileSummaryRequest("thing-a", listOf(file("thing-a", "one.parquet")))
         val result = ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(request, listOf(humid("one.parquet"), dry("two.parquet")))
         val simple = fileChartState(null, false, null, request, result, catalog)
-        assertEquals(AirMetrics.PM25_CORRECTED, simple.metric)
-        assertFalse(AirMetrics.PM25 in simple.metrics)
+        assertEquals(corrected, simple.metric)
+        assertFalse(raw in simple.metrics)
         val detailed = fileChartState(null, true, null, request, result, catalog)
-        assertEquals(AirMetrics.PM25_CORRECTED, detailed.metric)
-        assertEquals(listOf(AirMetrics.PM25_CORRECTED, AirMetrics.PM25), detailed.metrics.take(2))
-        assertEquals(AirMetrics.PM25, fileChartState(AirMetrics.PM25, true, null, request, result, catalog).metric)
+        assertEquals(corrected, detailed.metric)
+        assertEquals(listOf(corrected, raw), detailed.metrics.take(2))
+        assertEquals(raw, fileChartState(raw, true, null, request, result, catalog).metric)
         // Raw picked in Detailed, then the level goes back to Simple. The chart returns to corrected.
-        assertEquals(AirMetrics.PM25_CORRECTED, fileChartState(AirMetrics.PM25, false, null, request, result, catalog).metric)
+        assertEquals(corrected, fileChartState(raw, false, null, request, result, catalog).metric)
     }
 
     @Test
@@ -90,9 +96,9 @@ class FileChartStateTest {
         val result = ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(request, listOf(dry("one.parquet")))
         for (detailed in listOf(false, true)) {
             val state = fileChartState(null, detailed, null, request, result, catalog)
-            assertEquals(AirMetrics.PM25, state.metric)
-            assertFalse(AirMetrics.PM25_CORRECTED in state.metrics)
-            assertEquals(AirMetrics.PM25, state.metrics.first())
+            assertEquals(raw, state.metric)
+            assertFalse(corrected in state.metrics)
+            assertEquals(raw, state.metrics.first())
         }
     }
 
@@ -103,8 +109,8 @@ class FileChartStateTest {
         val pending = ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(request, null)
         val simple = fileChartState(null, false, null, request, pending, catalog)
         assertTrue(simple.loading)
-        assertEquals(AirMetrics.PM25_CORRECTED, simple.metric)
-        assertFalse(AirMetrics.PM25 in simple.metrics)
+        assertEquals(corrected, simple.metric)
+        assertFalse(raw in simple.metrics)
     }
 
     @Test

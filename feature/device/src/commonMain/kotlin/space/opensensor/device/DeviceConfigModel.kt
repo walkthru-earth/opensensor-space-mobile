@@ -157,7 +157,7 @@ sealed interface DeviceConfigNotice {
     data class Problem(val problem: ConfigProblem) : DeviceConfigNotice
     data object StickerInvalid : DeviceConfigNotice
     data object SensorBusy : DeviceConfigNotice
-    data class SensorSaved(val batchEstimate: Boolean) : DeviceConfigNotice
+    data object SensorSaved : DeviceConfigNotice
     data object SensorNotConfirmed : DeviceConfigNotice
     data object SensorFailed : DeviceConfigNotice
 

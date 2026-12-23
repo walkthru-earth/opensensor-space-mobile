@@ -11,12 +11,6 @@ fun MetricSpec.stepOf(value: Double): WhoStep? = healthScale?.stepOf(value)
 /** The mood of [value] on this metric's WHO scale, or null when it has no step. */
 fun MetricSpec.moodOf(value: Double): AirMood? = stepOf(value)?.let { AirMood.of(it) }
 
-/** True for a template that writes the batch estimate column, the only boards whose live view may show it. */
-val DeviceCapabilities.batchEstimate: Boolean get() = AirFamily.BATCH_ESTIMATE in capabilities
-
-/** The batch estimate card, a template with the column and the board's acknowledged opt-in (`1`). */
-fun DeviceCapabilities.showsBatchEstimate(boardBatchCandidate: Int?): Boolean = batchEstimate && boardBatchCandidate == 1
-
 /**
  * The particle cards (mood, PM2.5) apply with [AirFamily.PARTICLES], once a sample carries the
  * particle sensor state ([pmState]). A sample without the status key (the board has no such field)

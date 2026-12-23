@@ -102,7 +102,7 @@ class NonAirBoardTest {
         val caps = DeviceCapabilities.from(info, served = listOf(probe))
         assertNotNull(caps.thing)
         assertEquals(setOf(Capability.LIVE, Capability.CONFIG), caps.capabilities)
-        val sample = LiveSample.parse("""{"st":14.5,"sm":31.0,"pms":4}""")
+        val sample = LiveSample.parse("""{"st":14.5,"sm":31.0}""")
         assertFalse(caps.showsAirCards(sample))
         assertFalse(AirFamily.PARTICLES in caps.capabilities)
         assertEquals(14.5, caps.reading(sample)?.value("soil_temperature_c")!!, 0.0)

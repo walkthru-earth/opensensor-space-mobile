@@ -50,7 +50,9 @@ class FooterSchemaTest {
             .associate { (obj, node) -> obj to node.required("required").values().map { it.asString() } }
         assertEquals(required, OpenSensorFooter.REQUIRED)
         val top = schemaNode.required("required").values().map { it.asString() }
-        assertEquals(listOf("version") + OpenSensorFooter.REQUIRED.keys, top)
+        // `sensors` is a list, so the reader checks it on its own.
+        assertEquals((listOf("version", "sensors") + OpenSensorFooter.REQUIRED.keys).toSet(), top.toSet())
+        assertEquals(top.size, top.toSet().size)
     }
 
     @Test

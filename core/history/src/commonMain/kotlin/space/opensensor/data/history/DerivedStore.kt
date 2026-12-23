@@ -96,8 +96,6 @@ data class DailyManifest(
         val crc32: Long,
         val sha256: String,
         val rowsUsed: Int,
-        /** Set when this source's rows are dated by an estimate, the fully timed file of the same boot that anchored them. */
-        val timeAnchor: String? = null,
     )
 
     /** Compact JSON, a cache receipt read by code. */
@@ -115,7 +113,6 @@ data class DailyManifest(
                             put("crc32", s.crc32)
                             put("sha256", s.sha256)
                             put("rows_used", s.rowsUsed)
-                            s.timeAnchor?.let { put("time_anchor", it) }
                         },
                     )
                 }
@@ -144,7 +141,6 @@ data class DailyManifest(
                         crc32 = s.getValue("crc32").jsonPrimitive.long,
                         sha256 = s.string("sha256"),
                         rowsUsed = s.getValue("rows_used").jsonPrimitive.int,
-                        timeAnchor = s["time_anchor"]?.jsonPrimitive?.content,
                     )
                 },
                 rows = o.getValue("rows").jsonPrimitive.int,
@@ -185,10 +181,9 @@ class DailyDerivedBuilder(
         epochDay: Long,
         sources: List<ArchiveRecord>,
         sourceSignature: String,
-        anchors: Map<String, TimeEstimate.Anchor>,
         nowEpochS: Long,
     ): DailyBuildResult? {
-        val run = pass(thing, epochDay, sources, sourceSignature, anchors, nowEpochS, tiers = false)
+        val run = pass(thing, epochDay, sources, sourceSignature, nowEpochS, tiers = false)
         run.pass.dailyError?.let { throw it }
         return run.daily
     }
@@ -203,7 +198,6 @@ class DailyDerivedBuilder(
         epochDay: Long,
         sources: List<ArchiveRecord>,
         sourceSignature: String,
-        anchors: Map<String, TimeEstimate.Anchor>,
         nowEpochS: Long,
         tiers: Boolean = true,
     ): DailyDerivedPass {
@@ -227,7 +221,7 @@ class DailyDerivedBuilder(
             tmp = temporary
             val sink = files.openWrite(temporary)
             val pass = try {
-                DayPass.run(thing, epochDay, daily, sink, anchors, nowEpochS, tiers, templates = templates).also { decoded = it }
+                DayPass.run(thing, epochDay, daily, sink, nowEpochS, tiers, templates = templates).also { decoded = it }
             } catch (e: Throwable) {
                 runCatching { sink.close() }
                 throw e
@@ -239,7 +233,7 @@ class DailyDerivedBuilder(
             val manifest = DailyManifest(
                 thing = thing,
                 day = DerivedStore.dayLabel(epochDay),
-                sources = result.sources.map { s -> DailyManifest.Source(s.record.name, s.record.bytes, s.record.crc32, s.record.sha256, s.rowsUsed, s.timeAnchor) },
+                sources = result.sources.map { s -> DailyManifest.Source(s.record.name, s.record.bytes, s.record.crc32, s.record.sha256, s.rowsUsed) },
                 rows = result.rows,
                 columns = result.columns,
                 complete = result.complete,
@@ -259,7 +253,7 @@ class DailyDerivedBuilder(
         } catch (e: Exception) {
             // Decode without a sink only if cache setup failed before the pass. A later write or commit
             // failure keeps the buckets from that same pass, so no source is opened twice.
-            val pass = decoded ?: DayPass.run(thing, epochDay, daily, null, anchors, nowEpochS, tiers, templates = templates)
+            val pass = decoded ?: DayPass.run(thing, epochDay, daily, null, nowEpochS, tiers, templates = templates)
             return DailyDerivedPass(DayPassResult(pass.buckets, null, pass.rowsRead, pass.failedSources, e), null)
         } finally {
             tmp?.let { runCatching { files.delete(it) } }
@@ -270,7 +264,7 @@ class DailyDerivedBuilder(
 /**
  * The Day view's derived files on both phones (#63). A day file is handed out only when [days]
  * records it under the signature of exactly the sources the view would read, and its manifest names
- * the same build. A late file or a new time estimate sends the view back to the raw files until the
+ * the same build. A late file sends the view back to the raw files until the
  * next derive pass. [templates] must be the deriver's, since each signature names the template a file
  * resolves to.
  */
@@ -279,7 +273,7 @@ class DerivedDayReader(
     private val days: DerivedDays,
     private val templates: FileTemplates = FileTemplates.SERVED,
 ) : DerivedDayFiles {
-    override suspend fun open(thing: String, epochDay: Long, sources: List<ArchiveRecord>, anchors: Map<String, TimeEstimate.Anchor>): RangeSource? {
+    override suspend fun open(thing: String, epochDay: Long, sources: List<ArchiveRecord>): RangeSource? {
         val day = days.get(thing, epochDay) ?: return null
         val signature = DeriveSignature.of(sources, templates)
         if (day.dailyFile == null || day.sourceSignature != signature) return null

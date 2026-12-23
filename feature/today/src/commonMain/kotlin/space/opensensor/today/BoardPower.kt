@@ -3,6 +3,7 @@ package space.opensensor.today
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.model.Thing
 import space.opensensor.model.ThingDatastream
+import kotlin.math.roundToInt
 
 /**
  * The power columns of a thing's template, found by observed property, never by column name. Each
@@ -44,6 +45,9 @@ data class BoardPower(
         }
     }
 }
+
+/** A state of charge as a whole number. A gauge reads up to about 120 on a full cell, and Today shows at most 100. */
+fun batteryPercentText(percent: Double): String = percent.roundToInt().coerceIn(0, 100).toString()
 
 /**
  * A battery state class from the template, by its class name. A name the app does not know keeps

@@ -138,13 +138,13 @@ class TodayFormatTest {
         // The board serves a template that stores the raw PM2.5 column in another unit.
         val other = bundled.copy(
             key = TemplateKey(bundled.dict, desc),
-            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25_ATMOSPHERIC) it.copy(unit = "ug/L") else it },
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) it.copy(unit = "ug/L") else it },
         )
         val info = WAVESHARE.copy(thing = "st-1", desc = desc.take(TemplateKey.DESC_PREFIX_HEX))
         val metrics = todayMetrics(DeviceCapabilities.from(info, listOf(other)))
         // The tiers bind each catalog spec to a file with inTemplate, which skips a changed unit, so
         // no tier holds this column and Today must not label buckets with it.
-        assertEquals(emptyList(), metrics.filter { it.id == AirFamily.PM25_ATMOSPHERIC }, "a column in another unit is not tiered")
+        assertEquals(emptyList(), metrics.filter { it.id == AirFamily.PM25 }, "a column in another unit is not tiered")
         metrics.forEach { assertEquals(MetricCatalog.shared.tiered(it, other), it, "${it.id} is the spec the tiers aggregate") }
     }
 
@@ -155,7 +155,7 @@ class TodayFormatTest {
         val dry = bundled.copy(key = TemplateKey(bundled.dict, desc), datastreams = bundled.datastreams.filterNot { it.name == AirFamily.RELATIVE_HUMIDITY })
         val info = WAVESHARE.copy(thing = "st-1", desc = desc.take(TemplateKey.DESC_PREFIX_HEX))
         val metrics = todayMetrics(DeviceCapabilities.from(info, listOf(dry)))
-        assertEquals(listOf(AirFamily.PM25_ATMOSPHERIC), metrics.map { it.id }, "no corrected PM2.5 without humidity")
+        assertEquals(listOf(AirFamily.PM25), metrics.map { it.id }, "no corrected PM2.5 without humidity")
         assertEquals(Pm25Basis.RAW, metrics.single().basis)
     }
 
@@ -168,6 +168,6 @@ class TodayFormatTest {
     }
 
     private companion object {
-        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
     }
 }

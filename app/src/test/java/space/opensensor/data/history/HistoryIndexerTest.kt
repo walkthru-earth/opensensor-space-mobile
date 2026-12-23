@@ -16,7 +16,7 @@ import java.io.File
 
 class HistoryIndexerTest {
 
-    private fun bytes(path: String) = migrateLegacyFooter(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
+    private fun bytes(path: String) = leanLayout(checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/$path")).readBytes())
 
     @Test
     fun `history indexer fills the Room row and records a reader refusal instead of throwing`() = runBlocking {
@@ -71,7 +71,7 @@ class HistoryIndexerTest {
     }
 
     @Test
-    fun `backfillAll estimates unsynced files even when no rows need indexing`() = runBlocking {
+    fun `backfillAll clears the estimated time an older app gave a file`() = runBlocking {
         val tmp = java.nio.file.Files.createTempDirectory("aq-history-estimate").toFile()
         try {
             val archive = FileArchive(tmp)
@@ -81,19 +81,13 @@ class HistoryIndexerTest {
             dao.rows += ArchivedFile(
                 thing = thing, name = "unsynced.parquet", bytes = 1, crc32 = 1, sha256 = "a", syncedAtEpochMs = 1, sourceDevice = "fake",
                 indexedAtEpochMs = 1, rows = 2, utcRows = 0, bootId = boot, firstMonoUs = 1_000_000, lastMonoUs = 2_000_000,
+                estFirstUtcNs = 8_000_000_000, estLastUtcNs = 9_000_000_000, estAnchorFile = "anchor.parquet",
             )
-            dao.rows += ArchivedFile(
-                thing = thing, name = "anchor.parquet", bytes = 1, crc32 = 2, sha256 = "b", syncedAtEpochMs = 1, sourceDevice = "fake",
-                indexedAtEpochMs = 1, rows = 2, utcRows = 2, bootId = boot, firstUtcNs = 10_000_000_000, lastUtcNs = 11_000_000_000,
-                firstMonoUs = 3_000_000, lastMonoUs = 4_000_000,
-            )
+            val before = dao.rows.single()
 
             HistoryIndexer(archive, dao, DeviceCoordinator()).backfillAll()
 
-            val estimated = dao.rows.first { it.name == "unsynced.parquet" }
-            assertEquals(8_000_000_000L, estimated.estFirstUtcNs)
-            assertEquals(9_000_000_000L, estimated.estLastUtcNs)
-            assertEquals("anchor.parquet", estimated.estAnchorFile)
+            assertEquals(before.copy(estFirstUtcNs = null, estLastUtcNs = null, estAnchorFile = null), dao.rows.single())
         } finally {
             tmp.deleteRecursively()
         }

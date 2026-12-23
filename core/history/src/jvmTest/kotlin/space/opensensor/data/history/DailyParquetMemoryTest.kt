@@ -28,8 +28,8 @@ class DailyParquetMemoryTest {
             val values = raw.leaves.mapIndexed { c, leaf ->
                 val col = base[c]
                 when (leaf.name) {
-                    UtcColumns.EVENT_NS -> ColumnValues.Int64(LongArray(rowsPerFile) { i -> (epochDay * 86_400L + f * fileSeconds) * 1_000_000_000L + i * (fileSeconds * 1_000_000_000L / rowsPerFile) }, null)
-                    ParquetIndexer.SEQ -> ColumnValues.Int64(LongArray(rowsPerFile) { i -> f.toLong() * rowsPerFile + i }, null)
+                    UtcColumns.EVENT_US -> ColumnValues.Int64(LongArray(rowsPerFile) { i -> (epochDay * 86_400L + f * fileSeconds) * 1_000_000L + i * (fileSeconds * 1_000_000L / rowsPerFile) }, null)
+                    ParquetIndexer.SEQ -> ColumnValues.Int32(IntArray(rowsPerFile) { i -> f * rowsPerFile + i }, null)
                     else -> tile(col, rowsPerFile)
                 }
             }
@@ -99,9 +99,9 @@ class DailyParquetMemoryTest {
         val baseline = if (probed) probe.used() else 0L
         val start = System.nanoTime()
         if (streaming) {
-            DailyParquetBuilder.build(thing, epochDay, sources, out, emptyMap(), 0, checks = RowChecks.NONE)
+            DailyParquetBuilder.build(thing, epochDay, sources, out, 0, checks = RowChecks.NONE)
         } else {
-            PreStreamingDailyParquetBuilder.build(thing, epochDay, sources, out, emptyMap(), 0)
+            PreStreamingDailyParquetBuilder.build(thing, epochDay, sources, out, 0)
         }
         val millis = (System.nanoTime() - start) / 1_000_000
         if (probed) probe.sample()
@@ -153,7 +153,7 @@ class DailyParquetMemoryTest {
         val opens = IntArray(files.size)
         val sources = files.mapIndexed { s, (record, bytes) -> DailyParquetSource(record) { opens[s]++; ParquetFile.wrap(bytes, record.name) } }
         val out = MemorySink()
-        DailyParquetBuilder.build(files.first().first.thing, epochDay, sources, out, emptyMap(), 0)
+        DailyParquetBuilder.build(files.first().first.thing, epochDay, sources, out, 0)
         assertEquals(24, ParquetFile.wrap(out.toByteArray()).metadata.rowGroups.size)
         assertEquals(List(files.size) { 2 }, opens.toList())
     }

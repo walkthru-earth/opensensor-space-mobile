@@ -56,7 +56,7 @@ private const val KEY_ID = "EXAMPLEKEYID"
 private const val SECRET = "example-secret-placeholder"
 private const val NOW_S = 1_900_000_000L
 
-private val info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+private val info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
 
 private fun snapshotConfig(pair: String) = ConfigSnapshot(
     config = DeviceConfig(ble = BleConfig(pair = pair, pinSet = 1, pinDefault = 0, bonds = 1, display = 1)),

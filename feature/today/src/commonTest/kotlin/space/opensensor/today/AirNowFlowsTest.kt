@@ -135,7 +135,7 @@ class AirNowFlowsTest {
         val info = MutableStateFlow<DeviceInfo?>(WAVESHARE.copy(thing = "st-1", desc = desc.take(TemplateKey.DESC_PREFIX_HEX)))
         val cast = pm25NowCast(info, observe, flowOf(hour), MutableStateFlow(listOf(dry))).filterNotNull().first()
         assertEquals(Pm25Basis.RAW, cast.basis)
-        assertEquals(listOf(AirFamily.PM25_ATMOSPHERIC), asked.distinct(), "the corrected buckets are never read")
+        assertEquals(listOf(AirFamily.PM25), asked.distinct(), "the corrected buckets are never read")
     }
 
     /** A template that stores every PM2.5 column in another unit has no tiered candidate, so no NowCast and no reads. */
@@ -170,7 +170,7 @@ class AirNowFlowsTest {
     }
 
     private fun live(i: Int, n03: Int = 900) = LiveSample.parse(
-        """{"seq":$i,"mono":${i * 10_000_000L},"pms":4,"pm1":8,"pm25":12,"pm10":14,"n03":$n03,"n05":250,"n1":30,"n25":2,"rh":50}""",
+        """{"seq":$i,"utc":${1_757_990_410_000_000L + i * 10_000_000L},"st":4,"pm1":8,"pm25":12,"pm10":14,"n03":$n03,"n05":250,"n1":30,"n25":2,"rh":50}""",
     )
 
     @Test
@@ -210,6 +210,6 @@ class AirNowFlowsTest {
     }
 
     private companion object {
-        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "b872d333e2f680b18069dcb0c308d5595f62bf7146a4c7739317551f6ed0e5d8")
+        val WAVESHARE = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
     }
 }

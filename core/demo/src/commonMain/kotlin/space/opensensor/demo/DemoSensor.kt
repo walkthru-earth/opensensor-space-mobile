@@ -590,7 +590,7 @@ class DemoSensor(
             """"sd_kib":$SD_KIB,"sd_used_kib":${sdUsedKib()},"heap":180000,"part":1}"""
 
     private fun liveJson(): String =
-        liveValues.json(seq, upSeconds * 1_000_000, utcAnchorNs?.let { it / 1_000L + upSeconds * 1_000_000L })
+        liveValues.json(seq, utcAnchorNs?.let { it / 1_000L + upSeconds * 1_000_000L })
 
     private fun sdUsedKib(): Long = 34_176 + files.sumOf { it.bytes.size.toLong() } / 1024
 
@@ -622,7 +622,7 @@ class DemoSensor(
             return DemoSensor(address = address, simulateLan = address == LAN_ADDRESS)
         }
 
-        private const val FIRMWARE = "idf-cores3-parquet-v6.15 (demo)"
+        private const val FIRMWARE = "idf-cores3-parquet-v6.47 (demo)"
         private const val SD_KIB = 31_166_976L
         private const val LOG_RING = DeviceSession.LOG_RING_BYTES
         private const val LAN_PORT = 47390
@@ -633,7 +633,7 @@ class DemoSensor(
         private val COUNTRY = Regex("[A-Z]{2}")
 
         /** The bundled CoreS3 dictionary, so the demo board resolves like a current CoreS3. */
-        private const val CORES3_DICT = "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309"
+        private const val CORES3_DICT = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6"
 
         /** The bundled board template the demo board serves by default. */
         fun defaultTemplate(): BoardTemplate = checkNotNull(BundledCatalog.template(CORES3_DICT)) { "bundled template $CORES3_DICT is missing" }

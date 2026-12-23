@@ -132,9 +132,6 @@
     <string name="sync_end_link_lost">توقفت المزامنة. انقطع الاتصال. ستكمل المزامنة التالية من حيث توقفت هذه.</string>
     <string name="sync_end_other">توقفت المزامنة. حاول مرة أخرى.</string>
     <string name="sync_stop">إيقاف</string>
-    <string name="batch_title">تقدير الدفعة، غير متحقَّق منه</string>
-    <string name="batch_explain">%1$s ضرب الجسيمات الأكبر من 0.3 µm في كل 0.1 لتر. تبقى القراءة الخام هي القيمة الأساسية. لا يزال يحتاج مقارنة بجهاز مرجعي.</string>
-    <string name="batch_waiting">بانتظار عدّ صالح جديد…</string>
     <string name="readings_title">أحجام جسيمات أخرى</string>
     <string name="readings_absent">قيم الجسيمات مفقودة (تظهر فارغة، وليست صفرًا)</string>
     <string name="readings_cf1">CF=1 خام %1$s، %2$s، %3$s µg/m³ (PM1، PM2.5، PM10)</string>

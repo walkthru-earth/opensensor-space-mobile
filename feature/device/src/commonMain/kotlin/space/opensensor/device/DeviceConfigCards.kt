@@ -76,7 +76,6 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
-import space.opensensor.designsystem.switchRowSemantics
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.bonds_count
@@ -132,10 +131,6 @@ import space.opensensor.device.resources.reboot_title
 import space.opensensor.device.resources.sensor_batch
 import space.opensensor.device.resources.sensor_check_model
 import space.opensensor.device.resources.sensor_device_sticker
-import space.opensensor.device.resources.sensor_estimate_explain
-import space.opensensor.device.resources.sensor_estimate_none
-import space.opensensor.device.resources.sensor_estimate_on
-import space.opensensor.device.resources.sensor_estimate_state
 import space.opensensor.device.resources.sensor_installed
 import space.opensensor.device.resources.sensor_mismatch
 import space.opensensor.device.resources.sensor_model
@@ -149,7 +144,6 @@ import space.opensensor.device.resources.sensor_scan
 import space.opensensor.device.resources.sensor_sticker
 import space.opensensor.device.resources.sensor_sticker_invalid
 import space.opensensor.device.resources.sensor_sticker_other_model
-import space.opensensor.device.resources.sensor_store_estimate
 import space.opensensor.device.resources.sensor_title
 import space.opensensor.device.resources.sensor_vendor
 import space.opensensor.device.resources.v1_body
@@ -195,7 +189,6 @@ import space.opensensor.device.resources.wifi_show_passphrase
 import space.opensensor.device.resources.wifi_switch
 import space.opensensor.device.resources.wifi_title
 import space.opensensor.device.resources.wifi_unknown
-import space.opensensor.family.air.PlantowerBatchCandidate
 import space.opensensor.family.air.SensorLabel
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_hide
@@ -724,7 +717,7 @@ fun SensorIdentityCard(
     state: DeviceConfigUiState,
     scan: StickerScan?,
     onScan: (() -> Unit)?,
-    onSave: (sticker: String, batchEstimate: Boolean, source: String) -> Unit,
+    onSave: (sticker: String, source: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snapshot = state.snapshot
@@ -735,7 +728,6 @@ fun SensorIdentityCard(
     var modelMenu by remember { mutableStateOf(false) }
     var serial by rememberSaveable(boardSensor?.serial) { mutableStateOf(boardSensor?.serial.orEmpty()) }
     var source by rememberSaveable(boardSensor?.serial) { mutableStateOf(STICKER_SOURCE_MANUAL) }
-    var useBatch by rememberSaveable(boardSensor?.serial, boardSensor?.batchCandidate) { mutableStateOf(boardSensor?.batchCandidate == 1) }
     LaunchedEffect(scan?.id) {
         scan?.value?.let {
             serial = it.trim()
@@ -745,8 +737,6 @@ fun SensorIdentityCard(
     val label = SensorLabel.parse(serial)
     val matchesInstalledModel = label?.model == DeviceConfigController.SUPPORTED_MODEL
     val stickerProblem = stickerProblem(serial)
-    val knownBatch = matchesInstalledModel && label?.batch == PlantowerBatchCandidate.BATCH
-    val effectiveBatch = useBatch && knownBatch
     val editable = state.canEdit && !snapshot.syncRunning
 
     BrandCard(modifier = modifier) {
@@ -756,7 +746,6 @@ fun SensorIdentityCard(
             info = InfoContent(
                 title,
                 stringResource(Res.string.sensor_check_model),
-                stringResource(Res.string.sensor_estimate_explain, PlantowerBatchCandidate.FACTOR.toString()),
             ),
         )
         Text(stringResource(Res.string.sensor_installed), style = MaterialTheme.typography.bodyMedium)
@@ -817,27 +806,13 @@ fun SensorIdentityCard(
         )
         if (label != null) StatLine(stringResource(Res.string.sensor_batch), label.batch)
         Spacer(Modifier.height(8.dp))
-        // One Role.Switch node, the label names the switch for screen readers.
-        Row(
-            Modifier.fillMaxWidth().switchRowSemantics(effectiveBatch, { useBatch = it }, enabled = editable && knownBatch),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(Res.string.sensor_store_estimate), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = effectiveBatch, onCheckedChange = null, enabled = editable && knownBatch)
-        }
-        if (!knownBatch && label != null) InfoNote(stringResource(Res.string.sensor_estimate_none))
-        Spacer(Modifier.height(10.dp))
         PillButton(
             stringResource(Res.string.sensor_save),
-            onClick = { onSave(serial, effectiveBatch, source) },
+            onClick = { onSave(serial, source) },
             enabled = editable && matchesInstalledModel,
         )
         Spacer(Modifier.height(8.dp))
         StatLine(stringResource(Res.string.sensor_device_sticker), boardSensor?.serial ?: stringResource(Res.string.value_not_set))
-        StatLine(
-            stringResource(Res.string.sensor_estimate_state),
-            stringResource(if (boardSensor?.batchCandidate == 1) Res.string.sensor_estimate_on else Res.string.value_off),
-        )
         record?.let {
             if (level.detailed) {
                 StatLine(stringResource(Res.string.sensor_phone_record), it.serial ?: stringResource(Res.string.value_unknown))

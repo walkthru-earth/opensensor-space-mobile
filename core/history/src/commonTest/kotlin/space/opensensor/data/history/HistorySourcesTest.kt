@@ -73,8 +73,8 @@ class HistorySourcesTest {
     private class Index : ArchiveIndex {
         val rows = MutableStateFlow<List<ArchiveRecord>>(emptyList())
 
-        /** Runs once, in the time-estimate step, after the pass found nothing left to index. */
-        var onEstimate: (() -> Unit)? = null
+        /** Runs once, in the step that clears the estimates, after the pass found nothing left to index. */
+        var onClear: (() -> Unit)? = null
         override fun observeAll(): Flow<List<ArchiveRecord>> = rows
         override fun observeThing(thing: String): Flow<List<ArchiveRecord>> = rows.map { list -> list.filter { it.thing == thing } }
         override suspend fun get(key: ArchiveKey): ArchiveRecord? = rows.value.firstOrNull { it.key == key }
@@ -88,7 +88,7 @@ class HistorySourcesTest {
         override suspend fun timeline(thing: String, fromNs: Long, toNs: Long): List<ArchiveRecord> =
             rows.value.filter { it.thing == thing && it.onTimeline(fromNs, toNs) }.sortedWith(ArchiveRecord.TIMELINE_ORDER)
         override suspend fun indexedForThing(thing: String): List<ArchiveRecord> {
-            onEstimate?.also { onEstimate = null }?.invoke()
+            onClear?.also { onClear = null }?.invoke()
             return rows.value.filter { it.thing == thing && it.isIndexed }
         }
         override suspend fun things(): List<String> = rows.value.map { it.thing }.distinct()
@@ -110,52 +110,26 @@ class HistorySourcesTest {
         return Triple(store, index, repair)
     }
 
+    /** An older app dated a file without UTC from its time since power on. The span goes, the file and its other columns stay. */
     @Test
-    fun aFooterAnchorIsIgnoredAndAReceiptRecoversBothHistoryReadersWithoutTimedRows() = runTest {
-        val boot = "e452563e96c72ca057a48924550779b6"
-        val raw = ParquetFile.wrap(fixtureBytes("parquet/device/v1-none-64rows-unsynced.parquet"))
-        val source = ParquetIndexer.index(raw, templates = CoreS3Files)
-        val utc = 1_788_912_000_123_456_000L
-        val parts = ArrayList<ByteArray>()
-        val sink = object : ParquetSink { override fun write(bytes: ByteArray) { parts += bytes.copyOf() } }
-        // Old firmware wrote a clock anchor into the footer. Decision 25 drops those keys, so repair must not read them.
-        val metadata = raw.metadata.keyValueMetadata + LegacyFooterKeys.anchor(monoUs = source.lastMonoUs!!, utcNs = utc, source = 3)
-        val writer = ParquetWriter(sink, raw.leaves.map { ParquetWriter.Column(it.name, it.type, timestampUtc = it.timestampUtcUnit, fieldId = it.fieldId) }, keyValueMetadata = metadata)
-        writer.begin()
-        writer.rowGroup(raw.leaves.map { raw.readColumn(it) })
-        writer.finish()
-        val bytes = ByteArray(parts.sumOf { it.size })
-        var offset = 0
-        for (part in parts) { part.copyInto(bytes, offset); offset += part.size }
+    fun theEstimatedSpanOfAnOlderAppIsClearedAndTheFileStays() = runTest {
+        val name = "thing=$thing/unsynced/boot=e452563e96c72ca057a48924550779b6/raw.parquet"
+        val bytes = oldFixtureBytes("parquet/device/v1-none-64rows-unsynced.parquet")
         val store = Store()
         val index = Index()
-        val record = record("thing=$thing/unsynced/boot=$boot/raw.parquet")
-        store.files[record.key] = bytes
-        index.put(record)
-        val saved = ArrayList<ClockAnchor>()
-        val receipts = object : ClockAnchorStore {
-            override suspend fun anchors(thing: String) = saved.filter { it.thing == thing }
-            override suspend fun put(anchor: ClockAnchor) { if (anchor !in saved) saved += anchor }
-        }
-        val repair = ArchiveIndexRepair(store, index, clockAnchors = receipts, templates = CoreS3Files)
-        repair.backfillAll()
-        assertEquals(null, index.get(record.key)!!.estLastUtcNs)
-        assertTrue(saved.isEmpty())
-        // A sync receipt is the anchor now.
-        saved += ClockAnchor(thing, boot, utc, source.lastMonoUs!!, source = "3")
-        assertEquals(1, repair.estimateTimes())
-        val estimated = index.get(record.key)!!
-        assertEquals(0L, estimated.utcRows)
-        assertEquals(utc, estimated.estLastUtcNs)
-        assertEquals(2, ThingDays.of(listOf(estimated))[thing]!!.size)
-        val tiers = MemoryTiers(store, index, clockAnchors = receipts, templates = CoreS3Files)
-        val reader = HistorySeriesReader(store, index, tiers, clockAnchors = receipts, templates = CoreS3Files)
-        val midnight = utc / 1_000_000_000L
-        val previousDay = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, midnight)).first()
-        assertTrue(previousDay.estimatedRows > 0)
-        assertTrue(tiers.observeDays(thing).first().count > 0)
-        assertEquals(0, ArchiveIndexRepair(store, index, clockAnchors = receipts, templates = CoreS3Files).estimateTimes())
-        assertTrue(store.files[record.key]!!.contentEquals(bytes))
+        val record = record(name)
+        store.files[record.key] = bytes.copyOf()
+        val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files)
+        val indexed = repair.indexed(record, { ByteArrayReader(bytes) })
+        val noon = (dayStart + 12 * 3_600) * 1_000_000_000L
+        index.put(indexed.copy(estFirstUtcNs = noon, estLastUtcNs = noon + 1, estAnchorFile = "a"))
+        assertEquals("the old span puts the file on a day", setOf(thing), ThingDays.of(index.rows.value).keys)
+
+        assertEquals(1, repair.clearEstimates())
+        assertEquals(indexed, index.rows.value.single())
+        assertTrue(ThingDays.of(index.rows.value).isEmpty())
+        assertEquals(0, repair.clearEstimates())
+        assertTrue(store.files.getValue(record.key).contentEquals(bytes))
     }
 
     @Test
@@ -186,7 +160,7 @@ class HistorySourcesTest {
     /** A file the engine saves late in a pass, after its last batch, which only a later pass indexes. */
     private fun putDuringRepair(store: Store, index: Index): ArchiveRecord {
         val late = record("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", crc = 9)
-        index.onEstimate = {
+        index.onClear = {
             store.files[late.key] = board
             index.rows.value = index.rows.value + late
         }
@@ -268,9 +242,9 @@ class HistorySourcesTest {
         val r = ArchiveRecord(thing = thing, name = "thing=$thing/year=2026/month=09/day=17/humid.parquet", bytes = humid.size.toLong(), crc32 = 7, sha256 = "s", syncedAtEpochMs = 1, sourceDevice = "fake")
         store.files[r.key] = humid
         index.put(r)
-        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = CoreS3Files).backfillAll()
-        val tiers = MemoryTiers(store, index, templates = CoreS3Files)
-        val reader = HistorySeriesReader(store, index, tiers, templates = CoreS3Files)
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = FileTemplates.BUNDLED).backfillAll()
+        val tiers = MemoryTiers(store, index, templates = FileTemplates.BUNDLED)
+        val reader = HistorySeriesReader(store, index, tiers, templates = FileTemplates.BUNDLED)
         val expected = ((EpaPm25Correction.correct(10.0, 50.0)!! + EpaPm25Correction.correct(250.0, 80.0)!!) / 2).toFloat()
         val day = reader.observe(thing, AirMetrics.PM25_CORRECTED, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
         assertEquals(2L, day.validRows)
@@ -282,7 +256,7 @@ class HistorySourcesTest {
         assertEquals(expected, week.mean!!, 1e-3f)
         assertTrue(AirMetrics.PM25_CORRECTED.id in tiers.observeMetricsWithData(thing).first())
 
-        // A real CoreS3 file. Its RH column is all null, so it has no corrected PM2.5 at all and the cards show raw.
+        // A CoreS3 file. The board has no humidity sensor, so it has no corrected PM2.5 at all and the cards show raw.
         val (boardStore, boardIndex) = archive("thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
         val boardTiers = MemoryTiers(boardStore, boardIndex, templates = CoreS3Files)
         val none = HistorySeriesReader(boardStore, boardIndex, boardTiers, templates = CoreS3Files)
@@ -351,12 +325,10 @@ class HistorySourcesTest {
     }
 
     @Test
-    fun signatureIgnoresOrderAndCarriesTheEstimate() {
+    fun signatureIgnoresOrder() {
         val a = record("a", 1)
         val b = record("b", 2)
         assertEquals(DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED), DeriveSignature.of(listOf(b, a), FileTemplates.BUNDLED))
-        val est = b.copy(indexedAtEpochMs = 1, rows = 1, utcRows = 0, estFirstUtcNs = 5, estLastUtcNs = 6, estAnchorFile = "a")
-        assertTrue(DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED) != DeriveSignature.of(listOf(a, est), FileTemplates.BUNDLED))
     }
 
     /** #304. Both phones keep a day under one signature, the salted SHA-256 Android records in `derived_day`. */
