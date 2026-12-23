@@ -19,4 +19,12 @@ class PrivacyPolicyTest {
         assertEquals("First line wraps.\n\n• A. Item wraps.\n\n• B", sections[0].body)
         assertEquals("Last", sections[1].body)
     }
+
+    @Test
+    fun aDetailNobodySetIsLeftOut() {
+        val text = "## Publisher\n\n- Date [date].\n- Publisher Acme.\n\n## Contact\n\nWrite to\n[privacy contact\nemail].\n\n## End\n\nLast\n"
+        val sections = policySections(text)
+        assertEquals(listOf("Publisher", "End"), sections.map { it.heading })
+        assertEquals("• Publisher Acme.", sections[0].body)
+    }
 }

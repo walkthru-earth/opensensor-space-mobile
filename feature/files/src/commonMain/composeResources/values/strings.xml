@@ -91,6 +91,8 @@
         <item quantity="one">Share %1$d Parquet file</item>
         <item quantity="other">Share %1$d Parquet files</item>
     </plurals>
+    <string name="files_track_title">These files hold a track</string>
+    <string name="files_track_body">They hold the areas a moving sensor was in, with the time. Anyone who gets them can see where a person was and when.</string>
     <string name="share_archive">Share archive</string>
     <string name="files_refresh_failed_simple">Refresh failed. Showing the last list.</string>
     <string name="fm_failed_missing">This file is not in the archive on this phone.</string>

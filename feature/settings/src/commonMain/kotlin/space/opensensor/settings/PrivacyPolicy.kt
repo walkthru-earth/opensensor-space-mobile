@@ -31,16 +31,20 @@ sealed interface PrivacyPolicy {
 /**
  * The `## ` sections of the bundled policy as plain paragraphs. What stands before the first section
  * is a note for the repository and is left out. A wrapped line joins the one before it, and each
- * list item is its own paragraph.
+ * list item is its own paragraph. A paragraph with a `[placeholder]` is a detail nobody has set yet, so
+ * it is left out, and so is a section with nothing else.
  */
 internal fun policySections(markdown: String): List<DocumentSection> =
-    markdown.replace("\r\n", "\n").split(Regex("(?m)^## ")).drop(1).map { section ->
+    markdown.replace("\r\n", "\n").split(Regex("(?m)^## ")).drop(1).mapNotNull { section ->
         val body = section.substringAfter('\n', "").trim()
         val paragraphs = body.split(Regex("\n\\s*\n|\n(?=- )")).map { paragraph ->
             paragraph.lines().joinToString(" ") { it.trim() }.replace("**", "").replace(Regex("^- "), "• ")
-        }
+        }.filterNot(PLACEHOLDER::containsMatchIn)
+        if (paragraphs.isEmpty()) return@mapNotNull null
         DocumentSection(section.substringBefore('\n').trim(), paragraphs.joinToString("\n\n"))
     }
+
+private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 
 /** The bundled policy, shown once its text is read off the main thread. */
 @Composable

@@ -409,7 +409,9 @@ Three pins live outside the files Dependabot reads, and `:tools:pins` checks the
 | pre-commit in CI | `PreCommitPinTest`. The hooks job installs `tools/ci/requirements.txt`, one exact version, never a floating `pipx run pre-commit` |
 
 `H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`
-(Stack, Native).
+(Stack, Native). `PolicyHostsTest` there compares the hosts written in shipped code with the privacy
+policy. A new host fails until the policy names it or the test lists why the app does not request it.
+`verify` also runs the tests of `build-logic` itself, such as `PrivacyPolicyUrlTest`.
 
 ### CI caches
 

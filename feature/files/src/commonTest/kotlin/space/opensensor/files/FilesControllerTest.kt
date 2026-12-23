@@ -25,8 +25,13 @@ import space.opensensor.archive.ExportSpace
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.archive.StagedFile
+import space.opensensor.data.history.opensensorFooterJson
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
+import space.opensensor.data.history.parquet.ColumnValues
+import space.opensensor.data.history.parquet.ParquetSink
+import space.opensensor.data.history.parquet.ParquetType
+import space.opensensor.data.history.parquet.ParquetWriter
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -207,6 +212,84 @@ class FilesControllerTest {
         val orphan = ArchiveKey("s", orphanName)
         val store = Store(mapOf(a.key to bytesA, b.key to bytesB, other.key to bytesB, orphan to "orphan-bytes".encodeToByteArray()))
         return Fixture(this, store, Index(listOf(a, b, other)), owner, daily, holdDaily)
+    }
+
+    /** One file of [thing] with a real footer, recorded in [mobility] mode. */
+    private fun recorded(mobility: String): ByteArray {
+        val out = mutableListOf<Byte>()
+        val sink = object : ParquetSink {
+            override fun write(bytes: ByteArray) {
+                out += bytes.toList()
+            }
+        }
+        val footer = opensensorFooterJson(dict = null, desc = null, intervalMs = 10_000, thing = "s", mobility = mobility)
+        val writer = ParquetWriter(sink, listOf(ParquetWriter.Column("seq", ParquetType.INT64)), keyValueMetadata = mapOf("opensensor" to footer))
+        writer.begin()
+        writer.rowGroup(listOf(ColumnValues.Int64(longArrayOf(1), null)))
+        writer.finish()
+        return out.toByteArray()
+    }
+
+    private fun TestScope.trackFixture(mobility: String, daily: (suspend () -> List<ExportEntry>)? = null): Fixture {
+        val moving = recorded(mobility)
+        val a = record("s", nameA, bytesA)
+        val b = record("s", nameB, moving)
+        return Fixture(this, Store(mapOf(a.key to bytesA, b.key to moving)), Index(listOf(a, b)), "s", daily)
+    }
+
+    /** Every way out of the archive, by name. */
+    private val exports: Map<String, (FilesController, Presenter) -> Unit> = mapOf(
+        "file" to { c, p -> c.shareFile(c.archived(nameB)!!, p) },
+        "all" to { c, p -> c.shareAll(p) },
+        "zip" to { c, p -> c.shareZip(p) },
+        "save" to { c, p -> c.saveZip(p) },
+        "daily" to { c, p -> c.shareDaily(p) },
+    )
+
+    private val oneDay: suspend () -> List<ExportEntry> = {
+        listOf(ExportEntry("derived/v1/s/day=2026-09-17.parquet", bytesA.size.toLong()) { ByteArrayReader(bytesA) })
+    }
+
+    @Test
+    fun aMovingSensorsFilesLeaveOnlyAfterTheAnswer() = runTest {
+        for ((name, export) in exports) {
+            val f = trackFixture("moving", oneDay)
+            advanceUntilIdle()
+            val p = Presenter()
+            export(f.controller, p)
+            advanceUntilIdle()
+            assertTrue(f.controller.state.value.asksTrack, name)
+            assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
+            f.controller.answerTrack(false)
+            advanceUntilIdle()
+            assertFalse(f.controller.state.value.asksTrack || f.controller.state.value.exporting, name)
+            assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no")
+            export(f.controller, p)
+            f.controller.answerTrack(true)
+            advanceUntilIdle()
+            assertEquals(1, p.shared.size + p.saved.size, name)
+            assertFalse(f.controller.state.value.asksTrack, name)
+        }
+    }
+
+    @Test
+    fun aFixedSensorsFilesLeaveWithoutAQuestion() = runTest {
+        for ((name, export) in exports) {
+            val f = trackFixture("fixed", oneDay)
+            advanceUntilIdle()
+            val p = Presenter()
+            export(f.controller, p)
+            advanceUntilIdle()
+            assertFalse(f.controller.state.value.asksTrack, name)
+            assertEquals(1, p.shared.size + p.saved.size, name)
+        }
+        // Only the shared file counts, not another one of the same sensor.
+        val f = trackFixture("moving")
+        advanceUntilIdle()
+        val p = Presenter()
+        f.controller.shareFile(f.controller.archived(nameA)!!, p)
+        advanceUntilIdle()
+        assertEquals(1, p.shared.size)
     }
 
     private val orphanName = "thing=s/year=2026/month=09/day=17/data_1100.parquet"

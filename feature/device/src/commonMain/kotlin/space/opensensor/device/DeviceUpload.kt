@@ -200,6 +200,9 @@ data class DeviceUploadState(
 ) {
     val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
 
+    /** False only when the board is known not to upload. An unread or [stale] page counts as on. */
+    val mayBeOn: Boolean get() = supported != false && (stale || stored?.on != false)
+
     /**
      * The board holds an S3 target without its keys. A commit from LAN, serial or a link that may not
      * carry keys that changes a generic endpoint erases them (firmware #284), and page 8 then reads

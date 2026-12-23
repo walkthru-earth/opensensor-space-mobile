@@ -25,12 +25,15 @@ import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
+import space.opensensor.data.protocol.LocationConfig
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.ThingConfig
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
@@ -89,6 +92,19 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     var site: ThingSite? = null
 
     override suspend fun readSite(): ThingSite? = site
+
+    /** `thing.mobility` of page 1, null on firmware without it. A write is kept, and [mobilitySent] holds each. */
+    var mobility: ThingMobility? = null
+    val mobilitySent = mutableListOf<String>()
+
+    override suspend fun readLocation(): DeviceConfig? =
+        mobility?.let { DeviceConfig(location = LocationConfig(cell = "", resolution = 8, country = ""), thing = ThingConfig(mobility = it.wire)) }
+
+    override suspend fun writeLocation(patch: ConfigPatch): DeviceConfig? {
+        mobilitySent += patch.encode()
+        mobility = ThingMobility.entries.first { patch.encode() == "thing.mobility=${it.wire}\n" }
+        return readLocation()
+    }
 
     /** Keeps an Organisation, and page 11 `collection` then follows it, as the board does. */
     override suspend fun writeSite(patch: ConfigPatch): ThingSite? {
@@ -332,6 +348,62 @@ class DeviceUploadControllerTest {
         source.bluetoothOnly.clear()
         openUploadForm()
         editUploadCa(CaChange.Replace("-----BEGIN CERTIFICATE-----\n${"TUlJQkV4YW1wbGVPbmx5".repeat(40)}\n-----END CERTIFICATE-----\n"))
+    }
+
+    /** The consent for an upload may date from a fixed area, so Moving asks unless upload is known to be off. */
+    @Test
+    fun movingAsksFirstWhileUploadIsOnOrNotKnown() = runTest {
+        val on = generic(keys = true).copy(on = true)
+        for (unread in listOf(false, true)) {
+            val source = UploadSource().apply {
+                target = on
+                mobility = ThingMobility.FIXED
+                if (unread) readsBeforeFailure = 0
+            }
+            val c = controller(source)
+            assertEquals(if (unread) null else true, c.state.value.upload.stored?.on)
+            c.saveMobility(ThingMobility.MOVING)
+            assertEquals(DeviceConfigDialog.MovingWhileUploading, c.dialog.value)
+            c.dismiss()
+            assertEquals(emptyList(), source.mobilitySent, "nothing is sent before the owner confirms")
+            c.saveMobility(ThingMobility.MOVING)
+            c.confirm()
+            assertEquals(null, c.dialog.value)
+            assertEquals(listOf("thing.mobility=moving\n"), source.mobilitySent)
+            assertEquals(ThingMobility.MOVING, c.state.value.location.mobility)
+            // Back to a fixed area shares less, so it never asks.
+            c.saveMobility(ThingMobility.FIXED)
+            assertEquals(null, c.dialog.value)
+            assertEquals(ThingMobility.FIXED, c.state.value.location.mobility)
+        }
+    }
+
+    @Test
+    fun movingIsSentAtOnceWhileUploadIsOffOrMissing() = runTest {
+        for (stored in listOf(generic(keys = true), null)) {
+            val source = UploadSource().apply {
+                target = stored
+                mobility = ThingMobility.FIXED
+            }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            assertEquals(null, c.dialog.value)
+            assertEquals(listOf("thing.mobility=moving\n"), source.mobilitySent)
+        }
+    }
+
+    @Test
+    fun aLostLinkClosesTheMovingQuestion() = runTest {
+        val source = UploadSource().apply {
+            target = generic(keys = true).copy(on = true)
+            mobility = ThingMobility.FIXED
+        }
+        val c = controller(source)
+        c.saveMobility(ThingMobility.MOVING)
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        assertEquals(null, c.dialog.value)
+        c.confirm()
+        assertEquals(emptyList(), source.mobilitySent)
     }
 
     @Test

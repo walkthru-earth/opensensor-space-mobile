@@ -130,6 +130,8 @@
         <item quantity="many">مشاركة %1$d ملفًا Parquet</item>
         <item quantity="other">مشاركة %1$d ملف Parquet</item>
     </plurals>
+    <string name="files_track_title">هذه الملفات تحمل مسارًا</string>
+    <string name="files_track_body">تحمل المناطق التي كان فيها مستشعر متنقل مع الوقت. يمكن لمن يحصل عليها أن يرى أين كان شخص ما ومتى.</string>
     <string name="share_archive">مشاركة الأرشيف</string>
     <string name="files_refresh_failed_simple">فشل التحديث. نعرض آخر قائمة.</string>
     <string name="fm_failed_missing">هذا الملف غير موجود في الأرشيف على هذا الهاتف.</string>

@@ -49,6 +49,7 @@ import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.OverwriteOutcome
 import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadProblem
@@ -139,6 +140,7 @@ import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
 import space.opensensor.device.resources.upload_last_error
 import space.opensensor.device.resources.upload_last_ok
+import space.opensensor.device.resources.upload_moving_note
 import space.opensensor.device.resources.upload_overwrite
 import space.opensensor.device.resources.upload_overwrite_denied
 import space.opensensor.device.resources.upload_overwrite_denied_note
@@ -250,6 +252,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
         }
+        // Said for as long as it uploads, since the sensor does not record which consent text the owner read.
+        if (stored?.on == true && state.location.mobility == ThingMobility.MOVING) WarningNote(stringResource(Res.string.upload_moving_note))
         val gap = upload.gapWhileOn
         gap?.let {
             CollectionGapNote(it, canFix = state.ready) { onAction(DeviceConfigAction.FixCollection(it)) }

@@ -107,6 +107,12 @@ sealed interface DeviceConfigDialog {
     }
 
     /**
+     * `thing.mobility=moving` while cloud upload is on, or may be. The consent for the upload may have been
+     * given for a fixed area, so the owner hears first that the files will hold a dated track.
+     */
+    data object MovingWhileUploading : DeviceConfigDialog
+
+    /**
      * Asked before [UploadOn] while page 11 says the board has no Collection to publish. Confirm leads
      * to the missing detail, [DeviceConfigController.uploadAnyway] goes on to [UploadOn].
      */
@@ -223,7 +229,7 @@ class DeviceConfigController(
                     upload.reset()
                     pointer.value = null
                     // Both stand for a page 11 answer of the last link, so upload asks again on the new one.
-                    if (_dialog.value is DeviceConfigDialog.UploadGap || _dialog.value == DeviceConfigDialog.UploadOn) _dialog.value = null
+                    if (_dialog.value is DeviceConfigDialog.UploadGap || _dialog.value == DeviceConfigDialog.UploadOn || _dialog.value == DeviceConfigDialog.MovingWhileUploading) _dialog.value = null
                     if (ready) {
                         refreshLocation()
                         refreshSite()
@@ -649,11 +655,25 @@ class DeviceConfigController(
     /**
      * Sends `thing.mobility` alone, an explicit tap, and reads page 1 back (#263). Only offered when the
      * board reports the key. A moving Thing takes its cell from its own GNSS receiver, never the phone.
+     * Moving asks first ([DeviceConfigDialog.MovingWhileUploading]) unless upload is known to be off.
      */
     fun saveMobility(mobility: ThingMobility) {
+        if (!canSendMobility(mobility)) return
+        if (mobility == ThingMobility.MOVING && upload.state.value.mayBeOn) {
+            _dialog.value = DeviceConfigDialog.MovingWhileUploading
+        } else {
+            sendMobility(mobility)
+        }
+    }
+
+    private fun canSendMobility(mobility: ThingMobility): Boolean {
         val loc = location.value
-        if (!now.canEdit || now.snapshot.syncRunning || loc.supported != true || loc.working) return
-        if (loc.mobility == null || loc.mobility == mobility) return
+        if (!now.canEdit || now.snapshot.syncRunning || loc.supported != true || loc.working) return false
+        return loc.mobility != null && loc.mobility != mobility
+    }
+
+    private fun sendMobility(mobility: ThingMobility) {
+        val loc = location.value
         val patch = ConfigPatch.build { thingMobility(mobility) }
         location.value = loc.copy(working = true, result = null)
         val epoch = linkEpoch
@@ -722,6 +742,8 @@ class DeviceConfigController(
         when (open) {
             DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            DeviceConfigDialog.MovingWhileUploading ->
+                if (canSendMobility(ThingMobility.MOVING)) sendMobility(ThingMobility.MOVING) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.UploadGap -> fixCollection(open.gap)
             is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +28,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -135,10 +137,14 @@ import space.opensensor.files.resources.files_stop
 import space.opensensor.files.resources.files_sync_all
 import space.opensensor.files.resources.files_syncing
 import space.opensensor.files.resources.files_title
+import space.opensensor.files.resources.files_track_body
+import space.opensensor.files.resources.files_track_title
 import space.opensensor.files.resources.scan_files
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.perm_continue
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -230,6 +236,8 @@ fun FilesScreen(
         }
     }
     var menu by remember { mutableStateOf(false) }
+
+    if (state.asksTrack) TrackDialog(controller::answerTrack)
 
     Scaffold(
         topBar = {
@@ -637,3 +645,15 @@ private fun groupDetail(detail: GroupDetail): String? = listOfNotNull(
     detail.boot?.let { stringResource(Res.string.files_group_boot, it) },
     stringResource(Res.string.files_group_unrecognised).takeIf { detail.unrecognised },
 ).joinToString(" · ").ifEmpty { null }
+
+/** Asked before files of a moving sensor leave the phone. Cancel and a tap outside stage nothing. */
+@Composable
+internal fun TrackDialog(onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { Text(stringResource(Res.string.files_track_title), Modifier.headingSemantics()) },
+        text = { Text(stringResource(Res.string.files_track_body)) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(SharedRes.string.perm_continue)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(SharedRes.string.action_cancel)) } },
+    )
+}

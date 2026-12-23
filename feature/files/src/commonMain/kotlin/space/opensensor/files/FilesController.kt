@@ -1,5 +1,6 @@
 package space.opensensor.files
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,9 @@ import space.opensensor.archive.ExportSink
 import space.opensensor.archive.ExportSpace
 import space.opensensor.archive.HivePartition
 import space.opensensor.archive.StagedFile
+import space.opensensor.data.history.OpenSensorFooter
+import space.opensensor.data.history.footer
+import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.sync.FileSyncState
 import space.opensensor.data.sync.ManifestEntry
 import space.opensensor.storage.StorageException
@@ -80,6 +84,8 @@ data class FilesState(
     val exporting: Boolean = false,
     /** Share daily files is offered, true when the entry point gave [FilesController] a daily lister. */
     val dailyAvailable: Boolean = false,
+    /** An export waits for [FilesController.answerTrack], since its files hold the track of a moving sensor. */
+    val asksTrack: Boolean = false,
 ) {
     val archivedBytes: Long get() = shown.sumOf { it.bytes }
 
@@ -115,8 +121,11 @@ class FilesController(
         (if (o == null) index.observeAll() else index.observeThing(o)).map { records -> o to records }
     }
 
-    val state: StateFlow<FilesState> = combine(listed, exporting) { (o, records), busy ->
-        FilesState(records, o, busy, daily != null)
+    /** The open track question, null when none is. */
+    private val trackAnswer = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
+
+    val state: StateFlow<FilesState> = combine(listed, exporting, trackAnswer) { (o, records), busy, question ->
+        FilesState(records, o, busy, daily != null, question != null)
     }.stateIn(scope, SharingStarted.Eagerly, FilesState(dailyAvailable = daily != null))
 
     private val _messages = MutableSharedFlow<FilesMessage>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -132,17 +141,50 @@ class FilesController(
         return s.records.firstOrNull { it.thing == o && it.name == name }
     }
 
+    /** The user's answer to [FilesState.asksTrack]. False ends the export with nothing staged. */
+    fun answerTrack(go: Boolean) {
+        trackAnswer.value?.complete(go)
+    }
+
+    /**
+     * Whether [records] may leave the phone. When one was recorded in moving mode, its rows are a dated
+     * track of areas, so the user is asked first. The footer says it (a change of mobility starts a new
+     * file). A file without a footer the app can read counts as fixed.
+     */
+    private suspend fun mayLeave(records: List<ArchiveRecord>): Boolean {
+        val check = cancelCheck()
+        val track = withContext(io) { records.any { check(); holdsTrack(it) } }
+        if (!track) return true
+        val answer = CompletableDeferred<Boolean>()
+        trackAnswer.value = answer
+        return try {
+            answer.await()
+        } finally {
+            trackAnswer.value = null
+        }
+    }
+
+    private fun holdsTrack(record: ArchiveRecord): Boolean = try {
+        ParquetFile.open(store.reader(record.key), record.name).use { it.metadata.footer?.mobility == OpenSensorFooter.Mobility.MOVING }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
     fun shareFile(record: ArchiveRecord, presenter: ExportPresenter) = run(presenter) {
+        if (!mayLeave(listOf(record))) return@run null
         present(it, stage { ArchiveExport.stageCopies(space, ArchiveExport.recordEntries(store, listOf(record))) }, ShareKind.FILE)
     }
 
     fun shareAll(presenter: ExportPresenter) = run(presenter) {
         val records = state.value.shown
-        if (records.isEmpty()) return@run null
+        if (records.isEmpty() || !mayLeave(records)) return@run null
         present(it, stage { ArchiveExport.stageCopies(space, ArchiveExport.recordEntries(store, records)) }, ShareKind.FILES)
     }
 
     fun shareZip(presenter: ExportPresenter) = run(presenter) {
+        if (!mayLeave(state.value.shown)) return@run null
         val zip = archiveZip() ?: return@run null
         present(it, listOf(zip), ShareKind.ARCHIVE).also { reportSkipped(zip.skipped) }
     }
@@ -152,6 +194,7 @@ class FilesController(
      * cache copy as large as the archive. Otherwise stages it and saves the copy.
      */
     fun saveZip(presenter: ExportPresenter) = run(presenter) { p ->
+        if (!mayLeave(state.value.shown)) return@run null
         val entries = ArchiveExport.archiveEntries(store, state.value.shown)
         if (entries.isEmpty()) return@run null
         val name = ArchiveExport.archiveZipName(now())
@@ -165,6 +208,8 @@ class FilesController(
 
     fun shareDaily(presenter: ExportPresenter) = run(presenter) {
         val list = daily ?: return@run null
+        // A day file is built from the listed files, so they tell whether it holds a track.
+        if (!mayLeave(state.value.shown)) return@run null
         // The things the archive zip covers, the owner's alone when there is one (#156).
         val things = state.value.shown.mapTo(HashSet()) { it.thing }
         var zip: StagedFile? = null

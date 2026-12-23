@@ -104,6 +104,11 @@ Location page shows a Fixed or Moving choice with an info icon. Firmware that do
 key never sees the choice, because it refuses a request with an unknown key. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
+Moving asks first when cloud upload is on or its state is not known
+(`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a dated track of areas. The Cloud upload
+card says so for as long as a moving sensor uploads. The board stores only `up.on`, not which consent text the
+owner read, so this note also covers an upload turned on under an older text. On Files, sharing or
+saving files whose footer says `moving` asks first too (`FilesController.mayLeave`).
 
 - Fixed is the default. The Thing stands in its chosen cell and every row writes source 1.
 - Moving hides the cell and Choose area. Each row takes the cell of the board's own GNSS fix, or
