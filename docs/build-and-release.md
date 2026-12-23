@@ -293,6 +293,19 @@ the cache. The Gradle daemon has a 4 GB heap and the Kotlin daemon 3 GB, sized f
 linking of the iOS framework and R8 on the release APK. A second run of the gate reports
 "Configuration cache entry reused".
 
+`kotlin.jvm.enableIncrementalCompilationOfCommonSources=true` makes the JVM and Android compiles
+treat common sources incrementally. Kotlin 2.5.0 otherwise falls back to a full compile after a
+common source edit and leaves a stale classpath snapshot, and a later build then fails with
+"The following FqNames can't be derived from DirtyData.dirtyLookupSymbols"
+([KT-93012](https://youtrack.jetbrains.com/issue/KT-93012)). Kotlin 2.5.20 makes it the default
+([KT-90816](https://youtrack.jetbrains.com/issue/KT-90816)), so remove the line when the pin reaches it.
+
+KSP stays at 2.3.16 or later. Up to 2.3.15, a library change that gave `:app:kspDebugKotlin`
+nothing to process left its output folder on its own classpath, and every later run failed with
+"Number of loaded files in snapshots differs"
+([google/ksp#3334](https://github.com/google/ksp/issues/3334)). On a branch with the older pin, run
+`./gradlew :app:kspDebugKotlin -Pksp.incremental=false` once.
+
 ## Release build optimization (R8)
 
 The release build type uses the AGP 9.3+ `optimization { enable = true }` block, which turns on R8
