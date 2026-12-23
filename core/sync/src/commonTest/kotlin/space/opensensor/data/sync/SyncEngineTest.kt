@@ -47,9 +47,12 @@ class SyncEngineTest {
     /** What the link reported. A frame it dropped as foreign is what the old stale-frame log caught. */
     private val linkEvents = ArrayList<LinkEvent>()
 
+    /** Every line the engine logged. */
+    private val engineLog = ArrayList<String>()
+
     /** One engine per call shares [store], [index] and [coordinator], and writes on the test's virtual clock. */
     private fun TestScope.engine() =
-        SyncEngine(store, index, windowRetryBackoffMs = 5, clock = { 1_000L }, coordinator = coordinator, io = StandardTestDispatcher(testScheduler))
+        SyncEngine(store, index, windowRetryBackoffMs = 5, clock = { 1_000L }, coordinator = coordinator, log = engineLog::add, io = StandardTestDispatcher(testScheduler))
 
     private suspend fun device(scope: CoroutineScope, address: String = "fake-0"): Pair<FakeArchiveDevice, DeviceSession> {
         val fake = FakeArchiveDevice(scope, address = address)
@@ -109,6 +112,18 @@ class SyncEngineTest {
         assertIs<FileOutcome.Failed>(outcome)
         assertEquals(0, store.openWriters, "the partial writer is closed on an early return")
         assertTrue(hasPartials(), "the partial is kept for resume")
+    }
+
+    @Test
+    fun aFileThatCannotBeStoredIsLoggedWithoutTheThingOrThePath() = runTest {
+        val d = device(backgroundScope)
+        val fake = d.first
+        val name = fake.files[0].name
+        store.failWrite = { key -> IllegalStateException("/data/${key.thing}/${key.name}") }
+
+        assertIs<FileOutcome.Failed>(engine().pull(d, 0))
+        assertTrue(name.startsWith("thing=${fake.thing}/"), name)
+        assertEquals(listOf("${name.substringAfter('/')} not saved, storage IllegalStateException"), engineLog)
     }
 
     @Test
@@ -232,6 +247,16 @@ class SyncEngineTest {
         return files.lastIndex
     }
 
+    @Test
+    fun aCleanLinkLogsNoWindowLine() = runTest {
+        val d = device(backgroundScope)
+        val long = d.first.addLongFile()
+
+        assertIs<FileOutcome.Synced>(engine().pull(d, long))
+        assertTrue(d.first.readCount > AdaptiveReadWindow.GROW_AFTER, "enough clean windows to grow, were it below the cap")
+        assertEquals(emptyList(), engineLog)
+    }
+
     /** The READ lengths after one shrink to 8112 when every window after it lands, 507-byte frames. */
     private val climbBack: List<Long> =
         listOf(8112L, 10140L, 12168L, 14196L, 16224L).flatMap { step -> List(AdaptiveReadWindow.GROW_AFTER) { step } }
@@ -249,6 +274,18 @@ class SyncEngineTest {
         // Eight clean windows at each step add one 4-frame step, until the cap.
         assertEquals(climbBack, lengths.subList(1, 1 + climbBack.size), lengths.toString())
         assertTrue(lengths.drop(1 + climbBack.size).let { it.isNotEmpty() && it.all { l -> l == 16384L } }, lengths.toString())
+        // One line per step, none for the clean windows between the steps or at the cap.
+        assertEquals(
+            listOf(
+                "READ window 16384 to 8112 bytes, lost window",
+                "READ window 8112 to 10140 bytes, clean windows",
+                "READ window 10140 to 12168 bytes, clean windows",
+                "READ window 12168 to 14196 bytes, clean windows",
+                "READ window 14196 to 16224 bytes, clean windows",
+                "READ window 16224 to 16384 bytes, clean windows",
+            ),
+            engineLog,
+        )
         assertContentEquals(fake.files[long].bytes, finalBytes(fake.thing, fake.files[long].name))
     }
 
@@ -285,6 +322,15 @@ class SyncEngineTest {
         assertEquals(TimeoutPhase.FIRST_FRAME, e.timeout.phase)
         assertEquals(2 + WindowRetryPolicy.RETRIES, fake.readCount)
         assertEquals(listOf(16384L, 16384L, 8112L, 4056L, 2028L, 2028L, 2028L), fake.readLengths)
+        // The timeouts at the floor change nothing, so they log nothing.
+        assertEquals(
+            listOf(
+                "READ window 16384 to 8112 bytes, FIRST_FRAME timeout",
+                "READ window 8112 to 4056 bytes, FIRST_FRAME timeout",
+                "READ window 4056 to 2028 bytes, FIRST_FRAME timeout",
+            ),
+            engineLog,
+        )
         assertNull(finalBytes(fake.thing, file.name))
         // The verified first window stays on disk, so the next attempt resumes from it.
         assertContentEquals(file.bytes.copyOfRange(0, 16_384), partialBytes(fake.thing, file.name))
@@ -304,6 +350,7 @@ class SyncEngineTest {
         // The retry starts where the delivered CHUNKs ended, with a half window.
         assertEquals(listOf(0L, 3L * 507), fake.readOffsets.take(2))
         assertEquals(listOf(16384L, 8112L), fake.readLengths.take(2))
+        assertEquals(listOf("READ window 16384 to 8112 bytes, INTER_FRAME timeout"), engineLog)
         assertContentEquals(file.bytes, finalBytes(fake.thing, file.name))
         assertFalse(hasPartials())
     }
