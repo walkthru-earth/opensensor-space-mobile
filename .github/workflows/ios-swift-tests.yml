@@ -1,0 +1,42 @@
+# Runs the hostless Swift Testing target on an iOS simulator, nightly and by hand. The same checks
+# run on the Mac host in verify.yml (ios/tests/verify-native.sh) on every pull request and main push,
+# where the target also compiles. The simulator run took over 5 minutes there and added simulator
+# faults (#411). The target needs neither the app nor the Kotlin framework, so this job needs no JDK.
+# Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
+name: ios-swift-tests
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift-tests:
+    name: iOS Swift tests on simulator
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      XCODE_VERSION: "27.2"
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Swift Testing target on simulator
+        run: |
+          xcodebuild test -project ios/OpenSensor.xcodeproj -scheme OpenSensorTests \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -derivedDataPath ios/build/DerivedData-swift-tests \
+            -resultBundlePath ios/build/ci/swift-tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Upload Xcode result bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-swift-tests-xcode-${{ env.XCODE_VERSION }}-${{ github.sha }}
+          path: ios/build/ci/swift-tests.xcresult
+          retention-days: 14
+          if-no-files-found: ignore
