@@ -99,6 +99,8 @@ import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.swatchBorderColor
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.family.air.PublicSummary
+import space.opensensor.family.air.citesWho
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
@@ -359,8 +361,7 @@ private fun DiscoverContent(
                         // pushes the controls off and the attribution never narrows the legend.
                         Box(Modifier.weight(1f)) {
                             if (property != null && scale != null) {
-                                // Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient.
-                                if (simple && scale.who != null) SimpleLegend(property, strings, sourcedInfo) else Legend(property, scale, state.window, strings, sourcedInfo, state.daily)
+                                MapLegend(property, scale, state.window, strings, sourcedInfo, state.daily, simple)
                             }
                         }
                         Column(Modifier.padding(end = 8.dp).width(FloatingControl.Size), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
@@ -478,9 +479,23 @@ internal fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Lo
     }
 }
 
+/** The legend of the map. Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient. */
+@Composable
+internal fun MapLegend(
+    property: FeedProperty,
+    scale: CellScale,
+    window: FeedWindow,
+    strings: DiscoverStrings,
+    infoButton: @Composable (InfoText, Modifier) -> Unit,
+    daily: Boolean,
+    simple: Boolean,
+) {
+    if (simple && scale.who != null) SimpleLegend(property, strings, infoButton) else Legend(property, scale, window, strings, infoButton, daily, simple)
+}
+
 /**
- * The map legend. For a property with a published scale, its fixed step swatches with their edges,
- * the guideline marked and a caption. The WHO scale names the averaging. For the rest, the viridis
+ * The full legend. For a property with a published scale, its fixed step swatches with their edges,
+ * the guideline marked and a caption. The WHO guideline names the averaging. [simple] never names WHO. For the rest, the viridis
  * gradient with the 5th and 95th percentile in view and a note that no health scale is published.
  */
 @Composable
@@ -491,6 +506,7 @@ private fun Legend(
     strings: DiscoverStrings,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     daily: Boolean,
+    simple: Boolean,
 ) {
     val units = LocalDiscoverUnits.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -500,17 +516,22 @@ private fun Legend(
             when (scale) {
                 is CellScale.Steps -> {
                     val steps = scale.scale
-                    val who = steps.who != null
+                    val who = steps.hasWhoLine
                     val caption = when {
                         !who -> strings.stepsTitle
                         window == FeedWindow.DAY -> strings.whoCaptionDay
                         else -> strings.whoCaptionCompared
                     }
+                    val separator = listSeparator()
                     val spoken = buildString {
                         append("${property.shownLabel()} $unit. $caption. ")
-                        for (i in 0 until steps.size) {
-                            val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
-                            append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                        if (steps.namesSteps(simple)) {
+                            for (i in 0 until steps.size) {
+                                val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
+                                append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                            }
+                        } else {
+                            append("${spokenList(steps.edges.map { edgeLabel(steps, it, property, units) }, separator)} $unit.")
                         }
                     }
                     Column(Modifier.weight(1f).padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = spoken }) {
@@ -821,7 +842,7 @@ private fun InView(
                 Column(Modifier.weight(1f)) {
                     val shown = "${formatMean(value, property, units)} ${unitLabel(property, units)}"
                     Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
-                    val stepText = if (mood != null) moodWord(mood) else step?.let { strings.stepName(steps, it) }
+                    val stepText = if (mood != null) moodWord(mood) else step?.takeIf { steps.namesSteps(simple) }?.let { strings.stepName(steps, it) }
                     if (stepText != null) Text(stepText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(strings.sensors(row.devices), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

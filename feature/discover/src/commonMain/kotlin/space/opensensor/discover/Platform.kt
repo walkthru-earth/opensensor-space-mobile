@@ -1,8 +1,10 @@
 package space.opensensor.discover
 
 import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.units.UnitConversion
 import space.opensensor.units.UnitFormatter
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /** The phone's IANA time zone, used only to pick the region the map first opens on. */
@@ -29,11 +31,13 @@ fun formatValue(value: Double, property: FeedProperty?, units: UnitFormatter = U
 internal fun formatMean(value: Double, property: FeedProperty, units: UnitFormatter): String =
     units.formatAverage(value, property.unit, decimalsOf(property.precision), property.scale?.steps?.mapNotNull { it.upper }.orEmpty())
 
-private fun decimalsOf(precision: Double?): Int = when {
-    precision == null -> 1
-    precision >= 1.0 -> 0
-    precision >= 0.1 -> 1
-    else -> 2
+/**
+ * The decimals a declared [precision] needs, 1 → 0, 0.5 → 1, 0.001 → 3, at most [UnitConversion.MAX_DECIMALS].
+ * Without one, or for one that is not above zero, one decimal.
+ */
+internal fun decimalsOf(precision: Double?): Int {
+    if (precision == null || !(precision > 0.0)) return 1
+    return (0..UnitConversion.MAX_DECIMALS).firstOrNull { 10.0.pow(-it) <= precision * (1 + 1e-9) } ?: UnitConversion.MAX_DECIMALS
 }
 
 /** The property's unit as shown under [units] ("°C" → "°F" for imperial). */

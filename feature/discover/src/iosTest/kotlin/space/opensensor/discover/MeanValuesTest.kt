@@ -123,6 +123,10 @@ class MeanValuesTest {
         }
     }
 
+    @Test
+    fun aMeanKeepsTheDecimalsItsPropertyDeclares() =
+        assertReads("0.013 ppm", "0.01 ", { state(FeedProperty("no2", "NO2", "ppm", "Air", precision = 0.001), 0.013, open = it) })
+
     /** A value just past the end of the step axis is named by the chart, and its sign is spoken too. */
     @Test
     fun aValuePastTheAxisIsSpokenWithoutASign() = runComposeUiTest {

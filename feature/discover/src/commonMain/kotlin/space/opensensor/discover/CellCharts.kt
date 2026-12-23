@@ -67,6 +67,7 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.swatchBorderColor
 import space.opensensor.designsystem.touchTarget
+import space.opensensor.family.air.citesWho
 import space.opensensor.family.air.colorOf
 import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.stepOf
@@ -452,6 +453,9 @@ internal fun StepBar(scale: StepScale, property: FeedProperty, strings: Discover
         PositionedLabels(scale.edges.mapIndexed { i, e -> (i + 1f) / n to edgeLabel(scale, e, property, units) }, MaterialTheme.typography.labelSmall, muted)
     }
 }
+
+/** True when the step names of this scale may show. Simple leaves out those of a scale that [citesWho], as in History. */
+internal fun StepScale.namesSteps(simple: Boolean): Boolean = !simple || !citesWho
 
 /** The mark at a scale's guideline. WHO for the WHO guideline, a neutral word for any other. */
 internal fun guidelineMark(scale: StepScale, strings: DiscoverStrings): String = if (scale.hasWhoLine) strings.whoMark else strings.scaleMark

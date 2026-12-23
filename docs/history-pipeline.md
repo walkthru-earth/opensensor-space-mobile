@@ -529,7 +529,7 @@ the mood and WHO step in words, the step by its registry scale label (`MetricSpe
 source and averaging period from `HealthScale`. Three facts in `:family:air` (`WhoCitation.kt`) decide the
 rest, and six steps alone decide nothing. `hasMoods`, the WHO source with the edges of a bundled PM scale, gives moods and the
 peacock. `hasWhoLine` adds that its guideline is the WHO one, and only then the dashed line carries the WHO 24 hour words. `citesWho`, the WHO source alone, tells Simple to leave the step names
-out, so a WHO scale for another gas keeps its colours and fill in History and never names WHO there.
+out, so a WHO scale for another gas keeps its colours and fill in History and never names WHO there. Discover follows the same three facts in its list and legend.
 Any other scale names its step at every level. The dashed line is the `guideline` the scale declares,
 labelled "Guideline value, 8 hours" with its period. A scale without one has the line at its first edge, labelled
 "Dry, upper limit, 8 hours" from its first step. The source shows in the archive info sheet from Detailed.

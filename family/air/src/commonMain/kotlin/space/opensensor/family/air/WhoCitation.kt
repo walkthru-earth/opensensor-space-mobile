@@ -9,7 +9,10 @@ private val WHO_ADDRESS = Regex("^https?://([a-z0-9-]+\\.)*who\\.int(/.*)?$", Re
  * True when WHO published this scale, by its source alone, whatever it measures. Its step names may
  * name WHO, so Simple leaves them out. It says nothing about moods, see [hasMoods].
  */
-val HealthScale.citesWho: Boolean get() = WHO_ADDRESS.matches(source)
+val HealthScale.citesWho: Boolean get() = citesWho(source)
+
+/** True when [source] is an address on the WHO site. The one rule for the wording, shared with Discover. */
+internal fun citesWho(source: String): Boolean = WHO_ADDRESS.matches(source)
 
 /**
  * True when this scale speaks in moods, the peacock and the WHO colours, that is when it is one of the two

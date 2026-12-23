@@ -44,6 +44,15 @@ class DiscoverFormatTest {
     }
 
     @Test
+    fun theDecimalsFollowTheDeclaredPrecision() {
+        val expected = listOf(10.0 to 0, 1.0 to 0, 0.5 to 1, 0.1 to 1, 0.05 to 2, 0.01 to 2, 0.001 to 3, 0.0001 to 4, 1e-6 to 6, 1e-12 to 6)
+        for ((precision, decimals) in expected) assertEquals(decimals, decimalsOf(precision), "$precision")
+        for (undeclared in listOf(null, 0.0, -1.0, Double.NaN)) assertEquals(1, decimalsOf(undeclared), "$undeclared")
+        assertEquals("0.013", formatValue(0.013, p(0.001)))
+        assertEquals("0.013", formatMean(0.013, p(0.001), UnitFormatter.Metric))
+    }
+
+    @Test
     fun aMeanFollowsTheAverageRuleOfHistory() {
         val m = UnitFormatter.Metric
         assertEquals("13.6", formatMean(13.6, p(1.0), m))
