@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import org.maplibre.compose.camera.CameraPosition
@@ -56,8 +57,10 @@ fun rememberBaseMapState(
 
 /**
  * The map every screen shows. Zoom stays inside [MapZoom], with no rotation and no tilt, so pinch and
- * [ZoomControls] agree. [fitOnce] is an area the camera fits the first time the map is ready, never
- * again after a rotation, so a rebuilt map keeps the person's view. [onCameraRest] runs each time
+ * [ZoomControls] agree. [fitOnce] is an area the camera fits the first time the map is ready and
+ * [viewportInsets] leave room for it, never again after a rotation, so a rebuilt map keeps the
+ * person's view. A fit skipped for want of room is tried again when the map's size or the insets
+ * change ([MapFit.whenRoom]). [onCameraRest] runs each time
  * the camera settles, [onMoved] on every rest after the first. [onMapClick] runs for a tap that no
  * layer of the caller consumed. Attribution is the caller's, drawn over the map. With [movable]
  * false the camera stays where the caller put it, so a map inside a scrolling list leaves drags to
@@ -81,15 +84,18 @@ fun BaseMap(
     // their view. A still map fits each new area, so cells that arrive later stay in sight.
     var fitted by rememberSaveable { mutableStateOf(false) }
     var fittedTo by remember { mutableStateOf<GeoBounds?>(null) }
-    LaunchedEffect(state, fitOnce, movable) {
-        val b = fitOnce
-        if (b != null && MapFit.due(b, movable, fitted, fittedTo)) {
-            // A fit cut short by an unready map runs again next time. Cancellation propagates.
-            if (catchingNonCancel { state.fitCameraToBounds(BoundingBox(west = b.west, south = b.south, east = b.east, north = b.north)) }.isSuccess) {
+    LaunchedEffect(state, fitOnce, movable, viewportInsets) {
+        val area = fitOnce ?: return@LaunchedEffect
+        MapFit.whenRoom(
+            sizes = snapshotFlow { state.viewport?.size }.filterNotNull(),
+            due = { MapFit.due(area, movable, fitted, fittedTo) },
+            // A fit cut short by an unready map counts as skipped. Cancellation propagates.
+            fit = { catchingNonCancel { state.fitTo(area) }.getOrDefault(false) },
+            onFitted = {
                 fitted = true
-                fittedTo = b
-            }
-        }
+                fittedTo = area
+            },
+        )
     }
     LaunchedEffect(state) {
         var first = true
@@ -131,6 +137,16 @@ fun BaseMap(
     )
 }
 
+/**
+ * Moves the camera to show all of [area]. False when the insets leave no room for it, and the camera
+ * stays. `fitCameraToBounds` skips such a fit without saying so, so this asks for the camera first.
+ */
+private suspend fun MapState.fitTo(area: GeoBounds): Boolean {
+    val camera = cameraForBounds(BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north)) ?: return false
+    setCameraPosition(camera)
+    return true
+}
+
 /** When [BaseMap] fits its area. */
 object MapFit {
     /**
@@ -139,4 +155,15 @@ object MapFit {
      */
     fun due(target: GeoBounds, movable: Boolean, fitted: Boolean, fittedTo: GeoBounds?): Boolean =
         if (movable) !fitted else target != fittedTo
+
+    /**
+     * Runs [fit] on the first of the map's [sizes] and on each later one while it is still [due].
+     * [fit] returns false when it was skipped, for example with no room between the insets, and only
+     * a fit that ran reaches [onFitted]. A new size cancels a fit still running for the old one.
+     */
+    internal suspend fun whenRoom(sizes: Flow<*>, due: () -> Boolean, fit: suspend () -> Boolean, onFitted: () -> Unit) {
+        sizes.collectLatest {
+            if (due() && fit()) onFitted()
+        }
+    }
 }
