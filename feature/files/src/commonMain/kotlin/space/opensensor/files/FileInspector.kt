@@ -45,8 +45,9 @@ data class ColumnSummary(
     val statsMin: String?,
     val statsMax: String?,
     /**
-     * Everything a status column had set in any row, named by the file's board template. Empty when no row
-     * set anything. Null for a column the template gives no bit fields, and for one without a value.
+     * What a status column says over every row, named by the file's board template. Empty when no row set
+     * anything. Null for a column the template gives no bit fields, for one without a value, and for a
+     * floating point column with a value that is no whole number, which keeps its range.
      */
     val bits: List<SetBit>? = null,
 )
@@ -243,6 +244,7 @@ object FileInspector {
         var any = false
         // A field of several bits keeps each value it held, so the values are not merged into one mask.
         val held = LinkedHashSet<Long>()
+        var allBits = bitfields != null
         for (i in 0 until col.size) {
             if (col.isNull(i)) continue
             any = true
@@ -254,6 +256,7 @@ object FileInspector {
                     if (!v.isNaN()) {
                         if (v < minD) minD = v
                         if (v > maxD) maxD = v
+                        if (allBits) col.bitsAt(i)?.let(held::add) ?: run { allBits = false }
                     }
                 }
                 // Strings and WKB have no numeric range.
@@ -262,7 +265,7 @@ object FileInspector {
                     val v = col.asLong(i)!!
                     if (v < minL) minL = v
                     if (v > maxL) maxL = v
-                    if (bitfields != null) col.bitsAt(i)?.let(held::add)
+                    if (allBits) col.bitsAt(i)?.let(held::add)
                 }
             }
         }
@@ -275,7 +278,7 @@ object FileInspector {
         }
         val firstText = if (first < 0) NO_VALUE else format(col, first)
         val lastText = if (last < 0) NO_VALUE else format(col, last)
-        val bits = bitfields?.takeIf { held.isNotEmpty() }?.let { fields -> held.flatMap { setBits(it, fields) }.distinct().sortedBy { it.position(fields) } }
+        val bits = bitfields?.takeIf { allBits && held.isNotEmpty() }?.let { setBitsOver(held, it) }
         return ColumnSummary(name, type, timestampUnit, col.size, col.nullCount, minText, maxText, firstText, lastText, statsMin, statsMax, bits)
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
@@ -59,6 +60,7 @@ import space.opensensor.files.resources.fm_col_footer_agrees
 import space.opensensor.files.resources.fm_col_footer_says
 import space.opensensor.files.resources.fm_col_max
 import space.opensensor.files.resources.fm_col_min
+import space.opensensor.files.resources.fm_col_more_items
 import space.opensensor.files.resources.fm_col_name
 import space.opensensor.files.resources.fm_col_no_flags
 import space.opensensor.files.resources.fm_col_nulls
@@ -268,7 +270,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
  */
 @Composable
 internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
-    val bits = c.bits?.let { set -> if (set.isEmpty()) listOf(stringResource(Res.string.fm_col_no_flags)) else set.map { bitText(it) } }
+    val bits = c.bits?.let { statusLines(it) }
     // One spoken line per column, each value after its header, "pm2_5, nulls 0, min 1.2, max 40".
     val spoken = (
         listOf(c.name, stringResource(Res.string.fm_col_nulls) + " " + c.nulls) +
@@ -279,9 +281,7 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
             Cell(c.name, 3f, mono = true)
             Cell(if (c.nulls == 0) "·" else c.nulls.toString(), 1f)
             if (bits != null) {
-                Column(Modifier.weight(2.8f)) {
-                    bits.forEach { BodyText(it, style = MaterialTheme.typography.bodySmall) }
-                }
+                StatusLines(bits, Modifier.weight(2.8f))
             } else {
                 Cell(c.min, 1.4f)
                 Cell(c.max, 1.4f)
@@ -305,10 +305,31 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
     }
 }
 
+/** The most lines of one status column. A long field can hold thousands of values in one file. */
+private const val STATUS_LINES_MAX = 6
+
+/** The lines a status column shows and a screen reader reads, the last one saying how many more there are. */
+@Composable
+internal fun statusLines(bits: List<SetBit>): List<String> {
+    if (bits.isEmpty()) return listOf(stringResource(Res.string.fm_col_no_flags))
+    val more = bits.size - STATUS_LINES_MAX
+    val shown = bits.take(STATUS_LINES_MAX).map { bitText(it) }
+    return if (more > 0) shown + pluralStringResource(Res.plurals.fm_col_more_items, more, more) else shown
+}
+
+/** Each line runs in the direction of its own words, so an English description ends with its full stop on the right inside Arabic. */
+@Composable
+internal fun StatusLines(lines: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        lines.forEach { BodyText(it, style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content)) }
+    }
+}
+
 /** A declared field in the template's words, or the number of a bit the template does not declare. */
 @Composable
 private fun bitText(bit: SetBit): String = when (bit) {
     is SetBit.Named -> listOfNotNull(bit.label, bit.value).joinToString(" · ")
+    is SetBit.Missing -> bit.declared.label + " · " + NO_VALUE
     is SetBit.Undeclared -> stringResource(Res.string.fm_col_bit, bit.bit)
 }
 

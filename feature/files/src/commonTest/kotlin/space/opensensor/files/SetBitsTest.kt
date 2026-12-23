@@ -1,5 +1,8 @@
 package space.opensensor.files
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveStore
@@ -7,10 +10,12 @@ import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.OpenSensorFooter
+import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.history.opensensorFooterJson
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
+import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
@@ -27,8 +32,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** #350 item 4. A status column names its set bits from what the file's board template declares. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SetBitsTest {
     private val acme = BoardTemplate.parse(ACME_SOIL_PROBE_TEMPLATE, desc = ACME_DESC)
+
+    private val acmeOnly = FileTemplates { _, desc -> acme.takeIf { it.key.desc == desc } }
 
     /** One file of [template] with [columns], each a list of 32 bit values where null is a missing one. */
     private fun file(template: BoardTemplate, columns: Map<String, List<Int?>>): ByteArray {
@@ -67,6 +75,7 @@ class SetBitsTest {
     private fun List<SetBit>?.words(): List<String>? = this?.map {
         when (it) {
             is SetBit.Named -> listOfNotNull(it.label, it.value).joinToString(" ")
+            is SetBit.Missing -> "${it.declared.label} missing"
             is SetBit.Undeclared -> it.bit.toString()
         }
     }
@@ -122,11 +131,11 @@ class SetBitsTest {
 
     @Test
     fun aBoardNoAppCodeNamesReadsEachValueOfALongerField() = runTest {
-        val served = FileTemplates { _, desc -> acme.takeIf { it.key.desc == desc } }
+        val served = acmeOnly
         // Low in one row and half in the next, which merged into one mask would read as full.
         val bytes = file(acme, mapOf("probe_flags" to listOf(0x10, 0x20, 0x01)))
-        assertEquals(listOf("The probe cable is unplugged.", "battery-level low", "battery-level half"), columns(bytes, served).getValue("probe_flags").bits.words())
-        assertEquals(listOf("battery-level low", "battery-level half", "probe-disconnected"), rows(bytes, served).map { it.single() })
+        assertEquals(listOf("The probe cable is unplugged.", "battery-level low", "battery-level half", "battery-level empty"), columns(bytes, served).getValue("probe_flags").bits.words())
+        assertEquals(listOf("battery-level low", "battery-level half", "probe-disconnected, battery-level empty"), rows(bytes, served).map { it.single() })
         // Without its template the same file shows its numbers.
         assertNull(columns(bytes).getValue("probe_flags").bits)
         assertEquals("16", rows(bytes).first().single())
@@ -147,6 +156,91 @@ class SetBitsTest {
         assertEquals(listOf("level Low charge"), setBits(1, listOf(level)).words())
         // A value the field does not list shows as its number.
         assertEquals(listOf("level 2"), setBits(2, listOf(level)).words())
-        assertTrue(setBits(3, listOf(level)).isEmpty())
+        assertEquals(listOf("level missing"), setBits(3, listOf(level)).words())
+    }
+
+    @Test
+    fun aLongerFieldThatDeclaresZeroNamesItAndAFlagAtZeroIsNotSet() = runTest {
+        val empty = columns(file(acme, mapOf("probe_flags" to listOf(0, 0))), acmeOnly).getValue("probe_flags")
+        assertEquals(listOf("battery-level empty"), empty.bits.words())
+        // A longer field that gives 0 no meaning is not set at 0 either.
+        val silent = BitField(offset = 0, length = 2, name = "level", classes = listOf(CodeClass(1, "low")))
+        assertTrue(setBits(0, listOf(silent)).isEmpty())
+    }
+
+    /** One board whose only status field is a level where 3 means it has no value. */
+    private fun levelOnly(vararg more: BitField): BoardTemplate {
+        val level = BitField(offset = 0, length = 2, name = "level", classes = listOf(CodeClass(1, "low"), CodeClass(3, "none", nodata = true)))
+        return acme.copy(datastreams = acme.datastreams.map { if (it.name == "probe_flags") it.copy(bitfields = listOf(level) + more) else it })
+    }
+
+    @Test
+    fun aFieldThatHeldOnlyItsNodataValueIsMissingNotClear() = runTest {
+        val board = levelOnly(BitField(offset = 4, length = 1, name = "fault", classes = emptyList()))
+        val templates = FileTemplates { _, _ -> board }
+        suspend fun bits(vararg raw: Int?) = columns(file(board, mapOf("probe_flags" to raw.toList())), templates).getValue("probe_flags").bits.words()
+        assertEquals(listOf("level missing"), bits(3, null, 3))
+        assertEquals(listOf("level missing", "fault"), bits(3, 0x13))
+        // A row with a value settles the field, also one at a 0 without a meaning.
+        assertEquals(listOf("level low"), bits(3, 1))
+        assertEquals(emptyList(), bits(3, 0))
+        assertEquals(listOf(listOf("level n/a")), rows(file(board, mapOf("probe_flags" to listOf(3))), templates))
+    }
+
+    @Test
+    fun aFloatIsReadAsBitsOnlyWhenItIsAWholeNumber() {
+        val fields = acme.datastreams.single { it.name == "probe_flags" }.bitfields
+        fun bits(vararg v: Float) = FileInspector.summarize("f", ParquetType.FLOAT, null, ColumnValues.Float32(v, null), null, null, fields)
+        fun bits(vararg v: Double) = FileInspector.summarize("f", ParquetType.DOUBLE, null, ColumnValues.Float64(v, null), null, null, fields)
+        assertEquals(listOf("battery-level low"), bits(16f).bits.words())
+        assertEquals(listOf("battery-level low"), bits(16.0, Double.NaN).bits.words())
+        // One value that is no whole number keeps the range, so it is not hidden behind names.
+        for (v in listOf(16.7f, 0.5f, -1f, Float.NaN, Float.POSITIVE_INFINITY, 1e20f)) {
+            assertNull(ColumnValues.Float32(floatArrayOf(v), null).bitsAt(0), "$v")
+            assertNull(ColumnValues.Float64(doubleArrayOf(v.toDouble()), null).bitsAt(0), "$v")
+            assertNull(bits(v).bits, "$v")
+        }
+        assertNull(bits(16f, 16.7f).bits)
+        assertEquals("16.70", bits(16f, 16.7f).max)
+    }
+
+    @Test
+    fun aFloatRowKeepsItsOwnValue() {
+        val parts = ArrayList<ByteArray>()
+        val sink = object : ParquetSink {
+            override fun write(bytes: ByteArray) {
+                parts += bytes.copyOf()
+            }
+        }
+        val writer = ParquetWriter(sink, listOf(ParquetWriter.Column("probe_flags", ParquetType.FLOAT)))
+        writer.begin()
+        writer.rowGroup(listOf(ColumnValues.Float32(floatArrayOf(16f, 16.7f, 0.5f, Float.NaN), null)))
+        writer.finish()
+        val pf = ParquetFile.wrap(parts.fold(ByteArray(0)) { all, part -> all + part })
+        val named = FileInspector.page(pf, 0, 4, FileTemplates { _, _ -> acme }).rows.map { it.single() }
+        val plain = FileInspector.page(pf, 0, 4, FileTemplates { _, _ -> null }).rows.map { it.single() }
+        assertEquals("battery-level low", named.first())
+        assertEquals(plain.drop(1), named.drop(1))
+        assertEquals("16.70", named[1])
+    }
+
+    @Test
+    fun theControllerNamesTheBitsOfATemplateServedOverTheNetwork() = runTest {
+        val served = ServedTemplates()
+        val bytes = file(acme, mapOf("probe_flags" to listOf(0x11)))
+        val io = UnconfinedTestDispatcher(testScheduler)
+        fun controller() = FileMetricsController(CoroutineScope(backgroundScope.coroutineContext + io), OneFile(bytes), io, FileTemplates.over(served)).apply {
+            load("s", name)
+            page(0)
+        }
+        fun FileMetricsController.bits() = assertIs<FileMetricsState.Loaded>(state.value).columns.single().bits.words()
+        fun FileMetricsController.cell() = assertIs<RowsState.Shown>(rows.value).page.rows.single().single()
+        val before = controller()
+        assertNull(before.bits())
+        assertEquals("17", before.cell())
+        served.add(acme)
+        val after = controller()
+        assertEquals(listOf("The probe cable is unplugged.", "battery-level low"), after.bits())
+        assertEquals("probe-disconnected, battery-level low", after.cell())
     }
 }

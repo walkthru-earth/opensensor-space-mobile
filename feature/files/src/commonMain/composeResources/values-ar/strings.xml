@@ -181,6 +181,15 @@
     <string name="fm_col_bit">البت %1$d</string>
     <!-- A status column with no bit set in any row of the file. -->
     <string name="fm_col_no_flags">لا أعلام مرفوعة</string>
+    <!-- The last line of a status column that holds more than the lines shown. The value is how many are left out. -->
+    <plurals name="fm_col_more_items">
+        <item quantity="zero">لا عناصر أخرى (%1$d)</item>
+        <item quantity="one">عنصر واحد آخر</item>
+        <item quantity="two">عنصران آخران</item>
+        <item quantity="few">%1$d عناصر أخرى</item>
+        <item quantity="many">%1$d عنصرًا آخر</item>
+        <item quantity="other">%1$d عنصر آخر</item>
+    </plurals>
     <string name="fm_col_timestamp">الطابع الزمني %1$s UTC</string>
     <string name="fm_col_first_last">الأول %1$s · الأخير %2$s</string>
     <string name="fm_col_footer_agrees">التذييل مطابق</string>
