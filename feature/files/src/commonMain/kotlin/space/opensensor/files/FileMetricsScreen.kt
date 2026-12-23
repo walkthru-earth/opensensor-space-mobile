@@ -53,12 +53,14 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.files.resources.Res
 import space.opensensor.files.resources.fm_benchmark
 import space.opensensor.files.resources.fm_boot
+import space.opensensor.files.resources.fm_col_bit
 import space.opensensor.files.resources.fm_col_first_last
 import space.opensensor.files.resources.fm_col_footer_agrees
 import space.opensensor.files.resources.fm_col_footer_says
 import space.opensensor.files.resources.fm_col_max
 import space.opensensor.files.resources.fm_col_min
 import space.opensensor.files.resources.fm_col_name
+import space.opensensor.files.resources.fm_col_no_flags
 import space.opensensor.files.resources.fm_col_nulls
 import space.opensensor.files.resources.fm_col_timestamp
 import space.opensensor.files.resources.fm_columns
@@ -239,38 +241,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 }
             }
         }
-        items(s.columns, key = { it.name }) { c ->
-            // One spoken line per column, each value after its header, "pm2_5, nulls 0, min 1.2, max 40".
-            val spoken = listOf(
-                c.name,
-                stringResource(Res.string.fm_col_nulls) + " " + c.nulls,
-                stringResource(Res.string.fm_col_min) + " " + c.min,
-                stringResource(Res.string.fm_col_max) + " " + c.max,
-            ).let { spokenList(it, listSeparator()) }
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
-                    Cell(c.name, 3f, mono = true)
-                    Cell(if (c.nulls == 0) "·" else c.nulls.toString(), 1f)
-                    Cell(c.min, 1.4f)
-                    Cell(c.max, 1.4f)
-                }
-                if (developer) {
-                    val statsMin = c.statsMin
-                    val statsMax = c.statsMax
-                    val parts = listOfNotNull(
-                        c.type.name.lowercase(),
-                        c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
-                        stringResource(Res.string.fm_col_first_last, c.first, c.last).takeIf { c.first != NO_VALUE },
-                        if (statsMin != null && statsMax != null) {
-                            if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, statsMin, statsMax)
-                        } else {
-                            null
-                        },
-                    )
-                    BodyText(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        items(s.columns, key = { it.name }) { c -> ColumnRow(c, developer) }
         if (developer && s.index.rows > 0) {
             item(key = "rows") { RowsCard(rows, onRowPage) }
         }
@@ -289,6 +260,56 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
             }
         }
     }
+}
+
+/**
+ * One decoded column. A status column shows in place of its lowest and highest number what it had set in
+ * any row, one name to a line, since a range of bit masks says nothing.
+ */
+@Composable
+internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
+    val bits = c.bits?.let { set -> if (set.isEmpty()) listOf(stringResource(Res.string.fm_col_no_flags)) else set.map { bitText(it) } }
+    // One spoken line per column, each value after its header, "pm2_5, nulls 0, min 1.2, max 40".
+    val spoken = (
+        listOf(c.name, stringResource(Res.string.fm_col_nulls) + " " + c.nulls) +
+            (bits ?: listOf(stringResource(Res.string.fm_col_min) + " " + c.min, stringResource(Res.string.fm_col_max) + " " + c.max))
+        ).let { spokenList(it, listSeparator()) }
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, verticalAlignment = Alignment.CenterVertically) {
+            Cell(c.name, 3f, mono = true)
+            Cell(if (c.nulls == 0) "·" else c.nulls.toString(), 1f)
+            if (bits != null) {
+                Column(Modifier.weight(2.8f)) {
+                    bits.forEach { BodyText(it, style = MaterialTheme.typography.bodySmall) }
+                }
+            } else {
+                Cell(c.min, 1.4f)
+                Cell(c.max, 1.4f)
+            }
+        }
+        if (developer) {
+            val statsMin = c.statsMin
+            val statsMax = c.statsMax
+            val parts = listOfNotNull(
+                c.type.name.lowercase(),
+                c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
+                stringResource(Res.string.fm_col_first_last, c.first, c.last).takeIf { c.first != NO_VALUE },
+                if (statsMin != null && statsMax != null) {
+                    if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, statsMin, statsMax)
+                } else {
+                    null
+                },
+            )
+            BodyText(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A declared field in the template's words, or the number of a bit the template does not declare. */
+@Composable
+private fun bitText(bit: SetBit): String = when (bit) {
+    is SetBit.Named -> listOfNotNull(bit.label, bit.value).joinToString(" · ")
+    is SetBit.Undeclared -> stringResource(Res.string.fm_col_bit, bit.bit)
 }
 
 /** One page of decoded rows, each row one line of its cells in column order, with paging by row index. */

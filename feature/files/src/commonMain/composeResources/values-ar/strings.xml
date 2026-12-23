@@ -177,6 +177,10 @@
     <string name="fm_col_nulls">الفارغة</string>
     <string name="fm_col_min">الأدنى</string>
     <string name="fm_col_max">الأعلى</string>
+    <!-- A set bit of a status column that the board template does not name, by its position from 0. -->
+    <string name="fm_col_bit">البت %1$d</string>
+    <!-- A status column with no bit set in any row of the file. -->
+    <string name="fm_col_no_flags">لا أعلام مرفوعة</string>
     <string name="fm_col_timestamp">الطابع الزمني %1$s UTC</string>
     <string name="fm_col_first_last">الأول %1$s · الأخير %2$s</string>
     <string name="fm_col_footer_agrees">التذييل مطابق</string>

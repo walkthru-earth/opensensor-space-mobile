@@ -27,6 +27,11 @@ kotlin {
             // Reads the time zone again on each resume (SystemTimeZone).
             implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
+        commonTest {
+            // The Acme soil probe template and a full `opensensor` footer, test fixtures of the core modules.
+            kotlin.srcDir(rootProject.file("core/model/src/acmeFixture/kotlin"))
+            kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
+        }
         androidMain.dependencies {
             // The save picker (CreateDocument) and the share chooser.
             implementation(libs.androidx.activity.compose)
