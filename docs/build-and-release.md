@@ -65,8 +65,10 @@ Two iOS checks run every night and by hand, not on pull requests or `main` pushe
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
 concludes as failure. `tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
-passed or was skipped, the pull request is open with the same head, and the attempt is below 3. The
-head is read again right before the rerun, because a rerun of an old head would cancel the newer run. A job that ran a step
+passed or was skipped and the attempt is below 3. A pull request run also needs its pull request open with
+the same head. That head is read again right before the rerun, because a rerun of an old head would
+cancel the newer run. Scheduled, manual and `main` runs have no pull request, so they retry without that
+check. A job that ran a step
 and did not pass is never rerun, so a flaky test stays visible. The hooks job runs the script's self test
 on recorded runs (`tools/fixtures/ios_retry.json`). The workflow runs from the default branch only and
 never checks out pull request code.
@@ -382,9 +384,10 @@ The workflow runs as two jobs, plus the iOS device build on a tag. The `build` j
 checks the signed APK (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
 the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
 build never writes a cache entry. The `publish` job is the only
-one with `contents: write`. It downloads `dist/`, attests the APK, then moves the tag and release,
-so a signing failure changes nothing public. A rolling build that main has overtaken is attested but not
-published.
+one with `contents: write`. It downloads `dist/`, checks that a rolling build may
+still become `latest`, attests the APK, then moves the tag and release, so a signing failure changes
+nothing public. A build the check refuses, such as one that `main` has overtaken or one started by hand on
+another branch, is neither attested nor published. A `v*` tag has no such check and is always attested.
 The attestation is signed build provenance (`actions/attest`, which needs `id-token: write` and
 `attestations: write`, held by this job only). Check a downloaded APK with
 `gh attestation verify <file>.apk --repo walkthru-earth/opensensor-space-mobile`.
