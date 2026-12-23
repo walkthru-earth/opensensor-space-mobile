@@ -54,6 +54,19 @@ class PmBoardCardsTest {
     }
 
     @Test
+    fun cf1WithoutTheParticleSizesCardIsListedAtDeveloperOnly() {
+        // The CoreS3 without PM1 and PM10 has no particle sizes card, the usual home of the CF=1 values.
+        val cores3 = BundledCatalog.templates.single { it.id == "cores3-telemetry-v7" }
+        val template = cores3.copy(datastreams = cores3.datastreams.filter { it.name != "pm1_ug_m3" && it.name != "pm10_ug_m3" }, key = cores3.key.copy(desc = KitchenFixture.DESC))
+        val info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict, desc = KitchenFixture.DESC.take(16))
+        val snapshot = TodaySnapshot(info = info, live = LiveSample.parse("""{"st":4,"pm25":5.5,"c1":3,"c25":6,"c10":8,"n03":900}"""))
+        fun at(level: DetailLevel) = TodayUiState(snapshot, level, DeviceCapabilities.from(info, served = listOf(template)))
+        assertFalse(TodayCard.READINGS in at(DetailLevel.DEVELOPER).cards)
+        assertEquals(emptyList(), at(DetailLevel.DETAILED).metrics())
+        assertEquals(listOf("pm1_cf1_ug_m3", "pm25_cf1_ug_m3", "pm10_cf1_ug_m3"), at(DetailLevel.DEVELOPER).metrics())
+    }
+
+    @Test
     fun noColumnShowsOnTwoCards() {
         val samples = listOf(
             """{"st":4,"sen":4,"sps":4,"lst":3}""",
