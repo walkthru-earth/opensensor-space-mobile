@@ -98,8 +98,8 @@ private fun nowCastAt(
 }
 
 /**
- * Each snapshot with the quality flags of its live sample (#91), from one [LiveQc] window per
- * device and thing. A new device or thing starts a new window, so one board's samples never judge
+ * Each snapshot with the quality flags of its live sample (#91), from one [LiveQc] per
+ * device and thing. A new device or thing starts a new one, so one board's samples never judge
  * another's.
  */
 internal fun Flow<TodaySnapshot>.withLiveQc(): Flow<Pair<TodaySnapshot, Int>> = flow {
