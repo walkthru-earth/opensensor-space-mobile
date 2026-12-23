@@ -108,23 +108,23 @@ class OpenSensorFooterTest {
 
     @Test
     fun theSpecExampleParses() {
-        // stac-opensensor v0.1.0 (a2d1d03f) footers/m5stack-cores3.json, compacted, without its long free text members.
+        // stac-opensensor v0.1.0 (3e0b0568) footers/m5stack-cores3.json, compacted, without its long free text members.
         val example =
             """{"version":"0.1.0",""" +
                 """"thing":{"id":"3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13","device_id":"441bf6e26b40","board":"m5stack-cores3","deployment_id":"unknown","mobility":"fixed"},""" +
-                """"firmware":{"version":"idf-cores3-parquet-v6.40","schema":"cores3-telemetry-v6","boot_id":"0f3a9c2e5b7d41e8a6c3f0b2d9e4a713"},""" +
-                """"dictionary":{"sha256":"336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309","version":"cores3-telemetry-v9","uri":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/b2a0f91d110de89c232c42f19e19905762a74b07/firmware/esp-idf-cores3/bringup/telemetry_fields.inc"},""" +
-                """"template":{"href":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/9f6c16ed7f11bd8dd5f4c52bf229dacfa18f17f8/docs/shared/templates/m5stack-cores3/336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309.json","sha256":"621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319"},""" +
-                """"acquisition":{"sample_interval_ms":10000,"time_semantics":"event_time_utc_us estimates snapshot start","config_id":"cores3-acquisition-v8","calibration_id":"unknown"},""" +
+                """"firmware":{"version":"idf-cores3-parquet-v6.47","schema":"cores3-telemetry-v7","boot_id":"0f3a9c2e5b7d41e8a6c3f0b2d9e4a713"},""" +
+                """"dictionary":{"sha256":"66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6","version":"cores3-telemetry-v10","uri":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/b7ca67c2cd2f7f5dbec6a555b2b57a4c736af4df/firmware/esp-idf-cores3/bringup/telemetry_fields.inc"},""" +
+                """"template":{"href":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/2c290185a4db613935b36ff46ba6869b48ce45d7/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json","sha256":"8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13"},""" +
+                """"acquisition":{"sample_interval_ms":10000,"time_semantics":"event_time_utc_us estimates the start of the sample; the time since boot is event_time_utc_us - clock.anchor_utc_us + clock.anchor_mono_us, exact after the last clock correction of the file; the PMSA003 values are its newest checksum-valid frame, at most 5 s old; the clock uncertainty is unknown; a row from before the first time source is dated later from that anchor","config_id":"cores3-acquisition-v8","calibration_id":"unknown"},""" +
                 """"clock":{"anchor_utc_us":1792818012912328,"anchor_mono_us":12500000},""" +
                 """"sensors":[{"model":"PMSA003","prefix":"","firmware":"152"}],""" +
                 """"health":{"heap_min_free_bytes":151552,"psram_free_bytes":7340032,"rows_dropped":0,"sample_deadlines_missed":0,"storage_errors":0,"queue_high_water":1,"sensor_checksum_errors":0,"sensor_length_errors":0,"sensor_error":0},""" +
                 """"file":{"rotation_interval_s":900,"counter":0,"row_groups":1,"row_group_rows_max":90,"compression":"LZ4_RAW","purpose":"telemetry"}}"""
         val footer = OpenSensorFooter(
             10_000,
-            "336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309",
-            "621353313c10c6aaa7242bb9b67cc10b578a7635956a012a4f8fcdb46cf8d319",
-            templateHref = "https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/9f6c16ed7f11bd8dd5f4c52bf229dacfa18f17f8/docs/shared/templates/m5stack-cores3/336d7e6c887e32ec5f6c8daf707883a3da584868dae01a9ce310f8745fe50309.json",
+            "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6",
+            "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13",
+            templateHref = "https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/2c290185a4db613935b36ff46ba6869b48ce45d7/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json",
             thingId = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13",
             mobility = OpenSensorFooter.Mobility.FIXED,
             purpose = "telemetry",
@@ -135,11 +135,8 @@ class OpenSensorFooterTest {
             sensors = listOf(FooterSensor("PMSA003", "", firmware = "152")),
         )
         assertEquals(footer, parse(example))
-        // The example still names the CoreS3 dictionary v9 of before the lean columns. A board on the bundled dictionary writes the
-        // same footer with its own dictionary and template hashes.
-        assertNull(FileTemplates.BUNDLED.of(footer).template)
-        val current = footer.copy(dictionarySha256 = coreS3Template.dict, templateSha256 = coreS3Template.key.desc)
-        assertSame(coreS3Template, FileTemplates.BUNDLED.of(current).template)
+        // The example names the template the app bundles.
+        assertSame(coreS3Template, FileTemplates.BUNDLED.of(footer).template)
         // The href a CoreS3 board writes is one TemplateHrefs would fetch.
         assertTrue(TemplateLink.isFirmwareTemplate(assertNotNull(footer.templateHref)))
     }

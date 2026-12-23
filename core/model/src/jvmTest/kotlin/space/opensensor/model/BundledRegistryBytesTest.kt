@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 
 /**
  * `bundled/registry` is stac-opensensor `registry/properties.json` and `registry/scales.json` copied
- * byte for byte at a2d1d03f6b5d4b2c72d59a875858a4e4ef9fdbe5. A reformat, a final newline or a line ending change fails here, and
+ * byte for byte at 3e0b05687dfab94c673f75c763667bed745d9a9f. A reformat, a final newline or a line ending change fails here, and
  * a re-copy updates [pinned] on purpose. Re-copy with
  * `git -C ../stac-opensensor show <commit>:registry/properties.json > core/model/bundled/registry/properties.json`
  * and the same for `scales.json`. Runs on the host, where the files under `core/model/bundled` are readable.
@@ -16,7 +16,7 @@ class BundledRegistryBytesTest {
     private val root = File("bundled")
 
     private val pinned = mapOf(
-        "registry/properties.json" to "aa42768bfeb275f9d5a58bfcd37162a8aa53c846e03fe1735d12f6764757214e",
+        "registry/properties.json" to "bed3ff6969acba1b8a413426a768b6e7b5dfd7f9dfe1da18f8bf8533aeb21bb3",
         "registry/scales.json" to "1b0bd3aa8ddf81dfa1d44068c3e133fb9b9edb145da1dae6e100b62f2aa6cc3e",
     )
 

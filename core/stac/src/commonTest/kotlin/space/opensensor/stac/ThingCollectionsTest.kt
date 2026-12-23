@@ -362,17 +362,17 @@ class ThingCollectionsTest {
 
     @Test
     fun scalesAreListedOnlyWhenAColumnNamesOne() {
-        val titled = owner().copy(columns = mapOf("ambient_temperature_c" to ColumnLabel(title = "Air temperature")), scales = buildJsonObject { put("x", buildJsonObject { put("title", "X") }) })
+        val titled = owner().copy(columns = mapOf("imu_temperature_c" to ColumnLabel(title = "Air temperature")), scales = buildJsonObject { put("x", buildJsonObject { put("title", "X") }) })
         val collection = build(titled, bare = true)
         assertFalse("opensensor:scales" in collection)
-        val column = collection.column("ambient_temperature_c")
+        val column = collection.column("imu_temperature_c")
         assertEquals("Air temperature", column["title"]!!.jsonPrimitive.content)
     }
 
     @Test
     fun onlyTheScalesAColumnNamesAreListedTheOwnersOverTheTemplates() {
         fun scale(title: String) = buildJsonObject { put("title", title) }
-        val scaled = owner().copy(columns = mapOf("ambient_temperature_c" to ColumnLabel(scale = "heat"), "relative_humidity_percent" to ColumnLabel(scale = "damp")))
+        val scaled = owner().copy(columns = mapOf("imu_temperature_c" to ColumnLabel(scale = "heat"), "battery_percent" to ColumnLabel(scale = "damp")))
         // A scale a column names that neither the owner nor the template gives is refused, as the board
         // refuses it (UnknownScale), since PROFILE.md lists every named scale in opensensor:scales.
         assertNull(buildOrNull(scaled, bare = true))
@@ -397,22 +397,22 @@ class ThingCollectionsTest {
     @Test
     fun theOwnersPrimaryWinsOverTheTemplates() {
         assertFalse("opensensor:primary" in build(owner(), bare = true))
-        val fromTemplate = build(owner(), bare = true) { put(ThingCollections.PRIMARY, "ambient_temperature_c") }
-        assertEquals("ambient_temperature_c", fromTemplate["opensensor:primary"]!!.jsonPrimitive.content)
-        val fromOwner = build(owner().copy(primary = "relative_humidity_percent"), bare = true) { put(ThingCollections.PRIMARY, "ambient_temperature_c") }
-        assertEquals("relative_humidity_percent", fromOwner["opensensor:primary"]!!.jsonPrimitive.content)
-        assertEquals("relative_humidity_percent", parse("""{"primary":"relative_humidity_percent"}""").primary)
+        val fromTemplate = build(owner(), bare = true) { put(ThingCollections.PRIMARY, "imu_temperature_c") }
+        assertEquals("imu_temperature_c", fromTemplate["opensensor:primary"]!!.jsonPrimitive.content)
+        val fromOwner = build(owner().copy(primary = "battery_percent"), bare = true) { put(ThingCollections.PRIMARY, "imu_temperature_c") }
+        assertEquals("battery_percent", fromOwner["opensensor:primary"]!!.jsonPrimitive.content)
+        assertEquals("battery_percent", parse("""{"primary":"battery_percent"}""").primary)
     }
 
     @Test
     fun theOwnersDisplayHintsReplaceTheTemplatesKeyByKey() {
         val hints = """{"title":"Air","description":"Roof air","opensensor:title_i18n":{"ar":"الهواء"},"opensensor:description_i18n":{"ar":"هواء السطح"},""" +
             """"opensensor:decimals":1,"opensensor:group":"climate","opensensor:scale":"heat"}"""
-        val parsed = parse("""{"columns":{"ambient_temperature_c":$hints}}""")
+        val parsed = parse("""{"columns":{"imu_temperature_c":$hints}}""")
         val heat = buildJsonObject { put("heat", buildJsonObject { put("title", "Heat") }) }
-        val column = build(owner().copy(columns = parsed.columns, scales = heat), bare = true).column("ambient_temperature_c")
+        val column = build(owner().copy(columns = parsed.columns, scales = heat), bare = true).column("imu_temperature_c")
         Json.parseToJsonElement(hints).jsonObject.forEach { (key, value) -> assertEquals(value, column[key], key) }
-        assertEquals("ambient_temperature_c", column["name"]!!.jsonPrimitive.content)
+        assertEquals("imu_temperature_c", column["name"]!!.jsonPrimitive.content)
     }
 
     @Test
