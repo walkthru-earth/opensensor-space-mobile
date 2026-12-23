@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,7 +65,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -121,7 +118,6 @@ import space.opensensor.publicfeed.H3Index
 import space.opensensor.publicfeed.SequentialRamp
 import space.opensensor.publicfeed.StepScale
 import space.opensensor.settings.DetailLevel
-import space.opensensor.settings.DiscoverSource
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
 
@@ -140,13 +136,13 @@ private const val OWN_CLUSTER_STEP = 2
 /**
  * The Discover map, first screen at the Simple level (docs/devices-and-discovery.md, "First screen
  * at the Simple level"). Zero taps shows the map, the metric and window chips, the legend, the
- * "Sample data" pill and the sheet at peek height. Explanations sit behind info buttons.
+ * feed label and the sheet at peek height. Explanations sit behind info buttons.
  *
  * [networkAllowed] is the Settings switch. Off, the basemap is a plain paper background and no
  * request leaves the phone. The copy comes from this module's Compose resources. [infoButton] lets the host reuse its own info affordance. [units] is
  * the host's resolved Settings choice (METRIC or IMPERIAL). It changes labels only, never the scale.
  * [level] is the host's Settings detail level. Simple speaks in moods, Detailed and Developer show the WHO scale.
- * [savedSource] is the host's saved Discover source. Real reads OpenAQ only while [networkAllowed].
+ * The public readings follow the same switch through [followPhone], the one wiring both apps use.
  */
 @Composable
 fun DiscoverScreen(
@@ -157,10 +153,7 @@ fun DiscoverScreen(
     modifier: Modifier = Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit = { info, m -> DefaultInfoButton(info, m) },
     units: UnitSystem = UnitSystem.METRIC,
-    savedSource: DiscoverSource = DiscoverSource.SAMPLE,
 ) {
-    // The feed on screen follows the saved source and the public sensors switch, on every change.
-    LaunchedEffect(controller, savedSource, networkAllowed) { controller.onSourceSettings(savedSource, networkAllowed) }
     // One catalogue for both apps (composeResources/values/strings.xml).
     val strings = discoverStrings()
     val formatter = remember(units) { UnitFormatter(units) }
@@ -187,7 +180,7 @@ private fun DiscoverContent(
             value = nowEpochMillis()
         }
     }
-    // Every info sheet of the toggle and the legend ends with where the map's data comes from (#273).
+    // Every info sheet of the feed label and the legend ends with where the map's data comes from (#273).
     val sources = sourceLines(state, strings, now)
     val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.copy(body = info.body + sources), m) }
     val paper = MaterialTheme.colorScheme.surfaceContainerLow
@@ -237,7 +230,6 @@ private fun DiscoverContent(
             SheetContent(
                 state = state,
                 strings = strings,
-                networkAllowed = networkAllowed,
                 simple = simple,
                 showAll = showAll,
                 infoButton = infoButton,
@@ -247,6 +239,7 @@ private fun DiscoverContent(
                 onShowProperty = controller::selectProperty,
                 onRetry = controller::retryWindows,
                 onRetryLoad = controller::retry,
+                onTurnOn = controller::turnOnPublicSensors,
                 onPickCell = { hex -> controller.selectCell(hex) },
                 onPickOwn = { pin ->
                     ownMove = Position(longitude = pin.lng, latitude = pin.lat) to OWN_ZOOM
@@ -326,18 +319,20 @@ private fun DiscoverContent(
                         scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
                     },
                     onProperty = controller::selectProperty,
-                    onSource = controller::chooseSource,
                     onMore = { showAll = true; expand() },
                     modifier = Modifier.align(Alignment.TopStart),
                 )
-                WindowSlider(
-                    window = state.window,
-                    windows = state.windows,
-                    strings = strings,
-                    onWindow = controller::selectWindow,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = FloatingControl.Margin),
-                    daily = state.daily,
-                )
+                // Off, there is no reading to pick a window for.
+                if (state.publicSensors != false) {
+                    WindowSlider(
+                        window = state.window,
+                        windows = state.windows,
+                        strings = strings,
+                        onWindow = controller::selectWindow,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = FloatingControl.Margin),
+                        daily = state.daily,
+                    )
+                }
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = PEEK_HEIGHT + 8.dp),
                     horizontalAlignment = Alignment.End,
@@ -360,7 +355,7 @@ private fun DiscoverContent(
                         }
                     }
                     // Under the legend and the controls, on its own line, at the end.
-                    if (networkAllowed) Attribution(strings, attributionOpen, real = !state.isSample, infoButton)
+                    if (networkAllowed) Attribution(strings, attributionOpen, infoButton)
                 }
             }
         }
@@ -393,7 +388,6 @@ private fun TopControls(
     onAddSensor: () -> Unit,
     onPlace: (Place) -> Unit,
     onProperty: (String) -> Unit,
-    onSource: (DiscoverSource) -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -436,76 +430,30 @@ private fun TopControls(
                 FilterChip(selected = false, onClick = onMore, label = { Text(strings.more) }, colors = chipColors, shape = FloatingControl.SmallShape)
             }
         }
-        if (state.available) {
-            Row(Modifier.align(Alignment.End).padding(end = FloatingControl.Margin)) { SourceToggle(state, strings, now, infoButton, onSource) }
+        if (state.available && state.publicSensors == true) {
+            Row(Modifier.align(Alignment.End).padding(end = FloatingControl.Margin)) { FeedLabel(state, strings, now, infoButton) }
         }
     }
 }
 
 /**
- * The Sample and Real toggle. Real reads OpenAQ and is labelled with the day its data runs to, or,
- * while the network fails and the kept copy is on screen, with the age of that copy. While public
- * sensors is off it is disabled and shows Sample. Only the chosen half takes the brand blue. The
- * info button explains the feed on screen and lists the sources.
+ * The feed on the map, OpenAQ, with the day its data runs to, or, while the network fails and the kept
+ * copy is on screen, with the age of that copy. The info button explains the feed and lists the sources.
  */
 @Composable
-private fun SourceToggle(
-    state: DiscoverUiState,
-    strings: DiscoverStrings,
-    now: Long,
-    infoButton: @Composable (InfoText, Modifier) -> Unit,
-    onSource: (DiscoverSource) -> Unit,
-) {
-    val real = state.source == DiscoverSource.OPENAQ
-    val enabled = state.sourceEnabled
+private fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Long, infoButton: @Composable (InfoText, Modifier) -> Unit) {
     val date = state.dataDate
     val cachedAt = state.cachedAtEpochMs
-    val realLabel = when {
-        real && cachedAt != null -> strings.realCached(strings.ago(now - cachedAt))
-        real && date != null -> strings.realDataTo(date)
-        else -> strings.sourceReal
+    val label = when {
+        cachedAt != null -> strings.realCached(strings.ago(now - cachedAt))
+        date != null -> strings.realDataTo(date)
+        else -> strings.realInfo.title
     }
     FloatingSurface(shape = FloatingControl.SmallShape) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = FloatingControl.Inset)) {
-            // On a narrow phone the longer Real label ends in an ellipsis, the info button keeps its place.
-            Row(Modifier.weight(1f, fill = false).selectableGroup().semantics { contentDescription = strings.sourceLabel }) {
-                SourceSegment(strings.sourceSample, selected = !real, enabled = enabled, disabledNote = null) { onSource(DiscoverSource.SAMPLE) }
-                SourceSegment(realLabel, selected = real, enabled = enabled, disabledNote = strings.sourceOff, Modifier.weight(1f, fill = false)) { onSource(DiscoverSource.OPENAQ) }
-            }
-            // A sighted user sees Real greyed out, so the info sheet says why (public sensors are off).
-            val info = when {
-                real -> strings.realInfo
-                enabled -> strings.sampleInfo
-                else -> strings.sampleInfo.copy(body = strings.sampleInfo.body + strings.sourceOff)
-            }
-            infoButton(info, Modifier.touchTarget())
-        }
-    }
-}
-
-@Composable
-private fun SourceSegment(label: String, selected: Boolean, enabled: Boolean, disabledNote: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = FloatingControl.BadgeShape
-    val color = when {
-        selected -> FloatingControl.OnSelected
-        enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    }
-    // The touch target is at least 48 dp. The drawn pill stays 36 dp inside it.
-    Box(
-        modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .semantics { if (!enabled && disabledNote != null) stateDescription = disabledNote }
-            .minimumInteractiveComponentSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.heightIn(min = 36.dp)
-                .clip(shape)
-                .background(if (selected) FloatingControl.Selected else Color.Transparent, shape)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            FitText(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = color)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
+            // On a narrow phone the label shrinks or ends in an ellipsis, the info button keeps its place.
+            FitText(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+            infoButton(strings.realInfo, Modifier.touchTarget())
         }
     }
 }
@@ -614,37 +562,36 @@ private fun StepLabel(scale: StepScale, i: Int, strings: DiscoverStrings, modifi
 }
 
 @Composable
-private fun Attribution(strings: DiscoverStrings, open: Boolean, real: Boolean, infoButton: @Composable (InfoText, Modifier) -> Unit) {
+private fun Attribution(strings: DiscoverStrings, open: Boolean, infoButton: @Composable (InfoText, Modifier) -> Unit) {
     val uri = LocalUriHandler.current
     FloatingSurface(shape = FloatingControl.SmallShape) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = if (open || real) 10.dp else 0.dp)) {
-            if (open) Text(strings.osm, style = MaterialTheme.typography.labelSmall)
-            if (open && real) Spacer(Modifier.width(8.dp))
-            // Real data stays credited while it is on screen, and opens the OpenAQ licenses.
-            if (real) {
-                Text(
-                    strings.dataOpenAq,
-                    style = MaterialTheme.typography.labelSmall,
-                    textDecoration = TextDecoration.Underline,
-                    // A 48 dp touch target around the small label.
-                    modifier = Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(OPENAQ_LICENSES) } }
-                        .minimumInteractiveComponentSize()
-                        .wrapContentSize(),
-                )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
+            if (open) {
+                Text(strings.osm, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.width(8.dp))
             }
+            // The data stays credited while the map is on screen, and opens the OpenAQ licenses.
+            Text(
+                strings.dataOpenAq,
+                style = MaterialTheme.typography.labelSmall,
+                textDecoration = TextDecoration.Underline,
+                // A 48 dp touch target around the small label.
+                modifier = Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(OPENAQ_LICENSES) } }
+                    .minimumInteractiveComponentSize()
+                    .wrapContentSize(),
+            )
             infoButton(strings.mapInfo, Modifier.touchTarget())
         }
     }
 }
 
-/** Where the Real attribution leads, the licenses of the OpenAQ data. */
+/** Where the data attribution leads, the licenses of the OpenAQ data. */
 private const val OPENAQ_LICENSES = "https://docs.openaq.org/resources/licenses"
 
 @Composable
 internal fun SheetContent(
     state: DiscoverUiState,
     strings: DiscoverStrings,
-    networkAllowed: Boolean,
     simple: Boolean,
     showAll: Boolean,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
@@ -654,6 +601,7 @@ internal fun SheetContent(
     onShowProperty: (String) -> Unit,
     onRetry: () -> Unit,
     onRetryLoad: () -> Unit,
+    onTurnOn: () -> Unit,
     onPickCell: (String) -> Unit,
     onPickOwn: (OwnPin) -> Unit,
     highlight: ValueBand?,
@@ -661,47 +609,58 @@ internal fun SheetContent(
     onHighlight: (ValueBand?) -> Unit,
     now: Long,
 ) {
-    // Sample data is a snapshot, so its freshness is read against its own newest hour.
-    val reference = if (state.isSample) (state.newestUpdateEpochMs ?: now) else now
     Column(Modifier.fillMaxWidth().heightIn(min = PEEK_HEIGHT - 24.dp).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
         val body = state.sheetBody(showAll, simple)
         when (body) {
             SheetBody.UNAVAILABLE -> DiscoverStateMessage(strings.unavailable, PeacockExpression.CONCERNED)
             SheetBody.ALL_PROPERTIES -> AllProperties(state, strings, onPickProperty)
-            SheetBody.SIMPLE_CELL -> SimpleCellDetail(state, strings, infoButton, reference, onShowProperty, onRetry)
-            SheetBody.CELL -> CellDetail(state.selected!!, state, strings, infoButton, reference, clearSignal, onHighlight, onShowProperty)
+            SheetBody.SIMPLE_CELL -> SimpleCellDetail(state, strings, now, onShowProperty, onRetry)
+            SheetBody.CELL -> CellDetail(state.selected!!, state, strings, now, clearSignal, onHighlight, onShowProperty)
+            SheetBody.PUBLIC_OFF -> PublicOff(strings.publicOff, strings.publicTurnOn, onTurnOn)
             SheetBody.LOAD_FAILED -> LoadFailed(strings, onRetryLoad)
-            SheetBody.FIRST_RUN -> FirstRunCard(strings, state.isSample, onAddSensor, onExplore)
-            SheetBody.IN_VIEW -> InView(state, strings, networkAllowed, simple, reference, highlight, clearSignal, onHighlight, onPickCell)
+            SheetBody.FIRST_RUN -> FirstRunCard(strings, onAddSensor, onExplore)
+            SheetBody.IN_VIEW -> InView(state, strings, simple, now, highlight, clearSignal, onHighlight, onPickCell)
         }
         if (body.listsOwn) OwnList(state.own, state.ownStatus, now, strings, simple, onPickOwn)
     }
 }
 
-internal enum class SheetBody { UNAVAILABLE, ALL_PROPERTIES, SIMPLE_CELL, CELL, LOAD_FAILED, FIRST_RUN, IN_VIEW }
+internal enum class SheetBody { UNAVAILABLE, ALL_PROPERTIES, SIMPLE_CELL, CELL, PUBLIC_OFF, LOAD_FAILED, FIRST_RUN, IN_VIEW }
 
 /**
  * Whether the sheet lists the own Things under its body. The map draws their pins in every state,
  * so every body that is not a cell or the property list lists them for screen readers.
  */
 internal val SheetBody.listsOwn: Boolean
-    get() = this == SheetBody.UNAVAILABLE || this == SheetBody.LOAD_FAILED || this == SheetBody.FIRST_RUN || this == SheetBody.IN_VIEW
+    get() = this == SheetBody.UNAVAILABLE || this == SheetBody.PUBLIC_OFF || this == SheetBody.LOAD_FAILED || this == SheetBody.FIRST_RUN || this == SheetBody.IN_VIEW
 
 /**
- * What the sheet shows. A failed load comes before the first run card, so a user who picks Real
- * before dismissing the card still sees the error and its Retry.
+ * What the sheet shows. Public sensors off and a failed load come before the first run card, so a
+ * first open without a network still shows the error and its Retry.
  */
 internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean): SheetBody = when {
     !available -> SheetBody.UNAVAILABLE
     showAll -> SheetBody.ALL_PROPERTIES
     selected != null && simple -> SheetBody.SIMPLE_CELL
     selected != null -> SheetBody.CELL
+    publicSensors == false -> SheetBody.PUBLIC_OFF
     loadFailed -> SheetBody.LOAD_FAILED
     firstRun -> SheetBody.FIRST_RUN
     else -> SheetBody.IN_VIEW
 }
 
-/** The real feed could not be read. An error with Retry, never the sample in its place. */
+/**
+ * "Show public sensors" is off. Says so, with a button that turns it on. No request was made. It
+ * scrolls, so the button stays in reach at a large font on a short screen.
+ */
+@Composable
+internal fun PublicOff(message: String, action: String, onTurnOn: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
+    DiscoverStateMessage(message, PeacockExpression.SLEEPING, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = onTurnOn) { Text(action) }
+}
+
+/** The feed could not be read. An error with Retry, never a stand in value in its place. */
 @Composable
 private fun LoadFailed(strings: DiscoverStrings, onRetry: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -712,38 +671,15 @@ private fun LoadFailed(strings: DiscoverStrings, onRetry: () -> Unit) {
 }
 
 @Composable
-internal fun FirstRunCard(strings: DiscoverStrings, sample: Boolean, onAddSensor: () -> Unit, onExplore: () -> Unit) {
+internal fun FirstRunCard(strings: DiscoverStrings, onAddSensor: () -> Unit, onExplore: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Peacock(size = 80.dp, expression = PeacockExpression.WELCOME)
-        // The tag sits beside the peacock, so the actions below stay inside the peek.
-        Column(Modifier.weight(1f)) {
-            if (sample) SampleTag(strings.sampleData)
-            Text(strings.firstRunLine, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        }
+        Text(strings.firstRunLine, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
     }
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = onAddSensor) { Text(strings.addSensor) }
         OutlinedButton(onClick = onExplore) { Text(strings.explore) }
-    }
-}
-
-/**
- * "Sample data" as one short line in the tertiary tone, for the peek, where a 48 dp row would push
- * the chart or the first run actions out of sight. It shrinks to fit its line rather than being
- * cut. The cell sheets carry the full badge and its info.
- */
-@Composable
-internal fun SampleTag(text: String, modifier: Modifier = Modifier) {
-    FitText(text, modifier, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-}
-
-/** "Sample data" in the tertiary tone with its info button, over a cell sheet that shows the sample. */
-@Composable
-private fun SampleBadge(strings: DiscoverStrings, infoButton: @Composable (InfoText, Modifier) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(strings.sampleData, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
-        infoButton(strings.sampleInfo, Modifier.touchTarget())
     }
 }
 
@@ -760,7 +696,6 @@ private fun freshness(strings: DiscoverStrings, freshness: Freshness?): String? 
 private fun InView(
     state: DiscoverUiState,
     strings: DiscoverStrings,
-    networkAllowed: Boolean,
     simple: Boolean,
     reference: Long,
     highlight: ValueBand?,
@@ -768,13 +703,9 @@ private fun InView(
     onHighlight: (ValueBand?) -> Unit,
     onPickCell: (String) -> Unit,
 ) {
-    // Bundled preview data says so before anything else, so it is never taken for local air. Over a
-    // chart the tag takes one short line above the chart title, so the chart stays inside the peek.
     val property = state.property
     val values = property?.let { p -> state.rows.mapNotNull { it.mean(p.id) } }.orEmpty()
     val health = state.scale.who
-    val charted = property != null && values.size >= 2 && (!simple || health != null)
-    if (state.isSample && !charted) SampleTag(strings.sampleData, Modifier.padding(bottom = 4.dp))
     if (state.loading && state.rows.isEmpty()) {
         // Read out when the areas arrive or fail to, while the user waits.
         DiscoverStateMessage(strings.loading, PeacockExpression.WORKING, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -783,7 +714,7 @@ private fun InView(
     if (state.rows.isEmpty()) {
         DiscoverStateMessage(
             strings.noAreas,
-            if (networkAllowed) PeacockExpression.CONFUSED else PeacockExpression.SLEEPING,
+            PeacockExpression.CONFUSED,
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         return
@@ -792,13 +723,13 @@ private fun InView(
     val units = LocalDiscoverUnits.current
     if (property != null && values.size >= 2) {
         if (!simple) {
-            ChartTitle(property, strings, state, sample = state.isSample)
+            ChartTitle(property, strings, state)
             Spacer(Modifier.height(8.dp))
             SpreadChart(values, property, state.scale, strings, clearSignal = clearSignal, onHighlight = onHighlight)
             Spacer(Modifier.height(12.dp))
         } else if (health != null) {
             // Simple. Areas per mood, no axis. A property without the WHO scale shows no chart, no mood is invented.
-            ChartTitle(property, strings, state, sample = state.isSample)
+            ChartTitle(property, strings, state)
             Spacer(Modifier.height(8.dp))
             SimpleSpread(values, health, strings, highlight, onHighlight)
             Spacer(Modifier.height(12.dp))
@@ -899,17 +830,14 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
 }
 
 /**
- * The sources lines the toggle and legend info sheets end with. The user's sensors, from this phone,
- * while any own pin is on the map, then the feed on screen with its data day, and for the public
- * feed the age of the kept copy while the network fails.
+ * The sources lines the feed label and legend info sheets end with. The user's sensors, from this phone,
+ * while any own pin is on the map, then the public feed with its data day and the age of the
+ * kept copy while the network fails.
  */
 @Composable
 private fun sourceLines(state: DiscoverUiState, strings: DiscoverStrings, now: Long): List<String> {
     val own = if (state.own.isEmpty()) null else strings.sourcesOwn(state.newestOwnReadingS()?.let { localDay(it * 1000) })
-    val feed = when {
-        state.isSample -> state.newestUpdateEpochMs?.let { strings.sourcesSample(utcDay(it)) }
-        else -> state.dataDate?.let { day -> strings.sourcesPublic(day, state.cachedAtEpochMs?.let { strings.ago(now - it) }) }
-    }
+    val feed = state.dataDate?.let { day -> strings.sourcesPublic(day, state.cachedAtEpochMs?.let { strings.ago(now - it) }) }
     return listOfNotNull(own, feed)
 }
 
@@ -945,14 +873,9 @@ private fun DiscoverStateMessage(text: String, expression: PeacockExpression, mo
     }
 }
 
-/**
- * Label, unit and window over a chart, with an optional [trailing] note. The [sample] tag takes its
- * own line above, so at a large font it never shares the row with the title and is never cut.
- */
+/** Label, unit and window over a chart, with an optional [trailing] note. */
 @Composable
-internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, sample: Boolean = false) {
-    // No gap under the tag, so with it the chart's axis still ends inside the 200 dp peek (#114).
-    if (sample) SampleTag(strings.sampleData)
+internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null) {
     // One heading for the chart below, read as label, unit, window and the trailing note.
     Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom) {
         FitText("${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}", style = MaterialTheme.typography.titleSmall)
@@ -972,7 +895,6 @@ private fun CellDetail(
     row: CellRow,
     state: DiscoverUiState,
     strings: DiscoverStrings,
-    infoButton: @Composable (InfoText, Modifier) -> Unit,
     reference: Long,
     clearSignal: Int,
     onHighlight: (ValueBand?) -> Unit,
@@ -981,7 +903,6 @@ private fun CellDetail(
     // Peek shows the chart with this area marked, so it stays in sight while the map is explored.
     // The headline, the device count and the other measurements follow.
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        if (state.isSample) SampleBadge(strings, infoButton)
         val property = state.property
         val units = LocalDiscoverUnits.current
         val stat = property?.let { row.stats[it.id] }
@@ -1064,13 +985,11 @@ private fun CellDetail(
 private fun SimpleCellDetail(
     state: DiscoverUiState,
     strings: DiscoverStrings,
-    infoButton: @Composable (InfoText, Modifier) -> Unit,
     reference: Long,
     onShowProperty: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        if (state.isSample) SampleBadge(strings, infoButton)
         val property = state.property
         val units = LocalDiscoverUnits.current
         val summary = property?.let { state.selectedSummary(it) }
@@ -1110,7 +1029,7 @@ private fun SimpleCellDetail(
                 Spacer(Modifier.height(4.dp))
                 Text(moodLine(summary.step), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
-                // One block per window the feed offers, oldest first, so Real shows 7 days and 24 hours.
+                // One block per window the feed offers, oldest first, so OpenAQ shows 7 days and 24 hours.
                 MoodStrip(summary.blocks, captions = PublicSummary.ORDER.filter { it in state.windows }.map { windowLabel(it, strings, state.daily) })
             }
         } else if (headline == SimpleHeadline.LOADING) {

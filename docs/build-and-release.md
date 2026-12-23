@@ -493,6 +493,10 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
   no demo class or address. On iOS the same script reads the whole `.app` bundle. "iOS native
   validation" runs it with `--expect-present` on the Debug simulator app and compiles the shared
   Kotlin with `-Popensensor.iosDemo=false`. "iOS device Release build" runs it on the Release app.
+- **No bundled readings.** `:app:checkNoCellsFeedShipped` runs in `verify`. It fails when the merged
+  release assets hold a Parquet file with an `h3_index` column, so no reading for the Discover map,
+  real or made up, can ship. `tools/check_no_cells_feed.py` scans the debug and release APKs and the
+  iOS Release app the same way.
 
 ## Bundled places
 

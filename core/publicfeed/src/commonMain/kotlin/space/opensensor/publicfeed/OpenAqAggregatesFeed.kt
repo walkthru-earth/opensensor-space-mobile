@@ -97,7 +97,6 @@ class OpenAqAggregatesFeed(
 
     override suspend fun trim(level: MemoryPressure.Level) = rowsLock.withLock { daily.trim(level) }
 
-    override val isSample: Boolean get() = false
     override val isDaily: Boolean get() = true
     override val available: Boolean get() = reader.available
     override val windows: List<FeedWindow> get() = WINDOWS
@@ -136,7 +135,7 @@ class OpenAqAggregatesFeed(
     private suspend fun keptIndex(): StoredIndex? {
         lastGood?.let { return it }
         val bytes = blocks?.get(indexName) ?: return null
-        return runCatching { FeedPaths.json.decodeFromString<StoredIndex>(bytes.decodeToString()).also { parse(it) } }
+        return runCatching { FeedJson.json.decodeFromString<StoredIndex>(bytes.decodeToString()).also { parse(it) } }
             .getOrNull()
             ?.also { lastGood = it }
     }
@@ -147,7 +146,7 @@ class OpenAqAggregatesFeed(
         val table = dailyRows(DailyKey(res, asOf))
         val rows = if (ranges == null) table.rows else table.rows.filter { row -> ranges.any { row.h3 in it } }
         return table.copy(
-            info = table.info.copy(sample = false, window = window.key),
+            info = table.info.copy(window = window.key),
             rows = DailyCellFold.fold(rows, window, asOf),
         )
     }
@@ -243,7 +242,7 @@ class OpenAqAggregatesFeed(
         }
         parse(index)
         lastGood = index
-        blocks?.put(indexName, FeedPaths.json.encodeToString(StoredIndex.serializer(), index).encodeToByteArray())
+        blocks?.put(indexName, FeedJson.json.encodeToString(StoredIndex.serializer(), index).encodeToByteArray())
         return index
     }
 
@@ -252,7 +251,7 @@ class OpenAqAggregatesFeed(
         val collection = DiscoverCollection.parse(index.body, root)
         collection.asOf?.let { FeedPartition(it.toString(), 0, collection.generation) } to collection
     } else {
-        val manifest = FeedPaths.json.decodeFromString<Manifest>(index.body)
+        val manifest = FeedJson.json.decodeFromString<Manifest>(index.body)
         manifest.asOf?.let { FeedPartition(LocalDate.parse(it).toString(), 0, manifest.generation) } to null
     }
 

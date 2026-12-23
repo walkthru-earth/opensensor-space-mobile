@@ -7,7 +7,7 @@ decisions that belong to that concern only. Current verification is recorded in 
 ## Product direction in one paragraph
 
 opensensor.space supports open sensors of every kind, and air quality is the first family. A new
-user lands on a public H3 discover map (the bundled sample or the live OpenAQ aggregates),
+user lands on a public H3 discover map (the live OpenAQ aggregates),
 then pairs and collects their own devices over BLE or LAN into a verified local archive. Simple
 screens explain readings in plain words. Technical detail lives behind the Detailed and
 Developer levels. Android and iOS share rules, sync and design. Read

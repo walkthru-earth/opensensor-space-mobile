@@ -1,18 +1,11 @@
 package space.opensensor.publicfeed
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
-import space.opensensor.data.history.parquet.MemoryRangeSource
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.model.Scale
-import space.opensensor.storage.ByteBudgetLru
-import space.opensensor.storage.MemoryPressure
-import space.opensensor.storage.MemoryTrimmable
 
 /** The averaging window of a cells file. Public values are hourly means, never "now". */
 enum class FeedWindow(val key: String) {
@@ -96,7 +89,6 @@ data class CellRow(
 
 /** The facts of one cells file the screen needs. */
 data class CellsFileInfo(
-    val sample: Boolean,
     val window: String?,
     val h3Res: Int?,
     val properties: List<FeedProperty>,
@@ -113,14 +105,13 @@ data class CellsTable(
     val pagesTotal: Int = 0,
 ) {
     companion object {
-        val EMPTY = CellsTable(CellsFileInfo(sample = false, window = null, h3Res = null, properties = emptyList()), emptyList(), 0, 0)
+        val EMPTY = CellsTable(CellsFileInfo(window = null, h3Res = null, properties = emptyList()), emptyList(), 0, 0)
     }
 }
 
 /**
  * The narrow Parquet port of the feed. One cells file in, matching rows out. [ParquetFeedReader]
- * implements it in common code over the portable `:core:parquet` reader. The byte source is the
- * only thing that changes between the bundled sample (memory) and the live feed (HTTP ranges).
+ * implements it in common code over the portable `:core:parquet` reader, whatever the byte source.
  */
 interface FeedReader {
     /** False when this platform cannot read Parquet. */
@@ -133,11 +124,8 @@ interface FeedReader {
     suspend fun readCells(source: RangeSource, ranges: List<LongRange>?): CellsTable
 }
 
-/** The public feed port. The bundled sample and the live OpenAQ aggregates feed implement it. */
+/** The public feed port, real readings only. [OpenAqAggregatesFeed] implements it. The app ships no made up feed. */
 interface PublicFeed {
-    /** True while the feed is the bundled sample. The map then shows the "Sample data" pill. */
-    val isSample: Boolean
-
     /**
      * True when each row is a daily mean dated by its day, not an hourly one. Its freshness is then
      * read against the partition date ([CellFreshness.isStaleDaily]), never against the clock.
@@ -162,7 +150,7 @@ interface PublicFeed {
 
     /**
      * True only for a feed whose cells fold in the files owners chose to share from this app. A cell
-     * of such a feed can include an own sensor once it uploaded. OpenAQ and the sample never do.
+     * of such a feed can include an own sensor once it uploaded. OpenAQ never does.
      */
     val foldsSharedSensors: Boolean get() = false
 
@@ -175,63 +163,11 @@ interface PublicFeed {
     suspend fun resolutionFor(res: Int): Int = res
 }
 
-/** Paths in the live layout, relative to the feed root (`opensensor/discover/v1`). */
-object FeedPaths {
-    fun cells(partition: FeedPartition, window: FeedWindow, res: Int): String =
-        "cells/window=${window.key}/date=${partition.date}/hour=${partition.hour.toString().padStart(2, '0')}/h3_res=$res/data.parquet"
-
-    internal val json = Json { ignoreUnknownKeys = true }
+/** How the feed's JSON is read, the index files and the property dictionary. */
+internal object FeedJson {
+    val json = Json { ignoreUnknownKeys = true }
 
     /** Parses the `dictionary` key value metadata. A missing or broken dictionary yields no properties. */
     fun parseDictionary(text: String?): List<FeedProperty> =
         text?.let { runCatching { json.decodeFromString<FeedDictionary>(it).properties }.getOrNull() }.orEmpty()
-}
-
-/**
- * The sample feed that ships in the app, in the live layout and read through the same
- * [FeedReader]. [load] returns the bytes of a bundled file by its path under [root]. `latest.json`
- * stands in for the S3 listing of the live feed. Loaded files stay in a least recently used
- * cache of [budgetBytes], which [trim] shrinks or drops on [MemoryPressure] (#61).
- */
-class BundledSampleFeed(
-    private val reader: FeedReader = ParquetFeedReader(),
-    private val root: String = "files/discover-sample/v1",
-    budgetBytes: Long = DEFAULT_BUDGET_BYTES,
-    private val load: suspend (String) -> ByteArray,
-) : PublicFeed,
-    MemoryTrimmable {
-    private val mutex = Mutex()
-    private val bytes = ByteBudgetLru<String, ByteArray>(budgetBytes) { path, data -> data.size + 2L * path.length }
-
-    /** Bytes the cache holds now. */
-    suspend fun cachedBytes(): Long = mutex.withLock { bytes.sizeBytes }
-
-    override suspend fun trim(level: MemoryPressure.Level) = mutex.withLock { bytes.trim(level) }
-
-    override val isSample: Boolean get() = true
-    override val windows: List<FeedWindow> get() = FeedWindow.entries
-    override val available: Boolean get() = reader.available
-
-    /** Null when the listing is missing or unreadable. Cancellation is never turned into "no feed". */
-    override suspend fun latest(): FeedPartition? = try {
-        FeedPaths.json.decodeFromString<FeedPartition>(load("$root/latest.json").decodeToString())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
-
-    override suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable {
-        if (!reader.available) return CellsTable.EMPTY
-        val path = "$root/${FeedPaths.cells(partition, window, res)}"
-        val data = mutex.withLock { bytes[path] } ?: load(path).also { loaded -> mutex.withLock { bytes.put(path, loaded) } }
-        val table = reader.readCells(MemoryRangeSource(data, path, "bundled"), ranges)
-        // The sample has no Collection. The scales the app ships describe it.
-        return table.copy(info = table.info.copy(properties = DiscoverCollection.BUNDLED.describe(table.info.properties)))
-    }
-
-    companion object {
-        /** Every bundled sample is about 280 KB together, so 1 MiB keeps them all in normal use. */
-        const val DEFAULT_BUDGET_BYTES: Long = 1024L * 1024
-    }
 }

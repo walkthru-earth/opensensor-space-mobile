@@ -8,6 +8,8 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * #145 and #350. Discover names the feed properties it knows in the app's language from the
@@ -69,9 +71,28 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
-    fun theArabicSampleTagIsTheTextTheFontScaleTestRenders() {
-        // SampleTagFontScaleTest renders this text on the iOS simulator, which cannot pick the catalogue's locale.
-        assertEquals("بيانات تجريبية", ar.getValue("discover_sample_data"))
+    fun everyCategoryOfTheFeedHasAnAppStringInEnglishAndArabic() {
+        // The committed copy of the OpenAQ aggregates manifest carries the live feed's dictionary.
+        val manifest = File("../../core/publicfeed/src/commonTest/fixtures/openaq-aggregates/manifest.json").readText()
+        val categories = Regex("\"category\"\\s*:\\s*\"([^\"]+)\"").findAll(manifest).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("Air", "Weather"), categories)
+        for (category in categories) {
+            for (language in listOf(en, ar)) assertTrue(shownCategory(category) { language.getValue(it.key) }.isNotBlank(), category)
+            assertNotEquals(category, shownCategory(category) { ar.getValue(it.key) }, "$category is translated")
+        }
+    }
+
+    @Test
+    fun noStringOffersSampleData() {
+        val copy = listOf("values", "values-ar").flatMap { folder -> catalogue("src/commonMain/composeResources/$folder/strings.xml").entries }
+        assertEquals(emptyList(), copy.filter { "sample" in it.key || "sample" in it.value.lowercase() || "تجريبي" in it.value }.map { it.key })
+    }
+
+    @Test
+    fun theArabicPublicOffLineIsTheTextTheFontScaleTestRenders() {
+        // PeekFontScaleTest renders this text on the iOS simulator, which cannot pick the catalogue's locale.
+        assertEquals("المستشعرات العامة متوقفة، لذا لا تستخدم الخريطة الإنترنت", ar.getValue("discover_public_off"))
+        assertEquals("تشغيل المستشعرات العامة", ar.getValue("discover_public_turn_on"))
     }
 
     @Test

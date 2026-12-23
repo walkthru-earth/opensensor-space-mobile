@@ -19,7 +19,7 @@ The live collection is
 - SNAPPY, dictionary encoding, one row group (row groups of 16384), min and max statistics, no
   page index, as DuckDB writes it.
 - Key value metadata `feed`, `dataset`, `window` (`1d`), `h3_res`, `generation`, `crowd_rule` and
-  `dictionary` (the properties, the same JSON shape as the bundled sample).
+  `dictionary` (the properties, the same JSON shape as the hourly fixture).
 
 Every number is made up and written by hand, so the tests can state the expected fold. The output
 is deterministic. Four resolution 5 cells over ten days, 2026-09-29 to 2026-10-08 (as_of):

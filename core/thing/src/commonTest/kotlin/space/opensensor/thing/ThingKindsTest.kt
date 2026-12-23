@@ -9,7 +9,10 @@ import space.opensensor.data.sync.ThingSource
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.Capability
 import space.opensensor.model.DerivedMetricProvider
-import space.opensensor.publicfeed.BundledSampleFeed
+import space.opensensor.publicfeed.CellsTable
+import space.opensensor.publicfeed.FeedPartition
+import space.opensensor.publicfeed.FeedWindow
+import space.opensensor.publicfeed.PublicFeed
 import space.opensensor.thing.testkit.ThingKindContract
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,8 +33,15 @@ class FakeKind(
     override fun recognize(evidence: Evidence): Recognition? = null
 }
 
+/** A feed that publishes nothing. */
+private object EmptyFeed : PublicFeed {
+    override val available = true
+    override suspend fun latest(): FeedPartition? = null
+    override suspend fun cells(partition: FeedPartition, window: FeedWindow, res: Int, ranges: List<LongRange>?): CellsTable = CellsTable.EMPTY
+}
+
 val healthKind = FakeKind("health", DataSource.PrivateRead(object : PrivateSourcePort {}))
-val feedKind = FakeKind("public-feed", DataSource.RemoteFeed(BundledSampleFeed { error("no bundled file in this test") }))
+val feedKind = FakeKind("public-feed", DataSource.RemoteFeed(EmptyFeed))
 val localOnlyKind = FakeKind("local-only", DataSource.PullSync(PublishPolicy.Never))
 
 class ThingKindsTest {

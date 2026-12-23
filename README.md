@@ -8,8 +8,8 @@ The app does three things.
 
 1. **Discover.** On first open, before you own anything, a map shows public sensor readings
    near you as H3 hexagon cells, never exact points. Tap a cell to see what its sensors
-   measured. The map reads either the bundled sample, which is labelled as sample data, or the
-   live OpenAQ aggregates on source.coop, chosen by the source switch on the map. See
+   measured. The map reads the live OpenAQ aggregates on source.coop, only while Show
+   public sensors is on, and the app bundles no made up reading. See
    [docs/devices-and-discovery.md](docs/devices-and-discovery.md).
 2. **Collect.** Pair your own devices over Bluetooth LE, then collect their immutable Parquet
    files over BLE or your local Wi-Fi into a verified archive on the phone. A file counts as
@@ -135,7 +135,7 @@ core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, 
 core/history/     metric registry, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
 core/database/    the Room KMP database of both phones
-core/publicfeed/  Discover feed port, sample and OpenAQ feeds, H3
+core/publicfeed/  Discover feed port, OpenAQ feed, H3
 core/units/       display units
 core/settings/    DataStore preferences, detail level
 core/stac/        STAC File Item and Thing Collection of a synced file

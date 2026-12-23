@@ -25,7 +25,6 @@ import space.opensensor.storage.MemoryPressure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -77,7 +76,6 @@ class OpenAqAggregatesFeedTest {
 
     @Test
     fun `the feed is live data for 24 hours and 7 days`() = runTest {
-        assertFalse(feed.isSample)
         assertTrue(feed.isDaily)
         assertEquals(listOf(FeedWindow.DAY, FeedWindow.WEEK), feed.windows)
         assertEquals("$root/cells/h3_res=7/data.parquet", feed.cellsUrl(7))
@@ -116,7 +114,6 @@ class OpenAqAggregatesFeedTest {
     @Test
     fun `24 hours is the newest day per property in the seven days`() = runTest {
         val table = feed.cells(feed.latest()!!, FeedWindow.DAY, 5, ranges = null)
-        assertFalse(table.info.sample)
         assertEquals("24h", table.info.window)
         assertEquals(5, table.info.h3Res)
         // Accra measured only before the seven days ending at as_of, so it is dropped.

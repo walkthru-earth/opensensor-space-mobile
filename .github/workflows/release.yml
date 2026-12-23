@@ -212,6 +212,10 @@ jobs:
         shell: bash
         run: python3 tools/check_no_demo.py app/build/outputs/apk/release/app-release.apk --mapping app/build/outputs/mapping/release/mapping.txt
 
+      - name: Check the release APK bundles no public readings
+        shell: bash
+        run: python3 tools/check_no_cells_feed.py app/build/outputs/apk/release/app-release.apk
+
       - name: Name and checksum the artifacts
         id: files
         shell: bash

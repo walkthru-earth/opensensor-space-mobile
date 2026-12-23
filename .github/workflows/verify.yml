@@ -133,6 +133,8 @@ jobs:
       # The debug APK must still carry the demo sensor, so the release scan below has something to miss (#310).
       - name: Check the debug APK carries the demo sensor
         run: python3 tools/check_no_demo.py app/build/outputs/apk/debug/app-debug.apk --expect-present
+      - name: Check the debug APK bundles no public readings
+        run: python3 tools/check_no_cells_feed.py app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -392,6 +394,10 @@ jobs:
       - name: Check the Release app carries no demo sensor
         run: |
           python3 tools/check_no_demo.py \
+            ios/build/DerivedData-device/Build/Products/Release-iphoneos/OpenSensor.app
+      - name: Check the Release app bundles no public readings
+        run: |
+          python3 tools/check_no_cells_feed.py \
             ios/build/DerivedData-device/Build/Products/Release-iphoneos/OpenSensor.app
       - name: Package Xcode result bundle
         if: always()

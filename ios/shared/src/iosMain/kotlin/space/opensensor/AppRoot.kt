@@ -55,7 +55,6 @@ import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
 import space.opensensor.discover.DiscoverScreen
 import space.opensensor.discover.UserDefaultsDiscoverPrefs
-import space.opensensor.discover.bundledSampleFeed
 import space.opensensor.discover.followPhone
 import space.opensensor.files.FileMetricsController
 import space.opensensor.files.FileMetricsScreen
@@ -79,7 +78,6 @@ import space.opensensor.permissions.rememberOpenAppSettings
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.settings.DetailLevel
-import space.opensensor.settings.DiscoverSource
 import space.opensensor.settings.SettingsController
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.settings.SettingsScreen
@@ -109,8 +107,8 @@ import space.opensensor.units.systemUnitSystem
 internal val settingsRepository: SettingsRepository by lazy { iosSettingsRepository() }
 
 /**
- * The real Discover feed, OpenAQ aggregates on source.coop, one for the process so its session and
- * kept rows are shared. Built here, read only while public sensors is on and Real is chosen.
+ * The Discover feed, OpenAQ aggregates on source.coop, one for the process so its session and
+ * kept rows are shared. Built here, read only while public sensors is on.
  */
 private val openAqFeed: OpenAqAggregatesFeed by lazy {
     OpenAqAggregatesFeed(UrlSessionRangeEngine.create(allowsExpensive = true, allowsConstrained = true), blocks = IosArchive.feedBlocks)
@@ -123,19 +121,17 @@ private val openAqFeed: OpenAqAggregatesFeed by lazy {
 private class DiscoverHolder(known: Flow<List<KnownRecord>>, linked: Flow<Set<String>>) : ViewModel() {
     val controller = DiscoverController(
         scope = viewModelScope,
-        feed = bundledSampleFeed(),
+        feed = openAqFeed,
         h3 = platformH3Grid(),
         prefs = UserDefaultsDiscoverPrefs(NSUserDefaults.standardUserDefaults),
         timeZoneId = NSTimeZone.localTimeZone.name,
         now = { (NSDate().timeIntervalSince1970 * 1000.0).toLong() },
-        liveFeed = openAqFeed,
-        saveSource = settingsRepository::setDiscoverSource,
+        savePublicSensorsOn = { settingsRepository.setShowPublicSensors(true) },
     )
 
     init {
         // Every source is local. The public feed stays inside the controller (#303).
         val ports = DiscoverPorts(
-            source = settingsRepository.discoverSource,
             publicSensors = settingsRepository.showPublicSensors,
             places = IosArchive.places,
             knownNames = known.map { records -> records.filter { it.thing.isNotBlank() }.associate { it.thing to it.name } },
@@ -226,7 +222,6 @@ internal fun AppRoot(
     val unitChoice = prefs?.unitSystem ?: UnitSystem.AUTO
     val units = if (unitChoice == UnitSystem.AUTO) systemUnits else unitChoice
     val level = prefs?.detailLevel ?: DetailLevel.SIMPLE
-    val discoverSource = prefs?.discoverSource ?: DiscoverSource.SAMPLE
     val version = remember { appVersion() }
     val leases = remember { PeripheralLeases(closeIdle) }
     // The Settings network switch, read by every map that may fetch a basemap.
@@ -235,7 +230,7 @@ internal fun AppRoot(
             AppShell(
                 entries = { nav ->
                     entry<DiscoverKey> {
-                        DiscoverEntry(devices = devices, networkAllowed = showPublic, source = discoverSource, level = level, units = units, onAddSensor = { nav.openSetup() })
+                        DiscoverEntry(devices = devices, networkAllowed = showPublic, level = level, units = units, onAddSensor = { nav.openSetup() })
                     }
                     entry<ScanKey> {
                         MyDevicesEntry(
@@ -483,7 +478,7 @@ private fun MyDevicesEntry(
 
 /** Discover with its controller kept per entry. The shared screen takes Back, or the edge swipe, while a sheet is open. */
 @Composable
-private fun DiscoverEntry(devices: DevicesBridge, networkAllowed: Boolean, source: DiscoverSource, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
+private fun DiscoverEntry(devices: DevicesBridge, networkAllowed: Boolean, level: DetailLevel, units: UnitSystem, onAddSensor: () -> Unit) {
     val controller = viewModel { DiscoverHolder(devices.known, snapshotFlow { devices.state.linkedThings() }) }.controller
     DiscoverScreen(
         controller = controller,
@@ -491,7 +486,6 @@ private fun DiscoverEntry(devices: DevicesBridge, networkAllowed: Boolean, sourc
         level = level,
         onAddSensor = onAddSensor,
         units = units,
-        savedSource = source,
     )
 }
 

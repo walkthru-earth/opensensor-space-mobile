@@ -289,7 +289,6 @@ through `AppSettings`. `SettingsRepositoryTest` holds the golden key list.
 | `unit_system` | string (`AUTO` / `METRIC` / `IMPERIAL`) | display units, missing = `AUTO`. Display only, Room, Parquet and exports stay SI |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
-| `discover_source` | string (`DiscoverSource` name) | where Discover reads from, missing or unknown = `SAMPLE` |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
@@ -390,7 +389,7 @@ and clears the History cache, which also empties the feed block cache, or the ma
 above and `TRIM_MEMORY_RUNNING_CRITICAL` to Critical. iOS sends
 Critical on `UIApplicationDidReceiveMemoryWarningNotification`. A `MemoryTrimmable` cache trims to half
 its budget on Moderate and clears on Critical. The iOS History tiers keep at most 8 MiB of day
-columns (`ByteBudgetLru`) and the bundled Discover sample feed at most 1 MiB.
+columns (`ByteBudgetLru`).
 
 These relative paths are defined once, in `ArchiveLayout` (`:core:archive`), for both phones. The
 root is Android `filesDir`. iOS keeps its finals under `Application Support/SensorArchive/` and its

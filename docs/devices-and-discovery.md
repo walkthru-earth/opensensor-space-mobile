@@ -110,7 +110,8 @@ Rules.
 
 ## Part 2. Discover public sensors near you
 
-Discover reads the bundled sample and the OpenAQ aggregates. The opensensor publisher feed, the
+Discover reads one public feed, the OpenAQ aggregates. It never shows a made up reading and the app
+bundles none. The opensensor publisher feed, the
 public device list and device page, per-device sharing and the Offline map download are not
 built. Their rules below are the constraints for when they land. Phone evidence is in
 [status.md](status.md).
@@ -134,8 +135,8 @@ built. Their rules below are the constraints for when they land. Phone evidence 
 
 ### First screen at the Simple level
 
-Zero taps shows the map, the metric chips, the time slider, the legend, the Sample and Real
-toggle, and the sheet at peek height. Nothing else. Every explanation sits behind
+Zero taps shows the map, the metric chips, the time slider, the legend, the feed
+label, and the sheet at peek height. Nothing else. Every explanation sits behind
 an info button.
 
 - **Top bar.** The place search of `:ui:map` (`PlaceSearchField`), a compact search button that
@@ -146,8 +147,9 @@ an info button.
 - **Metric chips.** One row. The chips are built from the properties the visible cells actually
   report, ranked by how many visible cells report them, so the row adapts to any sensor family.
   At most three property chips show, then a "More" chip opens the sheet with every
-  property grouped by the category the feed dictionary gives it (Air, Weather, Water, Soil, Noise,
-  Energy). Choosing one from "More" moves it into the row. The last choice is remembered. A
+  property grouped by the category the feed dictionary gives it. The OpenAQ dictionary has Air and
+  Weather, both named in English and Arabic (`shownCategory`), and any other category shows the
+  feed's own word. Choosing one from "More" moves it into the row. The last choice is remembered. A
   property is named in the app's language on chips, legends, the sheet and what screen readers
   say (`DiscoverLabels.kt`). A `__mean` column the Collection ties to an `opensensor:property`
   takes that registry entry's short label, else its label, in English and Arabic. Only PM2.5 keeps
@@ -155,7 +157,7 @@ an info button.
   the column title of the discover Collection, else the feed's own label.
 - **Time slider.** A 48 dp pill on the left edge of the map, not in the chip row. At rest it
   shows only the chosen window. A touch grows it into one snap stop per window the feed on
-  screen offers, 1h at the top, then 24h and 7d (Real has no 1h stop, and a 1h choice moves to
+  screen offers, 1h at the top, then 24h and 7d (OpenAQ has no 1h stop, and a saved 1h choice shows
   24h on screen while the saved window stays), with a tinted thumb that follows a vertical drag (a haptic tick at each stop).
   Each stop is a 48 dp target. Tap a stop to pick it, which folds the pill. It stays open until a
   window is picked, the end of a drag picks the nearest stop, and tapping the chosen stop folds it
@@ -196,11 +198,11 @@ an info button.
   when that window has no value, one plain line, then a three block mood strip for 7 days, 24
   hours and the last hour, with a visible caption under each block. Selecting a cell reads the
   other windows for that one cell from the same feed the map uses
-  (`DiscoverUiState.selectedWindows`). Real has two blocks, 7 days and 24 hours. Until the 24 hour row is read the sheet says "Loading",
+  (`DiscoverUiState.selectedWindows`). OpenAQ has two blocks, 7 days and 24 hours. Until the 24 hour row is read the sheet says "Loading",
   with no mood and no value. A failed window read is tried again after 1 s and 2 s. If it still
   fails it stays unread (`DiscoverUiState.failedWindows`), the sheet says "Not available right now"
   with a Retry button, and the next pan or Retry reads it again. A failure never reads as "Not
-  measured". Loading and that line are polite live regions. The Real feed sits behind the Show public sensors switch. Then sensors,
+  measured". Loading and that line are polite live regions. Then sensors,
   freshness and the other measurements as plain value rows, all from the 24 hour row. A property
   without a health scale shows only its number. The mood
   words live only in `:ui:designsystem`.
@@ -209,35 +211,30 @@ an info button.
   drawn at 40 percent opacity. A cell that does not measure the chosen
   metric is outline only, no fill. Selected cell has a thick ink outline. Staleness is judged on
   the chosen metric's own date, so a newer reading of another metric never hides it.
-- **Sample and Real.** A compact two-state toggle top right under the chips, a
-  floating control with the brand blue only on the chosen half. Sample is the bundled fixture,
-  Real is the OpenAQ aggregates feed, labelled with the day its data runs to in the phone's
-  language, as in "OpenAQ, data to 8 Oct". On a start with no network that still has a kept index,
-  Real shows the cells read before and says "OpenAQ, cached 2 h ago" with the age of that read.
-  The choice is saved (`DiscoverSource`) and Real is
-  read only while Show public sensors is on (`effectiveDiscoverSource`). With the switch off the
-  toggle is disabled and shows Sample, and screen readers hear how to turn it on. A switch of
-  feed clears the rows, the selection and the window reads, then reloads. Real offers 24 hours
-  and 7 days, so the cell sheet's mood strip shows two blocks. A failed Real read shows "Could not
-  load public sensors" with Retry in the sheet, ahead of the first-run card, never the sample in
-  its place. Each toggle half and the "Data OpenAQ" link keep their drawn size inside a 48 dp
-  touch target. Choosing 24 hours in Real saves it even while a saved last hour is shown as
-  24 hours. "Sample data" still
-  heads every cell sheet while the feed on screen is the sample, and the info button explains the
-  feed on screen. At peek the area list shows it as a one line tag above the chart title, so the
-  chart stays in sight and the tag is never cut at a large font. `DiscoverController.onSourceSettings`, `chooseSource` and `retry`.
+- **Feed label.** A small floating card top right under the chips names the feed with the day its
+  data runs to in the phone's language, as in "OpenAQ, data to 8 Oct". On a start with no network
+  that still has a kept index, Discover shows the cells read before and the label says "OpenAQ,
+  cached 2 h ago" with the age of that read. Its info button explains the feed and lists the
+  sources. There is no feed to choose. The card and the time slider are hidden while Show public
+  sensors is off.
+- **Public sensors off, failed and empty.** The feed follows the Show public sensors switch
+  (`DiscoverController.onPublicSensors`, fed by `followPhone`). Off clears the rows, the selection
+  and the window reads, cancels a read in flight and makes no request. The sheet says "Public
+  sensors are off, so the map uses no internet" with a "Turn on public sensors" button that saves the
+  switch on (`turnOnPublicSensors`). A failed read shows "Could not load public sensors" with Retry
+  (`retry`). Both come ahead of the first-run card. A feed that answers with nothing published, or a
+  view with no cells, says "No sensor areas here yet". None of these states shows a value. The
+  OpenAQ aggregates do not cover every country, so a first open can be empty.
 - **Zoom.** A compact floating pair of Zoom in and Zoom out buttons bottom right, above Near me,
   each a 48 dp target with its own spoken name, so the map never needs a pinch. One step per tap.
   The map holds pinch and the buttons to the same zoom 1 to 16. With Reduce Motion on, zoom, place search and Near me move the camera
   without an animation.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
-  button after the first pan or after 5 seconds, as the OSMF guidelines allow. In Real mode it
-  also shows "Data OpenAQ", which stays while Real is on screen and opens
+  button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
+  also shows "Data OpenAQ", which stays while the map is on screen and opens
   https://docs.openaq.org/resources/licenses.
 - **First run.** The peek area holds one card instead of the summary. A 48 dp peacock, one line
   "Public sensors near you, shown as areas", and two actions "Add your sensor" and "Explore".
-  On the sample feed a one line "Sample data" tag sits over the heading beside the peacock, so
-  the actions stay inside the peek.
   Either action dismisses it for good. The card carries no numbers. The mascot stays away from
   charts and numbers at Detailed and Developer. At Simple the cell sheet places it beside the
   mood word and its one value, the only exception.
@@ -261,7 +258,7 @@ leaves the screen. Both apps draw the same Compose `BottomSheetScaffold` standar
 +--------------------------------------+
 | [Q]                            [ + ] |
 | (PM2.5) (Temp) (Humidity) (More)     |
-|                    (Sample | Real i)|
+|       (OpenAQ, data to 8 Oct      i) |
 | .1h   __    __                       |
 | |    /  \__/  \__      map of hexes  |
 | o24h \__/  \__/  \                   |
@@ -287,7 +284,6 @@ leaves the screen. Both apps draw the same Compose `BottomSheetScaffold` standar
 | time slider, map, selected hex outlined|
 +--------------------------------------+
 | ----                                 |
-| Sample data                        i |
 | 14 µg/m³  PM2.5                      |
 | [#] Meets WHO guideline              |
 | 5 sensors  Updated 1 h ago           |
@@ -454,13 +450,13 @@ and the GeoJSON (`ownStatusNeverChangesThePublicCells`), and no code adds an own
 mean or takes one from it. A cell sheet says "Includes your sensor" only when the feed on screen
 folds in shared sensors (`PublicFeed.foldsSharedSensors`), an own Thing has uploaded at least one
 file (`ArchiveIndex.observeUploadedThings`) and that Thing's cell lies inside the public cell. The
-check reads the cell ids only. OpenAQ and the sample fold in no shared sensor, so the line stays
-hidden on both today (`includesYourSensorShowsOnlyOnceTheSensorSharesIntoAFeedThatFoldsIt`).
+check reads the cell ids only. OpenAQ folds in no shared sensor, so the line stays
+hidden today (`includesYourSensorShowsOnlyOnceTheSensorSharesIntoAFeedThatFoldsIt`).
 
-The info button of the Sample and Real toggle and of the legend lists each source on screen with
+The info button of the feed label and of the legend lists each source on screen with
 its date. "Your sensors, from this phone" with the day of the newest own reading, shown once an own
 pin exists. "Public sensors, OpenAQ" with the day its data runs to, and its cached age when it came
-from the kept index. "Sample, bundled with the app" with the day its data runs to.
+from the kept index.
 
 ### Privacy rules
 
@@ -469,7 +465,7 @@ particle series reveal occupancy, cooking and even how many people are home. The
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
 opensensor publisher and per-device sharing, which are not built. The phone uploads nothing, and
 the board uploads only to the owner's own storage ([Cloud upload from the board](#cloud-upload-from-the-board)). The
-Real feed on screen is OpenAQ, public licensed stations with one or more per cell
+feed on screen is OpenAQ, public licensed stations with one or more per cell
 (`crowd_rule = none` in its metadata).
 
 1. **No points, only cells.** Public data carries an H3 cell, never coordinates. The owner picks
@@ -538,8 +534,10 @@ synced file's board template from its footer `template.href`, only an https link
 template host with no redirect, and only when nothing on the phone resolves that template. The
 bytes are kept only when their SHA-256 is the footer desc (`TemplateHrefs`, see
 `history-pipeline.md`). No cookies, accounts, identifiers or analytics. A Settings switch, "Show
-public sensors", turns them all off. When it is off, Discover
-shows the bundled sample on the bundled basemap. When the network fails, Real shows the last kept
+public sensors", turns them all off. It is on by default,
+so a first open reads the feed and the basemap. No request leaves before the saved switch is read.
+When it is off, Discover shows no public reading, says "Public sensors are off, so the map uses no
+internet" and offers a button that turns the switch on. When the network fails, Discover shows the last kept
 index and its cells from the block cache, labelled cached with its age, and with nothing kept it
 shows the failed load with Retry. Own pins, their readings and Live read only the phone. Both apps
 pass the phone's sources as `DiscoverPorts` to one `followPhone` in `:feature:discover`. Pairing
@@ -547,14 +545,11 @@ and sync never need the network. `AGENTS.md` records this boundary.
 
 ### Public feed
 
-Discover reads two feeds through the `PublicFeed` port and the repository's own Parquet reader.
-Both carry H3 cells and no geometry, and both mirror the website's `/indices` explorer layout,
-one plain Parquet file per H3 resolution.
-
-- **Sample.** `BundledSampleFeed` reads the files under
-  `feature/discover/src/commonMain/composeResources/files/discover-sample/v1`, written by
-  `tools/discover-fixture/make_discover_sample.py`. `latest.json` names the partition.
-- **Real.** `OpenAqAggregatesFeed` reads the OpenAQ aggregates on source.coop (below).
+Discover reads one feed, `OpenAqAggregatesFeed` (the OpenAQ aggregates on source.coop, below),
+through the `PublicFeed` port and the repository's own Parquet reader. It carries H3 cells and no
+geometry, and mirrors the website's `/indices` explorer layout, one plain Parquet file per H3
+resolution. No build bundles a cells file. `:app:checkNoCellsFeedShipped` checks the release assets
+in `verify`, and `tools/check_no_cells_feed.py` scans the built apps in CI.
 
 The opensensor feed is not built. No publisher, ingest endpoint, device list file or per-device
 series file exists. When it lands it is static files on
@@ -650,13 +645,13 @@ refused. Only space, tab, CR and LF may stand around the blocks. Each preset lin
 section of the firmware's `upload-providers.md`, which shows how to make a key scoped to one
 Thing prefix.
 
+The hourly layout is the one the opensensor publisher will write. Only a test fixture has it today.
+
 ```
-discover-sample/v1/
-  latest.json
-  cells/window={1h|24h|7d}/date=YYYY-MM-DD/hour=HH/h3_res={r}/data.parquet
+cells/window={1h|24h|7d}/date=YYYY-MM-DD/hour=HH/h3_res={r}/data.parquet
 ```
 
-- **Cells file (`FeedPaths.cells`).** One plain Parquet file per resolution, `h3_res` 2 to 7.
+- **Hourly cells file.** One plain Parquet file per resolution, `h3_res` 2 to 7.
   Columns are `h3_index` (INT64, sorted), `devices` (INT32), `updated` (TIMESTAMP UTC) and
   flat metric columns `<property>__n` (INT32) and `__mean`, `__min`, `__max` (DOUBLE), null when
   the cell does not measure it. Property IDs, units and families come from the `dictionary` key of the
@@ -688,15 +683,15 @@ statistics and of pages by the column and offset indexes. `:core:net` adds `Http
 `If-Range` against the ETag, so a replaced file is read again from its new footer.
 `OpenAqAggregatesFeed` reads the OpenAQ aggregates through it (below).
 Android `DiscoverViewModel` and iOS `AppRoot` each build one per process, read only while Show
-public sensors is on and Real is chosen. Each file read goes through `CachedRangeSource` and the
+public sensors is on. Each file read goes through `CachedRangeSource` and the
 disk `BlockCache` (#94), so a second open of a view reads cached blocks with no request.
 
-**Sample data.** `tools/discover-fixture/` writes the layout and schema above with Python `h3`
-and PyArrow, including `sample = true` in the key value metadata, and the files ship in the app.
-The phone reads them through the same reader, so the sample and the Real feed share one code
-path.
+**Hourly fixture.** `tools/discover-fixture/make_hourly_fixture.py` writes the layout and schema
+above with Python `h3` and PyArrow to `core/publicfeed/src/commonTest/fixtures/hourly-cells`. Its
+numbers are made up, so it is test only. It covers the hourly schema, page pruning and the decoder's
+allocation baseline.
 
-**Real feed, OpenAQ aggregates.** The Real feed is the OpenAQ aggregates collection on
+**OpenAQ aggregates.** The feed is the OpenAQ aggregates collection on
 source.coop, read with the same reader. Its root is `OpenAqAggregatesFeed.DEFAULT_ROOT`.
 
 - **Discover Collection (#189).** `collection.json` at the root is a STAC Collection read with
@@ -726,7 +721,7 @@ source.coop, read with the same reader. Its root is `OpenAqAggregatesFeed.DEFAUL
 - `manifest.json` is the fallback when the Collection answers 404 or 403. Any other failure
   throws. It carries `as_of` (`YYYY-MM-DD`, the newest complete PM2.5 day) and `generation`,
   plus fields the phone ignores. `latest()` answers `FeedPartition(as_of, 0, generation)`. A
-  manifest feed, like the bundled sample, gets the PM2.5 and PM10 WHO scales the app ships
+  manifest feed gets the PM2.5 and PM10 WHO scales the app ships
   (`DiscoverCollection.BUNDLED` names the registry's `who-2021-pm25` and `who-2021-pm10`, the same
   edges and colours as `WhoGuidelines`, held by tests, with the registry's step names). Either answer is kept for 5 minutes. Each body that
   parses is also kept, in memory and in the `BlockCache` under an `index-` name for the root, with
@@ -745,8 +740,8 @@ source.coop, read with the same reader. Its root is `OpenAqAggregatesFeed.DEFAUL
   complete days (18 or more hours) are present, and data lags OpenAQ by about 72 hours.
 - `ParquetFeedReader` reads this daily schema when `updated` is absent and `date` is present.
   Each row keeps its `CellRow.date`, its `updatedEpochMs` is the UTC midnight after that date,
-  and an optional day range drops other days before a row is built. The sample keeps the hourly
-  schema.
+  and an optional day range drops other days before a row is built. A file with
+  `updated` is read with the hourly schema.
 - `DailyCellFold` turns the daily rows of the 7 days ending at `as_of` into one cell each. 24
   hours takes, per property, the newest day in range that has a mean, as it is. 7 days takes the
   mean of the daily means, the min of the mins, the max of the maxes and the largest daily `n`,
@@ -758,7 +753,7 @@ source.coop, read with the same reader. Its root is `OpenAqAggregatesFeed.DEFAUL
 - The feed offers 24 hours and 7 days only. Last hour answers an empty table without a request.
   Errors propagate, the screen decides what to show. Android builds it over `OkHttpRangeEngine`
   in `DiscoverViewModel`, iOS over `UrlSessionRangeEngine` in `AppRoot`, one per process.
-- `DiscoverController` holds the sample and this feed. Real asks `snapshot()` on every load (the
+- `DiscoverController` holds this feed and asks `snapshot()` on every load (the
   manifest is cached for 5 minutes), keeps the last partition when a later ask fails, and carries
   the snapshot's `cachedAtEpochMs` into the state for the cached label. A cell's
   other windows are read 24 hours first, so a failing window never delays the headline. A pan
@@ -809,7 +804,7 @@ read.
 
 ### Store compliance
 
-**Read only, sample or public feed (built).**
+**Read only, public feed (built).**
 
 - **Attribution.** "© OpenStreetMap" visible on the map at launch, collapsing to an info button,
   linking to openstreetmap.org/copyright (OSMF guidelines, ODbL Produced Work). The Protomaps
@@ -853,7 +848,7 @@ read.
 | Module | Owns |
 | --- | --- |
 | `:core:model` | `BoardTemplate`, `TemplateKey`, `TemplateIndex`, `Datastream`, `ObservedProperty`, `Sensor`, `AppProfile`, `ThingCollection`, `Scale`, `ValidityGate`, `Aggregate`, `Role` and the `Thing` join, parsed from stac-opensensor v0.1.0 JSON (#183). A template column's display hints (titles and descriptions per language, decimals, `DisplayGroup`, scale, `BitField`s), the template's `opensensor:primary` and `opensensor:scales`, and the `SetupManifest` of its `firmware` block (`setup` and `settings`, each entry with an optional `label` and `label_i18n`, and typed `config_keys`) parse too. The setup wizard walks `setup` and Device settings draw `settings`, while the display hints and the registries render nowhere yet. `BundledCatalog` and `LiveColumns` read the bundled templates and profiles in `core/model/bundled/` (#184), and `BundledCatalog.properties` and `.scales` the stac-opensensor property and scale registries copied byte for byte to `bundled/registry/`. `Capability` ids and the `DerivedMetricProvider` seam live here too. `LiveReading`, `DeviceCapabilities` (a `Capability` set), the batch estimate and `Metrics` in `:core:history` use them |
-| `:core:publicfeed` | `PublicFeed` and `FeedReader` ports, `ParquetFeedReader` (common, one `ParquetReader.scan` filtered on `h3_index` with page pruning, `CellsTable` reports pages read of total), `BundledSampleFeed`, the `H3Grid` interface (`com.uber:h3` on Android and JVM, the vendored H3 C library through cinterop on iOS), `H3Index` bit arithmetic and descendant ranges, `ViewportCover`, `DiscoverCollection` (the discover STAC Collection, a column's `opensensor:property`, and its `opensensor:scale` from the Collection or else the bundled scale registry), `CellScale` (`StepScale` from the property's published scale, else `PercentileScale`), `StepAxis`, `PropertyRanking`, `CellGeoJson`, `TimeZoneRegions`, `OpenAqAggregatesFeed` over `:core:net`, the daily schema in `ParquetFeedReader` and `DailyCellFold`. Its reads go through the `:core:net` block cache (#94) |
+| `:core:publicfeed` | `PublicFeed` and `FeedReader` ports, `ParquetFeedReader` (common, one `ParquetReader.scan` filtered on `h3_index` with page pruning, `CellsTable` reports pages read of total), the `H3Grid` interface (`com.uber:h3` on Android and JVM, the vendored H3 C library through cinterop on iOS), `H3Index` bit arithmetic and descendant ranges, `ViewportCover`, `DiscoverCollection` (the discover STAC Collection, a column's `opensensor:property`, and its `opensensor:scale` from the Collection or else the bundled scale registry), `CellScale` (`StepScale` from the property's published scale, else `PercentileScale`), `StepAxis`, `PropertyRanking`, `CellGeoJson`, `TimeZoneRegions`, `OpenAqAggregatesFeed` over `:core:net`, the daily schema in `ParquetFeedReader` and `DailyCellFold`. Its reads go through the `:core:net` block cache (#94) |
 | `:core:stac` | The board writes each File Item, a sidecar `.json` beside its `.parquet`, and the phone is its transport and validator. `FileItems.build` regenerates that Item from one verified device file, its `opensensor` footer and its `BoardTemplate`, and must equal the board's Item as JSON values. It follows the stac-opensensor v0.1.0 profile, or gives a `FileItemResult.NoItem` reason (#190). The `parent` link is `../catalog.json`, the month Catalog. The Item `id` is the UTC date and the file name, `2026-10-24_data_1300`, and `opensensor:boot_id`, `opensensor:sequence_range` and `opensensor:file_counter` carry what the name does not say. The test fixtures are copied from the one commit that `core/stac/src/commonTest/fixtures/stac-opensensor/README.md` names. Only files with a slot name (`DataFileName`), a Thing UUID, a mobility, a UTC time on every row and at least one H3 cell get one (`ITEM_NEEDS_LOCATION`, bridge question 41). Every cell must be res 8, or the file gets `WrongResolution` and no Item, the phone never coarsens. The partition comes from the UTC start of the 15 minute slot that holds the first row. A footer whose `rotation_interval_s` is not 900 gets `NoRotationWindow`, a name whose `HHMM` is another slot gets `WindowMismatch`, a file without its boot id, file counter or a `sequence` on every row gets `NoSlotFact`, a cell H3 rejects (`isValidCell`) gets `InvalidCell` and a `file.purpose` other than `telemetry`, such as a codec benchmark, gets `NotTelemetry`. The checks run in the order of `scripts/canonical.mjs`, so a file with two faults gets the reference's reason. The order is `NotDatedFile`, `NoThingId`, `NoMobility`, `NoRotationWindow`, `NotTelemetry`, `NoRows`, `NoUtcAnchor`, `NoLocation`, `NoH3`, then `InvalidCell` or `WrongResolution` per cell in sorted order, then `FixedThingMoved`, `WindowMismatch` and last `NoSlotFact` for the counter, the boot id and the sequence. `NotTelemetry` and `NoH3` are the phone's own. `FooterSchemaTest` runs the profile's `footer.json` over its footer fixtures, and the reader refuses a footer the schema refuses for a missing member or another version. The geometry is the union of the sorted cells (`H3Grid.cellsToMultiPolygon`). A fixed Thing also gets `grid:code` and lists Grid, a moving Thing does not. The Item also carries `anon:size` (0.01), `anon:warning`, `file:size`, `file:checksum` and `statistics` per measurement column under its `valid_when` gate. The data href is relative, `./<file>.parquet`, so an Item stays valid in any bucket or mirror. `FileItems.sidecarPath` places it beside the file. Pure, no upload. JVM tests validate it against the profile and opensensor schemas, the core STAC 1.1.0 Item schema and the Grid, Anonymized Location, Table and File extension schemas, all bundled. Common tests on the JVM and iOS check that a phone Item rebuilt from each v0.1.0 row fixture equals the example as JSON values under the profile's canonical form (geometry within 1e-9 degrees), and pin the polygon order of a MultiPolygon to the h3-js reference. The JVM binding matches the H3 C reference within 1e-9. `PublishGate` in `:core:thing` is its only caller. `ThingCollections.build` writes the Thing Collection the board writes (firmware `os_stac_collection.cpp`, stac-opensensor `buildCollection`) from the board template, the newest footer (`CollectionFooter.of`, which takes the template link from the footer's `template.href` and `template.sha256`), the owner config and the upload ledger (`CollectionLedger`, the earliest start, the latest end compared as instants, and the union of the boxes). The newest file is the later window start, then the later end, then the greater name in UTF-8 byte order (`UploadedFile.latest`). `ThingOwner.of(site, target)` maps the #148 site keys of `ThingSite` and the committed `UploadTarget` as the board does, the owner as producer and licensor, plus host when `up.host_name` is empty, else a second provider `up.host_name` with `up.host_url` as host, and `up.source_url` as the mirror source. The Collection lists the Portolan v0.3.0 extension last before the profile schemas, `updated` (the ledger end), the `thumbnail` asset, README and agents links, the host provider last, a `via` link to the source for a mirror (one host whose name differs from every producer's after a JavaScript `trim()` and an ASCII case fold) and one `child` link per UTC year. A blank owner title or description, only the spaces `trim()` drops, gives the template title and the canonical sentence. `ThingCollections.refusal` gives the page 11 `collection` reason the board reports (`no_provider`, `no_host_url`, `no_source_url`). The board decides "mirror" with one rule in page 11, `up.commit` and its writer (firmware `os_js_text.h` `js::same_provider_name`, #287), both names trimmed with the explicit ECMAScript space set and only A to Z folded, and the phone uses the same rule for the refusal and the `via` link. `build` is null for every `refusal` reason and for the other inputs `check_all` refuses (a Thing id that is no lowercase UUID, a relative template href or an uppercase hash in `CollectionFooter.of`, a control character in a title or description, a storage it cannot describe, a hint for a column the template lacks, an unknown scale or primary). Common tests prove it equals the three example Collections of the fixture README commit, and the JVM test `FirmwareCollectionCasesTest` builds every case and refusal of the firmware `tools/fixtures/stac/collection_cases.json`, at the pinned commit in `verify.yml` and at firmware main in the weekly `live-key-drift` job (#266). The board writes and uploads the Collection itself. The app builds it only as a preview, `CollectionPreview.of` for the "What the sensor will publish" panel of the Cloud upload card (`PublishPreview.kt` in `:feature:device`). It reads the saved site and the committed upload target the card already holds, the `INFO` Thing id and the page 1 mobility, and nothing else, so it makes no network or file access. It hides while a target or site save failed or got no readback, since the board may then hold values the card does not show, and on a board without site keys, which predates the uploader. A refused owner config shows the page 11 reason in plain words. Otherwise the panel shows the title, the publisher, the host, the mirror source, where the files go and the license, and the summary file to read or copy. That file holds the members `build` writes from the owner config alone, each equal to the board's, and leaves out the ones the template, the footer or the ledger decide (`CollectionPreview.LEFT_OUT`, the dictionary, template and year links). It is built by `build` itself over stand ins for those three, so the two cannot drift, and `CollectionPreviewTest` checks it against the three example Collections of the fixture README commit. The upload target holds only whether a key is set, so no key can reach it. `ThingOwner.storage` says where the files are. `CollectionStorage.of` maps the owner's committed `UploadTarget` as firmware `upload::glob_location` and `upload::storage_fields` do for the Root tree, `s3://<bucket>[/<prefix>]` for AWS and generic S3, `gs://<bucket>[/<prefix>]` for GCS, `s3://<account>/<product>[/<prefix>]` for source.coop and `az://<container>[/<prefix>]` for Azure, with a `storage:schemes.upload` entry (`aws-s3`, `custom-s3` or `ms-azure`, a generic platform without the default port as firmware `parse_endpoint` stores it) and the Storage extension after the Partition extension for every kind but GCS, which has no scheme. A target missing a value the board needs, or of a kind the app does not know, gives no storage. `FirmwareCollectionStorageTest` compares each kind with the firmware's `tools/fixtures/stac/collection_cases.json`. `CanonicalJson` holds the profile's JSON value equality |
 | `:core:thing` | The `ThingKind` contract (`KindId`, `Evidence`, `Recognition`, `DataSource`, `PublishPolicy`), `OpenSensorBoardKind` (recognized by its GATT service, `_ossync._tcp` or its `INFO`, capabilities from `DeviceCapabilities`, `PullSync` with `OptInCcBy` at res 8) and the `ThingKinds` registry, a plain list built by Android `ThingModule` and iOS `launchThingKinds` (#222). `metricProviders` lists the kinds' derived metric providers, which each app hands to `AirFamily.install`. `PublishGate` issues a `PublishTicket` only for a Recording kind with `OptInCcBy` and an opted in Thing (`UploadConsent`, none by default) (#224). For a `PullSync` board file it rebuilds the Item at the policy's `publishedRes` only to check the board's sidecar and clears the sidecar as written. A file that gets no Item gives `NoItem` first, whatever the sidecar holds. A sidecar that lists a stac-opensensor schema or profile URL other than v0.1.0 gives `UnknownProfileVersion`. Any other difference gives `SidecarDiffers`. For a `PhoneLog` file of this phone's own install it clears the Item the phone built, and it refuses a board file there (#266). Each file asks consent again. No upload. `PlatformNeedsTable` lists what the app shell and each kind ask of the Android manifest and the iOS bundle, which `ManifestPermissionsTest` and `IosBundleGateTest` hold the files to (#227). `:core:thing:testkit` holds `ThingKindContract` |
 | `:core:archive`, `:core:sync` | File identity (#273). `FileIdentity` keys a file by its Thing, File Item id and SHA-256 (`file:checksum`). `CatchUpPlanner` plans a restore or catch up of an owned Thing from a remote listing. It matches a file by its full Hive path, since `data_1300` comes back every day. It skips a file already archived with the same path and checksum, surfaces the same name with other bytes as a conflict and never plans a second copy. Each UTC day reads raw or compacted files, never both, and an archived day keeps the tree it has. `ArchiveIndex.markUploaded` sets the uploaded marker from an upload status listing. No network code. See [history-pipeline.md](history-pipeline.md#file-identity-and-cloud-catch-up-273) |
@@ -861,8 +856,8 @@ read.
 | `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |
 | `:core:parquet` | The portable reader, with `RangeSource`, `ParquetReader` (footer cache, coalesced reads, one-pass decoding), row group pruning by INT64 statistics and page pruning by the column and offset indexes |
 | `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when public data is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
-| `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps, the bundled sample as Compose resources. Targets Android (`com.android.kotlin.multiplatform.library`) and iOS, not the JVM |
-| `tools/discover-fixture/` | `make_discover_sample.py` writes the sample feed (Python `h3`, PyArrow, SNAPPY, one row group per file sorted by `h3_index`, 16-row pages with page indexes, about 270 KB for 18 files, made-up cells around Berlin, Cairo, Lisbon, Nairobi, New York, Jakarta and Accra). `make_basemap_style.mjs` writes the light and dark styles from `@protomaps/basemaps`. `make_openaq_fixture.py` writes the OpenAQ and STAC test fixtures. The sample is committed under `feature/discover/src/commonMain/composeResources/files/`, the styles under `ui/map/src/commonMain/composeResources/files/basemap/` |
+| `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps. Targets Android (`com.android.kotlin.multiplatform.library`) and iOS, not the JVM |
+| `tools/discover-fixture/` | `make_hourly_fixture.py` writes the hourly test fixture (Python `h3`, PyArrow, SNAPPY, one row group per file sorted by `h3_index`, 16-row pages with page indexes, about 270 KB for 18 files, made-up cells around Berlin, Cairo, Lisbon, Nairobi, New York, Jakarta and Accra). `make_basemap_style.mjs` writes the light and dark styles from `@protomaps/basemaps`. `make_openaq_fixture.py` writes the OpenAQ and STAC test fixtures. The feed fixtures are committed under `core/publicfeed/src/commonTest/fixtures/`, the styles under `ui/map/src/commonMain/composeResources/files/basemap/` |
 
 `:feature:discover` is shared Compose, so Android and iOS show the same screens. Platform code
 provides only the saved state (`DiscoverPrefs`, DataStore on Android, NSUserDefaults on iOS), the
@@ -885,7 +880,7 @@ Still open.
 
 1. Who builds and runs the hourly publisher and the upload ingest, and in which repository.
    This is the job that turns raw uploads into the public cell files and enforces the crowd
-   rule. The read only map works without it, on the sample and the OpenAQ aggregates.
+   rule. The read only map works without it, on the OpenAQ aggregates.
 
 ### Sources
 

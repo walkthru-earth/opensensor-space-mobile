@@ -37,8 +37,6 @@ import space.opensensor.publicfeed.PropertyRanking
 import space.opensensor.publicfeed.PublicFeed
 import space.opensensor.publicfeed.TimeZoneRegions
 import space.opensensor.publicfeed.ViewportCover
-import space.opensensor.settings.DiscoverSource
-import space.opensensor.settings.effectiveDiscoverSource
 import space.opensensor.storage.MemoryTrimmable
 import space.opensensor.storage.trimOnMemoryPressure
 
@@ -73,7 +71,11 @@ data class DiscoverUiState(
     /** False on a platform that cannot read the feed or compute H3 yet (iOS until W8). */
     val available: Boolean = true,
     val loading: Boolean = true,
-    val isSample: Boolean = true,
+    /**
+     * The Settings switch "Show public sensors" as the host last reported it, null until then. The
+     * feed is read only while it is true. False shows that it is off, with a way to turn it on.
+     */
+    val publicSensors: Boolean? = null,
     val window: FeedWindow = FeedWindow.DAY,
     val dictionary: List<FeedProperty> = emptyList(),
     /** Properties reported in view, most reported first. */
@@ -95,17 +97,13 @@ data class DiscoverUiState(
      * Cleared by a new cell, window or resolution, and by a later read that succeeds.
      */
     val failedWindows: Set<FeedWindow> = emptySet(),
-    /** The feed on screen. [DiscoverSource.OPENAQ] only while public sensors is on. */
-    val source: DiscoverSource = DiscoverSource.SAMPLE,
-    /** True when the Sample and Real toggle can switch, public sensors on and a live feed built. */
-    val sourceEnabled: Boolean = false,
-    /** The windows the feed on screen offers. The real feed has no last hour. */
+    /** The windows the feed offers. The OpenAQ aggregates have no last hour. */
     val windows: List<FeedWindow> = FeedWindow.entries,
-    /** The local day the real data runs to, for the toggle label. Null for the sample. */
+    /** The local day the data runs to, for the feed label. Null until a read answered. */
     val dataDate: LocalDate? = null,
     /** True when each row is a daily mean. Freshness is then read against [dataDate], never the clock. */
     val daily: Boolean = false,
-    /** True when the real feed could not be read. The map shows an error with Retry, never the sample. */
+    /** True when the feed could not be read. The sheet shows an error with Retry, never a stand in value. */
     val loadFailed: Boolean = false,
     val newestUpdateEpochMs: Long? = null,
     val firstRun: Boolean = false,
@@ -119,8 +117,8 @@ data class DiscoverUiState(
     /** What the phone knows of each own Thing, by Thing UUID. Local only, never part of [rows]. */
     val ownStatus: Map<String, OwnStatus> = emptyMap(),
     /**
-     * When the real feed's index on screen was read, set only while the network failed and the
-     * feed answered its kept copy. The toggle then says "cached" with its age. Null when live.
+     * When the feed's index on screen was read, set only while the network failed and the feed
+     * answered its kept copy. The feed label then says "cached" with its age. Null when live.
      */
     val cachedAtEpochMs: Long? = null,
     /** True when the feed on screen folds in sensors their owners share ([PublicFeed.foldsSharedSensors]). */
@@ -200,8 +198,8 @@ internal fun DiscoverUiState.simpleCellFacts(): SimpleCellFacts {
 /**
  * State holder of the Discover screen. Android keeps it in a ViewModel, iOS in the composition.
  * Reads run on [io], never on the main thread, and only after the camera rests for 400 ms.
- * [feed] is the bundled sample. [liveFeed] is the real feed, read only while the host reports public
- * sensors on and the saved source is [DiscoverSource.OPENAQ] ([onSourceSettings]).
+ * [feed] is read only while the host reports public sensors on ([onPublicSensors]). Before that report
+ * and while it is off, no request is made.
  */
 class DiscoverController(
     private val scope: CoroutineScope,
@@ -211,11 +209,10 @@ class DiscoverController(
     private val timeZoneId: String,
     private val now: () -> Long,
     private val io: CoroutineDispatcher = Dispatchers.Default,
-    private val liveFeed: PublicFeed? = null,
-    /** Persists the toggle's choice. The host's settings flow then reports it back. */
-    private val saveSource: suspend (DiscoverSource) -> Unit = {},
+    /** Turns the "Show public sensors" switch on. The host's settings flow then reports it back. */
+    private val savePublicSensorsOn: suspend () -> Unit = {},
 ) {
-    private val _state = MutableStateFlow(DiscoverUiState(available = feed.available && h3.available, isSample = feed.isSample, daily = feed.isDaily, windows = feed.windows, foldsShared = feed.foldsSharedSensors))
+    private val _state = MutableStateFlow(DiscoverUiState(available = feed.available && h3.available, daily = feed.isDaily, windows = feed.windows, foldsShared = feed.foldsSharedSensors))
     val state: StateFlow<DiscoverUiState> = _state.asStateFlow()
 
     private val rest = MutableStateFlow<CameraRest?>(null)
@@ -224,10 +221,8 @@ class DiscoverController(
     private val ownTracks = MutableStateFlow<Map<String, CellTrack>>(emptyMap())
     private var saved = DiscoverSaved()
 
-    /** The feed every read goes to. Swapped only by [switchTo]. */
-    private var active: PublicFeed = feed
-    private var publicSensors = false
-    private var savedSource = DiscoverSource.SAMPLE
+    /** Whether the feed may be read. False until the host reports the switch on. */
+    private val publicSensors: Boolean get() = _state.value.publicSensors == true
     private var partition: FeedPartition? = null
     private var restyleJob: Job? = null
     private var windowsJob: Job? = null
@@ -253,7 +248,6 @@ class DiscoverController(
         }
         // A feed that caches bytes in memory gives them back under memory pressure (#61).
         if (feed is MemoryTrimmable) scope.trimOnMemoryPressure(feed)
-        if (liveFeed is MemoryTrimmable) scope.trimOnMemoryPressure(liveFeed)
         scope.launch {
             saved = catching { prefs.load() }.getOrDefault(DiscoverSaved())
             val start = saved.camera?.let { StartView.Camera(it) } ?: StartView.Region(TimeZoneRegions.regionFor(timeZoneId))
@@ -312,24 +306,18 @@ class DiscoverController(
     }
 
     /**
-     * The host's saved source and public sensors switch, on every change. The real feed is on screen
-     * only for [DiscoverSource.OPENAQ] with public sensors on. A change of feed clears and reloads.
+     * The host's "Show public sensors" switch, on every change. The feed is read only while it is on.
+     * Off cancels a read in flight and clears every public value from the screen.
      */
-    fun onSourceSettings(saved: DiscoverSource, publicSensors: Boolean) {
-        savedSource = saved
-        this.publicSensors = publicSensors
-        val enabled = publicSensors && liveFeed != null
-        if (_state.value.sourceEnabled != enabled) _state.update { it.copy(sourceEnabled = enabled) }
-        val next = if (liveFeed != null && effectiveDiscoverSource(saved, publicSensors) == DiscoverSource.OPENAQ) DiscoverSource.OPENAQ else DiscoverSource.SAMPLE
-        if (next != _state.value.source) switchTo(next)
+    fun onPublicSensors(on: Boolean) {
+        if (_state.value.publicSensors == on) return
+        clear(on)
     }
 
-    /** The Sample and Real toggle. Ignored while it is disabled. Saves the choice and switches now. */
-    fun chooseSource(source: DiscoverSource) {
-        if (!_state.value.sourceEnabled || source == savedSource) return
-        savedSource = source
-        scope.launch { catching { saveSource(source) } }
-        onSourceSettings(source, publicSensors)
+    /** Turns the switch on from the sheet. The feed is read once the host reports it on. */
+    fun turnOnPublicSensors() {
+        if (_state.value.publicSensors != false) return
+        scope.launch { catching { savePublicSensorsOn() } }
     }
 
     /** Reads the feed again after [DiscoverUiState.loadFailed], from the map's Retry. */
@@ -339,31 +327,24 @@ class DiscoverController(
         reload.value++
     }
 
-    private fun switchTo(next: DiscoverSource) {
-        active = if (next == DiscoverSource.OPENAQ) liveFeed ?: feed else feed
+    private fun clear(on: Boolean) {
         windowsJob?.cancel()
         windowsJob = null
         windowsFor = null
         rowsWindow = null
         partition = null
         restyleJob?.cancel()
-        val windows = active.windows
         _state.update {
             it.copy(
-                source = next,
-                isSample = active.isSample,
-                daily = active.isDaily,
-                available = active.available && h3.available,
-                windows = windows,
-                // Ruling: the last hour moves to the 24 hours on screen only. The saved window stays.
-                window = offered(it.window, windows),
+                publicSensors = on,
                 dataDate = null,
                 cachedAtEpochMs = null,
-                foldsShared = active.foldsSharedSensors,
                 loadFailed = false,
-                loading = true,
+                loading = on,
+                dictionary = emptyList(),
                 ranked = emptyList(),
                 chips = emptyList(),
+                property = null,
                 scale = null,
                 rows = emptyList(),
                 geoJson = DiscoverUiState.EMPTY_GEOJSON,
@@ -373,14 +354,15 @@ class DiscoverController(
                 newestUpdateEpochMs = null,
             )
         }
+        // Cancels the load in flight, and reads the feed again when the switch is on.
         reload.value++
     }
 
     fun selectWindow(next: FeedWindow) {
         if (next !in _state.value.windows) return
         if (_state.value.window == next) {
-            // The window on screen may be a coerced one (the last hour shown as the 24 hours in
-            // Real). Choosing it is still the user's choice, so it is saved.
+            // The window on screen may be a coerced one (a saved last hour shown as the 24 hours).
+            // Choosing it is still the user's choice, so it is saved.
             if (saved.window != next) {
                 saved = saved.copy(window = next)
                 persist()
@@ -389,7 +371,8 @@ class DiscoverController(
         }
         saved = saved.copy(window = next)
         persist()
-        _state.update { it.copy(window = next, loading = true, failedWindows = emptySet()) }
+        // Off, nothing is read, so nothing is loading.
+        _state.update { it.copy(window = next, loading = it.publicSensors != false, failedWindows = emptySet()) }
         reload.value++
     }
 
@@ -430,42 +413,42 @@ class DiscoverController(
         saved = saved.copy(camera = SavedCamera(r.lat, r.lng, r.zoom))
         persist()
         val zoomRes = ViewportCover.resolutionForZoom(r.zoom)
-        val source = active
-        val real = !source.isSample
+        // Off, or not reported yet. Nothing is read, and [clear] already set what is shown.
+        if (!publicSensors) {
+            _state.update { it.copy(res = zoomRes) }
+            return
+        }
         if (!_state.value.available) {
             _state.update { it.copy(loading = false, res = zoomRes) }
             return
         }
-        // The sample's partition never changes. The real one is asked again on every load, its
-        // manifest is cached by the feed, so a new day is picked up and a failed read is retried.
-        if (partition == null || real) {
-            val asked = withContext(io) { catching { source.snapshot() }.getOrNull() }
-            // A switch made while the manifest answered owns the partition now. Never write this
-            // feed's partition over it, or the other feed reads files it does not have.
-            if (source !== active) return
-            partition = asked?.partition ?: partition
-            // A kept index read offline says when it was read. A live one clears it.
-            if (asked != null) _state.update { it.copy(cachedAtEpochMs = asked.cachedAtEpochMs) }
-        }
-        if (source !== active) return
+        // Asked again on every load. The feed keeps its index for a while, so this is cheap, a new day
+        // is picked up and a failed read is retried.
+        val asked = withContext(io) { catching { feed.snapshot() }.getOrNull() }
+        // The switch may have gone off while the index answered. Nothing more is read then.
+        if (!publicSensors) return
+        partition = asked?.partition ?: partition
+        // A kept index read offline says when it was read. A live one clears it.
+        if (asked != null) _state.update { it.copy(cachedAtEpochMs = asked.cachedAtEpochMs) }
         val p = partition
         if (p == null) {
-            _state.update { it.copy(loading = false, res = zoomRes, loadFailed = real) }
+            // Failed only when the read did. A feed that answered with nothing published is empty.
+            _state.update { it.copy(loading = false, res = zoomRes, loadFailed = asked == null) }
             return
         }
         // A feed that lists only some resolutions answers the nearest one, never a silently empty map.
-        val res = source.resolutionFor(zoomRes)
+        val res = feed.resolutionFor(zoomRes)
         val current = _state.value
         val window = current.window
         val read = withContext(io) {
             catching {
                 val cover = ViewportCover.cover(h3, r.bounds, res)
-                source.cells(p, window, res, cover.ranges)
+                feed.cells(p, window, res, cover.ranges)
             }
         }
-        if (source !== active) return
+        if (!publicSensors) return
         val table = read.getOrNull()
-        if (real && table == null) {
+        if (table == null) {
             // An error with Retry. Rows of an earlier view are not left on the map as if current.
             windowsJob?.cancel()
             windowsFor = null
@@ -489,8 +472,8 @@ class DiscoverController(
             }
             return
         }
-        val rows = table?.rows.orEmpty()
-        val dictionary = table?.info?.properties.orEmpty().ifEmpty { current.dictionary }
+        val rows = table.rows
+        val dictionary = table.info.properties.ifEmpty { current.dictionary }
         val ranked = PropertyRanking.rank(rows, dictionary)
         val wanted = current.property?.id ?: saved.property
         val property = ranked.firstOrNull { it.id == wanted } ?: dictionary.firstOrNull { it.id == wanted && ranked.isEmpty() } ?: ranked.firstOrNull()
@@ -502,8 +485,7 @@ class DiscoverController(
             it.copy(
                 loading = false,
                 loadFailed = false,
-                isSample = table?.info?.sample ?: source.isSample,
-                dataDate = if (real) partitionDate(p) else null,
+                dataDate = partitionDate(p),
                 dictionary = dictionary,
                 ranked = ranked,
                 rows = rows,
@@ -553,22 +535,21 @@ class DiscoverController(
             _state.update { it.copy(failedWindows = it.failedWindows + wanted) }
             return
         }
-        val source = active
         windowsFor = WindowsKey(row.h3, window, res, p)
         windowsJob = scope.launch {
             for (w in wanted) {
                 val read = withContext(io) {
-                    var result = catching { readCell(source, p, w, res, row.h3) }
+                    var result = catching { readCell(p, w, res, row.h3) }
                     for (wait in RETRY_DELAYS_MS) {
                         if (result.isSuccess) break
                         delay(wait)
-                        result = catching { readCell(source, p, w, res, row.h3) }
+                        result = catching { readCell(p, w, res, row.h3) }
                     }
                     result
                 }
                 ensureActive()
                 _state.update {
-                    if (source !== active || partition != p || it.selected?.h3 != row.h3 || it.window != window || it.res != res) return@update it
+                    if (!publicSensors || partition != p || it.selected?.h3 != row.h3 || it.window != window || it.res != res) return@update it
                     read.fold(
                         onSuccess = { r -> it.copy(selectedWindows = it.selectedWindows + (w to r), failedWindows = it.failedWindows - w) },
                         onFailure = { _ -> it.copy(failedWindows = it.failedWindows + w) },
@@ -578,8 +559,8 @@ class DiscoverController(
         }
     }
 
-    private suspend fun readCell(source: PublicFeed, p: FeedPartition, w: FeedWindow, res: Int, cell: Long): CellRow? =
-        source.cells(p, w, res, listOf(cell..cell)).rows.firstOrNull { it.h3 == cell }
+    private suspend fun readCell(p: FeedPartition, w: FeedWindow, res: Int, cell: Long): CellRow? =
+        feed.cells(p, w, res, listOf(cell..cell)).rows.firstOrNull { it.h3 == cell }
 
     /** Recomputes chips, scale and GeoJSON for [propertyId] from the rows already loaded. */
     private fun restyle(propertyId: String?) {
@@ -588,8 +569,7 @@ class DiscoverController(
         val rows = current.rows
         restyleJob?.cancel()
         restyleJob = scope.launch {
-            // Sample data is a snapshot, so freshness is read against its own newest hour.
-            val nowMs = if (current.isSample) rows.maxOfOrNull { it.updatedEpochMs } ?: now() else now()
+            val nowMs = now()
             // A daily feed lags by days on purpose. Its cells are judged against the partition date.
             val asOf = current.dataDate?.takeIf { current.daily }
             val stale: (CellRow) -> Boolean = if (asOf != null) {

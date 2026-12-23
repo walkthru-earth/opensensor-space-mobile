@@ -17,6 +17,15 @@ class SheetBodyTest {
     }
 
     @Test
+    fun publicSensorsOffShowsBeforeTheFirstRunCardAndOnlyOnceTheHostSaidSo() {
+        assertEquals(SheetBody.PUBLIC_OFF, DiscoverUiState(publicSensors = false, loading = false).sheetBody(showAll = false, simple = true))
+        assertEquals(SheetBody.PUBLIC_OFF, DiscoverUiState(publicSensors = false, firstRun = true).sheetBody(showAll = false, simple = false))
+        // Before the saved switch is read the sheet never says that it is off.
+        assertEquals(SheetBody.IN_VIEW, DiscoverUiState(publicSensors = null).sheetBody(showAll = false, simple = true))
+        assertEquals(SheetBody.IN_VIEW, DiscoverUiState(publicSensors = true).sheetBody(showAll = false, simple = true))
+    }
+
+    @Test
     fun theFirstRunCardShowsWhenNothingFailed() {
         assertEquals(SheetBody.FIRST_RUN, DiscoverUiState(firstRun = true).sheetBody(showAll = false, simple = false))
     }
@@ -33,7 +42,7 @@ class SheetBodyTest {
     @Test
     fun everyBodyBesideTheMapPinsListsTheOwnThings() {
         // The pins are drawn in every state. Only a cell and the property list replace the list.
-        val listed = setOf(SheetBody.UNAVAILABLE, SheetBody.LOAD_FAILED, SheetBody.FIRST_RUN, SheetBody.IN_VIEW)
+        val listed = setOf(SheetBody.UNAVAILABLE, SheetBody.PUBLIC_OFF, SheetBody.LOAD_FAILED, SheetBody.FIRST_RUN, SheetBody.IN_VIEW)
         SheetBody.entries.forEach { body ->
             if (body in listed) assertTrue(body.listsOwn, "$body") else assertFalse(body.listsOwn, "$body")
         }
