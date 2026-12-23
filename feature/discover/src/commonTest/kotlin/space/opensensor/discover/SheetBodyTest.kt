@@ -47,4 +47,12 @@ class SheetBodyTest {
             if (body in listed) assertTrue(body.listsOwn, "$body") else assertFalse(body.listsOwn, "$body")
         }
     }
+
+    @Test
+    fun publicSensorsOffComesBeforeAnOpenPropertyList() {
+        for (simple in listOf(true, false)) {
+            assertEquals(SheetBody.PUBLIC_OFF, DiscoverUiState(publicSensors = false, loading = false).sheetBody(showAll = true, simple = simple))
+            assertEquals(SheetBody.ALL_PROPERTIES, DiscoverUiState(publicSensors = true).sheetBody(showAll = true, simple = simple))
+        }
+    }
 }

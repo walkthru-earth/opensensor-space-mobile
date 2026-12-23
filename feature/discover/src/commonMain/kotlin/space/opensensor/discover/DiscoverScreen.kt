@@ -155,31 +155,40 @@ fun DiscoverScreen(
     infoButton: @Composable (InfoText, Modifier) -> Unit = { info, m -> DefaultInfoButton(info, m) },
     units: UnitSystem = UnitSystem.METRIC,
 ) {
-    // One catalogue for both apps (composeResources/values/strings.xml).
-    val strings = discoverStrings()
+    val (now, strings) = datedStrings()
     val formatter = remember(units) { UnitFormatter(units) }
     CompositionLocalProvider(LocalDiscoverUnits provides formatter) {
-        DiscoverContent(controller, strings, level == DetailLevel.SIMPLE, onAddSensor, modifier, infoButton)
+        DiscoverContent(controller, strings, now, level == DetailLevel.SIMPLE, onAddSensor, modifier, infoButton)
     }
+}
+
+/**
+ * A minute clock, so the age of an own reading and of the kept public data moves on, with the one
+ * catalogue of both apps (composeResources/values/strings.xml). The copy takes its year from the same
+ * clock, so a date of last year gains its year at New Year while the screen stays open.
+ */
+@Composable
+internal fun datedStrings(clock: () -> Long = ::nowEpochMillis): Pair<Long, DiscoverStrings> {
+    val now by produceState(clock()) {
+        while (true) {
+            delay(60_000)
+            value = clock()
+        }
+    }
+    return now to discoverStrings(localDay(now).year)
 }
 
 @Composable
 private fun DiscoverContent(
     controller: DiscoverController,
     strings: DiscoverStrings,
+    now: Long,
     simple: Boolean,
     onAddSensor: () -> Unit,
     modifier: Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
 ) {
     val state by controller.state.collectAsState()
-    // A minute clock, so the age of an own reading and of the kept public data moves on.
-    val now by produceState(nowEpochMillis()) {
-        while (true) {
-            delay(60_000)
-            value = nowEpochMillis()
-        }
-    }
     // Every info sheet of the feed label and the legend ends with where the map's data comes from (#273).
     val sources = sourceLines(state, strings, now)
     val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.copy(body = info.body + sources), m) }
@@ -189,6 +198,8 @@ private fun DiscoverContent(
     val scope = rememberCoroutineScope()
     val sheet = rememberBottomSheetScaffoldState(rememberBottomSheetState(SheetValue.PartiallyExpanded, setOf(SheetValue.PartiallyExpanded, SheetValue.Expanded)))
     var showAll by rememberSaveable { mutableStateOf(false) }
+    // Off empties the list, so Back does not first close a list nobody sees.
+    LaunchedEffect(state.publicSensors) { if (state.publicSensors == false) showAll = false }
     // The chart bar being touched or pinned. It filters the map and the list (a cross filter).
     var highlight by remember { mutableStateOf<ValueBand?>(null) }
     // Bumped to let go of a pinned bar, when the map is tapped outside any area.
@@ -641,15 +652,16 @@ internal val SheetBody.listsOwn: Boolean
     get() = this == SheetBody.UNAVAILABLE || this == SheetBody.PUBLIC_OFF || this == SheetBody.LOAD_FAILED || this == SheetBody.FIRST_RUN || this == SheetBody.IN_VIEW
 
 /**
- * What the sheet shows. Public sensors off and a failed load come before the first run card, so a
- * first open without a network still shows the error and its Retry.
+ * What the sheet shows. Public sensors off comes before a property list left open, which would be empty.
+ * A failed load comes before the first run card, so a first open without a network still shows the error
+ * and its Retry.
  */
 internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean): SheetBody = when {
     !available -> SheetBody.UNAVAILABLE
+    publicSensors == false -> SheetBody.PUBLIC_OFF
     showAll -> SheetBody.ALL_PROPERTIES
     selected != null && simple -> SheetBody.SIMPLE_CELL
     selected != null -> SheetBody.CELL
-    publicSensors == false -> SheetBody.PUBLIC_OFF
     loadFailed -> SheetBody.LOAD_FAILED
     firstRun -> SheetBody.FIRST_RUN
     else -> SheetBody.IN_VIEW
@@ -663,7 +675,7 @@ internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean): Sheet
 internal fun PublicOff(message: String, action: String, onTurnOn: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState())) {
     DiscoverStateMessage(message, PeacockExpression.SLEEPING, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     Spacer(Modifier.height(12.dp))
-    Button(onClick = onTurnOn) { Text(action) }
+    Button(onClick = onTurnOn) { FitText(action) }
 }
 
 /** The feed could not be read. An error with Retry, never a stand in value in its place. */

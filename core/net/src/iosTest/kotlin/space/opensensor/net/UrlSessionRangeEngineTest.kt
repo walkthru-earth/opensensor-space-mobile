@@ -8,6 +8,8 @@ import kotlinx.coroutines.runBlocking
 import platform.Foundation.NSCachedURLResponse
 import platform.Foundation.NSData
 import platform.Foundation.NSHTTPURLResponse
+import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSURL
 import platform.Foundation.NSURLCacheStoragePolicy
 import platform.Foundation.NSURLProtocol
 import platform.Foundation.NSURLProtocolClientProtocol
@@ -49,6 +51,16 @@ class StubUrlProtocol @OverrideInit constructor(
             "Accept-Encoding" to request.valueForHTTPHeaderField("Accept-Encoding"),
         )
         StubOrigin.requests += headers
+        StubOrigin.urls += request.URL!!.absoluteString!!
+        StubOrigin.redirects[request.URL!!.absoluteString]?.let { to ->
+            val moved = NSHTTPURLResponse(request.URL!!, 302, "HTTP/1.1", mapOf<Any?, Any?>("Location" to to, "Content-Length" to "0"))
+            // A new request to the target, as the system builds one for a real 302.
+            val next = (request.mutableCopy() as NSMutableURLRequest).apply { setURL(NSURL.URLWithString(to)) }
+            client?.URLProtocol(this, wasRedirectedToRequest = next, redirectResponse = moved)
+            client?.URLProtocol(this, didReceiveResponse = moved, cacheStoragePolicy = NSURLCacheStoragePolicy.NSURLCacheStorageNotAllowed)
+            client?.URLProtocolDidFinishLoading(this)
+            return
+        }
         val answer = StubOrigin.server.respond(headers["Range"], headers["If-Range"])
         val fields = buildMap<Any?, Any?> {
             if (!StubOrigin.chunked) put("Content-Length", answer.body.size.toString())
@@ -80,6 +92,17 @@ object StubOrigin {
     /** Leave out Content-Length and deliver the body in 16 KiB pieces. */
     var chunked = false
     val requests = ArrayList<Map<String, String?>>()
+
+    /** The URL of every request, and the URLs answered with a 302 to another. */
+    val urls = ArrayList<String>()
+    val redirects = HashMap<String?, String>()
+
+    fun clear() {
+        requests.clear()
+        urls.clear()
+        redirects.clear()
+        chunked = false
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
@@ -91,17 +114,36 @@ class UrlSessionRangeEngineTest {
 
     private fun engine(): UrlSessionRangeEngine {
         StubOrigin.server = RangeServer(bytes, "\"e1\"")
-        StubOrigin.requests.clear()
-        StubOrigin.chunked = false
+        StubOrigin.clear()
         val configuration = UrlSessionRangeEngine.configuration(allowsExpensive = true, allowsConstrained = true)
         configuration.setProtocolClasses(listOf(StubUrlProtocol))
         return UrlSessionRangeEngine(NSURLSession.sessionWithConfiguration(configuration))
     }
 
     @AfterTest
-    fun reset() {
-        StubOrigin.requests.clear()
-        StubOrigin.chunked = false
+    fun reset() = StubOrigin.clear()
+
+    @Test
+    fun `a redirect on its own origin is followed with the range`() = runBlocking<Unit> {
+        val engine = engine()
+        StubOrigin.redirects["https://stub.test/moved"] = url
+        val answer = engine.get("https://stub.test/moved", "bytes=0-9", null, null, BodyLimit(10, 300_000))
+        assertEquals(206, answer.status)
+        assertContentEquals(bytes.copyOfRange(0, 10), answer.body)
+        assertEquals(listOf("https://stub.test/moved", url), StubOrigin.urls)
+    }
+
+    @Test
+    fun `another host a redirect names is never requested`() = runBlocking<Unit> {
+        for (target in listOf("https://other.test/x", "https://stub.test.other.test/x", "https://stub.test:8443/x", "http://stub.test/x")) {
+            val engine = engine()
+            // The second hop leaves the origin, so every hop is checked, not the first alone.
+            StubOrigin.redirects["https://stub.test/moved"] = "https://stub.test/hop"
+            StubOrigin.redirects["https://stub.test/hop"] = target
+            val answer = engine.get("https://stub.test/moved", null, null, null, BodyLimit(300_000, 300_000))
+            assertEquals(302, answer.status, target)
+            assertEquals(listOf("https://stub.test/moved", "https://stub.test/hop"), StubOrigin.urls, target)
+        }
     }
 
     @Test

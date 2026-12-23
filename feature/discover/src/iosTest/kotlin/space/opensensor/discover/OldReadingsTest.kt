@@ -67,6 +67,23 @@ class OldReadingsTest {
     private fun ComposeUiTest.show(content: @Composable () -> Unit) = setContent { MaterialTheme { Column(Modifier.width(360.dp)) { content() } } }
 
     @Test
+    fun aDateGainsItsYearWhenTheScreenStaysOpenOverNewYear() = runComposeUiTest {
+        // Midday, so the local year is the same in every time zone.
+        var time = LocalDate(2026, 12, 31).toEpochDays() * DAY_MS + DAY_MS / 2
+        mainClock.autoAdvance = false
+        show {
+            val (at, strings) = datedStrings { time }
+            FeedLabel(inView, strings, at) { _, _ -> }
+        }
+        mainClock.advanceTimeByFrame()
+        assertEquals(1, count("8 Oct"))
+        assertEquals(0, count("8 Oct 2026"))
+        time += 2 * DAY_MS
+        mainClock.advanceTimeBy(61_000)
+        assertEquals(1, count("8 Oct 2026"))
+    }
+
+    @Test
     fun theAreaListIsDatedAtEveryLevel() {
         for (simple in listOf(false, true)) {
             runComposeUiTest {

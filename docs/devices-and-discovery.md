@@ -769,6 +769,8 @@ source.coop, read with the same reader. Its root is `OpenAqAggregatesFeed.DEFAUL
 - The feed offers 24 hours and 7 days only. Last hour answers an empty table without a request.
   Errors propagate, the screen decides what to show. Android builds it over `OkHttpRangeEngine`
   in `DiscoverViewModel`, iOS over `UrlSessionRangeEngine` in `AppRoot`, one per process.
+  Both follow a redirect only on the scheme, host and port first asked. Any other target is never
+  requested, and the read fails.
 - `DiscoverController` holds this feed and asks `snapshot()` on every load (the
   manifest is cached for 5 minutes), keeps the last partition when a later ask fails, and carries
   the snapshot's `cachedAtEpochMs` into the state for the cached label. A cell's
