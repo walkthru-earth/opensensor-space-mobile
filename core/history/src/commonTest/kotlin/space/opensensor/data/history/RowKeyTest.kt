@@ -74,6 +74,7 @@ class RowKeyTest {
         assertFalse(keys.firstSight(7L, 42L))
         keys.clear()
         assertEquals(0, keys.size)
+        assertEquals(RowKeys().capacity, keys.capacity, "the arrays are freed too")
         for (i in 0L until 5_000L) assertTrue(keys.firstSight(7L, i))
         assertFalse(keys.firstSight(7L, 42L))
         assertEquals(5_000, keys.size)

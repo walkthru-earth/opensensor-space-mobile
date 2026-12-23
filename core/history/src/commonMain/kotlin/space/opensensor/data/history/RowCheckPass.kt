@@ -12,7 +12,7 @@ import space.opensensor.model.RowValues
  *
  * A check needs the whole day. Its rows come in timeline order, which a late or overlapping source can
  * still change, and a check may take a statistic of the whole day, such as its median step. So the day is kept, packed in
- * [PackedColumn]s, read in place by the checks and dropped by [flags] before the daily file is written (#98).
+ * [PackedColumn]s, and read in place by the checks (#98).
  */
 internal class RowCheckPass(private val aggregator: Aggregator?) {
     private val groups = LinkedHashMap<RowCheck, Group>()
@@ -58,12 +58,6 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
             while (runs > 0 && runKept[runs - 1] >= first) size = runAt[--runs]
             if (runs > 0) size = minOf(size, runAt[runs - 1] + first - runKept[runs - 1])
         }
-
-        /** Drops the rows once the check has run. [size] stays, it says the check read a row. */
-        fun release() {
-            for (column in values) column.clear()
-            for (column in clean) column.clear()
-        }
     }
 
     /** The reader of one source's columns for one check. */
@@ -105,7 +99,7 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
     /**
      * Runs every check and returns each kept row's flags by [RowCheck.key], -1 for a row that key's checks
      * did not read. A key none of whose checks read a row is not in the map. [keptUtc] holds the kept
-     * rows' timeline instants in nanoseconds. It drops the captured rows, so it runs once, after the last [add].
+     * rows' timeline instants in nanoseconds.
      */
     fun flags(keptUtc: LongArray, kept: Int): Map<String, IntArray> {
         val byKey = LinkedHashMap<String, IntArray>()
@@ -127,7 +121,6 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
                 val removes = flags[p] and g.check.notes.inv() != 0
                 if (flags[p] != 0) aggregator?.flag(keptUtc[k], g.check.key, flags[p]) { j -> if (removes) g.clean[j][e] else Double.NaN }
             }
-            g.release()
         }
         return byKey
     }
@@ -161,11 +154,6 @@ internal class PackedColumn {
             is FloatArray -> held[i and MASK] = value.toFloat()
             is DoubleArray -> held[i and MASK] = value
         }
-    }
-
-    /** Drops every value. */
-    fun clear() {
-        blocks = arrayOfNulls(0)
     }
 
     companion object {

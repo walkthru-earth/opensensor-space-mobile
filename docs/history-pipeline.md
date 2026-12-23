@@ -382,7 +382,8 @@ about 8 MB instead of 20 MB without row checks and at about 9 MB with the instal
 (`DailyParquetMemoryTest`, 2026-12-23), and the bytes are the same as when every column was held
 (`HistoryGoldenTest`). A check needs the rows of the whole day in timeline order, so `RowCheckPass` keeps its
 columns packed in blocks of two byte whole numbers, floats or doubles, whichever holds every value exactly.
-The checks read them in place through `RowValues`, and they are dropped before the first hour is written. A source that cannot be reopened, or whose row count changed, fails the
+The checks read them in place through `RowValues`. The keys that find duplicate rows are cleared before the
+first hour is written. A source that cannot be reopened, or whose row count changed, fails the
 daily file and is listed in `failedSources`. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
 **one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are

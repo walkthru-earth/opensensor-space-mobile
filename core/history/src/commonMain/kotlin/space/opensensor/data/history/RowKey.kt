@@ -47,6 +47,9 @@ class RowKeys internal constructor(private val hasher: (Long, Long) -> Long) {
     private var used = BooleanArray(INITIAL)
     private var mask = INITIAL - 1
 
+    /** Keys the arrays have room for. */
+    internal val capacity: Int get() = hashes.size
+
     /** Distinct keys held. */
     var size: Int = 0
         private set

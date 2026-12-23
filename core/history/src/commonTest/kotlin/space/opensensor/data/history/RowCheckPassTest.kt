@@ -3,11 +3,14 @@ package space.opensensor.data.history
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
+import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.family.air.QcFlags
 import space.opensensor.family.air.SensirionQc
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -25,8 +28,11 @@ class RowCheckPassTest {
 
     private class Outcome(val oldFlags: Map<String, IntArray>, val newFlags: Map<String, IntArray>, val oldBuckets: List<Bucket>, val newBuckets: List<Bucket>)
 
-    /** Both passes over [files] of one thing, the way [DailyParquetBuilder] feeds them, with [failed] forgotten after its rows went in. */
-    private fun run(files: List<ByteArray>, failed: Int = -1): Outcome {
+    /**
+     * Both passes over [files] of one thing, the way [DailyParquetBuilder] feeds them, with [failed] forgotten
+     * after its rows went in. [checksOf] gives the checks of a file by its place.
+     */
+    private fun run(files: List<ByteArray>, failed: Int = -1, checksOf: (Int) -> List<RowCheck> = { checks }): Outcome {
         val oldTiers = Aggregator("thing-a", templates = CoreS3Files)
         val newTiers = Aggregator("thing-a", templates = CoreS3Files)
         val old = WholeDayRowCheckPass(oldTiers)
@@ -40,8 +46,8 @@ class RowCheckPassTest {
                 val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use
                 val oldColumns = oldTiers.columns(::col, md.keyValueMetadata)
                 val newColumns = newTiers.columns(::col, md.keyValueMetadata)
-                val oldSources = checks.map { c -> old.source(c) { name -> col(name)?.let(DoubleColumn::of) } }
-                val newSources = checks.map { c -> new.source(c) { name -> col(name)?.let(DoubleColumn::of) } }
+                val oldSources = checksOf(f).map { c -> old.source(c) { name -> col(name)?.let(DoubleColumn::of) } }
+                val newSources = checksOf(f).map { c -> new.source(c) { name -> col(name)?.let(DoubleColumn::of) } }
                 for (i in 0 until utc.size) {
                     if (!utc.has(i)) continue
                     oldTiers.accumulate(oldColumns, i, utc.values[i])
@@ -99,6 +105,60 @@ class RowCheckPassTest {
     }
 
     @Test
+    fun aCheckThatReadsOnlySomeFilesGetsTheTimesOfItsOwnRows() {
+        // The flags are the time itself, in seconds of the day, so a time of another row shows.
+        val clock = object : RowCheck {
+            override val id = "test-clock-v1"
+            override val key = "clock"
+            override val columns = listOf(AirMetrics.PM25.column)
+            override val judged = emptySet<String>()
+            override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { (timeMs[it] / 1_000 % 86_400).toInt() }
+        }
+        val files = hardDay().map { it.second }
+        // The first file has no check, so a kept row and a row of the check have different places.
+        val out = run(files) { f -> if (f % 2 == 1) listOf(clock, checks.first()) else emptyList() }
+        assertSame(out, "every other file")
+        val flags = out.newFlags.getValue("clock")
+        var kept = 0
+        for ((f, bytes) in files.withIndex()) {
+            val utc = LongColumn.of(checkNotNull(UtcColumns.readEventNs(ParquetFile.wrap(bytes))))
+            for (i in 0 until utc.size) {
+                if (!utc.has(i)) continue
+                val expected = if (f % 2 == 1) (utc.values[i] / 1_000_000_000 % 86_400).toInt() else -1
+                assertEquals(expected, flags[kept++], "file $f row $i")
+            }
+        }
+        assertEquals(flags.size, kept)
+    }
+
+    @Test
+    fun theDuplicateKeysAreGoneBeforeTheFirstWrite() {
+        // They take 3 MB on a 1 s day. A local no longer read may or may not be collected, so this looks at the set.
+        val seen = RowKeys()
+        val fresh = seen.capacity
+        val held = ArrayList<Int>()
+        val sizesAtWrite = HashSet<Int>()
+        val capacitiesAtWrite = HashSet<Int>()
+        val sources = hardDay().map { (r, b) ->
+            DailyParquetSource(r) {
+                held += seen.capacity
+                ParquetFile.wrap(b)
+            }
+        }
+        val sink = object : ParquetSink {
+            override fun write(bytes: ByteArray) {
+                sizesAtWrite += seen.size
+                capacitiesAtWrite += seen.capacity
+            }
+        }
+        val pass = DailyParquetBuilder.pass("thing-a", HARD_DAY, sources, sink, 0, null, strict = true, CoreS3Files, RowChecks.INSTALLED, seen)
+        assertEquals(4_158, pass.daily?.rows)
+        assertTrue(held.max() > fresh, "the pass used this set")
+        assertEquals(setOf(0), sizesAtWrite)
+        assertEquals(setOf(fresh), capacitiesAtWrite)
+    }
+
+    @Test
     fun theDailyFileOfTheHardDayIsTheSameWithTheRowsInAnyFileOrder() {
         // The builder sorts its sources, so the capture order is the same and so is every byte.
         fun build(sources: List<Pair<ArchiveRecord, ByteArray>>): ByteArray {
@@ -115,6 +175,16 @@ class RowCheckPassTest {
         val n = PackedColumn.BLOCK * 10 + 7
         // Blocks of whole numbers only, and blocks that widen part way.
         val values = DoubleArray(n) { i -> if (i / PackedColumn.BLOCK % 2 == 1 && i % PackedColumn.BLOCK > 900) odd[i % odd.size] else (i % 500).toDouble() }
+        // Each odd value alone in its block, first and after a whole number, before anything widened the block.
+        for (value in odd) {
+            for (at in 0..1) {
+                val alone = PackedColumn()
+                if (at == 1) alone[0] = 7.0
+                alone[at] = value
+                assertEquals(value.toRawBits(), alone[at].toRawBits(), "$value at $at")
+                if (at == 1) assertEquals(7.0, alone[0], "beside $value")
+            }
+        }
         val column = PackedColumn()
         for (i in 0 until n) column[i] = values[i]
         for (i in 0 until n) assertEquals(values[i].toBits(), column[i].toBits(), "row $i")

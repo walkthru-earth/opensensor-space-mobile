@@ -135,6 +135,7 @@ object DailyParquetBuilder {
      * did. Otherwise a failing source is skipped for the tiers and recorded, and the daily file is dropped.
      * [checks] picks the [RowChecks] of each source by its template under [templates]. Their flags go to
      * the [RowChecks.flagsColumn] of each check in the daily file and to the tier companions, never into a value.
+     * [seen] is the duplicate row set, empty at the start and cleared before the first write.
      */
     internal fun pass(
         thing: String,
@@ -146,6 +147,7 @@ object DailyParquetBuilder {
         strict: Boolean,
         templates: FileTemplates,
         checks: RowChecks,
+        seen: RowKeys = RowKeys(),
     ): DayPassResult {
         require(ArchiveLayout.isSafeThing(thing)) { "unsafe thing id" }
         val dayStartNs = epochDay * ThingDays.DAY_NS
@@ -165,7 +167,6 @@ object DailyParquetBuilder {
         // are dropped.
         val fieldIds = HashMap<String, Int>()
         val conflictingIds = HashSet<String>()
-        val seen = RowKeys()
         // Every kept row in source order: its timeline ns and its row inside its source. starts[s] is
         // the first kept row of opened source s.
         var keptUtc = LongArray(256)
