@@ -158,10 +158,7 @@ internal object IosArchive {
 
     private val base get() = store.finalRoot.substringBeforeLast('/')
 
-    /**
-     * Rebuildable data lives in `Library/Caches` (#61). Builds before #61 kept `derived/v1` in
-     * Application Support, which the janitor removes whole ([StorageRole.LegacyDerived]).
-     */
+    /** Rebuildable data lives in `Library/Caches` (#61). */
     val roots: StorageRoots by lazy {
         StorageRoots(
             mapOf(
@@ -169,7 +166,6 @@ internal object IosArchive {
                 StorageRole.Partials to store.partialRoot,
                 StorageRole.ClockAnchors to clockAnchorsRoot,
                 StorageRole.Derived to "${cachesDirectory()}/${ArchiveLayout.DERIVED}",
-                StorageRole.LegacyDerived to "$base/derived",
                 StorageRole.Temp to "$base/${AtomicFiles.TEMP_DIR}",
                 StorageRole.Exports to IosExportSpace.temporaryRoot(),
                 StorageRole.FeedBlocks to "${cachesDirectory()}/feed-blocks",

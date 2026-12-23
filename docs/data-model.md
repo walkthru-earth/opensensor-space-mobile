@@ -321,7 +321,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Class | Directories | Janitor |
 | --- | --- | --- |
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
-| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`) | old derived temps, a `derived/` left in `filesDir` or Application Support by an older build (removed whole), then the derived quota |
+| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`) | the derived quota |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
 | Settings | `datastore/` | never deletes |
 
@@ -350,8 +350,8 @@ what is left after the map cap and the 16 MiB block cap (`derivedQuotaWithin`). 
 (`derived_quota_bytes`, `map_cache_bytes`, `SettingsRepository.setRetention`), and a missing or negative
 value reads as the default. Both apps read the derived quota from it at each enforcement and the map cap
 once at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
-oldest written first, until their total is under the cap, and keeps the manifests. A manifest, a temp
-or a file an older build left never counts, so it cannot hold the total over the cap. A missing day
+oldest written first, until their total is under the cap, and keeps the manifests. Any other
+file, a manifest included, never counts, so it cannot hold the total over the cap. A missing day
 file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
 and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
 the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
@@ -363,11 +363,7 @@ then lists and zips the day files inside
 fails to build is not listed, a day an older app built and a waiting file still holds is left out
 (`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
-no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
-are never read or exported, and the quota skips them. The History cache size in Settings counts
-them, so Clear History cache removes them with the day files (`DerivedQuota.clear`), and iOS may purge
-them with the rest of Caches before that. There is no startup migration (owner decision 14, no backward
-compatibility).
+no manifest alone (#395).
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt
