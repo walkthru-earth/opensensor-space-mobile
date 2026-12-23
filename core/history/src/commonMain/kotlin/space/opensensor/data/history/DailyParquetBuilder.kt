@@ -253,6 +253,9 @@ object DailyParquetBuilder {
             starts += first
             opened += one
         }
+        // Every row is kept or dropped by now. The keys of a 1 s day take 3 MB, and a local that is no longer
+        // read may stay reachable until this function returns, so they are dropped here (#98).
+        seen.clear()
         // The checks run on the kept rows in timeline order, and flag them in the tiers before these roll up.
         val rowFlags = qc.flags(keptUtc, kept)
         val buckets = aggregator?.buckets().orEmpty()

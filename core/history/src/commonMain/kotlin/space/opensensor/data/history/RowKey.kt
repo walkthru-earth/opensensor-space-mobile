@@ -74,6 +74,16 @@ class RowKeys internal constructor(private val hasher: (Long, Long) -> Long) {
         return true
     }
 
+    /** Forgets every key and frees their arrays. */
+    fun clear() {
+        hashes = LongArray(INITIAL)
+        boots = LongArray(INITIAL)
+        sequences = LongArray(INITIAL)
+        used = BooleanArray(INITIAL)
+        mask = INITIAL - 1
+        size = 0
+    }
+
     private fun slot(h: Long): Int = (h xor (h ushr 32)).toInt() and mask
 
     private fun grow() {
