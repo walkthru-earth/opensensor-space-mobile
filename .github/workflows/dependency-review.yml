@@ -1,0 +1,24 @@
+# Fails a pull request that adds a dependency with a known vulnerability of high severity or above.
+# It reads GitHub's dependency graph, which must be enabled in the repository settings. The graph covers
+# GitHub Actions and tools/ci/requirements.txt. It does not cover Gradle dependencies, which would need a
+# dependency submission job.
+# Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
+name: dependency-review
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
