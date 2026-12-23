@@ -73,11 +73,11 @@ import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
+import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
-import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.touchTarget
-import space.opensensor.family.air.moodOf
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_touch
 import space.opensensor.history.resources.history_archive
@@ -136,6 +136,7 @@ import space.opensensor.history.resources.info_history_body2
 import space.opensensor.history.resources.info_history_body4
 import space.opensensor.history.resources.info_history_body5
 import space.opensensor.history.resources.info_history_body5_simple
+import space.opensensor.history.resources.info_history_scale_source
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
 import space.opensensor.units.UnitFormatter
@@ -302,7 +303,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
 }
 
 @Composable
-private fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
+internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
     val archiveTitle = stringResource(Res.string.history_archive)
     val files = state.files
     SectionCard(
@@ -314,8 +315,7 @@ private fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
                     stringResource(Res.string.info_history_body1),
                     stringResource(Res.string.info_history_body2),
                     stringResource(Res.string.info_history_body4),
-                    stringResource(colourInfoRes(level)),
-                    pm25CorrectionInfo(),
+                    *metricInfo(pickerMetrics(state.availableMetrics, level), level).toTypedArray(),
                 ),
             )
         },
@@ -349,6 +349,25 @@ internal fun pickerMetrics(available: List<MetricSpec>, level: DetailLevel): Lis
     if (level.detailed) return available
     val shown = available.filter { it.primary }.ifEmpty { available.filterNot { it.auxiliary } }.ifEmpty { available }
     return Metrics.withoutViewedRaw(shown)
+}
+
+/**
+ * The info lines about the metrics History [listed], none for a board they do not apply to. The PM
+ * colours for a WHO scale, the source of every other scale above Simple, whose steps are named beside each
+ * value anyway, and the humidity correction for a raw or corrected PM2.5.
+ */
+@Composable
+internal fun metricInfo(listed: List<MetricSpec>, level: DetailLevel): List<String> {
+    val separator = listSeparator()
+    val lines = ArrayList<String>()
+    if (listed.any { it.whoScale != null }) lines += stringResource(colourInfoRes(level))
+    if (level.detailed) {
+        for ((source, metrics) in listed.filter { it.whoScale == null && it.banded }.groupBy { it.healthScale?.source.orEmpty() }) {
+            lines += stringResource(Res.string.info_history_scale_source, metrics.map { metricLabel(it) }.joinToString(separator), source)
+        }
+    }
+    if (listed.any { metricLabelRes(it) != null }) lines += pm25CorrectionInfo()
+    return lines
 }
 
 /** The archive info line about PM colours. Simple never names WHO. */
@@ -442,7 +461,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     }
 }
 
-/** What the touched column says: slot in local time, value with its mood and WHO step in words, peak, coverage, estimated or not. */
+/** What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not. */
 @Composable
 private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
     val zone = state.zone
@@ -463,20 +482,17 @@ private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Unit
         }
         val m = c.mean
         val unit = state.metric.unit
-        val language = preferredLanguage()
+        val words = stepWords(state.metric, stepNamed)
         if (m == null) {
             slot + " · " + stringResource(Res.string.history_no_readings_short)
         } else {
-            val mood = state.metric.moodOf(m.toDouble())
-            listOfNotNull(
-                slot,
-                fmtValue(units.value(m, unit)) + " " + units.unit(unit),
-                // Simple names the mood only, never the WHO step.
-                mood?.let { if (stepNamed) listOfNotNull(it.titleText(), state.metric.stepName(m.toDouble(), language)).joinToString(" · ") else it.titleText() },
-                c.max?.takeIf { it > m * 1.15f }?.let { stringResource(Res.string.history_peak_value, fmtValue(units.value(it, unit))) },
+            val value = state.metric.valueText(m, units) + " " + units.unit(unit)
+            val rest = listOfNotNull(
+                c.max?.takeIf { it > m * 1.15f }?.let { stringResource(Res.string.history_peak_value, state.metric.valueText(it, units)) },
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
-            ).joinToString(" · ")
+            )
+            (listOf(slot, value) + words(m.toDouble()) + rest).joinToString(" · ")
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.
@@ -491,30 +507,27 @@ private fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Unit
 @Composable
 private fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean) {
     // Moods and colours read the SI value. Only the printed number converts.
-    val unit = s.metric.unit
     val noValue = stringResource(Res.string.history_no_value)
-    // The value colours carry the mood, so each figure also states it in words.
-    val meanMood = s.mean?.let { s.metric.moodOf(it.toDouble()) }
-    val peakMood = s.max?.let { s.metric.moodOf(it.toDouble()) }
-    val language = preferredLanguage()
-    val meanState = meanMood?.let { mood -> listOfNotNull(mood.titleText(), s.mean?.let { s.metric.stepName(it.toDouble(), language) }.takeIf { stepNamed }).joinToString(", ") }
-    val peakState = peakMood?.let { mood -> listOfNotNull(mood.titleText(), s.max?.let { s.metric.stepName(it.toDouble(), language) }.takeIf { stepNamed }).joinToString(", ") }
+    // The value colours carry the step, so each figure also states it in words.
+    val words = stepWords(s.metric, stepNamed)
+    val meanState = s.mean?.let { words(it.toDouble()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val peakState = s.max?.let { words(it.toDouble()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.semantics(mergeDescendants = true) { meanState?.let { stateDescription = it } }) {
             Eyebrow(stringResource(Res.string.history_average))
             Text(
-                s.mean?.let { fmtValue(units.value(it, unit)) } ?: noValue,
+                s.mean?.let { s.metric.valueText(it, units) } ?: noValue,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = meanMood?.textColorOnSurface() ?: MaterialTheme.colorScheme.onSurface,
+                color = s.metric.valueTextColor(s.mean?.toDouble()),
             )
         }
         Column(Modifier.semantics(mergeDescendants = true) { peakState?.let { stateDescription = it } }) {
             Eyebrow(stringResource(Res.string.history_peak))
             Text(
-                s.max?.let { fmtValue(units.value(it, unit)) } ?: noValue,
+                s.max?.let { s.metric.valueText(it, units) } ?: noValue,
                 style = MaterialTheme.typography.headlineSmall,
-                color = peakMood?.textColorOnSurface() ?: MaterialTheme.colorScheme.onSurface,
+                color = s.metric.valueTextColor(s.max?.toDouble()),
             )
         }
         Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {

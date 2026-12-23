@@ -52,6 +52,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.history.ChartAxes
 import space.opensensor.data.history.ChartAxis
@@ -64,8 +65,6 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.spokenList
-import space.opensensor.family.air.AirMood
-import space.opensensor.family.air.moodOf
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_bars_title
 import space.opensensor.history.resources.chart_guideline_24h
@@ -77,10 +76,19 @@ import space.opensensor.history.resources.chart_highest_at
 import space.opensensor.history.resources.chart_mean_daily
 import space.opensensor.history.resources.chart_mean_hourly
 import space.opensensor.history.resources.chart_mean_weekly
+import space.opensensor.history.resources.chart_scale_limit
+import space.opensensor.history.resources.chart_scale_line
+import space.opensensor.history.resources.chart_scale_period
 import space.opensensor.history.resources.chart_who_24h
 import space.opensensor.history.resources.history_estimated_time
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_week_of
+import space.opensensor.history.resources.period_days
+import space.opensensor.history.resources.period_hours
+import space.opensensor.history.resources.period_minutes
+import space.opensensor.history.resources.period_months
+import space.opensensor.history.resources.period_weeks
+import space.opensensor.history.resources.period_years
 import space.opensensor.settings.DetailLevel
 import space.opensensor.units.UnitConversion
 import space.opensensor.units.UnitFormatter
@@ -89,14 +97,16 @@ import space.opensensor.units.displayAxisTicks
 import space.opensensor.units.formatFixed
 import space.opensensor.units.tickDecimals
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Mean columns (hourly, daily or weekly, see [averagingNote]) on a neutral background, each bar
- * coloured by its own WHO 2021 step, so a week reads at a glance. The y axis starts at zero and, for
- * PM2.5 and PM10, its top snaps up to a WHO edge ([ChartAxes.of]) so the dashed, labelled 24-hour
- * guideline line is always in view. A peak whisker sits inside each slot, coverage is opacity,
+ * coloured by its own step of the metric's scale, so a week reads at a glance. The y axis starts at zero and, for
+ * a metric with a scale, its top snaps up to a scale edge ([ChartAxes.of]) so the dashed, labelled line
+ * at the first edge, WHO's 24-hour guideline for PM2.5 and PM10, is always in view. A peak whisker sits inside each slot, coverage is opacity,
  * estimated-time slots are hollow with a dashed outline, and the axis follows the 95th percentile:
  * outliers are clipped to a small cap that states their value. Touch or drag to inspect a slot.
  * Axis margins are measured from the labels, so large font sizes never clip them, labels that would
@@ -104,8 +114,7 @@ import kotlin.math.roundToInt
  * to a shorter one ([fitGuideLabel]) so it never leaves the canvas.
  *
  * Screen readers get a summary, then one node per bar with a reading, in time order, naming the
- * slot, the mean with its unit, its mood and its WHO step (step only above Simple) and estimated
- * time. Activating a bar selects it, as a touch does.
+ * slot, the mean with its unit, its step in words ([stepWords]) and estimated time. Activating a bar selects it, as a touch does.
  *
  * Pure common Compose (a [TextMeasurer], never a platform canvas), the same chart on Android and iOS.
  * Time runs left to right in every language.
@@ -130,7 +139,7 @@ fun BandColumnChart(
     /** A bar's name for a screen reader when [xLabels] replace time, null to read its value only. */
     barSlot: ((HistoryColumn) -> String)? = null,
     /** The guideline label and its shorter fallbacks, longest first. The first that fits is drawn. */
-    guideLabels: List<String> = guidelineLabels(level),
+    guideLabels: List<String> = guidelineLabels(metric, level),
 ) = BoxWithConstraints(modifier.fillMaxWidth().height(height).semantics { isTraversalGroup = true }) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -146,9 +155,9 @@ fun BandColumnChart(
 
     val axis = remember(columns, metric) { ChartAxes.of(columns, metric) }
     val yMax = axis.max
-    val guideline = ChartAxes.guidelineOf(metric)?.takeIf { it <= yMax }
+    val guideline = ChartAxes.guidelineOf(metric)?.takeIf { it in axis.min..yMax }
     // Geometry, data and bands stay on the SI values. Ticks are chosen round in the unit shown.
-    val yTicks = remember(axis, metric.unit, units.system) { yAxisTicks(axis, metric.unit, units.system) }
+    val yTicks = remember(axis, metric.unit, metric.decimals, units.system) { yAxisTicks(axis, metric.unit, units.system, metric.decimals) }
     val xTicks = remember(xLabels, range, fromS, toS, zone) { xLabels ?: timeTicks(range, fromS, toS, zone) }
     // Every label the canvas draws, measured and placed once, so a large font size never clips one.
     val canvasSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -156,7 +165,7 @@ fun BandColumnChart(
         layoutChartLabels(measurer, canvasSize, axis, fromS, toS, yTicks, xTicks, guideline, guideLabels, labelStyle, capStyle, guideStyle, gapPx)
     }
     val margins = labels.margins
-    // The spoken chart: what it shows and its highest bar with the WHO step, built from the same data.
+    // The spoken chart: what it shows and its highest bar with its step, built from the same data.
     // A file strip (xLabels) has file indices, not times, so its bars take their names from [barSlot].
     val slot: (@Composable (HistoryColumn) -> String)? = if (xLabels == null) {
         { c -> slotLabel(c, range, zone) }
@@ -167,18 +176,11 @@ fun BandColumnChart(
     val bars = readableBars(columns)
     val separator = listSeparator()
     val estimated = stringResource(Res.string.history_estimated_time)
-    val moodTitles = AirMood.entries.associateWith { it.titleText() }
-    val language = preferredLanguage()
+    val words = stepWords(metric, level.detailed)
     val spoken = bars.map { c ->
         val m = c.mean ?: 0f
-        listOfNotNull(
-            slot?.invoke(c),
-            fmtValue(units.value(m, metric.unit)) + " " + units.unit(metric.unit),
-            metric.moodOf(m.toDouble())?.let { moodTitles[it] },
-            // Simple names the mood only, never the WHO step.
-            if (level.detailed) metric.stepName(m.toDouble(), language) else null,
-            estimated.takeIf { c.estimated },
-        ).let { spokenList(it, separator) }
+        val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
+        spokenList(listOfNotNull(slot?.invoke(c), value) + words(m.toDouble()) + listOfNotNull(estimated.takeIf { c.estimated }), separator)
     }
 
     Canvas(
@@ -303,7 +305,7 @@ fun BandColumnChart(
                 }
                 drawPath(cap, color)
                 if (labelCap[ci]) {
-                    val layout = measurer.measure(fmtAxis(units.value(peak ?: m, metric.unit)), capStyle)
+                    val layout = measurer.measure(metric.valueText(peak ?: m, units), capStyle)
                     val tw = layout.size.width.toFloat()
                     put(DrawnLabel(LabelKind.CAP, layout, Offset((x0 + w / 2 - tw / 2).coerceIn(plot.left, max(plot.left, plot.right - tw)), 0f)))
                 }
@@ -539,8 +541,9 @@ internal fun readableBars(columns: List<HistoryColumn>): List<HistoryColumn> =
     columns.filter { it.mean?.isFinite() == true }.sortedBy { it.startS }
 
 /**
- * What each column of [range] averages, and whether the WHO 24-hour guideline line is drawn for
- * [metric]. Stated under the chart, because a 1-hour mean is read against a 24-hour value.
+ * What each column of [range] averages, and what the dashed line of [metric]'s scale is. A scale that is
+ * not WHO names its first step, whose upper edge the line marks, and the averaging period it gives.
+ * Stated under the chart, because a 1-hour mean may be read against a 24-hour value.
  */
 @Composable
 fun averagingNote(range: HistoryRange, metric: MetricSpec, level: DetailLevel = DetailLevel.DETAILED): String {
@@ -551,7 +554,13 @@ fun averagingNote(range: HistoryRange, metric: MetricSpec, level: DetailLevel = 
             HistoryRange.YEAR -> Res.string.chart_mean_weekly
         },
     )
-    return if (ChartAxes.guidelineOf(metric) != null) mean + " " + stringResource(guidelineNoteRes(level)) else mean
+    val scale = metric.healthScale ?: return mean
+    if (metric.whoScale != null) return mean + " " + stringResource(guidelineNoteRes(level))
+    return listOfNotNull(
+        mean,
+        scale.names.firstOrNull()?.let { stringResource(Res.string.chart_scale_line, it.get(preferredLanguage())) },
+        scale.period?.let { periodText(it) }?.let { stringResource(Res.string.chart_scale_period, it) },
+    ).joinToString(" ")
 }
 
 /**
@@ -568,36 +577,83 @@ internal fun chartSummary(
     slot: (@Composable (HistoryColumn) -> String)?,
 ): String = spokenList(listOf(title, chartHighest(columns, metric, units, stepNamed, slot) ?: stringResource(Res.string.history_no_readings_short)), listSeparator())
 
-/** The label on the guideline line and its shorter fallbacks, longest first. Simple never names WHO. */
+/** The WHO label on the guideline line and its shorter fallbacks, longest first. Simple never names WHO. */
 internal fun guidelineLabelsRes(level: DetailLevel): List<StringResource> = listOfNotNull(
     Res.string.chart_who_24h.takeIf { level.detailed },
     Res.string.chart_guideline_24h,
     Res.string.chart_guideline_short,
 )
 
-/** The guideline label texts for [level], longest first, the chart draws the first that fits. */
+/**
+ * The label texts of [metric]'s dashed line, longest first, the chart draws the first that fits. A scale
+ * that is not WHO names its own first step and period. Empty without a scale or a step name.
+ */
 @Composable
-fun guidelineLabels(level: DetailLevel): List<String> = guidelineLabelsRes(level).map { stringResource(it) }
+fun guidelineLabels(metric: MetricSpec, level: DetailLevel): List<String> {
+    val scale = metric.healthScale ?: return emptyList()
+    if (metric.whoScale != null) return guidelineLabelsRes(level).map { stringResource(it) }
+    val first = scale.names.firstOrNull()?.get(preferredLanguage()) ?: return emptyList()
+    val limit = stringResource(Res.string.chart_scale_limit, first)
+    val period = scale.period?.let { periodText(it) }
+    return listOfNotNull(period?.let { spokenList(listOf(limit, it), listSeparator()) }, limit)
+}
 
-/** The note under the chart about the dashed line. Simple never names WHO. */
+/** An averaging period in words, such as "8 hours", or null for one with no single whole unit. */
+@Composable
+internal fun periodText(period: String): String? {
+    val (count, unit) = periodOf(period) ?: return null
+    return pluralStringResource(
+        when (unit) {
+            PeriodUnit.MINUTES -> Res.plurals.period_minutes
+            PeriodUnit.HOURS -> Res.plurals.period_hours
+            PeriodUnit.DAYS -> Res.plurals.period_days
+            PeriodUnit.WEEKS -> Res.plurals.period_weeks
+            PeriodUnit.MONTHS -> Res.plurals.period_months
+            PeriodUnit.YEARS -> Res.plurals.period_years
+        },
+        count,
+        count,
+    )
+}
+
+internal enum class PeriodUnit { MINUTES, HOURS, DAYS, WEEKS, MONTHS, YEARS }
+
+/** The count and unit of an ISO 8601 duration with one part, `PT8H` or `P1Y`. One day reads as 24 hours, as guidelines state it. */
+internal fun periodOf(period: String): Pair<Int, PeriodUnit>? {
+    val (count, unit) = Regex("^P(T?\\d+[A-Z])$").matchEntire(period)?.groupValues?.get(1)?.let { it.dropLast(1) to it.last() } ?: return null
+    val timed = count.startsWith("T")
+    val n = count.removePrefix("T").toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return when {
+        timed && unit == 'M' -> n to PeriodUnit.MINUTES
+        timed && unit == 'H' -> n to PeriodUnit.HOURS
+        timed -> null
+        unit == 'D' -> if (n == 1) 24 to PeriodUnit.HOURS else n to PeriodUnit.DAYS
+        unit == 'W' -> n to PeriodUnit.WEEKS
+        unit == 'M' -> n to PeriodUnit.MONTHS
+        unit == 'Y' -> n to PeriodUnit.YEARS
+        else -> null
+    }
+}
+
+/** The WHO note under the chart about the dashed line. Simple never names WHO. */
 internal fun guidelineNoteRes(level: DetailLevel): StringResource = if (level.detailed) Res.string.chart_guideline_note else Res.string.chart_guideline_note_simple
 
-/** The highest mean of [columns] with the time [slot] names (when given) and its WHO step, null without readings. */
+/** The highest mean of [columns] with the time [slot] names (when given) and its step, null without readings. */
 @Composable
 internal fun chartHighest(
     columns: List<HistoryColumn>,
     metric: MetricSpec,
     units: UnitFormatter,
-    /** False leaves out the WHO step, for Simple. */
+    /** False leaves out a WHO step, for Simple. The step of any other scale is always named. */
     stepNamed: Boolean = true,
     slot: (@Composable (HistoryColumn) -> String)?,
 ): String? {
     val top = columns.filter { it.mean?.isFinite() == true }.maxByOrNull { it.mean ?: Float.NEGATIVE_INFINITY }
     val mean = top?.mean ?: return null
-    val value = fmtValue(units.value(mean, metric.unit))
+    val value = metric.valueText(mean, units)
     val unit = units.unit(metric.unit)
     val highest = if (slot != null) stringResource(Res.string.chart_highest_at, value, unit, slot(top)) else stringResource(Res.string.chart_highest, value, unit)
-    val step = if (stepNamed) metric.stepName(mean.toDouble(), preferredLanguage()) else null
+    val step = if (stepNamed || metric.whoScale == null) metric.stepName(mean.toDouble(), preferredLanguage()) else null
     return spokenList(listOfNotNull(highest, step), listSeparator())
 }
 
@@ -625,30 +681,25 @@ internal fun DrawScope.drawLabel(layout: TextLayoutResult, x: Float, baseline: F
 
 /**
  * Y-axis gridlines as `(SI position, label)`. A unit shown as is keeps the SI ticks from
- * [ChartAxes] (min to max by step). A converted unit gets round ticks in the shown unit at the same
+ * [ChartAxes] (min to max by step), each with the decimals its step needs. A converted unit gets round ticks in the shown unit at the same
  * density, each mapped back to SI with [UnitConversion.toSource], so 0 to 40 °C reads 40, 60, 80, 100 °F.
  */
-internal fun yAxisTicks(axis: ChartAxis, unit: String, system: UnitSystem): List<Pair<Float, String>> {
+internal fun yAxisTicks(axis: ChartAxis, unit: String, system: UnitSystem, columnDecimals: Int = 0): List<Pair<Float, String>> {
     if (!UnitConversion.converts(unit, system)) {
-        val out = ArrayList<Pair<Float, String>>()
-        var v = axis.min
-        while (v <= axis.max + 1e-3f) {
-            out += v to fmtAxis(v)
-            v += axis.step
-        }
-        return out
+        if (axis.step <= 0f) return emptyList()
+        // Multiples of the step, never a running sum, so 0.1 steps do not drift past the top.
+        val last = floor(axis.span / axis.step + 1e-3f).toInt()
+        return (0..last).map { k -> axis.min + k * axis.step }.map { it to fmtAxis(it.toDouble(), axis.step.toDouble()) }
     }
     val target = if (axis.step > 0f) (axis.span / axis.step).roundToInt() + 1 else 5
     val ticks = displayAxisTicks(axis.min.toDouble(), axis.max.toDouble(), unit, system, target.coerceIn(3, 9))
-    val decimals = if (ticks.size >= 2) tickDecimals(ticks[1].shown - ticks[0].shown) else UnitConversion.displayDecimals(unit, system) ?: 0
+    val decimals = if (ticks.size >= 2) tickDecimals(ticks[1].shown - ticks[0].shown) else UnitConversion.displayDecimals(unit, system, columnDecimals) ?: 0
     return ticks.map { it.source.toFloat() to formatFixed(it.shown, decimals) }
 }
 
-/** A whole axis value without decimals, any other with one. */
-internal fun fmtAxis(v: Float): String = if (v == kotlin.math.round(v)) v.toInt().toString() else formatFixed(v.toDouble(), 1)
-
-/** A reading: whole from 100 up, one decimal below. */
-internal fun fmtValue(v: Float): String = if (v >= 100) v.toInt().toString() else formatFixed(v.toDouble(), 1)
+/** An axis value on a grid of [step]. A whole one without decimals, any other with the decimals of the step. */
+internal fun fmtAxis(v: Double, step: Double): String =
+    if (abs(v - v.roundToLong()) < 1e-6 * max(1.0, abs(v))) v.roundToLong().toString() else formatFixed(v, tickDecimals(step).coerceAtLeast(1))
 
 /** X ticks of a time span: every 6 hours for a day, daily for a week, weekly for a month, every 61 days for a year. */
 internal fun timeTicks(range: HistoryRange, fromS: Long, toS: Long, zone: TimeZone): List<Pair<Long, String>> {

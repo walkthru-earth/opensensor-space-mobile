@@ -44,6 +44,7 @@ import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.history.BandColumnChart
 import space.opensensor.ui.components.LocalUnits
+import space.opensensor.units.UnitFormatter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -174,11 +175,16 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            if (a != null) stringResource(R.string.file_chart_stats, fmt1(units.value(a.mean, u)), units.unit(u), fmt1(units.value(a.min, u)), fmt1(units.value(a.max, u))) else stringResource(R.string.file_chart_no_valid, metricLabel(metric)),
+            if (a != null) stringResource(R.string.file_chart_stats, fileValue(a.mean, metric, units), units.unit(u), fileValue(a.min, metric, units), fileValue(a.max, metric, units)) else stringResource(R.string.file_chart_no_valid, metricLabel(metric)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
-private fun fmt1(v: Float): String = if (v == Math.rint(v.toDouble()).toFloat()) v.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, v)
+/**
+ * A value of the picked file by the average rule of [UnitFormatter.formatAverage]. The mean, minimum
+ * and maximum share it, so one line shows one precision.
+ */
+internal fun fileValue(v: Float, metric: MetricSpec, units: UnitFormatter): String =
+    units.formatAverage(v.toDouble(), metric.unit, metric.decimals, metric.healthScale?.edges.orEmpty())

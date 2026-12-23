@@ -12,15 +12,16 @@ import kotlin.test.assertTrue
 class WhoCueTest {
     @Test
     fun eachWhoStepFillsMoreOfItsMarkThanTheOneBefore() {
-        val shares = WhoStep.entries.map(::whoStepShare)
+        val shares = WhoStep.entries.map { stepShare(it.ordinal, WhoStep.entries.size) }
         assertTrue(shares.zipWithNext().all { (a, b) -> b > a }, "shares $shares")
         assertTrue(shares.first() >= 0.3f, "the cleanest step stays visible")
         assertEquals(1f, shares.last())
     }
 
     @Test
-    fun aMetricWithoutAWhoScaleFillsTheWholeMark() {
-        assertEquals(1f, whoStepShare(null))
+    fun aMetricWithoutAScaleFillsTheWholeMark() {
+        assertEquals(1f, stepShare(null, 6))
+        assertEquals(1f, ScaleFixture.metric(scale = null).shareOf(0.3))
     }
 
     @Test

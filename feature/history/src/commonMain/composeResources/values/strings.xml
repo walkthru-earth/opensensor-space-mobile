@@ -102,4 +102,34 @@
         <item quantity="one">%1$d area</item>
         <item quantity="other">%1$d areas</item>
     </plurals>
+    <!-- A published scale that is not WHO. The scale's own first step name, then its averaging period in words. -->
+    <string name="chart_scale_limit">%1$s, upper limit</string>
+    <string name="chart_scale_line">The dashed line is the upper limit of %1$s.</string>
+    <string name="chart_scale_period">The scale is made for means over %1$s.</string>
+    <!-- The metrics on the scale, then the address it is published at. -->
+    <string name="info_history_scale_source">The colours of %1$s follow the scale published at %2$s.</string>
+    <plurals name="period_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="period_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="period_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="period_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="period_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="period_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
 </resources>

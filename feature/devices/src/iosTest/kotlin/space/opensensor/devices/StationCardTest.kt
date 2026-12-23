@@ -99,7 +99,7 @@ class StationCardTest {
         runComposeUiTest {
             mainClock.autoAdvance = false
             show(1f) { KnownRow(row.copy(rssi = null, archive = glance), DetailLevel.SIMPLE, onClick = {}) }
-            val config = onNode(hasText("12 µg", substring = true), useUnmergedTree = true).fetchSemanticsNode().config
+            val config = onNode(hasText("12.3 µg", substring = true), useUnmergedTree = true).fetchSemanticsNode().config
             result = config[SemanticsProperties.Text].joinToString() to config[SemanticsProperties.ContentDescription].joinToString()
         }
         return result!!
@@ -112,7 +112,7 @@ class StationCardTest {
             val (shown, spoken) = archiveLine(synced)
             assertTrue("/⁠" in shown, "the shown unit can wrap after its slash in '$shown'")
             assertTrue('⁠' !in spoken, "the spoken line carries a word joiner, '$spoken'")
-            assertTrue("12 µg/m³" in spoken, "the spoken line has the value, '$spoken'")
+            assertTrue("12.3 µg/m³" in spoken, "the spoken line has the value, '$spoken'")
         }
     }
 

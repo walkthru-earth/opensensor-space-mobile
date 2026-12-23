@@ -44,11 +44,7 @@ import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
-import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.designsystem.spokenList
-import space.opensensor.family.air.AirMood
-import space.opensensor.family.air.moodOf
-import space.opensensor.family.air.stepOf
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.chart_calendar_title
 import space.opensensor.history.resources.chart_days_with_readings
@@ -57,16 +53,16 @@ import space.opensensor.units.UnitFormatter
 
 /**
  * A month or a year as a calendar of local days: one cell per day, weeks as columns, Monday at the
- * top, coloured by the WHO step of the day's mean (neutral ink without a WHO scale) and faded by its
- * coverage. The colour is never the only cue. A day fills its cell from the bottom by its WHO step
- * ([whoStepShare]), and every cell has an `outline` border that keeps 3 to 1 against the card. Empty
+ * top, coloured by the step of the day's mean (neutral ink without a scale) and faded by its
+ * coverage. The colour is never the only cue. A day fills its cell from the bottom by its step
+ * ([shareOf]), and every cell has an `outline` border that keeps 3 to 1 against the card. Empty
  * days are plain cells, estimated days dashed. Tap a day to open it. Month rows are at least
  * [MONTH_ROW] tall, so each day is a full touch target. Month labels run along the top, and a label
  * that would run into the one before it is left out, so long or large month names never overlap.
  *
  * Screen readers get a summary of the calendar, then one button per day the tap opens, in date order,
- * naming the date, the mean with its mood and WHO step (step only when `showStep`, Simple never
- * names WHO), and estimated time. Those buttons are
+ * naming the date, the mean with its step in words ([stepWords], a WHO step only when `showStep`, Simple
+ * never names WHO), and estimated time. Those buttons are
  * semantics only (no pointer input), so a finger still lands on the canvas as before.
  */
 @Composable
@@ -107,8 +103,7 @@ internal fun CalendarHeatmap(
         chartHighest(days.filter { it.startS >= fromS && it.startS < toS }, metric, units, stepNamed = showStep) { c -> formatEpoch(c.startS, zone, DAY_SPOKEN) },
     ).let { spokenList(it, separator) }
     val estimated = stringResource(Res.string.history_estimated_time)
-    val moodTitles = AirMood.entries.associateWith { it.titleText() }
-    val language = preferredLanguage()
+    val words = stepWords(metric, showStep)
 
     Box(modifier.fillMaxWidth().height(heightDp).semantics { isTraversalGroup = true }) {
         Canvas(
@@ -157,8 +152,8 @@ internal fun CalendarHeatmap(
                     if (m != null) {
                         val color = metric.valueColor(m.toDouble(), muted)
                         val alpha = 0.5f + 0.5f * col.coverage
-                        // The fill rises from the bottom of the cell by the day's WHO step.
-                        val fillH = sz.height * whoStepShare(metric.stepOf(m.toDouble()))
+                        // The fill rises from the bottom of the cell by the day's step.
+                        val fillH = sz.height * metric.shareOf(m.toDouble())
                         val fillTop = Offset(x0, y0 + sz.height - fillH)
                         drawRoundRect(color.copy(alpha = if (col.estimated) alpha * 0.3f else alpha), fillTop, Size(sz.width, fillH), radius)
                         val dash = if (col.estimated) PathEffect.dashPathEffect(floatArrayOf(3f, 3f)) else null
@@ -196,14 +191,11 @@ internal fun CalendarHeatmap(
                         // Only days with a reading get a button (P68). Empty days stay out of the swipe order.
                         val col = readable[startS] ?: continue
                         val m = col.mean ?: continue
-                        val mood = metric.moodOf(m.toDouble())
-                        val description = listOfNotNull(
-                            formatEpoch(startS, zone, DAY_SPOKEN),
-                            fmtValue(units.value(m, metric.unit)) + " " + units.unit(metric.unit),
-                            mood?.let { moodTitles[it] },
-                            if (showStep) metric.stepName(m.toDouble(), language) else null,
-                            estimated.takeIf { col.estimated },
-                        ).let { spokenList(it, separator) }
+                        val value = metric.valueText(m, units) + " " + units.unit(metric.unit)
+                        val description = spokenList(
+                            listOf(formatEpoch(startS, zone, DAY_SPOKEN), value) + words(m.toDouble()) + listOfNotNull(estimated.takeIf { col.estimated }),
+                            separator,
+                        )
                         val order = (week * 7 + dow).toFloat()
                         Box(
                             Modifier

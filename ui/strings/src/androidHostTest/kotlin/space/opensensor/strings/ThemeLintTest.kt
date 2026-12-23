@@ -32,6 +32,9 @@ class ThemeLintTest {
         "feature/discover/src/commonMain/kotlin/space/opensensor/discover/DiscoverScreen.kt shape",
         // A colour the sensor declares in its template, parsed from its hex string.
         "feature/today/src/commonMain/kotlin/space/opensensor/today/GenericCards.kt colour",
+        // The colour hint a published scale gives its step, parsed from its hex string.
+        "feature/devices/src/commonMain/kotlin/space/opensensor/devices/DeviceRows.kt colour",
+        "feature/history/src/commonMain/kotlin/space/opensensor/history/HistoryColors.kt colour",
     )
 
     @Test
