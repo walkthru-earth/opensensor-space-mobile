@@ -386,7 +386,8 @@ The checks read them in place through `RowValues`. The keys that find duplicate 
 first hour is written. A source that cannot be reopened, or whose row count changed, fails the
 daily file and is listed in `failedSources`. A source that fails after some of its rows were counted makes
 the pass read the other sources again without it, so the tiers never hold a part of a file, and a copy of its
-rows in another file counts. Row keys use a 64-bit hash with exact comparison
+rows in another file counts. The first read is let go before the second one starts, so a failed file does not
+raise the peak. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
 **one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are
 written as `TIMESTAMP(MICROS, UTC)`, whatever the source stored, so a day that mixes older NANOS files and current MICROS files still has one

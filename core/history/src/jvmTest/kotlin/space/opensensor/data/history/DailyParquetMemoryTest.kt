@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.history.parquet.ByteArrayReader
+import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetSink
@@ -97,6 +99,12 @@ class DailyParquetMemoryTest {
         }
     }
 
+    /** [checks] with the heap probed around each, one probed check per check. */
+    private fun probedChecks(checks: RowChecks, probe: Probe): RowChecks {
+        val probed = HashMap<RowCheck, RowCheck>()
+        return RowChecks { t -> checks.of(t).map { c -> probed.getOrPut(c) { ProbedCheck(c, probe) } } }
+    }
+
     private class Measured(val peakBytes: Long, val bytes: ByteArray, val millis: Long)
 
     /**
@@ -107,8 +115,7 @@ class DailyParquetMemoryTest {
      */
     private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
         val probe = Probe()
-        val probedChecks = HashMap<RowCheck, RowCheck>()
-        val ran = if (!probed || checks === RowChecks.NONE) checks else RowChecks { t -> checks.of(t).map { c -> probedChecks.getOrPut(c) { ProbedCheck(c, probe) } } }
+        val ran = if (!probed || checks === RowChecks.NONE) checks else probedChecks(checks, probe)
         var writes = 0
         var opens = 0
         val out = MemorySinkProbe { if (probed && writes++ % 16 == 0) probe.sample() }
@@ -220,4 +227,53 @@ class DailyParquetMemoryTest {
 
     @Test
     fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("1 s cadence", 900)
+
+    /** The peak in bytes while the tiers of [files] are read with the installed checks, the file at [bad] failing on close. */
+    private fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
+        val probe = Probe()
+        val checks = probedChecks(RowChecks.INSTALLED, probe)
+        var opens = 0
+        val sources = files.mapIndexed { f, (record, bytes) ->
+            DailyParquetSource(record) {
+                if (opens++ % 4 == 0) probe.sample()
+                val reader = ByteArrayReader(bytes)
+                if (f != bad) {
+                    ParquetFile.open(reader, record.name)
+                } else {
+                    ParquetFile.open(
+                        object : ByteReader by reader {
+                            override fun close(): Unit = throw IllegalStateException("lost")
+                        },
+                        record.name,
+                    )
+                }
+            }
+        }
+        val baseline = probe.used()
+        val pass = DayPass.run(files.first().first.thing, epochDay, sources, null, 0, templates = CoreS3Files, checks = checks)
+        probe.sample()
+        val rowsPerFile = checkNotNull(files.first().first.rows).toInt()
+        val good = files.size - if (bad == null) 0 else 1
+        assertEquals(good * rowsPerFile, pass.buckets.filter { it.resolution == Resolution.DAY }.sumOf { it.rows })
+        assertEquals(listOfNotNull(bad?.let { files[it].first }), pass.failedSources)
+        assertEquals(if (bad == null) files.size else files.size + good, opens)
+        return probe.peak - baseline
+    }
+
+    @Test
+    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() {
+        val epochDay = 20_000L
+        val files = day(epochDay, 900)
+        val good = tierReadPeak(files, epochDay, bad = null)
+        val failed = tierReadPeak(files, epochDay, bad = files.size / 2)
+        println("DailyParquetMemoryTest 1 s cadence read for the tiers: peak ${good / 1024} KiB, with one failed file ${failed / 1024} KiB")
+        // Measured at about 12.5 MB for both. A second read that keeps the first one reachable takes about 18.9 MB.
+        assertTrue("all good $good", good < READ_LIMIT)
+        assertTrue("one failed $failed", failed < READ_LIMIT)
+    }
+
+    private companion object {
+        /** What reading a 1 s day of 96 files for its tiers may hold, with or without a failed file. */
+        const val READ_LIMIT = 15L * 1024 * 1024
+    }
 }
