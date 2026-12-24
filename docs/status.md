@@ -7,10 +7,14 @@
 ## Evidence
 
 Each cell gives the date and commit of the newest recorded evidence for that feature, or "not run".
-The gate runs every host and simulator test on each commit. A host or simulator cell names the
-newest change to that feature that passed them. A phone cell needs a run of that feature on that
-phone. An install and launch alone counts only for the install row. When the record names no
-build commit, the cell gives the commit that recorded the run, marked "rec.".
+A phone cell needs a run of that feature on that phone. An install and launch alone counts only for
+the install row. When the record names no build commit, the cell gives the commit that recorded the
+run, marked "rec.".
+
+The host and simulator cells are older records, not the state of `main`. The gate runs every host
+and simulator test on each commit, so the
+[verify run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/workflows/verify.yml)
+of a commit is the proof for that commit.
 
 | Feature | Host tests | iOS simulator | OnePlus 7 Pro | iPhone 16 Pro |
 | --- | --- | --- | --- | --- |
@@ -66,31 +70,65 @@ build commit, the cell gives the commit that recorded the run, marked "rec.".
 
 ## Open phone runs
 
-Open issues that need a phone run.
+The steps for the owner are in
+[#390](https://github.com/walkthru-earth/opensensor-space-mobile/issues/390). Open issues that need a phone run.
 
 - [#59](https://github.com/walkthru-earth/opensensor-space-mobile/issues/59), sync stability for
   proto 3. The preparation, resume and large LIST repairs have host tests in `CollectionControllerTest`
   and `LinkSessionTest` and no phone run.
 - [#84](https://github.com/walkthru-earth/opensensor-space-mobile/issues/84), the iOS Bluetooth
   queue split on hardware.
-- [#98](https://github.com/walkthru-earth/opensensor-space-mobile/issues/98), inspector memory and
-  weak link READ windows on a 2 GB phone.
-- [#266](https://github.com/walkthru-earth/opensensor-space-mobile/issues/266), a board sidecar and
-  Collection from firmware #145 against the phone's rebuild.
-- [#272](https://github.com/walkthru-earth/opensensor-space-mobile/issues/272), the Site page and
-  card against a board with firmware #148 and one without, a refused link or deployment ID, Arabic
-  text at the 64 byte cap, and the readback after Save.
-- [#263](https://github.com/walkthru-earth/opensensor-space-mobile/issues/263), a moving Thing as a
-  track of cells.
+- [#98](https://github.com/walkthru-earth/opensensor-space-mobile/issues/98), memory of the file inspector
+  and of a History rebuild on a 2 GB phone, and READ windows on a weak link.
+- [#114](https://github.com/walkthru-earth/opensensor-space-mobile/issues/114), the screen reader walk.
+- [#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154), large text on Android.
 - [#264](https://github.com/walkthru-earth/opensensor-space-mobile/issues/264), the phone's res 8
   cell sent to a board.
-- [#302](https://github.com/walkthru-earth/opensensor-space-mobile/issues/302), a user opened link
-  kept when an iOS Auto-sync step is cancelled.
+- [#300](https://github.com/walkthru-earth/opensensor-space-mobile/issues/300), Wi-Fi speed on an iPhone.
+- [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389), the first fit of the
+  Discover map on a small phone in landscape and after a rotation.
 - [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228), the phone as a
   Thing, blocked.
 
-Other checks owed, with no issue of their own.
+Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ran on a phone.
 
+- Update of a real install to database version 8 with the archive kept. A LAN token still stored as plain
+  text is cleared and read again over paired Bluetooth. Then Clear History cache, and note how long History takes to
+  rebuild ([#420](https://github.com/walkthru-earth/opensensor-space-mobile/pull/420),
+  [#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)).
+- A file with the lean columns, written by a real board, in Files, History and Today
+  ([#423](https://github.com/walkthru-earth/opensensor-space-mobile/pull/423)).
+- A sync over a weak Bluetooth link. Read the READ window lines of the logcat tag `SyncEngine`, and see that a sync
+  that saved every file sends no second LIST
+  ([#424](https://github.com/walkthru-earth/opensensor-space-mobile/pull/424),
+  [#441](https://github.com/walkthru-earth/opensensor-space-mobile/pull/441)).
+- Every PM reading and the battery voltage row on each board, the set bits of a status column in the file
+  details, and the History scale of each metric. A native reader checks the Arabic uptime units
+  ([#426](https://github.com/walkthru-earth/opensensor-space-mobile/pull/426),
+  [#431](https://github.com/walkthru-earth/opensensor-space-mobile/pull/431),
+  [#432](https://github.com/walkthru-earth/opensensor-space-mobile/pull/432),
+  [#437](https://github.com/walkthru-earth/opensensor-space-mobile/pull/437)).
+- Discover with the live feed, with the switch off and with no network, on both phones
+  ([#428](https://github.com/walkthru-earth/opensensor-space-mobile/pull/428),
+  [#436](https://github.com/walkthru-earth/opensensor-space-mobile/pull/436)).
+- The daily export asks once, also when the app is killed while it asks
+  ([#439](https://github.com/walkthru-earth/opensensor-space-mobile/pull/439)).
+- The minified release APK, a phone in 16 KB page mode, and Near me and Use phone location on a phone without
+  a location service ([#440](https://github.com/walkthru-earth/opensensor-space-mobile/pull/440)).
+- The share dialogs of [#429](https://github.com/walkthru-earth/opensensor-space-mobile/pull/429) by eye. Its
+  upload and Moving steps are in the list below.
+
+Not a phone check, but also unproven on 2026-12-24. No `v*` tag has run through `release.yml`, no scheduled run of the two
+nightly iOS workflows is recorded, and the retry of an unstarted iOS job has not been seen on a real run
+([build-and-release.md](build-and-release.md#releases)).
+
+Other checks owed, with no open issue of their own.
+
+- A board sidecar and Collection from firmware #145 against the phone's rebuild (#266).
+- The Site page and card against a board with firmware #148 and one without, a refused link or
+  deployment ID, Arabic text at the 64 byte cap, and the readback after Save (#272).
+- A moving Thing as a track of cells (#263).
+- A user opened link kept when an iOS Auto-sync step is cancelled (#302).
 - Sensor clock, token and Wi-Fi sync. The clock after a power cut, the token after a sensor reset,
   Wi-Fi sync switched back on below Developer, no Local Network prompt outside the Scan tap, and
   Wi-Fi browsing after an iOS update.
@@ -129,7 +167,8 @@ Other checks owed, with no issue of their own.
 
 ## Recent changes, host and simulator only
 
-No phone run of these changes is recorded.
+No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
+the concern docs can replace what it says.
 
 - 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
   `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat
@@ -220,6 +259,12 @@ No phone run of these changes is recorded.
   draft, part and commit requests within 511 bytes. The Device settings Cloud upload card sets the
   target, tests it, turns it on after consent and forgets it. The Bluetooth only guard covers every
   upload key on both phones. Host tests only. No board answers the pages yet, so no phone run.
+- 2026-11-19, part of #350. The bundled templates are byte copies of opensensor-space-firmware
+  a5545b4 `docs/shared/templates`, and CI checks out the firmware at that commit. The CoreS3
+  dictionary is `f4f81218…`, which adds `lst` to LIVE, and its profile follows it. The templates
+  carry column titles, decimals, groups and a primary column. LIVE `utc` is read through the
+  template `live_keys` as the column `event_time_utc_us`, not as a header field. The registry is a
+  byte copy of stac-opensensor main `204365f`.
 - 2026-11-18, metrics from template hints and the registry. `AppProfile.derive` builds labels,
   decimals, display units, scales and the primary from the template hints, the Thing Collection and
   the bundled property and scale registries. Bundled profiles only overlay the family, hero and
@@ -231,12 +276,6 @@ No phone run of these changes is recorded.
   union. A served template joins the metric union (`MetricCatalog`), so its columns aggregate into
   tiers and show in Files and Stations with no app change. History opens on the Thing's own
   primary.
-- 2026-11-19, part of #350. The bundled templates are byte copies of opensensor-space-firmware
-  a5545b4 `docs/shared/templates`, and CI checks out the firmware at that commit. The CoreS3
-  dictionary is `f4f81218…`, which adds `lst` to LIVE, and its profile follows it. The templates
-  carry column titles, decimals, groups and a primary column. LIVE `utc` is read through the
-  template `live_keys` as the column `event_time_utc_us`, not as a header field. The registry is a
-  byte copy of stac-opensensor main `204365f`.
 - 2026-11-18, #301. iOS Files offers Share daily files, as Android does. The zip holds
   `derived/v1/<thing>/day=….parquet` and manifests under the Android entry names. Evicted days are
   built again first, and the derived quota is paused until the zip is staged. `IosDailyFilesTest`
