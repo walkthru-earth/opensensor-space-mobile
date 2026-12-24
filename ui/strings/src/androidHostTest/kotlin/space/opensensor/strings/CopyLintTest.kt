@@ -103,6 +103,14 @@ class CopyLintTest {
         assertEquals(emptySet(), listed - now, "repeated-values.txt lists repeats that are gone, remove or update those lines")
     }
 
+    /** Why a sync ended is worded once, beside `SyncEndReason.text()` and `cardText()` (#305). */
+    @Test
+    fun syncEndWordsLiveOnlyInTheSharedCatalogue() {
+        val found = Catalogues.all().filter { !Catalogues.relative(it).startsWith("ui/strings/") }
+            .flatMap { file -> Catalogues.parse(file).keys.filter { "sync_end_" in it }.map { "${Catalogues.relative(file)} $it" } }
+        assertEquals(emptyList(), found, "sync ending words belong in :ui:strings")
+    }
+
     /**
      * A listed key says the same words in every catalogue that holds it, in every language and plural
      * form, so the notification never drifts from the screens. Android escapes an apostrophe with a

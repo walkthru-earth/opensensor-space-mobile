@@ -100,7 +100,7 @@ or a transport refuses for now (`ResumeOutcome.WAITING`), it is tried again afte
 Leaving the screen holds the queue (`holdInterrupted`). Forget and a deliberate disconnect
 (`SensorCollections.stop`) drop it. A Bluetooth resume yields to a page reopened over Bluetooth
 for another sensor and is dropped (`ResumeOutcome.SKIPPED`). Today shows how a run ended
-(`SyncMood` STOPPED or FAILED with one `SyncEndLine`), and its Stop ends only this phone's running
+(`SyncMood` STOPPED or FAILED with one `syncEndLine`), and its Stop ends only this phone's running
 sync, never a worker's.
 
 ## Planner (`SyncPlanner`)

@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.SyncProgress
@@ -179,21 +178,6 @@ import space.opensensor.today.resources.sync_button
 import space.opensensor.today.resources.sync_button_running
 import space.opensensor.today.resources.sync_caught_up
 import space.opensensor.today.resources.sync_empty
-import space.opensensor.today.resources.sync_end_bluetooth_off
-import space.opensensor.today.resources.sync_end_busy
-import space.opensensor.today.resources.sync_end_interrupted
-import space.opensensor.today.resources.sync_end_link_lost
-import space.opensensor.today.resources.sync_end_no_space
-import space.opensensor.today.resources.sync_end_other
-import space.opensensor.today.resources.sync_end_out_of_range
-import space.opensensor.today.resources.sync_end_pairing
-import space.opensensor.today.resources.sync_end_permission
-import space.opensensor.today.resources.sync_end_stopped
-import space.opensensor.today.resources.sync_end_storage
-import space.opensensor.today.resources.sync_end_token_rejected
-import space.opensensor.today.resources.sync_end_token_rotated
-import space.opensensor.today.resources.sync_end_update_firmware
-import space.opensensor.today.resources.sync_end_wifi_access
 import space.opensensor.today.resources.sync_estimated_detail
 import space.opensensor.today.resources.sync_explain
 import space.opensensor.today.resources.sync_ready
@@ -539,7 +523,7 @@ internal fun SmartSyncCard(
                         SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
                         SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
                         SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
-                        SyncMood.STOPPED, SyncMood.FAILED -> stringResource((syncEndLine(sync, level) ?: SyncEndLine.OTHER).text)
+                        SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()
                         SyncMood.READY -> pluralStringResource(Res.plurals.sync_ready, archive.files, archive.files)
                         SyncMood.EMPTY -> stringResource(Res.string.sync_empty)
                     },
@@ -590,25 +574,6 @@ internal fun SmartSyncCard(
         }
     }
 }
-
-private val SyncEndLine.text: StringResource
-    get() = when (this) {
-        SyncEndLine.STOPPED -> Res.string.sync_end_stopped
-        SyncEndLine.INTERRUPTED -> Res.string.sync_end_interrupted
-        SyncEndLine.BLUETOOTH_OFF -> Res.string.sync_end_bluetooth_off
-        SyncEndLine.PERMISSION_MISSING -> Res.string.sync_end_permission
-        SyncEndLine.PAIRING_REPAIR -> Res.string.sync_end_pairing
-        SyncEndLine.WIFI_ACCESS -> Res.string.sync_end_wifi_access
-        SyncEndLine.TOKEN_ROTATED -> Res.string.sync_end_token_rotated
-        SyncEndLine.TOKEN_REJECTED -> Res.string.sync_end_token_rejected
-        SyncEndLine.DEVICE_BUSY -> Res.string.sync_end_busy
-        SyncEndLine.OUT_OF_RANGE -> Res.string.sync_end_out_of_range
-        SyncEndLine.UPDATE_FIRMWARE -> Res.string.sync_end_update_firmware
-        SyncEndLine.NO_SPACE -> Res.string.sync_end_no_space
-        SyncEndLine.STORAGE_ERROR -> Res.string.sync_end_storage
-        SyncEndLine.LINK_LOST -> Res.string.sync_end_link_lost
-        SyncEndLine.OTHER -> Res.string.sync_end_other
-    }
 
 private fun Long.toPluralCount(): Int = coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 

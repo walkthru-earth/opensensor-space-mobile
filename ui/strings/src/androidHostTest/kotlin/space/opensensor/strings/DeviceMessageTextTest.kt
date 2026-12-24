@@ -28,10 +28,22 @@ import space.opensensor.strings.resources.msg_reconnecting
 import space.opensensor.strings.resources.msg_saved_after_reboot
 import space.opensensor.strings.resources.msg_sync_aborted
 import space.opensensor.strings.resources.msg_sync_end_bluetooth_off
+import space.opensensor.strings.resources.msg_sync_end_busy
+import space.opensensor.strings.resources.msg_sync_end_interrupted
+import space.opensensor.strings.resources.msg_sync_end_link_lost
+import space.opensensor.strings.resources.msg_sync_end_no_space
+import space.opensensor.strings.resources.msg_sync_end_out_of_range
+import space.opensensor.strings.resources.msg_sync_end_pairing_card
+import space.opensensor.strings.resources.msg_sync_end_permission
+import space.opensensor.strings.resources.msg_sync_end_storage
+import space.opensensor.strings.resources.msg_sync_end_token_rejected_developer
+import space.opensensor.strings.resources.msg_sync_end_token_rotated_developer
+import space.opensensor.strings.resources.msg_sync_end_update_firmware
 import space.opensensor.strings.resources.msg_sync_end_wifi_access
 import space.opensensor.strings.resources.msg_sync_finished
 import space.opensensor.strings.resources.msg_sync_stopped
 import space.opensensor.strings.resources.msg_unplaced
+import space.opensensor.strings.resources.msg_up_to_date
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.resources.unit_kilobytes
 import space.opensensor.strings.resources.unit_megabytes
@@ -105,14 +117,35 @@ class DeviceMessageTextTest {
         assertDistinct(UnavailableKind.entries.map { DeviceMessage.BluetoothUnavailable(it).text() })
     }
 
+    /** Every reason with its message, then its card and Developer card only where they differ. */
     @Test
-    fun `a sync ending names its reason and shares the pairing and stop lines`() {
-        assertEquals(UiText.Resource(Res.string.msg_sync_end_bluetooth_off), DeviceMessage.SyncEnded(SyncEndReason.BLUETOOTH_OFF).text())
-        assertEquals(UiText.Resource(Res.string.msg_sync_end_wifi_access), DeviceMessage.SyncEnded(SyncEndReason.TOKEN_ROTATED).text())
-        assertEquals(UiText.Resource(Res.string.msg_sync_end_wifi_access), DeviceMessage.SyncEnded(SyncEndReason.TOKEN_REJECTED).text())
-        assertEquals(UiText.Resource(Res.string.conn_pairing_repair), DeviceMessage.SyncEnded(SyncEndReason.PAIRING_REPAIR).text())
-        assertEquals(UiText.Resource(Res.string.msg_sync_stopped), DeviceMessage.SyncEnded(SyncEndReason.STOPPED).text())
-        assertEquals(UiText.Resource(Res.string.msg_sync_aborted), DeviceMessage.SyncEnded(SyncEndReason.OTHER).text())
+    fun `a sync ending reads the same in the message and on the card`() {
+        val message = mapOf(
+            SyncEndReason.COMPLETED to Res.string.msg_up_to_date,
+            SyncEndReason.STOPPED to Res.string.msg_sync_stopped,
+            SyncEndReason.INTERRUPTED to Res.string.msg_sync_end_interrupted,
+            SyncEndReason.BLUETOOTH_OFF to Res.string.msg_sync_end_bluetooth_off,
+            SyncEndReason.PERMISSION_MISSING to Res.string.msg_sync_end_permission,
+            SyncEndReason.PAIRING_REPAIR to Res.string.conn_pairing_repair,
+            SyncEndReason.TOKEN_ROTATED to Res.string.msg_sync_end_wifi_access,
+            SyncEndReason.TOKEN_REJECTED to Res.string.msg_sync_end_wifi_access,
+            SyncEndReason.DEVICE_BUSY to Res.string.msg_sync_end_busy,
+            SyncEndReason.OUT_OF_RANGE to Res.string.msg_sync_end_out_of_range,
+            SyncEndReason.UPDATE_FIRMWARE to Res.string.msg_sync_end_update_firmware,
+            SyncEndReason.NO_SPACE to Res.string.msg_sync_end_no_space,
+            SyncEndReason.STORAGE_ERROR to Res.string.msg_sync_end_storage,
+            SyncEndReason.LINK_LOST to Res.string.msg_sync_end_link_lost,
+            SyncEndReason.OTHER to Res.string.msg_sync_aborted,
+        )
+        val card = message + (SyncEndReason.PAIRING_REPAIR to Res.string.msg_sync_end_pairing_card)
+        val developerCard = card +
+            (SyncEndReason.TOKEN_ROTATED to Res.string.msg_sync_end_token_rotated_developer) +
+            (SyncEndReason.TOKEN_REJECTED to Res.string.msg_sync_end_token_rejected_developer)
+        SyncEndReason.entries.forEach { reason ->
+            assertEquals(UiText.Resource(message.getValue(reason)), DeviceMessage.SyncEnded(reason).text(), reason.name)
+            assertEquals(UiText.Resource(card.getValue(reason)), reason.cardText(developer = false), reason.name)
+            assertEquals(UiText.Resource(developerCard.getValue(reason)), reason.cardText(developer = true), reason.name)
+        }
     }
 
     private fun assertDistinct(items: List<Any>) = assertEquals(items.size, items.toSet().size)

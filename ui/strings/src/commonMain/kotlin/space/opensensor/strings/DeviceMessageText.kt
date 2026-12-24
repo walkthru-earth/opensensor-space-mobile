@@ -80,8 +80,11 @@ import space.opensensor.strings.resources.msg_sync_end_interrupted
 import space.opensensor.strings.resources.msg_sync_end_link_lost
 import space.opensensor.strings.resources.msg_sync_end_no_space
 import space.opensensor.strings.resources.msg_sync_end_out_of_range
+import space.opensensor.strings.resources.msg_sync_end_pairing_card
 import space.opensensor.strings.resources.msg_sync_end_permission
 import space.opensensor.strings.resources.msg_sync_end_storage
+import space.opensensor.strings.resources.msg_sync_end_token_rejected_developer
+import space.opensensor.strings.resources.msg_sync_end_token_rotated_developer
 import space.opensensor.strings.resources.msg_sync_end_update_firmware
 import space.opensensor.strings.resources.msg_sync_end_wifi_access
 import space.opensensor.strings.resources.msg_sync_finished
@@ -173,25 +176,36 @@ fun DeviceMessage.text(): UiText = when (this) {
 }
 
 /** One line per way a sync can end, for the snackbar, the notification and the iOS sync line. */
-fun SyncEndReason.text(): UiText = UiText.of(
-    when (this) {
-        SyncEndReason.COMPLETED -> Res.string.msg_up_to_date
-        SyncEndReason.STOPPED -> Res.string.msg_sync_stopped
-        SyncEndReason.INTERRUPTED -> Res.string.msg_sync_end_interrupted
-        SyncEndReason.BLUETOOTH_OFF -> Res.string.msg_sync_end_bluetooth_off
-        SyncEndReason.PERMISSION_MISSING -> Res.string.msg_sync_end_permission
-        SyncEndReason.PAIRING_REPAIR -> Res.string.conn_pairing_repair
-        // The token renews quietly on the next Bluetooth connection, so both say only that.
-        SyncEndReason.TOKEN_ROTATED, SyncEndReason.TOKEN_REJECTED -> Res.string.msg_sync_end_wifi_access
-        SyncEndReason.DEVICE_BUSY -> Res.string.msg_sync_end_busy
-        SyncEndReason.OUT_OF_RANGE -> Res.string.msg_sync_end_out_of_range
-        SyncEndReason.UPDATE_FIRMWARE -> Res.string.msg_sync_end_update_firmware
-        SyncEndReason.NO_SPACE -> Res.string.msg_sync_end_no_space
-        SyncEndReason.STORAGE_ERROR -> Res.string.msg_sync_end_storage
-        SyncEndReason.LINK_LOST -> Res.string.msg_sync_end_link_lost
-        SyncEndReason.OTHER -> Res.string.msg_sync_aborted
-    },
+fun SyncEndReason.text(): UiText = UiText.of(words().message)
+
+/** The line of the Today card. Only [developer] names the Wi-Fi token, which renews on its own. */
+fun SyncEndReason.cardText(developer: Boolean): UiText = words().let { UiText.of(if (developer) it.developerCard else it.card) }
+
+/** The words of one ending. The card repeats the message unless it needs a shorter or a more technical line. */
+private class SyncEndWords(
+    val message: StringResource,
+    val card: StringResource = message,
+    val developerCard: StringResource = card,
 )
+
+private fun SyncEndReason.words(): SyncEndWords = when (this) {
+    SyncEndReason.COMPLETED -> SyncEndWords(Res.string.msg_up_to_date)
+    SyncEndReason.STOPPED -> SyncEndWords(Res.string.msg_sync_stopped)
+    SyncEndReason.INTERRUPTED -> SyncEndWords(Res.string.msg_sync_end_interrupted)
+    SyncEndReason.BLUETOOTH_OFF -> SyncEndWords(Res.string.msg_sync_end_bluetooth_off)
+    SyncEndReason.PERMISSION_MISSING -> SyncEndWords(Res.string.msg_sync_end_permission)
+    SyncEndReason.PAIRING_REPAIR -> SyncEndWords(Res.string.conn_pairing_repair, card = Res.string.msg_sync_end_pairing_card)
+    // The token renews quietly on the next Bluetooth connection, so both say only that below Developer.
+    SyncEndReason.TOKEN_ROTATED -> SyncEndWords(Res.string.msg_sync_end_wifi_access, developerCard = Res.string.msg_sync_end_token_rotated_developer)
+    SyncEndReason.TOKEN_REJECTED -> SyncEndWords(Res.string.msg_sync_end_wifi_access, developerCard = Res.string.msg_sync_end_token_rejected_developer)
+    SyncEndReason.DEVICE_BUSY -> SyncEndWords(Res.string.msg_sync_end_busy)
+    SyncEndReason.OUT_OF_RANGE -> SyncEndWords(Res.string.msg_sync_end_out_of_range)
+    SyncEndReason.UPDATE_FIRMWARE -> SyncEndWords(Res.string.msg_sync_end_update_firmware)
+    SyncEndReason.NO_SPACE -> SyncEndWords(Res.string.msg_sync_end_no_space)
+    SyncEndReason.STORAGE_ERROR -> SyncEndWords(Res.string.msg_sync_end_storage)
+    SyncEndReason.LINK_LOST -> SyncEndWords(Res.string.msg_sync_end_link_lost)
+    SyncEndReason.OTHER -> SyncEndWords(Res.string.msg_sync_aborted)
+}
 
 /** A refused key names its settings card, never the wire key. */
 private fun configRejected(key: String): StringResource = when (ConfigFields.groupOf(key)) {
