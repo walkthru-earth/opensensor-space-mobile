@@ -52,8 +52,8 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
 
     /**
      * [spec] as the tiers hold it for a thing of [template], the [union] metric of its id bound to that
-     * template ([MetricSpec.inTemplate]) and shown with [spec]'s own label
-     * and sensor, the spec the tiers aggregate each file of that template with.
+     * template ([MetricSpec.inTemplate]) and shown with [spec]'s own label,
+     * sensor and health scale, the spec the tiers aggregate each file of that template with.
      * Null when [template] stores the column in another unit or rolls it up another way, since its files
      * then add no buckets under that id. [spec] itself when the union has no metric of its id, and the
      * tiers then hold no buckets for it, so a reader gets an empty series rather than a wrong one.

@@ -4,10 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.local.database.MetricBucket
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.ObservedProperty
+import space.opensensor.model.TemplateKey
 
 class LatestDaysTest {
     init {
@@ -48,6 +52,21 @@ class LatestDaysTest {
         // Only humidity has data, so humidity is its main metric, never a PM2.5 day without rows.
         assertEquals(AirMetrics.HUMIDITY.id, out.getValue("empty").metric.id)
         assertNull(out["none"])
+    }
+
+    @Test
+    fun `a thing is judged by its own board`() {
+        val bundled = BundledCatalog.templates.first()
+        val pollen = bundled.copy(
+            key = TemplateKey("ce".repeat(32), "ce".repeat(32)),
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) else it },
+        )
+        for (metrics in listOf(Metrics.catalogOf(listOf(bundled, pollen)), Metrics.catalogOf(listOf(pollen, bundled)))) {
+            val rows = metrics.map { m -> if (m.id == AirFamily.PM25) listOf(day("air", m.id, 86_400, 80f), day("pollen", m.id, 86_400, 80f)) else emptyList() }
+            val out = latestDays(rows, metrics, mapOf("air" to bundled, "pollen" to pollen))
+            assertEquals(WhoGuidelines.PM25_ID, out.getValue("air").metric.healthScale?.id)
+            assertNull(out.getValue("pollen").metric.healthScale)
+        }
     }
 
     @Test

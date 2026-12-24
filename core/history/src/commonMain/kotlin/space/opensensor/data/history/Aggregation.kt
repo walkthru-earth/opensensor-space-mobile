@@ -81,8 +81,8 @@ class Aggregator(
     private val m = metrics.size
     private val rollups: Array<Aggregate> = Array(m) { metrics[it].aggregate }
 
-    /** The [MetricSpec.cleanable] metrics, which get a [RowChecks.cleanId] companion (#91). */
-    internal val cleaned: IntArray = metrics.indices.filter { metrics[it].cleanable }.toIntArray()
+    /** The [MetricSpec.keepsClean] metrics, which get a [RowChecks.cleanId] companion (#91). */
+    internal val cleaned: IntArray = metrics.indices.filter { metrics[it].keepsClean }.toIntArray()
     private val c = cleaned.size
 
     /** The stored column [cleaned] metric [j] reads its value from. */

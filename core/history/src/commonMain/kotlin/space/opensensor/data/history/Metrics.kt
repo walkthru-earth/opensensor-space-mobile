@@ -91,6 +91,8 @@ data class MetricSpec(
     val sensorName: String? = null,
     /** How it reads the stored row check of its sensor (#91), or null when no check judges its column. */
     val check: MetricCheck? = null,
+    /** True in a union where some board's metric of this id is [cleanable], see [keepsClean]. */
+    val cleanOnSomeBoard: Boolean = false,
 ) {
     init {
         require(healthScale == null || healthScale.unit == unit) { "a health scale reads only its own unit ($unit)" }
@@ -123,11 +125,19 @@ data class MetricSpec(
      */
     val cleanable: Boolean get() = banded && aggregate == Aggregate.MEAN && check != null
 
+    /** True when the tiers keep the clean mean of this metric, for whichever board of a union judges it. */
+    val keepsClean: Boolean get() = cleanable || cleanOnSomeBoard
+
     /** True when [other] is the same quantity from the same sensor, as a column and its corrected view are. */
     fun sameSource(other: MetricSpec): Boolean = property == other.property && procedure == other.procedure
 
-    /** This metric with the words [own] shows it with on one Thing, its label, decimals, sensor, check, basis and primary flag. */
-    internal fun shownAs(own: MetricSpec): MetricSpec = copy(
+    /**
+     * This metric as [own] shows it on one Thing, with its label, decimals, sensor, check, basis and primary
+     * flag, and judged by its property and scale. Where [own] stores another unit or rolls up another way
+     * the values are not its own, so they have no scale.
+     */
+    internal fun shownAs(own: MetricSpec): MetricSpec = (if (own.sourceUnit == sourceUnit && own.aggregate == aggregate) copy(unit = own.unit, healthScale = own.healthScale) else copy(healthScale = null)).copy(
+        property = own.property,
         label = own.label,
         labels = own.labels,
         procedure = own.procedure,
@@ -360,7 +370,9 @@ object Metrics {
      * Every metric of [templates] under their derived profiles and [families], each id once,
      * in the order of [templates] and then of each template's metrics, the auxiliary ones last. Where
      * two boards describe one column, the first keeps its unit and aggregate and the plausible ranges
-     * join. A board that stores it otherwise gives it no values ([MetricSpec.inTemplate]).
+     * join. A board that stores it otherwise gives it no values ([MetricSpec.inTemplate]). Where the boards
+     * differ in its health scale or property it has no scale here, and each board brings its own back
+     * ([MetricSpec.shownAs]).
      */
     fun catalogOf(templates: List<BoardTemplate>, families: List<SensorFamily> = this.families): List<MetricSpec> =
         merge(templates.map { of(it, families = families) }).sortedBy { it.auxiliary }
@@ -369,7 +381,7 @@ object Metrics {
      * [metrics] in the stable order a picker lists them for a Thing of [template]. The metrics
      * [template] defines come first, in its own order, then the rest in the order of [metrics], and the
      * auxiliary ones last. Each metric [template] defines shows as that template names it, with its own
-     * label, sensor and primary flag, since two boards may give one column to different sensors. A null
+     * label, sensor, health scale and primary flag, since two boards may give one column to different sensors. A null
      * [template] keeps [metrics] and their order, the auxiliary ones last.
      */
     fun pickerOrder(metrics: List<MetricSpec>, template: BoardTemplate?): List<MetricSpec> {
@@ -390,6 +402,8 @@ object Metrics {
                     label = if (known.labels == null && spec.labels != null) spec.label else known.label,
                     labels = known.labels ?: spec.labels,
                     check = known.check ?: spec.check,
+                    healthScale = known.healthScale?.takeIf { it == spec.healthScale && known.property == spec.property },
+                    cleanOnSomeBoard = known.keepsClean || spec.keepsClean,
                 )
             }
         }

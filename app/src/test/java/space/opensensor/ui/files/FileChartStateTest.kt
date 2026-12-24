@@ -2,6 +2,7 @@ package space.opensensor.ui.files
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import space.opensensor.data.history.ArchiveQueryResult
@@ -12,7 +13,11 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.family.air.WhoGuidelines
+import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.ObservedProperty
+import space.opensensor.model.TemplateKey
 
 class FileChartStateTest {
     init {
@@ -36,6 +41,20 @@ class FileChartStateTest {
     private val raw get() = catalog.single { it.id == AirMetrics.PM25.id }
 
     private fun summary(name: String) = FileSummary(name, 1, 1, 0L, 0L, emptyMap())
+
+    @Test
+    fun `a file value is judged by its own board`() {
+        val bundled = BundledCatalog.templates.first()
+        val pollen = bundled.copy(
+            key = TemplateKey("ce".repeat(32), "ce".repeat(32)),
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) else it },
+        )
+        for (union in listOf(Metrics.catalogOf(listOf(bundled, pollen)), Metrics.catalogOf(listOf(pollen, bundled)))) {
+            fun shown(board: BoardTemplate) = fileChartMetrics(emptyList(), detailed = true, union, board).single { it.id == AirFamily.PM25 }
+            assertNull(shown(pollen).healthScale)
+            assertEquals(WhoGuidelines.PM25_ID, shown(bundled).healthScale?.id)
+        }
+    }
 
     @Test
     fun `old thing results cannot appear while the new thing is loading`() {

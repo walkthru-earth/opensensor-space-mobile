@@ -23,8 +23,10 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.Pm25Basis
+import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.ObservedProperty
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,6 +147,21 @@ class TodayFormatTest {
         // no tier holds this column and Today must not label buckets with it.
         assertEquals(emptyList(), metrics.filter { it.id == AirFamily.PM25 }, "a column in another unit is not tiered")
         metrics.forEach { assertEquals(MetricCatalog.shared.tiered(it, other), it, "${it.id} is the spec the tiers aggregate") }
+    }
+
+    /** The bundled boards come first, and their PM2.5 of the same column name is on the WHO scale. */
+    @Test
+    fun todaySoFarJudgesAColumnByItsOwnBoard() {
+        val bundled = BundledCatalog.template(WAVESHARE.dict!!)!!
+        val desc = "ce".repeat(32)
+        val pollen = bundled.copy(
+            key = TemplateKey(bundled.dict, desc),
+            datastreams = bundled.datastreams.filter { it.name == AirFamily.PM25 }.map { it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) },
+            primary = AirFamily.PM25,
+        )
+        val info = WAVESHARE.copy(thing = "st-1", desc = desc.take(TemplateKey.DESC_PREFIX_HEX))
+        assertEquals(listOf(null), todayMetrics(DeviceCapabilities.from(info, listOf(pollen))).map { it.healthScale })
+        assertEquals(WhoGuidelines.PM25_ID, todayMetrics(DeviceCapabilities.from(WAVESHARE)).first().healthScale?.id)
     }
 
     @Test

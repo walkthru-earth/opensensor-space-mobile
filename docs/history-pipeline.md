@@ -224,6 +224,10 @@ and no two sensors merge. Where sensors of a board share a property, `SensorName
 sensor in the label of every column of those sensors, spelled as the template title spells it. The names come
 from the template, so a board with one sensor per quantity shows none and no code names a board.
 `pickerOrder` and `MetricCatalog.observe` show each metric of the union as the Thing's own template names it.
+They also judge it by the property, unit and health scale of that template, on Today, History, Stations and Files.
+A metric its template gives no scale, or stores in another unit than the tiers hold, shows without a health
+colour or word. Where the boards of the union disagree, the union itself has no scale. The tiers keep the
+clean mean of a metric when any board judges it (`MetricSpec.keepsClean`).
 
 **Derived metrics come from sensor families.** A `SensorFamily` (`:core:model`) reads a template
 and returns `DerivedMetric`s, each a derived `Datastream` with a label in each language, a `RowFormula` over its
