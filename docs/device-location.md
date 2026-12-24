@@ -104,6 +104,17 @@ Location page shows a Fixed or Moving choice with an info icon. Firmware that do
 key never sees the choice, because it refuses a request with an unknown key. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
+A tap on Moving first reads pages 8 and 11 again (`DeviceUploadController.isOffNow`, 10 s at most). It is
+sent without a question only when page 8 says `up.on` is 0 and page 11 says `off`. Any other answer, a
+failed read or none asks first (`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a
+dated track of areas. A board that says it has no upload pages (`ERROR` 1 `page`) asks too, because one with
+upload answers the same while it starts, or when it had no memory for the upload settings. An answer
+read earlier never skips the question. The Cloud upload
+card says so for as long as a moving sensor uploads or may upload. The board stores only `up.on`, not which consent text the
+owner read, so this note also covers an upload turned on under an older text. On Files, sharing or
+saving asks first unless the footer of every file says `fixed` (`FilesController.mayLeave`). A daily export
+is judged by the source files its manifests name. A source that is gone, or a manifest that does not read,
+asks too.
 
 - Fixed is the default. The Thing stands in its chosen cell and every row writes source 1.
 - Moving hides the cell and Choose area. Each row takes the cell of the board's own GNSS fix, or

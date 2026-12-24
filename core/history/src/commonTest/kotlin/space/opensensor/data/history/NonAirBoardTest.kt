@@ -15,6 +15,7 @@ import space.opensensor.model.LocalizedText
 import space.opensensor.model.ObservedProperty
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
@@ -99,7 +100,7 @@ class NonAirBoardTest {
         override val columns = listOf(column)
         override val judged = setOf(column)
 
-        override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
+        override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size)
     }
 
     private fun board(id: String, vararg columns: Datastream) =

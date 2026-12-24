@@ -36,10 +36,23 @@ interface RowCheck {
     /**
      * One flag bitmask per row, 0 for a row no rule found anything on. A rule without its inputs does
      * not run, so 0 never says the row passed every rule. Rows come in time order. [timeMs] holds each
-     * row's event time in epoch milliseconds and [values] one array per [columns] entry, `NaN` for a
+     * row's event time in epoch milliseconds and [values] one column per [columns] entry, `NaN` for a
      * missing value.
      */
-    fun flags(timeMs: LongArray, values: List<DoubleArray>): IntArray
+    fun flags(timeMs: LongArray, values: List<RowValues>): IntArray
+}
+
+/**
+ * One column of a thing-day by row, `NaN` for a missing value. The builder keeps the day packed, so a
+ * check reads it row by row and never holds a copy of the column (#98).
+ */
+fun interface RowValues {
+    operator fun get(row: Int): Double
+
+    companion object {
+        /** The rows of [values], which is read in place. */
+        fun of(values: DoubleArray): RowValues = RowValues { values[it] }
+    }
 }
 
 /** One row's value of a derived datastream from its source columns. */

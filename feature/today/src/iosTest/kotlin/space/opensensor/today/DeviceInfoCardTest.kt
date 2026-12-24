@@ -11,6 +11,7 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.resources.Res
@@ -34,7 +35,7 @@ class DeviceInfoCardTest {
                 override val columns = listOf(column)
                 override val judged = setOf(column)
 
-                override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
+                override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size)
             },
         )
     }

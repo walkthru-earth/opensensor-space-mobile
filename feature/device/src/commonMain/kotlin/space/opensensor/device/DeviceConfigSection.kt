@@ -59,6 +59,9 @@ import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
 import space.opensensor.device.resources.lan_reconnect_ble
+import space.opensensor.device.resources.location_moving_upload_button
+import space.opensensor.device.resources.location_moving_upload_confirm
+import space.opensensor.device.resources.location_moving_upload_title
 import space.opensensor.device.resources.msg_board_action_sent
 import space.opensensor.device.resources.msg_sensor_busy
 import space.opensensor.device.resources.msg_sensor_failed
@@ -343,6 +346,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUpl
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
         DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, Res.string.upload_on_consent, Res.string.upload_on_button)
+        DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)

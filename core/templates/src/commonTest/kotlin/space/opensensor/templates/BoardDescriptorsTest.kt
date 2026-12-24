@@ -22,6 +22,7 @@ import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.LocalizedText
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.net.BlockStore
 import space.opensensor.net.MemoryBlockStore
@@ -141,7 +142,7 @@ class BoardDescriptorsTest {
                     override val columns = listOf(ds.name)
                     override val judged = setOf(ds.name)
 
-                    override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
+                    override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size)
                 }
             }
         }

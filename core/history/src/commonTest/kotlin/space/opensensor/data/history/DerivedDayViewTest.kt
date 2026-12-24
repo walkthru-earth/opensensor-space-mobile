@@ -27,6 +27,7 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.EpaPm25Correction
 import space.opensensor.family.air.QcFlags
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -320,7 +321,7 @@ class DerivedDayViewTest {
             override val key = ""
             override val columns = listOf(AirMetrics.PM25.column)
             override val judged = setOf(AirMetrics.PM25.column)
-            override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
+            override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
         }
         val thing = "humid-thing"
         val humidDay = HUMID_HOUR_S / 86_400

@@ -1,6 +1,7 @@
 package space.opensensor.family.air
 
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 
 /**
  * The [QcRules] of issue #91 as the [RowCheck] the daily builder runs on a thing-day of stored rows of
@@ -24,7 +25,7 @@ data class AirQc(
 
     override val columns: List<String> = listOf(pm1.orEmpty(), pm25, pm10.orEmpty(), rh.orEmpty()) + bins
 
-    override fun flags(timeMs: LongArray, values: List<DoubleArray>): IntArray {
+    override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray {
         val n = timeMs.size
         val counts = List(bins.size) { values[FIRST_BIN + it] }
         val width = IntArray(n) { i -> if (bins.isNotEmpty() && counts.all { it[i].isFinite() }) bins.size else -1 }
