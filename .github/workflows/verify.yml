@@ -134,6 +134,8 @@ jobs:
         run: |
           python3 tools/check_apk_abis.py app/build/outputs/apk/debug/app-debug.apk
           python3 tools/check_page_size.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Check the APK requires no new device feature
+        run: python3 tools/check_required_features.py app/build/outputs/apk/debug/app-debug.apk
       # The debug APK must still carry the demo sensor, so the release scan below has something to miss (#310).
       - name: Check the debug APK carries the demo sensor
         run: python3 tools/check_no_demo.py app/build/outputs/apk/debug/app-debug.apk --expect-present

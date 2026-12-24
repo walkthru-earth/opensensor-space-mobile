@@ -82,6 +82,17 @@
     <uses-feature
         android:name="android.software.companion_device_setup"
         android:required="false" />
+    <!--
+      Google Play hides the app from a device without a required feature. The coarse location permission
+      implies location, and the sticker scanner's own activity implies a portrait screen. The app works
+      without either. tools/check_required_features.py fails when a build requires anything new.
+    -->
+    <uses-feature
+        android:name="android.hardware.location"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.screen.portrait"
+        android:required="false" />
 
     <application
         android:name="space.opensensor.OpenSensorApplication"

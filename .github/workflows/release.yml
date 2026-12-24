@@ -255,6 +255,11 @@ jobs:
           python3 tools/check_apk_abis.py "${builds[@]}"
           python3 tools/check_page_size.py "${builds[@]}"
 
+      # The AAB has the same merged manifest.
+      - name: Check the release APK requires no new device feature
+        shell: bash
+        run: python3 tools/check_required_features.py "$APK"
+
       # The demo sensor is debug only (#310). Its classes and addresses must be in neither the dex nor the R8 mapping.
       - name: Check the release build has no demo sensor and no public readings
         shell: bash
