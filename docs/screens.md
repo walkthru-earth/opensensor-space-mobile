@@ -384,6 +384,8 @@ The Station page of one sensor, shared by both apps.
   the hero.
 - **Other sensors** (`OtherSensorsCard`) lists each other sensor with its own state and values. An absent
   one says "Not detected" with no values. One that is warming up, stale or failing shows n/a.
+  While another sensor stands in for the headline, the card also lists the columns of that sensor that no
+  other card shows, such as CO2.
 
 **Other cards**
 
@@ -391,11 +393,11 @@ The Station page of one sensor, shared by both apps.
   takes corrected PM2.5, then raw, then the raw PM2.5 of another sensor. A thing that is not air averages
   its first primary column. Without a set clock it says that no timed readings are there yet and that the
   phone sets the clock. Detailed adds the readings since midnight.
-- **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files,
-  and says how many readings are real, estimated or cannot be placed in time. The estimated count is from
-  Detailed. The bar uses the byte total of the run, over Bluetooth and Wi-Fi on both phones, and moves
-  without one only until the total is known. Stop shows for a run started here, not for one held in the
-  background.
+- **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files.
+  When readings cannot be placed in time, Simple says "Some readings have no time yet" and Detailed gives
+  their count. When all have a place, Detailed gives the count of those placed by an estimate, if any.
+  The bar uses the byte total of the run, over Bluetooth and Wi-Fi on both phones, and moves without one
+  only until the total is known. Stop shows for a run started here, not for one held in the background.
 - The board card shows the battery percent, at most 100 % because a Waveshare gauge can report more, and
   its state from the template classes (Waveshare `bstate`, CoreS3 `chg`) in words. History and the Files
   chart keep the stored percent. Millivolts are Developer only there. A battery voltage the template calls
@@ -470,8 +472,8 @@ needs no link.
 
 - The list is grouped by local calendar day. The `day=` folder and the `HHMM` of a name are UTC, so
   `FileGrouping` converts the start of each file. A second file of the slot shows its number, "13:00, file
-  2". Files not on the phone yet have their own group, then benchmarks and older names. Developer adds the
-  file names and the UTC folder.
+  2". After the days comes **Time not known**, the files of rows sampled before the clock was set (the
+  `unsynced` folder), then benchmarks and older names. Developer adds the file names and the UTC folder.
 - With a sensor both phones show its listing, the sync controls and the link banner. Without one the page
   shows the phone archive, or a short guide when that is empty. The **More** card of Today opens the files
   of that sensor. On iOS the Files button on My devices lists the whole phone archive.
