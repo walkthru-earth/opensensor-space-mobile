@@ -115,6 +115,9 @@ class LegacyFileCleanupTest {
         /** Runs once, inside the first remove, like the janitor adopting the file in that window. */
         var onRemove: (() -> Unit)? = null
 
+        /** Makes [remove] throw, like a database that still finds no room. */
+        var failRemove: (ArchiveKey) -> Boolean = { false }
+
         /** Makes [putIfAbsent] throw, like a database that went away after the delete failed. */
         var failPut = false
 
@@ -136,6 +139,7 @@ class LegacyFileCleanupTest {
             rows.value = rows.value.filterNot { it.key == record.key } + record
         }
         override suspend fun remove(key: ArchiveKey) {
+            if (failRemove(key)) throw NoSpace()
             rows.value = rows.value.filterNot { it.key == key }
             onRemove?.also { onRemove = null }?.invoke()
         }
@@ -345,11 +349,25 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
         s.pruned.full = { true }
-        assertEquals(1, s.cleanup.remove(s.cleanup.plan()).removed)
+        assertEquals(LegacyFileCleanup.Report(mayReturn = 1), s.cleanup.remove(s.cleanup.plan()))
         assertTrue(s.store.files.isEmpty())
         // A record left behind would claim the phone still holds the file.
         assertNull(s.index.get(a.key))
         assertTrue(s.pruned.files.value.isEmpty())
+    }
+
+    @Test
+    fun aRecordThatCannotBeSettledIsNotReportedAsRemoved() = runTest {
+        val a = record(name(1, 1), nanos, day * dayNs)
+        val b = record(name(1, 2), nanos, day * dayNs)
+        val s = setup(files = arrayOf(a to nanos, b to nanos))
+        s.pruned.full = { a.key in s.store.files }
+        s.index.failRemove = { it == a.key && a.key !in s.store.files }
+        assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = b.bytes, mayReturn = 1), s.cleanup.remove(s.cleanup.plan()))
+        assertTrue(s.store.files.isEmpty())
+        // The startup janitor drops this record, since nothing here can.
+        assertEquals(a, s.index.get(a.key))
+        assertEquals(listOf(b.key), s.pruned.files.value.map { it.key })
     }
 
     @Test

@@ -296,7 +296,8 @@ class SetupController(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        _state.update { it.copy(notSaved = true) }
+                        // After Back the line would stand under another page.
+                        _state.update { if (it.page == page) it.copy(notSaved = true) else it }
                         return@busy false
                     }
                 }

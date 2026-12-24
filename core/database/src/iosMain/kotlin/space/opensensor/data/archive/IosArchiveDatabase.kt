@@ -33,14 +33,16 @@ import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.data.sync.ThingSources
 import space.opensensor.storage.DatabaseGate
+import kotlin.concurrent.Volatile
 
 /**
  * The iOS [index], [pruned] marks, list [cursors], Thing [sources] and derived [tiers], the shared Room tables in `<dir>/opensensor.db`. The database opens
  * on first use, and the first call of any port waits for [LegacyReceiptImport] to finish, so no
  * reader sees the index before the older receipts are in. Only the first pass checkpoints the database,
  * before it writes [IMPORT_MARKER]. Once [IMPORT_SETTLED] exists no launch walks the archive or
- * checkpoints. A failed import throws to that caller and runs again on the next call. A flow does not
+ * checkpoints. A failed import throws to that caller. A flow does not
  * throw it, it goes on after the next open. A failed import or read closes the [gate], a busy database only waits.
+ * After a failed import the gate opens only once the import worked.
  */
 class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     private val path = "$dir/${AppDatabase.FILE_NAME}"
@@ -55,12 +57,17 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
             log = ::println,
             prepare = { prepareDatabaseDirectory(path) },
             alsoFails = { it is ReceiptImportFailed },
+            // The first open does not wait for the import. After one that failed, the gate stays closed until it works.
+            alsoOpens = { if (importFailed) importOnce() },
         )
     }
     private val daos by lazy { GatedDaos(database, gate) }
     private val rooms by lazy { RoomArchiveIndex(daos.archivedFiles) to RoomPrunedFiles(daos.prunedFiles) }
     private val import = LegacyReceiptImport(store, "$dir/$IMPORT_MARKER", "$dir/$IMPORT_SETTLED")
     private val imported = MutableStateFlow(false)
+
+    @Volatile
+    private var importFailed = false
     private val importLock = Mutex()
 
     private suspend fun room(): ArchiveIndex = ready().first
@@ -68,21 +75,25 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     private suspend fun roomPruned(): PrunedFiles = ready().second
 
     private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> = gate.read {
-        if (!imported.value) {
-            importLock.withLock {
-                if (!imported.value) {
-                    try {
-                        import.run(rooms.first, rooms.second) { database.checkpointDurably() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        throw ReceiptImportFailed(e)
-                    }
-                    imported.value = true
-                }
-            }
-        }
+        importOnce()
         rooms
+    }
+
+    /** Past the gate, because it also runs while the gate opens. Its callers turn a failure into the gate's. */
+    private suspend fun importOnce() {
+        if (imported.value) return
+        importLock.withLock {
+            if (imported.value) return
+            try {
+                import.run(RoomArchiveIndex(database.archivedFileDao()), RoomPrunedFiles(database.prunedFileDao())) { database.checkpointDurably() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                importFailed = true
+                throw ReceiptImportFailed(e)
+            }
+            imported.value = true
+        }
     }
 
     private fun <T> after(select: (ArchiveIndex) -> Flow<T>): Flow<T> = gate.whileOpen(flow { emitAll(select(room())) })

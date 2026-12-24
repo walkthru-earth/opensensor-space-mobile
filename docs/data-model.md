@@ -277,8 +277,9 @@ flow, so they take the gate too.
 Its suspend writes go through `write`. A failed write throws to its caller and leaves the gate open, so with a full
 phone a sync ends with its own storage text while History, Files and sharing keep working. Only a write that found
 damage (SQLite code 11 or 26) makes the gate check every page, once per open, and the gate closes when that check
-fails. On iOS the first read also runs the one time import of old receipts, and a failed import counts as a failed
-read, because without it the files are not listed.
+fails. On iOS the first use of the archive tables also runs the one time import of old receipts. The saved sensors
+read without it. A failed import counts as a failed read, because without it the files are not listed, and the gate
+then opens again only once the import worked.
 
 A busy or locked database (codes 5 and 6, or a checkpoint that another reader held up) never brings the message.
 `awaitOpen` and flows try again after 1 second, then after pauses that double up to 30 seconds, with one waiter
@@ -286,7 +287,8 @@ asking for all. A return to the app asks at once. `tryOpen` keeps the state it h
 its caller.
 
 A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in its scope ends the app on both
-phones. The janitor, index and derive start wait for the gate, so nothing in the archive changes while it is closed
+phones. The janitor, index and derive wait for the gate before they start. One that already runs when the gate closes
+is not stopped, its next database call fails
 (`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`, `DiscoverWithoutDatabaseTest`,
 `HistoryWithDamagedPagesTest`, `SyncOnFullDiskTest`, `SensorSyncTest`). The message is in `docs/screens.md`.
 
@@ -400,7 +402,9 @@ phones), so a record the engine writes meanwhile is never replaced. A final that
 fails `PAR1` stays in place, counted as unverifiable. A stale partial is re-listed before it is
 deleted, since opening a partial rewrites its meta. The 30 day sweep re-lists under the thing's
 `DeviceCoordinator` writer lease, the one the sync engine holds while it writes that file, so a resume that
-starts during the sweep keeps its partial. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
+starts during the sweep keeps its partial. A record whose file is missing from the same listing is dropped when opening
+the file says that nothing is there, and kept on any other error. The next whole LIST, which a sync asks for
+at least once a day, then downloads the file again when the sensor still has it. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
 
 ### Quotas and memory pressure (#61)
 
@@ -456,7 +460,8 @@ Each removal leaves a `PrunedFiles` record, so sync does not download the file a
 device lists it at the same size. The record comes first. Only when that write itself says the disk
 is full (`isDiskFull`, SQLite code 13 or the system's no space error, never little free space alone), the file goes
 first and the record follows into the space it left, at once or at the end of the run. When it still does not fit,
-the sensor offers the file again (`RemovalOnFullDiskTest`). A whole LIST that no longer names the file drops the record, and
+the sensor offers the file again (`RemovalOnFullDiskTest`), and Settings says so. When the phone stops after the
+delete and before the row is settled, `StorageJanitor` drops the row at the next start (`StorageJanitorTest`). A whole LIST that no longer names the file drops the record, and
 so does Download again.
 
 ## Backup

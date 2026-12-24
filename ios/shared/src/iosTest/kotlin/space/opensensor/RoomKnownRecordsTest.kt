@@ -163,6 +163,27 @@ class RoomKnownRecordsTest {
     }
 
     @Test
+    fun theSavedSensorsLoadAfterTryAgainWhenTheFirstReadClosedTheGate() = runBlocking {
+        daos.knownDevices.upsert(KnownDevice(kitchen, "Kitchen", "st-kitchen", "aabbccddeeff", null, 20, 20))
+        var broken = false
+        val gate = DatabaseGate(open = { if (broken) error("cannot open") })
+        val devices = object : KnownDeviceDao by daos.knownDevices {
+            override suspend fun allByLastConnected(): List<KnownDevice> = gate.read { if (broken) error("disk") else daos.knownDevices.allByLastConnected() }
+        }
+        assertTrue(gate.tryOpen())
+        broken = true
+        val bridge = DevicesBridge(
+            CompanionState(), emptyFlow(), RoomKnownRecords(devices, daos.thingEpochs, gate::awaitOpen),
+            { 30 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            forgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+        withTimeout(10_000) { gate.state.first { it is DatabaseState.Failed } }
+        broken = false
+        assertTrue(gate.tryOpen())
+        assertEquals(listOf(kitchen), withTimeout(10_000) { bridge.known.first { it.isNotEmpty() } }.map { it.peripheral })
+    }
+
+    @Test
     fun whileTheDatabaseCannotOpenASensorIsRefusedAndNothingIsSaved() = runBlocking {
         daos.knownDevices.upsert(KnownDevice(kitchen, "Kitchen", "st-kitchen", "aabbccddeeff", null, 20, 20))
         var broken = true

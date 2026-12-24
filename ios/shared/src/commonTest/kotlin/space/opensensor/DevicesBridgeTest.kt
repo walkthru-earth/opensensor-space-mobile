@@ -228,6 +228,40 @@ class DevicesBridgeTest {
         assertEquals(listOf(CompanionNotice.VERIFICATION_FAILED), opened.map { it.notice }, "after the wait the open fails closed")
     }
 
+    /** The first read fails, and the next one answers once [answer] completes. */
+    private class FailsOnce(private val saved: List<KnownRecord>) : KnownRecordStorage {
+        val answer = CompletableDeferred<Unit>()
+        var loads = 0
+        override suspend fun load(): Result<List<KnownRecord>> {
+            if (++loads == 1) return Result.failure(IllegalStateException("disk"))
+            answer.await()
+            return Result.success(saved)
+        }
+        override fun save(records: List<KnownRecord>) = Unit
+        override suspend fun forget(peripheral: String) = Unit
+        override suspend fun things(peripheral: String): List<String> = emptyList()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theSavedSensorsComeBackOnceALaterReadWorks() = runTest {
+        val storage = FailsOnce(listOf(KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10)))
+        val bridge = DevicesBridge(CompanionState(), emptyFlow(), storage, { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, forgetScope = backgroundScope)
+        runCurrent()
+        assertTrue(bridge.sensorOpened(b, "Porch", "st-b", "112233445566").accepted)
+
+        advanceTimeBy(DevicesBridge.LONGEST_RETRY_MS + 1)
+        // While the read waits for the database no sensor opens, since its saved identity is not known yet.
+        assertEquals(CompanionNotice.VERIFICATION_FAILED, bridge.sensorOpened(a, "Other", "st-other", "112233445566").notice)
+        storage.answer.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(b, a), bridge.known.value.map { it.peripheral }, "the sensor opened meanwhile stays")
+        assertEquals(CompanionNotice.HARDWARE_CHANGED, bridge.sensorOpened(a, "Other", "st-other", "112233445566").notice)
+        advanceTimeBy(DevicesBridge.LONGEST_RETRY_MS * 3)
+        assertEquals(2, storage.loads, "a read that worked is the last")
+    }
+
     @Test fun aForgetAfterAFailedReadDropsTheCellsOfEveryStoredThing() = runTest {
         val storage = object : KnownRecordStorage {
             override suspend fun load(): Result<List<KnownRecord>> = Result.failure(IllegalStateException("disk"))

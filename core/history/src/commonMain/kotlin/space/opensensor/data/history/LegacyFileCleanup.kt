@@ -74,7 +74,9 @@ data class UtcDayRange(val fromEpochDay: Long, val toEpochDay: Long) {
  *
  * On a phone with no space left the mark may not fit ([isDiskFull]). Then the file goes first and its
  * mark follows into the space it left, at once or at the end of the run. The same checks pass before,
- * so only a file the person chose is ever deleted.
+ * so only a file the person chose is ever deleted. One that stays without its mark is counted apart
+ * ([Report.mayReturn]). When the phone stops in between, the startup janitor drops the record of the
+ * missing file, and a later sync downloads the file again when the sensor still has it.
  *
  * Cancellation is honoured between files only. Each file's steps, from the record removal to the
  * re-adopt check, finish under [NonCancellable], and [afterRemoval] runs for the files already removed
@@ -113,6 +115,8 @@ class LegacyFileCleanup(
         val failed: Int = 0,
         /** True when [afterRemoval] threw. The files are gone, History catches up on its next rebuild. */
         val rebuildFailed: Boolean = false,
+        /** Files that went on a full phone without their mark, so a later sync may download them again. Not in [removed]. */
+        val mayReturn: Int = 0,
     )
 
     private sealed interface Outcome {
@@ -181,7 +185,8 @@ class LegacyFileCleanup(
             // The whole run may have left room for the marks that found none. A file a sync brought back meanwhile keeps its row.
             withContext(NonCancellable) {
                 for (record in unsettled) {
-                    writers.withWriter(record.key) { writers.withThing(record.thing) { if (!store.exists(record.key)) settle(record) } }
+                    val settled = writers.withWriter(record.key) { writers.withThing(record.thing) { store.exists(record.key) || settle(record) } }
+                    if (!settled) report = report.copy(removed = report.removed - 1, bytes = report.bytes - record.bytes, mayReturn = report.mayReturn + 1)
                 }
             }
             // The files already removed get their days rebuilt, also when the caller was cancelled.
@@ -189,7 +194,7 @@ class LegacyFileCleanup(
         }
         log(
             "old file cleanup: removed ${report.removed}, kept ${report.kept}, failed ${report.failed}, " +
-                "rebuild failed ${report.rebuildFailed}",
+                "rebuild failed ${report.rebuildFailed}, without a mark ${report.mayReturn}",
         )
         return report
     }

@@ -325,6 +325,9 @@ class SettingsControllerTest {
         // Nothing removed is its own line, a rebuild that failed adds its own.
         assertEquals(listOf(RemovedLine.NoneRemoved, RemovedLine.Kept), removedLines(OldFilesResult(0, 0, 3)))
         assertEquals(listOf(RemovedLine.Removed, RemovedLine.HistoryLater), removedLines(OldFilesResult(2, 9, 0, rebuildFailed = true)))
+        // A file that went without its mark is not "none removed", and says that it may come back.
+        assertEquals(listOf(RemovedLine.MayReturn), removedLines(OldFilesResult(0, 0, 0, mayReturn = 1)))
+        assertEquals(listOf(RemovedLine.Removed, RemovedLine.MayReturn), removedLines(OldFilesResult(2, 9, 0, mayReturn = 1)))
     }
 
     @Test

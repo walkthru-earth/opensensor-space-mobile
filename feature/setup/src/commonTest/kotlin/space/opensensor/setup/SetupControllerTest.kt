@@ -39,7 +39,8 @@ internal class FakePort : SetupPort {
     override fun connect(id: String, name: String?) { calls += "connect $id" }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
     override suspend fun nickname(id: String): String? = nicknames[id]
-    override suspend fun saveNickname(id: String, nickname: String?) { if (full) error("no space left"); nicknames[id] = nickname; calls += "saveNickname $id" }
+    var saving: CompletableDeferred<Unit>? = null
+    override suspend fun saveNickname(id: String, nickname: String?) { saving?.await(); if (full) error("no space left"); nicknames[id] = nickname; calls += "saveNickname $id" }
 
     fun ready(id: String, protocol: Int? = 3) { links.getValue(id).value = SetupLink.Ready(protocol) }
 }
@@ -635,6 +636,22 @@ class SetupControllerTest {
         c.next(ack = acks.ack) { SetupForms() }
         assertFalse(c.state.value.notSaved)
         assertEquals("Balcony", port.nicknames["AA"])
+    }
+
+    @Test
+    fun aNameSaveThatFailsAfterBackSaysNothingOnThePageBefore() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = walking(port, Plans.plan(Plans.manifest(Plans.step("location", req = true), Plans.step("name")), Plans.page(cell = Plans.CELL)))
+        if (c.at != SetupPage.Step(name)) c.next { SetupForms() }
+        assertEquals(SetupPage.Step(name), c.at)
+        port.saving = CompletableDeferred()
+        port.full = true
+        c.next { SetupForms() }
+        c.back()
+        assertEquals(SetupPage.Step(location), c.at)
+        port.saving!!.complete(Unit)
+        assertEquals(SetupPage.Step(location), c.at)
+        assertFalse(c.state.value.notSaved)
     }
 
     @Test

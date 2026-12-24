@@ -1,6 +1,7 @@
 package space.opensensor.data.local.di
 
 import android.content.Context
+import android.util.Log
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -113,5 +114,6 @@ class DatabaseModule {
     /** Work that no screen started asks this gate before it begins. */
     @Provides
     @Singleton
-    fun provideDatabaseGate(@ApplicationContext appContext: Context, db: AppDatabase): DatabaseGate = appDatabaseGate(appContext, db)
+    fun provideDatabaseGate(@ApplicationContext appContext: Context, db: AppDatabase): DatabaseGate =
+        appDatabaseGate(appContext, db) { Log.w("DatabaseGate", it) }
 }

@@ -62,6 +62,7 @@
     <string name="storage_old_files_removed_none">لم يُحذف أي ملف</string>
     <string name="storage_old_files_not_removed">تعذر حذف %1$s</string>
     <string name="storage_old_files_kept">بقي %1$s</string>
+    <string name="storage_old_files_may_return">تم حذف %1$s، لكن المزامنة قد تنزّل مرة أخرى</string>
     <string name="storage_old_files_history_later">يتحدث السجل لاحقًا</string>
     <string name="storage_old_files_all_dates">كل التواريخ</string>
     <string name="storage_old_files_dates">من %1$s إلى %2$s</string>

@@ -16,7 +16,9 @@ import space.opensensor.storage.DatabaseProblem
 /**
  * The [DatabaseGate] of [database], whose file is at [path]. Room opens the same instance again after a
  * failure, so every DAO taken from it works once a later try succeeds. [prepare] runs before each try.
- * [freeBytes] is what the volume has left. [alsoFails] names other errors that mean the rows are not ready.
+ * [freeBytes] is what the volume has left. [alsoFails] names other errors that mean the rows are not ready,
+ * and [alsoOpens] tries again what threw one, so an open never claims more than the app can use. It runs
+ * while the gate is closed, so it must not go through the gate.
  */
 fun databaseGate(
     database: AppDatabase,
@@ -25,10 +27,12 @@ fun databaseGate(
     log: (String) -> Unit,
     prepare: () -> Unit = {},
     alsoFails: (Throwable) -> Boolean = { false },
+    alsoOpens: suspend () -> Unit = {},
 ): DatabaseGate = DatabaseGate(
     open = { wholeFile ->
         withContext(Dispatchers.IO) { prepare() }
         database.readOnce(wholeFile)
+        alsoOpens()
     },
     problemOf = { e -> withContext(Dispatchers.IO) { problemOf(e, path, freeBytes) } },
     failureOf = { failureOf(it, alsoFails) },

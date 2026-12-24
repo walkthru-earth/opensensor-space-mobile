@@ -36,7 +36,8 @@ data class OldFilesPlan(
 /**
  * What a cleanup did. [kept] files stayed (no longer old, changed or gone since the count), [failed]
  * files could not be deleted. [rebuildFailed] is true when the files went but their History days were
- * not rebuilt yet.
+ * not rebuilt yet. [mayReturn] files went too, but the full phone had no room to note it, so a sync may
+ * download them again.
  */
 data class OldFilesResult(
     val removed: Int,
@@ -44,6 +45,7 @@ data class OldFilesResult(
     val kept: Int,
     val failed: Int = 0,
     val rebuildFailed: Boolean = false,
+    val mayReturn: Int = 0,
 )
 
 /**

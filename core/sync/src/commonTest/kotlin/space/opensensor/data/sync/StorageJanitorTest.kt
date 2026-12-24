@@ -13,6 +13,7 @@ import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ExportRuns
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
+import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.storage.DerivedQuota
@@ -312,6 +313,71 @@ class StorageJanitorTest {
         assertNull(index.get(old))
         assertNotNull(index.get(slot))
         assertTrue(ArchiveLayout.finalPath(old) in store.files)
+    }
+
+    private fun held(n: Int) = ArchiveRecord(known, "year=2026/month=10/day=0$n/data.parquet", parquet.size.toLong(), 1L, "ab", 5L, "device")
+
+    @Test
+    fun aRecordWithoutItsFileNoLongerCountsAsSaved() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        // A removal on a full phone deleted the first file, and the phone stopped before the record went.
+        val (gone, here) = held(1) to held(2)
+        store.files[ArchiveLayout.finalPath(here.key)] = parquet
+        index.put(gone)
+        index.put(here)
+        val listed = listOf(gone, here).map { Frame.File(it.bytes, it.name) }
+        fun missing() = SyncPlanner.plan(known, listed, index.records.map { ArchivedIdentity(it.thing, it.name, it.bytes, it.crc32) }, emptyMap()).missingCount
+        assertEquals(0, missing())
+
+        val report = janitor(FakeTree(), store, index, testScheduler).run()
+
+        assertEquals(1, report.dropped)
+        assertEquals(0, report.failures)
+        assertEquals(listOf(here), index.records)
+        assertEquals(1, missing(), "the sensor's copy is fetched again")
+    }
+
+    @Test
+    fun aRecordStaysUnlessItsFileIsCertainlyGone() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        val record = held(1)
+        index.put(record)
+        // Nothing lists, as under a folder that cannot be read, and opening the file says so.
+        store.failRead = { IllegalStateException("cannot be read") }
+
+        val report = janitor(FakeTree(), store, index, testScheduler).run()
+
+        assertEquals(0, report.dropped)
+        assertEquals(1, report.failures)
+        assertEquals(listOf(record), index.records)
+    }
+
+    @Test
+    fun aFileSavedWhileTheJanitorWaitsKeepsItsRecord() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        val record = held(1)
+        index.put(record)
+        val coordinator = DeviceCoordinator()
+        val holds = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        launch {
+            coordinator.withWriter(record.key) {
+                holds.complete(Unit)
+                release.await()
+                store.files[ArchiveLayout.finalPath(record.key)] = parquet
+            }
+        }
+        holds.await()
+        val sweep = async { janitor(FakeTree(), store, index, testScheduler, coordinator).run() }
+        testScheduler.advanceUntilIdle()
+        assertFalse(sweep.isCompleted, "it waits for the writer of that file")
+        release.complete(Unit)
+
+        assertEquals(0, sweep.await().dropped)
+        assertEquals(listOf(record), index.records)
     }
 
     @Test

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
@@ -36,7 +37,11 @@ import space.opensensor.sync.nowEpochMs
  *    untouched for [STALE_PARTIAL_AGE_MS]. A fresh partial of a known thing is kept for resume.
  * 4. Final files without an index record, left by a crash between the commit and the record. Each is
  *    hashed (size, CRC-32, SHA-256) and checked for `PAR1`, then indexed as adopted.
- * 5. The derived day files over the quota, through [quota] (#61).
+ * 5. Index records whose file is gone, left when the phone stopped after the old file cleanup deleted a
+ *    file it could not mark on a full disk. Without the record the next whole listing fetches the file
+ *    again when the sensor still has it. Found in the listing of step 4, so nothing else is walked, and
+ *    dropped only when opening the file says that nothing is there.
+ * 6. The derived day files over the quota, through [quota] (#61).
  *
  * It never deletes anything under a [StorageClass.Durable] root: [sweep] refuses any path not under
  * a Scratch or Rebuildable root. It logs counts only, never paths or thing ids.
@@ -69,6 +74,8 @@ class StorageJanitor(
         val partialsSwept: Int = 0,
         val partialsKept: Int = 0,
         val adopted: Int = 0,
+        /** Index records dropped because their file is gone. */
+        val dropped: Int = 0,
         /** Unindexed finals that failed the `PAR1` check. Kept in place, never deleted. */
         val unverifiable: Int = 0,
         /** Finals without a slot name ([DataFileName.isIgnored]). They stay in place and nothing reads them. */
@@ -82,7 +89,7 @@ class StorageJanitor(
     ) {
         fun describe(): String =
             "storage janitor: swept $tempsSwept temp, $exportsSwept export, $partialsSwept partial, kept $partialsKept partial, " +
-                "adopted $adopted, unverifiable $unverifiable, ignored $ignored, evicted $derivedEvicted, " +
+                "adopted $adopted, dropped $dropped, unverifiable $unverifiable, ignored $ignored, evicted $derivedEvicted, " +
                 "refused $refused, failures $failures"
     }
 
@@ -94,7 +101,10 @@ class StorageJanitor(
         step { sweepTemps(now) }
         step { sweepExports(now) }
         step { sweepPartials(now) }
-        step { adoptOrphans() }
+        step {
+            val finals = store.listFinal().groupBy { it.thing }
+            for (thing in finals.keys + index.things()) step { reconcile(thing, finals[thing].orEmpty()) }
+        }
         step { enforceQuota() }
         log(report.describe())
         return report
@@ -176,17 +186,39 @@ class StorageJanitor(
         )
     }
 
-    private suspend fun adoptOrphans() {
-        for ((thing, keys) in store.listFinal().groupBy { it.thing }) {
-            val indexed = index.observeThing(thing).first().mapTo(HashSet()) { it.name }
-            for (key in keys) {
-                if (DataFileName.isIgnored(key.name)) {
-                    report = report.copy(ignored = report.ignored + 1)
-                    continue
-                }
-                if (key.name in indexed) continue
-                step { coordinator.withWriter(key) { adopt(key) } }
+    /** Adopts the [finals] of [thing] without a record, and drops its records without a final. */
+    private suspend fun reconcile(thing: String, finals: List<ArchiveKey>) {
+        val indexed = index.observeThing(thing).first().mapTo(HashSet()) { it.name }
+        for (key in finals) {
+            if (DataFileName.isIgnored(key.name)) {
+                report = report.copy(ignored = report.ignored + 1)
+                continue
             }
+            if (key.name in indexed) continue
+            step { coordinator.withWriter(key) { adopt(key) } }
+        }
+        for (name in indexed - finals.mapTo(HashSet()) { it.name }) {
+            val key = ArchiveKey(thing, name)
+            step { coordinator.withWriter(key) { dropIfGone(key) } }
+        }
+    }
+
+    /**
+     * Under the lease of [key] and the thing's gate, so no commit or removal runs beside it. An empty
+     * listing proves nothing, so the file itself is asked. Any error but a missing file keeps the record.
+     */
+    private suspend fun dropIfGone(key: ArchiveKey) = coordinator.withThing(key.thing) {
+        val gone = withContext(io) {
+            try {
+                store.reader(key).close()
+                false
+            } catch (_: ArchiveFileMissingException) {
+                true
+            }
+        }
+        if (gone && index.get(key) != null) {
+            index.remove(key)
+            report = report.copy(dropped = report.dropped + 1)
         }
     }
 

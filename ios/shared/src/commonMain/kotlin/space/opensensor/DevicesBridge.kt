@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -251,9 +252,12 @@ class DevicesBridge internal constructor(
      * Done once the first read of the saved records answered. A sensor opened before is refused,
      * because the continuity check needs its saved identity. The read waits for the database, so while
      * that cannot open every sensor is refused and nothing syncs. A failed read lists no saved sensor and
-     * deletes nothing, since a save never removes a record (#394).
+     * deletes nothing, since a save never removes a record (#394). It runs again until one works.
      */
     private val read = CompletableDeferred<Unit>()
+
+    /** A read of the saved records runs, or waits for the database. No sensor opens unchecked meanwhile. */
+    private var reading = true
 
     /**
      * Runs [block] once the saved records were read, at once when they were, or after
@@ -275,10 +279,23 @@ class DevicesBridge internal constructor(
     init {
         // A store that answers at once is read before the constructor returns, without a thread switch.
         forgetScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                storage.load().onSuccess { records.value = it }
-            } finally {
-                read.complete(Unit)
+            var pause = RETRY_MS
+            while (true) {
+                reading = true
+                try {
+                    val saved = storage.load().getOrNull()
+                    if (saved != null) {
+                        // A sensor opened after a failed read stays, and what is saved wins over what this run saw.
+                        val listed = saved.mapTo(HashSet()) { it.peripheral.uppercase() }
+                        records.value = records.value.filterNot { it.peripheral.uppercase() in listed } + saved
+                        return@launch
+                    }
+                } finally {
+                    reading = false
+                    read.complete(Unit)
+                }
+                delay(pause)
+                pause = minOf(pause * 2, LONGEST_RETRY_MS)
             }
         }
     }
@@ -332,8 +349,8 @@ class DevicesBridge internal constructor(
      * hardware id no longer matches, and this link fetches a new token quietly.
      */
     fun sensorOpened(peripheral: String, name: String?, thing: String, device: String, firmware: String? = null): SensorOpenResult {
-        // Only in the first moments after launch, and the user or Auto-sync opens it again.
-        if (!read.isCompleted) return SensorOpenResult(false, CompanionNotice.VERIFICATION_FAILED, null)
+        // Only in the first moments after launch or while the database cannot open. The user or Auto-sync opens it again.
+        if (reading) return SensorOpenResult(false, CompanionNotice.VERIFICATION_FAILED, null)
         val previous = records.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val credential = credentials.value.firstOrNull { it.peripheral.equals(peripheral, ignoreCase = true) }
         val expected = previous ?: credential
@@ -586,6 +603,11 @@ class DevicesBridge internal constructor(
     internal companion object {
         /** How long [afterRecordsRead] waits for the saved records before it gives up. */
         const val RECORDS_WAIT_MS = 2_000L
+
+        /** The first pause before a failed read of the saved records runs again. It doubles up to [LONGEST_RETRY_MS]. */
+        const val RETRY_MS = 1_000L
+
+        const val LONGEST_RETRY_MS = 30_000L
     }
 }
 

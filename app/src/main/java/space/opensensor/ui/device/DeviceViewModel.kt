@@ -11,6 +11,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import space.opensensor.app.R
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceEvent
@@ -379,8 +381,11 @@ class DeviceViewModel @AssistedInject constructor(
         val addr = s.address ?: return
         viewModelScope.launch {
             // The row first. While it cannot be saved the switch shows on, and the phone keeps watching.
-            if (!database.attempt { repository.setCompanionAssociation(addr, null) }) return@launch sayNotSaved()
-            companionPresence.disassociate(addr, s.known?.companionAssociationId)
+            val saved = stopWatching(
+                save = { database.attempt { repository.setCompanionAssociation(addr, null) } },
+                disassociate = { companionPresence.disassociate(addr, s.known?.companionAssociationId) },
+            )
+            if (!saved) return@launch sayNotSaved()
             localEvents.tryEmit(ScreenMessage.Text(context.getString(R.string.msg_wake_off)))
         }
     }
@@ -419,6 +424,14 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         repository.connect(deviceAddress, s.name, preference = TransportPreference.LAN_ONLY)
     }
+}
+
+/**
+ * Turns wake when nearby off, the saved row first and then the system's side. Once begun both steps
+ * finish, also when the screen closes. False when the row could not be saved, and then nothing changed.
+ */
+internal suspend fun stopWatching(save: suspend () -> Boolean, disassociate: () -> Unit): Boolean = withContext(NonCancellable) {
+    save().also { if (it) disassociate() }
 }
 
 /** What the link is doing for the Device page: a command in flight, a transfer, the pipe and the owner. */

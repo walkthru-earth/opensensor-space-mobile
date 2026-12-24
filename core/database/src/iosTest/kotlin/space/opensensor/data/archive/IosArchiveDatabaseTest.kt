@@ -96,6 +96,29 @@ class IosArchiveDatabaseTest {
     }
 
     @Test
+    fun tryAgainOpensOnlyOnceTheImportThatFailedWorks() = runTest {
+        write("$finals/$thing/$name", bytes)
+        write("$finals/$thing/$name${ArchiveLayout.LEGACY_RECEIPT_SUFFIX}", """{"size":${bytes.size},"crc":${ParquetVerify.crc32(bytes)}}""".encodeToByteArray())
+        // A folder where the marker goes, so the import cannot finish while the database itself reads.
+        val blocked = "$dir/${IosArchiveDatabase.IMPORT_MARKER}"
+        write("$blocked/file", byteArrayOf(1))
+        IosArchiveDatabase(store, dir).apply {
+            assertTrue(gate.tryOpen())
+            assertFails { index.things() }
+            assertEquals<DatabaseState>(DatabaseState.Failed(DatabaseProblem.OTHER), gate.state.value)
+
+            assertFalse(gate.tryOpen(), "the cause is still there")
+            assertEquals<DatabaseState>(DatabaseState.Failed(DatabaseProblem.OTHER), gate.state.value)
+
+            fm.removeItemAtPath(blocked, null)
+            assertTrue(gate.tryOpen())
+            assertEquals(listOf(name), index.observeAll().first().map { it.name })
+            assertEquals(DatabaseState.Open, gate.state.value)
+            close()
+        }
+    }
+
+    @Test
     fun aBusyCheckpointWritesNoMarkerAndDeletesNothing() = runTest {
         val receipt = "$finals/$thing/$name${ArchiveLayout.LEGACY_RECEIPT_SUFFIX}"
         write("$finals/$thing/$name", bytes)

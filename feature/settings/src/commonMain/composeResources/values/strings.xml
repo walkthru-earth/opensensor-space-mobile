@@ -58,6 +58,7 @@
     <string name="storage_old_files_removed_none">No files removed</string>
     <string name="storage_old_files_not_removed">Could not remove %1$s</string>
     <string name="storage_old_files_kept">%1$s kept</string>
+    <string name="storage_old_files_may_return">Deleted %1$s, but a sync may download again</string>
     <string name="storage_old_files_history_later">History updates later</string>
     <string name="storage_old_files_all_dates">All dates</string>
     <string name="storage_old_files_dates">%1$s to %2$s</string>

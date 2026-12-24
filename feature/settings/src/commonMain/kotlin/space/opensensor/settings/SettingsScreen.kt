@@ -108,6 +108,7 @@ import space.opensensor.settings.resources.storage_old_files_info1
 import space.opensensor.settings.resources.storage_old_files_info2
 import space.opensensor.settings.resources.storage_old_files_info3
 import space.opensensor.settings.resources.storage_old_files_kept
+import space.opensensor.settings.resources.storage_old_files_may_return
 import space.opensensor.settings.resources.storage_old_files_none
 import space.opensensor.settings.resources.storage_old_files_not_removed
 import space.opensensor.settings.resources.storage_old_files_pick_dates
@@ -433,16 +434,22 @@ private fun removedStatus(result: OldFilesResult): List<String> = removedLines(r
         RemovedLine.NoneRemoved -> stringResource(Res.string.storage_old_files_removed_none)
         RemovedLine.NotRemoved -> stringResource(Res.string.storage_old_files_not_removed, fileCount(result.failed))
         RemovedLine.Kept -> stringResource(Res.string.storage_old_files_kept, fileCount(result.kept))
+        RemovedLine.MayReturn -> stringResource(Res.string.storage_old_files_may_return, fileCount(result.mayReturn))
         RemovedLine.HistoryLater -> stringResource(Res.string.storage_old_files_history_later)
     }
 }
 
 /** The status lines after a removal, in order. */
-internal enum class RemovedLine { Removed, NoneRemoved, NotRemoved, Kept, HistoryLater }
+internal enum class RemovedLine { Removed, NoneRemoved, NotRemoved, Kept, MayReturn, HistoryLater }
 
 /** What went, what stayed and why. */
 internal fun removedLines(result: OldFilesResult): List<RemovedLine> = buildList {
-    add(if (result.removed > 0) RemovedLine.Removed else RemovedLine.NoneRemoved)
+    if (result.removed > 0) {
+        add(RemovedLine.Removed)
+    } else if (result.mayReturn == 0) {
+        add(RemovedLine.NoneRemoved)
+    }
+    if (result.mayReturn > 0) add(RemovedLine.MayReturn)
     if (result.failed > 0) add(RemovedLine.NotRemoved)
     if (result.kept > 0) add(RemovedLine.Kept)
     if (result.rebuildFailed) add(RemovedLine.HistoryLater)

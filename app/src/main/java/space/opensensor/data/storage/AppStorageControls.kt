@@ -85,7 +85,7 @@ class AppStorageControls @Inject constructor(
     override suspend fun removeOldFiles(plan: OldFilesPlan): OldFilesResult {
         val planned = plan.handle as? LegacyFileCleanup.Plan ?: return OldFilesResult(0, 0, plan.files)
         val report = cleanup.remove(planned)
-        return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed)
+        return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed, report.mayReturn)
     }
 
     override suspend fun removedFiles(): Int = pruned.observeAll().first().size
