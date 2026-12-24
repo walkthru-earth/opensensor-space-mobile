@@ -38,19 +38,4 @@ object SetupAck {
         val ack = thing?.setupAck ?: return 0
         return if (thing.setupV == expected && ack >= 0) ack else 0
     }
-
-    /** Whether step [index] is done in [thing] for the step list of [expected] version. */
-    fun isDone(thing: ThingConfig?, expected: Int, index: Int): Boolean {
-        require(index in 0 until MAX_STEPS) { "a step list holds at most $MAX_STEPS steps" }
-        return (done(thing, expected) and (1 shl index)) != 0
-    }
-
-    /**
-     * The `setup_ack` to send once step [index] is done. It keeps the other bits only while [thing]
-     * names the same list, so a stale record starts from no step done.
-     */
-    fun withStep(thing: ThingConfig?, expected: Int, index: Int): Int {
-        require(index in 0 until MAX_STEPS) { "a step list holds at most $MAX_STEPS steps" }
-        return done(thing, expected) or (1 shl index)
-    }
 }

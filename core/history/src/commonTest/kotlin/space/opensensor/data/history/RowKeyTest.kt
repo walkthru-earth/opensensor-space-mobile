@@ -67,6 +67,19 @@ class RowKeyTest {
         }
     }
 
+    @Test
+    fun `cleared keys are forgotten and the set works again`() {
+        val keys = RowKeys()
+        for (i in 0L until 5_000L) assertTrue(keys.firstSight(7L, i))
+        assertFalse(keys.firstSight(7L, 42L))
+        keys.clear()
+        assertEquals(0, keys.size)
+        assertEquals(RowKeys().capacity, keys.capacity, "the arrays are freed too")
+        for (i in 0L until 5_000L) assertTrue(keys.firstSight(7L, i))
+        assertFalse(keys.firstSight(7L, 42L))
+        assertEquals(5_000, keys.size)
+    }
+
     /** Without a boot nothing says two rows are one, so every row stays, also at equal numbers and times. */
     @Test
     fun `a file with no boot_id loses no row`() {

@@ -2,6 +2,7 @@ package space.opensensor.family.air
 
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.RowValues
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -27,7 +28,7 @@ class AirQcTest {
             bins.indices.map { b -> DoubleArray(rows.size) { rows[it].counts?.get(b)?.toDouble() ?: Double.NaN } }
     }
 
-    private fun stored(rows: List<QcRow>): IntArray = check.flags(LongArray(rows.size) { rows[it].timeMs }, columns(rows))
+    private fun stored(rows: List<QcRow>): IntArray = check.flags(LongArray(rows.size) { rows[it].timeMs }, columns(rows).map(RowValues::of))
 
     /** The file is older than the lean columns, so it has the old names. */
     private val board: List<QcRow> = ParquetFile.wrap(fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet")).use { file ->
@@ -74,7 +75,7 @@ class AirQcTest {
         // One NaN bin is a row without counts too.
         val values = columns(synthetic(40, counts = { intArrayOf(900, 300, 40, 4, 0, 0) }))
         values[4 + 3][20] = Double.NaN
-        assertEquals(0, check.flags(LongArray(40) { 1_789_638_000_000L + it * 10_000L }, values).count { it and QcFlags.FLATLINE != 0 })
+        assertEquals(0, check.flags(LongArray(40) { 1_789_638_000_000L + it * 10_000L }, values.map(RowValues::of)).count { it and QcFlags.FLATLINE != 0 })
     }
 
     @Test
@@ -82,7 +83,7 @@ class AirQcTest {
         assertEquals(180, board.size)
         val values = columns(board)
         val before = values.map { it.copyOf() }
-        val flags = check.flags(LongArray(board.size) { board[it].timeMs }, values)
+        val flags = check.flags(LongArray(board.size) { board[it].timeMs }, values.map(RowValues::of))
         assertContentEquals(QcRules.flags(board), flags)
         for (k in values.indices) assertContentEquals(before[k], values[k])
         // A fault written into the real rows is flagged by the stored check as by the live one.

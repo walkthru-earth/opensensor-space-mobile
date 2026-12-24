@@ -2,6 +2,7 @@ package space.opensensor.family.air
 
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.RowValues
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -68,7 +69,7 @@ class SensirionQcTest {
                     }
                 },
             )
-            sen.id to sen.flags(steps, sen.columns.map(byName::getValue)).toList()
+            sen.id to sen.flags(steps, sen.columns.map { RowValues.of(byName.getValue(it)) }).toList()
         }
         assertEquals(1, results.toSet().size)
         val (id, flags) = results.first()
@@ -100,7 +101,7 @@ class SensirionQcTest {
         val mass = doubleArrayOf(12.0, 20.0)
         val ten = doubleArrayOf(13.0, 13.0)
         val none = doubleArrayOf(nan, nan)
-        assertEquals(listOf(0, QcFlags.PM25_ABOVE_PM10), sps.flags(longArrayOf(0, 1), listOf(mass, ten, none, none)).toList(), "the other rule still runs")
+        assertEquals(listOf(0, QcFlags.PM25_ABOVE_PM10), sps.flags(longArrayOf(0, 1), listOf(mass, ten, none, none).map(RowValues::of)).toList(), "the other rule still runs")
     }
 
     @Test

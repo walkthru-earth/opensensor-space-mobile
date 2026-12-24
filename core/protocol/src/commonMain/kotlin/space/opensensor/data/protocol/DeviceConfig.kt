@@ -137,7 +137,6 @@ data class BleConfig(
 ) {
     val pairMode: PairMode? get() = PairMode.fromWire(pair)
     val isPinDefault: Boolean get() = pinDefault == 1
-    val hasPin: Boolean get() = pinSet == 1
 }
 
 /** `wifi.state` values. */
@@ -162,7 +161,6 @@ data class WifiConfig(
     val mac: String? = null,
 ) {
     val isOn: Boolean get() = on == 1
-    val hasPsk: Boolean get() = pskSet == 1
     val wifiState: WifiState? get() = WifiState.fromWire(state)
 }
 
@@ -205,9 +203,6 @@ class ConfigPatch private constructor(private val lines: List<Pair<String, Strin
 
     val isEmpty: Boolean get() = lines.isEmpty()
     val keys: List<String> get() = lines.map { it.first }
-
-    /** Whether the patch touches `ble.*` settings that only apply at the next boot. */
-    val changesBle: Boolean get() = lines.any { it.first == KEY_BLE_PAIR || it.first == KEY_BLE_PIN }
 
     /**
      * Whether the patch carries a secret (`wifi.psk`, `ble.pin` or an upload key, access key id,

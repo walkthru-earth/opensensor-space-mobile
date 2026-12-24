@@ -241,7 +241,7 @@ class BundledCatalogTest {
     fun aRealFirmwareDescResolvesWithoutADict() {
         // The desc firmware writes in template.sha256 for the CoreS3 template.
         val desc = "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13"
-        val template = assertNotNull(BundledCatalog.templateByDesc(desc))
+        val template = assertNotNull(BundledCatalog.resolve(null, desc))
         assertEquals(cores3Dict, template.dict)
         assertEquals(desc, template.key.desc)
     }

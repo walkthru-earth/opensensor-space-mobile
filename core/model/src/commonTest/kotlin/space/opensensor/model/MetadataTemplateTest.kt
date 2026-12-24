@@ -24,7 +24,6 @@ class MetadataTemplateTest {
             acme.datastreams.map { it.name },
         )
         assertEquals("sm", moisture.liveKey)
-        assertEquals("soil_moisture_pct", acme.columnForLiveKey("sm"))
         assertEquals(ValidityGate.Equals("probe_status", GateValue.Number(1.0)), moisture.validWhen)
         assertEquals("urn:walkthru-earth:property:acme_soil_volumetric_water_content", moisture.property?.id)
     }
@@ -33,12 +32,8 @@ class MetadataTemplateTest {
     fun columnTitlesAndDescriptionsParseInEveryLanguage() {
         assertEquals("Soil moisture", moisture.title)
         assertEquals(mapOf("ar" to "رطوبة التربة", "fr" to "Humidité du sol"), moisture.titleI18n)
-        assertEquals("رطوبة التربة", moisture.titleIn("ar"))
-        assertEquals("Humidité du sol", moisture.titleIn("fr"))
-        assertEquals("Soil moisture", moisture.titleIn("en"))
-        assertEquals("Soil moisture", moisture.titleIn("de"))
-        assertEquals("Water in the soil as a share of its volume.", moisture.descriptionIn("de"))
-        assertEquals("الماء في التربة كنسبة من حجمها.", moisture.descriptionIn("ar"))
+        assertEquals("Water in the soil as a share of its volume.", moisture.description)
+        assertEquals("الماء في التربة كنسبة من حجمها.", moisture.descriptionI18n["ar"])
     }
 
     @Test
@@ -56,7 +51,6 @@ class MetadataTemplateTest {
         val temperature = acme.datastream("soil_temperature_c")!!
         assertNull(temperature.title)
         assertTrue(temperature.titleI18n.isEmpty())
-        assertNull(temperature.titleIn("ar"))
         assertNull(temperature.description)
         assertNull(temperature.decimals)
         assertNull(temperature.group)
@@ -105,6 +99,9 @@ class MetadataTemplateTest {
         assertEquals(listOf("probe-disconnected", "battery-level"), flags.bitfields.map { it.name })
         val (disconnected, battery) = flags.bitfields
         assertEquals("The probe cable is unplugged.", disconnected.description)
+        assertEquals(listOf(0 to 1, 4 to 2), flags.bitfields.map { it.offset to it.length })
+        assertEquals(listOf(0L to "ok", 1L to "set"), disconnected.classes.map { it.value to it.name })
+        assertEquals(listOf("empty", "low", "half", "full"), battery.classes.map { it.name })
         // 0b110001, bit 0 set and bits 4 and 5 hold 3.
         val raw = 0x31L
         assertEquals("set", disconnected.classIn(raw)!!.name)
