@@ -1,5 +1,18 @@
 # Setup and settings from a board manifest
 
+> **Status, checked 2026-12-24.** Built, S1 to S8. The living pages are
+> [your-first-board.md](../../../your-first-board.md#2-setup-steps-and-device-settings-sections),
+> [screens.md](../../../screens.md) and [sync-engine.md](../../../sync-engine.md#thing-setup). The code is
+> [`SetupPlan`](../../../../core/sync/src/commonMain/kotlin/space/opensensor/data/sync/SetupPlan.kt) and `ConfigFields`. The firmware owns the wire
+> ([ble-sync-protocol.md](https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/ble-sync-protocol.md)).
+>
+> - Settled since. `setup_v` is the first 31 bits of SHA-256 over the step ids, and board keys live on page 7.
+> - Built differently. A generic step holds only the board's own page 7 keys. An app key such as `wifi.on` or
+>   `owner.title` is left out of it, so points 5 and 6 of section 6 were not needed. The reserved prefixes also hold `ntp.` and `up.`. There is
+>   no decimal type. An unknown required step completes when one of its keys survives, not all of them.
+>   A sent action is not tracked, so a step whose only key is an action completes with Next.
+> - Open. The dated wizard runs on a CrowPanel and a CoreS3 on both phones.
+
 Part of [Metadata-driven app](README.md). 2026-11-17. Proposal. Field names follow firmware [#183](https://github.com/walkthru-earth/opensensor-space-firmware/pull/183), which owns the final spelling.
 
 ## 1. Target
@@ -72,7 +85,7 @@ In the template `firmware` block, generated from `board.json`, hashed with the t
 ## 4. Completion on the device
 
 - Page 1 gains `thing.setup_ack`, a bitmask with bit `i` for `setup[i]`, and `thing.setup_v`, which names the step list the bits refer to.
-- A `setup_v` that does not match the resolved template's step list means no step is done. The exact rule is open in firmware #183.
+- A `setup_v` that does not match the resolved template's step list means no step is done. The rule was open in firmware #183 then.
 - The app sets a step's bit with its own `SET_CONFIG` after the step's save reads back. Skip also sets the bit of a skippable step.
 - Every ack write sends `setup_ack` and the current `setup_v` together. Under a stale `setup_v` the old bits read as none, so the first write after a change carries only the new bit and the new version. Bits from an earlier step order never count for the new one.
 - A required step the app knows stays derived from config, never from the bitmask alone. Location is done only while a fixed Thing has a valid `location.cell`. The one exception is a required step the app does not know but can draw as a generic form (the last item of this section). The app has no config rule for it, so its bit alone completes it. When the manifest omits `location` and a fixed Thing has no cell, the plan adds the app `location` step, which has no ack bit.
@@ -100,7 +113,7 @@ The manifest can add protection, never remove it.
 
 ## 6. `ConfigFields.merge` change
 
-Today `merge` keeps a known key at the app's floor and drops every unknown key ([ConfigField.kt:169](../../../../core/protocol/src/commonMain/kotlin/space/opensensor/data/protocol/ConfigField.kt#L169)). It has no production caller yet, only `ConfigFieldTest`.
+On 2026-11-17 `merge` kept a known key at the app's floor and dropped every unknown key ([ConfigField.kt:169](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/core/protocol/src/commonMain/kotlin/space/opensensor/data/protocol/ConfigField.kt#L169)). Only `ConfigFieldTest` called it.
 
 New rule.
 
@@ -114,14 +127,14 @@ New rule.
 
 ## 7. What goes away
 
-| Today | After |
+| On 2026-11-17 | After |
 | --- | --- |
-| `SetupFlows.BOARD` fixed list ([SetupStep.kt:95](../../../../feature/setup/src/commonMain/kotlin/space/opensensor/setup/SetupStep.kt#L95)) | App steps around the manifest steps |
-| `Fields` always draws `WifiForm` ([SetupScreen.kt:179](../../../../feature/setup/src/commonMain/kotlin/space/opensensor/setup/SetupScreen.kt#L179)) | `wifi` draws `WifiForm`, a generic id draws `GenericFieldsForm` |
-| Phone `SETUP_PENDING` ([SettingsKeys.kt:47](../../../../core/settings/src/commonMain/kotlin/space/opensensor/settings/SettingsKeys.kt#L47)), `SetupPort.setPending` on both phones | Device `thing.setup_ack`. The key, `setSetupPending` and both adapters are removed |
+| `SetupFlows.BOARD` fixed list ([SetupStep.kt:95](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/feature/setup/src/commonMain/kotlin/space/opensensor/setup/SetupStep.kt#L95)) | App steps around the manifest steps |
+| `Fields` always draws `WifiForm` ([SetupScreen.kt:179](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/feature/setup/src/commonMain/kotlin/space/opensensor/setup/SetupScreen.kt#L179)) | `wifi` draws `WifiForm`, a generic id draws `GenericFieldsForm` |
+| Phone `SETUP_PENDING` ([SettingsKeys.kt:47](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/core/settings/src/commonMain/kotlin/space/opensensor/settings/SettingsKeys.kt#L47)), `SetupPort.setPending` on both phones | Device `thing.setup_ack`. The key, `setSetupPending` and both adapters are removed |
 | Site probe, page 5 `ERROR` 1 hides Site (`SetupController.siteSupported`) | Site shows when the manifest lists it |
-| `ThingSetupPolicy` derived fallback for firmware without `thing.setup` ([ThingSetupPolicy.kt:35](../../../../core/sync/src/commonMain/kotlin/space/opensensor/data/sync/ThingSetupPolicy.kt#L35)) | Bit 6 from an advert newer than the last page 1 read, and page 1 `thing.setup` 1, add a need. The `SetupPlan` of section 4 decides the rest |
-| Fixed settings order ([DeviceConfigSection.kt:207](../../../../feature/device/src/commonMain/kotlin/space/opensensor/device/DeviceConfigSection.kt#L207)) | Manifest `settings` order, app level gates kept |
+| `ThingSetupPolicy` derived fallback for firmware without `thing.setup` ([ThingSetupPolicy.kt:35](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/core/sync/src/commonMain/kotlin/space/opensensor/data/sync/ThingSetupPolicy.kt#L35)) | Bit 6 from an advert newer than the last page 1 read, and page 1 `thing.setup` 1, add a need. The `SetupPlan` of section 4 decides the rest |
+| Fixed settings order ([DeviceConfigSection.kt:207](https://github.com/walkthru-earth/opensensor-space-mobile/blob/ff9ae37d/feature/device/src/commonMain/kotlin/space/opensensor/device/DeviceConfigSection.kt#L207)) | Manifest `settings` order, app level gates kept |
 | Sensor card gated by the `sensor_serial_code` column | A `sensor` section the board declares |
 
 Between pairing and the first page 1 read nothing is claimed, as today.

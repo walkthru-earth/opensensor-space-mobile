@@ -1,5 +1,8 @@
 # Open source prior art
 
+> **Status, checked 2026-12-24.** A survey of one day, kept as a record. Nothing here says how the app works. The
+> hand written kind list it recommends is built ([`ThingKinds`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/ThingKinds.kt)).
+
 Part of [Thing plugins](README.md). Surveyed 2026-10-27 with `gh api` and Codeberg. License decides what we may copy. GPL and AGPL projects are studied for patterns only, never code.
 
 ## Top five
@@ -26,6 +29,6 @@ Part of [Thing plugins](README.md). Surveyed 2026-10-27 with `gh api` and Codebe
 
 ## KMP libraries
 
-- [maplibre-compose](https://github.com/maplibre/maplibre-compose) (moved from `sargunv`), BSD-3, already used at 0.20.0. Pre-1.0, pin carefully.
+- [maplibre-compose](https://github.com/maplibre/maplibre-compose) (moved from `sargunv`), BSD-3, at 0.20.0 on that day. Pre-1.0, pin carefully.
 - [Kable](https://github.com/JuulLabs/kable), Apache-2.0. Reference for a coroutine BLE API shape only, we keep our own links.
 - [Metro](https://github.com/ZacSweers/metro), kotlin-inject with anvil, Koin. All offer multibindings on every KMP target. Since `:core` avoids DI frameworks, a hand written list checked by a test (or a KSP-generated one later) is the lightest option.
