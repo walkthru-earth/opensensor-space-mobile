@@ -23,7 +23,7 @@ import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.net.BlockCache
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.storage.StorageEntry
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.StorageTree

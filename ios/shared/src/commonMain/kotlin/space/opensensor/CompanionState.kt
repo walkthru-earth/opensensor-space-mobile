@@ -222,11 +222,6 @@ class CompanionState {
         wifiAccessStored = stored
     }
 
-    /** Native sessions are independent: a callback updates only its own sensor card. */
-    internal fun lanSessionChanged(name: String, connected: Boolean, busy: Boolean, message: String, filesDone: Int, filesTotal: Int, bytesDone: Long, bytesPerSecond: Double = 0.0, bytesTotal: Long = 0) {
-        lanSession(name, connected, busy, UiText.plain(message), filesDone, filesTotal, bytesDone, bytesPerSecond, bytesTotal)
-    }
-
     /** Native sessions are independent: a callback updates only its own sensor card, worded by [notice]. */
     fun lanSessionNoticed(name: String, connected: Boolean, busy: Boolean, notice: CompanionNotice, filesDone: Int, filesTotal: Int, bytesDone: Long, bytesPerSecond: Double, bytesTotal: Long = 0) {
         lanSession(name, connected, busy, notice.text, filesDone, filesTotal, bytesDone, bytesPerSecond, bytesTotal)

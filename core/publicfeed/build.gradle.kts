@@ -25,6 +25,7 @@ kotlin {
         commonTest.dependencies {
             // Tests only. The fixtures are described by the air family's scales.
             implementation(project(":family:air"))
+            implementation(project(":core:net:testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
         jvmMain.dependencies {

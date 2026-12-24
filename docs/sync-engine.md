@@ -461,8 +461,11 @@ and also keeps the link, BLE included. Android shows `msg_file_failed` for that 
 A directory at a final path is a per-file storage failure too. Host test
 `ArchiveCollectorTest`, `SensorSyncTest` on the simulator.
 
-**The post-sync `LIST` runs inside finalization.** Android interactive collection refreshes the
-manifest before publishing Done, while PROCESS and the LAN WIFI lease remain held.
+**A post-sync `LIST` runs inside finalization, and only when it can change the screen.** The run's own
+listing is already on screen. Android interactive collection reads the whole list again before
+publishing Done, while PROCESS and the LAN WIFI lease remain held, only when that listing still has a
+file the phone lacks (`holdsEveryListedFile`). Then a file failed, or the board dropped it and a short
+list could not say so. A file written during the run shows with the next one. iOS always reads it again.
 A failed refresh preserves verified files and the previous listing. The post-sync derive
 (`deriveAfterSync`) and the timeline report start after finalization in the link owner's scope, so a
 derive that waits for a slow back-fill never holds the link, and the next collection can start

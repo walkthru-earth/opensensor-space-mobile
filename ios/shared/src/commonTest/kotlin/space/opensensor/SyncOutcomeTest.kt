@@ -42,7 +42,7 @@ class SyncOutcomeTest {
 
     @Test fun lanSyncFinishedKeepsTheCountsAndShowsTheOutcome() {
         val state = CompanionState()
-        state.lanSessionChanged("a", true, true, "syncing", 2, 4, 4096, 1024.0)
+        state.lanSessionNoticed("a", true, true, CompanionNotice.LAN_SYNCING, 2, 4, 4096, 1024.0)
         state.lanSyncFinished("a", true, SyncResult(SyncEnd.COMPLETE, 4, 2, 0))
         val session = state.lanSessions.getValue("a")
         assertEquals(2, session.filesDone)

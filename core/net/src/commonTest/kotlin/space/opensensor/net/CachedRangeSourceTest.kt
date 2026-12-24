@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.ParquetBoundsException
 import space.opensensor.data.history.parquet.SourceChangedException
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

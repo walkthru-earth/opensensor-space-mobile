@@ -37,6 +37,8 @@ include(":core:units")
 include(":family:air")
 // HTTP range reads for remote Parquet, OkHttp on Android and NSURLSession on iOS (issue #62).
 include(":core:net")
+// MemoryBlockStore for the net, history, publicfeed, templates and app tests.
+include(":core:net:testkit")
 // The shared sync engine (docs/sync-engine.md).
 include(":core:sync")
 include(":core:archive")
