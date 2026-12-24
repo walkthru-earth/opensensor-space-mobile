@@ -9,6 +9,7 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.dictionaryWithContentsOfFile
 import platform.Foundation.stringWithContentsOfFile
 import platform.posix.getenv
+import space.opensensor.family.registry.AppFamilies
 import space.opensensor.thing.IosNeeds
 import space.opensensor.thing.PlatformNeedsTable
 import kotlin.test.Test
@@ -17,14 +18,14 @@ import kotlin.test.assertTrue
 
 /**
  * The iOS twin of Android's `ManifestPermissionsTest`. `Info.plist`, `PrivacyInfo.xcprivacy` and the
- * entitlements declare exactly what the app shell and the kinds in [IOS_THING_KINDS] ask for in
+ * entitlements declare exactly what the app shell and the kinds in [AppFamilies.KINDS] ask for in
  * [PlatformNeedsTable], no more and no less. Tracking stays off whatever a kind declares
  * (docs/store-compliance.md). The simulator reads the files from the checkout that
  * `OPENSENSOR_IOS_DIR` names (ios/shared/build.gradle.kts).
  */
 @OptIn(ExperimentalForeignApi::class)
 class IosBundleGateTest {
-    private val needs = PlatformNeedsTable.of(IOS_THING_KINDS).ios
+    private val needs = PlatformNeedsTable.of(AppFamilies.KINDS).ios
     private val iosDir = requireNotNull(getenv("OPENSENSOR_IOS_DIR")?.toKString()) { "OPENSENSOR_IOS_DIR is not set" }
 
     private fun plist(path: String): Map<Any?, *> = requireNotNull(NSDictionary.dictionaryWithContentsOfFile("$iosDir/$path")) { "no plist at $path" }

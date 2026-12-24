@@ -8,17 +8,7 @@ import kotlin.test.assertTrue
 
 class ThingTest {
     private val cores3 = BoardTemplate.parse(CORES3_TEMPLATE, desc = DESC_A)
-    private val profile = AppProfile.parse(CORES3_PROFILE)
     private val collection = ThingCollection.parse(CORES3_COLLECTION)
-
-    @Test
-    fun parsesTheAppProfileOverlay() {
-        assertEquals(CORES3_DICT, profile.dict)
-        assertEquals("mood", profile.hero)
-        assertEquals(setOf("accel_z_g"), profile.hidden)
-        assertTrue(profile.labels.isEmpty())
-        assertNull(profile.primary)
-    }
 
     @Test
     fun parsesTheThingCollection() {
@@ -39,10 +29,9 @@ class ThingTest {
     }
 
     @Test
-    fun joinLaysTheOverlayOnTheDerivedProfile() {
-        val thing = Thing.join("3f2b9c1e", cores3, profile, collection, deviceId = 7, h3Cell = "887576970bfffff")
+    fun joinDerivesTheProfileFromTheTemplateAndTheCollection() {
+        val thing = Thing.join("3f2b9c1e", cores3, collection, deviceId = 7, h3Cell = "887576970bfffff")
         assertEquals(CORES3_DICT, thing.dict)
-        assertEquals("mood", thing.profile.hero)
         // The Collection scale makes PM2.5 the first measurement with a scale.
         assertEquals("pm25_ug_m3", thing.primary?.name)
         val pm25 = thing.datastream("pm25_ug_m3")!!
@@ -63,14 +52,6 @@ class ThingTest {
         assertEquals("who-2021-pm10", thing.datastream("pm10_ug_m3")!!.scale?.id)
         // The CF=1 column has a registry entry without a scale, so it stays neutral.
         assertNull(thing.datastream("pm25_cf1_ug_m3")!!.scale)
-    }
-
-    @Test
-    fun aHiddenColumnIsNeverPrimary() {
-        val hidden = profile.copy(hidden = setOf("pm25_ug_m3", "pm10_ug_m3"))
-        assertEquals("pm1_ug_m3", Thing.join("s", cores3, hidden).primary?.name)
-        val named = collection.copy(primary = "pm25_ug_m3")
-        assertEquals("pm1_ug_m3", Thing.join("s", cores3, hidden, named).primary?.name)
     }
 
     @Test
@@ -98,9 +79,8 @@ class ThingTest {
     }
 
     @Test
-    fun derivedProfileWhenNoneIsBundled() {
+    fun theProfileNeedsNoCollection() {
         val thing = Thing.join("3f2b9c1e", cores3)
-        assertNull(thing.profile.hero)
         // The first physicalMeasurement column with a registry scale.
         assertEquals("pm25_ug_m3", thing.primary?.name)
         assertEquals("PM2.5 mass concentration", thing.datastream("pm25_ug_m3")!!.label("en"))
@@ -124,14 +104,6 @@ class ThingTest {
         val none = BoardTemplate.parse(template("""{"name": "battery", "type": "int32", "roles": ["auxiliaryInformation"]}"""))
         assertNull(AppProfile.derive(none).primary)
         assertNull(Thing.join("s", none).primary)
-    }
-
-    @Test
-    fun profileForAnotherDictionaryIsNotUsed() {
-        val other = BoardTemplate.parse(template("""{"name": "pm25_ug_m3", "type": "int32", "roles": ["physicalMeasurement"]}"""))
-        val thing = Thing.join("s", other, profile)
-        assertNull(thing.profile.hero)
-        assertEquals(OTHER_DICT, thing.profile.dict)
     }
 
     @Test
@@ -182,8 +154,7 @@ class ThingTest {
     }
 
     @Test
-    fun rejectsBadProfilesAndCollections() {
-        assertFailsWith<IllegalArgumentException> { AppProfile.parse("""{"dict": "abc"}""") }
+    fun rejectsABadCollection() {
         assertFailsWith<IllegalArgumentException> { ThingCollection.parse("""{"type": "Feature", "id": "x"}""") }
     }
 

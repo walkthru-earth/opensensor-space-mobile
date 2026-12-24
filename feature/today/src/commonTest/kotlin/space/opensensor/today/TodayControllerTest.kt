@@ -47,6 +47,10 @@ private val clockMissing = DeviceStatus(utc = 0, clockSource = 0)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayControllerTest {
+    init {
+        installAir()
+    }
+
     private fun TestScope.controller(
         source: FakeSource,
         level: DetailLevel = DetailLevel.SIMPLE,

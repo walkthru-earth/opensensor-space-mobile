@@ -1,18 +1,19 @@
 # Architecture of Android, iOS, shared modules, and what a change touches
 
 **Scope:** module boundaries, dependency direction, package layout, and platform ownership.
-**Code:** `settings.gradle.kts`, `build-logic/`, `core/*/build.gradle.kts`, `app/build.gradle.kts`, `build.gradle.kts` (`verify` task); `data/DeviceConnectionManager.kt`, `DeviceFacade.kt`, `DeviceLinkOwner.kt`, `CollectionAdmission.kt`, `DeviceIdentityClaims.kt`.
+**Code:** `settings.gradle.kts`, `build-logic/`, every module's `build.gradle.kts`, `build.gradle.kts` (the `verify` task), and `app/src/main/java/space/opensensor/data/`.
 **Related:** [data-model.md](data-model.md) (storage), [transports.md](transports.md) · [sync-engine.md](sync-engine.md) · [history-pipeline.md](history-pipeline.md) (the layers in detail).
 
 ## Module graph
 
 The module list is `settings.gradle.kts`, and each arrow below is a production `project(...)`
-dependency of a `build.gradle.kts`. Test only dependencies are left out.
+dependency of a `build.gradle.kts`. Test only dependencies are left out, and so are the test modules
+`:core:net:testkit` and `:core:storage:testkit` and the two `:tools` modules. A dotted arrow is a debug build only.
 
 ```mermaid
 flowchart TB
   subgraph core["Kotlin core, no Android, Hilt or Log. JVM and iOS, except :core:database (Android and iOS)"]
-    MO[":core:model<br/>board templates, app profiles, datastreams, scales, thing join, H3Cell"]
+    MO[":core:model<br/>board templates, app profile, datastreams, scales, thing join, SensorFamily, H3Cell"]
     PR[":core:protocol<br/>wire frames, codec, JSON, names, CRC and PAR1 rules"]
     PQ[":core:parquet<br/>reader and writer, ByteReader, RangeSource, page index, codec SPI, WKB"]
     ST[":core:storage<br/>atomic files, storage budget, quotas, memory caches"]
@@ -20,7 +21,7 @@ flowchart TB
     NT[":core:net<br/>HTTP range source, block cache"]
     AR[":core:archive<br/>layout, verifier, records, store ports"]
     SY[":core:sync<br/>LinkSession, DeviceSession, SyncEngine, ArchiveCollector, CollectionController"]
-    HI[":core:history<br/>metric registry, file index, tiers, daily Parquet, calendar windows"]
+    HI[":core:history<br/>metrics from board templates, file index, tiers, daily Parquet, calendar windows"]
     TP[":core:templates<br/>served board templates, footer href fetch"]
     DB[":core:database<br/>Room KMP AppDatabase, DAOs, migrations"]
     PF[":core:publicfeed<br/>Discover feed port, H3, viewport cover, OpenAQ feed"]
@@ -28,9 +29,11 @@ flowchart TB
     SC[":core:stac<br/>STAC File Item and Thing Collection"]
     TH[":core:thing<br/>ThingKind contract, board kind, ThingKinds registry, PublishGate, PlatformNeedsTable"]
     TK[":core:thing:testkit<br/>ThingKindContract"]
+    DM[":core:demo<br/>DemoSensor, debug builds only"]
   end
-  subgraph family["Sensor families, JVM and iOS"]
+  subgraph family["Sensor families, JVM and iOS, except :family:registry"]
     AQ[":family:air<br/>WHO 2021 scales, EPA correction, NowCast, moods, air metrics, PM quality checks"]
+    FR[":family:registry (Compose, Android and iOS)<br/>AppFamilies, the one list of families and Thing kinds"]
   end
   subgraph ui["Shared UI, Compose Multiplatform, Android and iOS"]
     STR[":ui:strings<br/>UiText, shared copy, copy lint tests"]
@@ -42,6 +45,11 @@ flowchart TB
   APP[":app (Android)<br/>Hilt, WorkManager, Android adapters, screen hosts"]
   IS[":ios:shared (iOS only)<br/>AppRoot, bridges, static OpenSensorShared framework"]
   IOS["ios/App (Xcode and Swift)<br/>Core Bluetooth, sockets, Bonjour, Keychain, background tasks"]
+  MO --> UN
+  DM --> SY & MO
+  APP --> STR
+  APP -.-> DM
+  IS -.-> DM
   PR --> MO
   NT --> PQ & ST
   AR --> PQ & PR & ST
@@ -55,17 +63,19 @@ flowchart TB
   TH --> HI & MO & PR & PF & SC & SY
   TK --> TH
   AQ --> HI & MO & PR & PF & UN
+  FR --> TH & FE
   PM --> STR
   STR --> SY & UN
-  DS --> HI & AQ & SY
+  DS --> HI & AQ & SY & UN & STR
   MP --> PF & DS & PM
-  FE --> SY & HI & PF & SE & UN & TH & DS & MP & PM & STR & SC
-  APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & DS & MP & PM
-  IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & DS & MP & PM & STR
+  FE --> SY & HI & PF & SE & UN & DS & MP & PM & STR & SC
+  APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & FR & DS & MP & PM
+  IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & FR & DS & MP & PM & STR
   IOS --> IS
 ```
 
-Each feature module takes only what its screen needs.
+Each feature module takes only what its screen needs. All but `:feature:setup` also take `:ui:strings`,
+and `:feature:discover` also takes `:core:sync`.
 
 | Feature module | Depends on |
 | --- | --- |
@@ -76,21 +86,22 @@ Each feature module takes only what its screen needs.
 | `:feature:history` | `:core:history`, `:core:settings`, `:core:units`, `:ui:designsystem`, `:ui:map` |
 | `:feature:files` | `:core:history`, `:core:settings`, `:core:sync`, `:ui:designsystem`, `:ui:strings` |
 | `:feature:device` | `:core:history`, `:core:publicfeed`, `:core:settings`, `:core:stac`, `:core:sync`, `:ui:designsystem`, `:ui:map`, `:ui:permissions` |
-| `:feature:setup` | `:core:thing`, `:feature:device`, `:ui:permissions` |
+| `:feature:setup` | `:feature:device`, `:ui:permissions` |
 | `:feature:settings` | `:core:settings`, `:core:units`, `:ui:designsystem` |
 | `:feature:debug` | `:core:sync`, `:ui:designsystem` |
 
+`:family:registry` depends on `:core:thing` and `:feature:today` alone.
+
 No `:core` module names air quality. `:family:air` (#188) holds the WHO 2021 scales and palette,
 the EPA PM2.5 correction, the moods, the air metrics of each Thing, the PM sensor status and sticker, the
-public cell summary, the PM NowCast (`PmNowCast`) and the quality checks (`QcRules`, `LiveQc`). It plugs in through the generic seams. `AirFamily` is a
-`DerivedMetricProvider` that names its scales and capabilities. It finds its columns by
+public cell summary, the PM NowCast (`PmNowCast`) and the quality checks (`QcRules`, `LiveQc`). It plugs in through one contract. `AirFamily` is a
+`SensorFamily`. It finds its columns by
 `opensensor:property` (`AirColumns`), never by name, so any board that declares a PM2.5 property is
-air with no profile, and the EPA correction applies only to a Plantower CF=1 PM2.5 with RH. A board
-whose profile names no hero gets the air hero from the `particles` capability. `AirDiscover.COLLECTION` is the
-bundled Discover scale set (`DiscoverCollection.installBundled`). Each app entry point installs it
-at launch with one call, `AirFamily.install(kinds.metricProviders)`, when it builds its Thing kinds
-(`ThingModule` on Android, `ThingKindsIos.kt` on iOS). Core
-modules use it in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
+air, and the EPA correction applies only to a Plantower CF=1 PM2.5 with RH. `AirUi` in `:feature:today` ties the family to its hero,
+which a board gets from the `particles` capability. `AppFamilies` in `:family:registry` lists every
+family and Thing kind once, and each app entry point (`ThingModule` on Android, `ThingKindsIos.kt` on
+iOS) calls `AppFamilies.launch`. Core
+modules use `AirFamily` in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
 in `:family:air` fails the gate when a production source under `core/` names an air term.
 
 `:core:history` exposes `:core:model`, `:core:parquet`, `:core:protocol` and `:core:archive` as `api`.
@@ -143,7 +154,7 @@ bytecode target come from `OpenSensorConventions.kt`.
 | --- | --- | --- |
 | `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64`, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64`, no Compose and no `jvm` target, for a library that ships separate Android and iOS artifacts (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
-| `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
+| `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
 | `opensensor.jvm.library` | `:tools:history-benchmark`, `:tools:pins` | Kotlin/JVM with Java and Kotlin bytecode 17, `kotlin-test` for tests. Adds `compileKotlin` and `test` to `verify` |
 | `opensensor.android.application` | `:app` | AGP's application plugin with the SDK levels and Java and Kotlin bytecode 17 |
@@ -163,11 +174,13 @@ directory. `:app` also adds that directory to its unit-test resources.
 ### Gates
 
 The root build registers `verify` and `verifyIos` and lists only the `:app` tasks (`lintDebug`,
-`assembleDebug`, `testDebugUnitTest`). Each convention plugin adds its own module's test tasks
+`assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`) and the
+`build-logic` tests. `checkLibraryNotices` joins from each app module. Each convention plugin adds its own module's test tasks
 (`build-logic/src/main/kotlin/Gates.kt`), so a new module is gated as soon as it applies a
-convention. On a Mac host `verify` also runs `verifyIos`. Set `-Popensensor.skipIos=true` to skip
+convention. On a Mac with an iOS SDK `verify` also runs `verifyIos`. Set `-Popensensor.skipIos=true` to skip
 it. `verifyIos` includes `:core:parquet:iosSimulatorArm64Test`, which decodes the real fixtures on
-the simulator. The app has no instrumented tests, so every test runs in a gate.
+the simulator. The app has no instrumented tests, so every Kotlin test
+runs in a gate. The Swift checks run apart, see [ios.md](ios.md#build-and-run).
 
 ## Layers inside `:app`
 
@@ -196,23 +209,24 @@ flowchart LR
 
 | Path (under `app/src/main/java/space/opensensor/`) | Holds |
 | --- | --- |
-| `data/DeviceConnectionManager.kt`, `data/DeviceFacade.kt`, `data/DeviceLinkOwner.kt`, `data/TransportFactory.kt`, `data/AndroidLink.kt` | Process-owned registry, one facade and shared collection controller per address. The link owner owns transport, identity, commands and idle reconnect |
+| `data/DeviceConnectionManager.kt`, `data/DeviceFacade.kt`, `data/DeviceLinkOwner.kt`, `data/TransportFactory.kt`, `data/AndroidLink.kt`, `data/PlanFlow.kt` | Process-owned registry, one facade and shared collection controller per address. The link owner owns transport, identity, commands and idle reconnect. `PlanFlow` recomputes the sync plan of one device |
 | `data/DeviceIdentityClaims.kt`, `data/CollectionAdmission.kt` | Full hardware identity claims, the two-transfer `CollectionBudget` and the admission that excludes worker and interactive collections |
 | `data/ble/` | `BleScanner`, `BleLinkDriver` (GATT, serialized ops, `LinkDriver`), `BleDisconnectCauses` (pure status table), `BleBondAwaiter`, `BleStaleBondDetector` |
 | `data/lan/` | `TcpLinkDriver` (`LinkDriver`), `SocketErrors` (pure errno table), `LanDiscovery` (NsdManager, shared resolver), `LanDiscoveryState` (foreground browse), `LanWifiLock` (transfer leases) |
 | `data/sync/`, `data/archive/` | `FileArchive`, `FileArchiveStore` and the Hilt bindings of the shared planner, collector and engine |
 | `data/background/` | `SyncForegroundService`, `SyncNotifications`, `SyncWorker`, `DeriveWorker`, `AutoSyncScheduler`, `AutoSyncRunner` (pure), `AppAutoSyncGateway`, and the triggers `CompanionPresence` + `CompanionPresenceService`, `AdvertFlagScan` + `AdvertScanReceiver`, `SyncTriggers` + `WifiArrivalReceiver` + `BootReceiver` |
 | `data/history/` | `HistoryIndexer`, `HistoryRepository` and `HistoryModule`, the Hilt wiring of the shared `HistoryDeriver` of `:core:history` |
+| `data/coroutines/` | `suspendRunCatching`, `@ApplicationScope`, `WallClock` and `MonotonicTime` |
 | `data/local/` | `di/DatabaseModule` (opens the shared `AppDatabase` of `:core:database`), `security/LanTokenCipher` and `SecureKnownDeviceDao` |
 | `data/settings/`, `data/storage/` | The Android view of `:core:settings` (`AppSettings`, `DiscoverStore`) and of `:core:storage` (`AndroidStorageBudget`, `AppStorageControls`) |
-| `data/di/` | `ThingModule` (the `ThingKinds` list), coroutine and data bindings |
+| `data/di/` | `ThingModule` (`AppFamilies.launch`, which gives the `ThingKinds`), coroutine and data bindings |
 | `data/demo/DemoDevices.kt` | The demo sensor port. `app/src/debug` binds it to the in-process `DemoSensor` of `:core:demo`, `app/src/release` binds it empty |
 | `ui/` | Android hosts of the shared screens. `Navigation.kt` supplies the Android entries to the shared `AppShell` (`:feature:shell`), each `*Route.kt` and `*ViewModel.kt` hosts one `:feature` screen, `permissions/` launches the system dialogs, and `ui/files` adds the Android slots and the chart by file |
 
 `DeviceSession`, `FrameRecorder`, `LanTokenPolicy`, `LanAutoEnable`, `DeviceContinuityPolicy`,
 `SmartSyncPolicy` and `SyncEngine` are shared code in `core/sync/src/commonMain`.
 
-The iOS entry point is `ios/OpenSensor.xcodeproj`. Its Swift adapters own Apple services;
+The iOS entry point is `ios/OpenSensor.xcodeproj`. Its Swift adapters own Apple services, and
 `ios/shared` hosts the shared screens and holds the bridges to them. Follow [`../ios/AGENTS.md`](../ios/AGENTS.md)
 for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI views are introduced.
 
@@ -221,7 +235,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `protocol` | Wire frames, codec, JSON models, names, CRC and Parquet completion rules |
 | `parquet` | Closeable positional readers, zero-copy byte views, footer cache, page index, range planning, codecs and writer |
 | `net` | HTTP range reads through OkHttp on JVM and NSURLSession on iOS |
-| `history` | Metric registry, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
+| `history` | Metrics built from board templates, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
 | `publicfeed` | Discover feed port, the OpenAQ feed, H3 and viewport cover |
 | `units` | Display units and axis ticks |
 | `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure |
@@ -229,7 +243,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import |
-| `model` | Board templates, app profiles, datastreams, scales, `Thing.join` and the pure `H3Cell` check |
+| `model` | Board templates, the app profile, datastreams, the `SensorFamily` contract, scales, `Thing.join` and the pure `H3Cell` check |
 | `stac` | The STAC File Item and Thing Collection of a synced file, and `CanonicalJson` |
 | `templates` | `BoardDescriptors` (the template a board serves over its link) and `TemplateHrefs` (the template a file footer links to), both filling History's `ServedTemplates` |
 | `thing`, `thing:testkit` | The `ThingKind` contract, the `ThingKinds` registry, `PublishGate`, `PlatformNeedsTable` and the contract checks every kind runs |
@@ -267,10 +281,10 @@ Plantower sensor. `SensirionQc` holds the rules of the SEN63C and SPS30. The rea
 in [air-quality-checks.md](air-quality-checks.md). Any other model has no rules.
 
 `QcRules.flags(rows)` returns one `QcFlags` bitmask per `QcRow` and never changes a value
-([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the sensor the hero shows (`LiveReading.airNow`) over a
-rolling window of the last 40 valid LIVE samples of one thing. LIVE is the same row the board
+([#91](https://github.com/walkthru-earth/opensensor-space-mobile/issues/91)). `LiveQc` runs the rules of the sensor the hero shows (`LiveReading.airNow`). For a Plantower sensor it
+keeps a rolling window of the last 40 valid LIVE samples per particle sensor. LIVE is the same row the board
 queues for storage, so the window gives the checks their neighbours. A sample read again (the same
-`seq`) joins once, and a new device or thing starts a new window. `TodayController` feeds
+`seq`) joins once, and a new device or thing starts new windows. The Sensirion rules judge one sample alone. `TodayController` feeds
 the flags of the newest sample to `NowReading`. A spike needs the row after it, so the newest live
 sample is never a spike. The indexer and the daily builder store the flags beside the values, and
 History and Discover show them, see
@@ -286,15 +300,16 @@ History and Discover show them, see
 Rows are neighbours when the later one comes at most three median steps after the earlier one.
 A longer step, a repeated time or a time going back ends a flatline run and clears a spike. A missing
 measurement is `NaN` or null counts, and the check that needs it does nothing. The bit values are
-part of the derived tier format, so a bit is never reused or renumbered.
+part of the derived tier format, so a bit is never reused or renumbered. Bits 16 (`FAN_SPEED`) and 32
+(`HUMIDITY_ABOVE_RECOMMENDED`) come from `SensirionQc` only.
 
 ## Rules that keep the modules honest
 
 - **Pure modules receive plain records, never entities.** `ArchivedFile.toRecord()` gives an `ArchiveRecord`, and `HistoryIndexer` wraps `ArchiveIndexRepair`, which reads each file with `ParquetIndexer`. Room's KSP also refuses an entity implementing an interface from another module ([lessons](lessons-learned.md#build--tooling)).
-- **A new sensor is a registry entry** in `Metrics` (`:core:history`), not code. See [history-pipeline.md](history-pipeline.md#metric-registry).
+- **A new sensor is data in its board template**, not code. `Metrics.of` (`:core:history`) builds its metrics from the template's datastreams, and `MetricCatalog` holds them. Only a derived metric or a row check needs code, in a sensor family. See [your-first-board.md](your-first-board.md) and [history-pipeline.md](history-pipeline.md#metric-registry).
 - **A new analysis is a pure object in `:core:history`** with a test over the real fixtures, fed by `:app` from Room/files. Never a query inside a composable.
-- **A new transport is a `LinkDriver`** behind `TransportFactory` and one `LinkSession` (`DeviceTransport` remains a compatibility surface); the session, engine and archive do not change ([transports.md](transports.md)).
-- **Transport work never lives in a composable or Activity**; manager-owned controllers keep session/sync state through rotation and navigation. Opening another device selects another controller without closing existing connections.
+- **A new transport is a `LinkDriver`** behind `TransportFactory` and one `LinkSession`. The session, engine and archive do not change ([transports.md](transports.md)).
+- **Transport work never lives in a composable or Activity**. Manager-owned controllers keep session/sync state through rotation and navigation. Opening another device selects another controller without closing existing connections.
 - **No native Parquet codec.** `:core:parquet` decodes UNCOMPRESSED, LZ4_RAW, SNAPPY and GZIP on both phones and refuses ZSTD by name. iOS inflates GZIP with the system zlib.
 
 ## Concurrent collection and ownership
@@ -302,15 +317,15 @@ part of the derived tier format, so a bit is never reused or renumbered.
 `DeviceFacade` owns collection intent and UI projections. Its shared `CollectionController`
 owns active retries and leases. `DeviceLinkOwner` serializes physical connection changes,
 manual commands and idle reconnect, and publishes live readings, manifest, controls and events. Address-bound ViewModels observe only that controller. The manager
-publishes device snapshots for Home and notifications. `AutoSyncRunner` visits up to two devices
-concurrently; a shared `CollectionBudget` also caps active interactive and worker transfers together
+publishes device snapshots for My devices and notifications. `AutoSyncRunner` visits up to two devices
+concurrently, and a shared `CollectionBudget` also caps active interactive and worker transfers together
 at two. `CollectionAdmission` atomically prevents worker and interactive collections from
 overlapping, including preparation, waiting and cleanup. Per-device reservation is atomic
 with command admission. This is a conservative software policy, **not a measured Android BLE connection limit**.
 
 A worker claims its controller with its WorkManager run ID. An existing session or reconnect for
-that device prevents a background claim; a connection to another device does not. Interactive
-reconnect, sync and device commands cannot hijack a worker-owned controller; UI configuration
+that device prevents a background claim. A connection to another device does not. Interactive
+reconnect, sync and device commands cannot hijack a worker-owned controller, and UI configuration
 controls treat worker ownership as busy. Once `info` is verified, `DeviceIdentityClaims`
 prevents two endpoint aliases from owning the same full hardware ID. Session close cancels and
 joins the transfer before closing the pipe and releasing its identity claim. Reconnect, cancellation
@@ -319,21 +334,21 @@ and progress remain per device. Worker cancellation closes only that run's sessi
 The proto 3 firmware has one logical file handle per BLE connection and per LAN peer.
 Android still prevents endpoint aliases from concurrently claiming one physical device on
 the same phone. This phone policy is separate from firmware's independent peer handles.
-The owner contract is [`../opensensor-space-firmware/docs/shared/ble-sync-protocol.md`](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md).
+The owner contract is the firmware's [`ble-sync-protocol.md`](https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/ble-sync-protocol.md).
 
 The archive's one `DeviceCoordinator` (`core/sync`), through its writer lease in `SyncEngine`, serializes the entire OPEN/read/verify/commit/index/CLOSE sequence for
-one `(thing, name)`, with cancellable waiters; different identities transfer independently.
+one `(thing, name)`, with cancellable waiters. Different identities transfer independently.
 An existing destination must verify against OPENED size/CRC/PAR1 and its recorded SHA-256 before
-reuse. A conflict preserves existing bytes and provenance; commit refuses to replace a destination.
+reuse. A conflict preserves existing bytes and provenance, and a commit refuses to replace a destination.
 Reuse returns `alreadyArchived` so background summaries count only newly collected files. Hive
-paths remain verbatim. `LanWifiLock` uses owner-specific, idempotently closed leases: the first
+paths remain verbatim. `LanWifiLock` uses owner-specific, idempotently closed leases. The first
 active LAN transfer acquires the radio lock and the last releases it. BLE and queued transfers hold
-no Wi-Fi lease. API 31–33 mDNS resolution uses one shared resolver queue across foreground and
+no Wi-Fi lease. On API 31 to 33, mDNS resolution uses one shared resolver queue across foreground and
 worker browses.
 
 These rules are covered by host tests (`AutoSyncRunnerTest`, `DeviceOwnershipTest`,
 `ConcurrentArchiveTest`, `LanTransferLeasesTest`). Phone evidence is in [status.md](status.md) and
-the [CoreS3 bench record](../../opensensor-space-firmware/docs/boards/m5stack-cores3/bench-verified.md).
+the [CoreS3 bench record](https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/boards/m5stack-cores3/bench-verified.md).
 
 History derives a grouped day once with `DayPass`, producing tiers and daily Parquet.
 Both phones sign each derived day with the shared `DeriveSignature` and its one version. Its collection plans use projected thing archive identities rather
@@ -347,12 +362,12 @@ not phone cold-open latency or a qualified latency improvement.
 | --- | --- | --- |
 | `core/protocol/Frames.kt` (opcodes, layouts) | `DeviceSession`, `DemoSensor`, `FrameRecorder`, `DebugScreen` raw box | the firmware contract first (owner), `FrameCodec*Test`, `DemoSensorTest` |
 | `DeviceTransport` interface | `BleLinkDriver`, `TcpLinkDriver`, `DemoSensor` (through `TransportLink` on Android, `IosDemo` on iOS), `DeviceSession`, `DeviceLinkOwner` | `TcpLinkDriverTest` loopback, `:core:sync` `SyncEngineTest` |
-| `Metrics` registry | `Aggregator`, `HistoryDeriver`, `DailyDerivedBuilder`, History picker, charts, Today cards | `AggregationTest`, `HistoryDeriverTest`, Room `metric_bucket` rows (id strings) |
+| `Metrics` and `MetricCatalog` | `Aggregator`, `HistoryDeriver`, `DailyDerivedBuilder`, History picker, charts, Today cards | `AggregationTest`, `HistoryDeriverTest`, Room `metric_bucket` rows (id strings) |
 | Room entities | `SyncEngine`, `HistoryIndexer/Deriver/Repository`, ViewModels | a new migration + `core/database/schemas/<n>.json`, `DeriveSignature.VERSION` if tier meaning changed |
 | `ParquetWriter` output | `DailyDerivedBuilder`, `tools/validate_parquet_samples.py` | PyArrow + DuckDB oracle run |
 | `CollectionState` / `SyncProgress` | facade UI projections, Files, service and worker | `CollectionControllerTest`, facade tests, lease accounting and notification text |
 | Manager/controller ownership, transfer budget | address-bound ViewModels, runner, worker, foreground service | `DeviceOwnershipTest`, `AutoSyncRunnerTest`, cancellation and per-device progress |
 | `DeviceCoordinator` admission and writer leases / immutable commit | `SyncEngine`, partial resume, janitor, index repair, old file cleanup, archive index and export | `DeviceCoordinatorTest`, `ConcurrentArchiveTest`, `SyncEngineTest`; preserve existing files on conflicts |
 | `HistoryStartup` and `HistoryOrchestrator` pass order | janitor, feed block quota, back-fill and its retry and every derive pass on both phones | `HistoryOrchestratorTest`, `AppStartupTest`, `IosArchiveStartupTest`, `HistoryDeriverTest`, `ThingDaysTest` |
-| LAN transfer leases / shared mDNS resolver | all interactive and worker LAN transfers | `LanTransferLeasesTest`; phone checks on API 31–33 and screen-off LAN |
+| LAN transfer leases / shared mDNS resolver | all interactive and worker LAN transfers | `LanTransferLeasesTest`; phone checks on API 31 to 33 and screen-off LAN |
 | `DetailLevel` | every screen's `level.detailed` and `level.developer` gate, Debug destination | `SettingsRepositoryTest`, the `advanced_mode` key written beside it |

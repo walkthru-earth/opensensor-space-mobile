@@ -4,13 +4,17 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.startOfDay
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.ObservedProperty
+import space.opensensor.model.TemplateKey
 import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,6 +38,21 @@ class HistoryPresentationTest {
         utcRows = if (dated && producer == thing) 1 else 0,
         lastUtcNs = if (dated && producer == thing) lastUtcNs else null,
     )
+
+    @Test
+    fun aValueIsJudgedByItsOwnBoardAndNotByTheFirstOneWithItsColumn() {
+        val bundled = BundledCatalog.templates.first()
+        val pollen = bundled.copy(
+            key = TemplateKey("ce".repeat(32), "ce".repeat(32)),
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) else it },
+        )
+        for (union in listOf(Metrics.catalogOf(listOf(bundled, pollen)), Metrics.catalogOf(listOf(pollen, bundled)))) {
+            fun shown(board: BoardTemplate) = thingMetrics(union, listOf(file("a", "a", dated = true)), FileTemplates { _, _ -> board }).available.single { it.id == AirFamily.PM25 }
+            assertEquals(null, shown(pollen).stepName(80.0, "en"))
+            assertEquals(null, shown(pollen).moodScale)
+            assertEquals("Above every WHO target", shown(bundled).stepName(80.0, "en"))
+        }
+    }
 
     @Test
     fun earlierTimedThingOpensByDefaultButAnExplicitCurrentSelectionStays() {

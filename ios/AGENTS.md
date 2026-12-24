@@ -7,7 +7,7 @@ The iOS app entry point is the Xcode project in this directory. Read the root
 ## Ownership and boundaries
 
 - `shared/` builds the Kotlin framework used by the app. Keep cross-platform
-  protocol and sensor-domain rules in `core/*/src/commonMain`; Android/JVM
+  protocol and sensor-domain rules in `core/*/src/commonMain`. Android/JVM
   adapters do not belong here.
 - `App/` owns the Swift adapters and Xcode configuration. Swift keeps Core Bluetooth, sockets and
   Bonjour, the Keychain, background tasks, the application lifecycle and the sticker scanner. The
@@ -24,7 +24,7 @@ The iOS app entry point is the Xcode project in this directory. Read the root
   requires a reviewed change. Check generated framework API changes from Swift.
 - For CI or release work, read `../docs/build-and-release.md`. Keep the unsigned
   simulator/device validation job independent of signing secrets. Check the pinned
-  Kotlin/Xcode compatibility and hosted image inventory together; do not inherit
+  Kotlin/Xcode compatibility and hosted image inventory together, and do not inherit
   a moving Xcode default or add release tooling before distribution requires it.
 - Core Bluetooth and Bonjour behavior needs iOS simulator/build checks plus real
   iPhone evidence where radio or privacy behavior is involved. Simulator success
@@ -59,7 +59,7 @@ The iOS app entry point is the Xcode project in this directory. Read the root
 - Apply SwiftUI guidance only to native SwiftUI views. When working there, check
   state ownership and data flow, value-based navigation when restoration matters,
   descriptive accessibility labels, Dynamic Type, Reduce Motion, API availability,
-  and work performed from view bodies. Prefer SwiftUI-native APIs; keep UIKit at
+  and work performed from view bodies. Prefer SwiftUI-native APIs, and keep UIKit at
   explicit integration boundaries.
 - The [SwiftUI Agent Skill](https://github.com/twostraws/swiftui-agent-skill) is
   useful review material, not a dependency. Its guidance can assume newer iOS and

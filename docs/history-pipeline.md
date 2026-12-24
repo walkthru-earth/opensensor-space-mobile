@@ -4,7 +4,7 @@
 **Code (pure, `:core:history` `commonMain`, JVM and iOS):** `Metrics.kt`, `FileTemplates.kt`, `Rollup.kt`, `Aggregation.kt` (`Resolution`, `Aggregator`, `Bucket`), `Columns.kt`, `HistoryModel.kt` (`HistoryRange`, `HistorySeries`, `HistoryColumn`), `HistoryWindow.kt`, `FileSummary.kt`, `ParquetIndexer.kt`, `DailyParquetBuilder.kt`, `HistoryOrchestrator.kt`, `RowChecks.kt`, `HistoryDeriver.kt` (`HistoryDeriver`, `HistoryRefresher`, `DeriveBackfill`), `DeriveSignature.kt`, `DerivedStore.kt` (`DerivedStore`, `DailyManifest`, `DailyDerivedBuilder`, `DerivedDayReader`), `DerivedDays.kt`, `DerivedFileSystem.kt`.
 **Code (`:core:templates` `commonMain`, JVM and iOS):** `BoardDescriptors.kt`, `TemplateHrefs.kt`. History holds what they verify in `ServedTemplates` and names a footer link `TemplateLink`.
 **Code (`:core:database`):** `RoomDerivedDays` and `RoomHistoryTiers`, the Room adapters of both phones.
-**Code (`:family:air`):** `AirMood.kt` (with `NowReading`), `WhoGuidelines`, `EpaPm25Correction.kt`, `AirQc`.
+**Code (`:family:air`):** `AirMood.kt` (with `NowReading`), `WhoGuidelines`, `EpaPm25Correction.kt`, `PmNowCast`, `QcRules`, `AirQc`, `SensirionQc`, `LiveQc`.
 **Code (`:app`):** `data/history/HistoryModule.kt` (Hilt wiring of the shared deriver), `HistoryIndexer.kt`, `HistoryRepository.kt`, `ui/history/` (the Android host), `ui/files/FileChartCard.kt`.
 **Code (shared screen):** `feature/history/`.
 **Tests:** `AggregationTest`, `ColumnsTest`, `AirMoodTest`, `FileSummaryTest`, `ParquetIndexerTest`, `RealArchiveTest` (the real archive when the firmware repo is a sibling), `HistoryDeriverTest` (`commonTest`, on the JVM and the iOS simulator over each platform's real derived files); `HistoryIndexerTest`, `HistoryRepositoryTest`.
@@ -121,12 +121,12 @@ flowchart LR
 ## Index (`ParquetIndexer` → `archived_file`)
 
 Derived from the **file**, never its name: rows, row groups, `file.purpose` from the `opensensor`
-footer JSON, the boot from the footer, its first 16 hex digits being the row `boot_id`, then the UTC row count + span, that span as time since boot from the footer `clock`, sequence span, the valid rows of the headline metric (the template's primary column through its gate and settle time, null when no bundled template knows the file or the column cannot be read),
+footer JSON, the boot from the footer, its first 16 hex digits being the row `boot_id`, then the UTC row count + span, that span as time since boot from the footer `clock`, sequence span, the valid rows of the headline metric (the template's primary column through its gate, null when no known template fits the file or the column cannot be read),
 the footer `dictionary.sha256` and `template.sha256` as they are,
 `indexedAt`/`indexError`. The repair hands the footer `template.sha256` of each file that indexes to
 `BoardDescriptors.confirm`, which evicts a served template with the same 16 hex prefix and another
-full digest (see `protocol-quickref.md`). v6 footers answer spans from statistics without decoding
-(`fromStatistics`); v1/v2 files decode three columns. Statistics with a negative null count or a
+full digest (see `protocol-quickref.md`). The spans come from the footer statistics without decoding
+(`fromStatistics`). A file without them decodes its event time and its `sequence`. Statistics with a negative null count or a
 minimum above the maximum are no answer, the column is decoded instead. `purpose = codec-comparison-duplicate-rows`
 (benchmark copies, read by `FooterOrigin` also from an older footer) is indexed but excluded from every history query (`withUtcBetween` filters on
 `purpose`). A refused file keeps its row with `indexError`. `ArchiveRecord.isIndexed` (indexed and no
@@ -214,7 +214,7 @@ template the Thing's newest file resolves) until the user picks another metric. 
 `auxiliaryInformation` column is a metric too when it is numeric and its unit shows a symbol
 (`Metrics.charts`), so the board temperature and battery chart while codes, flags and counts do not.
 Auxiliary metrics sort after the measurements, and Simple never offers them. The union keeps the
-order of its templates, never of their dicts, and each picker lists the Thing's own template order
+order of its templates, the bundled ones as `index.json` lists them and then each served one as it joins, and each picker lists the Thing's own template order
 first (`Metrics.pickerOrder`), then the rest.
 
 **One quantity may come from several sensors of a board.** The Waveshare V2 measures PM2.5 with three.
@@ -224,16 +224,40 @@ and no two sensors merge. Where sensors of a board share a property, `SensorName
 sensor in the label of every column of those sensors, spelled as the template title spells it. The names come
 from the template, so a board with one sensor per quantity shows none and no code names a board.
 `pickerOrder` and `MetricCatalog.observe` show each metric of the union as the Thing's own template names it.
+They also judge it by the property, unit and health scale of that template, on Today, History, Stations and Files.
+A metric its template gives no scale, or stores in another unit than the tiers hold, shows without a health
+colour or word. Where the boards of the union disagree, the union itself has no scale. The tiers keep the
+clean mean of a metric when any board judges it (`MetricSpec.keepsClean`).
 
-**Derived metrics come from providers.** A `DerivedMetricProvider` (`:core:model`) reads a template
-and returns `DerivedMetric`s, each a derived `Datastream` with a label, a `RowFormula` over its
-`derived.from` columns and an optional stored column it is a view of. `Metrics.providers` lists them.
-Each app installs its sensor families and its Thing kinds' providers at launch with one call,
-`AirFamily.install(kinds.metricProviders)`. That call runs `Metrics.install` itself, which rebuilds `MetricCatalog.shared`. Nothing is
-installed by default, so every column stays neutral until then. Today the one family is `AirFamily`
+**Derived metrics come from sensor families.** A `SensorFamily` (`:core:model`) reads a template
+and returns `DerivedMetric`s, each a derived `Datastream` with a label in each language, a `RowFormula` over its
+`derived.from` columns and an optional stored column it is a view of. `Metrics.families` lists them.
+Each app installs its sensor families at launch with one call, `AppFamilies.launch` in
+`:family:registry`. That call runs `Metrics.install`, which rebuilds `MetricCatalog.shared` and fails when
+two families declare one metric id (`SensorFamily.derivedUnits`), or claim one corrected view, one
+judged column or one check key on a bundled board.
+
+A served or linked template never fails, and what it shows never depends on the boards seen before it.
+A derived id means one quantity in one unit, a mean of its one family. Each file is computed as that
+family derives it on the file's own template (`MetricSpec.inTemplate`). A stored column with a declared
+id gets no metric, and neither does a derived metric that differs from its declaration. Of two corrected
+views of one column, the view of the first family in the list stays. Of two row
+checks with one key or one judged column, the first in the list of families runs. `Metrics.leftOut` names
+what a board does not get. It is logged once per template and shown on the device card at Developer. A
+column whose check did not run has no flags and no quality line, so it never reads as checked.
+
+**Family code that throws costs only its own values.** Each call into a family goes through `familyCall`. A
+formula that throws gives that row no value. A `derive`, `rowChecks` or `capabilitiesOf` that throws gives the
+board nothing of that family. A row check that throws, or that does not give one flag per row, counts as not
+run. The day file then has no flag column and no check id for it and the tiers have no companion of it, as for a sensor without
+rules, and every average keeps all rows. The day is signed and stored as usual, so it is not built again until
+the family raises its `derivedVersion` or the id of the check. `FamilyFaults` logs each fault once per process,
+with ids of the app's own code and the kind of error, never its message.
+
+Nothing is installed by default. A read before the launch
+fails in tests and debug builds (`LaunchCheck`), and in a release build every column stays neutral. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and
-`relative_humidity_percent`. A provider also names its health scales (`DerivedMetricProvider.scales`,
-keyed by the profile's scale id) and the capabilities it adds to a Thing (`capabilitiesOf`). A
+`relative_humidity_percent`. A family also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A
 template without PM columns builds its metrics and the catalog (`Metrics.catalogOf`) with no air
 metric. The named air specs (`AirMetrics.PM25` and the rest in `:family:air`) resolve from the
 catalog on every read, never while it is built.
@@ -242,7 +266,7 @@ catalog on every read, never while it is built.
 holds every metric of the bundled templates and of each template a board served, the cache loaded or
 an href fetched, since each joins through `ServedTemplates.add`. The union only grows, so a metric
 never leaves while a file of its template is indexed. Where two boards describe one column, the first
-by dict keeps its unit and aggregate. Tiers, daily files, Files, Stations and the History picker read
+in that order keeps its unit and aggregate, and the plausible ranges join. Tiers, daily files, Files, Stations and the History picker read
 the union (`FileTemplates.metrics`, a flow where they observe), so a served board's columns aggregate
 with no app change. A spec whose column a file lacks yields **no values, never zeros**.
 
@@ -251,9 +275,9 @@ with no app change. A spec whose column a file lacks yields **no values, never z
 `0.1.0`, in the style of GeoParquet `geo`). `OpenSensorFooter` trusts it only at version 0.1 with
 any patch, since a minor bump breaks readers while the profile is 0.x, and only when every member
 `footer.json` requires is present and not null (`OpenSensorFooter.REQUIRED`, which `FooterSchemaTest`
-checks against the schema). It reads only `template.sha256`, `dictionary.sha256`,
+checks against the schema). It reads only `template.sha256`, `template.href`, `dictionary.sha256`,
 `acquisition.sample_interval_ms`, `file.rotation_interval_s`, `file.counter`, `firmware.boot_id`, `thing.id`,
-`thing.mobility` and `file.purpose` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
+`thing.mobility`, `file.purpose`, `clock` and `sensors` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
 and is ignored. A missing key, JSON that is not an object, another major or minor version, a missing
 required member (so an old `station` footer), a digest that is not 64 lowercase hex, an interval that
 is not an integer, a mobility other than `fixed` or `moving`, or a Thing id or purpose that is not a
@@ -299,21 +323,19 @@ and History reads its rows from the raw files. A day whose sources have no foote
 `derived_by`, `source_count` and the rest) are app-local too. A day file writes no thing or
 purpose key, since the thing is in its path.
 `FileTemplates.bind` gives a file only the specs its template stores in the same unit and rollup,
-with that template's gate and settle time. A file whose dict no bundled template knows keeps its rows
-and has no metrics.
+with that template's gate and settle time. A file that no known template fits, bundled or served, keeps
+its rows and has no metrics.
 
 The chart axis (`ChartAxes.of`) snaps to the metric's scale when it has one. Otherwise it spans the
 data, held inside the plausible range, and with no data it is the plausible range.
-
-PMS concentrations are **INT32** µg/m³ in the files; only IMU/temperature/humidity are FLOAT.
 
 **Corrected PM2.5 (#92).** `pm25_epa` is a view of the same rows, not a stored column. A derived spec
 (`MetricSpec.derived`) passes every row and its `auxColumn` through `MetricSpec.valueOf(raw, aux)`,
 whose `formula` for `pm25_epa` calls `EpaPm25Correction.correct(cf1, rh)` from `:family:air`. The `Aggregator` (Android and iOS
 tiers), `FileSummary` and both `HistorySeriesReader` paths (raw rows and daily files) correct each
 row before any mean, min or max. A row without a valid RH yields no corrected value, so a thing
-without humidity has no `pm25_epa` buckets and every screen falls back to `pm25`, labelled raw.
-Both PM2.5 specs carry `property = "pm25"` for the WHO scale and a `basis` (`CORRECTED` or `RAW`)
+without humidity has no `pm25_epa` buckets and every screen falls back to `pm25_ug_m3`, labelled raw.
+Both PM2.5 specs carry the `opensensor:property` of the stored column, which gives the WHO scale, and a `basis` (`CORRECTED` or `RAW`)
 for the label. Daily files keep the raw `pm25_cf1_ug_m3` and RH columns, so they need no change.
 A change to what a day holds bumps `DeriveSignature.VERSION` in `:core:history`, the one derive
 version of both phones. The `derived_day` signature and the daily manifest start from it. A change to the day file that its readers must know about bumps `DailyParquetBuilder.BUILDER`
@@ -342,14 +364,14 @@ Means over a span are weighted by valid rows, never averages of averages.
 
 ### Stored row checks (#91)
 
-A family names one `RowCheck` per sensor model of a template through `DerivedMetricProvider.rowChecks`.
+A family names one `RowCheck` per sensor model of a template through `SensorFamily.rowChecks`.
 A check is a pure `commonMain` function of one thing-day of rows that returns a flag bitmask per row and
 never changes a value. The air family picks the rules by the sensor's `opensensor:procedure`, never by the
 board. `AirQc` holds the Plantower rules (`QcRules`) and `SensirionQc` those of the SEN63C and SPS30. The
 rules, their reasons and sources are in [air-quality-checks.md](air-quality-checks.md). A flag speaks only
 for the stored columns of its own sensor (`RowCheck.judged`). A sensor whose model has no check keeps every
 row, has no flag column and shows no quality line. A flag of 0 means the rules that had their inputs found
-nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the providers, and
+nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the families, and
 `:core` names no check itself.
 
 `RowCheck.key` keeps the sensors apart. The Plantower check has the empty key, so its names are those below
@@ -357,7 +379,7 @@ without a suffix. The others add the model, for example `~qc_sen63c`, `qc_flags_
 and `qc_columns_sen63c`. `RowCheck.notes` names the bits that only tell something. A row with nothing but
 notes stays in every average, Simple included. `DayPass` captures the check columns while it times the rows (`RowCheckPass`), runs each check
 once over its rows in timeline order and stores the flags beside the values. The tiers keep every
-row as measured. Each slot with a flagged row also gets two companions in the same tier table, so
+row as measured. A slot with a flagged row also gets companions in the same tier table, so
 Room needs no schema change.
 
 | Tier id | `validRows` | `mean`, `min`, `max` |
@@ -377,9 +399,10 @@ directory under the derived quota (`docs/data-model.md`, Quotas and memory press
 `ParquetWriter`. One shared `DayPass` opens each source once to time its rows and feed the tiers, and
 closes it before the next. The daily file is then written one hourly row group at a time. A source is
 opened again and decoded when its first hour is written and dropped after its last, so the builder holds
-the columns of about one hour of sources, not the whole day (#98). On a JVM, 96 files of 900 rows peak at
-about 8 MB instead of 20 MB without row checks and at about 9 MB with the installed air check
-(`DailyParquetMemoryTest`, 2026-12-23), and the bytes are the same as when every column was held
+the columns of about one hour of sources, not the whole day (#98). On a JVM, a day at a 1 s cadence (96 files of 900 rows) peaks at
+about 8 MB instead of 20 MB without row checks and at about 9 MB with the installed air check.
+Reading the same day for its tiers with the check peaks at about 12.5 MB, with or without a failed file
+(`DailyParquetMemoryTest`, 2026-12-24, a host run and no phone result), and the bytes are the same as when every column was held
 (`HistoryGoldenTest`). A check needs the rows of the whole day in timeline order, so `RowCheckPass` keeps its
 columns packed in blocks of two byte whole numbers, floats or doubles, whichever holds every value exactly.
 The checks read them in place through `RowValues`. The keys that find duplicate rows are cleared before the
@@ -389,7 +412,9 @@ the pass read the other sources again without it, so the tiers never hold a part
 rows in another file counts. The first read is let go before the second one starts, so a failed file does not
 raise the peak. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
-**one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are
+**one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). When two sources store one
+column in different number types, the day takes the type that holds both (`DailyParquetBuilder.wider`), INT64 for
+INT32 with INT64 and DOUBLE for INT32, FLOAT and DOUBLE. Any other mix fails the daily file. UTC instants are
 written as `TIMESTAMP(MICROS, UTC)`, whatever the source stored, so a day that mixes older NANOS files and current MICROS files still has one
 `event_time_utc_us` column in microseconds (`UtcColumns`). Device columns keep their `field_id`. An
 older source without ids takes the id of the same name from a newer source. An id two sources
@@ -401,7 +426,7 @@ the flags speak for. Each name ends in `_<key>` for a check with a key. The raw 
 string column** (deviation from the evaluation). It stays flat numeric so our reader reads it back,
 and the thing is in the path. Metadata: the `app_day` key above, `derived_by`
 (`DailyParquetBuilder.BUILDER`), `derived_version` (`DERIVED_VERSION`), `source_count`, `coverage_rows`, `complete`
-(every known file in and the day ended > 30 min ago) and `day`. Measured 188 B/row vs 512 B/row for device files (5–9× smaller). Validated by
+(every known file in and the day ended > 30 min ago) and `day`. An old measurement, from before the lean columns, gave 188 B/row vs 512 B/row for device files. Validated by
 PyArrow 25 + DuckDB 1.5.5 (`TIMESTAMPTZ`, range pruning, `time_bucket`).
 
 Both phones commit through the shared `DailyDerivedBuilder` in `:core:history`, over the platform
@@ -411,8 +436,8 @@ opened file descriptor are acquired under the same short lock as replacement. A 
 stale manifest sends chart reads to immutable raw files (`DerivedDayReader`). Both phones rebuild
 at startup and after a sync, without a History screen visit.
 
-Footer reuse. `DayPass` opens each source at most twice per derive, once to time it and once for the
-hours it fills, so a footer cache would save one parse per source. The repeats are on the read side. `HistorySeriesReader` opens a day's derived file again for
+Footer reuse. `DayPass` opens each source twice per derive, once to time it and once for the
+hours it fills, and again only when another source failed, so a footer cache would save one parse per source. The repeats are on the read side. `HistorySeriesReader` opens a day's derived file again for
 every metric switch and every re-emission of the same Day window, so it keeps a `FooterCache` of 32
 derived footers and page indexes (`DERIVED_FOOTERS`, a few tens of KB each), keyed by `SourceId` (path,
 size and modification time). A rebuilt day is a new file with a new identity. Raw files still go
@@ -438,7 +463,9 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
 `-` for none, then `q<check id>` when a row check reads the file, with several ids joined by `+`. A rule
 change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
-sensor rebuild, with no `DeriveSignature.VERSION` change.
+sensor rebuild, with no `DeriveSignature.VERSION` change. A sensor family signs its days the same way, with
+`d<metric id>@<version>` from `SensorFamily.derivedVersion`, so a new family or a raised version rebuilds only
+the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`.
 
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of
@@ -463,8 +490,9 @@ line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)`
 ## Time since boot and settling
 
 The footer `clock` gives the time since boot of a row (`FileClock`, see [time-reconciliation.md](time-reconciliation.md)).
-A valid row is settled when that time is at least the `settle_s` of its column, 180 s on the Plantower boards and
-30 s on the SEN63C boards. A file without a clock counts no row as settling. One column name has a different
+A valid row is settled when that time is at least the `settle_s` of its column. That is 180 s for the
+particle columns of a Plantower sensor, 30 s for those of a SEN63C or SPS30 and 24 s for the CO₂ of a SEN63C. The
+Waveshare V2 carries all three sensors, so its columns settle at different times. A file without a clock counts no row as settling. One column name has a different
 sensor, settle time and decimals per board, so every reader takes them from the template of the file.
 
 The app dates no row on its own. `estimatedRows` stays 0, and `clearEstimates` empties the estimated spans an older
@@ -480,8 +508,9 @@ IT-1). The edges are never repeated in `:core` or the app. Each has a
 title, one line of advice and a comparison, colour is never the only carrier. `NowReading.of(reading)`
 puts the sensor state first. A `SensorState` reads the status column the PM2.5 gate names
 (`valid_when` `equals`) through its `classification:classes`, and a state the gate rejects shows its
-class words, never a number. "Right now" is a 10-second
-snapshot; "Today so far" is the **local** day folded from the hourly tier with its coverage.
+class words, never a number. The Now card shows the EPA NowCast
+of the last 12 hours (`PmNowCast`, #93) when the archive has it, else the live 10 second sample. While the sensor
+the Thing opens on is absent, another one stands in with its live sample (`airNow`). "Today so far" is the **local** day folded from the hourly tier with its coverage.
 **No "AQI" anywhere** (a named index needs validated averaging rules). Live and archived mood
 indicators use the shared static `AirQualityPeacock` portraits from `:ui:designsystem`, derived
 from the original reference character. Fresh air is Happy, Fair is Calm, Getting hazy is
@@ -517,7 +546,8 @@ hours. `Today so far` uses the same local-day bounds. Hourly UTC tier buckets wh
 window remain cheap; at a fractional-offset midnight, `HistoryRepository` reads just the two
 partial boundary intervals from verified rows so the adjacent UTC bucket cannot pollute the mean.
 The Month/Year calendar and columns split tier points at variable local-day/week boundaries;
-the fall-back 01:00 hours remain separate and selected-hour labels include UTC offsets.
+the repeated hour at the end of summer time stays two columns. Both show the same clock time, since no label
+shows a UTC offset.
 
 `rebin` folds a series into fixed slots and `rebinHours/rebinLocalDays/rebinLocalWeeks` fold into
 the selected calendar window, with means weighted by covered seconds. The y axis starts at zero;

@@ -5,7 +5,6 @@ import space.opensensor.data.SyncProgress
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.sync.FileOutcome
-import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.pmState
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.TodayCard.BOARD
@@ -28,7 +27,7 @@ import kotlin.test.assertTrue
 
 class TodayCardsTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")

@@ -2,7 +2,6 @@ package space.opensensor.today
 
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.NowReading
 import space.opensensor.family.air.air
 import space.opensensor.model.BundledCatalog
@@ -18,7 +17,7 @@ import kotlin.test.assertTrue
 /** The sensors beside the headline one, over the bundled Waveshare template (firmware #292). */
 class OtherSensorsTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private fun state(id: String, live: String, level: DetailLevel = DetailLevel.DETAILED): TodayUiState {

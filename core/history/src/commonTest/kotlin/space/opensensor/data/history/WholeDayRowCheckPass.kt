@@ -55,7 +55,8 @@ internal class WholeDayRowCheckPass(private val aggregator: Aggregator?) {
         }
         if (tier != null && aggregator != null) {
             for (j in g.clean.indices) {
-                g.clean[j][at] = if (aggregator.cleanedColumn(j) in g.check.judged) aggregator.valueOf(tier, aggregator.cleaned[j], i) else Double.NaN
+                val k = aggregator.cleaned[j]
+                g.clean[j][at] = if (tier.sources[k] in g.check.judged) aggregator.valueOf(tier, k, i) else Double.NaN
             }
         }
     }

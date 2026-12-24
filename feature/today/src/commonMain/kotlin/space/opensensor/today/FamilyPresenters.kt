@@ -11,15 +11,17 @@ import space.opensensor.family.air.air
 import space.opensensor.family.air.airNow
 import space.opensensor.family.air.airStandsIn
 import space.opensensor.model.Capability
+import space.opensensor.model.LaunchCheck
 import space.opensensor.model.Role
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
 import space.opensensor.model.ThingDatastream
 import space.opensensor.model.stateGate
 import space.opensensor.settings.DetailLevel
+import kotlin.concurrent.Volatile
 
 /**
- * How one family draws Today, picked by the app profile's `hero` or the Thing's capabilities
- * through [HeroRegistry]. [Hero] fills the [TodayCard.NOW] slot. [simpleCards] sit after today so
+ * How one family draws Today, picked by the Thing's capabilities through [HeroRegistry]. [Hero] fills the [TodayCard.NOW] slot. [simpleCards] sit after today so
  * far and [detailedCards] before the board card, so the shared cards never move. A presenter reads [TodayUiState] only, never
  * the transport, and is the same on Android and iOS.
  */
@@ -50,18 +52,28 @@ interface FamilyPresenter {
 }
 
 /**
- * The family presenters by app profile `hero` id. A Thing whose profile names no known hero gets
- * [AirPresenter] when it has [AirFamily.PARTICLES], found by property, and [GenericPresenter] otherwise.
+ * The UI half of a [SensorFamily]. A Thing with [capability], one [family] adds, gets [presenter].
  */
+class FamilyUi(val family: SensorFamily, val capability: Capability, val presenter: FamilyPresenter)
+
+/** The presenter of each installed family. Before [install] every Thing gets [GenericPresenter], see [LaunchCheck]. */
 object HeroRegistry {
-    /** The air family's peacock hero with WHO moods. */
-    const val AIR_MOOD = "air-mood"
+    @Volatile
+    internal var installed: List<FamilyUi>? = null
 
-    private val presenters: Map<String, FamilyPresenter> = mapOf(AIR_MOOD to AirPresenter)
+    /** Makes [families] the ones that may draw Today, in the order they are asked. Two with one capability fail. */
+    fun install(families: List<FamilyUi>) {
+        require(families.distinctBy { it.capability }.size == families.size) { "two families draw Today for one capability" }
+        installed = families
+    }
 
-    fun presenterFor(hero: String?, capabilities: Set<Capability> = emptySet()): FamilyPresenter =
-        hero?.let(presenters::get) ?: if (AirFamily.PARTICLES in capabilities) AirPresenter else GenericPresenter
+    /** The first installed family's presenter whose capability is in [capabilities], else [GenericPresenter]. */
+    fun presenterFor(capabilities: Set<Capability>): FamilyPresenter =
+        LaunchCheck.installedOr(installed, "HeroRegistry", emptyList()).firstOrNull { it.capability in capabilities }?.presenter ?: GenericPresenter
 }
+
+/** The air family with its peacock hero and WHO moods, for a Thing whose LIVE shows PM2.5. */
+val AirUi = FamilyUi(AirFamily, AirFamily.PARTICLES, AirPresenter)
 
 /**
  * The air family. The peacock hero while LIVE shows the particle sensor, else the temperature

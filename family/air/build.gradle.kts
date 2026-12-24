@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTes
 // the named air metrics, the PM sensor status and sticker, the public
 // cell summary, the EPA NowCast of the last 12 hours (PmNowCast, #93) and the pure quality checks
 // for suspect PM readings (QcRules over a rolling live window in LiveQc, #91).
-// Core reaches it only through the generic seams the app installs (DerivedMetricProvider,
+// Core reaches it only through the generic seams the app installs (SensorFamily,
 // DiscoverCollection.installBundled). Pure commonMain for JVM and iOS.
 plugins {
     id("opensensor.kmp.library")
@@ -15,7 +15,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
-            // DerivedMetricProvider, HealthScale, Thing and the board templates.
+            // SensorFamily, HealthScale, Thing and the board templates.
             api(project(":core:model"))
             // LiveReading, DeviceInfo and the config patch builder.
             api(project(":core:protocol"))

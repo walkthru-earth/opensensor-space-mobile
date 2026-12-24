@@ -25,9 +25,9 @@ class MetricsParityTest {
 
     private val things: List<Thing> = BundledCatalog.templates.map { assertNotNull(BundledCatalog.thing("parity", it.dict)) }
 
-    /** The things that show [column], a column a profile hides is never shown. */
+    /** The things that have [column]. */
     private fun showing(column: String): List<Pair<Thing, ThingDatastream>> = things.mapNotNull { thing ->
-        thing.datastream(column)?.takeIf { column !in thing.profile.hidden }?.let { thing to it }
+        thing.datastream(column)?.let { thing to it }
     }
 
     private fun gateMatches(spec: MetricSpec, gate: ValidityGate?): Boolean {
@@ -72,7 +72,6 @@ class MetricsParityTest {
         things.forEach { thing ->
             val primary = assertNotNull(thing.primary, thing.template.id)
             assertEquals("who-2021-pm25", primary.scale?.id, thing.template.id)
-            assertTrue(primary.name !in thing.profile.hidden, "${thing.template.id} shows hidden ${primary.name}")
             assertTrue(Metrics.of(thing.template, thing.profile).single { it.primary && !it.derived }.column == primary.name, thing.template.id)
         }
         assertEquals(AirMetrics.PM25.column, things.first { it.template.id.contains("cores3") }.primary?.name)

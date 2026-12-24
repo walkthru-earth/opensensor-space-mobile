@@ -1,12 +1,14 @@
 # Tools
 
-Host scripts and one Gradle module. None of them ships in an app. See
+Host scripts and two Gradle modules. None of them ships in an app. See
 `../docs/build-and-release.md` for the hooks, CI and release steps that call them.
 
 | Path | What it does |
 | --- | --- |
 | `setup-hooks.sh` | Installs the pre-commit and pre-push hooks of `.pre-commit-config.yaml`, once per clone |
 | `hooks/ktlint.sh` | The pre-commit ktlint run on the staged Kotlin files, with a pinned binary |
+| `hooks/verify.sh` | The pre-push gate. Runs `./gradlew verify` unless `docs_only_push.py` says that the push needs none |
+| `docs_only_push.py` | Decides whether every file changed since `origin/main` is one the `paths` of `verify.yml` skip. Every doubt runs the gate. The hooks job of `verify.yml` runs its `--self-test`, which also fails when a test reads a skipped document |
 | `setup-signing.sh` | Creates the release keystore under `secrets/` and sets the GitHub Actions signing secrets. It never prints a password |
 | `check_apk_abis.py` | Fails when an APK or AAB ships native code for an ABI the app does not support. `verify.yml` and `release.yml` run it |
 | `check_page_size.py` | Fails when a 64-bit native library of an APK or AAB cannot load with 16 KB memory pages, or an AAB has no `BundleConfig.pb`. `verify.yml` runs it with `--self-test` and on the debug APK, `release.yml` on the release APK and AAB |
@@ -26,6 +28,8 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `discover-fixture/make_basemap_style.mjs` | Writes the light and dark basemap styles of `:ui:map` |
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
 | `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 1.36 MB, with DuckDB spatial |
+| `ci/requirements.txt` | The pinned `pre-commit` that the hooks job of `verify.yml` installs |
+| `pins/` | `:tools:pins`, tests that the version pins outside the version catalog agree (ktlint, pre-commit, the firmware commit, the vendored H3) and that the privacy policy names the hosts the code calls |
 | `history-benchmark/` | `:tools:history-benchmark`, a kotlinx-benchmark of the History derive on a synthetic day. Its README has the commands, and its results do not qualify phone latency |
 
 ## Rules

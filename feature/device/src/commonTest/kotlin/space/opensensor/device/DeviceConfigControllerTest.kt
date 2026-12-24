@@ -19,6 +19,7 @@ import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.DeviceCapabilities
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.BoardSettings
 import space.opensensor.data.protocol.ConfigFields
@@ -241,6 +242,10 @@ private class FakeSource(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceConfigControllerTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private fun TestScope.controller(
         source: FakeSource,
         level: DetailLevel = DetailLevel.DETAILED,

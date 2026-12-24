@@ -22,10 +22,11 @@ import space.opensensor.model.Thing
  */
 class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
     private val templates = MutableStateFlow(bundled)
-    private val _union = MutableStateFlow(Metrics.catalogOf(bundled))
+    private val _union = MutableStateFlow(build(bundled))
+    private val readable = _union.asStateFlow()
 
-    /** Every metric of the templates known so far, each id once, in picker order. */
-    val union: StateFlow<List<MetricSpec>> = _union.asStateFlow()
+    /** Every metric of the templates known so far, each id once, in picker order. Reading [Metrics.families] checks the launch. */
+    val union: StateFlow<List<MetricSpec>> get() = readable.also { Metrics.families }
 
     /** Adds [template]'s metrics to [union]. A template already held changes nothing. */
     fun adopt(template: BoardTemplate) {
@@ -33,20 +34,26 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
         if (held.any { it.key == template.key }) return
         templates.value = held + template
         rebuild()
+        // Once per template and process. Only ids of the app's own families and the dictionary prefix.
+        val left = Metrics.leftOut(template, Metrics.installed.orEmpty())
+        if (left.metrics.isNotEmpty() || left.checks.isNotEmpty()) println("board ${template.dict.take(12)} left out metrics ${left.metrics} checks ${left.checks}")
     }
 
-    /** Builds [union] again under the installed derived metric providers ([Metrics.install]). */
+    /** Builds [union] again under the installed families ([Metrics.install]). */
     fun rebuild() {
-        _union.value = Metrics.catalogOf(templates.value)
+        _union.value = build(templates.value)
     }
+
+    /** Without the launch check, since a catalog may be made before the launch and is built again by it. */
+    private fun build(templates: List<BoardTemplate>) = Metrics.catalogOf(templates, Metrics.installed.orEmpty())
 
     /** The [union] metric of [id], or null when no known template has it. */
     fun byId(id: String): MetricSpec? = union.value.firstOrNull { it.id == id }
 
     /**
      * [spec] as the tiers hold it for a thing of [template], the [union] metric of its id bound to that
-     * template ([MetricSpec.inTemplate]) and shown with [spec]'s own label
-     * and sensor, the spec the tiers aggregate each file of that template with.
+     * template ([MetricSpec.inTemplate]) and shown with [spec]'s own label,
+     * sensor and health scale, the spec the tiers aggregate each file of that template with.
      * Null when [template] stores the column in another unit or rolls it up another way, since its files
      * then add no buckets under that id. [spec] itself when the union has no metric of its id, and the
      * tiers then hold no buckets for it, so a reader gets an empty series rather than a wrong one.
@@ -57,12 +64,18 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
     }
 
     /**
+     * The [union], given again whenever [templates] may resolve a file otherwise. A template that comes
+     * after its file can leave the union equal, so a flow that shows metrics by a file's board reads this.
+     */
+    fun unionOver(templates: FileTemplates): Flow<List<MetricSpec>> = combine(union, templates.changes) { metrics, _ -> metrics }
+
+    /**
      * The [union] as one [thing]'s own board shows it ([Metrics.pickerOrder] for the template its newest
-     * file in [index] names), read again as files arrive. So a list of many Things names each value by
+     * file in [index] names), read again as files and templates arrive. So a list of many Things names each value by
      * the sensor of its Thing, not by the first board that has the column.
      */
     fun observe(thing: String, index: ArchiveIndex, templates: FileTemplates = FileTemplates.SERVED): Flow<List<MetricSpec>> =
-        combine(index.observeThing(thing), union) { records, metrics -> templates.newestOf(records) to metrics }
+        combine(index.observeThing(thing), unionOver(templates)) { records, metrics -> templates.newestOf(records) to metrics }
             .distinctUntilChanged()
             .map { (template, metrics) -> Metrics.pickerOrder(metrics, template) }
 

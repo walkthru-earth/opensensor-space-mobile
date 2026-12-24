@@ -1,6 +1,7 @@
 package space.opensensor
 
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.NowReading
 import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.AccessStep
@@ -25,6 +26,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CompanionStateTest {
+    init {
+        AirFamily.install()
+    }
+
     /** The bundled Waveshare dictionary, so LIVE has a thing to read through. */
     private val dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"
 

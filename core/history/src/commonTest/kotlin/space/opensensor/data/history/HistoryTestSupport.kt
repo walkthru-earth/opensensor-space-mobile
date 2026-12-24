@@ -94,9 +94,10 @@ const val HUMID_HOUR_S = 1_789_639_200L
  * #92. Five rows 10 s apart from [HUMID_HOUR_S], with CF=1 PM2.5 10, 250, 40, 41, 60, atmospheric
  * PM2.5 9, 170, 30, 31, 50 and RH 50, 80, null, 120, 50. The last row has a stale sensor. So the
  * corrected PM2.5 has two rows (10 at 50 percent, 250 at 80 percent) and the raw PM2.5 has four. It is a
- * Waveshare file, the one board with a Plantower sensor and a humidity column.
+ * Waveshare file, the one board with a Plantower sensor and a humidity column. [renamed] writes it as
+ * [renamedTemplate] names its columns.
  */
-fun humidPm25Parquet(thing: String = "thing-a"): ByteArray {
+fun humidPm25Parquet(thing: String = "thing-a", renamed: Boolean = false): ByteArray {
     val out = MemorySink()
     val w = ParquetWriter(
         out,
@@ -104,11 +105,11 @@ fun humidPm25Parquet(thing: String = "thing-a"): ByteArray {
             ParquetWriter.Column("event_time_utc_us", ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
             ParquetWriter.Column("sensor_status", ParquetType.INT32),
             ParquetWriter.Column("pm25_ug_m3", ParquetType.FLOAT),
-            ParquetWriter.Column("pm25_cf1_ug_m3", ParquetType.FLOAT),
-            ParquetWriter.Column("relative_humidity_percent", ParquetType.FLOAT),
+            ParquetWriter.Column(if (renamed) RENAMED.getValue("pm25_cf1_ug_m3") else "pm25_cf1_ug_m3", ParquetType.FLOAT),
+            ParquetWriter.Column(if (renamed) RENAMED.getValue("relative_humidity_percent") else "relative_humidity_percent", ParquetType.FLOAT),
         ),
         ParquetCodec.UNCOMPRESSED,
-        keyValueMetadata = opensensorFooter(waveshareTemplate, thing = thing),
+        keyValueMetadata = opensensorFooter(if (renamed) renamedTemplate else waveshareTemplate, thing = thing),
     )
     w.begin()
     w.rowGroup(
@@ -129,6 +130,17 @@ val coreS3Template: space.opensensor.model.BoardTemplate = checkNotNull(space.op
 
 /** The bundled Waveshare template. */
 val waveshareTemplate: space.opensensor.model.BoardTemplate = checkNotNull(space.opensensor.model.BundledCatalog.template(LiveFixtures.waveshareDict))
+
+private val RENAMED = mapOf("pm25_cf1_ug_m3" to "dust_factory", "relative_humidity_percent" to "moisture")
+
+/** A board the app does not bundle, the Waveshare one with other names for the columns the corrected PM2.5 reads. */
+val renamedTemplate: space.opensensor.model.BoardTemplate = waveshareTemplate.copy(
+    key = space.opensensor.model.TemplateKey("5e".repeat(32), "5e".repeat(32)),
+    datastreams = waveshareTemplate.datastreams.map { ds -> RENAMED[ds.name]?.let { ds.copy(name = it) } ?: ds },
+)
+
+/** The bundled templates and [renamedTemplate], as its board served it. */
+val renamedFiles: FileTemplates get() = FileTemplates.over(ServedTemplates().apply { add(renamedTemplate) })
 
 /**
  * Reads every file as the bundled CoreS3 template. The device fixtures predate the bundled dict,
