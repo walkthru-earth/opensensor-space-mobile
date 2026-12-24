@@ -2,8 +2,8 @@
 """Decide whether a push changes only files that verify.yml skips, so the pre-push gate can skip too.
 
 The one list is `paths` in .github/workflows/verify.yml, read from the pushed commit. Exits 0 to skip and
-1 to run the gate, with the reason. Every doubt runs it, such as a new branch, a merge, a force push, a
-tag or a range git cannot read. tools/hooks/verify.sh runs it with the PRE_COMMIT_* variables of the
+1 to run the gate, with the reason. Every doubt runs it, such as a merge, a force push, a tag, a missing
+origin/main or a range git cannot read. tools/hooks/verify.sh runs it with the PRE_COMMIT_* variables of the
 push. The self test builds small repositories and also fails when a test reads a skipped document.
 
 Usage: docs_only_push.py
@@ -63,9 +63,11 @@ def skip_reason(root, env):
     # the first ref of a push of several.
     if git(root, "rev-parse", "HEAD") != end:
         raise RunGate("the pushed commit is not the one checked out")
-    # pre-commit makes up a start for a branch the remote does not have.
-    if git(root, "for-each-ref", "--format=%(objectname)", f"refs/remotes/{remote}/{target[len('refs/heads/'):]}") != start:
-        raise RunGate("this is a new branch, or the remote has commits this clone does not know")
+    # A new branch has no remote copy here. All of its files since origin/main are judged below, and an
+    # outdated origin/main only adds files.
+    known = git(root, "for-each-ref", "--format=%(objectname)", f"refs/remotes/{remote}/{target[len('refs/heads/'):]}")
+    if known and known != start:
+        raise RunGate("the remote branch has commits this clone does not know")
     if git(root, "merge-base", start, end) != start:
         raise RunGate("the push replaces commits")
     base = git(root, "merge-base", MAIN, end)
@@ -201,6 +203,30 @@ def self_test():
 
         return change
 
+    def new_branch(change):
+        def changed(repo, commit):
+            change(repo, commit)
+            git(repo, "update-ref", "-d", "refs/remotes/origin/work")
+
+        return changed
+
+    def main_moved_on(repo, commit):
+        documents(repo, commit)
+        git(repo, "checkout", "-q", "--detach", MAIN)
+        git(repo, "update-ref", MAIN, commit("App.kt"))
+        git(repo, "checkout", "-q", "work")
+
+    def outdated_main(repo, commit):
+        # The branch starts at a newer main with code that this clone has not fetched as origin/main.
+        commit("App.kt")
+        documents(repo, commit)
+
+    def unrelated_main(repo, commit):
+        documents(repo, commit)
+        git(repo, "checkout", "-q", "--orphan", "other")
+        git(repo, "update-ref", MAIN, commit("Other.kt"))
+        git(repo, "checkout", "-q", "work")
+
     def broken_list(repo, commit):
         commit(WORKFLOW, text="on: push")
         git(repo, "update-ref", MAIN, "HEAD")
@@ -221,7 +247,13 @@ def self_test():
         ("code in the push before", "App.kt", code_before, {}),
         ("a merge", "merge", merge, {}),
         ("a force push", "replaces", force, {}),
-        ("a new branch", "new branch", with_ref("refs/remotes/origin/work", "-d"), {}),
+        ("a new branch with documents", "skip", new_branch(documents), {}),
+        ("a new branch with one code file", "App.kt", new_branch(lambda repo, commit: commit("docs/c.md", "App.kt")), {}),
+        ("a new branch behind origin/main", "skip", new_branch(main_moved_on), {}),
+        ("a new branch, outdated origin/main before code", "App.kt", new_branch(outdated_main), {}),
+        ("a new branch without origin/main", "could not be read", new_branch(with_ref(MAIN, "-d")), {}),
+        ("a new branch without a merge base", "could not be read", new_branch(unrelated_main), {}),
+        ("a remote branch this clone has not fetched", "does not know", documents, {"PRE_COMMIT_FROM_REF": MAIN}),
         ("a tag", "not a branch", documents, {"remote_ref": "refs/tags/v1.2.0"}),
         ("no origin/main", "could not be read", with_ref(MAIN, "-d"), {}),
         ("another commit than the checkout", "checked out", other_checkout, {}),
