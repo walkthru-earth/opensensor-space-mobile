@@ -350,7 +350,7 @@ bar spacing, headings, merged rows, 200 percent font scale fitting without split
 `:ui:designsystem` `commonTest` pins the size search and the mid-word check, and `FitTextLayoutTest`
 in `iosTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
 3.1, 280 and 360 dp, in English and in Arabic right to left. Bottom bar labels stay on one line at no
-less than their 1.0 size and body text breaks only between words. It also sweeps a label from 24 to
+less than their 1.0 size, all in one size, the one that fits the longest, and body text breaks only between words. It also sweeps a label from 24 to
 360 dp and checks that no line ends inside a word, and that a display numeral wraps at its token floor
 at font scale 2.0 and 3.1. `BandColumnChartSemanticsTest` in
 `:feature:history` `iosTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks

@@ -254,6 +254,10 @@ fun MoodLegend(modifier: Modifier = Modifier, title: String? = null) {
     MoodLegendLayout(words, title, modifier, listSeparator())
 }
 
+/** What [MoodLegend] says to a screen reader, for a caller that reads it as part of its own card. */
+@Composable
+fun moodLegendText(title: String?): String = legendSummary(WhoStep.entries.map { moodWord(it) }, title, listSeparator())
+
 @Composable
 internal fun MoodLegendLayout(words: List<String>, title: String?, modifier: Modifier = Modifier, separator: String = ",") {
     val summary = legendSummary(words, title, separator)

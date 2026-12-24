@@ -91,6 +91,13 @@ class PeekFontScaleTest {
     }
 
     @Test
+    fun theFirstRunActionsKeepTheirWordsWhole() = runComposeUiTest {
+        atLargeFont { FirstRunCard(DiscoverUiState(firstRun = true, loading = false), discoverStrings(), onAddSensor = {}, onExplore = {}) }
+        assertWhole("Add your sensor")
+        assertWhole("Explore")
+    }
+
+    @Test
     fun publicSensorsOffShowsItsWholeLineAndItsButtonTurnsThemOn() = runComposeUiTest {
         var strings: DiscoverStrings? = null
         var turnedOn = 0
