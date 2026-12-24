@@ -111,7 +111,7 @@ There is no button that resets or deletes. See the public map opens Discover and
 which work without the user's own sensors, so the network switch is always in reach. Settings leaves out only the
 old format files and the removed files (`SettingsController.savedSensorsOpen`). Every other page shows the message
 until the database opens (`DatabaseProblemTest`). A save that fails for space, or a busy
-database, never shows this message (`docs/data-model.md`). A choice in
+database, never shows this message ([data-model.md](data-model.md)). A choice in
 Settings, Auto-sync or wake when nearby that cannot be saved shows its stored value again, with the one line
 `setting_not_saved`. The name in Add sensor shows the same line and stays on its page. A cache that
 could not be cleared says so under its row, with the size that is there.
@@ -138,7 +138,7 @@ Detailed and Developer on both.
 | --- | --- | --- | --- |
 | Devices (Scan) | Name, paired and known tags, signal bars, archive line (mood for a banded metric, primary metric, day, synced ago), peacock guide when nothing is nearby, connect and privacy notes behind the top bar info button | Coverage percent and file count on the archive line | MAC address, RSSI dBm, thing prefix |
 | Connection banner | Connected, Connecting, Setting up the link, pairing repair message | Failure reason | Service discovery, MTU, LAN authentication steps, reconnect reason and attempt count |
-| Today | Hero by the profile `hero` (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Smart Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, schema, IDs, dictionary, max_read, payload |
+| Today | Hero by the family of the Thing (the peacock expression, number, mood pill, advice and snapshot note in its info sheet on air boards, the first primary reading, unit and scale step name on other things), today so far, temperature and humidity on ambient boards, Smart Sync, the sensor's notice line. The sensor clock is set automatically and not shown | Readings since midnight, placed and unplaced counts, Finalize, PM10 and PM1, particles, every other measured column no card shows (CO2, PM4), board and battery with its state, storage (problem counters only when not zero) with Finalize, device card | Thing in the top bar, sample number, CF=1 raw, raw counts, mV and USB mV, codec, partials, uptime, heap, dropped, errors and missed always, anchor generation, last sample instant on the read only Clock card, metrics left out and checks not run, schema, IDs, dictionary, max_read, payload |
 | Device | Device name and link in words and wake when nearby (Android), Auto-sync one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |
 | Files | Local time per file, friendly size, state, Sync all, peacock when all synced, file count | Chart by file (Android), Metrics inspector, transfer rate, current file progress | LIST failure reason, file names, UTC folder subtitles, partial and microSD counts, FILE frame mismatch, resumed offsets, recovered windows |
 | Metrics (Detailed only) | n/a | Size, rows, columns, UTC first and last, valid particle rows, column min and max | Footer, codec, schema, writer, statistics, index source, decode time, uptime span, sequence, boot, row groups, column types and footer agreement, key value metadata |
@@ -348,7 +348,7 @@ The Station page of one sensor, shared by both apps.
 **What it reads**
 
 - LIVE is read through the thing of the board's dictionary, its verified template (bundled, served or
-  fetched) and its app profile. A column the template does not declare has no card.
+  fetched) and the profile derived from it. A column the template does not declare has no card.
 - A null key, or a declared key missing from a sample, shows "n/a". An overflow sample clears every
   value and the hero waits for the next one.
 - The particle cards also need the sample to carry the status column that gates PM2.5, or PM2.5 itself,
@@ -356,6 +356,9 @@ The Station page of one sensor, shared by both apps.
   value of its sensor. Without a status each value stands on its own.
 - Before INFO arrives the live card waits quietly. INFO with a dictionary that no verified template
   matches shows "This app version cannot read live values from this sensor yet". Sync still works.
+- The capabilities of the Thing pick the `FamilyPresenter`, which draws the hero and names the family's
+  cards (`HeroRegistry`). The air one is for a Thing whose LIVE shows PM2.5. Any other Thing gets
+  `GenericPresenter` ([Adding a device family](devices-and-discovery.md#adding-a-device-family)).
 - CoreS3 shows board temperature (`imu_t`, never shown as air temperature), Waveshare ambient
   temperature (`t`) and humidity.
 
@@ -369,7 +372,8 @@ The Station page of one sensor, shared by both apps.
 6. From Detailed, PM10 and PM1, particle counts, other measured columns, **Other sensors**, board,
    storage and device. **Finalize buffered rows** is a button in the storage card, needs a link and asks
    first. The columns card shows only when a measured column is on no other card, and on an air thing
-   only once a LIVE sample is there. The device card needs INFO.
+   only once a LIVE sample is there. The device card needs INFO. At Developer it names the metrics a
+   family could not give this board and the row checks that did not run (`Metrics.leftOut`).
 7. **More**, with History and Files at every level and Debug at Developer.
 
 **Hero (`MetricHeroCard`, `NowReading`)**
@@ -408,7 +412,7 @@ The Station page of one sensor, shared by both apps.
 
 - **Today so far** is the weighted average of the local day with its coverage, from the hourly tier. It
   takes corrected PM2.5, then raw, then the raw PM2.5 of another sensor. A thing that is not air averages
-  its first primary column. Without a set clock it says that no timed readings are there yet and that the
+  its first primary column. The card names the metric it averages. Without a set clock it says that no timed readings are there yet and that the
   phone sets the clock. Detailed adds the readings since midnight.
 - **Smart Sync** checks clock quality, synchronizes UTC by itself, downloads and verifies missing files.
   When readings cannot be placed in time, Simple says "Some readings have no time yet" and Detailed gives
@@ -478,6 +482,11 @@ needs no link.
 - Rows the stored checks flagged stay in the chart from Detailed, with one line and an info icon. Simple
   leaves them out of the values, the step and the coverage, and shows no flag. A day read from its raw
   files, today for example, carries no flags.
+- A metric is named and judged by the board's own template. Without a scale there, or in another unit than
+  the tiers hold, it shows no health colour or word ([metric registry](history-pipeline.md#metric-registry)).
+- A day whose recording is missing on the phone keeps its averages. It waits until the recording is back or
+  the sensor no longer lists it ([When a day is rebuilt](history-pipeline.md#when-a-day-is-rebuilt)).
+- The page says it is loading until the metric it opens on is there.
 - Earlier authenticated things of the sensor can be chosen when there is more than one.
 - Day and Week add a **Track** card when the rows reported a fix or name more than one cell. It is a still
   map of the thing's own H3 cells by location source and a strip of the span with the stretches without a
@@ -516,7 +525,7 @@ needs no link.
 column per synced file in file order, not time, so a file of three rows is as visible as a full one. Files
 without a UTC time say so, and label jumps show where the logger was off. It opens on the latest page of 96 files
 and on PM2.5 corrected, or on raw with no corrected chip when no read file has a humidity reading. A tap shows the
-name, rows, valid rows, span, mean, minimum and maximum.
+name, rows, valid rows, span, mean, minimum and maximum. An older file whose column meant another quantity shows no reading (`FileSummary.agg`).
 
 ### Export
 
@@ -529,7 +538,7 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   files of a moving sensor hold a dated track of areas. The question stays open through a rotation.
 - **Daily files.** Each phone first brings them up to date (`HistoryDeriver.ensureDailyFiles`, on iOS through
   `IosArchive.dailyFiles`). It builds a day whose sources changed or that was evicted, and drops a day with no
-  source left. A day an older app built stays out until it is built again (`DerivedStore.shareable`). The zip
+  source left. A day that waits for a missing recording stays as it is. A day an older app built stays out until it is built again (`DerivedStore.shareable`). The zip
   holds `derived/v1/<thing>/` for those same things, under the same names on both phones, and a manifest
   only beside its own Parquet file. It can be shared, not saved.
 - **Missing files.** A listed file that is gone by the time the zip is written is left out, and the snackbar
@@ -645,14 +654,21 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   names units by UCUM code and `UcumDisplay` shows the symbol. µg/m³, ppm, %, mV and unknown units keep their value.
   Bands, moods, colours, chart geometry and stored data stay SI.
 - **Show public sensors** is the one switch for Discover network use.
+- A choice above that cannot be saved shows its stored value again, with one line under it.
 - There is no clock setting. The phone sets the sensor's UTC by itself.
 - **Storage** shows sensor files, History cache, map cache and temporary files in MB, with Clear on the two caches.
-- **Old format files** finds device files in the old layout, for all dates or a UTC date range limited to the days the
-  phone archive spans plus one on each side. It shows the count and MB and removes them from the phone after one
-  confirmation. Files it could not read are shown as a count and kept. It may run while a sync runs. Afterwards it says
-  what went, what stayed, what failed, and when History updates later. Nothing is sent to the device.
+  A cache that could not be cleared says so under its row. From a font scale of 1.5 each text stands above its button.
+- **Old format files** finds device files in the old layout for the dates the person chose (`OldFilesChoice`). That is a
+  UTC range within the days the phone archive spans plus one on each side, or every date through its own **All dates**
+  button. Without a choice **Find** asks for the dates first, and Apply takes only a whole valid range. It shows the
+  count and MB, and removes the files from the phone after one confirmation that names the dates. Files it could not
+  read are shown as a count and kept. It may run while a sync runs. Afterwards it says what went, what stayed, what
+  failed, how many files a sync may download again because a full phone could not record their removal, and when
+  History updates later. Nothing is sent to the device.
 - **Removed files** shows how many removed files sync skips, when there are some. **Download again** asks once and
   forgets them, so the next sync downloads those the device still lists. Settings deletes no other sensor file.
+- Old format files and Removed files are left out while the
+  [saved sensors cannot open](#when-the-saved-sensors-cannot-open).
 - **About** has the version, a short privacy note, the font licence, *Privacy policy* and *Third-party notices*. The
   policy is the page of `opensensor.privacyPolicyUrl`, or the bundled draft while none is set. The notices are
   `NOTICE`, the libraries with their licences ([build-and-release.md](build-and-release.md#third-party-notices)), the

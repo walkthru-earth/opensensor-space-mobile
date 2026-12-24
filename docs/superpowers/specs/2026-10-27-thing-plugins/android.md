@@ -4,7 +4,7 @@
 > plugin module exists. They belong to [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228)
 > and [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229).
 >
-> - Built differently. The kinds are a plain list in `ThingModule` (`app/`), not Hilt multibindings, and the board's
+> - Built differently. The kinds are a plain list in `AppFamilies` (`:family:registry`), not Hilt multibindings, and the board's
 >   links stay behind `DeviceFacade` with no `BleBoardSource`.
 > - Built. `ManifestPermissionsTest` holds the merged manifest to `PlatformNeedsTable` (#227).
 > - The services and permissions of today are in [background-sync.md](../../../background-sync.md) and

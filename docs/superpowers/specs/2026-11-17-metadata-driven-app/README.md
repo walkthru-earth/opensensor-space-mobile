@@ -43,7 +43,7 @@ This continues [Thing plugins](../2026-10-27-thing-plugins/README.md) (epic [#21
 | File Item and Thing Collection builders | `core/stac` |
 | Thing kinds, `PublishGate` | `core/thing` |
 | Generic Today hero and cards | `GenericPresenter`, `GenericMetricHero` in `feature/today` |
-| Family hook | `DerivedMetricProvider`, guarded by `CoreStaysAirFreeTest` |
+| Family hook | `SensorFamily`, guarded by `CoreStaysAirFreeTest` |
 
 ## 3. What was hardcoded
 

@@ -1,14 +1,14 @@
 # Shared core, the ThingKind contract
 
 > **Status, checked 2026-12-24.** Partly built. The contract in code is
-> [`ThingKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/ThingKind.kt), smaller than section 2. It has `id`, `contractVersion`, `recognize`, `source` and
-> `derivedMetrics`, and no templates, config, setup or permission members. The template declares setup and
+> [`ThingKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/ThingKind.kt), smaller than section 2. It has `id`, `contractVersion`, `recognize` and
+> `source`, and no derived metrics, templates, config, setup or permission members. The template declares setup and
 > settings instead ([setup-manifest.md](../2026-11-17-metadata-driven-app/setup-manifest.md)), and
 > `PlatformNeedsTable` the permissions.
 >
 > - Built differently. `PullSync` holds only the publish policy. `PhoneLog` stands where `LocalSampling` was
 >   planned, and no kind declares it. `OptInCcBy` has an exact `publishedRes` in place of `maxRes`. `ThingId`,
->   `thing_source` and `DerivedMetricProvider` are in `:core:model`, the table itself in `:core:database`.
+>   `thing_source` and the derived metrics (`SensorFamily`) are in `:core:model`, the table itself in `:core:database`.
 > - Not built. `SamplerPort`, `SampleSink`, the session writer, `CellFix` and the `:core:kind:*` modules. The one kind,
 >   [`OpenSensorBoardKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/OpenSensorBoardKind.kt), is in `:core:thing`. They wait for
 >   [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228) and
@@ -29,9 +29,9 @@ Ready for plugins.
 
 Tied to boards or air quality.
 - The family registry and capabilities named in `docs/devices-and-discovery.md` did not exist as types.
-- Done in #220. `Metrics.kt` takes derived metrics from `DerivedMetricProvider`s (`:core:model`). Scales come from the template and the registries. A template without PM columns builds the catalog. `DeviceCapabilities` holds a `Capability` set.
-- Done in #188. `:family:air` holds all air science, the WHO scales, the EPA correction, the moods, `AirMetrics`, the Plantower sticker and batch estimate, `PublicSummary` and `QcRules`. `AirFamily` is the family's `DerivedMetricProvider`, which also names its capabilities (`batch-estimate`, `particles`). Core keeps a generic `HealthScale` and the `live`, `config` and `sensor-identity` capabilities. Each app installs the family at launch with one call, `AirFamily.install(kinds.metricProviders)`, which runs `Metrics.install` and `DiscoverCollection.installBundled`. `CoreStaysAirFreeTest` pins it.
-- Done in #222 and #224. `:core:thing` holds `ThingKind`, `DataSource` (`PullSync`, `PhoneLog`, `RemoteFeed`, `PrivateRead`), `PublishPolicy`, `OpenSensorBoardKind`, the `ThingKinds` list each app builds and `PublishGate`, the only caller of `FileItems`. `PullSync` holds no `LinkProvider` yet, the board's links stay in `DeviceFacade` and `SensorCollections`. `Metrics.install` takes the kinds' providers. `MetricSpec.basis` is the generic `Basis` (`RAW`, `CORRECTED`) of `:core:model`, and only a `pm25` spec gets the PM2.5 label.
+- Done in #220. `Metrics.kt` takes derived metrics from `SensorFamily`s (`:core:model`). Scales come from the template and the registries. A template without PM columns builds the catalog. `DeviceCapabilities` holds a `Capability` set.
+- Done in #188. `:family:air` holds all air science, the WHO scales, the EPA correction, the moods, `AirMetrics`, the Plantower sticker and batch estimate, `PublicSummary` and `QcRules`. `AirFamily` is its `SensorFamily`, which also names its capabilities (`batch-estimate`, `particles`). Core keeps a generic `HealthScale` and the `live`, `config` and `sensor-identity` capabilities. Each app installs the families at launch with one call, `AppFamilies.launch()`, which runs `Metrics.install` and `DiscoverCollection.installBundled`. `CoreStaysAirFreeTest` pins it.
+- Done in #222 and #224. `:core:thing` holds `ThingKind`, `DataSource` (`PullSync`, `PhoneLog`, `RemoteFeed`, `PrivateRead`), `PublishPolicy`, `OpenSensorBoardKind`, the `ThingKinds` list that `AppFamilies.launch` gives each app and `PublishGate`, the only caller of `FileItems`. `PullSync` holds no `LinkProvider` yet, the board's links stay in `DeviceFacade` and `SensorCollections`. `Metrics.install` takes the families. `MetricSpec.basis` is the generic `Basis` (`RAW`, `CORRECTED`) of `:core:model`, and only a `pm25` spec gets the PM2.5 label.
 - `TodayCards.kt` listed CF1 columns by name and `TodaySoFarFlow.kt` asked for PM2.5 directly. Both now go by property.
 - `KnownDevice` is keyed by Bluetooth address. `TransportKind` is a closed enum (`BLE`, `LAN`, `FAKE`). `CollectionLink` wraps a wire `DeviceSession`, so `CollectionController` and `SyncEngine` only speak the firmware protocol.
 - `FileItems` assumes the `data_HHMM_` file name and one source.coop root.

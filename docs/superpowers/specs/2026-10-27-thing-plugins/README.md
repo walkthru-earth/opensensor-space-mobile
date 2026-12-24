@@ -105,4 +105,4 @@ New here.
 ## 6. Drift found on the way
 
 - Fixed by #225. `BleConfig` reads `pin_set`. `ConfigPatch.Builder.thingMobility()` is sent by the Fixed or Moving tap in Device settings.
-- Fixed by #221. `HeroRegistry` in `FamilyPresenters.kt` picks the Today presenter, by `profile.hero` or by the air capability.
+- Fixed by #221. `HeroRegistry` in `FamilyPresenters.kt` picks the Today presenter by a capability of the Thing.

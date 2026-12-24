@@ -5,7 +5,7 @@
 > [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228) and
 > [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229).
 >
-> - Built. `launchThingKinds` builds the one kind list at launch, and `IosBundleGateTest` holds the plist and privacy
+> - Built. `launchThingKinds` installs the families and kinds of `AppFamilies` at launch, and `IosBundleGateTest` holds the plist and privacy
 >   manifest to `PlatformNeedsTable` (#227).
 > - iOS as it works now is in [ios.md](../../../ios.md).
 

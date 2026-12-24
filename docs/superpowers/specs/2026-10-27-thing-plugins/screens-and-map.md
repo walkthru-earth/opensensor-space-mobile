@@ -5,7 +5,7 @@
 >
 > - Built. The generic cards and hero (#221), `HeroRegistry` and `FamilyPresenter` in `:feature:today`, own Things as
 >   a clustered point source (#226), and the own moving track (#263).
-> - Built differently. A presenter also picks the cards and the headline column, not only the `Hero`. The track
+> - Built differently. A capability of the Thing picks the presenter, not `profile.hero`. A presenter also picks the cards and the headline column, not only the `Hero`. The track
 >   is the cells of the last 24 hours, read from the Thing's files, with no line through their centres and no `(cell, hour, mean)` rows.
 >   Three property chips show, not six, and none is fixed. Values show at the column's decimals, since `display_step` is gone.
 > - Not built. Family filters, five named bands for the percentile ramp, and a cluster badge that names the worst step.

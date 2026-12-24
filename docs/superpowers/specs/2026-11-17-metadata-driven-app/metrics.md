@@ -7,7 +7,8 @@
 > [`MetricCatalog`](../../../../core/history/src/commonMain/kotlin/space/opensensor/data/history/MetricCatalog.kt) and
 > [`AirFamily`](../../../../family/air/src/commonMain/kotlin/space/opensensor/family/air/AirFamily.kt).
 >
-> - Built differently. Only the file details name the set bits of a bitmask column, no LIVE card does. The family names no
+> - Built differently. `AppProfile` is always derived, with no overlay, and `DerivedMetricProvider` is now
+>   `SensorFamily`. Only the file details name the set bits of a bitmask column, no LIVE card does. The family names no
 >   scales, a scale comes from the template, the Collection or the registry.
 > - Not shown. A column's description and its group.
 > - On the map, the live Discover Collection names no scale, so PM2.5 and PM10 take the ones the app ships, see
