@@ -6,11 +6,15 @@ failure. Prints `udid=<device>` for GITHUB_OUTPUT, and the progress on stderr. T
 tests do not need it, since Gradle runs them with `simctl spawn --standalone`, which boots no device.
 ios-swift-tests.yml runs it.
 
+On a GitHub hosted runner a fresh device stays for the steps after this one, and goes with the runner.
+Anywhere else it is deleted before the script ends, so such a run prints no `udid`.
+
 Usage: boot_simulator.py <device name> <iOS version> [seconds per attempt, default 240]
        boot_simulator.py --self-test
 """
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -31,30 +35,43 @@ def reason(error):
     return f"exit code {error.returncode}, {(error.stderr or '').strip()[-300:]}"
 
 
-def boot(name, version, limit, run=simctl):
-    """The booted device, or None, and a line for each thing that failed. LookupError when no device has the name."""
+def boot(name, version, limit, keep, run=simctl):
+    """The booted device, or None, and a line for each thing that failed. LookupError when no device has the name.
+
+    Failures beside a booted device mean that it is the fresh one. Without `keep` that one is deleted again.
+    """
     runtime = f"com.apple.CoreSimulator.SimRuntime.iOS-{version.replace('.', '-')}"
     failures = []
-    udid = None
+    created = None
+
+    def attempt(*args):
+        try:
+            run(*args)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            pass  # Cleaning up must not hide the result, and a device that never booted may refuse it.
+
     try:
         devices = json.loads(run("list", "devices", "available", "-j"))["devices"].get(runtime, [])
         device = next((d for d in devices if d["name"] == name), None)
         if device is None:
             raise LookupError(f"There is no {name} with iOS {version} on this runner, so check the pinned Xcode")
         for fresh in (False, True):
-            udid = run("create", f"{name} retry", device["deviceTypeIdentifier"], runtime).strip() if fresh else device["udid"]
+            if fresh:
+                created = run("create", f"{name} retry", device["deviceTypeIdentifier"], runtime).strip()
+            udid = created or device["udid"]
             try:
                 # Boots the device if needed and returns once it finished booting.
                 run("bootstatus", udid, "-b", limit=limit)
                 return udid, failures
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 failures.append(f"{'fresh ' if fresh else ''}device {udid} did not boot, {reason(error)}")
-            try:
-                run("shutdown", udid)
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                pass  # A device that never booted may refuse this, and the next one does not need it.
+            attempt("shutdown", udid)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         failures.append(f"simctl {error.cmd[2]} failed, {reason(error)}")
+    finally:
+        if created and not keep:
+            attempt("shutdown", created)
+            attempt("delete", created)
     return None, failures
 
 
@@ -64,7 +81,7 @@ def self_test():
 
     def fake(faults, calls):
         def run(*args, limit=SHORT_LIMIT):
-            calls.append(" ".join(args[:2]))
+            calls.append(" ".join(args))
             fault = faults.get(" ".join(args[:2])) or faults.get(args[0])
             if fault == hang:
                 raise subprocess.TimeoutExpired(["xcrun", "simctl", *args], limit)
@@ -86,19 +103,31 @@ def self_test():
         ("the device list hangs", "Phone", "27.2", {"list": hang}, None, ["simctl list"]),
         ("another version", "Phone", "27.1", {}, None, ["no Phone with iOS 27.1"]),
     ]
+    create = "create Phone retry type com.apple.CoreSimulator.SimRuntime.iOS-27-2"
     failed = []
-    for name, device, version, faults, want, says in cases:
+    for name, device, version, faults, want, says, keep in [(*case, keep) for case in cases for keep in (True, False)]:
         calls = []
         try:
-            udid, failures = boot(device, version, 9, fake(faults, calls))
+            udid, failures = boot(device, version, 9, keep, fake(faults, calls))
         except LookupError as error:
             udid, failures = None, [str(error)]
-        boots = sum(call.startswith("bootstatus") for call in calls)
-        if udid != want or len(failures) != len(says) or any(s not in f for s, f in zip(says, failures)) or boots > 2:
-            failed.append(f"{name}, {udid}, {failures}, {boots} boots")
+        boots = [call for call in calls if call.startswith("bootstatus")]
+        creates = [call for call in calls if call.startswith("create")]
+        # A fresh device goes at the end, unless the steps after this one need it.
+        deletes = ["delete NEW"] if creates and "create" not in faults and not keep else []
+        right = (
+            udid == want
+            and len(failures) == len(says)
+            and all(part in failure for part, failure in zip(says, failures))
+            and boots == ["bootstatus OLD -b", "bootstatus NEW -b"][: len(boots)]
+            and creates in ([], [create])
+            and [call for call in calls if call.startswith("delete")] == deletes
+        )
+        if not right:
+            failed.append(f"{name}, keep {keep}, {udid}, {failures}, {calls}")
     for name in failed:
         print(f"self test case failed: {name}", file=sys.stderr)
-    print(f"{len(cases)} self test cases, {len(failed)} failed")
+    print(f"{len(cases) * 2} self test cases, {len(failed)} failed")
     return 1 if failed else 0
 
 
@@ -109,9 +138,10 @@ def main(argv):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     name, version = argv[:2]
+    hosted = os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     started = time.monotonic()
     try:
-        udid, failures = boot(name, version, float(argv[2]) if len(argv) == 3 else 240)
+        udid, failures = boot(name, version, float(argv[2]) if len(argv) == 3 else 240, keep=hosted)
     except LookupError as error:
         print(f"::error::{error}", file=sys.stderr)
         return 1
@@ -123,7 +153,10 @@ def main(argv):
     for failure in failures:
         print("::warning::Simulator retried, " + failure.replace("\n", " "), file=sys.stderr)
     print(f"{name} (iOS {version}) {udid} is ready {took}", file=sys.stderr)
-    print(f"udid={udid}")
+    if failures and not hosted:
+        print("The fresh device is deleted again, since this is not a hosted runner", file=sys.stderr)
+    else:
+        print(f"udid={udid}")
     return 0
 
 
