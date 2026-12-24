@@ -22,10 +22,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private class MemoryStore : DataStore<Preferences> {
+    var full = false
     val state = MutableStateFlow(emptyPreferences())
     override val data: Flow<Preferences> = state
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
-        transform(state.value).also { state.value = it }
+        transform(state.value).also { if (full) throw IllegalStateException("no space left") else state.value = it }
 }
 
 /** Storage that shrinks what each clear names, and can hold a clear open or make it fail. */
@@ -366,5 +367,25 @@ class SettingsControllerTest {
         controller.refreshStorage()
         assertEquals(2, controller.removedFiles.value)
         assertEquals(OldFilesRange(1, 2), controller.archiveDays.value)
+    }
+
+    @Test
+    fun aChoiceThatCannotBeSavedKeepsTheStoredValueAndSaysSo() = runTest(UnconfinedTestDispatcher()) {
+        val store = MemoryStore()
+        val controller = SettingsController(backgroundScope, SettingsRepository(store))
+        val before = controller.prefs.value
+        store.full = true
+        controller.setDetailLevel(DetailLevel.DEVELOPER)
+        assertEquals(SettingChoice.DETAIL_LEVEL, controller.notSaved.value)
+        controller.setUnitSystem(UnitSystem.IMPERIAL)
+        assertEquals(SettingChoice.UNITS, controller.notSaved.value)
+        controller.setShowPublicSensors(before?.showPublicSensors == false)
+        assertEquals(SettingChoice.PUBLIC_SENSORS, controller.notSaved.value)
+        assertEquals(before, controller.prefs.value, "the controls show what is stored")
+
+        store.full = false
+        controller.setUnitSystem(UnitSystem.IMPERIAL)
+        assertNull(controller.notSaved.value)
+        assertEquals(UnitSystem.IMPERIAL, controller.prefs.value?.unitSystem)
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import kotlinx.coroutines.Dispatchers
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
@@ -22,7 +23,7 @@ class DatabaseProblemTest {
     private var broken = true
     private var tries = 0
 
-    private fun gate(problem: DatabaseProblem) = DatabaseGate(open = { tries++; if (broken) error("cannot open") }, problemOf = { problem })
+    private fun gate(problem: DatabaseProblem) = DatabaseGate(open = { tries++; if (broken) error("cannot open") }, problemOf = { problem }, context = Dispatchers.Unconfined)
 
     private fun ComposeUiTest.show(problem: DatabaseProblem) {
         val gate = gate(problem)

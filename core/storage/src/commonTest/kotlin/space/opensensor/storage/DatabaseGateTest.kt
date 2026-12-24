@@ -2,10 +2,16 @@ package space.opensensor.storage
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -26,8 +32,11 @@ class DatabaseGateTest {
     private val logged = ArrayList<String>()
     private var broken = true
     private var busy = false
+    private var opening: suspend () -> Unit = {}
+    private val dispatcher = StandardTestDispatcher()
     private val gate = DatabaseGate(
-        open = { opens += it; if (busy) throw Busy(); if (broken) throw Unreadable() },
+        context = dispatcher,
+        open = { opens += it; opening(); if (busy) throw Busy(); if (broken) throw Unreadable() },
         problemOf = { DatabaseProblem.STORAGE_FULL },
         failureOf = {
             when (it) {
@@ -45,7 +54,7 @@ class DatabaseGateTest {
     private val failed = DatabaseState.Failed(DatabaseProblem.STORAGE_FULL)
 
     @Test
-    fun aSecondTryOpensAndChecksTheWholeFile() = runTest {
+    fun aSecondTryOpensAndChecksTheWholeFile() = runTest(dispatcher) {
         assertEquals(DatabaseState.Opening, gate.state.value)
         assertFalse(gate.tryOpen())
         assertEquals(failed, gate.state.value)
@@ -58,7 +67,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aWaiterOpensOnceAndNeverLoops() = runTest {
+    fun aWaiterOpensOnceAndNeverLoops() = runTest(dispatcher) {
         var rows = emptyList<Int>()
         launch { rows = gate.whileOpen(flow { emit(1) }).toList() }
         runCurrent()
@@ -70,7 +79,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aReadThatFailsLaterClosesTheGateAndStartsAgainAfterTheNextOpen() = runTest {
+    fun aReadThatFailsLaterClosesTheGateAndStartsAgainAfterTheNextOpen() = runTest(dispatcher) {
         broken = false
         var damaged = true
         var rows = emptyList<Int>()
@@ -84,28 +93,29 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun anotherErrorStillReachesTheCollector() = runTest {
+    fun anotherErrorStillReachesTheCollector() = runTest(dispatcher) {
         broken = false
         assertFailsWith<IllegalArgumentException> { gate.whileOpen(flow<Int> { throw IllegalArgumentException() }).toList() }
         assertEquals(DatabaseState.Open, gate.state.value)
     }
 
     @Test
-    fun aCancelledTryLeavesTheMessageReadyForAnother() = runTest {
+    fun aCancelledCallerLeavesTheTryRunning() = runTest(dispatcher) {
+        gate.tryOpen()
+        broken = false
         val hold = CompletableDeferred<Unit>()
-        var first = true
-        val slow = DatabaseGate(open = { if (first) throw Unreadable() else hold.await() })
-        slow.tryOpen()
-        first = false
-        val job = launch { slow.tryOpen() }
+        opening = { hold.await() }
+        val job = launch { gate.tryOpen() }
         runCurrent()
-        assertEquals(DatabaseState.Failed(DatabaseProblem.OTHER, retrying = true), slow.state.value)
+        assertEquals(DatabaseState.Failed(DatabaseProblem.STORAGE_FULL, retrying = true), gate.state.value)
         job.cancelAndJoin()
-        assertEquals(DatabaseState.Failed(DatabaseProblem.OTHER), slow.state.value)
+        hold.complete(Unit)
+        runCurrent()
+        assertEquals(DatabaseState.Open, gate.state.value)
     }
 
     @Test
-    fun aCallOpensFirstAndNeverRunsWhileClosed() = runTest {
+    fun aCallOpensFirstAndNeverRunsWhileClosed() = runTest(dispatcher) {
         var ran = 0
         assertFailsWith<DatabaseNotOpenException> { gate.read { ran++ } }
         assertFalse(gate.attemptRead { ran++ })
@@ -117,7 +127,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aCallThatFailsLaterClosesTheGateAndReachesTheCaller() = runTest {
+    fun aCallThatFailsLaterClosesTheGateAndReachesTheCaller() = runTest(dispatcher) {
         broken = false
         assertFailsWith<Unreadable> { gate.read { throw Unreadable() } }
         assertEquals(failed, gate.state.value)
@@ -130,7 +140,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aFailureFromBeforeTheLastOpenDoesNotCloseIt() = runTest {
+    fun aFailureFromBeforeTheLastOpenDoesNotCloseIt() = runTest(dispatcher) {
         broken = false
         val hold = CompletableDeferred<Unit>()
         val slow = launch { gate.attemptRead { hold.await(); throw Unreadable() } }
@@ -143,7 +153,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aFlowWaitsWhenACallInsideItFindsTheGateClosed() = runTest {
+    fun aFlowWaitsWhenACallInsideItFindsTheGateClosed() = runTest(dispatcher) {
         broken = false
         var damaged = true
         var rows = emptyList<Int>()
@@ -157,7 +167,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aWriteWithNoRoomLeavesTheGateOpen() = runTest {
+    fun aWriteWithNoRoomLeavesTheGateOpen() = runTest(dispatcher) {
         broken = false
         assertFailsWith<NoRoom> { gate.write { throw NoRoom() } }
         assertFalse(gate.attempt { gate.write { throw NoRoom() } })
@@ -166,7 +176,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aWriteThatFindsDamageLetsOneCheckDecide() = runTest {
+    fun aWriteThatFindsDamageLetsOneCheckDecide() = runTest(dispatcher) {
         broken = false
         repeat(3) { assertFailsWith<Damaged> { gate.write { throw Damaged() } } }
         assertEquals(DatabaseState.Open, gate.state.value, "the file passed the check")
@@ -180,7 +190,7 @@ class DatabaseGateTest {
     }
 
     @Test
-    fun aBusyDatabaseNeverShowsTheMessage() = runTest {
+    fun aBusyDatabaseNeverShowsTheMessage() = runTest(dispatcher) {
         busy = true
         broken = false
         assertFalse(gate.tryOpen())
@@ -195,5 +205,48 @@ class DatabaseGateTest {
         assertFailsWith<Busy> { gate.read { throw Busy() } }
         assertFailsWith<Busy> { gate.write { throw Busy() } }
         assertEquals(DatabaseState.Open, gate.state.value)
+    }
+
+    @Test
+    fun everyoneWhoWaitsTakesTheResultOfOneOpen() = runTest(dispatcher) {
+        opening = { delay(100) }
+        repeat(12) { launch { gate.whileOpen(flow { emit(1) }).toList() } }
+        repeat(3) { launch { gate.attemptRead {} } }
+        advanceTimeBy(1_000)
+        assertEquals(listOf(false), opens, "one failed open for all, and no full check")
+        assertEquals(failed, gate.state.value)
+        val answers = List(4) { async { gate.tryOpen() } }.awaitAll()
+        assertEquals(List(4) { false }, answers)
+        assertEquals(listOf(false, true), opens, "four taps make one full check")
+        broken = false
+        gate.tryOpen()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun oneCallerWaitsForALockedFileOnlySoLong() = runTest(dispatcher) {
+        broken = false
+        opening = { delay(56_000) }
+        val start = testScheduler.currentTime
+        assertFalse(gate.tryOpen())
+        assertTrue(testScheduler.currentTime - start <= 10_000, "waited ${testScheduler.currentTime - start} ms")
+        assertFailsWith<DatabaseNotOpenException> { gate.read {} }
+        assertEquals(DatabaseState.Opening, gate.state.value, "slow is no problem to show")
+        assertEquals(1, opens.size)
+        gate.awaitOpen()
+        assertEquals(1, opens.size, "the first open went on")
+    }
+
+    @Test
+    fun waitersOfALockedFilePauseLongerEachTime() = runTest(dispatcher) {
+        busy = true
+        broken = false
+        repeat(12) { launch { gate.awaitOpen() } }
+        advanceTimeBy(5 * 60_000)
+        assertTrue(opens.size in 5..20, "${opens.size} opens in five minutes")
+        busy = false
+        assertTrue(gate.tryOpen(), "a person does not wait for the pause")
+        runCurrent()
+        assertEquals(0, coroutineContext.job.children.count { it.isActive })
     }
 }

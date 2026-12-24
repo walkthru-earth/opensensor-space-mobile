@@ -1,6 +1,11 @@
 package space.opensensor.storage
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,9 +15,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.CoroutineContext
 
 /** Why the phone's database did not open, as far as a person can act on it. */
 enum class DatabaseProblem {
@@ -71,6 +80,8 @@ class DatabaseGate(
     private val problemOf: suspend (Throwable) -> DatabaseProblem = { DatabaseProblem.OTHER },
     private val failureOf: (Throwable) -> DatabaseFailure? = { DatabaseFailure.OTHER },
     private val log: (String) -> Unit = {},
+    /** Where an open runs and where a caller's wait is timed. */
+    private val context: CoroutineContext = Dispatchers.Default,
 ) {
     private val _state = MutableStateFlow<DatabaseState>(DatabaseState.Opening)
     val state: StateFlow<DatabaseState> = _state.asStateFlow()
@@ -84,8 +95,35 @@ class DatabaseGate(
     /** The open whose whole file passed the check. Only used under [opening]. */
     private var checked = 0
 
-    /** Tries once when the database is not open, and answers whether it is open now. A busy database changes nothing. */
-    suspend fun tryOpen(): Boolean = opening.withLock {
+    private val scope = CoroutineScope(context + SupervisorJob())
+    private val starting = Mutex()
+
+    /** The open that runs now, or the last one. Only used under [starting]. */
+    private var running: Deferred<Boolean>? = null
+
+    /** One waiter at a time asks again for a busy database, and the others wait behind it. */
+    private val asking = Mutex()
+
+    /**
+     * Opens the database when it is not open, and answers whether it is open now. Only one open runs at
+     * a time, and everyone who asks meanwhile takes its result. A caller waits [CALLER_LIMIT_MS] at most
+     * and then gets false, while the open goes on. A busy database changes nothing.
+     */
+    suspend fun tryOpen(): Boolean = tryOpen(first = false)
+
+    /** With [first] nothing starts after a failure, so a reader that came late never tries again by itself. */
+    private suspend fun tryOpen(first: Boolean): Boolean {
+        if (_state.value == DatabaseState.Open) return true
+        return withContext(context) {
+            val open = starting.withLock {
+                running?.takeIf { it.isActive }
+                    ?: if (first && _state.value != DatabaseState.Opening) null else scope.async { openOnce() }.also { running = it }
+            }
+            open?.let { withTimeoutOrNull(CALLER_LIMIT_MS) { it.await() } } ?: (_state.value == DatabaseState.Open)
+        }
+    }
+
+    private suspend fun openOnce(): Boolean = opening.withLock {
         val before = _state.value
         if (before == DatabaseState.Open) return true
         if (before is DatabaseState.Failed) _state.value = before.copy(retrying = true)
@@ -96,17 +134,27 @@ class DatabaseGate(
             true
         } catch (e: CancellationException) {
             _state.value = before
-            throw e
+            false
         } catch (e: Exception) {
             if (failureOf(e) == DatabaseFailure.BUSY) _state.value = before else fail(e)
             false
         }
     }
 
-    /** Waits until the database is open. The first caller opens it, and after a failure only [tryOpen] tries again. */
+    /**
+     * Waits until the database is open. The first caller opens it, and after a failure only [tryOpen]
+     * tries again. While the database is busy the pause doubles up to [LONGEST_PAUSE_MS], and an open
+     * from elsewhere ends it at once.
+     */
     suspend fun awaitOpen() {
-        while (_state.value == DatabaseState.Opening) {
-            if (!tryOpen() && _state.value == DatabaseState.Opening) delay(BUSY_WAIT_MS)
+        if (_state.value == DatabaseState.Opening) {
+            asking.withLock {
+                var pause = BUSY_WAIT_MS
+                while (_state.value == DatabaseState.Opening && !tryOpen(first = true)) {
+                    withTimeoutOrNull(pause) { _state.first { it != DatabaseState.Opening } }
+                    pause = minOf(pause * 2, LONGEST_PAUSE_MS)
+                }
+            }
         }
         _state.first { it == DatabaseState.Open }
     }
@@ -116,13 +164,19 @@ class DatabaseGate(
      * again after the next open, so a collector without its own error handling never sees the failure.
      */
     fun <T> whileOpen(source: Flow<T>): Flow<T> = flow {
+        var pause = BUSY_WAIT_MS
         while (true) {
             awaitOpen()
             val seen = opens
             var failure: Throwable? = null
-            emitAll(source.catch { e -> if (isOurs(e)) failure = e else throw e })
+            emitAll(source.onEach { pause = BUSY_WAIT_MS }.catch { e -> if (isOurs(e)) failure = e else throw e })
             val e = failure ?: return@flow
-            if (failureOf(e) == DatabaseFailure.BUSY) delay(BUSY_WAIT_MS) else close(e, seen)
+            if (failureOf(e) == DatabaseFailure.BUSY) {
+                delay(pause)
+                pause = minOf(pause * 2, LONGEST_PAUSE_MS)
+            } else {
+                close(e, seen)
+            }
         }
     }
 
@@ -151,8 +205,11 @@ class DatabaseGate(
         false
     }
 
+    /** Whether [e] is a database error for want of space on the phone. */
+    suspend fun isFull(e: Throwable): Boolean = failureOf(e) == DatabaseFailure.OTHER && problemOf(e) == DatabaseProblem.STORAGE_FULL
+
     private suspend fun <T> guarded(block: suspend () -> T, onFailure: suspend (Exception, DatabaseFailure, seen: Int) -> Unit): T {
-        if (_state.value == DatabaseState.Opening) tryOpen()
+        if (_state.value == DatabaseState.Opening) tryOpen(first = true)
         if (_state.value != DatabaseState.Open) throw DatabaseNotOpenException()
         val seen = opens
         return try {
@@ -191,7 +248,12 @@ class DatabaseGate(
     }
 
     private companion object {
-        /** How long a waiting reader leaves a busy database alone. */
+        /** The first pause of a waiting reader before it asks a busy database again. */
         const val BUSY_WAIT_MS = 1_000L
+
+        const val LONGEST_PAUSE_MS = 30_000L
+
+        /** The longest one caller waits for an open, below the ten seconds Android gives a receiver. */
+        const val CALLER_LIMIT_MS = 8_000L
     }
 }

@@ -264,7 +264,11 @@ never deletes, renames or resets the file. A failure is one of three problems, a
 less than 10 MiB free when nothing found damage), a file from a newer app (its stored version, read without
 changing it) or anything else. Room opens the same instance again on a later try.
 
-Both apps read and write only through `GatedDaos`. Its flows go through `whileOpen`, which waits for the open and
+Only one open runs at a time, and everyone who asks meanwhile takes its result. A reader that comes after a failure
+starts none. One caller waits at most 8 seconds and then goes on without the database, while the open runs to its end.
+
+Both apps read and write only through `GatedDaos`. The DAO getters of `AppDatabase` are internal to `:core:database`,
+so no other module can go around the gate. Its flows go through `whileOpen`, which waits for the open and
 starts again after a failed read. Its suspend reads go through `read`, which closes the gate when one fails, does
 not touch the file while the gate is closed, and throws to the caller. So a page damaged outside the small tables
 brings the same message when it is first read. `HistorySeriesReader` and `CellTrackReader` call the index inside a
@@ -277,8 +281,9 @@ fails. On iOS the first read also runs the one time import of old receipts, and 
 read, because without it the files are not listed.
 
 A busy or locked database (codes 5 and 6, or a checkpoint that another reader held up) never brings the message.
-A flow and `awaitOpen` try again after a second, `tryOpen` keeps the state it had, and a suspend call throws to its
-caller.
+`awaitOpen` and flows try again after 1 second, then after pauses that double up to 30 seconds, with one waiter
+asking for all. A return to the app asks at once. `tryOpen` keeps the state it had, and a suspend call throws to
+its caller.
 
 A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in its scope ends the app on both
 phones. The janitor, index and derive start wait for the gate, so nothing in the archive changes while it is closed
@@ -448,7 +453,9 @@ synced" receipt is the `archived_file` record (`ArchiveRecord` behind the `Archi
 ports have no file delete. A verified copy is removed only when the user removes old format files in
 Settings (`LegacyFileCleanup`, [parquet](parquet.md#removing-old-files-from-the-phone)), never by sync or the janitor (audit C, B6).
 Each removal leaves a `PrunedFiles` record, so sync does not download the file again while the
-device lists it at the same size. A whole LIST that no longer names the file drops the record, and
+device lists it at the same size. The record comes first. On a full phone where it does not fit, the file goes
+first and the record follows into the space it left, at once or at the end of the run. When it still does not fit,
+the sensor offers the file again (`RemovalOnFullDiskTest`). A whole LIST that no longer names the file drops the record, and
 so does Download again.
 
 ## Backup

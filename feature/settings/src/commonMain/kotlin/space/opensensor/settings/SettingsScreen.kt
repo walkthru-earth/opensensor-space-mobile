@@ -37,15 +37,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.Eyebrow
@@ -122,7 +125,9 @@ import space.opensensor.settings.resources.storage_temporary
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
+import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.units.UnitSystem
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** The Settings title, also the tab label on iOS. */
 @Composable
@@ -149,6 +154,7 @@ fun SettingsScreen(
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
 ) {
     val stored by controller.prefs.collectAsState()
+    val notSaved by controller.notSaved.collectAsState()
     val colors = MaterialTheme.colorScheme
     val title = settingsTitle()
     val infoBody = listOfNotNull(
@@ -179,6 +185,7 @@ fun SettingsScreen(
                     optionLabel = { stringResource(levelLabel(it)) },
                     onSelect = controller::setDetailLevel,
                 )
+                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
                 Caption(stringResource(levelCaption(prefs.detailLevel)))
             }
             BrandCard {
@@ -189,12 +196,14 @@ fun SettingsScreen(
                     optionLabel = { stringResource(unitLabel(it)) },
                     onSelect = controller::setUnitSystem,
                 )
+                if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
                     Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
                 }
             }
             BrandCard {
                 PublicSensorsRow(prefs.showPublicSensors, controller::setShowPublicSensors)
+                if (notSaved == SettingChoice.PUBLIC_SENSORS) NotSaved()
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
@@ -524,6 +533,17 @@ private fun About(appVersion: String, libraryList: suspend () -> String) {
         }
         if (notices) NoticesSheet(libraryList, onDismiss = { notices = false })
     }
+}
+
+/** Under a control that shows its stored value again after a failed save. Read out when it appears. */
+@Composable
+private fun NotSaved() {
+    BodyText(
+        stringResource(SharedRes.string.setting_not_saved),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable

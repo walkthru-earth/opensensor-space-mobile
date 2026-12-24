@@ -59,7 +59,11 @@ import space.opensensor.device.SensorRecord
 import space.opensensor.device.UploadLink
 import space.opensensor.device.boundUploadLink
 import space.opensensor.storage.DatabaseGate
+import space.opensensor.strings.UiText
+import space.opensensor.strings.load
+import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.ui.components.ScreenMessage
+import space.opensensor.strings.resources.Res as SharedRes
 
 data class DeviceUiState(
     val address: String? = null,
@@ -302,7 +306,7 @@ class DeviceViewModel @AssistedInject constructor(
     fun setAutoSync(enabled: Boolean) {
         val addr = uiState.value.address ?: return
         viewModelScope.launch {
-            if (!database.attempt { repository.setAutoSync(addr, enabled) }) return@launch
+            if (!database.attempt { repository.setAutoSync(addr, enabled) }) return@launch sayNotSaved()
             localEvents.tryEmit(
                 ScreenMessage.Text(
                     if (enabled) {
@@ -363,7 +367,9 @@ class DeviceViewModel @AssistedInject constructor(
                 return@launch
             }
             val saved = database.attempt { repository.setCompanionAssociation(addr, id) }
-            finishCompanion(addr, context.getString(if (saved) R.string.msg_wake_on else R.string.msg_wake_failed), ok = saved)
+            // Without its row the switch shows off, so the phone stops watching too.
+            if (!saved) companionPresence.disassociate(addr, id)
+            finishCompanion(addr, if (saved) context.getString(R.string.msg_wake_on) else notSaved(), ok = saved)
         }
     }
 
@@ -372,11 +378,19 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         val addr = s.address ?: return
         viewModelScope.launch {
+            // The row first. While it cannot be saved the switch shows on, and the phone keeps watching.
+            if (!database.attempt { repository.setCompanionAssociation(addr, null) }) return@launch sayNotSaved()
             companionPresence.disassociate(addr, s.known?.companionAssociationId)
-            if (!database.attempt { repository.setCompanionAssociation(addr, null) }) return@launch
             localEvents.tryEmit(ScreenMessage.Text(context.getString(R.string.msg_wake_off)))
         }
     }
+
+    /** The switches read the saved row, so after a failed save they show its value again. */
+    private suspend fun sayNotSaved() {
+        localEvents.tryEmit(ScreenMessage.Text(notSaved(), isError = true))
+    }
+
+    private suspend fun notSaved(): String = UiText.of(SharedRes.string.setting_not_saved).load()
 
     private fun finishCompanion(addr: String, message: String, ok: Boolean = false) {
         companionBusy.value = false

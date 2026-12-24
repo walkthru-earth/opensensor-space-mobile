@@ -29,6 +29,7 @@ import space.opensensor.data.archive.RoomThingPlaces
 import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.local.database.AppDatabase
+import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
@@ -88,14 +89,15 @@ class DiscoverWithoutDatabaseTest {
         val handler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
         try {
-            val index = RoomArchiveIndex(db.archivedFileDao())
+            val daos = GatedDaos(db, gate)
+            val index = RoomArchiveIndex(daos.archivedFiles)
             val controller = DiscoverController(scope, OpenAqAggregatesFeed(Offline), platformH3Grid(), NoPrefs, "Africa/Cairo", now = { 0L })
             val ports = DiscoverPorts(
                 publicSensors = flowOf(true),
-                places = RoomThingPlaces(db.thingPlaceDao()),
-                knownNames = db.knownDeviceDao().observeAll().map { emptyMap() },
+                places = RoomThingPlaces(daos.thingPlaces),
+                knownNames = daos.knownDevices.observeAll().map { emptyMap() },
                 linked = flowOf(emptySet()),
-                tiers = RoomHistoryTiers(db.metricBucketDao()),
+                tiers = RoomHistoryTiers(daos.metricBuckets),
                 uploaded = index.observeUploadedThings(),
                 tracks = CellTrackReader(NoFiles, index, Dispatchers.IO),
                 nowNs = { 0L },

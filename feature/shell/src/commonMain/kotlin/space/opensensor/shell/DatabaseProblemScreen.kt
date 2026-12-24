@@ -83,9 +83,9 @@ internal class DatabaseNotice(
         scope.launch { gate.tryOpen() }
     }
 
-    /** One quiet try when the app returns, since space may be free or the phone unlocked by now. */
+    /** One quiet try when the app returns, since space may be free, or the phone or the file unlocked by now. */
     fun onResume() {
-        if (failed != null) scope.launch { gate.tryOpen() }
+        if (!open) scope.launch { gate.tryOpen() }
     }
 
     fun uncover() = writeUncovered(true)

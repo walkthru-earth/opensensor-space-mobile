@@ -111,7 +111,9 @@ There is no button that resets or deletes. See the public map opens Discover and
 which work without the user's own sensors, so the network switch is always in reach. Settings leaves out only the
 old format files and the removed files (`SettingsController.savedSensorsOpen`). Every other page shows the message
 until the database opens (`DatabaseProblemTest`). A save that fails for space, or a busy
-database, never shows this message (`docs/data-model.md`).
+database, never shows this message (`docs/data-model.md`). A choice in
+Settings, Auto-sync or wake when nearby that cannot be saved shows its stored value again, with the one line
+`setting_not_saved`. The name in Add sensor shows the same line and stays on its page.
 
 ## Detail levels (`DetailLevel`, DataStore)
 

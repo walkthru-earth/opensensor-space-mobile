@@ -172,18 +172,41 @@ class SettingsController(
         }
     }
 
+    private val _notSaved = MutableStateFlow<SettingChoice?>(null)
+
+    /** The choice whose last save failed. Its control shows the stored value again. */
+    val notSaved: StateFlow<SettingChoice?> = _notSaved.asStateFlow()
+
+    /** A failed save changes nothing in the store, so [prefs] keeps the value the control had. */
+    private fun save(choice: SettingChoice, write: suspend () -> Unit) {
+        scope.launch {
+            _notSaved.value = try {
+                write()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("settings: save failed: ${e::class.simpleName}")
+                choice
+            }
+        }
+    }
+
     fun setDetailLevel(level: DetailLevel) {
-        scope.launch { repository.setDetailLevel(level) }
+        save(SettingChoice.DETAIL_LEVEL) { repository.setDetailLevel(level) }
     }
 
     fun setShowPublicSensors(on: Boolean) {
-        scope.launch { repository.setShowPublicSensors(on) }
+        save(SettingChoice.PUBLIC_SENSORS) { repository.setShowPublicSensors(on) }
     }
 
     fun setUnitSystem(system: UnitSystem) {
-        scope.launch { repository.setUnitSystem(system) }
+        save(SettingChoice.UNITS) { repository.setUnitSystem(system) }
     }
 }
+
+/** The choices [SettingsController] saves. */
+enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS }
 
 /** The steps of the old format cleanup in the Storage card. */
 sealed interface OldFilesState {

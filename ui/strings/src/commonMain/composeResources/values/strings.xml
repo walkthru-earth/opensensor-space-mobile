@@ -239,4 +239,5 @@
     <string name="ago_days">%1$d d ago</string>
     <string name="msg_config_rejected_upload">The sensor refused the upload settings. Nothing was changed.</string>
     <string name="upload_title">Cloud upload</string>
+    <string name="setting_not_saved">Not saved. Check free space on this phone and try again.</string>
 </resources>

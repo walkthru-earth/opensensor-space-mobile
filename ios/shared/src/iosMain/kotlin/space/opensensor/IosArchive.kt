@@ -273,6 +273,7 @@ internal object IosArchive {
             io = Dispatchers.IO,
             afterRemoval = { deriver.deriveStale() },
             log = ::println,
+            isFull = gate::isFull,
         )
     }
 

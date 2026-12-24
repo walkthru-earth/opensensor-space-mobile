@@ -38,16 +38,17 @@ import kotlinx.coroutines.IO
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
 abstract class AppDatabase : RoomDatabase() {
-    abstract fun knownDeviceDao(): KnownDeviceDao
-    abstract fun archivedFileDao(): ArchivedFileDao
-    abstract fun metricBucketDao(): MetricBucketDao
-    abstract fun derivedDayDao(): DerivedDayDao
-    abstract fun thingEpochDao(): ThingEpochDao
-    abstract fun sensorInstallationDao(): SensorInstallationDao
-    abstract fun prunedFileDao(): PrunedFileDao
-    abstract fun listCursorDao(): ListCursorDao
-    abstract fun thingSourceDao(): ThingSourceDao
-    abstract fun thingPlaceDao(): ThingPlaceDao
+    // Internal, so the apps reach a DAO only through [GatedDaos].
+    internal abstract fun knownDeviceDao(): KnownDeviceDao
+    internal abstract fun archivedFileDao(): ArchivedFileDao
+    internal abstract fun metricBucketDao(): MetricBucketDao
+    internal abstract fun derivedDayDao(): DerivedDayDao
+    internal abstract fun thingEpochDao(): ThingEpochDao
+    internal abstract fun sensorInstallationDao(): SensorInstallationDao
+    internal abstract fun prunedFileDao(): PrunedFileDao
+    internal abstract fun listCursorDao(): ListCursorDao
+    internal abstract fun thingSourceDao(): ThingSourceDao
+    internal abstract fun thingPlaceDao(): ThingPlaceDao
 
     companion object {
         /** The schema version this build writes. */

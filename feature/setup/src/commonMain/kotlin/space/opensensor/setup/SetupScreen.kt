@@ -115,6 +115,7 @@ import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -407,6 +408,9 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
     val liveForms = { SetupForms.of(device?.state?.value) }
     val mayLeave = mayAdvance(s, forms)
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (s.notSaved) {
+            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { WarningNote(stringResource(SharedRes.string.setting_not_saved)) }
+        }
         if (s.ackFailed) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {

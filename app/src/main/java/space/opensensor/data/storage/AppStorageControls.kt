@@ -18,6 +18,7 @@ import space.opensensor.settings.OldFilesRange
 import space.opensensor.settings.OldFilesResult
 import space.opensensor.settings.StorageControls
 import space.opensensor.settings.StorageUsage
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.StorageBudget
 import space.opensensor.storage.StorageClass
@@ -42,6 +43,7 @@ class AppStorageControls @Inject constructor(
     tree: StorageTree,
     coordinator: DeviceCoordinator,
     deriver: HistoryDeriver,
+    database: DatabaseGate,
     @IoDispatcher private val io: CoroutineDispatcher,
 ) : StorageControls {
     private val pruned = coordinator.pruned
@@ -54,6 +56,7 @@ class AppStorageControls @Inject constructor(
         io = io,
         afterRemoval = { days -> deriver.deriveStale(days.keys) },
         log = { Log.i(TAG, it) },
+        isFull = database::isFull,
     )
 
     override suspend fun usage(): StorageUsage {

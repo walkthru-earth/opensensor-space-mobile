@@ -26,11 +26,13 @@ import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.ArchivedFile
+import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.data.local.di.DatabaseModule
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.history.HistoryController
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
 import java.io.File
@@ -72,8 +74,9 @@ class HistoryWithDamagedPagesTest {
     private fun historyKeepsTheAppAlive(table: String) = runBlocking {
         val file = File(folder.root, AppDatabase.FILE_NAME)
         open(file).apply {
-            knownDeviceDao().upsert(KnownDevice(address = address, name = "Roof", thing = thing, deviceId = null, firmware = null, lastSeenEpochMs = 1L, lastConnectedEpochMs = 1L))
-            archivedFileDao().upsert(ArchivedFile(thing = thing, name = "a.parquet", bytes = 1, crc32 = 1, sha256 = "a", syncedAtEpochMs = 1, sourceDevice = address))
+            val daos = GatedDaos(this, DatabaseGate(open = {}))
+            daos.knownDevices.upsert(KnownDevice(address = address, name = "Roof", thing = thing, deviceId = null, firmware = null, lastSeenEpochMs = 1L, lastConnectedEpochMs = 1L))
+            daos.archivedFiles.upsert(ArchivedFile(thing = thing, name = "a.parquet", bytes = 1, crc32 = 1, sha256 = "a", syncedAtEpochMs = 1, sourceDevice = address))
             close()
         }
         damage(file, table)

@@ -260,4 +260,5 @@
     <string name="ago_days">قبل %1$d يوم</string>
     <string name="msg_config_rejected_upload">رفض المستشعر إعدادات الرفع. لم يتغيّر شيء.</string>
     <string name="upload_title">الرفع إلى السحابة</string>
+    <string name="setting_not_saved">لم يُحفظ التغيير. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
 </resources>
