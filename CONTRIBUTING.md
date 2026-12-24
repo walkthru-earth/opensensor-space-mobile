@@ -38,13 +38,19 @@ tools/setup-hooks.sh
 
 The commit hook checks formatting, ktlint and secrets. The push hook runs the same `verify`.
 
-`verify` runs the iOS checks too when Xcode 27 is installed. Without Xcode it skips them and prints a
-notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` to skip them without it.
+`verify` runs the iOS checks too on a Mac with Xcode. CI uses Xcode 27.2. Without Xcode it skips them and
+prints a notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` to skip them without it.
 
-The bundled board templates test compares the app's copy with the firmware repository. It runs
-when `opensensor-space-firmware` is cloned next to this repository, or when
-`OPENSENSOR_FIRMWARE_DIR` names a checkout of it, and skips otherwise. CI always runs it at the
-commit `verify.yml` pins.
+The `Firmware*Test` classes compare the bundled board templates, the notice bits and the Collection
+cases with the firmware repository. They run when `opensensor-space-firmware` is cloned next to this
+repository, or when `OPENSENSOR_FIRMWARE_DIR` names a checkout of it, and skip otherwise. CI always runs
+them at the commit `verify.yml` pins.
+
+## Send a change
+
+Read [AGENTS.md](AGENTS.md) for the rules every change keeps, then the document of the part you change,
+from [docs/README.md](docs/README.md). Work on a branch and open a pull request against `main`. Update
+the document that states what you changed in the same pull request. CI runs the gate again.
 
 Why the build needs JDK 25, and the rest of the build and CI, are in
 [docs/build-and-release.md](docs/build-and-release.md).
