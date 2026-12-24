@@ -193,6 +193,9 @@
     <string name="location_mobility_fixed">Fixed</string>
     <string name="location_mobility_moving">Moving</string>
     <string name="location_mobility_info">Fixed stays in the area you pick. Moving takes its area from its own GPS on each reading. The phone never adds a location. A change starts a new file.</string>
+    <string name="location_moving_upload_title">Change to Moving?</string>
+    <string name="location_moving_upload_confirm">While cloud upload is on, the sensor uploads the area from its GPS for each reading, with the time. This can show where a person was and when, and files in a public bucket cannot be taken back.</string>
+    <string name="location_moving_upload_button">Set to Moving</string>
     <string name="location_moving_gnss">Area from the sensor's GPS</string>
     <string name="location_moving_no_gnss">This sensor has no GPS, so its readings carry no location</string>
     <string name="location_use_gnss">Use sensor GPS</string>
@@ -342,7 +345,7 @@
     <string name="upload_result_saved">Storage saved. Run a test before you turn upload on.</string>
     <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Refresh and check.</string>
     <string name="upload_result_failed">Could not send to the sensor. The storage it had is kept.</string>
-    <string name="upload_stale">The sensor took the change but did not answer the check. Refresh to see what it holds.</string>
+    <string name="upload_stale">The app could not check what the sensor holds now. Refresh to see it.</string>
     <string name="upload_problem_hidden">%1$s. %2$s. Pick a higher level in Settings to change it.</string>
     <string name="upload_result_rejected_field">The sensor refused %1$s. Nothing was changed.</string>
     <string name="upload_result_draft_held">Another phone is changing the storage. Try again in a few minutes.</string>
@@ -350,7 +353,8 @@
     <string name="upload_result_forgotten">Storage forgotten. Revoke the key at your provider too.</string>
     <string name="upload_result_retrying">Trying again</string>
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>
-    <string name="upload_on_consent">This sensor will upload every 10 second reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
+    <string name="upload_on_consent">This sensor will upload every reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. Files made while it is set to Moving hold the area from its own GPS for each reading, with the time. They can show where a person was and when. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
+    <string name="upload_moving_note">This sensor is set to Moving. Its uploaded files can show where a person was and when.</string>
     <string name="upload_on_button">Start uploading</string>
     <string name="upload_gap_title">Upload without a summary?</string>
     <string name="upload_gap_effect">The files still upload, but without a summary people who find them see no license, no units and links that do not work.</string>

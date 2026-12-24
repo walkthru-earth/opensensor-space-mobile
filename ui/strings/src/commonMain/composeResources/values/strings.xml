@@ -228,4 +228,6 @@
     <string name="ago_days">%1$d d ago</string>
     <string name="msg_config_rejected_upload">The sensor refused the upload settings. Nothing was changed.</string>
     <string name="upload_title">Cloud upload</string>
+    <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
+    <string name="info_privacy">Your files stay on this phone unless you share them or move them to a new phone. The phone uploads none of them. A sensor uploads its files to storage you own only after you turn that on. Approximate location only moves the map or suggests an area, and your sensor gets only the area you save. Public readings, maps and sensor descriptions download only while Show public sensors is on. Maps can also load from other hosts, which then see your network address and the map pieces asked for. No account and no ads.</string>
 </resources>

@@ -531,17 +531,29 @@ class DeviceSessionTest {
     }
 
     @Test
-    fun uploadPage8Error1MeansNoUploadAndNoOtherPageIsAsked() = runTest {
-        for (error in listOf(ProtocolError.MALFORMED_REQUEST, ProtocolError.UNKNOWN_OPCODE)) {
+    fun aPage8TheBoardDoesNotKnowShowsNoUploadAndNoOtherPageIsAsked() = runTest {
+        val answers = listOf(
+            Frame.Error(Opcode.GET_CONFIG, ProtocolError.MALFORMED_REQUEST.code, "page"),
+            Frame.Error(Opcode.GET_CONFIG, ProtocolError.UNKNOWN_OPCODE.code, ""),
+            Frame.Config(0, """{"ble":{"pair":"random"}}"""),
+        )
+        for (answer in answers) {
             val p = peer()
-            p.answerPages(mapOf(8 to Frame.Error(Opcode.GET_CONFIG, error.code, "page")))
-            assertNull(p.view().getUploadTarget(), "$error")
-            assertEquals(1, p.bodies.size, "$error")
+            p.answerPages(mapOf(8 to answer))
+            assertNull(p.view().getUploadTarget(), "$answer")
+            assertEquals(1, p.bodies.size, "$answer")
         }
-        val legacy = peer()
-        legacy.answerPages(mapOf(8 to Frame.Config(0, """{"ble":{"pair":"random"}}""")))
-        assertNull(legacy.view().getUploadTarget())
-        assertEquals(1, legacy.bodies.size)
+    }
+
+    /** `json` is a page the board has and could not write. No other detail is the answer for a page it does not know. */
+    @Test
+    fun uploadPage8Error1WithAnotherDetailIsAFailedRead() = runTest {
+        for (detail in listOf("json", "", "Page", "page 8")) {
+            val p = peer()
+            p.answerPages(mapOf(8 to Frame.Error(Opcode.GET_CONFIG, ProtocolError.MALFORMED_REQUEST.code, detail)))
+            assertFailsWith<DeviceErrorException>("detail '$detail'") { p.view().getUploadTarget() }
+            assertEquals(1, p.bodies.size, "detail '$detail'")
+        }
     }
 
     @Test

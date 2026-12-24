@@ -10,7 +10,10 @@ dependencies {
     compileOnly(libs.android.gradle.api)
     compileOnly(libs.compose.gradle.plugin)
     compileOnly(libs.aboutlibraries.gradle.plugin)
+    testImplementation(kotlin("test"))
 }
+
+tasks.test { useJUnitPlatform() }
 
 gradlePlugin {
     plugins {
