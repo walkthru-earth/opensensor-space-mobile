@@ -1,6 +1,13 @@
 # Thing plugins, one app for many kinds of Things
 
-Research report, 2026-10-27. Status is proposal. Steps 1 to 8 of the migration order are built. Steps 9 to 11 are not.
+> **Status, checked 2026-12-24.** Steps 1 to 8 of the migration order are built, in part with other names
+> than here. Steps 9 to 11 are open. The code is [`ThingKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/ThingKind.kt),
+> [`PublishGate`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/PublishGate.kt) and [`PlatformNeedsTable`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/PlatformNeeds.kt). How the app works now is in
+> [devices-and-discovery.md](../../../devices-and-discovery.md),
+> [store-compliance.md](../../../store-compliance.md#per-kind-gates-227) and
+> [device-identity.md](../../../device-identity.md). The rest of this folder is the reasoning of 2026-10-27.
+
+Research report, 2026-10-27.
 
 Goal. Any kind of Thing (an opensensor board over BLE or LAN, the phone itself, a device that uploads on its own, a public feed station, later LoRa or a third party cloud) plugs into the app through one contract. Shared Kotlin does the work once for Android and iOS. Screens, the map and the setup wizard are driven by templates and data, with code only where data cannot express it.
 
@@ -25,7 +32,7 @@ Inputs.
 
 ## 1. Verdict
 
-1. The data layer is ready. Vocabulary is open, templates resolve served before bundled, a board without a profile gets a derived one, `ParquetWriter` and `FileItems` are common code. What is tied to boards is transport, identity and screens.
+1. The data layer is ready. Vocabulary is open, templates resolve served before bundled, a board without a profile gets a derived one, `ParquetWriter` and `FileItems` are common code. What was tied to boards then was transport, identity and screens.
 2. The boundary every plugin meets is the archive file. Every kind that records data writes verified Parquet files under `archive/thing=<uuid>/` with an `opensensor` footer and a resolvable template. Archive, history, charts, `FileItems` and the existing Room tables then stay as they are. Room gains one table, `thing_source`, in step 4, and existing consumers keep working.
 3. Remote Things (boards) keep today's link path unchanged. Local Things (the phone) get a separate sampling path. Forcing phone sensors through `LinkProvider` or `IosLinkPort` would be wrong, since there is no wire protocol and no remote archive.
 4. Registration is a plain list built at each app entry point. Kotlin/Native has no `ServiceLoader` and top level properties initialise lazily, so self registration would silently give an empty registry on iOS.
@@ -85,17 +92,17 @@ Smallest first. Each step passes `./gradlew --no-daemon verify` with no behaviou
 
 From [stac-opensensor#2](https://github.com/walkthru-earth/stac-opensensor/issues/2).
 1. Accept an app build as a template owner (section A)?
-2. Res 7 plus trip end trimming for published moving Things (section B)?
+2. Res 7 plus trip end trimming for published moving Things (section B)? The resolution is settled at 8 for every Thing. Trimming is open.
 3. Where calibration offsets live (section C)?
 4. Define the derived mobility product now or later (section D)?
 
 New here.
 5. Precise location for the phone's private track. It changes the coarse only rule in AGENTS.md and Play's Data safety answer.
 6. Recording only in explicit sessions (recommended, both platforms force it) versus any background track.
-7. Firmware owns the `config` block in the #117 manifests, so the wizard reads limits and confirmation gates from the template. Agree to propose it on #117?
+7. Firmware owns the `config` block in the #117 manifests, so the wizard reads limits and confirmation gates from the template. Agree to propose it on #117? Settled. The template carries `config_keys` ([setup-manifest.md](../2026-11-17-metadata-driven-app/setup-manifest.md)).
 8. Health. Ship the local "my exposure" view at all, given Health Connect and HealthKit review cost?
 
 ## 6. Drift found on the way
 
 - Fixed by #225. `BleConfig` reads `pin_set`. `ConfigPatch.Builder.thingMobility()` is sent by the Fixed or Moving tap in Device settings.
-- Fixed by #221. `profile.hero` picks the Today presenter (`FamilyPresenters.kt`).
+- Fixed by #221. `HeroRegistry` in `FamilyPresenters.kt` picks the Today presenter, by `profile.hero` or by the air capability.

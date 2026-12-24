@@ -1,5 +1,10 @@
 # AI pilot, a small on-device model with app abilities as tools
 
+> **Status, checked 2026-12-24.** Not built. No `:core:pilot`, `:feature:pilot`, model download or report endpoint
+> exists, and AGENTS.md allows no such network use. Tracked in
+> [#231](https://github.com/walkthru-earth/opensensor-space-mobile/issues/231). The owner questions of section 10 are open.
+> `configurable`, `LIVE` and the other capabilities it builds on are in `DeviceCapabilities`.
+
 Part of [Thing plugins](README.md). Proposal, 2026-10-27. Reference project [Google AI Edge Gallery](https://github.com/google-ai-edge/gallery) (Apache-2.0, commit `8f5f2a0`, Android only, no iOS source published). Hugging Face gating was tested anonymously on 2026-10-27.
 
 Goal. A pilot page where the smallest model that works answers questions about the user's Things and runs app abilities as tools. Prompts, answers and tool results stay on the phone. The only exceptions are the model download (section 7) and a report the user reviews and sends (section 8). The model explains numbers, the app computes and draws them.

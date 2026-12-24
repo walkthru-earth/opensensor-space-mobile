@@ -1,6 +1,19 @@
 # Metrics from metadata
 
-Part of [Metadata-driven app](README.md). 2026-11-17. Proposal. Field names and fallbacks follow stac-opensensor [#16](https://github.com/walkthru-earth/stac-opensensor/pull/16).
+> **Status, checked 2026-12-24.** Built, M0 to M10. The living pages are
+> [history-pipeline.md](../../../history-pipeline.md#metric-registry) and
+> [your-first-board.md](../../../your-first-board.md#display-hints). The code is
+> [`AppProfile`](../../../../core/model/src/commonMain/kotlin/space/opensensor/model/AppProfile.kt),
+> [`MetricCatalog`](../../../../core/history/src/commonMain/kotlin/space/opensensor/data/history/MetricCatalog.kt) and
+> [`AirFamily`](../../../../family/air/src/commonMain/kotlin/space/opensensor/family/air/AirFamily.kt).
+>
+> - Built differently. Only the file details name the set bits of a bitmask column, no LIVE card does. The family names no
+>   scales, a scale comes from the template, the Collection or the registry.
+> - Not shown. A column's description and its group.
+> - Not true on the map now. The live Discover Collection names no scale, see
+>   [scales in the feed](../../../devices-and-discovery.md#scales-in-the-feed).
+
+Part of [Metadata-driven app](README.md). 2026-11-17. Proposal, so names such as `PmsStatus`, `displayStepOf` and `Metrics.all` are of that day. Field names and fallbacks follow stac-opensensor [#16](https://github.com/walkthru-earth/stac-opensensor/pull/16).
 
 ## 1. Target
 

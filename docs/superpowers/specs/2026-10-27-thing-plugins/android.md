@@ -1,8 +1,18 @@
 # Android adapters
 
+> **Status, checked 2026-12-24.** Not built, except the manifest check. No sampler, `RecordingSessionService` or
+> plugin module exists. They belong to [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228)
+> and [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229).
+>
+> - Built differently. The kinds are a plain list in `ThingModule` (`app/`), not Hilt multibindings, and the board's
+>   links stay behind `DeviceFacade` with no `BleBoardSource`.
+> - Built. `ManifestPermissionsTest` holds the merged manifest to `PlatformNeedsTable` (#227).
+> - The services and permissions of today are in [background-sync.md](../../../background-sync.md) and
+>   [store-compliance.md](../../../store-compliance.md).
+
 Part of [Thing plugins](README.md). Proposal, 2026-10-27. Paths are under `app/src/main/java/space/opensensor/` unless they start with a module.
 
-## 1. Today
+## 1. On 2026-10-27
 
 - Hilt holds only single `@Binds` (`data/di/DataBindingsModule.kt`, `data/archive/ArchiveBindingsModule.kt`). No multibindings.
 - `TransportSource` (`data/TransportFactory.kt`) has `ble`, `bleUnattended`, `lan` and `fake`, each keyed by a Bluetooth address, and `requireBluetooth` gates every link.

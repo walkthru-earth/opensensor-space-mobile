@@ -1,8 +1,17 @@
 # iOS adapters
 
+> **Status, checked 2026-12-24.** Not built, except the registration and the plist check. No `SamplerPort`,
+> `installPhoneSamplers()` or HealthKit code exists. They belong to
+> [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228) and
+> [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229).
+>
+> - Built. `launchThingKinds` builds the one kind list at launch, and `IosBundleGateTest` holds the plist and privacy
+>   manifest to `PlatformNeedsTable` (#227).
+> - iOS as it works now is in [ios.md](../../../ios.md).
+
 Part of [Thing plugins](README.md). Proposal, 2026-10-27. Apple documentation pages render with JavaScript and could not be fetched by the investigation, so the Apple facts below are to be checked against current docs before relying on them.
 
-## 1. Today
+## 1. On 2026-10-27
 
 Swift reaches Kotlin in two ways only.
 - One Kotlin interface implemented in Swift, `IosLinkPort` (`ios/shared/src/iosMain/kotlin/space/opensensor/IosLink.kt:65-83`), implemented by `BlePort` and `LanSession`.

@@ -1,8 +1,18 @@
 # Screens and map for many Things
 
+> **Status, checked 2026-12-24.** Mostly built. The living pages are [screens.md](../../../screens.md) and
+> [devices-and-discovery.md](../../../devices-and-discovery.md#your-own-sensors-on-the-map-226).
+>
+> - Built. The generic cards and hero (#221), `HeroRegistry` and `FamilyPresenter` in `:feature:today`, own Things as
+>   a clustered point source (#226), and the own moving track (#263).
+> - Built differently. A presenter also picks the cards and the headline column, not only the `Hero`. The track
+>   is the cells of the last 24 hours, read from the Thing's files, with no line through their centres and no `(cell, hour, mean)` rows.
+>   Three property chips show, not six, and none is fixed. Values show at the column's decimals, since `display_step` is gone.
+> - Not built. Family filters, five named bands for the percentile ramp, and a cluster badge that names the worst step.
+
 Part of [Thing plugins](README.md). Proposal, 2026-10-27.
 
-## 1. Today
+## 1. On 2026-10-27
 
 - Discover is already family neutral. Property chips rank from the feed dictionary (`DiscoverController.kt`), a published scale wins, otherwise a viridis percentile ramp is used (`CellScale.kt`). All cells come from one GeoJSON source with fill, outline and selected layers (`DiscoverMap.kt`), capped at 1,024 cells (`ViewportCover.kt:30`), redrawn after 400 ms of camera rest. maplibre-compose 0.20.0.
 - `AppProfile` carries `family`, `primary`, `hero`, `display_step`, `scales` and `hidden`, and `Thing.primary` respects the profile order.
