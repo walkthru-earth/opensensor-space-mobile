@@ -25,7 +25,7 @@ fun interface RowChecks {
         /** No check. The golden comparisons with the builders that predate the checks use it. */
         val NONE: RowChecks = RowChecks { emptyList() }
 
-        /** The installed families' checks ([Metrics.providers]). The first provider with a check for a key wins. */
+        /** The installed families' checks ([Metrics.providers]), one per key. [Metrics.install] refuses two families with one key. */
         val INSTALLED: RowChecks = RowChecks { t -> t?.let { Metrics.providers.flatMap { p -> p.rowChecks(it) }.distinctBy { c -> c.key } }.orEmpty() }
 
         /**

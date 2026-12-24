@@ -3,7 +3,6 @@ package space.opensensor.thing
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.model.Capability
-import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.publicfeed.PublicFeed
 import kotlin.jvm.JvmInline
 
@@ -20,7 +19,7 @@ value class KindId(val id: String) {
 /**
  * One kind of Thing the app supports, an opensensor board today, later the phone or a public feed
  * station. A kind says how it is recognized, where its data comes from and whether that data may ever
- * be published. Kinds never register themselves. Each app entry point lists them in [ThingKinds].
+ * be published. Kinds never register themselves. `:family:registry` lists them once for both apps.
  */
 interface ThingKind {
     val id: KindId
@@ -33,9 +32,6 @@ interface ThingKind {
 
     /** Where this kind's data comes from, and through [DataSource.Recording.publish] whether it may be published. */
     val source: DataSource
-
-    /** The phone derived metrics of the families this kind measures, which History adds to its catalog. */
-    val derivedMetrics: List<DerivedMetricProvider>
 }
 
 /**

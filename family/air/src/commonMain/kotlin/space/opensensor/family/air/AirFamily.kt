@@ -5,10 +5,11 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.Capability
 import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
-import space.opensensor.model.DerivedMetricProvider
+import space.opensensor.model.DiscoverColumn
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowFormula
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
 import space.opensensor.publicfeed.DiscoverCollection
 
@@ -23,7 +24,7 @@ import space.opensensor.publicfeed.DiscoverCollection
  * The EPA NowCast for short PM windows ([PmNowCast], #93) and the quality checks for suspect PM
  * readings ([QcRules], [LiveQc], #91) live here too, next to the correction.
  */
-object AirFamily : DerivedMetricProvider {
+object AirFamily : SensorFamily {
     /** A Thing whose LIVE shows a physical PM2.5 ([AirProperty.PM25]) on the PM2.5 scale, the particle cards. */
     val PARTICLES = Capability("particles")
 
@@ -85,17 +86,15 @@ object AirFamily : DerivedMetricProvider {
         if (thing.showsPm25Live(air)) add(PARTICLES)
     }
 
+    override val discoverColumns: List<DiscoverColumn> get() = AirDiscover.COLUMNS
+
     /**
-     * Installs the air family where the generic core reads families. History's metrics and
-     * capabilities ([Metrics.install], with [others] after it) and the scales Discover ships for a feed
-     * without a Collection ([DiscoverCollection.installBundled]). It is the one install path of both
-     * apps. Android's ThingModule and iOS's launchThingKinds call it once at launch with their Thing
-     * kinds' derived metric providers as [others], before any screen reads a metric. Tests call it with
-     * none.
+     * Installs this family alone, for the tests of the modules below `:family:registry`. The apps install
+     * every family through `AppFamilies.launch` there.
      */
-    fun install(others: List<DerivedMetricProvider> = emptyList()) {
-        Metrics.install(listOf(this) + others)
-        DiscoverCollection.installBundled(AirDiscover.COLLECTION)
+    fun install() {
+        Metrics.install(listOf(this))
+        DiscoverCollection.installBundled(discoverColumns)
     }
 
     /** The PM2.5 of [air] is a physical measurement on the WHO PM2.5 scale that LIVE shows. */

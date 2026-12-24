@@ -27,7 +27,7 @@ include(":app")
 include(":core:protocol")
 include(":core:parquet")
 include(":core:history")
-// The shared model of what a thing measures: board templates, app profiles, datastreams, scales (#183).
+// The shared model of what a thing measures: board templates, datastreams, scales (#183).
 include(":core:model")
 // The public Discover feed: port, H3, viewport cover, OpenAQ aggregates (docs/devices-and-discovery.md).
 include(":core:publicfeed")
@@ -35,6 +35,8 @@ include(":core:publicfeed")
 include(":core:units")
 // WHO 2021 air quality guideline scales and their palette, for every chart and the map.
 include(":family:air")
+// The one list of sensor families and Thing kinds both apps install at launch.
+include(":family:registry")
 // HTTP range reads for remote Parquet, OkHttp on Android and NSURLSession on iOS (issue #62).
 include(":core:net")
 // The shared sync engine (docs/sync-engine.md).

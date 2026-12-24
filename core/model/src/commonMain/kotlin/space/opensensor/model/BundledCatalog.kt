@@ -1,7 +1,7 @@
 package space.opensensor.model
 
 /**
- * The board templates and app profile overlays the app ships, read from the raw JSON files under
+ * The board templates the app ships, read from the raw JSON files under
  * `core/model/bundled`. `templates/` is a verbatim copy of opensensor-space-firmware `docs/shared/templates`, one
  * `<board>/<dict>.json` per board and the `index.json` that maps each `dict` to its file and `desc`, so
  * a new digest is a folder copy and a fixture refresh with no code change. Only the current digest of
@@ -13,7 +13,6 @@ package space.opensensor.model
 object BundledCatalog {
     private const val TEMPLATES = "templates/"
     private const val TEMPLATE_INDEX = "${TEMPLATES}index.json"
-    private const val PROFILES = "profiles/"
     private const val PROPERTY_REGISTRY = "registry/properties.json"
     private const val SCALE_REGISTRY = "registry/scales.json"
 
@@ -23,9 +22,6 @@ object BundledCatalog {
      * build computes, so the check runs on Android and iOS alike.
      */
     val templates: List<BoardTemplate> = templatesOf(BundledFiles.files)
-
-    /** Every bundled app profile overlay, see [AppProfile.select]. */
-    val profiles: List<AppProfile> = BundledFiles.files.filterKeys { it.startsWith(PROFILES) }.values.map { AppProfile.parse(it) }
 
     /**
      * The stac-opensensor property registry, `registry/properties.json` copied byte for byte from the
@@ -60,11 +56,6 @@ object BundledCatalog {
             }
         }
     }
-    private val profilesByDict: Map<String, AppProfile> = byDict(profiles)
-
-    /** [profiles] keyed by dict. Two profiles for one dict fail, so neither wins silently. */
-    internal fun byDict(profiles: List<AppProfile>): Map<String, AppProfile> =
-        profiles.associateBy { it.dict }.also { require(it.size == profiles.size) { "two bundled profiles share a dict" } }
 
     /** The template for [dict] and [desc] among [served] and then the bundled ones, by [TemplateIndex.resolve]. */
     fun resolve(dict: String?, desc: String?, served: List<BoardTemplate> = emptyList()): BoardTemplate? =
@@ -73,15 +64,12 @@ object BundledCatalog {
     /** The bundled template for [dict], or for [desc] when the caller has one, by [TemplateIndex.resolve]. */
     fun template(dict: String, desc: String? = null): BoardTemplate? = resolve(dict, desc)
 
-    /** The bundled profile overlay for [dict], or null when none is bundled. */
-    fun profile(dict: String): AppProfile? = profilesByDict[dict]
-
     /** What LIVE shows for [dict], or null when no bundled template has it. */
-    fun live(dict: String): LiveColumns? = template(dict)?.let { LiveColumns.of(it, AppProfile.select(it, profile(dict))) }
+    fun live(dict: String): LiveColumns? = template(dict)?.let { LiveColumns.of(it) }
 
     /**
-     * The thing for [dict] and [desc], joined with [profile], the bundled one by default. Null when
-     * neither the bundled nor the [served] templates resolve the key.
+     * The thing for [dict] and [desc]. Null when neither the bundled nor the [served] templates resolve
+     * the key.
      */
     fun thing(
         uuid: String,
@@ -92,9 +80,8 @@ object BundledCatalog {
         deviceId: Long? = null,
         h3Cell: String? = null,
         runtimeSampleIntervalS: Double? = null,
-        profile: AppProfile? = BundledCatalog.profile(dict),
     ): Thing? {
         val template = resolve(dict, desc, served) ?: return null
-        return Thing.join(uuid, template, profile, collection, deviceId, h3Cell, runtimeSampleIntervalS)
+        return Thing.join(uuid, template, collection, deviceId, h3Cell, runtimeSampleIntervalS)
     }
 }

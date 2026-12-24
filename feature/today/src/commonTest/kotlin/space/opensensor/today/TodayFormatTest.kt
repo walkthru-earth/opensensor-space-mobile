@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 
 class TodayFormatTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     @Test

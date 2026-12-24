@@ -13,7 +13,6 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.family.air.AirFamily
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.board_title
@@ -30,7 +29,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class TodayHeadingsTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)

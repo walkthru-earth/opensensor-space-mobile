@@ -12,6 +12,7 @@ import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.model.Role
+import space.opensensor.model.RowCheck
 import space.opensensor.model.RowFormula
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
@@ -75,6 +76,42 @@ class NonAirBoardTest {
     @Test
     fun `two providers deriving one id are refused`() {
         assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(soilProvider(), soilProvider())) }
+    }
+
+    @Test
+    fun `two providers with their own view of one column are refused`() {
+        val error = assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(soilProvider("a"), soilProvider("b"))) }
+        assertTrue("the corrected view of soil_moisture_percent" in error.message.orEmpty(), error.message)
+    }
+
+    @Test
+    fun `two providers deriving one id on different boards are refused`() {
+        fun only(id: String) = DerivedMetricProvider { t -> if (t.id == id) soilProvider().derive(t) else emptyList() }
+        val other = probe.copy(key = TemplateKey("ab".repeat(32), desc = "ef".repeat(32)), id = "other-probe")
+        assertFailsWith<IllegalArgumentException> { Metrics.catalogOf(listOf(probe, other), listOf(only(probe.id), only(other.id))) }
+        assertEquals(1, Metrics.catalogOf(listOf(probe, other), listOf(soilProvider())).count { it.derived })
+    }
+
+    @Test
+    fun `two providers that judge one column or share a check key are refused`() {
+        fun checks(key: String, column: String) = object : DerivedMetricProvider {
+            override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
+
+            override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOf(
+                object : RowCheck {
+                    override val id = "$key-1"
+                    override val key = key
+                    override val columns = listOf(column)
+                    override val judged = setOf(column)
+
+                    override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
+                },
+            )
+        }
+        val first = checks("a", "soil_moisture_percent")
+        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(first, checks("b", "soil_moisture_percent"))) }
+        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(first, checks("a", "soil_temperature_c"))) }
+        assertEquals("b", Metrics.of(probe, providers = listOf(first, checks("b", "soil_temperature_c"))).single { it.id == "soil_temperature_c" }.check?.key)
     }
 
     @Test

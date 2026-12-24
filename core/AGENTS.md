@@ -8,7 +8,7 @@ gate when a `:core` source names one. Open the doc of the module you change.
 
 | Module | Owns | Doc |
 | --- | --- | --- |
-| `model/` | What a thing measures as data. `BoardTemplate`, `TemplateIndex`, `Datastream`, `AppProfile`, `Thing.join`, `H3Cell`, a column's display hints, `SetupManifest`, the bundled templates and profiles under `bundled/`, and `PropertyRegistry` and `ScaleRegistry` over `bundled/registry/` | [devices and discovery](../docs/devices-and-discovery.md) |
+| `model/` | What a thing measures as data. `BoardTemplate`, `TemplateIndex`, `Datastream`, `AppProfile`, `Thing.join`, `H3Cell`, a column's display hints, `SetupManifest`, the bundled templates under `bundled/`, the `SensorFamily` contract, and `PropertyRegistry` and `ScaleRegistry` over `bundled/registry/` | [devices and discovery](../docs/devices-and-discovery.md) |
 | `protocol/` | The mirror of the firmware `docs/shared/ble-sync-protocol.md`. Frames, opcodes, `DeviceGatt`, `LanProtocol`, `LiveReading`, `ParquetVerify`, `SafeName` | [protocol quickref](../docs/protocol-quickref.md) |
 | `parquet/` | The Parquet reader and writer and the codec SPI. `ByteReader`, `RangeSource`, `ParquetFile`, `ParquetReader` | [parquet](../docs/parquet.md) |
 | `net/` | HTTP range reads (`HttpRangeSource`) and the disk block cache (`CachedRangeSource`, `BlockCache`) | [parquet](../docs/parquet.md) |
@@ -41,9 +41,10 @@ Rules that hold across modules.
   adapters implement (`CoreModuleEdgesTest`). No package is declared in two `:core` modules
   (`CorePackagesAreNotSplitTest`).
 - `ParquetFile` and `ByteReader` are `AutoCloseable`, open them with `use`.
-- Each app builds the `ThingKinds` registry as a plain list, Android in `data/di/ThingModule` and
-  iOS in `ThingKindsIos.kt`, with no self registration, and hands `ThingKinds.metricProviders` to
-  `AirFamily.install`, which passes them to `Metrics.install` and rebuilds `MetricCatalog.shared`.
+- `AppFamilies` in `:family:registry` is the one list of sensor families and Thing kinds, with no self
+  registration. Both apps call `AppFamilies.launch` once (`data/di/ThingModule`, `ThingKindsIos.kt`).
+  It runs `Metrics.install`, which rebuilds `MetricCatalog.shared`, `DiscoverCollection.installBundled`
+  and `HeroRegistry.install`. Two families that claim one metric, Discover column or hero fail there.
 - An Item or Collection the phone builds must equal the board's as JSON values
   (`CanonicalJson.difference`). `PublishGate` is the only caller of `FileItems.build`, and only a
   `Cleared` check carries a `Publication`.
@@ -56,12 +57,11 @@ Rules that hold across modules.
 - The core is sensor agnostic. Air quality is one device family, and new
   families arrive as data (a measurement dictionary and a family entry), never as
   a code branch or a schema string check in a screen. `:core:model` holds
-  the data model (#183) and the bundled board templates and app profiles under
+  the data model (#183) and the bundled board templates under
   `core/model/bundled/` (#184). `bundled/templates/` is opensensor-space-firmware `docs/shared/templates` copied
   byte for byte at `48fec03`, four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
   CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`, and Waveshare ESP32-S3-ePaper-3.97 SEN63C,
-  `waveshare-esp32-s3-epaper-397`), and `bundled/profiles/` holds the
-  CoreS3 and Waveshare profiles (marked `-text`, excluded from the whitespace hooks), and `BundledTemplateBytesTest`
+  `waveshare-esp32-s3-epaper-397`), marked `-text` and excluded from the whitespace hooks. `BundledTemplateBytesTest`
   checks each file's SHA-256 against its `index.json` desc and its pinned hash, `index.json`
   included, so never reformat it and update the pins with each copy. A re-copy is
   `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/`,
@@ -74,8 +74,8 @@ Rules that hold across modules.
   `TemplateIndex.resolve`, the same rule LIVE uses (#259). `MetricCatalog.shared.union` is every metric of the
   bundled and served templates, and only grows. History opens on a Thing's own primary.
   `AppProfile.derive` labels, rounds, scales and picks the primary of every column from the template
-  display hints, the Thing Collection and the bundled property and scale registries. A bundled profile
-  only overlays the family, hero and hidden columns. LIVE shows for any template whose SHA-256 is
+  display hints, the Thing Collection and the bundled property and scale registries, so the
+  app ships no profile. LIVE shows for any template whose SHA-256 is
   verified, bundled, served or fetched from its footer href, and its values still pass the template's
   `plausible_range` and `valid_when` checks. The old unprefixed footer
   keys are not read. A missing column produces no value. Read `docs/devices-and-discovery.md` first. New shared types use generic

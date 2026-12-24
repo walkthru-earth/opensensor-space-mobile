@@ -228,12 +228,12 @@ from the template, so a board with one sensor per quantity shows none and no cod
 **Derived metrics come from providers.** A `DerivedMetricProvider` (`:core:model`) reads a template
 and returns `DerivedMetric`s, each a derived `Datastream` with a label, a `RowFormula` over its
 `derived.from` columns and an optional stored column it is a view of. `Metrics.providers` lists them.
-Each app installs its sensor families and its Thing kinds' providers at launch with one call,
-`AirFamily.install(kinds.metricProviders)`. That call runs `Metrics.install` itself, which rebuilds `MetricCatalog.shared`. Nothing is
+Each app installs its sensor families at launch with one call, `AppFamilies.launch` in
+`:family:registry`. That call runs `Metrics.install`, which rebuilds `MetricCatalog.shared` and fails when
+two families claim one metric, one corrected view, one row check or one check key. Nothing is
 installed by default, so every column stays neutral until then. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and
-`relative_humidity_percent`. A provider also names its health scales (`DerivedMetricProvider.scales`,
-keyed by the profile's scale id) and the capabilities it adds to a Thing (`capabilitiesOf`). A
+`relative_humidity_percent`. A provider also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A
 template without PM columns builds its metrics and the catalog (`Metrics.catalogOf`) with no air
 metric. The named air specs (`AirMetrics.PM25` and the rest in `:family:air`) resolve from the
 catalog on every read, never while it is built.

@@ -15,7 +15,7 @@ class ThingKindsIosTest {
     // Starts from an empty catalog and no bundled scales, so only launchThingKinds can fill them.
     init {
         Metrics.install(emptyList())
-        DiscoverCollection.installBundled("""{"type":"Collection","id":"discover-cells-bundled"}""")
+        DiscoverCollection.installBundled(emptyList())
     }
 
     // iosThingKinds is a cached lazy, so a later test in this process would keep the empty catalog.

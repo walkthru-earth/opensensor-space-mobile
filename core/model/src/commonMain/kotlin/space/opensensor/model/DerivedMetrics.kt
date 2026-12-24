@@ -5,8 +5,7 @@ package space.opensensor.model
  * named as data, a [Datastream] with [Datastream.derived] set, plus its per row [RowFormula], so
  * History builds it like a stored column and holds no family code. The [capabilitiesOf] a Thing of
  * the family. And the [rowChecks] that
- * flag its suspect rows. The app lists its providers once where it builds the metric catalog, never
- * from static registration.
+ * flag its suspect rows. A family implements it through [SensorFamily].
  */
 fun interface DerivedMetricProvider {
     /** The datastreams the phone derives for [template], empty when it lacks their source columns. */

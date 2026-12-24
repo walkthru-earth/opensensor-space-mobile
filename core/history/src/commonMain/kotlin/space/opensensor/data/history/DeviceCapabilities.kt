@@ -3,7 +3,6 @@ package space.opensensor.data.history
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.model.AppProfile
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
@@ -19,8 +18,7 @@ import space.opensensor.model.ThingDatastream
  * bundled template of `info.dict`, or from the template the board served (#191) after its SHA-256
  * matched, so a new board is a template, not a code change. Pure and shared by Android and iOS.
  *
- * - [thing] is the served or bundled template joined with its derived app profile and any bundled
- *   overlay. It reads LIVE ([reading]). Null without `INFO`, without a dictionary, or for a board
+ * - [thing] is the served or bundled template joined with its derived app profile. It reads LIVE ([reading]). Null without `INFO`, without a dictionary, or for a board
  *   whose template is neither served nor bundled. LIVE values still pass the template's
  *   `opensensor:plausible_range` and `opensensor:valid_when` checks.
  * - [Capability.LIVE] is a resolved [thing].
@@ -59,16 +57,14 @@ data class DeviceCapabilities(
         val NONE = DeviceCapabilities(thing = null, capabilities = emptySet())
 
         /**
-         * Resolves `info.dict` and `info.desc` against [served] templates first, then the bundled ones,
-         * and joins the profile overlay [profiles] gives for the dict, if any.
+         * Resolves `info.dict` and `info.desc` against [served] templates first, then the bundled ones.
          */
         fun from(
             info: DeviceInfo?,
             served: List<BoardTemplate> = ServedTemplates.shared.all.value,
-            profiles: (String) -> AppProfile? = BundledCatalog::profile,
         ): DeviceCapabilities {
             if (info == null) return NONE
-            val thing = info.dict?.let { BundledCatalog.thing(info.thing.orEmpty(), it, desc = info.desc, served = served, profile = profiles(it)) }
+            val thing = info.dict?.let { BundledCatalog.thing(info.thing.orEmpty(), it, desc = info.desc, served = served) }
             return DeviceCapabilities(thing, capabilitiesOf(thing, proto = info.proto ?: 1))
         }
 

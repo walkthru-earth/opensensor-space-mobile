@@ -1,14 +1,11 @@
 package space.opensensor.thing
 
-import space.opensensor.data.history.MetricCatalog
-import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.DeviceGatt
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LanProtocol
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.Capability
-import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.publicfeed.CellsTable
 import space.opensensor.publicfeed.FeedPartition
 import space.opensensor.publicfeed.FeedWindow
@@ -25,7 +22,6 @@ import kotlin.test.assertTrue
 class FakeKind(
     id: String,
     override val source: DataSource,
-    override val derivedMetrics: List<DerivedMetricProvider> = emptyList(),
 ) : ThingKind {
     override val id = KindId(id)
     override val contractVersion = 1
@@ -103,23 +99,5 @@ class ThingKindsTest {
         assertNull(kinds.recognize(Evidence.LanService("_http._tcp")))
         assertEquals(OpenSensorBoardKind, kinds[KindId("opensensor-board")])
         assertNull(kinds[KindId("phone")])
-    }
-
-    @Test
-    fun theKindsFeedTheMetricCatalog() {
-        val kinds = ThingKinds(listOf(OpenSensorBoardKind, FakeKind("air-again", DataSource.PullSync(PublishPolicy.Never), listOf(AirFamily))))
-        assertEquals(listOf<DerivedMetricProvider>(AirFamily), kinds.metricProviders)
-        assertEquals(emptyList(), OpenSensorBoardKind.derivedMetrics)
-        try {
-            Metrics.install(ThingKinds(listOf(healthKind)).metricProviders)
-            assertNull(MetricCatalog.shared.byId(AirFamily.PM25_CORRECTED_ID))
-            Metrics.install(kinds.metricProviders)
-            assertEquals(listOf<DerivedMetricProvider>(AirFamily), Metrics.providers)
-            assertNotNull(MetricCatalog.shared.byId(AirFamily.PM25_CORRECTED_ID))
-            AirFamily.install(kinds.metricProviders)
-            assertEquals(listOf<DerivedMetricProvider>(AirFamily), Metrics.providers)
-        } finally {
-            Metrics.install(emptyList())
-        }
     }
 }

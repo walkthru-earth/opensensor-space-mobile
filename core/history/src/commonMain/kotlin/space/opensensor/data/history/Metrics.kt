@@ -4,7 +4,6 @@ import space.opensensor.model.Aggregate
 import space.opensensor.model.AppProfile
 import space.opensensor.model.Basis
 import space.opensensor.model.BoardTemplate
-import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Datastream
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.DerivedMetricProvider
@@ -166,10 +165,9 @@ object Metrics {
     val providers: List<DerivedMetricProvider> get() = installed
 
     /**
-     * Makes [providers] the ones every catalog applies, the app's families and then the derived
-     * metrics of its Thing kinds, and builds [MetricCatalog.shared] again under them. A family's own
-     * install calls it once at each app's launch, before any screen reads a metric, since a family's
-     * named specs keep what they first read.
+     * Makes [providers], the app's families, the ones every catalog applies, and builds
+     * [MetricCatalog.shared] again under them. Each app calls it once at launch, before any screen reads
+     * a metric. Two families that claim one metric fail here ([requireOneOwner]).
      */
     fun install(providers: List<DerivedMetricProvider>) {
         installed = providers.distinct()
@@ -216,31 +214,55 @@ object Metrics {
     /**
      * The metrics of [template] under [profile]. The [providers]' derived metrics come first, then the
      * profile's primary column, then every other measured (`physicalMeasurement` or
-     * `modelResult`) column the profile does not hide, in template order, then every
+     * `modelResult`) column, in template order, then every
      * `auxiliaryInformation` column that [charts]. A board-derived column counts
      * when the file stores it, and a file without it gives it no values. A template with none of a
      * provider's source columns simply gets none of its metrics. Ids are unique, a derived id that
-     * repeats a stored column or another derived id is an error.
+     * repeats a stored column or another derived id is an error, and so is a metric two providers claim
+     * ([requireOneOwner]).
      */
     fun of(
         template: BoardTemplate,
-        profile: AppProfile = AppProfile.select(template, BundledCatalog.profile(template.dict)),
+        profile: AppProfile = AppProfile.derive(template),
         providers: List<DerivedMetricProvider> = this.providers,
     ): List<MetricSpec> {
+        requireOneOwner(listOf(template), providers)
         val derived = providers.flatMap { it.derive(template) }
         val views = derived.mapNotNullTo(HashSet()) { it.viewOf }
         val checks = providers.flatMap { it.rowChecks(template) }
         fun checkOf(column: String): MetricCheck? = checks.firstOrNull { column in it.judged }?.let { MetricCheck(it.key, it.notes) }
         val columns = LinkedHashSet<String>()
         profile.primary?.let(columns::add)
-        val shown = template.datastreams.filter { it.name !in profile.hidden }
-        shown.filter { it.role?.isMeasurement == true }.mapTo(columns) { it.name }
-        shown.filter { it.role == Role.AUXILIARY_INFORMATION && charts(it) }.mapTo(columns) { it.name }
+        template.datastreams.filter { it.role?.isMeasurement == true }.mapTo(columns) { it.name }
+        template.datastreams.filter { it.role == Role.AUXILIARY_INFORMATION && charts(it) }.mapTo(columns) { it.name }
         val stored = columns.mapNotNull { name -> template.datastream(name)?.let { of(it, profile, if (name in views) Basis.RAW else null, checkOf(name)) } }
         val metrics = derived.map { of(it, template, profile).run { copy(check = checkOf(column)) } } + stored
         val repeated = metrics.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
         require(repeated.isEmpty()) { "metric ids repeat on ${template.dict}: ${repeated.joinToString()}" }
         return metrics
+    }
+
+    /**
+     * Fails when two of [providers] claim one metric of [templates], so no family silently wins over
+     * another. A claim is the id of a derived metric on any template, and on one template the corrected
+     * view of a column, the row check of a column and the key of a row check.
+     */
+    private fun requireOneOwner(templates: List<BoardTemplate>, providers: List<DerivedMetricProvider>) {
+        if (providers.size < 2) return
+        val owners = HashMap<String, DerivedMetricProvider>()
+        for (template in templates) {
+            for (provider in providers) {
+                fun claim(what: String) = require(owners.getOrPut(what) { provider } === provider) { "two families claim $what" }
+                provider.derive(template).forEach { metric ->
+                    claim("the metric ${metric.datastream.name}")
+                    metric.viewOf?.let { claim("the corrected view of $it on ${template.key}") }
+                }
+                provider.rowChecks(template).forEach { check ->
+                    claim("the row check key '${check.key}' on ${template.key}")
+                    check.judged.forEach { claim("the row check of $it on ${template.key}") }
+                }
+            }
+        }
     }
 
     /** [metric] on [template], sharing the profile unit, scale, decimals and primary flag of the column it is a view of. */
@@ -279,13 +301,15 @@ object Metrics {
     fun charts(ds: Datastream): Boolean = ds.isNumeric && UcumDisplay.of(ds.unit.orEmpty()).isNotEmpty()
 
     /**
-     * Every metric of [templates] under their bundled or derived profiles and [providers], each id once,
+     * Every metric of [templates] under their derived profiles and [providers], each id once,
      * in the order of [templates] and then of each template's metrics, the auxiliary ones last. Where
      * two boards describe one column, the first keeps its unit and aggregate and the plausible ranges
      * join. A board that stores it otherwise gives it no values ([MetricSpec.inTemplate]).
      */
-    fun catalogOf(templates: List<BoardTemplate>, providers: List<DerivedMetricProvider> = this.providers): List<MetricSpec> =
-        merge(templates.map { of(it, providers = providers) }).sortedBy { it.auxiliary }
+    fun catalogOf(templates: List<BoardTemplate>, providers: List<DerivedMetricProvider> = this.providers): List<MetricSpec> {
+        requireOneOwner(templates, providers)
+        return merge(templates.map { of(it, providers = providers) }).sortedBy { it.auxiliary }
+    }
 
     /**
      * [metrics] in the stable order a picker lists them for a Thing of [template]. The metrics
