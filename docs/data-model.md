@@ -252,9 +252,11 @@ silently reparent old files or relabel their rows as the current generation. Col
 ([canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md#phone-sync-algorithm)).
 
 No destructive fallback. Every version's JSON is exported to `core/database/schemas/`, and every step from
-version 1 stays, since published builds carried versions 1 to 5 and a phone can still be on one. A version
+version 1 stays, since published builds go back to version 1 and a phone can still be on an old one. A version
 with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (`Migration7To8`) clears every
 `lanToken` that is not `enc1` ciphertext, with its `lanPort`, and overwrites the freed bytes. No other row changes.
+The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
+with it over Wi-Fi, and Bluetooth sync keeps working.
 
 What a person would lose with the database file, and where it comes back from:
 

@@ -26,7 +26,7 @@ import kotlinx.coroutines.IO
  * [Migration7To8].
  *
  * There is no destructive fallback. `sensor_installation` holds what a person typed or scanned, and
- * published builds carried every version from 1 to 5, so each step stays and a version with no step
+ * published builds go back to version 1, so each step stays and a version with no step
  * fails to open instead of losing rows.
  * `metric_bucket` and `derived_day` are caches of the archive that `HistoryDeriver` rebuilds.
  */
