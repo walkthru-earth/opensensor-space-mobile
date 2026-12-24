@@ -301,13 +301,7 @@ jobs:
           name: opensensor-space-${{ needs.build.outputs.version_name }}
           path: dist
 
-      # Before anything public moves, so a signing failure leaves the tag and the release as they were.
-      - name: Attest the APK build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*.apk
-
-      - name: Move the rolling tag to the verified commit
+      - name: Check that this commit may become the rolling release
         if: needs.build.outputs.channel == 'rolling'
         id: rolling
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -334,6 +328,22 @@ jobs:
               }
               core.notice('Main is ahead of this build by docs or Markdown commits only, so this build still publishes.');
             }
+            core.setOutput('publish', 'true');
+
+      # Only an APK that publishes is attested, and before anything public moves, so a signing failure
+      # leaves the tag and the release as they were.
+      - name: Attest the APK build provenance
+        if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.apk
+
+      - name: Move the rolling tag to the checked commit
+        if: steps.rolling.outputs.publish == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const repo = context.repo;
             let latest;
             try {
               latest = await github.rest.git.getRef({ ...repo, ref: 'tags/latest' });
@@ -347,9 +357,8 @@ jobs:
             }
             const updated = await github.rest.git.getRef({ ...repo, ref: 'tags/latest' });
             if (updated.data.object.sha !== context.sha) {
-              throw new Error('Rolling tag does not point to the verified commit');
+              throw new Error('Rolling tag does not point to the checked commit');
             }
-            core.setOutput('publish', 'true');
 
       - name: Publish (create or replace)
         if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'
