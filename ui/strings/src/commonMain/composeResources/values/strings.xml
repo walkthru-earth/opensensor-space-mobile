@@ -99,11 +99,10 @@
         <item quantity="other">%1$d files did not sync. Try again.</item>
     </plurals>
     <string name="msg_sync_stopped">Sync stopped. Files copied so far are kept.</string>
-    <string name="msg_sync_aborted">Sync stopped early. It resumes on the next sync.</string>
+    <string name="msg_sync_aborted">Sync stopped early. Try again.</string>
     <string name="msg_hardware_in_use">This sensor is already connected another way.</string>
     <string name="msg_busy">Wait for the current sensor task to finish.</string>
     <!-- iOS only, Android shows one notice per file instead. -->
-    <string name="companion_sync_storage_failed">Some files could not be saved on this phone. Check free space and try again.</string>
 
     <!-- Link and Wi-Fi access notices, the Android keys and words. -->
     <string name="msg_busy_before_sync">Wait for the current sensor task to finish before syncing.</string>

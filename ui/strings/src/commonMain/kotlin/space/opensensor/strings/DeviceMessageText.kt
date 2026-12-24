@@ -175,7 +175,7 @@ fun DeviceMessage.text(): UiText = when (this) {
     is DeviceMessage.CommandFailed -> UiText.of(command.failed())
 }
 
-/** One line per way a sync can end, for the snackbar, the notification and the iOS sync line. */
+/** One line per way a sync can end, for the device messages. The Today card reads [cardText]. */
 fun SyncEndReason.text(): UiText = UiText.of(words().message)
 
 /** The line of the Today card. Only [developer] names the Wi-Fi token, which renews on its own. */

@@ -1,14 +1,7 @@
 package space.opensensor
 
 import space.opensensor.collection.SyncEndReason
-import space.opensensor.data.DeviceMessage
 import space.opensensor.data.sync.FileNotSaved
-import space.opensensor.strings.UiText
-import space.opensensor.strings.resources.Res
-import space.opensensor.strings.resources.companion_lan_sync_paused
-import space.opensensor.strings.resources.companion_sync_storage_failed
-import space.opensensor.strings.resources.sync_some_failed
-import space.opensensor.strings.text
 
 /** How one sync ended. [SyncResult] carries the counts. */
 enum class SyncEnd {
@@ -73,26 +66,6 @@ class SyncResult internal constructor(
 
     /** Worth resuming automatically when the link returns. */
     val resumable: Boolean get() = end == SyncEnd.LINK_LOST || endReason == SyncEndReason.INTERRUPTED
-
-    /** The words for this outcome. Endings Android also reports read through the shared device message mapping. */
-    internal val message: UiText
-        get() = if (endReason == SyncEndReason.INTERRUPTED) {
-            UiText.of(Res.string.companion_lan_sync_paused)
-        } else {
-            when (end) {
-                SyncEnd.COMPLETE, SyncEnd.FILES_NOT_SAVED -> when {
-                    notSaved > 0 -> UiText.plural(Res.plurals.sync_some_failed, notSaved, notSaved)
-                    saved == 0 -> DeviceMessage.UpToDate.text()
-                    else -> DeviceMessage.SyncFinished(synced = saved, total = saved).text()
-                }
-                SyncEnd.STORAGE_FAILED -> UiText.of(Res.string.companion_sync_storage_failed)
-                SyncEnd.STOPPED -> DeviceMessage.SyncStopped.text()
-                SyncEnd.BUSY -> DeviceMessage.Busy.text()
-                SyncEnd.IN_USE -> DeviceMessage.HardwareInUse.text()
-                // A refused Wi-Fi token is renewed quietly on the next Bluetooth connection, so it reads as a lost link.
-                SyncEnd.LINK_LOST, SyncEnd.AUTH_FAILED, SyncEnd.FAILED -> SyncEndReason.OTHER.text()
-            }
-        }
 
     override fun toString(): String = "SyncResult($end, $endReason, files=$files, saved=$saved, notSaved=$notSaved)"
 }

@@ -227,7 +227,7 @@ class CompanionState {
         lanSession(name, connected, busy, notice.text, filesDone, filesTotal, bytesDone, bytesPerSecond, bytesTotal)
     }
 
-    /** A Wi-Fi sync ended. The card keeps its counts and shows the outcome. */
+    /** A Wi-Fi sync ended. The card keeps its counts, and Today words [SyncResult.endReason]. */
     fun lanSyncFinished(name: String, connected: Boolean, result: SyncResult) {
         val previousRun = lanRuns[name]
         lanRuns = lanRuns + (
@@ -241,7 +241,7 @@ class CompanionState {
             )
             )
         val previous = lanSessions[name]
-        lanSession(name, connected, false, result.message, previous?.filesDone ?: 0, previous?.filesTotal ?: 0, previous?.bytesDone ?: 0, 0.0, previous?.bytesTotal ?: 0)
+        lanSession(name, connected, false, UiText.None, previous?.filesDone ?: 0, previous?.filesTotal ?: 0, previous?.bytesDone ?: 0, 0.0, previous?.bytesTotal ?: 0)
     }
 
     private fun lanSession(name: String, connected: Boolean, busy: Boolean, message: UiText, filesDone: Int, filesTotal: Int, bytesDone: Long, bytesPerSecond: Double, bytesTotal: Long) {
@@ -265,8 +265,6 @@ class CompanionState {
         private set
     internal var syncProgress by mutableStateOf<SyncProgress?>(null)
         private set
-    internal var syncMessage by mutableStateOf<UiText>(UiText.None)
-        private set
 
     /** How the last Bluetooth sync of this connection ended, for the Smart Sync card of Today. */
     internal var lastSyncResult by mutableStateOf<SyncResult?>(null)
@@ -284,7 +282,6 @@ class CompanionState {
         syncFinishedAtEpochMs = null
         syncBusy = true
         syncProgress = null
-        syncMessage = UiText.None
     }
 
     fun bluetoothSyncProgressed(progress: SyncProgress) {
@@ -296,13 +293,12 @@ class CompanionState {
         reconnectingId = null
         syncBusy = false
         lastSyncResult = result
-        syncMessage = result.message
     }
 
-    /** A Bluetooth sync ended with the link gone. The connection closes and shows the outcome. */
+    /** A Bluetooth sync ended with the link gone. The connection closes. */
     fun bluetoothSyncClosed(result: SyncResult) {
         val id = selectedId ?: reconnectingId
-        close(result.message)
+        close(UiText.None)
         syncFinishedAtEpochMs = clock()
         if (result.endReason == SyncEndReason.PAIRING_REPAIR) failedId = id
     }
@@ -591,7 +587,6 @@ class CompanionState {
         syncAvailable = false
         syncBusy = false
         syncProgress = null
-        syncMessage = UiText.None
         lastSyncResult = null
         message = explanation
     }
