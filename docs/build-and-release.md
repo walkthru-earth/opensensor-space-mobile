@@ -1,7 +1,7 @@
 # Build, verify, release. Stack, hooks, CI, signing, the demo sensor
 
 **Scope:** toolchain versions, permissions declared, the `verify` gate, git hooks, GitHub Actions, release signing, and the debug-only demo sensor used by tests and demos.
-**Code:** `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `build.gradle.kts` (`verify`), `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/workflows/{verify,release,codeql,ios-device-release,ios-swift-tests,retry-ios-runner}.yml`, `.github/actions/`, `.github/dependabot.yml`, `build-logic/`, `tools/pins/`, `tools/ci/requirements.txt`, `tools/setup-hooks.sh`, `tools/setup-signing.sh`, `tools/check_no_demo.py`, `tools/retry_unstarted_ios.py`, `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`, `AndroidManifest.xml`.
+**Code:** `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `build.gradle.kts` (`verify`), `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/workflows/{verify,release,codeql,ios-device-release,ios-swift-tests,retry-ios-runner}.yml`, `.github/actions/`, `.github/dependabot.yml`, `build-logic/`, `tools/pins/`, `tools/ci/requirements.txt`, `tools/setup-hooks.sh`, `tools/setup-signing.sh`, `tools/check_no_demo.py`, `tools/check_page_size.py`, `tools/retry_unstarted_ios.py`, `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`, `AndroidManifest.xml`.
 **Related:** [architecture.md](architecture.md) (modules the gate builds), [status.md](status.md) (what the gate proves and what it cannot).
 
 ## Gate
@@ -13,7 +13,7 @@ flowchart LR
   V --> T[":app lintDebug + assembleDebug + testDebugUnitTest<br/>+ every shared module's host tests<br/>+ verifyIos on a Mac"]
   GH[GitHub PR or push to main] --> W["verify.yml: pre-commit --all-files + ./gradlew verify → debug APK + reports"]
   GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build of the app and the Swift test target"]
-  N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, also on a v* tag"]
+  N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, on a v* tag an unsigned archive"]
   N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
   GH --> Q["codeql.yml: actions, C, JS and Python scans on Linux · Swift scan on macOS 26 weekly and by hand only"]
   GH --> R["release.yml: build job (read-only, R8 + signing) → publish job (contents: write) · main → rolling 'latest' · v* tag → permanent release"]
@@ -221,7 +221,7 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 | `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation and Bluetooth GATT queue checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
 | `verifyIos` | Runs the simulator tests of every shared module (every `:core`, `:family`, `:ui` and `:feature` module and `:ios:shared`), compiles the `iosMain`, `appleMain` and `nativeMain` metadata, and links the Debug framework. |
 | Xcode Debug simulator build | Compiles Swift adapters, app entry point and the Compose framework through the existing direct-integration build phase. |
-| Xcode Release device build, signing disabled, own workflow, nightly and on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. |
+| Xcode Release device build, signing disabled, own workflow, nightly, and as an archive on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. See [iOS archive](#ios-archive). |
 
 The shared Xcode scheme has one hostless Swift Testing target, `OpenSensorTests`, which runs the
 `verify-native.sh` checks on a simulator. `verify.yml` only compiles it, and `ios-swift-tests.yml` runs
@@ -251,40 +251,28 @@ Its cache choice follows the [Gradle action documentation](https://github.com/gr
 Local checks use the Xcode version actually installed on the developer's Mac;
 record hosted results separately against the run's exact commit.
 
-### Later iOS release: start with TestFlight
+### iOS archive
 
-Keep distribution in a separate, manually dispatched workflow. Reuse the verified
-toolchain and rerun the gates on the selected commit before archiving. Protect the
-release job with an `ios-release` GitHub environment, restricted branches/tags and
-reviewers where the repository plan supports them. Serialize release runs without
-cancelling an upload already in progress. PR validation stays independent of
-release credentials. See [GitHub deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+`ios-device-release.yml` takes a `version` and a `build_number`. With both it runs `xcodebuild archive`,
+unsigned, and passes them as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, which `ios/App/Info.plist`
+reads. Local builds keep the `0.1.0` and `1` of the Xcode project. The run checks the version of the
+archived app, matches the UUID of its dSYM to the app binary, scans it for the demo sensor and public
+readings, and keeps the dSYMs as an artifact for 14 days. Without inputs, as every night, it only
+compiles.
 
-Before implementing upload, complete these prerequisites:
+A `v*` tag passes its version and the `release.yml` run number, the same number as the Android
+`versionCode`. A rerun of a tag keeps that number, and App Store Connect takes a build number once per
+version, so tag again after an upload. An archive is a store build and fails without the privacy policy
+address (see [Releases](#releases)). An unsigned archive cannot be installed or uploaded. It proves that the
+store configuration builds.
 
-1. Register `space.opensensor.app` with the Apple team and create its App Store
-   Connect record. Review app icons, privacy disclosures, capabilities and entitlements.
-2. Replace the hardcoded `0.1.0` / `1` in `ios/App/Info.plist` with controlled release
-   version/build inputs. Each uploaded build needs a new build number.
-3. For manual signing, store the Apple Distribution certificate/private key (`.p12`),
-   its password, and the matching App Store provisioning profile in environment
-   secrets. Import them into a temporary runner keychain, then delete that keychain
-   and installed profile in an `always()` cleanup step. Follow
-   [GitHub's Xcode signing procedure](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications).
-4. Use a scoped App Store Connect API key for upload authentication. Its `.p8` key
-   authenticates App Store Connect requests; it does not replace the distribution
-   signing private key. Cloud/automatic signing needs its own deliberate setup.
-   See [Apple API keys](https://developer.apple.com/documentation/AppStoreConnectAPI/creating-api-keys-for-app-store-connect-api).
-5. Run `xcodebuild archive` for `generic/platform=iOS`, then `-exportArchive` with
-   reviewed export options and upload using Apple's supported tooling. Preserve
-   the signed IPA, `.xcarchive` and dSYMs; never upload keychains, profiles or private
-   keys as artifacts. Follow [Apple's upload guidance](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
-
-TestFlight distribution is the first release milestone. App Store submission and
-production release are separate explicit actions. Apple's upload requirements set a minimum
-Xcode and SDK, which does not require raising the app's iOS 18.5 deployment target. Recheck the
-[current requirements](https://developer.apple.com/news/upcoming-requirements/)
-before enabling distribution. No iOS signing or upload workflow is configured yet.
+The signing and upload steps do not exist yet. When the owner has the account and secrets of
+[store-compliance.md](store-compliance.md#owner-steps-in-order), add them as a separate job, started by
+hand, behind an `ios-release` [GitHub environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+with a reviewer. Import the certificate into a temporary keychain and delete it in an `always()` step
+([GitHub's procedure](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)).
+Never keep a keychain, profile or private key as an artifact. TestFlight comes first, and the App Store
+submission stays a separate step.
 
 ## Gradle settings (`gradle.properties`)
 
@@ -339,7 +327,10 @@ The flag is refused when `CI` is set, so it can not produce a published artifact
 release can not update an installed release build, so uninstall first when testing it on a phone.
 
 `ndk.abiFilters` keeps `arm64-v8a` and `armeabi-v7a`. `tools/check_apk_abis.py` fails the verify
-and release workflows when the APK holds any other ABI or one ABI lacks MapLibre or h3.
+and release workflows when the APK or AAB holds any other ABI or one ABI lacks MapLibre or h3.
+`tools/check_page_size.py` fails them when a 64-bit library cannot load with 16 KB memory pages, which
+Play requires. It reads the alignment of the LOAD and RELRO segments, the offsets in the APK, and the
+alignment the AAB asks Play for.
 
 **R8 runtime behavior is not yet qualified on a phone.** Before the first tagged release
 with R8, install the minified APK on a phone and check BLE and LAN sync,
@@ -373,12 +364,14 @@ Save, never the phone fix. See [device-location.md](device-location.md). No anal
 
 Every push to `main` refreshes the rolling **`latest`** pre-release (one APK with the two ARM ABIs,
 `arm64-v8a` and `armeabi-v7a`, the only ones every native library ships, h3 has no x86 build, plus
-`SHA256SUMS.txt`); a `v*` tag publishes a permanent release. Artifact retention 14 days (org max).
+`SHA256SUMS.txt`); a `v*` tag, three whole numbers such as `v1.2.0`, publishes a permanent release that
+also carries the app bundle (`.aab`) for Google Play. One Gradle run builds the APK and the AAB, so they
+share the commit, `versionCode`, signing key and R8 mapping, and pass the same scans. Artifact retention 14 days (org max).
 Signing is **fail-closed**. Release tasks require all four `OPENSENSOR_*` signing variables and an
 existing keystore. Gradle substitutes the debug signing config only for the explicit local
 `-Popensensor.localRelease=true` check, which is refused on CI. The release job requires the
 four keystore secrets plus `RELEASE_CERT_SHA256`, validates that the alias/private-key entry opens,
-compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner` before publishing. A missing,
+compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner`, and the AAB signer with `jarsigner` and `keytool`, before publishing. A missing,
 partial, wrong, or debug configuration fails before release creation. A push to `main` runs only
 `:app:checkNoDemoShipped` and `:app:assembleRelease`, because `verify.yml` tests the same commit at the
 same time. It does not wait for that result, so check the `verify` run of the commit before relying on a
@@ -403,16 +396,16 @@ uploads the four Actions secrets. Local signed release:
 **Back the keystore up.** Without it no future release installs over an existing one.
 
 The workflow runs as two jobs, plus the iOS device build on a tag. The `build` job validates the keystore, builds and
-checks the signed APK (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
+checks the signed APK, and on a tag the AAB (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
 the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
 build never writes a cache entry. The `publish` job is the only
 one with `contents: write`. It downloads `dist/`, checks that a rolling build may
-still become `latest`, attests the APK, then moves the tag and release, so a signing failure changes
+still become `latest`, attests the APK and the AAB, then moves the tag and release, so a signing failure changes
 nothing public. A build the check refuses, such as one that `main` has overtaken or one started by hand on
 another branch, is neither attested nor published. A `v*` tag has no such check and is always attested.
 The attestation is signed build provenance (`actions/attest`, which needs `id-token: write` and
 `attestations: write`, held by this job only). Check a downloaded APK with
-`gh attestation verify <file>.apk --repo walkthru-earth/opensensor-space-mobile`.
+`gh attestation verify <file> --repo walkthru-earth/opensensor-space-mobile`.
 
 Rolling publication uses GitHub's [reference REST API](https://docs.github.com/en/rest/git/refs)
 with the publish job's `contents: write` token. It creates or updates `latest`
@@ -432,7 +425,7 @@ the verified build available. No `gh` CLI or additional credential is needed.
 
 The rolling release is titled **Latest Android build (rolling)** because its assets
 are Android APKs. Generated notes also describe iOS's current scope and link to the
-`verify` workflow's simulator app artifacts and the TestFlight setup plan. Match the
+`verify` workflow's simulator app artifacts and the [iOS archive](#ios-archive) section. Match the
 successful validation run's SHA to the release commit before downloading its iOS
 artifact. A simulator ZIP is not a signed iPhone app, and an unsigned device compile
 check is not a TestFlight release. Do not claim an iOS validation run passed merely

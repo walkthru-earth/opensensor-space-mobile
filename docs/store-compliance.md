@@ -59,6 +59,8 @@ Re-check the linked store pages before each submission. They change yearly.
 | Item | Answer today | Evidence |
 | --- | --- | --- |
 | Target API | Targets 37. Play requires API 36 for new apps and updates from 2026-08-31 ([target SDK](https://developer.android.com/google/play/requirements/target-sdk)) | `build-logic` `OpenSensorConventions` |
+| 16 KB memory pages | Supported. Play stops updates without it from 2027-02-01 ([page sizes](https://developer.android.com/guide/practices/page-sizes)). Not run on a phone in 16 KB mode yet | `tools/check_page_size.py` |
+| Device filter | The scanner's activity and the coarse location permission make Play treat a portrait screen and location hardware as required. A device without them does not see the app. Declare both as optional in the manifest if tablets or ChromeOS matter | `aapt2 dump badging` of the release APK |
 | Runtime permissions | Asked in context from the action that needs them, never at launch (`PermissionTriggers`). In-app rationale only when `shouldShowRequestPermissionRationale` is true. Settings link on Android after a denial that an earlier rationale or request proves permanent (a dismissed first prompt stays quiet) and after a reported denial on iOS, for Bluetooth, Local Network, Near me location and the iOS sticker camera | `:ui:permissions` (`PermissionFlow`, `PermissionTriggers`, `PermissionFlowTest`), `app/.../ui/permissions/RuntimeAccess.kt`, `ios/App/BluetoothCompanion.swift`, `ios/App/LanPolicy.swift` |
 | Location | Only `ACCESS_COARSE_LOCATION`, asked on the Near me or area map Use phone location tap, foreground only. `BLUETOOTH_SCAN` carries `neverForLocation`. No fine or background location, so no Play location declaration. The original fix never leaves the phone. A chosen H3 cell is deliberately sent to the owner's local sensor. Review store form answers for this device-to-device flow and the selected precision before submission | `ManifestPermissionsTest`, `ui/map/.../NearMe*.kt`, `ui/map/.../CellPicker.kt`, `PickerPrivacyTest` |
 | Location in map requests | **Owner or counsel to confirm.** After Near me, and on the area map after Use phone location, the map loads tiles around the user, so `data.source.coop`, or a host it redirects to, sees that part of the map with the IP address. Near me opens at zoom 10.5, the area map at zoom 14, where one tile covers about 6 km² at the equator, 3 km² at latitude 45 and 1.5 km² at latitude 60. Our reading is that this is not "Approximate location", because the request names a map tile and not a position, the same request goes out when anyone pans there, and the host uses it to serve the tile. If that is not accepted, declare "Approximate location", or "Precise location" where the tile is below 3 km², as collected for App functionality, optional | `NearMe.kt` `NEAR_ME_ZOOM`, `CellPicker.kt` `PICK_ZOOM` |
@@ -69,7 +71,7 @@ Re-check the linked store pages before each submission. They change yearly.
 | Privacy policy | A public URL in Play Console, and a link or the text in the app. Settings, About, *Privacy policy* shows the bundled draft until `opensensor.privacyPolicyUrl` is set, then opens that page. Building a Play bundle fails while it is blank | `PrivacyPolicy.kt`, `checkStorePrivacyPolicy` |
 | Data deletion | No account. Answer that no deletion request is offered for the scanner data, which goes to Google and not to us. Forget removes a sensor's enrollment and access credentials. Archived readings stay until app storage is cleared or the app is uninstalled. Settings removes old format files on request | `DeviceLinkOwner.forget`, `DevicesBridge.forgetNow`, `AppDelegate.forget` |
 | Account deletion | Not applicable, no account | |
-| Foreground service | `connectedDevice` for a transfer from the user's own sensor, `dataSync` when Android refuses it and for Auto-sync. Fill the Play Console foreground service declaration with this use and a short video of a sync with its notification. Android 15+ limits `dataSync` to 6 hours a day, far above one transfer | Manifest comment, `SyncForegroundService` |
+| Foreground service | `connectedDevice` for a transfer from the user's own sensor, `dataSync` when Android refuses it and for Auto-sync. Fill the Play Console foreground service declaration with this use and a short video of a sync with its notification. Android 15+ limits `dataSync` to 6 hours a day, far above one transfer. **Open before submission.** Play describes `dataSync` for user-initiated transfers and refuses a video of an automatic one ([foreground services](https://support.google.com/googleplay/android-developer/answer/13392821)). The Auto-sync worker runs on a schedule as `dataSync`, so declare it honestly, or move it to `connectedDevice`, which covers data transfer with an external device, after a check on a phone | Manifest comment, `SyncForegroundService` |
 | `POST_NOTIFICATIONS` | Asked when the user starts a sync or turns on Auto-sync or wake when nearby. A denial only hides the progress notification | `TodayRoute`, `FilesRoute`, `DeviceRoute`, `ScanScreen` |
 | `ACCESS_LOCAL_NETWORK` (API 37) | Asked from My devices Scan or a Wi-Fi action on the Device screen. A denial leaves Bluetooth available | `ScanScreen`, `DeviceRoute` |
 | Companion device permissions | Normal permissions, effective only while an associated sensor is near, after the user approves the system dialog | Manifest comment |
@@ -112,7 +114,7 @@ collected" fits again.
 | Purpose strings, Arabic | The same purpose strings in Arabic, in the `InfoPlist.xcstrings` string catalog, which Xcode compiles to `ar.lproj/InfoPlist.strings`. English stays identical to `Info.plist` (`TranslationsTest`) | `ios/App/InfoPlist.xcstrings` |
 | Languages | App Store localizations English and Arabic. `CFBundleLocalizations` lists en and ar, `knownRegions` adds ar, so iOS offers Arabic in the app's Language setting | `ios/App/Info.plist`, `project.pbxproj` |
 | Prompt timing | `CBCentralManager` is created at launch only when Bluetooth access is already allowed, so no prompt shows. Without access it is created on the first tap that needs Bluetooth, such as My devices Scan. `NWBrowser` starts from My devices Scan, from an automatic My devices scan when Bluetooth access was already held. The first real browse can trigger the Local Network prompt. Notifications are asked only from the tap that turns an Auto-sync switch on, and only while iOS has never asked. A denial keeps the switch on and only hides the summary. The camera is asked only from the Scan tap on the sensor sticker card in Device settings (`UserAction.SCAN_STICKER`, `AccessKind.CAMERA`), straight to the system prompt with no in-app rationale, as for Bluetooth, Local Network and location. A refusal leaves a note on the card, a later tap offers Settings, a restricted camera gets the note only, and typing the sticker always works. Launch shows no prompt | `BluetoothCompanion.swift`, `LanDiscovery.swift`, `AutoSyncSwitch.kt`, `StickerScan.kt`, `StickerScanner.swift`, `AppDelegate.swift` |
-| Privacy manifest | `PrivacyInfo.xcprivacy` in the app bundle. Tracking false, no tracking domains, no collected data types. Required reason APIs, file timestamp `C617.1` (`stat`, `fstat`, `attributesOfItem` on files in the app container) system boot time `35F9.1` (`ProcessInfo.systemUptime` for elapsed transfer timing) UserDefaults `CA92.1` (`NSUserDefaults` holds the Discover map camera, chip choices, app settings, the Auto-sync switches with their last run times, and the retry count, read only by this app) and disk space `E174.1` (volume available capacity keys in `IosStorageBudget` and `IosExportSpace`, checked before writing archive and export files, never shown or sent). No keyboard APIs found in the binary. The camera (VisionKit `DataScannerViewController`, AVFoundation authorization status) is not a required reason API, so the sticker scan adds no entry. No collected data type either, since frames stay inside VisionKit and only the parsed sticker text is kept on the phone and sent to the user's own sensor | [Apple required reason APIs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) |
+| Privacy manifest | `PrivacyInfo.xcprivacy` in the app bundle. Tracking false, no tracking domains, no collected data types. Required reason APIs, file timestamp `C617.1` (`stat`, `fstat`, `attributesOfItem` on files in the app container) system boot time `35F9.1` (`ProcessInfo.systemUptime` for elapsed transfer timing) UserDefaults `CA92.1` (`NSUserDefaults` holds the Discover map camera, chip choices, app settings, the Auto-sync switches with their last run times, and the retry count, read only by this app) and disk space `E174.1` (volume available capacity keys in `IosStorageBudget` and `IosExportSpace`, checked before writing archive and export files, never shown or sent). No keyboard APIs found in the binary. The unsigned archive imports no required reason API outside these four categories, embeds no framework or dynamic library, and links nothing on Apple's [SDK list](https://developer.apple.com/support/third-party-SDK-requirements/), so this one manifest covers the linked libraries too (checked 2026-12-24). The camera (VisionKit `DataScannerViewController`, AVFoundation authorization status) is not a required reason API, so the sticker scan adds no entry. No collected data type either, since frames stay inside VisionKit and only the parsed sticker text is kept on the phone and sent to the user's own sensor | [Apple required reason APIs](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) |
 | Privacy policy | A public URL in App Store Connect and a link in the app. The same Settings entry and `opensensor.privacyPolicyUrl` as Android. A non-Debug Xcode archive fails while it is blank | `PrivacyPolicy.kt`, `checkStorePrivacyPolicy` |
 | Privacy nutrition label | "Data Not Collected". The iOS sticker scan is Apple's VisionKit, with no Google library, and a board upload goes from the board to the owner's own storage. This rests on two points to confirm, what our source.coop account can see (decision 2), and that a map tile request around the user is not "Coarse Location". We read it as not, for the reasons in the Google Play row Location in map requests. Otherwise declare "Coarse Location" for App functionality, not linked, no tracking | [App privacy details](https://developer.apple.com/app-store/app-privacy-details/) |
 | Export compliance | `ITSAppUsesNonExemptEncryption` false. Only OS encryption (BLE pairing, Keychain, file protection) | `Info.plist` |
@@ -121,6 +123,18 @@ collected" fits again.
 | App Review note, camera | "The camera is used only in a sensor's Device settings, when the user taps Scan on the sensor sticker card. It reads the barcode printed on the user's own Plantower sensor, so the user does not have to type it. No photo or video is stored or uploaded. Only the decoded sticker text is kept, and the user can always type it instead." Show the Scan tap and the system camera prompt in the review recording | `StickerScanner.swift`, `StickerScan.kt` |
 | Account deletion (Guideline 5.1.1(v)) | Not applicable, no account | |
 | Tracking (ATT) | No tracking, no IDFA | |
+
+## Huawei AppGallery
+
+Huawei's pages load only in a browser with scripts, so these facts come from the text its site gives to
+search, read 2026-12-24. Check them in AppGallery Connect before the first upload.
+
+| Item | Answer today | Evidence |
+| --- | --- | --- |
+| Package | Takes an APK or an AAB. Use the APK of the `v*` release, since Huawei installs it with our own signature. An AAB needs Huawei's App Signing, which holds a copy of the key and cannot change it later. The package must be 64-bit, and it is | [APK](https://developer.huawei.com/consumer/en/doc/app/agc-help-releaseapkrpk-0000001106463276), [AAB](https://developer.huawei.com/consumer/en/doc/app/agc-help-releasebundle-0000001100316672), [App Signing](https://developer.huawei.com/consumer/en/doc/development/AppGallery-connect-Guides/agc-appsigning-newapp-0000001052418290) |
+| Target API | No AppGallery minimum found. The app targets 37 | None |
+| Google services | One feature needs them, the sticker scan. Without them the card says that the scan is unavailable and typing the sticker works. Bluetooth, Wi-Fi, location, the map and Auto-sync use Android and bundled code. Not run on a Huawei phone yet | `DeviceRoute.kt`, release manifest |
+| Data collected by libraries | Must be in the privacy policy, so the scanner's ML Kit entry matters here too | [Google code scanner](#google-code-scanner) |
 
 ## Per kind gates (#227)
 
@@ -210,7 +224,8 @@ Have counsel read the privacy policy before the first public release.
    quality data files from the user's own Bluetooth or Wi-Fi sensor to the phone when the user
    starts a sync, or on the schedule the user turned on per device. The transfer must finish
    while the screen is off. A progress notification with a Stop action is shown." The screen
-   recording of Sync now with its notification is made at publish time.
+   recording for `connectedDevice` shows the in-app pairing and then Sync now with its notification,
+   and is made at publish time. The schedule part has the open point of the Foreground service row.
 8. **"Near me"** (owner decision). Android declares only `ACCESS_COARSE_LOCATION`, asked on the
    tap, never in the background. iOS uses When In Use with `NSLocationDefaultAccuracyReduced`.
    The fix only moves the map and may preselect the sharing cell, it is never stored or sent, so
@@ -222,6 +237,65 @@ Have counsel read the privacy policy before the first public release.
    reason API.
 9. **Public feed upload identity, not built.** No accounts or passkeys. A per-device P-256 key in the Android Keystore
    or iOS Keychain signs uploads. Platform signing for authentication keeps the export exemption.
+
+## Owner steps, in order
+
+What only the owner can create or decide. No account is needed for the builds, which already come from a
+`v*` tag ([build-and-release.md](build-and-release.md#releases)). Secret values never go in the repository,
+an issue or a chat.
+
+**First, for every store**
+
+1. Decide who publishes, a person or an organisation. Apple and Google show that name. Both ask an
+   organisation for a [D-U-N-S number](https://support.google.com/googleplay/android-developer/answer/13628312),
+   which can take 30 days, so start here. A personal Play account opened now needs a closed test with
+   [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465) before production.
+2. Fill the open points of [privacy-policy.md](privacy-policy.md) (publisher, contact, date), have it
+   read by counsel, host it, and set `opensensor.privacyPolicyUrl`. Until then every `v*` tag fails.
+3. Decide the Android signing key before the first upload to any store. We recommend the present release
+   key everywhere, so an install from GitHub, Play or AppGallery can update from the others. Play signs a
+   new app with its own key unless you [provide yours](https://support.google.com/googleplay/android-developer/answer/9842756),
+   and that choice closes at open testing or production. Keep an offline backup of the key.
+4. Decide on the sticker scanner. Keeping it means the ML Kit answers above and no scan on Huawei phones.
+5. Decide how a reviewer without a sensor sees the app. The choices are a video, a loaned sensor, or a labelled demo in the
+   release, which today's rule forbids.
+6. Approve the listing text in English and Arabic, the screenshots and the icon. None is in the repository.
+7. Merge the version to ship, then push a `v1.2.0` style tag.
+
+**Google Play**
+
+1. Open the Play Console account and verify it. Then check that `space.opensensor.app` and the release
+   certificate are registered. [Developer verification](https://developer.android.com/developer-verification)
+   reaches all certified phones in 2027, so it covers the GitHub APK too.
+2. Create the app, set the signing key of step 3, and upload the `.aab` of the GitHub release by hand to
+   internal testing.
+3. Fill Data safety, Health apps, foreground service with its video, target audience and content rating from this page.
+
+**Apple App Store**
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/enroll/), 99 USD a year.
+2. Register the bundle ID `space.opensensor.app` and create the App Store Connect record.
+3. Confirm the privacy label, export compliance and, for the EU, the
+   [trader status](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/).
+4. Create an Apple Distribution certificate, an App Store provisioning profile and an App Store Connect
+   API key. Then ask for the signing job, which does not exist yet.
+
+**Huawei AppGallery**
+
+1. Open a HUAWEI Developer account and [verify it](https://developer.huawei.com/consumer/en/doc/help/identityverfication-0000001053292680).
+   A person needs an identity document and a bank document, an organisation a business licence or a D-U-N-S number.
+2. Decide whether to publish in mainland China. It asks for a copyright certificate, and may ask for an app filing.
+3. Create the app and upload the `.apk` of the GitHub release by hand. Run it on a Huawei phone first.
+
+**Secret names**
+
+| Name | For | State |
+| --- | --- | --- |
+| `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `RELEASE_CERT_SHA256` | Signs the APK and the AAB | In use |
+| `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`, `APPLE_TEAM_ID` | Will sign the archive, in the `ios-release` environment | Proposed, nothing reads them |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_P8_BASE64` | Will upload to TestFlight, in the same environment | Proposed, nothing reads them |
+
+Play and AppGallery need no secret while uploads are by hand.
 
 ## Gate before each submission
 
