@@ -302,7 +302,7 @@ purpose key, since the thing is in its path.
 with that template's gate and settle time. A file whose dict no bundled template knows keeps its rows
 and has no metrics.
 
-The chart axis (`ChartAxes.of`) snaps to the WHO scale when the metric has one. Otherwise it spans the
+The chart axis (`ChartAxes.of`) snaps to the metric's scale when it has one. Otherwise it spans the
 data, held inside the plausible range, and with no data it is the plausible range.
 
 PMS concentrations are **INT32** µg/m³ in the files; only IMU/temperature/humidity are FLOAT.
@@ -522,15 +522,42 @@ the fall-back 01:00 hours remain separate and selected-hour labels include UTC o
 `rebin` folds a series into fixed slots and `rebinHours/rebinLocalDays/rebinLocalWeeks` fold into
 the selected calendar window, with means weighted by covered seconds. The y axis starts at zero;
 its raw top is the 95th percentile of column means × 1.2 with a floor (`axisFloor`, 37.5 for PM2.5,
-75 for PM10). For a metric with a WHO scale `ChartAxes.of` snaps that top up to the next WHO edge
+75 for PM10). For a metric with a scale `ChartAxes.of` snaps that top up to the next scale edge
 (gridlines divide it, so 37.5 reads 0 · 7.5 · 15 …), which keeps the dashed, labelled WHO 24-hour
 guideline line (PM2.5 15, PM10 45) in view and lets two days compare on one scale; above IT-1 the
 top is a round number. Columns above are capped and labelled (one label per run). Following Mazama
 Science's qualitative display advice and the South Coast AQMD accessible scale: bars coloured by
-their own WHO step on a neutral background (no shaded bands), neutral ink for metrics without a
+their own step on a neutral background (no shaded bands), neutral ink for metrics without a
 scale, opacity = coverage, whisker = peak. A caption states the
 averaging (hourly, daily or weekly means against a 24-hour guideline), and the touch readout names
-the mood and WHO step in words, the step by its registry scale label (`MetricSpec.stepName`). Time labels
+the mood and WHO step in words, the step by its registry scale label (`MetricSpec.stepName`).
+
+**Any other published scale.** History takes the step names, colours (`color_hint`), number of steps,
+source and averaging period from `HealthScale`. Three facts in `:family:air` (`WhoCitation.kt`) decide the
+rest, and six steps alone decide nothing. `hasMoods`, the WHO source with the edges of a bundled PM scale, gives moods and the
+peacock. `hasWhoLine` adds that its guideline is the WHO one, and only then the dashed line carries the WHO 24 hour words. `citesWho`, the WHO source alone, tells Simple to leave the step names
+out, so a WHO scale for another gas keeps its colours and fill in History and never names WHO there. Discover follows the same three facts in its list and legend.
+Any other scale names its step at every level. The dashed line is the `guideline` the scale declares,
+labelled "Guideline value, 8 hours" with its period. A scale without one has the line at its first edge, labelled
+"Dry, upper limit, 8 hours" from its first step. The source shows in the archive info sheet from Detailed.
+A step without a colour hint stays neutral. The info sheet
+speaks of PM colours and the PM2.5 correction only when the listed metrics include them.
+
+**Decimals.** One rule in `UnitFormatter` (`:core:units`), never a literal in a screen. One sample shows
+the column's own decimals (`format`). An average of an hour, a day or a file shows the column's decimals
+and at least one, and none from 100 up when the column declares 0 or 1 (`formatAverage`). So PM2.5 reads
+22.0, CO₂ 612 and soil moisture 0.04. The step is judged on the unrounded value. Where rounding would
+print a number on the other side of a scale bound, up to two more decimals show, so 15.04 never reads
+15.0 beside a step above 15. A value closer still says its side of the bound, "> 15", and a
+screen reader hears "above 15" (`spokenValues`). A stored `Float`
+becomes the decimal number it stands for once (`Float.decimal`), before both judging and formatting, so a
+mean of 0.1 stays in the step whose bound is 0.1. A peak, minimum or maximum is one sample, yet it takes the
+average rule beside an average, so one card shows one precision. Discover shows the mean, lowest and highest of an area, and the
+newest reading of an own sensor, by the same rule (`formatMean`). An axis label shows the decimals of the axis step. A converted unit keeps
+the column's precision through the factor, 1.23 m is 4.04 ft and 21.5 °C is 70.7 °F, and hPa and Pa stop at
+two decimals of inHg.
+
+Time labels
 in the phone's zone, buckets UTC-aligned. **Files › Chart by file** (`FileSummary`) is the same column style in file
 order, the diagnostic a time axis cannot give.
 
@@ -539,7 +566,7 @@ order, the diagnostic a time axis cannot give.
 Android and iOS draw one History from `commonMain`. The module holds the screen, the
 band column chart, the day ring, the calendar heatmap, the archive and Developer cards and its
 strings (Compose resources with Arabic). Chart text is drawn with the Compose text measurer, in
-a left to right direction, and numbers go through `formatFixed` from `:core:units`. Date labels
+a left to right direction, and values go through `UnitFormatter.formatAverage` from `:core:units`. Date labels
 use one `expect` seam (`formatEpoch`, `DateTimeFormatter` on Android, `NSDateFormatter` on iOS).
 
 `HistoryController` is a plain class (the SettingsController pattern) over four ports. The

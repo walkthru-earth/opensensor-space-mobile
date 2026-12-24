@@ -33,9 +33,6 @@ enum class StorageRole(val storageClass: StorageClass) {
     /** Board templates devices served over `GET_DESCRIPTOR` (#191), in the OS cache directory. A purge refetches them. */
     Templates(StorageClass.Rebuildable),
 
-    /** Where builds before #61 kept `derived/v1`, in app files. The startup janitor removes it whole. */
-    LegacyDerived(StorageClass.Rebuildable),
-
     /** `archive-partial/`, resumable downloads and their metas. */
     Partials(StorageClass.Scratch),
 

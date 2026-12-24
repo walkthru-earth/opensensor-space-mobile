@@ -30,14 +30,13 @@ import space.opensensor.sync.nowEpochMs
  * one-time WorkManager job, iOS from `IosArchive.startIndexRepair`). Idempotent and cheap when there
  * is nothing to do.
  *
- * 1. Temp files of [AtomicFiles] older than [TEMP_AGE_MS], and the older builds' derived temps.
+ * 1. Temp files of [AtomicFiles] older than [TEMP_AGE_MS].
  * 2. Released export runs older than [ExportRuns.MAX_AGE_MS]. A run a live export still leases stays.
  * 3. Partials of a thing the phone does not know, after [UNKNOWN_THING_AGE_MS], and any partial
  *    untouched for [STALE_PARTIAL_AGE_MS]. A fresh partial of a known thing is kept for resume.
  * 4. Final files without an index record, left by a crash between the commit and the record. Each is
  *    hashed (size, CRC-32, SHA-256) and checked for `PAR1`, then indexed as adopted.
- * 5. The pre #61 `derived/v1` in app files ([StorageRole.LegacyDerived]), removed whole, and the
- *    derived day files over the quota, through [quota] (#61).
+ * 5. The derived day files over the quota, through [quota] (#61).
  *
  * It never deletes anything under a [StorageClass.Durable] root: [sweep] refuses any path not under
  * a Scratch or Rebuildable root. It logs counts only, never paths or thing ids.
@@ -76,8 +75,6 @@ class StorageJanitor(
         val ignored: Int = 0,
         /** Deletes refused because the path was not under a Scratch or Rebuildable root. */
         val refused: Int = 0,
-        /** The pre #61 derived directory was found and removed. */
-        val legacyDerivedSwept: Int = 0,
         /** Derived day files evicted to bring the derived root under its quota. */
         val derivedEvicted: Int = 0,
         /** Steps or files that threw. The rest of the sweep went on. */
@@ -85,7 +82,7 @@ class StorageJanitor(
     ) {
         fun describe(): String =
             "storage janitor: swept $tempsSwept temp, $exportsSwept export, $partialsSwept partial, kept $partialsKept partial, " +
-                "adopted $adopted, unverifiable $unverifiable, ignored $ignored, legacy derived $legacyDerivedSwept, evicted $derivedEvicted, " +
+                "adopted $adopted, unverifiable $unverifiable, ignored $ignored, evicted $derivedEvicted, " +
                 "refused $refused, failures $failures"
     }
 
@@ -98,7 +95,6 @@ class StorageJanitor(
         step { sweepExports(now) }
         step { sweepPartials(now) }
         step { adoptOrphans() }
-        step { sweepLegacyDerived() }
         step { enforceQuota() }
         log(report.describe())
         return report
@@ -108,16 +104,6 @@ class StorageJanitor(
         roots[StorageRole.Temp]?.let { dir ->
             for (entry in list(dir)) {
                 if (!entry.isDirectory && now - entry.modifiedEpochMs >= TEMP_AGE_MS) {
-                    if (sweep("$dir/${entry.path}")) report = report.copy(tempsSwept = report.tempsSwept + 1)
-                }
-            }
-        }
-        // Earlier builds wrote derived temps beside the day files: `.derived-*` on Android, `<target>.<uuid>.tmp` on iOS.
-        roots[StorageRole.Derived]?.let { dir ->
-            for (entry in list(dir)) {
-                val name = entry.path.substringAfterLast('/')
-                val legacy = name.startsWith(LEGACY_DERIVED_PREFIX) || LEGACY_UUID_TEMP.matches(name)
-                if (!entry.isDirectory && legacy && now - entry.modifiedEpochMs >= TEMP_AGE_MS) {
                     if (sweep("$dir/${entry.path}")) report = report.copy(tempsSwept = report.tempsSwept + 1)
                 }
             }
@@ -178,12 +164,6 @@ class StorageJanitor(
             ArchiveKey(download.substringBefore('/'), download.substringAfter('/').removeSuffix(ArchiveLayout.PARTIAL_SUFFIX))
         }.getOrNull()
         if (key == null) block() else coordinator.withWriter(key) { block() }
-    }
-
-    private suspend fun sweepLegacyDerived() {
-        val dir = roots[StorageRole.LegacyDerived] ?: return
-        if (list(dir).isEmpty()) return
-        if (sweep(dir)) report = report.copy(legacyDerivedSwept = report.legacyDerivedSwept + 1)
     }
 
     private suspend fun enforceQuota() {
@@ -306,8 +286,5 @@ class StorageJanitor(
 
         /** `sourceDevice` of a record the janitor wrote for an orphan final. */
         const val ADOPTED_SOURCE: String = "adopted"
-
-        private const val LEGACY_DERIVED_PREFIX = ".derived-"
-        private val LEGACY_UUID_TEMP = Regex(""".+\.[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\.tmp$""")
     }
 }

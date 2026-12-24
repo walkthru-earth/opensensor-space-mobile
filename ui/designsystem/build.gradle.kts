@@ -17,6 +17,8 @@ kotlin {
             // MoodStrip and the mood words take the air family's WhoStep and MoodBlock in their public API.
             api(project(":family:air"))
             implementation(project(":core:history"))
+            // The spoken form of a formatted value.
+            implementation(project(":core:units"))
             // ConnectionBanner takes the link state of :core:sync in its public API.
             // TransportChip and ThingTopBar also name the link of a Thing by its TransportKind.
             api(project(":core:sync"))

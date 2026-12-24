@@ -8,6 +8,9 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.background.BackgroundSyncDevice
 
@@ -138,5 +141,18 @@ interface KnownDeviceDao {
     suspend fun forget(address: String) {
         delete(address)
         deleteThingEpochs(address)
+    }
+}
+
+/**
+ * Version 7 to 8 clears every LAN token that is not `enc1` ciphertext, with its port, so no plaintext
+ * token stays in the table of a sensor that never connects again. The next bonded Bluetooth session
+ * fetches a new one. `secure_delete` overwrites the freed bytes. Nothing else changes. The prefix stays
+ * fixed here, as a migration always runs on version 7 data.
+ */
+object Migration7To8 : Migration(7, 8) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("PRAGMA secure_delete = ON")
+        connection.execSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
     }
 }

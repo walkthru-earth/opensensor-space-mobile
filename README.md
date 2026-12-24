@@ -105,7 +105,7 @@ for simulator framework linking, the Xcode build, and real-iPhone qualification 
 GitHub Actions validates shared Kotlin iOS tests and unsigned simulator Debug/device
 Release builds on Apple Silicon with Xcode 27 and the iOS 27 SDK. Simulator apps and failure reports are retained
 as workflow artifacts; iOS signing and TestFlight setup are documented in
-[`docs/build-and-release.md`](docs/build-and-release.md#github-actions-ios-validation).
+[`docs/build-and-release.md`](docs/build-and-release.md#ios-archive).
 
 Ready-made APKs: every push to `main` refreshes the rolling [`latest`](../../releases/tag/latest)
 pre-release; a `v*` tag publishes a permanent release. Details, signing and the debug demo sensor:

@@ -101,6 +101,7 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.moodLegendText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.touchTarget
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.who
 import space.opensensor.map.LocalMapNetwork
@@ -278,12 +279,7 @@ internal fun MapOverlay(
             }
             if (property != null && scale != null) {
                 Control(Slot.LEGEND) {
-                    // Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient.
-                    if (simple && scale is CellScale.Steps && scale.who != null) {
-                        SimpleLegend(property, scale.scale, strings, sources, infoButton)
-                    } else {
-                        Legend(property, scale, state.window, strings, sources, infoButton, state.daily)
-                    }
+                    MapLegend(property, scale, state.window, strings, infoButton, state.daily, simple, sources)
                 }
             }
             Control(Slot.ZOOM) { zoom() }
@@ -570,9 +566,28 @@ private fun Chips(state: DiscoverUiState, strings: DiscoverStrings, onProperty: 
     }
 }
 
+/** The legend of the map. Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient. */
+@Composable
+internal fun MapLegend(
+    property: FeedProperty,
+    scale: CellScale,
+    window: FeedWindow,
+    strings: DiscoverStrings,
+    infoButton: @Composable (InfoText, Modifier) -> Unit,
+    daily: Boolean,
+    simple: Boolean,
+    sources: List<String> = emptyList(),
+) {
+    if (simple && scale is CellScale.Steps && scale.who != null) {
+        SimpleLegend(property, scale.scale, strings, sources, infoButton)
+    } else {
+        Legend(property, scale, window, strings, sources, infoButton, daily, simple)
+    }
+}
+
 /**
- * The map legend. For a property with a published scale, its fixed step swatches with their edges,
- * the guideline marked and a caption. The WHO scale names the averaging. For the rest, the viridis
+ * The full legend. For a property with a published scale, its fixed step swatches with their edges,
+ * the guideline marked and a caption. The WHO guideline names the averaging. [simple] never names WHO. For the rest, the viridis
  * gradient with the 5th and 95th percentile in view and a note that no health scale is published.
  */
 @Composable
@@ -584,6 +599,7 @@ private fun Legend(
     sources: List<String>,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     daily: Boolean,
+    simple: Boolean,
 ) {
     val units = LocalDiscoverUnits.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -592,17 +608,22 @@ private fun Legend(
     when (scale) {
         is CellScale.Steps -> {
             val steps = scale.scale
-            val who = steps.who != null
+            val who = steps.hasWhoLine
             val caption = when {
                 !who -> strings.stepsTitle
                 window == FeedWindow.DAY -> strings.whoCaptionDay
                 else -> strings.whoCaptionCompared
             }
+            val separator = listSeparator()
             val spoken = buildString {
                 append("${property.shownLabel()} $unit. $caption. ")
-                for (i in 0 until steps.size) {
-                    val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
-                    append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                if (steps.namesSteps(simple)) {
+                    for (i in 0 until steps.size) {
+                        val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
+                        append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                    }
+                } else {
+                    append("${spokenList(steps.edges.map { edgeLabel(steps, it, property, units) }, separator)} $unit.")
                 }
             }
             val info = when {
