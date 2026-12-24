@@ -13,6 +13,8 @@ data class ThingCollection(
     /** `opensensor:primary`, the column the thing opens on. It wins over the template's. */
     val primary: String? = null,
     val scales: Map<String, Scale> = emptyMap(),
+    /** Every column the Collection lists, with or without a title, a scale or a property. */
+    val columns: Set<String> = emptySet(),
     val columnTitles: Map<String, String> = emptyMap(),
     /** Column name to the id of its scale in [scales]. */
     val columnScales: Map<String, String> = emptyMap(),
@@ -52,7 +54,7 @@ data class ThingDatastream(
 }
 
 /**
- * A thing joined from one board template, one app profile and the thing Collection. Construct it
+ * A thing joined from one board template and the thing Collection. Construct it
  * with [join].
  */
 class Thing private constructor(
@@ -62,7 +64,7 @@ class Thing private constructor(
     /** H3 cell of the owner's chosen resolution, never a coordinate. */
     val h3Cell: String?,
     val template: BoardTemplate,
-    /** The profile [AppProfile.select] derives from [template], [collection] and the bundled overlay. */
+    /** The profile [AppProfile.derive] gives [template] and [collection]. */
     val profile: AppProfile,
     val collection: ThingCollection?,
     /** The interval the device reports at runtime, from `info` or the file footer. */
@@ -104,19 +106,18 @@ class Thing private constructor(
     fun datastream(name: String): ThingDatastream? = byName[name]
 
     /** What LIVE shows for this thing. */
-    val live: LiveColumns = LiveColumns.of(template, profile)
+    val live: LiveColumns = LiveColumns.of(template)
 
     companion object {
         private const val MS_PER_S = 1000.0
 
         /**
-         * Joins [template] with the overlay [profile] and the thing [collection] through
-         * [AppProfile.select]. A profile for another dictionary is ignored, so an unknown digest still renders.
+         * Joins [template] with the thing [collection] through [AppProfile.derive], so a template the
+         * app has never seen renders too.
          */
         fun join(
             uuid: String,
             template: BoardTemplate,
-            profile: AppProfile? = null,
             collection: ThingCollection? = null,
             deviceId: Long? = null,
             h3Cell: String? = null,
@@ -126,7 +127,7 @@ class Thing private constructor(
             deviceId = deviceId,
             h3Cell = h3Cell,
             template = template,
-            profile = AppProfile.select(template, profile, collection),
+            profile = AppProfile.derive(template, collection),
             collection = collection,
             runtimeSampleIntervalS = runtimeSampleIntervalS,
         )

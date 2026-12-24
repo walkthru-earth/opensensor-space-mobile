@@ -37,6 +37,7 @@ fun metricLabel(metric: MetricSpec): String =
 /**
  * The app label that replaces a metric's registry label, set for the two views of a column on the
  * WHO PM2.5 scale and null otherwise. A raw or corrected view of any other quantity keeps its own label.
+ * The raw one needs it, since a stored column is labelled by the registry, which does not say raw.
  */
 fun metricLabelRes(metric: MetricSpec): StringResource? =
     metric.basis?.takeIf { metric.healthScale?.id == WhoGuidelines.PM25.id }?.let(::pm25LabelRes)

@@ -318,6 +318,7 @@ class DerivedDayViewTest {
         // Simple judges a past day on the rows that passed, as the tiers do.
         val above100 = object : RowCheck {
             override val id = "test-above-100-v1"
+            override val key = ""
             override val columns = listOf(AirMetrics.PM25.column)
             override val judged = setOf(AirMetrics.PM25.column)
             override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
@@ -350,6 +351,39 @@ class DerivedDayViewTest {
         assertEquals(3L, simple.validRows)
         assertEquals((9f + 30f + 31f) / 3f, simple.mean!!, 1e-4f)
         assertEquals(31f, simple.max)
+    }
+
+    /** The union names the corrected PM2.5 by the column of the first board. The flags are of the column of this one. */
+    @Test
+    fun aPastDayOfABoardWithOtherColumnNamesReadsItsFlags() = runTest {
+        val bytes = humidPm25Parquet(renamed = true)
+        val templates = renamedFiles
+        val store = Store()
+        val index = Index()
+        val r = ArchiveRecord("thing-a", "humid.parquet", bytes.size.toLong(), 1, "s", 1, "fake")
+        store.files[r.key] = bytes
+        index.put(r)
+        ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = templates).backfillAll()
+        val epochDay = HUMID_HOUR_S / 86_400
+        val sink = MemorySink()
+        val sources = index.rows.value.map { s -> DailyParquetSource(s) { ParquetFile.wrap(store.files.getValue(s.key)) } }
+        // Flags the row with 80 percent humidity, the second of the two corrected ones.
+        val check = object : RowCheck {
+            override val id = "test-above-100-v1"
+            override val key = ""
+            override val columns = listOf(AirMetrics.PM25.column)
+            override val judged = setOf(Metrics.of(renamedTemplate).single { it.id == AirMetrics.PM25_CORRECTED.id }.column)
+            override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
+        }
+        assertNotNull(DayPass.run("thing-a", epochDay, sources, sink, (epochDay + 2) * 86_400, tiers = false, templates = templates, checks = RowChecks { listOf(check) }).daily)
+        val dayBytes = sink.toByteArray()
+        val reader = HistorySeriesReader(store, index, MemoryTiers(store, index, templates = templates), derived = DerivedDayFiles { _, _, _ -> MemoryRangeSource(dayBytes, "renamed") }, templates = templates)
+        val metric = Metrics.pickerOrder(templates.metrics, renamedTemplate).single { it.id == AirMetrics.PM25_CORRECTED.id }
+        store.reads = 0
+        val series = reader.observe("thing-a", metric, HistoryRange.DAY, HistoryWindow(epochDay * 86_400, (epochDay + 1) * 86_400, TimeZone.UTC)).first()
+        assertEquals(0, store.reads, "the day comes from its day file")
+        assertEquals(2L to 1L, series.validRows to series.flaggedRows)
+        assertEquals(1L, series.withoutFlagged().validRows)
     }
 
     @Test

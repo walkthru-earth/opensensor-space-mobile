@@ -26,3 +26,5 @@ actual fun fileBytes(path: String): ByteArray = File(path).readBytes()
 actual fun deleteTempDir(dir: String) {
     File(dir).deleteRecursively()
 }
+
+actual fun writeFile(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)

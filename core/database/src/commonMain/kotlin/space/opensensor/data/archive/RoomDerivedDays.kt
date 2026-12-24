@@ -19,8 +19,13 @@ class RoomDerivedDays(private val bucketDao: MetricBucketDao, private val dayDao
     override suspend fun replace(day: DerivedDayRecord, buckets: List<Bucket>) {
         // The tiers first, so a crash between the two leaves a stale signature and the next pass rebuilds the day.
         bucketDao.replaceDay(day.thing, day.epochDay * SECONDS_PER_DAY, buckets.flatMap { it.toEntities() })
-        dayDao.upsert(DerivedDay(thing = day.thing, epochDay = day.epochDay, sourceSignature = day.sourceSignature, sourceFiles = day.sourceFiles, rows = day.rows, builtAtEpochMs = day.builtAtEpochMs, dailyFile = day.dailyFile))
+        dayDao.upsert(day.toEntity())
     }
+
+    override suspend fun putRecords(days: List<DerivedDayRecord>) = dayDao.upsertAll(days.map { it.toEntity() })
+
+    override suspend fun replaceSignature(day: DerivedDayRecord, marked: DerivedDayRecord) =
+        dayDao.replaceSignature(day.thing, day.epochDay, day.sourceSignature, marked.sourceSignature)
 
     override suspend fun delete(thing: String, epochDay: Long) {
         bucketDao.replaceDay(thing, epochDay * SECONDS_PER_DAY, emptyList())
@@ -28,6 +33,9 @@ class RoomDerivedDays(private val bucketDao: MetricBucketDao, private val dayDao
     }
 
     private fun DerivedDay.toRecord() = DerivedDayRecord(thing, epochDay, sourceSignature, sourceFiles, rows, builtAtEpochMs, dailyFile)
+
+    private fun DerivedDayRecord.toEntity() =
+        DerivedDay(thing = thing, epochDay = epochDay, sourceSignature = sourceSignature, sourceFiles = sourceFiles, rows = rows, builtAtEpochMs = builtAtEpochMs, dailyFile = dailyFile)
 
     /** One row per metric that had values in the bucket. */
     private fun Bucket.toEntities(): List<MetricBucket> = metrics.map { (metricId, a) ->

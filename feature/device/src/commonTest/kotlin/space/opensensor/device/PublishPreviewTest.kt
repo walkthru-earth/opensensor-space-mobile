@@ -10,6 +10,7 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.ConfigPatch
@@ -65,6 +66,10 @@ private val INFO = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PublishPreviewTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private fun state(site: ThingSite? = SITE, target: UploadTarget? = TARGET, mobility: ThingMobility? = ThingMobility.FIXED) = DeviceConfigUiState(
         snapshot = DeviceConfigSnapshot(address = "AA", connection = ConnectionState.Ready(247), transport = TransportKind.BLE, info = INFO),
         site = if (site == null) DeviceSiteState() else DeviceSiteState(supported = true, stored = site, draft = site),

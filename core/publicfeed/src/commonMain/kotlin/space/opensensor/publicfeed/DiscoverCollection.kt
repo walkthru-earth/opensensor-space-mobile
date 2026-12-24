@@ -6,9 +6,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.DiscoverColumn
 import space.opensensor.model.H3Cell
+import space.opensensor.model.LaunchCheck
 import space.opensensor.model.Scale
 import space.opensensor.model.ThingCollection
+import space.opensensor.units.UcumDisplay
 import kotlin.concurrent.Volatile
 import kotlin.math.abs
 
@@ -54,11 +57,22 @@ class DiscoverCollection private constructor(
 
     /**
      * [properties] with the Collection's title as the label when it has one, its scale and its
-     * `opensensor:property`. A property the Collection does not describe keeps its dictionary label
-     * and has no scale.
+     * `opensensor:property`. A property whose mean column the Collection lists is the publisher's
+     * word, so one listed without a scale has none. A property it does not list keeps its dictionary
+     * label and takes the scale and the `opensensor:property` of [BUNDLED], if that knows it. A scale
+     * of [BUNDLED] is used only for values in the unit of its edges.
      */
-    fun describe(properties: List<FeedProperty>): List<FeedProperty> =
-        properties.map { p -> p.copy(label = title(p.id) ?: p.label, scale = scale(p.id), property = property(p.id)) }
+    fun describe(properties: List<FeedProperty>): List<FeedProperty> {
+        val bundled = BUNDLED
+        return properties.map { p ->
+            val from = if (mean(p.id) in stac.columns) this else bundled
+            val scale = from.scale(p.id)?.takeIf { from !== bundled || it.isIn(p.unit) }
+            p.copy(label = title(p.id) ?: p.label, scale = scale, property = from.property(p.id))
+        }
+    }
+
+    /** True when the edges of this scale are in [unit], whichever of the two is a UCUM code or a symbol. */
+    private fun Scale.isIn(unit: String): Boolean = this.unit?.let { UcumDisplay.of(it) == UcumDisplay.of(unit) } == true
 
     @Serializable
     private class Dto(
@@ -202,17 +216,35 @@ class DiscoverCollection private constructor(
 
         /**
          * The Collection the app's families ship, for a feed that has no Collection (the
-         * OpenAQ manifest feed). It names no scale until an app entry point installs
-         * the families' collection ([installBundled]).
+         * OpenAQ manifest feed) and for each column a published one does not list ([describe]). It names
+         * no scale until an app entry point installs the families' columns ([installBundled]), see
+         * [LaunchCheck].
          */
-        val BUNDLED: DiscoverCollection get() = bundled
+        val BUNDLED: DiscoverCollection get() = LaunchCheck.installedOr(bundled, "DiscoverCollection", NONE)
+
+        private val NONE = bundledOf(emptyList())
 
         @Volatile
-        private var bundled: DiscoverCollection = parse("""{"type":"Collection","id":"discover-cells-bundled"}""", root = "")
+        private var bundled: DiscoverCollection? = null
 
-        /** Makes the Collection [json] the [BUNDLED] one. Each app entry point calls it once at launch. */
-        fun installBundled(json: String) {
-            bundled = parse(json, root = "")
+        /**
+         * Makes [columns], those of every family of the app, the [BUNDLED] Collection. Two columns with one
+         * feed id fail, so no family silently replaces another's.
+         */
+        fun installBundled(columns: List<DiscoverColumn>) {
+            bundled = bundledOf(columns)
+        }
+
+        private fun bundledOf(columns: List<DiscoverColumn>): DiscoverCollection {
+            val repeated = columns.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
+            require(repeated.isEmpty()) { "two families describe the Discover column ${repeated.joinToString()}" }
+            val stac = ThingCollection(
+                id = "discover-cells-bundled",
+                columns = columns.map { mean(it.id) }.toSet(),
+                columnProperties = columns.associate { mean(it.id) to it.property },
+                columnScales = columns.mapNotNull { c -> c.scaleId?.let { mean(c.id) to it } }.toMap(),
+            )
+            return DiscoverCollection(stac, asOf = null, generation = null, cells = emptyMap())
         }
     }
 }

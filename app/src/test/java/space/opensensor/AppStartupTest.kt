@@ -77,7 +77,7 @@ class AppStartupTest {
     fun processStartRunsTheSharedHistoryStart() {
         val startup = HistoryStartup(
             HistoryOrchestrator(ArchiveIndexRepair(EmptyStore, EmptyIndex, io = Dispatchers.Unconfined), EmptyIndex),
-            { StorageJanitor(StorageRoots(emptyMap()), NoTree, EmptyStore, EmptyIndex, Dispatchers.Unconfined).run() },
+            { StorageJanitor(StorageRoots(emptyMap()), NoTree, EmptyStore, EmptyIndex, Dispatchers.Unconfined, keepDays = {}).run() },
             { BlockCache(MemoryBlockStore(), { 0L }, Dispatchers.Unconfined).enforce() },
         )
         val app = OpenSensorApplication()

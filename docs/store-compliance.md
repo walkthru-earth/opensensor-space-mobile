@@ -163,14 +163,14 @@ declared yet.
 
 - `ManifestPermissionsTest` (`:app` host test) reads the variant's merged manifest, so a permission a
   library or plugin module manifest brings in counts too. It checks the `uses-permission` set and every
-  service's `foregroundServiceType` against the kinds of `ThingModule.KINDS`. The one extra name it
+  service's `foregroundServiceType` against `AppFamilies.KINDS`. The one extra name it
   allows, by exact name, is androidx.core's `space.opensensor.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
   a signature permission the app declares for its own not exported receivers.
 - `IosBundleGateTest` (`:ios:shared`, iOS simulator in `verifyIos`) checks the gated Info.plist keys
   (every usage string plus `NSLocationDefaultAccuracyReduced` and `NSSupportsLiveActivities`),
   `NSBonjourServices`, `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers`, the privacy
   manifest API reasons and collected data types, and the keys of every `CODE_SIGN_ENTITLEMENTS` file
-  against the kinds of `IOS_THING_KINDS`. Tracking must stay off with no tracking domains. There is no
+  against `AppFamilies.KINDS`. Tracking must stay off with no tracking domains. There is no
   entitlements file today, and a loose `.entitlements` file in `ios/App` fails the test.
 - Both fail when a file has an entry no enabled kind declares, when a declared entry is missing, and
   when an enabled kind has no row.
@@ -281,8 +281,9 @@ an issue or a chat.
 1. Open the Play Console account and verify it. Then check that `space.opensensor.app` and the release
    certificate are registered. [Developer verification](https://developer.android.com/developer-verification)
    reaches all certified phones in 2027, so it covers the GitHub APK too.
-2. Create the app, set the signing key of step 3, and upload the `.aab` of the GitHub release by hand to
-   internal testing.
+2. Create the app and set the signing key of step 3. Then upload the `.aab` of the GitHub release by hand to
+   internal testing, only after its whole release run is green and its checksum matches. The commands are in
+   [build-and-release.md](build-and-release.md#upload-to-google-play).
 3. Fill Data safety, Health apps, foreground service with its video, target audience and content rating from this page.
 
 **Apple App Store**
@@ -299,7 +300,8 @@ an issue or a chat.
 1. Open a HUAWEI Developer account and [verify it](https://developer.huawei.com/consumer/en/doc/help/identityverfication-0000001053292680).
    A person needs an identity document and a bank document, an organisation a business licence or a D-U-N-S number.
 2. Decide whether to publish in mainland China. It asks for a copyright certificate, and may ask for an app filing.
-3. Create the app and upload the `.apk` of the GitHub release by hand. Run it on a Huawei phone first.
+3. Create the app and upload the `.apk` of the GitHub release by hand, after the same
+   [checks](build-and-release.md#upload-to-google-play). Run it on a Huawei phone first.
 
 **Secret names**
 
@@ -313,6 +315,7 @@ Play and AppGallery need no secret while uploads are by hand.
 
 ## Gate before each submission
 
+- [ ] The release run of the tag is green to the end, `publish` included, and the file to upload passed the [checksum and attestation check](build-and-release.md#check-a-downloaded-release).
 - [ ] `ManifestPermissionsTest`, `IosBundleGateTest` and `PermissionFlowTest` (`:ui:permissions`, Android host and iOS simulator) pass, and any change to `PlatformNeedsTable` is reviewed against this page.
 - [ ] Fresh install on a phone shows no permission prompt at launch (Android and iPhone), recorded in `docs/status.md`.
 - [ ] Xcode Organizer privacy report of the archive matches `PrivacyInfo.xcprivacy`.

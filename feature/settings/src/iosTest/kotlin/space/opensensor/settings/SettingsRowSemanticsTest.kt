@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.units.UnitSystem
@@ -98,6 +100,17 @@ class SettingsRowSemanticsTest {
         onAllNodes(readsAs("Removed files", "2 files")).assertCountEquals(1)
         onAllNodesWithContentDescription("Clear History cache").assertCountEquals(1)
         onAllNodesWithContentDescription("Download again, Removed files").assertCountEquals(1)
+    }
+
+    @Test
+    fun withoutTheSavedSensorsOnlyTheRowsThatNeedThemGo() = runComposeUiTest {
+        val closed = SettingsController(scope, SettingsRepository(MemoryStore()), Storage(), flowOf(false))
+        setContent { MaterialTheme { SettingsScreen(closed, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
+        onAllNodes(readsAs("Sensor files", "40.0 MB")).assertCountEquals(1)
+        onAllNodesWithContentDescription("Clear History cache").assertCountEquals(1)
+        onAllNodes(isToggleable()).assertCountEquals(1)
+        onAllNodesWithContentDescription("Find old format files").assertCountEquals(0)
+        onAllNodesWithContentDescription("Download again, Removed files").assertCountEquals(0)
     }
 
     @Test

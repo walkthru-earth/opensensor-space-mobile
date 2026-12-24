@@ -2,6 +2,7 @@ package space.opensensor.discover
 
 import org.w3c.dom.Element
 import space.opensensor.family.air.AirFamily
+import space.opensensor.model.BundledCatalog
 import space.opensensor.publicfeed.DiscoverCollection
 import space.opensensor.publicfeed.FeedProperty
 import java.io.File
@@ -62,6 +63,14 @@ class DiscoverLabelsLocaleTest {
         assertEquals("الضغط", label(pressure, ar))
         assertEquals("الطقس", shownCategory("Weather") { ar.getValue(it.key) })
         assertEquals("الهواء", shownCategory("Air") { ar.getValue(it.key) })
+    }
+
+    /** The air family names its corrected PM2.5 in the words the screens show, in both languages. */
+    @Test
+    fun theFamilyLabelIsTheOneTheScreensShow() {
+        val label = BundledCatalog.templates.flatMap(AirFamily::derive).first().label
+        assertEquals(en.getValue("pm25_corrected"), label.get("en"))
+        assertEquals(ar.getValue("pm25_corrected"), label.get("ar"))
     }
 
     @Test

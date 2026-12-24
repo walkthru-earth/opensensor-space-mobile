@@ -31,6 +31,7 @@ internal class FakePort : SetupPort {
     val links = mutableMapOf<String, MutableStateFlow<SetupLink>>()
     val calls = mutableListOf<String>()
     val nicknames = mutableMapOf<String, String?>()
+    var full = false
     var finding = false
 
     override fun startFind() { finding = true; calls += "startFind" }
@@ -38,7 +39,8 @@ internal class FakePort : SetupPort {
     override fun connect(id: String, name: String?) { calls += "connect $id" }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
     override suspend fun nickname(id: String): String? = nicknames[id]
-    override suspend fun saveNickname(id: String, nickname: String?) { nicknames[id] = nickname; calls += "saveNickname $id" }
+    var saving: CompletableDeferred<Unit>? = null
+    override suspend fun saveNickname(id: String, nickname: String?) { saving?.await(); if (full) error("no space left"); nicknames[id] = nickname; calls += "saveNickname $id" }
 
     fun ready(id: String, protocol: Int? = 3) { links.getValue(id).value = SetupLink.Ready(protocol) }
 }
@@ -617,6 +619,39 @@ class SetupControllerTest {
         assertEquals(SetupPage.Step(name), c.at)
         c.back()
         assertTrue(c.state.value.askClose)
+    }
+
+    @Test
+    fun aNameThePhoneCannotSaveStaysOnThePageAndSaysSo() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = walking(port)
+        val acks = Acks()
+        c.setNickname("Balcony")
+        port.full = true
+        c.next(ack = acks.ack) { SetupForms() }
+        assertEquals(SetupPage.Step(name), c.at)
+        assertTrue(c.state.value.notSaved)
+        assertFalse(c.state.value.saving)
+        port.full = false
+        c.next(ack = acks.ack) { SetupForms() }
+        assertFalse(c.state.value.notSaved)
+        assertEquals("Balcony", port.nicknames["AA"])
+    }
+
+    @Test
+    fun aNameSaveThatFailsAfterBackSaysNothingOnThePageBefore() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = walking(port, Plans.plan(Plans.manifest(Plans.step("location", req = true), Plans.step("name")), Plans.page(cell = Plans.CELL)))
+        if (c.at != SetupPage.Step(name)) c.next { SetupForms() }
+        assertEquals(SetupPage.Step(name), c.at)
+        port.saving = CompletableDeferred()
+        port.full = true
+        c.next { SetupForms() }
+        c.back()
+        assertEquals(SetupPage.Step(location), c.at)
+        port.saving!!.complete(Unit)
+        assertEquals(SetupPage.Step(location), c.at)
+        assertFalse(c.state.value.notSaved)
     }
 
     @Test

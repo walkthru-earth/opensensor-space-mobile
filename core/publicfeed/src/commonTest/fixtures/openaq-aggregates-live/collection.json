@@ -1,0 +1,86 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.2.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/table/v1.2.0/schema.json"
+  ],
+  "id": "openaq-aggregates",
+  "title": "OpenAQ Station Aggregates and H3 Cells",
+  "license": "other",
+  "updated": "2026-10-08T22:00:00Z",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -2.50828,
+          4.89993,
+          31.63850168272893,
+          31.23378
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2023-01-31T23:00:00Z",
+          "2026-10-08T22:00:00Z"
+        ]
+      ]
+    }
+  },
+  "description": "A trimmed copy of the live Collection, which has no table:columns and no opensensor:scales.",
+  "links": [],
+  "assets": {
+    "annual": {
+      "href": "./annual.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "annual",
+      "type": "application/vnd.apache.parquet"
+    },
+    "cells_r2": {
+      "href": "./cells/h3_res=2/data.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "cells_r2",
+      "type": "application/vnd.apache.parquet"
+    },
+    "cells_r5": {
+      "href": "./cells/h3_res=5/data.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "cells_r5",
+      "type": "application/vnd.apache.parquet"
+    },
+    "daily": {
+      "href": "./daily.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "daily",
+      "type": "application/vnd.apache.parquet"
+    },
+    "manifest": {
+      "href": "./manifest.json",
+      "roles": [
+        "metadata"
+      ],
+      "title": "Generation manifest",
+      "type": "application/json"
+    },
+    "stations": {
+      "href": "./stations.parquet",
+      "roles": [
+        "data",
+        "geoparquet"
+      ],
+      "title": "stations",
+      "type": "application/vnd.apache.parquet"
+    }
+  }
+}

@@ -139,12 +139,67 @@ class DiscoverCollectionTest {
     }
 
     @Test
-    fun describeTakesTheTitleAndScaleAndKeepsTheRest() {
+    fun describeTakesTheTitleAndScaleOfAListedColumn() {
         val c = DiscoverCollection.parse(fixtureBytes(OpenAqFixture.STAC_COLLECTION).decodeToString(), root)
         val (soil, co2) = c.describe(listOf(FeedProperty("soil_moisture", "soil_moisture", "m³/m³", "Soil"), FeedProperty("co2", "CO2", "ppm", "Air")))
         assertEquals("Soil moisture", soil.label)
         assertNull(soil.scale)
-        assertEquals(FeedProperty("co2", "CO2", "ppm", "Air"), co2)
+        // The Collection does not list CO2, so its label and property are the dictionary's and the bundled ones.
+        assertEquals(FeedProperty("co2", "CO2", "ppm", "Air", property = DiscoverCollection.BUNDLED.property("co2")), co2)
+    }
+
+    private val pm25 = FeedProperty("pm25", "PM2.5", "µg/m³", "Air")
+
+    /** A Collection whose `table:columns` are [columns], with [extra] top level members. */
+    private fun withColumns(columns: String, extra: String = "") =
+        DiscoverCollection.parse("""{"type":"Collection","id":"c",$extra"item_assets":{"data":{"table:columns":[$columns]}}}""", root)
+
+    @Test
+    fun aColumnTheCollectionDoesNotListTakesTheBundledPropertyAndScale() {
+        val live = DiscoverCollection.parse(fixtureBytes(OpenAqFixture.LIVE_COLLECTION).decodeToString(), root)
+        // Listing another column, or only the count of this one, says nothing about its mean.
+        val others = withColumns("""{"name":"soil__mean"},{"name":"pm25__n"}""")
+        for (c in listOf(live, others)) {
+            val shown = c.describe(listOf(pm25)).single()
+            assertEquals(DiscoverCollection.BUNDLED.scale("pm25"), shown.scale)
+            assertEquals(DiscoverCollection.BUNDLED.property("pm25"), shown.property)
+            assertEquals("PM2.5", shown.label)
+            // A metric the bundled Collection gives no scale, and one it does not know, stay neutral.
+            val (co2, radon) = c.describe(listOf(FeedProperty("co2", "CO2", "ppm", "Air"), FeedProperty("radon", "Radon", "Bq/m³", "Air")))
+            assertNull(co2.scale)
+            assertEquals(FeedProperty("radon", "Radon", "Bq/m³", "Air"), radon)
+        }
+    }
+
+    @Test
+    fun aListedColumnIsThePublishersWordEvenWithoutAScale() {
+        // No scale, an explicit null and a scale nobody has all stay without one.
+        for (scale in listOf("", ""","opensensor:scale":null""", ""","opensensor:scale":"nobody-has-it"""")) {
+            val shown = withColumns("""{"name":"pm25__mean"$scale}""").describe(listOf(pm25)).single()
+            assertNull(shown.scale, scale)
+            assertNull(shown.property, scale)
+        }
+        val broken = withColumns(
+            """{"name":"pm25__mean","opensensor:scale":"own"}""",
+            extra = """"opensensor:scales":{"own":{"source":"https://example.test/s","steps":[{"upper":"high"}]}},""",
+        )
+        assertNull(broken.describe(listOf(pm25)).single().scale)
+        val own = withColumns(
+            """{"name":"pm25__mean","opensensor:property":"urn:example:own","opensensor:scale":"own"}""",
+            extra = """"opensensor:scales":{"own":{"source":"https://example.test/s","steps":[{"upper":5,"label":{"en":"a"}},{"upper":null,"label":{"en":"b"}}]}},""",
+        ).describe(listOf(pm25)).single()
+        assertEquals("https://example.test/s", own.scale?.source)
+        assertEquals("urn:example:own", own.property)
+    }
+
+    @Test
+    fun aBundledScaleNeedsTheUnitOfItsEdges() {
+        val live = DiscoverCollection.parse(fixtureBytes(OpenAqFixture.LIVE_COLLECTION).decodeToString(), root)
+        for (c in listOf(live, DiscoverCollection.BUNDLED)) {
+            // The registry writes the UCUM code, the feed its symbol. Both name one unit.
+            for (unit in listOf("µg/m³", "ug/m3")) assertNotNull(c.describe(listOf(pm25.copy(unit = unit))).single().scale, unit)
+            for (unit in listOf("mg/m³", "ppm", "particles/cm³", "")) assertNull(c.describe(listOf(pm25.copy(unit = unit))).single().scale, unit)
+        }
     }
 
     @Test

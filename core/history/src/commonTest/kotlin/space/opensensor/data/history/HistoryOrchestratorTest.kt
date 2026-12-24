@@ -135,7 +135,7 @@ class HistoryOrchestratorTest {
 
     /** The run of a real janitor, the step each platform hands [HistoryStartup]. */
     private fun TestScope.janitor(log: (String) -> Unit): suspend () -> Unit {
-        val janitor = StorageJanitor(StorageRoots(emptyMap()), NoTree, store, index, StandardTestDispatcher(testScheduler), clock = { 42L }, log = log)
+        val janitor = StorageJanitor(StorageRoots(emptyMap()), NoTree, store, index, StandardTestDispatcher(testScheduler), clock = { 42L }, log = log, keepDays = {})
         return { janitor.run() }
     }
 

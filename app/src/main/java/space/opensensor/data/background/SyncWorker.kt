@@ -38,6 +38,7 @@ import space.opensensor.data.history.DeriveBackfill
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.model.ThingId
+import space.opensensor.storage.DatabaseGate
 import java.util.UUID
 
 /**
@@ -72,6 +73,7 @@ class SyncWorker @AssistedInject constructor(
     private val historyDeriver: HistoryDeriver,
     private val deriveBackfill: DeriveBackfill,
     private val advertScan: AdvertFlagScan,
+    private val database: DatabaseGate,
 ) : CoroutineWorker(appContext, params) {
     private val owner = id.toString()
 
@@ -87,7 +89,7 @@ class SyncWorker @AssistedInject constructor(
         return ForegroundInfo(notificationId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
-    override suspend fun doWork(): Result = dispatch(inputData) { run ->
+    override suspend fun doWork(): Result = dispatch(inputData, database) { run ->
         val ports = AttemptPorts(
             gateways = gateway,
             owner = owner,
@@ -195,8 +197,10 @@ class SyncWorker @AssistedInject constructor(
         /**
          * Reads [input] and hands [run] what to collect. A board named in a form this build cannot
          * read ends the run with nothing done, because a one board run must never widen to every board.
+         * A run also ends with nothing done, and no retry, while the database cannot open, because
+         * nothing could record its files.
          */
-        internal suspend fun dispatch(input: Data, run: suspend (WorkerRun) -> Result): Result {
+        internal suspend fun dispatch(input: Data, database: DatabaseGate, run: suspend (WorkerRun) -> Result): Result {
             val onlyAddress = when (val target = targetOf(input)) {
                 RunTarget.Unreadable -> {
                     Log.w(TAG, "auto-sync input names a board it cannot read, run skipped")
@@ -204,6 +208,10 @@ class SyncWorker @AssistedInject constructor(
                 }
                 is RunTarget.One -> target.board.address
                 RunTarget.Every -> null
+            }
+            if (!database.tryOpen()) {
+                Log.w(TAG, "auto-sync skipped, the database is not open")
+                return Result.success()
             }
             val allKnown = input.getBoolean(KEY_ALL_KNOWN, false)
             val trigger = input.getString(KEY_TRIGGER) ?: if (onlyAddress != null || allKnown) SyncTrigger.MANUAL.name else null

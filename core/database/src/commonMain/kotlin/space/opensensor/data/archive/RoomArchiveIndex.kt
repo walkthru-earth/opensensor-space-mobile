@@ -38,6 +38,8 @@ class RoomArchiveIndex(private val dao: ArchivedFileDao) : ArchiveIndex {
 
     override suspend fun remove(key: ArchiveKey) = dao.delete(key.thing, key.name)
 
+    override suspend fun removeAll(thing: String, names: List<String>): Int = dao.deleteAll(thing, names)
+
     override suspend fun unindexed(limit: Int): List<ArchiveRecord> = dao.unindexed(limit).map { it.toRecord() }
 
     override suspend fun timeline(thing: String, fromNs: Long, toNs: Long): List<ArchiveRecord> = dao.withUtcBetween(thing, fromNs, toNs).map { it.toRecord() }

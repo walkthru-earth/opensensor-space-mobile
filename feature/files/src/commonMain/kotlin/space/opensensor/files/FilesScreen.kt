@@ -131,7 +131,6 @@ import space.opensensor.files.resources.files_refresh_failed
 import space.opensensor.files.resources.files_refresh_failed_simple
 import space.opensensor.files.resources.files_refreshing
 import space.opensensor.files.resources.files_resumed
-import space.opensensor.files.resources.files_retry
 import space.opensensor.files.resources.files_save_zip
 import space.opensensor.files.resources.files_share_all
 import space.opensensor.files.resources.files_share_daily
@@ -147,6 +146,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.perm_continue
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
@@ -550,7 +550,7 @@ internal fun ListFailedCard(message: String, level: DetailLevel, ready: Boolean,
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
-                if (ready) OutlinePillButton(stringResource(Res.string.files_retry), onClick = { onDeviceAction(DeviceFilesAction.Refresh) })
+                if (ready) OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onDeviceAction(DeviceFilesAction.Refresh) })
             }
         }
     }

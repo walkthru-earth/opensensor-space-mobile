@@ -38,8 +38,9 @@ fun interface CompanionUnlinker {
  * the foreground service remains as belt and braces. None of it is bench-verified yet.
  *
  * Association is a one-time system dialog that must be launched from an Activity, so the flow is
- * split: [associate] hands back an [IntentSender]; the screen launches it; [onAssociated] records
- * the result and starts observing. The device must be **advertising** for the dialog to find it —
+ * split: [associate] hands back an [IntentSender]; the screen launches it; [associationFor] reads
+ * the result, the caller saves it, and [observe] starts the watch. The device
+ * must be **advertising** for the dialog to find it —
  * a device we hold a BLE session with is not (one connection at a time), so the caller drops a BLE
  * session first (a LAN session is fine). API shapes: 31–32 report addresses only
  * ([KnownDevice.COMPANION_ASSOCIATED_LEGACY]); 33+ give an `AssociationInfo` with an id; 36+ observe
@@ -59,7 +60,8 @@ class CompanionPresence @Inject constructor(@ApplicationContext private val cont
 
     /**
      * The association the framework holds for [address], if any — the truth, as opposed to the
-     * Room column, which is our memory of it. Null id on API 31–32 (address-only API).
+     * Room column, which is our memory of it. API 31–32 has addresses only, so it gives
+     * [KnownDevice.COMPANION_ASSOCIATED_LEGACY].
      */
     fun associationFor(address: String): Int? {
         val cdm = manager ?: return null
@@ -116,17 +118,6 @@ class CompanionPresence @Inject constructor(@ApplicationContext private val cont
         } catch (e: Exception) {
             onError("${e::class.simpleName}: ${e.message}")
         }
-    }
-
-    /**
-     * The dialog came back approved: resolve the association for [address] (from the framework, not
-     * the result extras, so API 31–32 work too) and start observing presence. Returns the id to
-     * store, or null when the framework knows no association after all.
-     */
-    fun onAssociated(address: String): Int? {
-        val id = associationFor(address) ?: return null
-        observe(address, id)
-        return id
     }
 
     /** (Re)arm presence observation; idempotent on the framework side. Safe to call at every app start. */

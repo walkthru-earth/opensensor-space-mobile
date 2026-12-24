@@ -26,7 +26,12 @@ import space.opensensor.data.protocol.Advertisement
  * replaces a hardware id the bridge has not read, so a failed read cannot let a changed id through
  * (#407). Reads, saves and forgets leave the main thread in the order they were made, one at a time.
  */
-internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val epochs: ThingEpochDao) : KnownRecordStorage {
+internal class RoomKnownRecords(
+    private val devices: KnownDeviceDao,
+    private val epochs: ThingEpochDao,
+    /** Returns once the database is open. Every operation waits for it, so none is lost or answered wrong. */
+    private val awaitOpen: suspend () -> Unit = {},
+) : KnownRecordStorage {
     private sealed interface Op {
         class Save(val list: List<KnownRecord>) : Op
 
@@ -48,6 +53,7 @@ internal class RoomKnownRecords(private val devices: KnownDeviceDao, private val
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             for (op in ops) {
+                awaitOpen()
                 when (op) {
                     is Op.Save -> try {
                         write(op.list)
@@ -183,7 +189,7 @@ fun devicesBridge(
 ): DevicesBridge = DevicesBridge(
     state = state,
     archive = sync.index.observeAll(),
-    storage = RoomKnownRecords(IosArchive.knownDevices, IosArchive.thingEpochs),
+    storage = RoomKnownRecords(IosArchive.knownDevices, IosArchive.thingEpochs, IosArchive.gate::awaitOpen),
     now = { (NSDate().timeIntervalSince1970 * 1000.0).toLong() },
     startScan = startScan,
     tapScan = tapScan,

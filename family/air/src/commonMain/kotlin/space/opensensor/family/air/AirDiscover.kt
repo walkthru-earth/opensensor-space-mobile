@@ -1,12 +1,13 @@
 package space.opensensor.family.air
 
+import space.opensensor.model.DiscoverColumn
 import space.opensensor.model.HealthScale
 import space.opensensor.publicfeed.DiscoverCollection
 import space.opensensor.publicfeed.StepScale
 
 /**
- * The Collection the air family ships for a feed that has none yet (the OpenAQ
- * manifest feed), installed as [DiscoverCollection.BUNDLED] by [AirFamily.install]. It ties
+ * The columns the air family ships for a feed that has no Collection (the OpenAQ manifest feed) and
+ * for each column a published one does not list, part of [DiscoverCollection.BUNDLED] once installed. It ties
  * each feed property id the air family knows to its `opensensor:property`, so Discover labels it
  * from the property registry, and names the registry's WHO 2021 scales for PM2.5 and PM10. Their
  * edges, colours and step names come from the bundled scale registry, never from a copy here.
@@ -33,14 +34,8 @@ object AirDiscover {
         "pm10" to WhoGuidelines.PM10_ID,
     )
 
-    /** The Collection, for [DiscoverCollection.installBundled]. */
-    val COLLECTION: String by lazy {
-        val columns = PROPERTIES.entries.joinToString(",") { (id, uri) ->
-            val scale = SCALES[id]?.let { ""","opensensor:scale":"$it"""" }.orEmpty()
-            """{"name":"${id}__mean","opensensor:property":"$uri"$scale}"""
-        }
-        """{"type":"Collection","id":"discover-cells-bundled","item_assets":{"data":{"table:columns":[$columns]}}}"""
-    }
+    /** The columns, for [AirFamily.discoverColumns]. */
+    val COLUMNS: List<DiscoverColumn> = PROPERTIES.map { (id, uri) -> DiscoverColumn(id, uri, SCALES[id]) }
 }
 
 /**

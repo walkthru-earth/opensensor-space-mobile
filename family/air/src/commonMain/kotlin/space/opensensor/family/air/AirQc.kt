@@ -21,6 +21,8 @@ data class AirQc(
 ) : RowCheck {
     override val id: String get() = "$ID_PREFIX${QcRules.VERSION}"
 
+    override val key: String get() = ""
+
     override val columns: List<String> = listOf(pm1.orEmpty(), pm25, pm10.orEmpty(), rh.orEmpty()) + bins
 
     override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray {

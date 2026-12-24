@@ -11,7 +11,7 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
 import space.opensensor.model.DerivedMetric
-import space.opensensor.model.DerivedMetricProvider
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +33,6 @@ class DeviceCapabilitiesTest {
 
     @Test fun waveshareHasEveryCapability() {
         val caps = DeviceCapabilities.from(waveshare)
-        assertEquals("air-mood", caps.thing?.profile?.hero)
         assertEquals("ambient_temperature_c", caps.temperature?.name)
         assertTrue(caps.ambientTemperature)
         assertEquals("relative_humidity_percent", caps.humidity?.name)
@@ -93,28 +92,15 @@ class DeviceCapabilitiesTest {
     }
 
     @Test
-    fun `a verified template without an overlay still gets the air cards by property`() {
-        val caps = DeviceCapabilities.from(waveshare, profiles = { null })
-        assertNotNull(caps.thing)
-        assertEquals(
-            setOf(Capability.LIVE, Capability.CONFIG, Capability.SENSOR_IDENTITY, AirFamily.PARTICLES),
-            caps.capabilities,
-        )
-    }
-
-    @Test
     fun `providers run on every resolved thing`() {
         val probe = Capability("probe")
-        val provider = object : DerivedMetricProvider {
+        val provider = object : SensorFamily {
             override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
 
             override fun capabilitiesOf(thing: Thing) = setOf(probe)
         }
         val template = assertNotNull(BundledCatalog.template(waveshareDict))
-        val overlaid = Thing.join("t", template, BundledCatalog.profile(template.dict))
-        val bare = Thing.join("t", template, profile = null)
-        assertTrue(probe in DeviceCapabilities.capabilitiesOf(overlaid, proto = 3, providers = listOf(provider)))
-        assertTrue(probe in DeviceCapabilities.capabilitiesOf(bare, proto = 3, providers = listOf(provider)))
-        assertEquals(setOf(Capability.CONFIG), DeviceCapabilities.capabilitiesOf(null, proto = 3, providers = listOf(provider)))
+        assertTrue(probe in DeviceCapabilities.capabilitiesOf(Thing.join("t", template), proto = 3, families = listOf(provider)))
+        assertEquals(setOf(Capability.CONFIG), DeviceCapabilities.capabilitiesOf(null, proto = 3, families = listOf(provider)))
     }
 }

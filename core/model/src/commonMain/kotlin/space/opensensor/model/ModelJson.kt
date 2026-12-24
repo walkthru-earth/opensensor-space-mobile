@@ -124,6 +124,7 @@ internal object ModelJson {
             sampleIntervalS = dto.sampleIntervalS,
             primary = dto.primary?.takeIf { it.isNotEmpty() },
             scales = dto.scales.mapValues { (id, scale) -> scale.toScale(id) },
+            columns = columns.map { it.name }.toSet(),
             columnTitles = columns.mapNotNull { c -> c.title?.let { c.name to it } }.toMap(),
             columnScales = columns.mapNotNull { c -> c.scale?.let { c.name to it } }.toMap(),
             columnProperties = columns.mapNotNull { c -> c.property?.takeIf { it.isNotEmpty() }?.let { c.name to it } }.toMap(),
@@ -136,12 +137,6 @@ internal object ModelJson {
         json.decodeFromJsonElement(ScaleDto.serializer(), element).toScale(id)
     } catch (e: SerializationException) {
         throw IllegalArgumentException(e.message, e)
-    }
-
-    fun parseProfile(text: String): AppProfile {
-        val dto = decode<ProfileDto>(text)
-        require(FileChecksum.isSha256Hex(dto.dict)) { "app profile has a malformed dict digest" }
-        return AppProfile(dict = dto.dict, hero = dto.hero, hidden = dto.hidden.toSet())
     }
 
     private inline fun <reified T> decode(text: String): T = try {
@@ -419,13 +414,6 @@ internal class StepDto(
     val upper: Double?,
     val label: JsonElement,
     @SerialName("color_hint") val colorHint: String? = null,
-)
-
-@Serializable
-internal class ProfileDto(
-    val dict: String,
-    val hero: String? = null,
-    val hidden: List<String> = emptyList(),
 )
 
 @Serializable

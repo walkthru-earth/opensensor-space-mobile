@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.RangePolicy
+import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.family.air.who
 import space.opensensor.net.BlockCache
@@ -35,6 +36,10 @@ import kotlin.time.Instant
 /** [OpenAqAggregatesFeed] over a fake [HttpRangeEngine] serving the fixture and its manifest. No network. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenAqAggregatesFeedTest {
+    init {
+        AirFamily.install()
+    }
+
     private val root = "https://example.test/openaq-aggregates"
 
     /** A static object store: `Range` (`bytes=-n`, `bytes=a-b`) and `If-Range` as S3 answers them. */
@@ -203,6 +208,24 @@ class OpenAqAggregatesFeedTest {
         store.objects["$root/collection.json"] = json.encodeToByteArray() to "\"k2\""
         val pm25 = feed.cells(feed.latest()!!, FeedWindow.DAY, 5, ranges = null).info.properties.single { it.id == "pm25" }
         assertNull(pm25.scale)
+    }
+
+    @Test
+    fun `a live Collection that describes no column keeps the bundled scales`() = runTest {
+        store.objects["$root/collection.json"] = fixtureBytes(OpenAqFixture.LIVE_COLLECTION) to "\"l1\""
+        val feed = OpenAqAggregatesFeed(store, root = root, clock = clock)
+        val partition = feed.latest()!!
+        // Every window colours by the same fixed steps, as with a scale the Collection names.
+        for (window in feed.windows) {
+            val table = feed.cells(partition, window, 5, ranges = null)
+            fun scaleOf(id: String): CellScale? {
+                val property = table.info.properties.single { it.id == id }
+                return CellScale.of(property, table.rows.mapNotNull { it.mean(id) })
+            }
+            assertEquals(WhoGuidelines.PM25, (scaleOf("pm25") as? CellScale.Steps)?.scale?.who, "$window")
+            assertEquals(WhoGuidelines.PM10, (scaleOf("pm10") as? CellScale.Steps)?.scale?.who, "$window")
+            assertTrue(scaleOf("temperature") is CellScale.Relative, "$window")
+        }
     }
 
     @Test

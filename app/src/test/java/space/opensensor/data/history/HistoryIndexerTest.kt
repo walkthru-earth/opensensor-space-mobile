@@ -115,6 +115,7 @@ class HistoryIndexerTest {
             rows += file
             return rows.size.toLong()
         }
+        override suspend fun deleteAll(thing: String, names: List<String>): Int = names.onEach { delete(thing, it) }.size
         override suspend fun delete(thing: String, name: String) {
             rows.removeAll { it.thing == thing && it.name == name }
         }

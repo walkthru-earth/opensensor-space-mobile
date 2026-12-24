@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import space.opensensor.storage.DatabaseGate
 
 /** The field-scoped writes of [KnownDeviceDao] on an in-memory Room database (#106, #107). */
 class KnownDeviceDaoTest {
@@ -17,7 +18,7 @@ class KnownDeviceDaoTest {
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
-    private val dao = db.knownDeviceDao()
+    private val dao = GatedDaos(db, DatabaseGate(open = {})).knownDevices
 
     @After
     fun close() = db.close()

@@ -10,8 +10,8 @@ oracle. The combined before path runs those two passes. The combined after path
 runs one DayPass. Raw and derived chart reads both use the current reader, so that
 comparison measures the source choice rather than an old reader implementation.
 
-Build the kotlinx-benchmark JMH harness with the JDK 25 from [CONTRIBUTING.md](../../CONTRIBUTING.md)
-(the 2026-10-11 results ran on the Android Studio JBR 25).
+Build the kotlinx-benchmark JMH harness with the JDK 25 from [CONTRIBUTING.md](../../CONTRIBUTING.md).
+The only kept results are the [2026-10-11 record](../../docs/perf/history-2026-10-11.md), which is older than the current code.
 
 ```sh
 JAVA_HOME='/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home' ./gradlew --no-daemon :tools:history-benchmark:mainBenchmarkJar

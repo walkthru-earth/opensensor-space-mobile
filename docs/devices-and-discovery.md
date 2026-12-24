@@ -26,12 +26,12 @@ host agree on names. The types live in `:core:model` unless the table says other
 | --- | --- |
 | `BoardTemplate` | What one board measures, parsed from the template the firmware publishes. Keyed by `TemplateKey` (`dict` and an optional `desc`) and resolved by `TemplateIndex`, a template a board served first, then a bundled one |
 | `Datastream` | One column of a template, or one phone-derived stream. It names its `ObservedProperty`, its `Sensor` (procedure and board), unit, aggregate, role, validity gate and settle time |
-| `AppProfile` | How the app shows one `dict` (primary column, labels, decimals, units, scales), always derived from the template, the Collection and the registries. A small bundled overlay may name a `hero` and `hidden` columns |
+| `AppProfile` | How the app shows one `dict` (primary column, labels, decimals, units, scales), always derived from the template, the Collection and the registries |
 | `Thing` | `Thing.join` of a template, a profile and the Thing Collection. A Thing has a persistent UUID, and the MAC address is separate |
 | `Capability` | An open id of what a connected Thing can do (`LIVE`, `CONFIG`, `SENSOR_IDENTITY`). `DeviceCapabilities` in `:core:history` builds the set from `INFO` and the resolved Thing |
-| `ThingKind` (`:core:thing`) | One kind of Thing. It says how its Things are recognized (`Evidence`), where their data comes from (`DataSource`) and whether it may ever be published (`PublishPolicy`). `OpenSensorBoardKind` is the one kind, and each app lists its kinds in `ThingKinds` |
+| `ThingKind` (`:core:thing`) | One kind of Thing. It says how its Things are recognized (`Evidence`), where their data comes from (`DataSource`) and whether it may ever be published (`PublishPolicy`). `OpenSensorBoardKind` is the one kind, and `AppFamilies` lists the kinds once for both apps |
 | `Scale`, `HealthScale` | An optional interpretation of a value. A `Scale` is parsed from a Collection's `opensensor:scales`. A `HealthScale` is built from the `Scale` a column gets (`HealthScale.of`). `WhoGuidelines` in `:family:air` holds the WHO 2021 ones, with the step names of the registry scale |
-| `DerivedMetricProvider` | The seam a sensor family plugs into. It gives derived metrics, extra capabilities and row checks for a template |
+| `SensorFamily` | What a sensor family brings. Derived metrics, row checks, capabilities and Discover columns. `FamilyUi` in `:feature:today` adds its hero |
 
 Rules.
 
@@ -60,8 +60,8 @@ Rules.
    `DeviceCapabilities` read adverts, `INFO` or the protocol version. No screen checks a schema
    or dictionary string.
 5. **A new board is a template.** A verified template is enough for sync, history, LIVE, the hero and
-   the metrics card. A new source of Things is one `ThingKind`, and a new science one
-   `DerivedMetricProvider`. None needs a change to the sync engine or the design system.
+   the metrics card. A new source of Things is one `ThingKind`, and a new science one `SensorFamily`.
+   None needs a change to the sync engine or the design system.
 6. **Keep wire names.** Opcodes, UUIDs and archive
    paths stay. New shared types use generic names (`Reading`, `GenericMetricHero`), never `Air*`.
 
@@ -77,11 +77,10 @@ Rules.
    copied, so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `48fec03` and holds
    four boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW CrowPanel e-paper SEN63C
    (`elecrow-crowpanel-epaper-42`) and Waveshare ESP32-S3-ePaper-3.97 SEN63C (`waveshare-esp32-s3-epaper-397`). Labels, decimals, scales and the primary come from the
-   template hints and the registry. Add an `AppProfile` overlay for that `dict` under
-   `core/model/bundled/profiles/` only for a family, a hero or hidden columns. `BundledCatalog` reads the
+   template hints and the registry. `BundledCatalog` reads the
    templates through `index.json`, which gives each its `desc`. `BundledTemplateBytesTest` checks each
    file's SHA-256 against its `index.json` desc and pins the full SHA-256 of every copied json file,
-   so update its `pinned` map with the copy. `BundledCatalogTest` checks the profiles. The template
+   so update its `pinned` map with the copy. The template
    links point at fixed firmware commits. The app trusts only the digests, and follows a link only
    through `TemplateHrefs`, for a file whose desc nothing on the phone resolves.
    A copy replaces the older descs, since `FirmwareTemplatesTest` needs the bundle to equal the
@@ -99,14 +98,40 @@ Rules.
    registry. A synced file whose footer `template.sha256` differs from the cached
    template's full digest evicts it, and the next connect fetches it again.
 3. If it uses a new transport, follow "Adding a transport" in the cross-platform guide.
-4. Optional. A family may provide a `FamilyPresenter` with its own hero, registered in
-   `HeroRegistry` under the profile `hero` id (`air-mood` is the air-quality mood face). Without
+4. Only for a family with its own science or hero, write the family. Without
    one, `GenericMetricHero` shows the first `primary` reading and a metrics card lists the rest.
    The air family shows the same metrics card, with every measured LIVE column no other card shows,
    such as CO2 and PM4. The CF=1 values and raw counts (`{raw_count}`) show at Developer only. A code
    column shows the `title` of its class, else its `name`.
    A PM board needs no status column. When `opensensor:valid_when` compares a status with `equals`,
    that status decides. With a `finite` gate or none, a finite PM2.5 is a reading and a null one is missing.
+
+A family is these parts.
+
+- A module `:family:<name>`, one `include` line in `settings.gradle.kts` and a `build.gradle.kts` with
+  the plugin `opensensor.kmp.compose-feature` and a dependency on `:feature:today`. Its object implements
+  `SensorFamily`. It finds its columns by `opensensor:property`, declares the id and unit of each metric
+  it derives (`derivedUnits`), derives them with a label in English and Arabic, adds a capability to its Things and lists its `discoverColumns`, each with a scale
+  of the bundled registry or none.
+- In the same module, a `FamilyPresenter` with its hero, which may delegate to `GenericPresenter` for the
+  cards, and one `FamilyUi` that ties the family, the capability and the presenter. The air family is in
+  two places. `:family:air` has the plugin `opensensor.kmp.library`, since shared UI modules and core
+  tests use its science, and so `AirUi` and `AirPresenter` are in `:feature:today`.
+- A raised `derivedVersion` with each later change of what it derives. The days of its boards then rebuild,
+  and those of a new family do so on their own.
+- One line in `AppFamilies.FAMILIES` and one dependency in `family/registry/build.gradle.kts`. Both apps
+  read that list and need no edit.
+
+Two families that declare one metric id, Discover column or hero capability, or that judge one column of
+a bundled board, fail at launch and in `AppFamiliesTest`. No other board fails, and the device card at
+Developer names what it does not get (`Metrics.leftOut`). A Thing that fits two families gets the hero of the first.
+After a reflash that changes what a column means, History judges the days from before by the newest template.
+The file chart on Android shows no reading for such an older file (`FileSummary.agg`).
+
+`SoilFamily` in the tests of `:family:registry` is a whole second family in one file. Some things are not
+part of the contract. A new kind of card needs a `TodayCard` entry and its case in `TodayScreen`. The moods on
+Stations, History and Discover belong to the air family alone. Today so far averages the primary column
+of any other Thing.
 
 ## Part 2. Discover public sensors near you
 
@@ -780,10 +805,10 @@ shared sensors, the app must first add filtering, reporting, blocking and a cont
 
 | Module | Owns |
 | --- | --- |
-| `:core:model` | `BoardTemplate`, `TemplateKey`, `TemplateIndex`, `Datastream`, `ObservedProperty`, `Sensor`, `AppProfile`, `ThingCollection`, `Scale`, `ValidityGate`, `Aggregate`, `Role` and the `Thing` join, parsed from stac-opensensor v0.1.0 JSON (#183). A template column's display hints (titles and descriptions per language, decimals, `DisplayGroup`, scale, `BitField`s), the template's `opensensor:primary` and `opensensor:scales`, and the `SetupManifest` of its `firmware` block (`setup` and `settings`, each entry with an optional `label` and `label_i18n`, and typed `config_keys`) parse too. The setup wizard walks `setup`, Device settings draw `settings`, and `AppProfile.derive` turns the hints and the registries into labels, decimals, scales and the primary. Column descriptions and `DisplayGroup` parse and no screen shows them. `BundledCatalog` and `LiveColumns` read the bundled templates and profiles in `core/model/bundled/` (#184), and `BundledCatalog.properties` and `.scales` the stac-opensensor property and scale registries copied byte for byte to `bundled/registry/`. `Capability` ids and the `DerivedMetricProvider` seam live here too. `LiveReading`, `DeviceCapabilities` (a `Capability` set), the batch estimate and `Metrics` in `:core:history` use them |
+| `:core:model` | `BoardTemplate`, `TemplateKey`, `TemplateIndex`, `Datastream`, `ObservedProperty`, `Sensor`, `AppProfile`, `ThingCollection`, `Scale`, `ValidityGate`, `Aggregate`, `Role` and the `Thing` join, parsed from stac-opensensor v0.1.0 JSON (#183). A template column's display hints (titles and descriptions per language, decimals, `DisplayGroup`, scale, `BitField`s), the template's `opensensor:primary` and `opensensor:scales`, and the `SetupManifest` of its `firmware` block (`setup` and `settings`, each entry with an optional `label` and `label_i18n`, and typed `config_keys`) parse too. The setup wizard walks `setup` and Device settings draw `settings`, while `AppProfile.derive` turns the titles, decimals, scales and primary of the template and the registries into what every screen shows, and Files names the set bits of a `BitField` column. No screen shows a column's description or `DisplayGroup` yet. `BundledCatalog` and `LiveColumns` read the bundled templates in `core/model/bundled/` (#184), and `BundledCatalog.properties` and `.scales` the stac-opensensor property and scale registries copied byte for byte to `bundled/registry/`. `Capability` ids and the `SensorFamily` contract live here too. `LiveReading`, `DeviceCapabilities` (a `Capability` set), the batch estimate and `Metrics` in `:core:history` use them |
 | `:core:publicfeed` | `PublicFeed` and `FeedReader` ports, `ParquetFeedReader` (common, one `ParquetReader.scan` filtered on `h3_index` with page pruning, `CellsTable` reports pages read of total), the `H3Grid` interface (`com.uber:h3` on Android and JVM, the vendored H3 C library through cinterop on iOS), `H3Index` bit arithmetic and descendant ranges, `ViewportCover`, `DiscoverCollection` (the discover STAC Collection, a column's `opensensor:property`, and its `opensensor:scale` from the Collection or else the bundled scale registry), `CellScale` (`StepScale` from the property's published scale, else `PercentileScale`), `StepAxis`, `PropertyRanking`, `CellGeoJson`, `TimeZoneRegions`, `OpenAqAggregatesFeed` over `:core:net`, the daily schema in `ParquetFeedReader` and `DailyCellFold`. Its reads go through the `:core:net` block cache (#94) |
 | `:core:stac` | The File Item and the Thing Collection of a board, as pure functions with no upload, network or Room. See [Items and Collections](#items-and-collections) |
-| `:core:thing` | The `ThingKind` contract (`KindId`, `Evidence`, `Recognition`, `DataSource`, `PublishPolicy`), `OpenSensorBoardKind` (recognized by its GATT service, `_ossync._tcp` or its `INFO`, capabilities from `DeviceCapabilities`, `PullSync` with `OptInCcBy` at res 8) and the `ThingKinds` registry, a plain list built by Android `ThingModule` and iOS `launchThingKinds` (#222). `metricProviders` lists the kinds' derived metric providers, which each app hands to `AirFamily.install`. `PublishGate` issues a `PublishTicket` only for a Recording kind with `OptInCcBy` and an opted in Thing (`UploadConsent`, none by default) (#224). For a `PullSync` board file it rebuilds the Item at the policy's `publishedRes` only to check the board's sidecar and clears the sidecar as written. A file that gets no Item gives `NoItem` first, whatever the sidecar holds. A sidecar that lists a stac-opensensor schema or profile URL other than v0.1.0 gives `UnknownProfileVersion`. Any other difference gives `SidecarDiffers`. For a `PhoneLog` file of this phone's own install it clears the Item the phone built, and it refuses a board file there (#266). Each file asks consent again. No upload. `PlatformNeedsTable` lists what the app shell and each kind ask of the Android manifest and the iOS bundle, which `ManifestPermissionsTest` and `IosBundleGateTest` hold the files to (#227). `:core:thing:testkit` holds `ThingKindContract` |
+| `:core:thing` | The `ThingKind` contract (`KindId`, `Evidence`, `Recognition`, `DataSource`, `PublishPolicy`), `OpenSensorBoardKind` (recognized by its GATT service, `_ossync._tcp` or its `INFO`, capabilities from `DeviceCapabilities`, `PullSync` with `OptInCcBy` at res 8) and the `ThingKinds` registry, built from `AppFamilies.KINDS` in `:family:registry` (#222). `PublishGate` issues a `PublishTicket` only for a Recording kind with `OptInCcBy` and an opted in Thing (`UploadConsent`, none by default) (#224). For a `PullSync` board file it rebuilds the Item at the policy's `publishedRes` only to check the board's sidecar and clears the sidecar as written. A file that gets no Item gives `NoItem` first, whatever the sidecar holds. A sidecar that lists a stac-opensensor schema or profile URL other than v0.1.0 gives `UnknownProfileVersion`. Any other difference gives `SidecarDiffers`. For a `PhoneLog` file of this phone's own install it clears the Item the phone built, and it refuses a board file there (#266). Each file asks consent again. No upload. `PlatformNeedsTable` lists what the app shell and each kind ask of the Android manifest and the iOS bundle, which `ManifestPermissionsTest` and `IosBundleGateTest` hold the files to (#227). `:core:thing:testkit` holds `ThingKindContract` |
 | `:core:archive`, `:core:sync` | File identity (#273). `FileIdentity` keys a file by its Thing, File Item id and SHA-256 (`file:checksum`). `CatchUpPlanner` plans a restore or catch up of an owned Thing from a remote listing. It matches a file by its full Hive path, since `data_1300` comes back every day. It skips a file already archived with the same path and checksum, surfaces the same name with other bytes as a conflict and never plans a second copy. Each UTC day reads raw or compacted files, never both, and an archived day keeps the tree it has. `ArchiveIndex.markUploaded` sets the uploaded marker from an upload status listing. No network code. See [history-pipeline.md](history-pipeline.md#file-identity-and-cloud-catch-up-273) |
 | `:core:templates` | `BoardDescriptors` caches the template a board serves over `GET_DESCRIPTOR`, and `TemplateHrefs` fetches the one a file footer links to. Each binds only when its SHA-256 is the expected desc and adds it to History's `ServedTemplates` |
 | `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |

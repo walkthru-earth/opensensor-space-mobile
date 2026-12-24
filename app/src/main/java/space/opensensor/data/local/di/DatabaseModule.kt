@@ -1,6 +1,7 @@
 package space.opensensor.data.local.di
 
 import android.content.Context
+import android.util.Log
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,6 +17,7 @@ import space.opensensor.data.archive.RoomThingSources
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.DerivedDayDao
+import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ListCursorDao
 import space.opensensor.data.local.database.MetricBucketDao
@@ -23,6 +25,7 @@ import space.opensensor.data.local.database.PrunedFileDao
 import space.opensensor.data.local.database.SensorInstallationDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.local.database.ThingSourceDao
+import space.opensensor.data.local.database.appDatabaseGate
 import space.opensensor.data.local.database.openAppDatabase
 import space.opensensor.data.local.security.LanCredentialStore
 import space.opensensor.data.local.security.LanTokenCipher
@@ -31,6 +34,7 @@ import space.opensensor.data.local.security.SecureKnownDeviceDao
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSources
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Singleton
 
 @Module
@@ -42,8 +46,8 @@ class DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideSecureKnownDeviceDao(db: AppDatabase, cipher: LanTokenCipherContract): SecureKnownDeviceDao =
-        SecureKnownDeviceDao(db.knownDeviceDao(), cipher)
+    fun provideSecureKnownDeviceDao(daos: GatedDaos, cipher: LanTokenCipherContract): SecureKnownDeviceDao =
+        SecureKnownDeviceDao(daos.knownDevices, cipher)
 
     @Provides
     fun provideKnownDeviceDao(dao: SecureKnownDeviceDao): KnownDeviceDao = dao
@@ -52,28 +56,28 @@ class DatabaseModule {
     fun provideLanCredentialStore(dao: SecureKnownDeviceDao): LanCredentialStore = dao
 
     @Provides
-    fun provideArchivedFileDao(db: AppDatabase): ArchivedFileDao = db.archivedFileDao()
+    fun provideArchivedFileDao(daos: GatedDaos): ArchivedFileDao = daos.archivedFiles
 
     @Provides
-    fun provideMetricBucketDao(db: AppDatabase): MetricBucketDao = db.metricBucketDao()
+    fun provideMetricBucketDao(daos: GatedDaos): MetricBucketDao = daos.metricBuckets
 
     @Provides
-    fun provideDerivedDayDao(db: AppDatabase): DerivedDayDao = db.derivedDayDao()
+    fun provideDerivedDayDao(daos: GatedDaos): DerivedDayDao = daos.derivedDays
 
     @Provides
-    fun provideThingEpochDao(db: AppDatabase): ThingEpochDao = db.thingEpochDao()
+    fun provideThingEpochDao(daos: GatedDaos): ThingEpochDao = daos.thingEpochs
 
     @Provides
-    fun provideSensorInstallationDao(db: AppDatabase): SensorInstallationDao = db.sensorInstallationDao()
+    fun provideSensorInstallationDao(daos: GatedDaos): SensorInstallationDao = daos.sensorInstallations
 
     @Provides
-    fun providePrunedFileDao(db: AppDatabase): PrunedFileDao = db.prunedFileDao()
+    fun providePrunedFileDao(daos: GatedDaos): PrunedFileDao = daos.prunedFiles
 
     @Provides
-    fun provideListCursorDao(db: AppDatabase): ListCursorDao = db.listCursorDao()
+    fun provideListCursorDao(daos: GatedDaos): ListCursorDao = daos.listCursors
 
     @Provides
-    fun provideThingSourceDao(db: AppDatabase): ThingSourceDao = db.thingSourceDao()
+    fun provideThingSourceDao(daos: GatedDaos): ThingSourceDao = daos.thingSources
 
     /** The shared index adapter over `archived_file`, the same class iOS uses (#100). */
     @Provides
@@ -96,9 +100,20 @@ class DatabaseModule {
     /** Each fixed Thing's saved cell, read only by Discover (#226). */
     @Provides
     @Singleton
-    fun provideThingPlaces(db: AppDatabase): ThingPlaces = RoomThingPlaces(db.thingPlaceDao())
+    fun provideThingPlaces(daos: GatedDaos): ThingPlaces = RoomThingPlaces(daos.thingPlaces)
 
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext appContext: Context): AppDatabase = openAppDatabase(appContext)
+
+    /** The only DAOs of the app, so every reader and writer goes through the gate. */
+    @Provides
+    @Singleton
+    fun provideGatedDaos(db: AppDatabase, gate: DatabaseGate): GatedDaos = GatedDaos(db, gate)
+
+    /** Work that no screen started asks this gate before it begins. */
+    @Provides
+    @Singleton
+    fun provideDatabaseGate(@ApplicationContext appContext: Context, db: AppDatabase): DatabaseGate =
+        appDatabaseGate(appContext, db) { Log.w("DatabaseGate", it) }
 }

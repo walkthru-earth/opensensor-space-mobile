@@ -138,6 +138,11 @@ class ArchiveCollector(
      * adds the board kind's source to its [ThingSources] unless the Thing has one (#223).
      */
     private val recordSource: suspend (thing: String) -> Unit = {},
+    /**
+     * Told every name of each whole listing, so a day that waits for a recording the device no longer
+     * has stops waiting. Each app passes `HistoryDeriver.releaseUnlisted` of `:core:history`.
+     */
+    private val onWholeListing: suspend (thing: String, names: Set<String>) -> Unit = { _, _ -> },
 ) {
     /** The engine's coordinator, the one owner of this archive's admission, locks and tombstones. */
     val coordinator: DeviceCoordinator get() = engine.coordinator
@@ -268,7 +273,10 @@ class ArchiveCollector(
         val plan = SyncPlanner.plan(thing, scopedFiles, archived, store.partialLengths(thing), pruned.forThing(thing))
         // Only a whole listing proves a name is gone. A record that cannot be dropped stays until the
         // next run, which never stops this one, since the device does not list that file now.
-        if (onlyName == null && whole) plan.unlistedRemoved.forEach { forgetRemoved(it) }
+        if (onlyName == null && whole) {
+            plan.unlistedRemoved.forEach { forgetRemoved(it) }
+            reportWhole(thing, files)
+        }
         val notSaved = plan.entries.mapNotNull { entry ->
             when (entry.state) {
                 FileSyncState.INVALID_NAME -> FileNotSaved(entry.name, FileProblem.INVALID_ENTRY)
@@ -281,6 +289,17 @@ class ArchiveCollector(
         // toward the run's total, as they would after a whole listing.
         val held = if (whole) 0 else (archived.mapTo(HashSet()) { it.name } - scopedFiles.mapTo(HashSet()) { it.name }).size
         return PlannedCollection(plan, notSaved, held = held)
+    }
+
+    /** History that cannot be told now is told by the next whole listing, the collection goes on. */
+    private suspend fun reportWhole(thing: String, files: List<Frame.File>) {
+        try {
+            onWholeListing(thing, files.mapTo(HashSet()) { it.name })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Told by the next whole listing.
+        }
     }
 
     private suspend fun forgetRemoved(file: PrunedFile) {

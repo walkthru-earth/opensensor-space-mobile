@@ -15,6 +15,10 @@ kotlin {
             api(libs.jetbrains.navigation3.ui)
             api(libs.jetbrains.lifecycle.viewmodel.navigation3)
             implementation(libs.jetbrains.lifecycle.viewmodel.compose)
+            // Tries the database once more on each resume (DatabaseNotice).
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
+            // DatabaseGate, whose state the shell shows.
+            api(project(":core:storage"))
             api(project(":ui:designsystem"))
             // The tab labels, from the shared catalogue.
             implementation(project(":ui:strings"))

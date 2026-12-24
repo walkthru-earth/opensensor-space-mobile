@@ -1,6 +1,7 @@
 package space.opensensor.data.archive
 
 import android.util.Log
+import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -9,6 +10,7 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.PrunedFiles
 import space.opensensor.data.coroutines.WallClock
+import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.sync.ArchiveCollector
@@ -41,6 +43,7 @@ object SyncEngineModule {
         files: ArchivedFileDao,
         cursors: ListCursors,
         sources: ThingSources,
+        deriver: Lazy<HistoryDeriver>,
         clock: WallClock,
     ): ArchiveCollector = ArchiveCollector(
         store,
@@ -52,6 +55,7 @@ object SyncEngineModule {
         clock = clock::nowEpochMs,
         // Every Thing this collector lists is an opensensor board.
         recordSource = { thing -> sources.recordIfAbsent(OpenSensorBoardKind.sourceFor(thing)) },
+        onWholeListing = { thing, names -> deriver.get().releaseUnlisted(thing, names) },
     )
 
     /**

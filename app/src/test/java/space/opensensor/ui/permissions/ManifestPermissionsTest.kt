@@ -3,7 +3,7 @@ package space.opensensor.ui.permissions
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.w3c.dom.Element
-import space.opensensor.data.di.ThingModule
+import space.opensensor.family.registry.AppFamilies
 import space.opensensor.thing.PlatformNeedsTable
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -18,7 +18,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class ManifestPermissionsTest {
     private val android = "http://schemas.android.com/apk/res/android"
-    private val needs = PlatformNeedsTable.of(ThingModule.KINDS).android
+    private val needs = PlatformNeedsTable.of(AppFamilies.KINDS).android
     private val manifest = run {
         val path = requireNotNull(System.getProperty("opensensor.mergedManifest")) { "opensensor.mergedManifest is not set" }
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(File(path)).documentElement

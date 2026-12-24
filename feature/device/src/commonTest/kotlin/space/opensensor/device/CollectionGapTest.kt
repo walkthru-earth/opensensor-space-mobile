@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.CollectionState
 import space.opensensor.data.protocol.ConfigFields
 import space.opensensor.data.protocol.DeviceInfo
@@ -45,6 +46,10 @@ private val STORED = UploadTarget(
 /** The question before upload turns on with no Collection, and the hint while it is on. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CollectionGapTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private fun TestScope.controller(source: UploadSource, manifestOf: (DeviceInfo?, List<BoardTemplate>) -> SetupManifest = SetupPlan::manifestOf): DeviceConfigController {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         return DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), manifestOf = manifestOf)

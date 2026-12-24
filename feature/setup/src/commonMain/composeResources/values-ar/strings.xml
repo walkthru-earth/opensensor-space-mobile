@@ -12,7 +12,6 @@
     <string name="setup_find_empty">لم يُعثر على مستشعرات بعد</string>
     <string name="setup_added">مضاف</string>
     <string name="setup_pairing">جارٍ الاقتران</string>
-    <string name="setup_retry">حاول مجددًا</string>
     <string name="setup_fail_update">حدّث البرنامج الثابت لإضافة هذا المستشعر.</string>
     <string name="setup_fail_pairing">لم يكتمل الاقتران. حاول مجددًا.</string>
     <string name="setup_fail_unreachable">تعذّر الوصول إلى المستشعر. اقترب منه.</string>

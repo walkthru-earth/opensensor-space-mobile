@@ -20,6 +20,7 @@ import space.opensensor.data.history.parquet.ParquetReader
 import space.opensensor.data.history.parquet.PrimitiveColumn
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.data.history.parquet.ScanRequest
+import space.opensensor.storage.DatabaseGate
 import kotlin.time.Clock
 
 /**
@@ -61,6 +62,8 @@ class HistorySeriesReader(
     private val footers: FooterCache = FooterCache(DERIVED_FOOTERS),
     private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
     private val templates: FileTemplates = FileTemplates.SERVED,
+    /** Reads inside a flow restart after a failed database opens again. Null reads without it. */
+    private val gate: DatabaseGate? = null,
 ) {
     /**
      * Rows a logger writing every [sampleIntervalMs] could have written in `[fromS, toS)` by now, 0 when
@@ -73,7 +76,7 @@ class HistorySeriesReader(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): Flow<HistorySeries> {
         val tier = range.tier
-        return if (tier != null) {
+        val series = if (tier != null) {
             observeTier(thing, metric, range, window, tier)
         } else {
             // Re-read the rows only when the thing's timeline changed (a synced or indexed
@@ -83,11 +86,14 @@ class HistorySeriesReader(
                 .distinctUntilChanged()
                 .flatMapLatest { flow { emit(fromRows(thing, metric, range, window.fromS, window.toS)) }.flowOn(io) }
         }
+        return series.guarded()
     }
 
     /** Today card, the same exact local-day bounds from hourly tiers plus raw boundary rows. */
     fun observeHourlyDay(thing: String, metric: MetricSpec, window: HistoryWindow): Flow<HistorySeries> =
-        observeTier(thing, metric, HistoryRange.DAY, window, Resolution.HOUR)
+        observeTier(thing, metric, HistoryRange.DAY, window, Resolution.HOUR).guarded()
+
+    private fun Flow<HistorySeries>.guarded(): Flow<HistorySeries> = gate?.whileOpen(this) ?: this
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeTier(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow, tier: Resolution): Flow<HistorySeries> =
@@ -371,8 +377,8 @@ class HistorySeriesReader(
                 val utcLeaf = reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_US } ?: reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_NS } ?: return@use null
                 // The scale comes from the TIMESTAMP unit, so a file in another unit is read right or refused.
                 val utcScale = UtcColumns.nanosPerUnit(utcLeaf)
-                // The stored flags of each row (#91) from the check of the metric's own sensor.
-                val flagsName = metric.check?.key?.takeIf { metric.cleanable && RowChecks.judges(keyValues, it, metric.column) }?.let(RowChecks::flagsColumn)
+                // The stored flags of each row (#91) from the check of the metric's own sensor, by the column this file gives it.
+                val flagsName = metric.check?.key?.takeIf { metric.cleanable && spec != null && RowChecks.judges(keyValues, it, spec.column) }?.let(RowChecks::flagsColumn)
                 val wanted = listOfNotNull(utcLeaf.name, BOOT_ID_COLUMN, ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
                 val range = UtcColumns.nsToUnit(fromNs, utcScale) until UtcColumns.nsToUnitCeil(toNs, utcScale)
                 val batch = reader.scan(ScanRequest(wanted, filterColumn = utcLeaf.name, filterRanges = listOf(range)))

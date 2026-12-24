@@ -202,7 +202,7 @@ Run `./gradlew --no-daemon verify` before you open a pull request, as [CONTRIBUT
 
 | Need | Why | Where |
 | --- | --- | --- |
-| A new derived metric family, like `:family:air` | Corrected values, health moods and named science are code that a template cannot carry. A family implements `DerivedMetricProvider` and both apps install it at launch. No `:core` source may name a family's science | `family/`, [cross-platform-guide.md](cross-platform-guide.md) |
+| A new derived metric family, like `:family:air` | Corrected values, health moods and named science are code that a template cannot carry. A family implements `SensorFamily` and joins the one list in `:family:registry`. No `:core` source may name a family's science | `family/`, [Adding a device family](devices-and-discovery.md#adding-a-device-family) |
 | A new catalog step id | A catalog step is an app page with its own facts and strings. Your own id with keys never needs one | `StepId.KNOWN`, `feature/setup/` |
 | New transport opcodes | The wire belongs to the firmware protocol. A new opcode lands there first, then in this app's mirror | firmware [ble-sync-protocol.md](https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/ble-sync-protocol.md), [protocol-quickref.md](protocol-quickref.md) |
 

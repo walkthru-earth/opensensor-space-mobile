@@ -141,6 +141,7 @@ class DeviceCoordinatorTest {
             knownThings = { listOf(key.thing) },
             clock = { StorageJanitor.STALE_PARTIAL_AGE_MS * 2 },
             coordinator = coordinator,
+            keepDays = {},
         )
         val report = janitor.run()
 

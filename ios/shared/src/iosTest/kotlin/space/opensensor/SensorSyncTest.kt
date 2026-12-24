@@ -2,16 +2,22 @@
 
 package space.opensensor
 
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -21,9 +27,20 @@ import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.IosArchiveStore
+import space.opensensor.archive.IosExportSpace
 import space.opensensor.collection.LinkPreference
 import space.opensensor.data.archive.IosArchiveDatabase
+import space.opensensor.data.archive.RoomArchiveIndex
+import space.opensensor.data.archive.RoomHistoryTiers
+import space.opensensor.data.history.CellTrackReader
+import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.HistorySeriesReader
+import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.local.database.GatedDaos
+import space.opensensor.data.local.database.databaseGate
+import space.opensensor.data.local.database.openAppDatabase
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.ListCursor
@@ -32,9 +49,12 @@ import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.data.sync.ThingSources
+import space.opensensor.files.FilesController
+import space.opensensor.history.HistoryController
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.LinkClosedException
 import space.opensensor.link.TimeoutPhase
+import space.opensensor.storage.DatabaseState
 import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
@@ -173,6 +193,68 @@ class SensorSyncTest {
             assertContentEquals(bytes, saved)
         }
         assertFalse(Opcode.SET_CONFIG in requests || Opcode.REBOOT in requests)
+    }
+
+    @Test
+    fun aSyncWithNoRoomSaysSoAndHistoryAndFilesStayUsable() = runBlocking {
+        val path = "$base/room/opensensor.db"
+        NSFileManager.defaultManager.createDirectoryAtPath("$base/room", true, null, null)
+        val db = openAppDatabase(path)
+        // The volume says full too, so only the kind of failure keeps the message away.
+        val gate = databaseGate(db, path, { 0L }, {})
+        val daos = GatedDaos(db, gate)
+        val index = RoomArchiveIndex(daos.archivedFiles)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val recording = SensorSync(store, index, Dispatchers.Default, Dispatchers.Default, progressInterval = 0, budget = FakeStorageBudget(), sources = ThingSources.None)
+        suspend fun syncOnce(device: String): SyncEnd {
+            val done = CompletableDeferred<SyncResult>()
+            recording.start(sensor(), thing, device, 4096, {}) { done.complete(it) }
+            return withTimeout(20_000) { done.await() }.end
+        }
+
+        suspend fun limitPages(count: Long) = db.useWriterConnection { it.usePrepared("PRAGMA max_page_count = $count") { row -> row.step() } }
+        fun filesScreen() = FilesController(scope, store, index, IosExportSpace.inTemporaryDirectory(), flowOf(thing))
+        val (second, secondBytes) = files.entries.last().toPair()
+        files.remove(second)
+        val first = files.keys.single()
+        // Stored with each row, and a long one needs new pages.
+        val longDevice = "s".repeat(50_000)
+        try {
+            assertEquals(SyncEnd.COMPLETE, syncOnce("a1b2c3d4e5f6"))
+            val screen = filesScreen()
+            val tiers = RoomHistoryTiers(daos.metricBuckets)
+            val history = HistoryController(
+                scope, HistorySeriesReader(store, index, tiers, gate = gate), tiers, index, MetricCatalog.shared, FileTemplates.SERVED,
+                currentThing = flowOf(thing), things = flowOf(listOf(thing)),
+                trackWindow = CellTrackReader(store, index, Dispatchers.Default, gate)::observeWindow,
+            )
+            withTimeout(20_000) {
+                screen.state.first { it.shown.size == 1 }
+                history.state.first { !it.initializing && it.files.total == 1 }
+            }
+
+            files[second] = secondBytes
+            limitPages(1)
+            assertEquals(SyncEnd.STORAGE_FAILED, syncOnce(longDevice))
+            assertEquals(DatabaseState.Open, gate.state.value)
+            assertEquals(listOf(first), screen.state.value.shown.map { it.name })
+            // A screen opened now reads as well, and a removal, which frees room, reaches the lists.
+            withTimeout(20_000) {
+                filesScreen().state.first { it.shown.size == 1 }
+                index.remove(ArchiveKey(thing, first))
+                screen.state.first { it.shown.isEmpty() }
+                history.state.first { it.files.total == 0 }
+            }
+
+            limitPages(1L shl 30)
+            assertEquals(SyncEnd.COMPLETE, syncOnce(longDevice))
+            withTimeout(20_000) { screen.state.first { it.shown.size == 2 } }
+            assertEquals(DatabaseState.Open, gate.state.value)
+        } finally {
+            // A reader still in SQLite when the database closes would crash the process.
+            scope.coroutineContext.job.cancelAndJoin()
+            db.close()
+        }
     }
 
     @Test

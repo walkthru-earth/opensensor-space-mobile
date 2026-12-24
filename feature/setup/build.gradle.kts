@@ -16,6 +16,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":feature:device"))
             api(project(":ui:permissions"))
+            // The words other screens show too.
+            implementation(project(":ui:strings"))
             // System back, the Android gesture or the iOS edge swipe, asks before leaving (NavigationBackHandler).
             implementation(libs.jetbrains.navigationevent.compose)
         }
