@@ -223,6 +223,41 @@ class DailyParquetBuilderTest {
         assertEquals("broken row", pass.dailyError?.message)
     }
 
+    /**
+     * Three files with the same rows. The first fails on close, the second reads well once and then opens
+     * with [secondRead], the last is good. The day must be that of the good file after [opens] opens.
+     */
+    private fun checkFailureInTheSecondRead(opens: Int, secondRead: (ByteArray) -> ParquetFile) {
+        AirFamily.install()
+        val (record, bytes) = hardDay().first()
+        var opened = 0
+        fun source(name: String, open: () -> ParquetFile) = DailyParquetSource(record.copy(name = name)) {
+            // An Error passes the catch of a failed source, so a day that is read forever ends here.
+            if (++opened > 20) throw AssertionError("the day is read without end")
+            open()
+        }
+        var reads = 0
+        val first = source("hard/a.parquet") { failingClose(bytes) }
+        val second = source("hard/b.parquet") { if (++reads == 1) ParquetFile.wrap(bytes) else secondRead(bytes) }
+        val good = source("hard/c.parquet") { ParquetFile.wrap(bytes) }
+        val expected = hardTiers(listOf(good)).buckets
+        assertTrue(expected.any { b -> RowChecks.flagsId("") in b.metrics }, "the rows raise flags")
+        opened = 0
+        val pass = hardTiers(listOf(first, second, good), DailyBuffer())
+        assertEquals(expected, pass.buckets, "the tiers and check flags of the good file")
+        assertEquals(listOf(first.record, second.record), pass.failedSources)
+        assertNull(pass.daily)
+        assertEquals("lost", pass.dailyError?.message, "the first failure is reported")
+        assertEquals(opens, opened)
+    }
+
+    @Test
+    fun aSourceThatFirstFailsOnCloseInTheSecondReadMakesAThirdRead() = checkFailureInTheSecondRead(opens = 3 + 2 + 1, ::failingClose)
+
+    @Test
+    fun aSourceThatNoLongerOpensInTheSecondReadIsListedAndNeedsNoThirdRead() =
+        checkFailureInTheSecondRead(opens = 3 + 2) { throw ParquetFormatException("gone") }
+
     @Test
     fun aSourceThatChangedBetweenThePassesFailsTheFile() {
         val fixture = dailyFixture()
