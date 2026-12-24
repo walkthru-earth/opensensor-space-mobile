@@ -43,7 +43,8 @@ internal actual fun rememberDeviceLocationRequest(): DeviceLocationRequest {
     )
     return remember(context, access) {
         DeviceLocationRequest(access) { resolution ->
-            val manager = context.getSystemService(LocationManager::class.java)
+            // Null on a device without location, which the manifest allows.
+            val manager = context.getSystemService(LocationManager::class.java) ?: return@DeviceLocationRequest null
             val coarseProviders = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER)
                 .filter { manager.allProviders.contains(it) && manager.isProviderEnabled(it) }
             val providers = coarseProviders.ifEmpty {

@@ -68,3 +68,7 @@ private class CoreLocationAccess(private val onAnswer: () -> Unit) {
         waiting = false
     }
 }
+
+/** Core Location is part of iOS. */
+@Composable
+internal actual fun hasLocationService(): Boolean = true

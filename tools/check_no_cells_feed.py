@@ -2,10 +2,10 @@
 """Fails when a built app carries readings for the Discover map.
 
 Discover shows live public readings only, so no build may bundle a cells file, real or made up. This
-reads every entry of an Android APK, or every file of an iOS `.app` bundle, and fails on a Parquet
+reads every entry of an Android APK or app bundle, or every file of an iOS `.app` bundle, and fails on a Parquet
 file with an `h3_index` column. The country outlines of `:ui:map` are Parquet without that column.
 
-Usage, python3 tools/check_no_cells_feed.py <app.apk | App.app>
+Usage, python3 tools/check_no_cells_feed.py <app.apk | app.aab | App.app>
 """
 
 import os

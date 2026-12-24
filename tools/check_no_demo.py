@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Fails when a release build carries the debug demo sensor (#310).
 
-The demo sensor lives in `:core:demo` and only debug builds link it. For an Android APK this reads
-every `classes*.dex`, and the R8 mapping when given. For an iOS `.app` bundle it reads every file in
+The demo sensor lives in `:core:demo` and only debug builds link it. For an Android APK or
+app bundle this reads every `classes*.dex`, and the R8 mapping when given. For an iOS `.app` bundle it reads every file in
 the bundle, the app binary and the Kotlin framework included. It fails on any demo marker. With
 `--expect-present` it instead fails when the markers are missing, which proves on a debug build
 that the scan still finds the demo.
 
-Usage, python3 tools/check_no_demo.py <app.apk | App.app> [--mapping mapping.txt] [--expect-present]
+Usage, python3 tools/check_no_demo.py <app.apk | app.aab | App.app> [--mapping mapping.txt] [--expect-present]
 """
 
 import argparse
@@ -26,7 +26,7 @@ MARKERS = (
     b"FA:KE:",
     b"FA4E0000-0000-0000-0000-",
 )
-DEX = re.compile(r"^classes\d*\.dex$")
+DEX = re.compile(r"^(\w+/dex/)?classes\d*\.dex$")
 
 
 def found_in(blob):
@@ -81,7 +81,7 @@ def scan(build_path, mapping_path):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
-    parser.add_argument("build", help="an Android APK or an iOS .app bundle")
+    parser.add_argument("build", help="an Android APK or app bundle, or an iOS .app bundle")
     parser.add_argument("--mapping", help="the R8 mapping.txt of the same Android build")
     parser.add_argument("--expect-present", action="store_true", help="fail when the demo is missing, for a debug build")
     args = parser.parse_args(argv)
