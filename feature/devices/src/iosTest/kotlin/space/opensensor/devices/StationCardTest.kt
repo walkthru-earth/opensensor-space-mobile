@@ -91,15 +91,15 @@ class StationCardTest {
     }
 
     /** The archive line's shown text and what a screen reader gets for it. */
-    private fun archiveLine(lastSyncedMs: Long?): Pair<String, String> {
+    private fun archiveLine(lastSyncedMs: Long?, mean: Float = 12.34f, value: String = "12.3"): Pair<String, String> {
         AirFamily.install()
-        val day = LatestDay(86_400, 12.34f, 1f, AirMetrics.PM25_CORRECTED)
+        val day = LatestDay(86_400, mean, 1f, AirMetrics.PM25_CORRECTED)
         val glance = ArchiveGlance(files = 1, lastSyncedMs = lastSyncedMs, lastDataUtcNs = 1L, lastDay = day)
         var result: Pair<String, String>? = null
         runComposeUiTest {
             mainClock.autoAdvance = false
             show(1f) { KnownRow(row.copy(rssi = null, archive = glance), DetailLevel.SIMPLE, onClick = {}) }
-            val config = onNode(hasText("12 µg", substring = true), useUnmergedTree = true).fetchSemanticsNode().config
+            val config = onNode(hasText("$value µg", substring = true), useUnmergedTree = true).fetchSemanticsNode().config
             result = config[SemanticsProperties.Text].joinToString() to config[SemanticsProperties.ContentDescription].joinToString()
         }
         return result!!
@@ -112,7 +112,16 @@ class StationCardTest {
             val (shown, spoken) = archiveLine(synced)
             assertTrue("/⁠" in shown, "the shown unit can wrap after its slash in '$shown'")
             assertTrue('⁠' !in spoken, "the spoken line carries a word joiner, '$spoken'")
-            assertTrue("12 µg/m³" in spoken, "the spoken line has the value, '$spoken'")
+            assertTrue("12.3 µg/m³" in spoken, "the spoken line has the value, '$spoken'")
+        }
+    }
+
+    @Test
+    fun theArchiveLineSpeaksAWordForTheSignBesideABound() {
+        for (synced in listOf(1_000L, null)) {
+            val (shown, spoken) = archiveLine(synced, 15.0004f, "> 15")
+            assertTrue("> 15 µg" in shown, shown)
+            assertTrue("above 15 µg/m³" in spoken && '>' !in spoken, "the spoken line reads '$spoken'")
         }
     }
 

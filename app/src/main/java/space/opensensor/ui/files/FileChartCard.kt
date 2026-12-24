@@ -42,8 +42,11 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.BandColumnChart
 import space.opensensor.ui.components.LocalUnits
+import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -173,12 +176,29 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val say = spokenValues()
+
+        // The line as [value] writes each number, shown as it is and spoken with a word for a sign beside a bound.
+        @Composable
+        fun stats(value: (String) -> String) = if (a != null) {
+            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), units.unit(u), value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
+        } else {
+            stringResource(R.string.file_chart_no_valid, metricLabel(metric))
+        }
+        val shown = stats { it }
+        val spoken = stats(say)
         Text(
-            if (a != null) stringResource(R.string.file_chart_stats, fmt1(units.value(a.mean, u)), units.unit(u), fmt1(units.value(a.min, u)), fmt1(units.value(a.max, u))) else stringResource(R.string.file_chart_no_valid, metricLabel(metric)),
+            shown,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = if (spoken != shown) Modifier.semantics { contentDescription = spoken } else Modifier,
         )
     }
 }
 
-private fun fmt1(v: Float): String = if (v == Math.rint(v.toDouble()).toFloat()) v.toInt().toString() else "%.1f".format(java.util.Locale.ROOT, v)
+/**
+ * A value of the picked file by the average rule of [UnitFormatter.formatAverage]. The mean, minimum
+ * and maximum share it, so one line shows one precision.
+ */
+internal fun fileValue(v: Float, metric: MetricSpec, units: UnitFormatter): String =
+    units.formatAverage(v.decimal(), metric.unit, metric.decimals, metric.healthScale?.edges.orEmpty())

@@ -63,4 +63,6 @@
     <string name="conn_held_background">تجري المزامنة في الخلفية. تتحدث هذه الصفحة عند انتهائها.</string>
     <string name="conn_link_lost_detail">انقطع الاتصال (%1$s). جارٍ إعادة الاتصال، المحاولة %2$d من %3$d…</string>
     <string name="conn_bluetooth_settings">إعدادات Bluetooth</string>
+    <string name="value_above">أعلى من %1$s</string>
+    <string name="value_below">أقل من %1$s</string>
 </resources>
