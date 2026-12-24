@@ -15,7 +15,6 @@ import space.opensensor.model.LocalizedText
 import space.opensensor.model.ObservedProperty
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
-import space.opensensor.model.RowFormula
 import space.opensensor.model.SensorFamily
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
@@ -57,13 +56,13 @@ class NonAirBoardTest {
         assertTrue(metrics.none { it.derived || it.healthScale != null || it.basis != null })
     }
 
-    /** A family that derives [id] in [unit] by [formula] where [on] gives it a source column, a view of it when [view]. */
+    /** A family that derives [id] in [unit] times [factorOn] the board where [on] gives it a source column, a view of it when [view]. */
     private class Deriver(
         private val id: String,
         private val label: String = id,
         private val unit: String = "%",
         private val view: Boolean = true,
-        private val formula: RowFormula = RowFormula { v, _ -> v },
+        private val factorOn: (BoardTemplate) -> Int = { 1 },
         private val on: (BoardTemplate) -> Datastream?,
     ) : SensorFamily {
         override val derivedUnits = mapOf(id to "%")
@@ -71,7 +70,7 @@ class NonAirBoardTest {
         override fun derive(template: BoardTemplate): List<DerivedMetric> {
             val source = on(template) ?: return emptyList()
             val ds = source.copy(name = id, liveKey = null, unit = unit, derived = Derivation(listOf(source.name), "test"))
-            return listOf(DerivedMetric(ds, label = LocalizedText.of(label), formula = formula, viewOf = source.name.takeIf { view }))
+            return listOf(DerivedMetric(ds, label = LocalizedText.of(label), formula = { v, _ -> v * factorOn(template) }, viewOf = source.name.takeIf { view }))
         }
     }
 
@@ -111,15 +110,15 @@ class NonAirBoardTest {
 
     /**
      * Three boards the app does not bundle. Soil and noise both store `level`, a second noise board names
-     * its column otherwise, and the last stores a column with a derived id. Whatever the order they arrive
+     * its column and corrects it otherwise, and the last stores a column with a derived id. Whatever the order they arrive
      * in, each board shows its own derivation and name, and the stored column is no metric.
      */
     @Test
     fun `what a board shows does not depend on the boards seen before it`() {
         fun of(property: String) = { t: BoardTemplate -> t.datastreams.firstOrNull { it.property?.id == property } }
         val families = listOf(
-            Deriver("soil_adjusted", "Soil adjusted", view = false, formula = { v, _ -> v * 2 }, on = of("urn:soil")),
-            Deriver("noise_adjusted", "Noise adjusted", view = false, formula = { v, _ -> v * 100 }, on = of("urn:noise")),
+            Deriver("soil_adjusted", "Soil adjusted", view = false, factorOn = { 2 }, on = of("urn:soil")),
+            Deriver("noise_adjusted", "Noise adjusted", view = false, factorOn = { if (it.id == "loud") 50 else 100 }, on = of("urn:noise")),
         )
         val soil = board("soil", column("level", "urn:soil"))
         val noise = board("noise", column("level", "urn:noise"))
@@ -142,7 +141,7 @@ class NonAirBoardTest {
             mapOf(
                 "soil" to mapOf("level" to "level level 10.0", "soil_adjusted" to "Soil adjusted level 20.0"),
                 "noise" to mapOf("level" to "level level 10.0", "noise_adjusted" to "Noise adjusted level 1000.0"),
-                "loud" to mapOf("loudness" to "loudness loudness 10.0", "noise_adjusted" to "Noise adjusted loudness 1000.0"),
+                "loud" to mapOf("loudness" to "loudness loudness 10.0", "noise_adjusted" to "Noise adjusted loudness 500.0"),
                 "board" to mapOf("other" to "other other 10.0"),
             ),
             seen.distinct().single(),

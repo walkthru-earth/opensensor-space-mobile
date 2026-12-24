@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +82,6 @@ import space.opensensor.family.air.airNow
 import space.opensensor.family.air.pmGated
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
-import space.opensensor.model.BoardTemplate
 import space.opensensor.model.Datastream
 import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
@@ -945,7 +943,7 @@ internal fun DeviceInfoCard(
     modifier: Modifier = Modifier,
     pairingRepair: Boolean = false,
     configReadAtEpochMs: Long? = null,
-    template: BoardTemplate? = null,
+    leftOut: Metrics.LeftOut? = null,
 ) {
     BrandCard(modifier = modifier) {
         Eyebrow(stringResource(Res.string.device_title), heading = true)
@@ -972,7 +970,7 @@ internal fun DeviceInfoCard(
             StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: notAvailableText())
             StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: notAvailableText())
             // A check that did not run leaves values without flags, so it is named here and never looks passed.
-            template?.let { remember(it) { Metrics.leftOut(it) } }?.let { left ->
+            leftOut?.let { left ->
                 if (left.metrics.isNotEmpty()) StatLine(stringResource(Res.string.device_metrics_left_out), spokenList(left.metrics, listSeparator()))
                 if (left.checks.isNotEmpty()) StatLine(stringResource(Res.string.device_checks_not_run), spokenList(left.checks, listSeparator()))
             }

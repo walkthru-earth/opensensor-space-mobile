@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.history.Metrics
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
@@ -334,7 +335,7 @@ fun TodayContent(
                                     transport = snapshot.transport,
                                     level = level,
                                     pairingRepair = snapshot.needsPairingRepair,
-                                    template = state.capabilities.thing?.template,
+                                    leftOut = state.capabilities.thing?.template?.let { remember(it) { Metrics.leftOut(it) } },
                                 )
                             }
                         }
