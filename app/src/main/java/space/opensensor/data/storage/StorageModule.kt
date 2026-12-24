@@ -28,6 +28,7 @@ import space.opensensor.net.DiskBlockStore
 import space.opensensor.net.OkHttpRangeEngine
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.storage.AtomicFiles
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.JvmAtomicFiles
 import space.opensensor.storage.JvmStorageTree
@@ -201,10 +202,11 @@ object StorageModule {
     /**
      * The shared History start (#125). The janitor sweeps once per process start, then the feed block
      * quota applies even when the sweep failed, then the backfill and the derive the app start hands in,
-     * with the template gate and the template href fetch beside them.
+     * with the template gate and the template href fetch beside them. The first step waits for the
+     * database, so nothing is swept, indexed or derived while it cannot open.
      */
     @Provides
     @Singleton
-    fun provideHistoryStartup(orchestrator: HistoryOrchestrator, janitor: StorageJanitor, blocks: BlockCache, templateHrefs: TemplateHrefs): HistoryStartup =
-        HistoryStartup(orchestrator, { janitor.run() }, { blocks.enforce() }, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs::run)
+    fun provideHistoryStartup(orchestrator: HistoryOrchestrator, janitor: StorageJanitor, blocks: BlockCache, templateHrefs: TemplateHrefs, database: DatabaseGate): HistoryStartup =
+        HistoryStartup(orchestrator, { database.awaitOpen(); janitor.run() }, { blocks.enforce() }, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs::run)
 }

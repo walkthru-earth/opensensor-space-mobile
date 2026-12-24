@@ -249,7 +249,8 @@ class DevicesBridge internal constructor(
 
     /**
      * Done once the first read of the saved records answered. A sensor opened before is refused,
-     * because the continuity check needs its saved identity. A failed read lists no saved sensor and
+     * because the continuity check needs its saved identity. The read waits for the database, so while
+     * that cannot open every sensor is refused and nothing syncs. A failed read lists no saved sensor and
      * deletes nothing, since a save never removes a record (#394).
      */
     private val read = CompletableDeferred<Unit>()

@@ -107,7 +107,6 @@ import space.opensensor.setup.resources.setup_name_title
 import space.opensensor.setup.resources.setup_name_too_long
 import space.opensensor.setup.resources.setup_next
 import space.opensensor.setup.resources.setup_pairing
-import space.opensensor.setup.resources.setup_retry
 import space.opensensor.setup.resources.setup_site_title
 import space.opensensor.setup.resources.setup_skip
 import space.opensensor.setup.resources.setup_stay
@@ -115,6 +114,8 @@ import space.opensensor.setup.resources.setup_title
 import space.opensensor.setup.resources.setup_unsupported
 import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
+import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * The setup wizard, full screen with no bottom bar. It walks the sensor's [SetupPlan], read from its
@@ -257,7 +258,7 @@ private fun LoadingCard(config: DeviceConfigUiState?, onConfigAction: (DeviceCon
         InfoNote(stringResource(Res.string.setup_waiting))
         if (config?.location?.result == DeviceLocationResult.FAILED && config.location.working.not()) {
             TextButton(onClick = { onConfigAction(DeviceConfigAction.Refresh) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(Res.string.setup_retry))
+                Text(stringResource(SharedRes.string.action_try_again))
             }
         }
     }
@@ -280,7 +281,7 @@ private fun LazyListScope.findItems(s: SetupUiState, controller: SetupController
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     WarningNote(stringResource(failureText(failure)))
                 }
-                TextButton(onClick = controller::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(Res.string.setup_retry)) }
+                TextButton(onClick = controller::retry, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(SharedRes.string.action_try_again)) }
             }
         }
     }
@@ -412,7 +413,7 @@ private fun SetupNav(s: SetupUiState, config: DeviceConfigUiState?, controller: 
                     WarningNote(stringResource(Res.string.setup_ack_failed))
                 }
                 TextButton(onClick = { controller.retryAck(ack, liveForms) }, enabled = mayLeave, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(Res.string.setup_retry))
+                    Text(stringResource(SharedRes.string.action_try_again))
                 }
             }
         }

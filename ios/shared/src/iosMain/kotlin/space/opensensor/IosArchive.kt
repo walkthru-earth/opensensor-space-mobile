@@ -52,6 +52,7 @@ import space.opensensor.settings.OldFilesResult
 import space.opensensor.settings.StorageControls
 import space.opensensor.settings.StorageUsage
 import space.opensensor.storage.AtomicFiles
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.IosAtomicFiles
 import space.opensensor.storage.IosStorageBudget
@@ -74,6 +75,12 @@ internal object IosArchive {
 
     /** The shared Room tables in `Application Support/database/opensensor.db`, after the one time receipt import. */
     private val database by lazy { IosArchiveDatabase(store, "$base/database") }
+
+    /**
+     * Opens the database for the whole app. While it cannot open, the shell shows one message, the saved
+     * sensors stay unread, and the History start and Auto-sync do nothing.
+     */
+    val gate: DatabaseGate get() = database.gate
     val index: ArchiveIndex get() = database.index
     private val clockAnchorsRoot get() = store.finalRoot + "-clock-anchors"
     val clockAnchors by lazy { IosClockAnchorStore(clockAnchorsRoot) }
@@ -148,10 +155,10 @@ internal object IosArchive {
 
     /**
      * The shared History start (#125). The janitor and the feed block quota first, then the backfill,
-     * then [deriver], and again whenever a record waits for its index. [startIndexRepair]
-     * starts it once.
+     * then [deriver], and again whenever a record waits for its index. The first step waits for [gate].
+     * [startIndexRepair] starts it once.
      */
-    val historyStartup by lazy { HistoryStartup(history, { janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
+    val historyStartup by lazy { HistoryStartup(history, { gate.awaitOpen(); janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
 
     /** The one template gate of the process, which [historyStartup] watches. */
     private val templateRederive by lazy { TemplateRederive(index, log = ::println) }

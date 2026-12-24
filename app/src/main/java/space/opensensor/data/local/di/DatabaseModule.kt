@@ -23,6 +23,7 @@ import space.opensensor.data.local.database.PrunedFileDao
 import space.opensensor.data.local.database.SensorInstallationDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.local.database.ThingSourceDao
+import space.opensensor.data.local.database.appDatabaseGate
 import space.opensensor.data.local.database.openAppDatabase
 import space.opensensor.data.local.security.LanCredentialStore
 import space.opensensor.data.local.security.LanTokenCipher
@@ -31,6 +32,7 @@ import space.opensensor.data.local.security.SecureKnownDeviceDao
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSources
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Singleton
 
 @Module
@@ -101,4 +103,9 @@ class DatabaseModule {
     @Provides
     @Singleton
     fun provideAppDatabase(@ApplicationContext appContext: Context): AppDatabase = openAppDatabase(appContext)
+
+    /** Everything that reads the database without a screen asking for it goes through this gate first. */
+    @Provides
+    @Singleton
+    fun provideDatabaseGate(@ApplicationContext appContext: Context, db: AppDatabase): DatabaseGate = appDatabaseGate(appContext, db)
 }

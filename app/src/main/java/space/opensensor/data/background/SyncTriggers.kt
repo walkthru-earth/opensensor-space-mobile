@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import space.opensensor.data.coroutines.ApplicationScope
 import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -60,6 +61,7 @@ class SyncTriggers @Inject constructor(
     private val scheduler: AutoSyncScheduler,
     private val presence: CompanionPresence,
     private val advertScan: AdvertFlagScan,
+    private val database: DatabaseGate,
 ) {
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -109,6 +111,7 @@ class SyncTriggers @Inject constructor(
             Log.i(TAG, "Wi-Fi available; throttled (${(now - last) / 1000} s since the last trigger)")
             return
         }
+        if (!database.tryOpen()) return
         val lanDevices = knownDeviceDao.autoSyncLanCount()
         if (lanDevices == 0) {
             Log.i(TAG, "Wi-Fi available; no Auto-sync device has a LAN token, nothing to do")

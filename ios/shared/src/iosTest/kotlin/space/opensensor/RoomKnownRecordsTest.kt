@@ -1,12 +1,20 @@
 package space.opensensor
 
 import androidx.room.Room
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpoch
 import space.opensensor.data.local.database.ThingEpochDao
+import space.opensensor.storage.DatabaseGate
+import space.opensensor.storage.DatabaseState
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -150,5 +158,25 @@ class RoomKnownRecordsTest {
 
         assertEquals(setOf("st-new", "st-mid", "st-old"), failing.things(kitchen.lowercase()).toSet())
         assertEquals(emptyList(), failing.things(porch))
+    }
+
+    @Test
+    fun whileTheDatabaseCannotOpenASensorIsRefusedAndNothingIsSaved() = runBlocking {
+        db.knownDeviceDao().upsert(KnownDevice(kitchen, "Kitchen", "st-kitchen", "aabbccddeeff", null, 20, 20))
+        var broken = true
+        val gate = DatabaseGate(open = { if (broken) error("cannot open") })
+        val bridge = DevicesBridge(
+            CompanionState(), emptyFlow(), RoomKnownRecords(db.knownDeviceDao(), db.thingEpochDao(), gate::awaitOpen),
+            { 30 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+            forgetScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+        gate.state.first { it is DatabaseState.Failed }
+        assertEquals(false, bridge.sensorOpened(porch, "Porch", "st-porch", "112233445566").accepted)
+        assertEquals(listOf(kitchen), db.knownDeviceDao().allByLastConnected().map { it.address })
+
+        broken = false
+        gate.tryOpen()
+        withTimeout(10_000) { bridge.known.first { it.isNotEmpty() } }
+        assertEquals(listOf(kitchen), bridge.known.value.map { it.peripheral })
     }
 }

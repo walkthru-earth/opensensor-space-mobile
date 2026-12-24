@@ -86,7 +86,6 @@ import space.opensensor.files.resources.fm_rows_next
 import space.opensensor.files.resources.fm_rows_page
 import space.opensensor.files.resources.fm_rows_previous
 import space.opensensor.files.resources.fm_rows_range
-import space.opensensor.files.resources.fm_rows_retry
 import space.opensensor.files.resources.fm_rows_unavailable
 import space.opensensor.files.resources.fm_sequence
 import space.opensensor.files.resources.fm_size
@@ -105,6 +104,7 @@ import space.opensensor.files.resources.history_of
 import space.opensensor.files.resources.row_groups
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.notif_device
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -311,7 +311,7 @@ private fun RowsCard(state: RowsState, onPage: (Long) -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     IconButton(onClick = { onPage(state.from) }) {
-                        Icon(AppIcons.Refresh, contentDescription = stringResource(Res.string.fm_rows_retry))
+                        Icon(AppIcons.Refresh, contentDescription = stringResource(SharedRes.string.action_try_again))
                     }
                 }
                 return@SectionCard

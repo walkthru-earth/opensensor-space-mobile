@@ -7,15 +7,28 @@ import androidx.room.useWriterConnection
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey
+import platform.Foundation.NSFileSystemFreeSize
+import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 
-/**
- * The database file at [path]. Its directory is created first, as SQLite does not create one, with the
- * archive's protection class (readable after the first unlock, so a sync that runs while the phone is
- * locked can still write) and excluded from backups like the files the index describes.
- */
+/** The database file at [path]. [prepareDatabaseDirectory] must run before the first read. */
+internal fun buildAppDatabase(path: String): AppDatabase = AppDatabase.configured(Room.databaseBuilder<AppDatabase>(name = path))
+
+/** [buildAppDatabase] with its directory made. */
 fun openAppDatabase(path: String): AppDatabase {
+    prepareDatabaseDirectory(path)
+    return buildAppDatabase(path)
+}
+
+/**
+ * Creates the directory of the database at [path], as SQLite does not create one, with the
+ * archive's protection class (readable after the first unlock, so a sync that runs while the phone is
+ * locked can still write) and excluded from backups like the files the index describes. Throws when it
+ * cannot, as on a full disk.
+ */
+internal fun prepareDatabaseDirectory(path: String) {
     val dir = path.substringBeforeLast('/', missingDelimiterValue = "")
     if (dir.isNotEmpty()) {
         val fm = NSFileManager.defaultManager
@@ -25,7 +38,13 @@ fun openAppDatabase(path: String): AppDatabase {
         }
         NSURL.fileURLWithPath(dir, isDirectory = true).setResourceValue(true, NSURLIsExcludedFromBackupKey, null)
     }
-    return AppDatabase.configured(Room.databaseBuilder<AppDatabase>(name = path))
+}
+
+/** Bytes the volume that holds [path] has left, or plenty when iOS does not say. */
+internal fun volumeFreeBytes(path: String): Long {
+    val attributes = NSFileManager.defaultManager.attributesOfFileSystemForPath(path.substringBeforeLast('/'), null)
+        ?: NSFileManager.defaultManager.attributesOfFileSystemForPath(NSHomeDirectory(), null)
+    return (attributes?.get(NSFileSystemFreeSize) as? NSNumber)?.longLongValue ?: Long.MAX_VALUE
 }
 
 /**

@@ -184,7 +184,6 @@
     <string name="site_read_failed">تعذّرت قراءة بيانات الموقع.</string>
     <string name="site_failed">لم تُحفظ بيانات الموقع.</string>
     <string name="site_not_confirmed">لم يؤكد المستشعر بيانات الموقع.</string>
-    <string name="site_retry">حاول مجددًا</string>
     <string name="site_error_too_long">طويل جدًا. الحد الأقصى %1$d بايت.</string>
     <string name="site_error_control">لا يُسمح بأحرف التحكم المخفية.</string>
     <string name="site_error_encoding">يحتوي هذا النص على حرف غير صالح.</string>

@@ -102,6 +102,14 @@ WorkManager collection continue. Room and repository flows update visible screen
 manual reload. A screen refreshes device state after reconnect, when its request key changes,
 or when the user requests it. Compose recomposition only renders the latest state.
 
+### When the saved sensors cannot open
+
+`AppShell` takes the app's `DatabaseGate`. While the database cannot open, `DatabaseProblemScreen` covers the app
+with one message for a full phone, a file from a newer app or anything else, what the person can do, and that
+nothing was deleted. Try again opens it again, and so does one quiet try each time the app returns to the screen.
+There is no button that resets or deletes. See the public map opens Discover, which works without the user's own
+sensors, and every other page shows the message until the database opens (`DatabaseProblemTest`).
+
 ## Detail levels (`DetailLevel`, DataStore)
 
 | Level | Shows | Notes |

@@ -258,7 +258,8 @@ class BackgroundRunHandle internal constructor(val total: Int, private val job: 
  * [browse] looks for `_ossync._tcp` for up to the timeout and answers with service names and their
  * TXT things. [sync] opens one sensor (over Wi-Fi when the service name is given, otherwise its
  * bonded peripheral), collects the missing files, closes it and answers. [isOwned] is true while the
- * user holds a link to that sensor.
+ * user holds a link to that sensor. [canRecord] tries the database once, and a run that could not
+ * record its files ends quietly with no retry before it opens any link.
  */
 class BackgroundSyncBridge internal constructor(
     private val devices: DevicesBridge,
@@ -268,6 +269,7 @@ class BackgroundSyncBridge internal constructor(
     private val sync: (id: String, wifiName: String?, done: (BackgroundStepResult) -> Unit) -> Unit,
     private val isOwned: (id: String) -> Boolean,
     private val log: (String) -> Unit,
+    private val canRecord: suspend () -> Boolean,
 ) {
     private var running: Job? = null
 
@@ -304,6 +306,11 @@ class BackgroundSyncBridge internal constructor(
         }
         val runner = BackgroundSyncRunner(gateway, log = log)
         val job = scope.launch {
+            if (!canRecord()) {
+                log("auto-sync skipped, the database is not open")
+                done(summary(BackgroundSyncReport(emptyList())))
+                return@launch
+            }
             val report = runner.run(devices = chosen)
             settings.markRun(IosAutoSync.finished(report))
             done(summary(report))

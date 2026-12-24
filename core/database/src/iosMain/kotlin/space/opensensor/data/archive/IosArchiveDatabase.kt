@@ -1,5 +1,6 @@
 package space.opensensor.data.archive
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -14,29 +15,44 @@ import space.opensensor.archive.IosArchiveStore
 import space.opensensor.archive.LegacyReceiptImport
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
+import space.opensensor.data.history.DaySpan
 import space.opensensor.data.history.DerivedDays
 import space.opensensor.data.history.HistoryTiers
+import space.opensensor.data.history.Resolution
+import space.opensensor.data.history.TierBucket
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
+import space.opensensor.data.local.database.buildAppDatabase
 import space.opensensor.data.local.database.checkpointDurably
-import space.opensensor.data.local.database.openAppDatabase
+import space.opensensor.data.local.database.databaseGate
+import space.opensensor.data.local.database.prepareDatabaseDirectory
+import space.opensensor.data.local.database.volumeFreeBytes
 import space.opensensor.data.sync.ListCursorState
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.ThingPlace
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.data.sync.ThingSources
+import space.opensensor.storage.DatabaseGate
+import space.opensensor.storage.DatabaseState
 
 /**
  * The iOS [index], [pruned] marks, list [cursors], Thing [sources] and derived [tiers], the shared Room tables in `<dir>/opensensor.db`. The database opens
  * on first use, and the first call of any port waits for [LegacyReceiptImport] to finish, so no
  * reader sees the index before the older receipts are in. Only the first pass checkpoints the database,
  * before it writes [IMPORT_MARKER]. Once [IMPORT_SETTLED] exists no launch walks the archive or
- * checkpoints. A failed import throws to that caller and runs again on the next call.
+ * checkpoints. A failed import throws to that caller and runs again on the next call. A flow does not
+ * throw it, it closes the [gate] and goes on after the next open.
  */
 class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
-    private val database: AppDatabase by lazy { openAppDatabase("$dir/${AppDatabase.FILE_NAME}") }
+    private val path = "$dir/${AppDatabase.FILE_NAME}"
+    private val database: AppDatabase by lazy { buildAppDatabase(path) }
+
+    /** Opens the database for every reader. Each flow here waits for it, and a suspend call throws when it cannot open. */
+    val gate: DatabaseGate by lazy {
+        databaseGate(database, path, freeBytes = { volumeFreeBytes(path) }, log = ::println, prepare = { prepareDatabaseDirectory(path) }, alsoFails = { it is ReceiptImportFailed })
+    }
     private val rooms by lazy { RoomArchiveIndex(database.archivedFileDao()) to RoomPrunedFiles(database.prunedFileDao()) }
     private val import = LegacyReceiptImport(store, "$dir/$IMPORT_MARKER", "$dir/$IMPORT_SETTLED")
     private val imported = MutableStateFlow(false)
@@ -47,10 +63,18 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     private suspend fun roomPruned(): PrunedFiles = ready().second
 
     private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> {
+        // The first open also makes the directory. Room's own error reaches the caller when it failed.
+        if (gate.state.value == DatabaseState.Opening) gate.tryOpen()
         if (!imported.value) {
             importLock.withLock {
                 if (!imported.value) {
-                    import.run(rooms.first, rooms.second) { database.checkpointDurably() }
+                    try {
+                        import.run(rooms.first, rooms.second) { database.checkpointDurably() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw ReceiptImportFailed(e)
+                    }
                     imported.value = true
                 }
             }
@@ -58,7 +82,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
         return rooms
     }
 
-    private fun <T> after(select: (ArchiveIndex) -> Flow<T>): Flow<T> = flow { emitAll(select(room())) }
+    private fun <T> after(select: (ArchiveIndex) -> Flow<T>): Flow<T> = gate.whileOpen(flow { emitAll(select(room())) })
 
     val index: ArchiveIndex = object : ArchiveIndex {
         override fun observeAll(): Flow<List<ArchiveRecord>> = after { it.observeAll() }
@@ -82,7 +106,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     }
 
     val pruned: PrunedFiles = object : PrunedFiles {
-        override fun observeAll(): Flow<List<PrunedFile>> = flow { emitAll(roomPruned().observeAll()) }
+        override fun observeAll(): Flow<List<PrunedFile>> = gate.whileOpen(flow { emitAll(roomPruned().observeAll()) })
         override suspend fun forThing(thing: String): List<PrunedFile> = roomPruned().forThing(thing)
         override suspend fun put(file: PrunedFile) = roomPruned().put(file)
         override suspend fun remove(key: ArchiveKey) = roomPruned().remove(key)
@@ -109,7 +133,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
 
     /** Each own fixed Thing's saved cell, for its pin on Discover (#226). */
     val places: ThingPlaces = object : ThingPlaces {
-        override fun observeAll(): Flow<List<ThingPlace>> = flow { ready(); emitAll(roomPlaces.observeAll()) }
+        override fun observeAll(): Flow<List<ThingPlace>> = gate.whileOpen(flow { ready(); emitAll(roomPlaces.observeAll()) })
         override suspend fun put(place: ThingPlace) = ready().let { roomPlaces.put(place) }
         override suspend fun remove(thing: String) = ready().let { roomPlaces.remove(thing) }
     }
@@ -117,7 +141,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     /**
      * The known sensors of My devices, the table Android keeps (#303). The LAN token column stays
      * empty, the token stays in the Keychain. Read without waiting for the receipt import, so the
-     * bridge that starts the app never blocks on it.
+     * bridge that starts the app never blocks on it. Its reader waits for [gate] first.
      */
     val knownDevices: KnownDeviceDao get() = database.knownDeviceDao()
 
@@ -131,12 +155,22 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     val derivedDays: DerivedDays by lazy { RoomDerivedDays(database.metricBucketDao(), database.derivedDayDao()) }
 
     /** The History tiers over `metric_bucket`, the same table Android reads. */
-    val tiers: HistoryTiers by lazy { RoomHistoryTiers(database.metricBucketDao()) }
+    val tiers: HistoryTiers by lazy {
+        val room = RoomHistoryTiers(database.metricBucketDao())
+        object : HistoryTiers {
+            override fun observe(thing: String, metricId: String, tier: Resolution, fromS: Long, toS: Long): Flow<List<TierBucket>> =
+                gate.whileOpen(room.observe(thing, metricId, tier, fromS, toS))
+            override fun observeDays(thing: String): Flow<DaySpan> = gate.whileOpen(room.observeDays(thing))
+            override fun observeMetricsWithData(thing: String): Flow<Set<String>> = gate.whileOpen(room.observeMetricsWithData(thing))
+        }
+    }
 
     /** Closes the database, for tests. The app keeps it open for the life of the process. */
     fun close() {
         database.close()
     }
+
+    private class ReceiptImportFailed(cause: Exception) : Exception(cause)
 
     companion object {
         /**

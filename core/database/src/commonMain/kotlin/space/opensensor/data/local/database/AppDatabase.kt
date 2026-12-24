@@ -27,13 +27,13 @@ import kotlinx.coroutines.IO
  *
  * There is no destructive fallback. `sensor_installation` holds what a person typed or scanned, and
  * published builds go back to version 1, so each step stays and a version with no step
- * fails to open instead of losing rows.
+ * fails to open instead of losing rows. [databaseGate] turns that into one message on both phones.
  * `metric_bucket` and `derived_day` are caches of the archive that `HistoryDeriver` rebuilds.
  */
 @ConstructedBy(AppDatabaseConstructor::class)
 @Database(
     entities = [KnownDevice::class, ArchivedFile::class, MetricBucket::class, DerivedDay::class, ThingEpoch::class, SensorInstallation::class, PrunedFileEntity::class, ListCursorEntity::class, ThingSourceEntity::class, ThingPlaceEntity::class],
-    version = 8,
+    version = AppDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
 )
@@ -50,6 +50,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun thingPlaceDao(): ThingPlaceDao
 
     companion object {
+        /** The schema version this build writes. */
+        const val VERSION: Int = 8
+
         /** The file name on both phones. */
         const val FILE_NAME: String = "opensensor.db"
 

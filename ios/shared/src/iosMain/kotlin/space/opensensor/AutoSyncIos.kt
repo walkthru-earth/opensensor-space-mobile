@@ -42,4 +42,4 @@ fun backgroundSyncBridge(
     sync: (id: String, wifiName: String?, done: (BackgroundStepResult) -> Unit) -> Unit,
     isOwned: (id: String) -> Boolean,
     log: (String) -> Unit,
-): BackgroundSyncBridge = BackgroundSyncBridge(devices, settings, MainScope(), browse, sync, isOwned, log)
+): BackgroundSyncBridge = BackgroundSyncBridge(devices, settings, MainScope(), browse, sync, isOwned, log, IosArchive.gate::tryOpen)

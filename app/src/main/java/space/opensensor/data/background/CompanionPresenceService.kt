@@ -7,12 +7,15 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 
 /**
@@ -36,7 +39,9 @@ class CompanionPresenceService : CompanionDeviceService() {
 
     @Inject lateinit var knownDeviceDao: KnownDeviceDao
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Inject lateinit var database: DatabaseGate
+
+    private val scope = presenceScope(Dispatchers.IO)
 
     override fun onDestroy() {
         scope.cancel()
@@ -88,6 +93,10 @@ class CompanionPresenceService : CompanionDeviceService() {
 
     private fun appeared(address: String) {
         scope.launch {
+            if (!database.tryOpen()) {
+                Log.w(TAG, "appeared, but the database is not open; ignoring")
+                return@launch
+            }
             val known = knownDeviceDao.get(address)
             when {
                 known == null -> Log.i(TAG, "$address appeared but is not a known device; ignoring")
@@ -104,3 +113,8 @@ class CompanionPresenceService : CompanionDeviceService() {
         private const val TAG = "CompanionPresence"
     }
 }
+
+/** The service's scope. A failure is logged by class name, where it would otherwise end the process. */
+internal fun presenceScope(dispatcher: CoroutineDispatcher): CoroutineScope = CoroutineScope(
+    SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> Log.e("CompanionPresence", "presence work failed: ${e::class.simpleName}") },
+)

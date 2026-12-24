@@ -142,7 +142,7 @@ private class DiscoverHolder(known: Flow<List<KnownRecord>>, linked: Flow<Set<St
             nowNs = { (NSDate().timeIntervalSince1970 * 1e9).toLong() },
             metrics = { thing -> MetricCatalog.shared.observe(thing, IosArchive.index) },
         )
-        followPhone(controller, viewModelScope, ports)
+        followPhone(controller, viewModelScope, ports, IosArchive.gate)
     }
 }
 
@@ -228,6 +228,7 @@ internal fun AppRoot(
     CompositionLocalProvider(LocalMapNetwork provides showPublic) {
         OpenSensorTheme {
             AppShell(
+                database = IosArchive.gate,
                 entries = { nav ->
                     entry<DiscoverKey> {
                         DiscoverEntry(devices = devices, level = level, units = units, onAddSensor = { nav.openSetup() })

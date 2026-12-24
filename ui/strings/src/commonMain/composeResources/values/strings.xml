@@ -20,6 +20,17 @@
     <string name="conn_disconnected">Not connected</string>
     <string name="action_not_now">Not now</string>
     <string name="action_back">Back</string>
+    <string name="action_try_again">Try again</string>
+    <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
+    <string name="database_full_title">This phone is full</string>
+    <string name="database_full_body">Remove some photos, videos or apps, then try again.</string>
+    <string name="database_newer_title">Update the app</string>
+    <string name="database_newer_body">Your saved sensors come from a newer version of this app. Install the latest version, then open the app again.</string>
+    <string name="database_other_title">Your saved sensors did not open</string>
+    <string name="database_other_body">Try again. If that does not help, restart your phone.</string>
+    <string name="database_safe">Nothing was deleted. Your recordings on this phone and on the sensor did not change. Keep the app installed, because removing it also removes what it saved on this phone.</string>
+    <string name="database_still">It still did not open.</string>
+    <string name="database_map">See the public map</string>
     <!-- Opens or closes a hidden value or a section of text. -->
     <string name="action_show">Show</string>
     <string name="action_hide">Hide</string>

@@ -12,7 +12,6 @@
     <string name="setup_find_empty">No sensors found yet</string>
     <string name="setup_added">Added</string>
     <string name="setup_pairing">Pairing</string>
-    <string name="setup_retry">Try again</string>
     <string name="setup_fail_update">Update firmware to add this sensor.</string>
     <string name="setup_fail_pairing">Pairing did not finish. Try again.</string>
     <string name="setup_fail_unreachable">Could not reach the sensor. Move closer.</string>

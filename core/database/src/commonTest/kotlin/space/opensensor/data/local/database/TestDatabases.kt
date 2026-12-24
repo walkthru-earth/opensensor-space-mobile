@@ -14,3 +14,6 @@ expect fun fileBytes(path: String): ByteArray
 
 /** Removes [dir] and everything below it. */
 expect fun deleteTempDir(dir: String)
+
+/** Replaces the file at [path] with [bytes]. */
+expect fun writeFile(path: String, bytes: ByteArray)

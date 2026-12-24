@@ -27,6 +27,7 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BottomBarTab
 import space.opensensor.designsystem.BrandBottomBar
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.strings.resources.Res
 import space.opensensor.strings.resources.nav_settings
 import space.opensensor.strings.resources.tab_discover
@@ -44,11 +45,15 @@ import space.opensensor.strings.resources.tab_my_devices
  * Event. A screen that must take Back first, such as the open Discover sheet, registers its own
  * `NavigationBackHandler`, which wins because handlers run last in, first out.
  *
+ * While [database] cannot open, one message covers the app ([DatabaseProblemScreen]). From there the
+ * person can go to Discover, which works without it. Every other page shows the message until it opens.
+ *
  * [entries] supplies each platform's screens until they move to common. [bottomBar] defaults to
  * [ShellBottomBar].
  */
 @Composable
 fun AppShell(
+    database: DatabaseGate,
     entries: EntryProviderScope<NavKey>.(TabNavigator) -> Unit,
     modifier: Modifier = Modifier,
     bottomBar: @Composable (TabNavigator) -> Unit = { ShellBottomBar(it) },
@@ -65,15 +70,21 @@ fun AppShell(
         )
     }
 
+    val notice = rememberDatabaseNotice(database)
+
     // Navigation 3 keeps each decorated entry while its key stays on the stack, so the content built
     // on first composition would hold the values [entries] captured then (settings still unread, say).
     // Each entry's content therefore looks itself up again in the latest [entries] when it composes.
     val latestEntries by rememberUpdatedState(entries)
-    val provider: (NavKey) -> NavEntry<NavKey> = remember(nav) {
+    val provider: (NavKey) -> NavEntry<NavKey> = remember(nav, notice) {
         { key ->
             val built = entryProvider<NavKey> { latestEntries(nav) }(key)
             NavEntry(key, contentKey = built.contentKey, metadata = built.metadata) { current ->
-                entryProvider<NavKey> { latestEntries(nav) }(current).Content()
+                val failed = notice.failed
+                when {
+                    current is DiscoverKey || notice.open -> entryProvider<NavKey> { latestEntries(nav) }(current).Content()
+                    failed != null -> DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain, onMap = null)
+                }
             }
         }
     }
@@ -89,13 +100,19 @@ fun AppShell(
         }
     }
 
+    val failed = notice.failed
+    if (failed != null && notice.coversApp) {
+        DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain, onMap = notice::showMap, modifier = modifier)
+        return
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         // Screens own their top insets. Only the bar's height is passed down, and consumed so a
         // screen's own Scaffold does not add the navigation bar inset a second time.
         contentWindowInsets = WindowInsets(0),
-        bottomBar = { if (nav.showsBottomBar) bottomBar(nav) },
+        bottomBar = { if (nav.showsBottomBar || !notice.open) bottomBar(nav) },
     ) { padding ->
         NavDisplay(
             entries = nav.visibleTabs.flatMap { entriesByTab.getValue(it) },

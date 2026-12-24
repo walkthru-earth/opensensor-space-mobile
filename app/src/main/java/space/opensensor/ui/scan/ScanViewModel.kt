@@ -62,6 +62,7 @@ import space.opensensor.devices.ScanProblem
 import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.WifiSensor
 import space.opensensor.model.BoardTemplate
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.permissions.LanPermission
 import space.opensensor.ui.permissions.hasBluetoothPermissions
 import javax.inject.Inject
@@ -93,6 +94,7 @@ class ScanViewModel @Inject constructor(
     settings: AppSettings,
     setupWatch: ThingSetupWatch,
     demoDevices: DemoDevices,
+    database: DatabaseGate,
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
@@ -124,7 +126,7 @@ class ScanViewModel @Inject constructor(
 
     /** Room behind the shared known-device port. The token ciphertext never leaves this class. */
     private val knownStore = object : KnownDeviceStore {
-        override val devices: Flow<List<KnownSensor>> = knownDeviceDao.observeAll().map { rows ->
+        override val devices: Flow<List<KnownSensor>> = database.whileOpen(knownDeviceDao.observeAll()).map { rows ->
             rows.map { KnownSensor(it.address, it.name, it.thing, it.lastSeenEpochMs, hasWifiAccess = it.hasLanToken) }
         }
     }
@@ -148,7 +150,7 @@ class ScanViewModel @Inject constructor(
         }
     }
 
-    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch)
+    private val controller = DevicesController(viewModelScope, knownStore, radio, database.whileOpen(summaries), collect, setupWatch)
     val state: StateFlow<DevicesUiState> get() = controller.state
 
     /** The controller's one shot automatic setup opens (#272), collected by My devices while it shows. */

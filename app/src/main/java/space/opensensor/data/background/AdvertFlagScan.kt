@@ -32,6 +32,7 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.data.protocol.DeviceUuids
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,6 +60,7 @@ class AdvertFlagScan @Inject constructor(
     private val knownDeviceDao: KnownDeviceDao,
     private val transportFactory: TransportFactory,
     private val scheduler: AutoSyncScheduler,
+    private val database: DatabaseGate,
 ) {
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val registration = Mutex()
@@ -148,6 +150,7 @@ class AdvertFlagScan @Inject constructor(
             Log.d(TAG, "match lost for ${results.size} device(s)")
             return
         }
+        if (!database.tryOpen()) return
         val now = System.currentTimeMillis()
         for (result in results) {
             val address = result.device?.address?.uppercase() ?: continue

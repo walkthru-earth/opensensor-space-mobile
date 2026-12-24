@@ -6,6 +6,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSData
@@ -18,14 +19,19 @@ import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.IosArchiveStore
 import space.opensensor.archive.PrunedFile
 import space.opensensor.data.local.database.AppDatabase
+import space.opensensor.data.local.database.ThingPlaceEntity
 import space.opensensor.data.local.database.checkpointDurably
 import space.opensensor.data.local.database.deleteTempDir
+import space.opensensor.data.local.database.fileBytes
 import space.opensensor.data.local.database.newTempDir
 import space.opensensor.data.local.database.openAppDatabase
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.ThingPlace
+import space.opensensor.storage.DatabaseProblem
+import space.opensensor.storage.DatabaseState
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
@@ -100,6 +106,10 @@ class IosArchiveDatabaseTest {
 
             IosArchiveDatabase(store, dir).apply {
                 assertFails { index.get(ArchiveKey(thing, name)) }
+                // A screen's flow waits instead of throwing into its scope, where it would end the app.
+                val records = backgroundScope.async { index.observeAll().first() }
+                gate.state.first { it is DatabaseState.Failed }
+                assertFalse(records.isCompleted)
                 close()
             }
             assertFalse(fm.fileExistsAtPath("$dir/${IosArchiveDatabase.IMPORT_MARKER}"))
@@ -142,6 +152,37 @@ class IosArchiveDatabaseTest {
             assertEquals(listOf(place), places.observeAll().first())
             places.remove(thing)
             assertEquals(emptyList(), places.observeAll().first())
+            close()
+        }
+    }
+
+    @Test
+    fun readersWaitWhileTheFileCannotOpenAndGoOnAfterASecondTry() = runTest {
+        val path = "$dir/${AppDatabase.FILE_NAME}"
+        openAppDatabase(path).apply {
+            thingPlaceDao().put(ThingPlaceEntity(thing, "cell", 1L, false))
+            close()
+        }
+        fun version(value: Int) = BundledSQLiteDriver().open(path).run {
+            execSQL("PRAGMA user_version = $value")
+            close()
+        }
+        version(AppDatabase.VERSION + 1)
+        val before = fileBytes(path)
+        IosArchiveDatabase(store, dir).apply {
+            // Every flow a screen collects without its own error handling, where a throw ends the app.
+            val places = backgroundScope.async { places.observeAll().first() }
+            val records = backgroundScope.async { index.observeAll().first() }
+            val days = backgroundScope.async { tiers.observeDays(thing).first() }
+            assertEquals<DatabaseState>(DatabaseState.Failed(DatabaseProblem.NEWER_VERSION), gate.state.first { it is DatabaseState.Failed })
+            assertTrue(listOf(places, records, days).none { it.isCompleted })
+            assertContentEquals(before, fileBytes(path))
+
+            version(AppDatabase.VERSION)
+            assertTrue(gate.tryOpen())
+            assertEquals(listOf("cell"), places.await().map { it.cell })
+            assertEquals(emptyList(), records.await())
+            days.await()
             close()
         }
     }

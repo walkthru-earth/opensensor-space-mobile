@@ -156,9 +156,7 @@
     <string name="fm_rows_previous">Previous rows</string>
     <string name="fm_rows_next">Next rows</string>
     <string name="fm_rows_unavailable">Rows could not be read</string>
-    <string name="fm_rows_retry">Try again</string>
     <!-- Files screen, the button on the failed file list that asks the sensor again. -->
-    <string name="files_retry">Try again</string>
     <!-- Files screen, shown when the phone keeps no files yet. -->
     <string name="files_empty_title">No files yet</string>
     <string name="files_empty_body">Connect a sensor and sync to keep its files here.</string>

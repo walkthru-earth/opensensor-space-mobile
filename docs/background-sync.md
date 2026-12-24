@@ -12,6 +12,11 @@
 `GlobalScope`, no alarm, no sticky service, no CPU wake lock. The one sanctioned `WAKE_LOCK` use is
 the `WifiManager.WifiLock` below.
 
+While the database cannot open, no background run starts, since nothing could record its files. `SyncWorker`,
+`DeriveWorker`, `CompanionPresenceService`, the Wi-Fi and advert receivers and the iOS `BackgroundSyncBridge` each
+try `DatabaseGate.tryOpen` once, then end with no link, no notification and no retry. The periodic schedule stays,
+so the next period tries again. On iOS the saved sensors stay unread, so `sensorOpened` also refuses every link.
+
 ## Who starts what
 
 ```mermaid

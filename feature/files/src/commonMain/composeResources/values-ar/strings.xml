@@ -201,9 +201,7 @@
     <string name="fm_rows_previous">الصفوف السابقة</string>
     <string name="fm_rows_next">الصفوف التالية</string>
     <string name="fm_rows_unavailable">تعذّرت قراءة الصفوف</string>
-    <string name="fm_rows_retry">أعد المحاولة</string>
     <!-- Files screen, the button on the failed file list that asks the sensor again. -->
-    <string name="files_retry">أعد المحاولة</string>
     <!-- Files screen, shown when the phone keeps no files yet. -->
     <string name="files_empty_title">لا توجد ملفات بعد</string>
     <string name="files_empty_body">صِل مستشعرًا وزامنه لتُحفظ ملفاته هنا.</string>

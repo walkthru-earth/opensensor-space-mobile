@@ -20,6 +20,7 @@ import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryStartup
 import space.opensensor.map.MapCache
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.MemoryPressure
 import space.opensensor.storage.RetentionPolicy
 import space.opensensor.thing.ThingKinds
@@ -60,6 +61,9 @@ class OpenSensorApplication :
     @Inject
     lateinit var settings: SettingsRepository
 
+    @Inject
+    lateinit var database: DatabaseGate
+
     // The process scope logs a failure of the startup work below instead of ending the process.
     @Inject @ApplicationScope
     lateinit var appScope: CoroutineScope
@@ -90,6 +94,7 @@ class OpenSensorApplication :
             }
         }
         appScope.launch {
+            database.awaitOpen()
             autoSyncScheduler.start(appScope)
             syncTriggers.register(appScope)
         }

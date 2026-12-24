@@ -69,7 +69,7 @@ Each feature module takes only what its screen needs.
 
 | Feature module | Depends on |
 | --- | --- |
-| `:feature:shell` | `:ui:designsystem`, `:ui:strings` |
+| `:feature:shell` | `:core:storage`, `:ui:designsystem`, `:ui:strings` |
 | `:feature:discover` | `:core:history`, `:core:publicfeed`, `:core:settings`, `:core:units`, `:ui:designsystem`, `:ui:map` |
 | `:feature:devices` | `:core:history`, `:core:settings`, `:core:sync`, `:ui:designsystem`, `:ui:permissions`, `:ui:strings` |
 | `:feature:today` | `:core:history`, `:core:settings`, `:core:sync`, `:core:units`, `:ui:designsystem` |
@@ -224,7 +224,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `history` | Metric registry, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
 | `publicfeed` | Discover feed port, the OpenAQ feed, H3 and viewport cover |
 | `units` | Display units and axis ticks |
-| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure |
+| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, and `DatabaseGate`, the state of the phone's database |
 | `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |

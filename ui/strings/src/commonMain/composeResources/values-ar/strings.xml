@@ -19,6 +19,17 @@
     <string name="conn_disconnected">غير متصل</string>
     <string name="action_not_now">ليس الآن</string>
     <string name="action_back">رجوع</string>
+    <string name="action_try_again">حاول مجددًا</string>
+    <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
+    <string name="database_full_title">مساحة الهاتف ممتلئة</string>
+    <string name="database_full_body">احذف بعض الصور أو مقاطع الفيديو أو التطبيقات، ثم حاول مجددًا.</string>
+    <string name="database_newer_title">حدّث التطبيق</string>
+    <string name="database_newer_body">المستشعرات المحفوظة من إصدار أحدث من هذا التطبيق. ثبّت أحدث إصدار، ثم افتح التطبيق من جديد.</string>
+    <string name="database_other_title">تعذر فتح المستشعرات المحفوظة</string>
+    <string name="database_other_body">حاول مجددًا. إذا لم ينجح ذلك، فأعد تشغيل هاتفك.</string>
+    <string name="database_safe">لم يُحذف أي شيء. لم تتغير تسجيلاتك على هذا الهاتف ولا على المستشعر. لا تحذف التطبيق، لأن حذفه يحذف ما حفظه على هذا الهاتف.</string>
+    <string name="database_still">ما زال لا يفتح.</string>
+    <string name="database_map">عرض الخريطة العامة</string>
     <string name="action_show">عرض</string>
     <string name="action_hide">إخفاء</string>
     <string name="state_expanded">مفتوح</string>
