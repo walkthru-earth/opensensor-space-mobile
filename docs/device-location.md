@@ -230,7 +230,7 @@ because it clears the key.
   holds its grid maths apart from Compose. `PlaceSearchField` searches the bundled GeoNames
   cities15000 list (`PlaceSearch`), written by `tools/places/make_places.py`. `LocalMapNetwork`
   carries the Settings network switch from each app root. `BaseMap(movable = false)` is a map that
-  takes no pan or zoom and fits its area again when the area changes (`MapFit`). A fit its insets leave no room for is tried again when the map grows, unless the person moved a movable map since. `MapCredits` with `basemapInfo()` credits the basemap on any map.
+  takes no pan or zoom and fits its area again when the area changes (`MapFit`). A fit its insets leave no room for is tried again when the map size changes, larger or smaller, or its insets change, unless the person moved a movable map since. `MapCredits` with `basemapInfo()` credits the basemap on any map.
 - `core/history` `CellTrackReader.observeWindow` reads one fixed window of a Thing's rows again on
   each new file, for the History track. `feature/history` `HistoryTrack` builds its cells, strip
   and legend, `HistoryTrackMap` its outlines and fit, and `HistoryTrackCard` draws it.
