@@ -17,9 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveStore
@@ -122,6 +122,30 @@ internal fun fileChartMetrics(summaries: List<FileSummary>, detailed: Boolean, c
     }
 }
 
+/** The summaries [read] gives for the files of each of [requests], read again when [templates] may resolve a file otherwise. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeFileSummaries(
+    requests: Flow<FileSummaryRequest?>,
+    catalog: MetricCatalog,
+    templates: FileTemplates,
+    read: suspend (thing: String, files: List<ArchivedFile>) -> List<FileSummary>,
+): Flow<ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>> = requests.archiveQueryResults { request ->
+    if (request == null) flowOf(null) else catalog.unionOver(templates).mapLatest { read(request.thing, request.files) }
+}
+
+/** [fileChartState] as the user's picks, the [summaries] and the boards of [templates] change. */
+internal fun observeFileChart(
+    choice: Flow<MetricSpec?>,
+    detailed: Flow<Boolean>,
+    offset: Flow<Int?>,
+    requests: Flow<FileSummaryRequest?>,
+    summaries: Flow<ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>>,
+    catalog: MetricCatalog,
+    templates: FileTemplates,
+): Flow<FileChartState> = combine(combine(choice, detailed, ::Pair), offset, requests, summaries, catalog.unionOver(templates)) { (metric, all), at, request, result, metrics ->
+    fileChartState(metric, all, at, request, result, metrics, templates)
+}
+
 internal fun fileChartState(
     choice: MetricSpec?,
     detailed: Boolean,
@@ -213,8 +237,8 @@ class FilesViewModel @AssistedInject constructor(
 
     /**
      * Summaries follow the archive: whenever the connected thing's file list changes while the chart
-     * is on, the missing files are read (cached per `(name, crc32)` in the repository, so a new sync
-     * costs only its new files).
+     * is on, the missing files are read (cached per file and board template in the repository, so a new
+     * sync costs only its new files).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val fileSummaryRequest: StateFlow<FileSummaryRequest?> = combine(fileChartOn, archiveThing) { on, thing -> thing.takeIf { on } }
@@ -226,22 +250,16 @@ class FilesViewModel @AssistedInject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val fileSummaries: StateFlow<ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>> = fileSummaryRequest.archiveQueryResults { request ->
-        if (request == null) {
-            flowOf<List<FileSummary>?>(null)
-        } else {
-            flow<List<FileSummary>?> { emit(history.fileSummaries(request.thing, request.files)) }
-        }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(null, null))
+    private val fileSummaries: StateFlow<ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>> =
+        observeFileSummaries(fileSummaryRequest, MetricCatalog.shared, FileTemplates.SERVED, history::fileSummaries).stateIn(viewModelScope, SharingStarted.Eagerly, ArchiveQueryResult<FileSummaryRequest?, List<FileSummary>>(null, null))
 
-    private val fileChart: Flow<FileChartState?> = combine(
-        fileChartOn,
-        combine(fileChartMetric, settings.detailLevel, MetricCatalog.shared.unionOver(FileTemplates.SERVED)) { metric, level, catalog -> Triple(metric, level.detailed, catalog) },
-        fileChartOffset,
-        fileSummaryRequest,
-        fileSummaries,
-    ) { on, (metric, detailed, catalog), offset, request, result ->
-        if (on) fileChartState(metric, detailed, offset, request, result, catalog) else null
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val fileChart: Flow<FileChartState?> = fileChartOn.flatMapLatest { on ->
+        if (!on) {
+            flowOf(null)
+        } else {
+            observeFileChart(fileChartMetric, settings.detailLevel.map { it.detailed }, fileChartOffset, fileSummaryRequest, fileSummaries, MetricCatalog.shared, FileTemplates.SERVED)
+        }
     }
 
     val uiState: StateFlow<FilesUiState> = combine(
