@@ -130,7 +130,7 @@ signal blue and teal) and `app/globals.css` (type and shape). The apps follow it
 | Material 3 theme | `:ui:designsystem` maps tokens to a `ColorScheme`, `Typography` and `Shapes` | Android and iOS render the same theme through Compose |
 | Fonts | Quicksand (Latin) and Cairo (Arabic), both OFL variable TTFs, Compose resources in `:ui:designsystem` with their licence texts | No runtime font download, the app works offline. Same faces and weights on Android and iOS |
 | Floating controls | `:ui:designsystem` `FloatingControls.kt` | One style for every control over content, see below |
-| Characters | Reference peacock from `public/mascots/peacock.webp`, with bundled variations in `:ui:designsystem` | Static compact portraits for live and archived air moods, guide, empty, progress and success states; original full artwork retained for welcome |
+| Characters | Reference peacock from `public/mascots/peacock.webp`, with bundled variations in `:ui:designsystem` | Static compact portraits for live and archived air moods, guide, empty, progress and success states, original full artwork retained for welcome |
 
 The [W3C Design Tokens format](https://www.designtokens.org/) (DTCG JSON) is the common way teams
 keep web, Android and iOS tokens in one file and generate code per platform. When a third
@@ -218,7 +218,7 @@ Both apps load this art from Compose resources and never fetch character images 
 Android uses coloured portraits in notification large icons and a monochrome peacock small icon,
 which the platform tints. Notification sizes remain under system control.
 
-Sources: [WHO global air quality guidelines, 2021](https://www.who.int/publications/i/item/9789240034228),
+Sources are [WHO global air quality guidelines, 2021](https://www.who.int/publications/i/item/9789240034228),
 [Mazama Science, qualitative display of air quality data](https://working-with-data.mazamascience.com/2021/03/18/qualitative-display-of-air-quality-data/),
 [South Coast AQMD accessible AQI scale](https://www.aqmd.gov/home/research/pubs-docs-reports/newsletters/may-june-july-2022/accessible-aqi-scale).
 
@@ -407,7 +407,7 @@ only draws its state.
 
 ### Platform conventions that stay native
 
-Shared screens still respect each OS where people notice:
+Shared screens still respect each OS where people notice.
 
 - System back (Android predictive back, iOS edge swipe), status and navigation bar insets.
 - Permission prompts, share and export sheets, document pickers, notifications.
@@ -483,7 +483,7 @@ Everything not listed here is shared Kotlin and behaves the same.
 | Collect all off screen | WorkManager worker with a progress notification (`SyncWorker`) | `BGContinuedProcessingTask` on iOS 26 and later. Older iOS ends the pass when the app leaves |
 | A run the user started, off screen | Foreground service | A UIKit background task. When iOS ends it the run stops as interrupted, keeps its bytes and starts again when the app is back |
 | Turn Bluetooth on | System enable dialog | Not possible for apps. The system power alert and shared copy explain it |
-| Link lost while idle | Three reconnects five seconds apart | None. The open sensor page reconnects when the app is back on screen |
+| Link lost while idle | Three reconnects five seconds apart | No retry loop. The open sensor page reconnects when the app is back on screen or the Bluetooth stack was reset ([transports.md](transports.md#lost-link-and-reconnect)) |
 | List after a sync | Read again only when a listed file is still missing | Read again after every run while the Files page is open ([sync-engine.md](sync-engine.md#ui-progress-and-terminal-state)) |
 | Bluetooth settings after a failed bond | Bluetooth settings intent | No public URL. Shared repair copy, no button |
 | Forget a sensor | Keeps the system bond | Drops the app record, Keychain access, Auto-sync and the Discover cell. The dialog says to remove the bond in iOS Settings |

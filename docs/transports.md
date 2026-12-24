@@ -1,7 +1,7 @@
 # Transports, BLE, LAN, pairing, the token, reconnect
 
 **Scope:** the two byte pipes behind `DeviceTransport`, how `DeviceLinkOwner` picks one, pairing, the LAN token lifecycle, link loss.
-**Code:** Android `data/ble/BleLinkDriver.kt`, `BleScanner.kt`; `data/lan/TcpLinkDriver.kt`, `LanDiscovery.kt`, `LanWifiLock.kt`; `data/TransportFactory.kt`; `data/DeviceConnectionManager.kt`, `DeviceFacade.kt`, `DeviceLinkOwner.kt` (`connect`, `tryLan`, `reconnectLoop`, `activeTransport`), `DeviceIdentityClaims.kt`; `ui/permissions/LanPermission.kt`. iOS `ios/App/BluetoothCompanion.swift`, `BlePhysicalLink.swift`, `LanDiscovery.swift`, `LanSession.swift`, and `ios/shared` `SensorSync.kt` (`upkeep`), `IosLink.kt`. Shared in `core/sync` commonMain: `data/ble/DeviceTransport.kt`, `DeviceSession.kt`, `FrameRecorder.kt`, `SnapshotPoller.kt`; `link/LinkSession.kt` (`Heartbeat`); `data/lan/LanTokenPolicy.kt`, `LanFailure.kt`, `LanHandshake.kt` (the HELLO verdict and the LAN limits of both phones); `data/DeviceContinuityPolicy.kt`, `TransportSelector.kt`, `ConnectionIntent.kt`. LAN framing (`len` u16 LE plus body) has one reader per phone. Android reads it with `core/protocol` jvmMain `LanFraming.kt` (`read`, `write`, `handshake`), and iOS splits socket bytes with `LanFrameBuffer` in `ios/App/LanFraming.swift`, which lends each body in place. Both take their limits from `LanProtocol.kt` and `LanHandshake.kt`.
+**Code:** Android `data/ble/BleLinkDriver.kt`, `BleScanner.kt`, `data/lan/TcpLinkDriver.kt`, `LanDiscovery.kt`, `LanWifiLock.kt`, `data/TransportFactory.kt`, `data/DeviceConnectionManager.kt`, `DeviceFacade.kt`, `DeviceLinkOwner.kt` (`connect`, `tryLan`, `reconnectLoop`, `activeTransport`), `DeviceIdentityClaims.kt`, `ui/permissions/LanPermission.kt`. iOS `ios/App/BluetoothCompanion.swift`, `BlePhysicalLink.swift`, `LanDiscovery.swift`, `LanSession.swift`, and `ios/shared` `SensorSync.kt` (`upkeep`), `IosLink.kt`. Shared in `core/sync` commonMain are `data/ble/DeviceTransport.kt`, `DeviceSession.kt`, `FrameRecorder.kt`, `SnapshotPoller.kt`, `link/LinkSession.kt` (`Heartbeat`), `data/lan/LanTokenPolicy.kt`, `LanFailure.kt`, `LanHandshake.kt` (the HELLO verdict and the LAN limits of both phones), `data/DeviceContinuityPolicy.kt`, `TransportSelector.kt`, `ConnectionIntent.kt`. LAN framing (`len` u16 LE plus body) has one reader per phone. Android reads it with `core/protocol` jvmMain `LanFraming.kt` (`read`, `write`, `handshake`), and iOS splits socket bytes with `LanFrameBuffer` in `ios/App/LanFraming.swift`, which lends each body in place. Both take their limits from `LanProtocol.kt` and `LanHandshake.kt`.
 **Related:** [protocol-quickref.md](protocol-quickref.md), [sync-engine.md](sync-engine.md) (what runs on top), [background-sync.md](background-sync.md) (unattended links, WifiLock).
 
 ## Choosing a link
@@ -36,8 +36,8 @@ A LAN connect refused with EPERM, the Local Network permission refusal, is the s
 `Unavailable(PERMISSION_MISSING)` (`SocketErrors.connectException`), never a retried UNREACHABLE.
 
 `TransportPreference.AUTO` is the rule above. `BLE_ONLY` serves Reconnect over Bluetooth and the
-reconnect after a companion setup. `GET_TOKEN` works on a Bluetooth link only, so the Developer
-*Fetch token* on a LAN link asks for Bluetooth instead of switching. A LAN connection failure falls
+reconnect after a companion setup. `GET_TOKEN` works on a Bluetooth link only, so on a
+LAN link the Developer card shows Reconnect over Bluetooth in place of *Fetch token*. A LAN connection failure falls
 back to BLE with no message, and the cause goes to the log. The one exception is firmware below
 protocol 3, which BLE would refuse too, so the connect ends there. After connection, INFO must pass
 `DeviceContinuityPolicy` before the identity is saved or a file is collected. A mismatch closes the
@@ -107,7 +107,7 @@ the pairing phase, and a lost bond shows as a failed link until the next connect
 
 | | Bluetooth LE (`BleLinkDriver`) | LAN (`TcpLinkDriver`) |
 | --- | --- | --- |
-| Discovery | GATT scan for the service UUID (`BleScanner`), any advertised name, timeboxed by `ScanPlan`: `LOW_LATENCY` until 2 s after the first result or 10 s, then `BALANCED`, stop at 45 s. First starts and restarts share a process-local budget of five starts per 30 s with `AdvertFlagScan`. Exhausted discovery returns a scan failure without a radio start. Step down and flag re-registration reserve one slot for discovery. The policy is conservative, Android vendor limits and process restarts can differ. My devices folds adverts in `NearbyAdverts` (seen map at most every 250 ms, Room `touch` at most once per device per 60 s) | mDNS `_ossync._tcp` via `NsdManager` (`LanDiscovery`), TXT `proto`/`thash`/`fw`. `thash` is matched against the hash of each known Thing (`LanServiceMatch`), and a service with no valid `thash` is skipped; browsed only while the app is started and the permission is held |
+| Discovery | GATT scan for the service UUID (`BleScanner`), any advertised name, timeboxed by `ScanPlan`, `LOW_LATENCY` until 2 s after the first result or 10 s, then `BALANCED`, stop at 45 s. First starts and restarts share a process-local budget of five starts per 30 s with `AdvertFlagScan`. Exhausted discovery returns a scan failure without a radio start. Step down and flag re-registration reserve one slot for discovery. The policy is conservative, Android vendor limits and process restarts can differ. My devices folds adverts in `NearbyAdverts` (seen map at most every 250 ms, Room `touch` at most once per device per 60 s) | mDNS `_ossync._tcp` via `NsdManager` (`LanDiscovery`), TXT `proto`/`thash`/`fw`. `thash` is matched against the hash of each known Thing (`LanServiceMatch`), and a service with no valid `thash` is skipped. Browsed only while the app is started and the permission is held |
 | Auth | LE Secure Connections bond. Passkey and PIN modes require encrypted, authenticated access. The explicit lab mode `none` uses encrypted Just Works without MITM authentication | `"OSS1"` + 32-byte token, obtainable **only** over BLE. The socket itself is unencrypted by contract and does not authenticate server identity |
 | Framing | one notification per frame. `payload_max = min(MTU − 3, 512)`, Android silently drops notifications above the 512 byte GATT attribute limit. Control requests ≤ 512 B | `len` u16 LE + frame. `payload_max` from `HELLO` (1024), `mtu` reports `payload_max + 3` |
 | Pushes | `status` / `live` characteristics. The firmware omits a snapshot notification larger than `MTU − 3` (snapshots are at most 480 B), so below MTU 483 the phone also long reads both every 10 s (`SnapshotPoller` on Android, `BleSnapshotReads` on iOS). Reads start once setup is done and stop with the link. On Android a tick skips while a transfer holds or borrows the link, and otherwise queues behind other GATT ops on `opMutex`. It runs whenever the session is open, also with the app in the background while a link the UI opened stays up. On iOS a tick skips while a run, command, lease, token request or any GATT op holds the link, and runs only while the link is kept for on screen or running work | `STATUS` 0x48 / `LIVE` 0x49 frames, **split off by type byte in the one reader loop**, since they may sit between two `CHUNK`s. `DeviceSession` is the same for both pipes |
@@ -261,9 +261,10 @@ back to BLE like a connect failure.
 ## Lost link and reconnect
 
 On Android `DeviceLinkOwner` owns the idle reconnect, three attempts five seconds apart
-(`RECONNECT_ATTEMPTS`, `RECONNECT_DELAY_MS`) with the transport preference of the connect. A lost or
-refused credential stops it at once. iOS has no idle reconnect. The open sensor page reconnects when the
-app comes back on screen. The Android watcher checks the connection claim and collection reservation before
+(`RECONNECT_ATTEMPTS`, `RECONNECT_DELAY_MS`) with the transport preference of the connect. A link
+lost on a refused or missing credential starts none, and a failed Bluetooth bond ends the attempts. iOS has no
+retry loop for an idle link. The open sensor page reconnects when the app comes back on screen, and after a
+reset of the Bluetooth stack while the app is on screen (`BluetoothCompanion.swift`). The Android watcher checks the connection claim and collection reservation before
 starting, so it cannot race a new collection or deliberate disconnect. `cancelReconnect`
 invalidates even an idle retry decided by the watcher but not yet launched.
 
@@ -292,7 +293,7 @@ the "Show public sensors" switch. The phone uploads nothing
 
 ## `NsdManager`, two code paths
 
-API 34+: `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31–33: one-shot
+API 34+ uses `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31–33 uses one-shot
 `resolveService`, which rejects concurrent calls (`FAILURE_ALREADY_ACTIVE`) → resolves are queued.
 
 ## Link rules
@@ -305,8 +306,8 @@ API 34+: `registerServiceInfoCallback` (continuous, `getHostAddresses`). API 31�
 | `WIFI_SCAN_END.status` ≠ 0 | The scan's error (15 → "Wi-Fi unavailable"), not a partial success. APs received before it are discarded. |
 | `LOG` slices | Kept as bytes, decoded after concatenation (a boundary may split UTF-8). `LOG_END.returned` ≠ bytes received → "a slice may be missing" but the text is shown (for humans, not data). |
 | `SET_CONFIG` recording | `FrameRecorder` keeps the opcode only, since a value can be a secret. `Frame.Token` is redacted. |
-| Secrets on LAN | A patch with `wifi.psk`, `ble.pin` or an upload key (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`, `up.az.sas.add`, all `ConfigPatch.carriesSecret`) goes over Bluetooth only, which is encrypted. The check is the pipe kind, not the pairing mode, so pair mode `none` (encrypted, no MITM protection) is lab only per the firmware docs. `DeviceSession.setConfig` reads the real driver kind (`LinkSession.kind`), not the screen label, and throws `SecretNeedsBluetoothException` before writing on LAN. iOS borrows the Bluetooth link alone for such a patch (`bluetoothLinkFor`). The snackbar offers Reconnect over Bluetooth (#155). |
-| Demo "LAN" | `DemoSensor(simulateLan = true)` is not a socket: `payload_max` 1024 and `GET_TOKEN` → `ERROR` 13. The real pipe is unit-tested over loopback (`TcpLinkDriverTest`) and otherwise only on hardware. |
+| Secrets on LAN | A patch with `wifi.psk`, `ble.pin` or an upload key (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`, `up.az.sas.add`, all `ConfigPatch.carriesSecret`) goes over Bluetooth only, which is encrypted. For the passphrase and the PIN the check is the pipe kind, not the pairing mode, so pair mode `none` (encrypted, no MITM protection) is lab only per the firmware docs. The Cloud upload card asks for more. It sends a key only over bonded Bluetooth in pairing mode random or fixed (`uploadSecretsAllowed`), and `DeviceUploadController.save` stops before anything is sent with `NEEDS_PAIRING` or `NEEDS_BLUETOOTH`. `DeviceSession.setConfig` reads the real driver kind (`LinkSession.kind`), not the screen label, and throws `SecretNeedsBluetoothException` before writing on LAN. iOS borrows the Bluetooth link alone for such a patch (`bluetoothLinkFor`). The snackbar offers Reconnect over Bluetooth (#155). |
+| Demo "LAN" | `DemoSensor(simulateLan = true)` is not a socket. It has `payload_max` 1024, and `GET_TOKEN` → `ERROR` 13. The real pipe is unit-tested over loopback (`TcpLinkDriverTest`) and otherwise only on hardware. |
 
 ## Uses → affects
 

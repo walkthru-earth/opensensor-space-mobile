@@ -110,7 +110,7 @@ The planner groups the listing by `HivePartition` (`Dated`, `Unsynced`, `Benchma
 `SyncPlan.toDownload` and `missingBytes`.
 A `data_` file without a slot name (`DataFileName`, firmware decision 0007) goes to `SyncPlan.ignored`.
 A STAC item beside a data file (`data_1300.json`) goes to `SyncPlan.sidecars`. Neither is downloaded,
-shown or counted, and both stay on the card. Verified files are skipped, so a resume only pulls what
+and no screen lists or counts them (`SyncPlan.unread`). The diagnostics log counts the ignored ones. Both stay on the card. Verified files are skipped, so a resume only pulls what
 is missing. Each controller attempt takes a fresh listing and archive snapshot. A listed file with no
 phone copy and a `PrunedFiles` record of the same thing, name and size is `REMOVED`. The user
 removed it in Settings, so it is not downloaded and counts as done. The engine checks that record once
@@ -121,7 +121,7 @@ listing keep them.
 A `Dated` or `Unsynced` entry whose Hive path names another Thing than the session INFO is left out
 of the plan too (`SyncPlan.otherThing`,
 [device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card)).
-`FileSyncState`: `NOT_SYNCED · PARTIAL · SYNCING · SYNCED · REMOVED · MISMATCH · INVALID_NAME`.
+`FileSyncState` is one of `NOT_SYNCED · PARTIAL · SYNCING · SYNCED · REMOVED · MISMATCH · INVALID_NAME`.
 
 ## Incremental listing
 
@@ -347,7 +347,7 @@ demo sensor and compatibility `DeviceTransport` paths. iOS uses the connection's
 - Loss is a typed `DisconnectCause`. `retryable` is false for `Auth`, `Deliberate`,
   `FramingViolation`, `Rejected`, `Unavailable` and `UpdateFirmware`. `Rejected` is a peer the app refused after
   it answered (another identity, hardware held elsewhere, a failed setup step). A `BYE` refuses new requests and attaches its reason
-  to the close. `peerClosedCause` types three reasons: `token-rotated` (10) is `Auth(TOKEN_ROTATED)`,
+  to the close. `peerClosedCause` types three reasons. `token-rotated` (10) is `Auth(TOKEN_ROTATED)`,
   `auth-failed` (3) is `Auth(TOKEN_REJECTED)` and `sessions-full` (4) is `Busy`. Any other BYE stays
   `PeerClosed(bye)`. `LanTokenPolicy.invalidatesToken(cause)` is true for both `Auth` token kinds.
   Android `TcpLinkDriver` applies `peerClosedCause` to a BYE at the handshake too. A Bluetooth GATT connect that fails
@@ -441,7 +441,7 @@ cleanup takes over the old reservation and hands it back only after that run let
 that ends on a dead link clears it, so workers do not skip the device. PROCESS lease ownership determines service lifetime, even during terminal cleanup.
 Per-file outcomes remain separate from controller failure. iOS receives typed `SyncResult`.
 `CollectionState.endReason()` (in `SyncEndReason.kt`) gives the `SyncEndReason` for
-`SyncProgress.endReason`: Done is COMPLETED, Failed uses `CollectionFailure.endReason()`, Stopped by
+`SyncProgress.endReason`. Done is COMPLETED, Failed uses `CollectionFailure.endReason()`, Stopped by
 USER or APP is STOPPED and by SYSTEM or FGS_TIMEOUT is INTERRUPTED. Null while active or idle.
 
 **Session errors end the attempt.** An `ERROR` about the session is not a per-file `DeviceError`.
@@ -516,7 +516,8 @@ and `lan.on=1` ([transports.md](transports.md#automatic-wi-fi-sync-and-token)).
 
 `REBOOT` (0x0B) has exactly **one** source, the shared confirmation dialog of the Device page
 (`DeviceConfigController`). Android sends it through `DeviceFacade.rebootAndReconnect()`, iOS through
-`IosDeviceConfigSource.reboot()`. Both refuse it while a sync runs. Android takes the operation gate in the
+`IosDeviceConfigSource.reboot()`. The dialog refuses it while a sync of that sensor runs, over
+Bluetooth or Wi-Fi (`canDisrupt`), and each phone checks again before it sends (on iOS the Bluetooth run). Android takes the operation gate in the
 same step, so a second confirm cannot send a second one. `DeviceSession.rawCommand` itself refuses
 `REBOOT`, `SET_CONFIG` and manual `SET_TIME` (`RawCommandPolicy.DENYLIST`, `RawCommandRefusedException`) before anything is
 written, and the Debug raw-command box keeps its own check as a second guard.
@@ -611,6 +612,6 @@ it.
 | --- | --- |
 | `WINDOW_RETRIES` / backoff | `SyncEngineTest`, "recovered N" copy, worst-case file time |
 | `FileArchive` paths | Export zips (byte-exact mirror), `HistoryIndexer` file lookup, `data_extraction_rules.xml` (`archive/` in device transfer) |
-| `SyncEngine` post-verify upsert | `archived_file` row + index columns ([data-model.md](data-model.md)); `HistoryDeriver` signature (`name:crc32`) |
+| `SyncEngine` post-verify upsert | `archived_file` row + index columns ([data-model.md](data-model.md)), `HistoryDeriver` signature (`name:crc32`) |
 | `DeviceSession` request/terminal mapping | `TerminalRules`, `DemoSensor`, `FakeArchiveDevice` |
 | `CollectionState` and typed disconnect causes | facade progress, active retry, service loss and worker result mapping |

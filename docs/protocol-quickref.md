@@ -104,7 +104,7 @@ names the reason codes that `BYE` and `DIAG` carry.
 | 1 malformed request · 2 invalid name · 3 not a finalized Parquet file or its STAC sidecar · 4 open failed · 5 bad handle · 6 range outside file · 8 storage unavailable · 9 invalid epoch (2020–2100) · 10 nothing to flush · 11 unknown opcode | | the outcome of that request (`FileOutcome.DeviceError` for a file). The link stays up |
 | 7 | busy. The firmware sends it for a full command queue, a transfer in progress, another LIST running (`list`), a LIST ended by a storage remount (`remount`), a LIST or READ stopped early (`preempted`), a link too narrow for the answer (`mtu`) and an OTA upload owned by another session (`ota-owner`) | `DeviceBusyException`, retried later. At the LAN handshake the phone falls back to BLE |
 | 12 | invalid config | names the key. Nothing changed on the device |
-| 13 | not allowed on this link | `GET_TOKEN` over LAN, or an upload secret over LAN (`ble-only`) or in pairing mode `none` (`ble-auth`). The app never sends either over LAN |
+| 13 | not allowed on this link | `GET_TOKEN` over LAN, or an upload secret over LAN (`ble-only`) or in pairing mode `none` (`ble-auth`). `GET_TOKEN` and secrets never go over LAN from the app. The Cloud upload card also checks the pairing mode before it sends, and shows `ble-auth` as pairing needed and any other detail as Bluetooth needed (`DeviceUploadController`) |
 | 14 | authentication failed | At the LAN handshake the stored token is dead. The app clears it and fetches a new one over BLE (`LanTokenPolicy`) |
 | 15 | Wi-Fi unavailable | `WIFI_SCAN_END.status` → typed "Wi-Fi unavailable" |
 | 16 | aborted | the answer to a request that `ABORT` stopped (`TerminalRules.isAbortError`) |
@@ -122,7 +122,7 @@ the CONFIG `ntp.*` keys.
 
 | Constant | Value |
 | --- | --- |
-| mDNS service | `_ossync._tcp` (TXT: `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
+| mDNS service | `_ossync._tcp` (TXT `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
 | `DEFAULT_PORT` | 47390 |
 | Handshake | unframed `"OSS1"` + 32-byte token, phone → device within `HANDSHAKE_TIMEOUT_MS` 5 s. The answer is a framed `HELLO(payload_max, proto)`, `ERROR` 14 or 7, or a `BYE` |
 | Frame | `len` u16 LE + frame. `PAYLOAD_MAX` 1024 device→phone, `REQUEST_MAX` 512 phone→device |
@@ -137,7 +137,7 @@ and both phones refuse a HELLO outside that range. `mtu` reports `payload_max + 
 `info` and `HELLO` carry `desc`, the first 16 hex of the SHA-256 of the board template the firmware
 serves. No `desc` means the board serves none, and the phone never asks.
 
-- Request `GET_DESCRIPTOR` is 7 bytes: op, offset u32 LE, length u16 LE (at least 1). Golden
+- Request `GET_DESCRIPTOR` is 7 bytes, op, offset u32 LE, length u16 LE (at least 1). Golden
   `11000200000004` asks for 1024 bytes at offset 512.
 - Reply `DESCRIPTOR_CHUNK` is total u32 LE, offset u32 LE (the echo), then the bytes. It carries
   min(length, total − offset, payload_max − 9) bytes, so the phone asks for payload_max − 9.
@@ -211,10 +211,10 @@ asks for a page (`Request.GetConfigPage`). Every page has the same framing and t
 | 8, 9, 10, 12 | Upload target, endpoint, prefix with source URL, host | `getUploadTarget` |
 | 11 | Upload status | `getUploadStatus` |
 
-An `ERROR` 1 `page` or `ERROR` 11 on page 8 means the board has no upload, and the app hides the Cloud
-upload card. The pages never carry a write key.
+An `ERROR` 1 `page` or `ERROR` 11 on page 8, or a page 8 with no `up`, hides the Cloud upload card. It is
+no proof that the board does not upload. Once a link showed the pages, a later such answer is a failed read. The pages never carry a write key.
 
-BLE may return ordered `CONFIG_CHUNK` frames instead of one `CONFIG`: flags u8, total JSON
+BLE may return ordered `CONFIG_CHUNK` frames instead of one `CONFIG`. Each has flags u8, total JSON
 bytes u16 LE, offset u16 LE, then a raw UTF-8 slice. The phone rejects gaps, overlaps, flags or a
 total that change, and an incomplete reply before it parses the JSON. LAN sends one `CONFIG`.
 

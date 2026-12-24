@@ -41,7 +41,7 @@ history stays reachable after a thing change. Missing identity fields never matc
 | --- | --- |
 | Same device, same `dev` and thing, new boot | Reconnects, reopens files, verifies partial size and CRC, resumes from the received offset |
 | Firmware or dictionary change | Refreshes the profile. Unknown interpretation stays unavailable |
-| Device away longer than the retries | Android tries three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), iOS none, then the device waits for a wake, periodic work or an explicit connect ([transports.md](transports.md#lost-link-and-reconnect)) |
+| Device away longer than the retries | Android tries three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), iOS has no retry loop, then the device waits for a wake, periodic work or an explicit connect ([transports.md](transports.md#lost-link-and-reconnect)) |
 | Same device and `dev`, new thing | Adds an epoch, drops the stale LAN token and fetches a new one over bonded BLE |
 | Same device and thing, new `dev` and new `fw`, over bonded BLE | The reflash that salts the id. Pins the new `dev` quietly (`Decision.Accept.hardwareRepinned`). iOS keys its Keychain credential by `dev`, so it drops the credential of the old `dev` and fetches a new token. Android keys the LAN token by the Bluetooth address and keeps it, because the board keeps its token in NVS over the reflash and HELLO checks the new `dev`. Android writes the diagnostic line "hardware id pinned again after reflash", with no id |
 | Token refused or unreadable ciphertext | Clears only that device's token and refreshes it over BLE |

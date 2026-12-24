@@ -3,7 +3,7 @@
 **Scope:** how both phones set the sensor clock on connection and how the phone archive reads
 the time of a row.
 **Code:** `core/sync` commonMain `data/sync/SmartSyncPolicy.kt`, `data/ble/DeviceSession.kt`
-(`synchronizeClockOnce`); `core/history` `OpenSensorFooter.kt` (`FileClock`).
+(`synchronizeClockOnce`), `core/history` `OpenSensorFooter.kt` (`FileClock`).
 **Related:** [sync-engine.md](sync-engine.md#smart-sync-and-state-changing-requests),
 [history-pipeline.md](history-pipeline.md), [parquet.md](parquet.md).
 
@@ -21,7 +21,7 @@ The check listens for the push before it sends `STATUS`, so the answer cannot be
 5 s it reads the cached status. That still gives the clock source and age, but its `utc_ms` is not used,
 since it can be old. `STATUS` reports the clock source, the current `utc_ms` and `clk_age_s`.
 
-The rules, in order:
+The rules, in order, are
 
 1. A phone clock earlier than the app build floor (`PHONE_CLOCK_FLOOR_MILLIS`) is
    wrong and is never sent.
