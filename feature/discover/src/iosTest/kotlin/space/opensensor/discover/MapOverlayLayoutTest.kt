@@ -43,6 +43,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
@@ -495,6 +496,30 @@ class MapOverlayLayoutTest {
                 assertEquals(1, left)
             }
         }
+    }
+
+    @Test
+    fun aMapTapThatClearsTheFocusKeepsTheSearchOpen() = runComposeUiTest {
+        lateinit var focus: FocusManager
+        searching = true
+        setContent {
+            focus = LocalFocusManager.current
+            Scene(Setup(412, 700, 1f))
+        }
+        waitForIdle()
+        val field = onNode(SemanticsMatcher("search field") { SemanticsActions.SetText in it.config })
+        field.assertIsFocused()
+        // A plain clear, not the forced one Escape makes on an iPhone.
+        runOnIdle { focus.clearFocus() }
+        waitForIdle()
+        assertTrue(searching, "clearing the focus closed the search")
+        field.assertIsNotFocused()
+        // The field still hears Escape once it has the focus again.
+        field.requestFocus()
+        field.assertIsFocused()
+        runOnIdle { focus.clearFocus(force = true) }
+        waitForIdle()
+        assertFalse(searching)
     }
 
     @Test
