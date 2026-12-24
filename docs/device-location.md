@@ -10,16 +10,16 @@ it sends.
 [devices-and-discovery.md](devices-and-discovery.md), [screens.md](screens.md),
 [store-compliance.md](store-compliance.md).
 
-Device settings can provision the monitoring thing's H3 area over the existing
-authenticated BLE or LAN session. This is available in shared Android/iOS UI on
-firmware that supports GET_CONFIG page 1. Firmware without that page shows unsupported.
+Device settings and the setup wizard set the Thing's H3 area over the existing authenticated BLE
+or LAN session, in the same shared screen on Android and iOS. It needs firmware that answers
+`GET_CONFIG` page 1. Without that page the card says unsupported.
 
 1. Open Choose area. A full screen map shows the H3 resolution 8 cells around its middle, each
    about 0.74 km². Below zoom 12 the cells are too small to tap and the map asks to zoom in. It
    opens on the saved cell, or on the phone's time zone region.
 2. Move the map by hand, by place search, or with the location button. Place search reads the
-   bundled GeoNames list on the phone, so typing never leaves it. The location button is the only
-   place that asks for foreground approximate OS access and a one-shot fix. While it waits, the same
+   bundled GeoNames list on the phone, so typing never leaves it. In this flow only the location
+   button asks for foreground approximate OS access and a one-shot fix. While it waits, the same
    button stops it, and it gives up after 25 seconds. Denial or timeout shows a failed fix note.
    A picked place only moves the map. The fix moves the map too, and when no cell is chosen yet
    its cell becomes the drafted cell. A later fix never replaces a drafted cell.
@@ -104,7 +104,7 @@ Location page shows a Fixed or Moving choice with an info icon. Firmware that do
 key never sees the choice, because it refuses a request with an unknown key. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
-A tap on Moving first reads pages 8 and 11 again (`DeviceUploadController.isOffNow`, 10 s at most). It is
+A tap on Moving first reads the upload pages again (`DeviceUploadController.isOffNow`, 10 s at most). It is
 sent without a question only when page 8 says `up.on` is 0 and page 11 says `off`. Any other answer, a
 failed read or none asks first (`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a
 dated track of areas. A board that says it has no upload pages (`ERROR` 1 `page`) asks too, because one with
@@ -243,11 +243,6 @@ because it clears the key.
   `DeviceConfigController` keeps the site draft (`DeviceSiteState`) beside the location draft.
 - Its Android and iOS source sets own the temporary OS fix, cancellation and H3
   conversion. Android `DeviceFacade` and the iOS bridge keep their command guards.
-- `DeviceCapabilities` reads LIVE through the thing of the `info.desc` and `info.dict` digests,
-  by `TemplateIndex.resolve`, from the templates boards served and then the bundled ones in
-  `core/model/bundled`. Only the current digest of each board is bundled. An older or unknown
-  digest still syncs verified files but has no LIVE view until its board serves the template or
-  the app fetches it from a file footer href and its SHA-256 verifies.
 
 Cross-platform host and simulator gates verify parsing, old firmware behavior,
 coarsening, late-fix suppression and readback decisions. A phone run beside a
