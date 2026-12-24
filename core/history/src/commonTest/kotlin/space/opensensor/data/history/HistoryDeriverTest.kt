@@ -36,6 +36,8 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.LocalizedText
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.DerivedQuota
@@ -272,6 +274,93 @@ class HistoryDeriverTest {
             }
         } finally {
             AirFamily.install()
+        }
+    }
+
+    /** A family on the light column whose [formula] and [flags] may fail. */
+    private class Faulty(
+        private val id: String,
+        private val formula: (Double) -> Double? = { it },
+        private val flags: ((Int) -> IntArray)? = null,
+    ) : SensorFamily {
+        override val derivedUnits = mapOf(id to "%")
+
+        override fun derive(template: BoardTemplate): List<DerivedMetric> {
+            val ds = template.datastream(LIGHT)?.copy(name = id, liveKey = null, unit = "%", derived = Derivation(listOf(LIGHT), "test")) ?: return emptyList()
+            return listOf(DerivedMetric(ds, label = LocalizedText.of(id), formula = { v, _ -> formula(v) }))
+        }
+
+        override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOfNotNull(flags).map { run ->
+            object : RowCheck {
+                override val id = this@Faulty.id
+                override val columns = listOf(LIGHT)
+                override val judged = setOf(LIGHT)
+                override fun flags(timeMs: LongArray, values: List<RowValues>) = run(timeMs.size)
+            }
+        }
+    }
+
+    /** The families of [faulty] beside air, over one day built twice. [body] sees the day after the first build. */
+    private suspend fun withFamily(faulty: SensorFamily?, body: suspend Rig.() -> Unit) {
+        val lines = mutableListOf<String>()
+        val before = FamilyFaults.log
+        FamilyFaults.log = { lines += it }
+        Metrics.install(listOfNotNull(AirFamily, faulty))
+        try {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertNotNull(days.rows.single().dailyFile)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                assertEquals("$lines", if (faulty == null) 0 else 1, lines.size)
+                assertTrue("$lines", lines.none { "secret" in it })
+                body()
+            }
+        } finally {
+            FamilyFaults.log = before
+            AirFamily.install()
+        }
+    }
+
+    /** The tiers without what the family with [id] adds. */
+    private fun Days.without(id: String) = buckets.map { b -> b.copy(metrics = b.metrics - id) }
+
+    @Test
+    fun aFormulaThatThrowsCostsOnlyItsOwnValuesAndTheDayIsBuiltOnce() = runTest {
+        var plain = emptyList<Bucket>()
+        withFamily(null) { plain = days.buckets.toList() }
+        withFamily(Faulty("faulty_all", formula = { error("secret $it") })) {
+            assertEquals(105, days.dayPm25Rows())
+            assertEquals(plain, days.buckets.toList())
+        }
+        // One bad row is one missing value, the other rows keep theirs.
+        var calls = 0
+        withFamily(Faulty("faulty_one", formula = { v -> if (calls++ == 3) error("secret $v") else v })) {
+            assertEquals(plain, days.without("faulty_one"))
+            val light = days.buckets.single { it.resolution == Resolution.DAY }.metrics
+            assertEquals(light.getValue(LIGHT).n - 1, light.getValue("faulty_one").n)
+        }
+    }
+
+    /** Rows a check failed on are not checked, so the day says nothing about them, as for a sensor without rules. */
+    @Test
+    fun aCheckThatFailsLeavesNoTraceOfAResultAndTheDayIsBuiltOnce() = runTest {
+        var plain = emptyList<Bucket>()
+        var columns = emptyList<String>()
+        withFamily(null) {
+            plain = days.buckets.toList()
+            columns = dayFile(days.rows.single().epochDay).leaves.map { it.name }
+        }
+        val faults = mapOf<String, (Int) -> IntArray>("faulty_throws" to { error("secret") }, "faulty_short" to { IntArray(it - 1) { 1 } }, "faulty_long" to { IntArray(it + 1) { 1 } })
+        for ((id, flags) in faults) {
+            withFamily(Faulty(id, flags = flags)) {
+                assertEquals(id, plain, days.without(id))
+                assertTrue(id, days.buckets.any { id in it.metrics })
+                val file = dayFile(days.rows.single().epochDay)
+                assertEquals(id, columns, file.leaves.map { it.name })
+                assertTrue(id, file.metadata.keyValueMetadata.none { id in it.key || id in it.value })
+                assertTrue(RowChecks.FLAGS_COLUMN in columns)
+            }
         }
     }
 
@@ -816,6 +905,7 @@ class HistoryDeriverTest {
 
     private companion object {
         const val DAY_S = 86_400L
+        const val LIGHT = "light_ch0_raw"
         const val MAX_READ = 64L * 1024 * 1024
         const val WAIT_MS = 2_000L
         const val SEP_08 = 20_704L // 2026-09-08

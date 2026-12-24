@@ -6,6 +6,11 @@ package space.opensensor.model
  * its capabilities, row checks and Discover columns. Its Today hero is the UI half, `FamilyUi` in
  * `:feature:today`, picked by one of its capabilities. Both apps read the one list of families in
  * `:family:registry`.
+ *
+ * A function here that throws, or a formula or row check it gave, costs only what it was asked for. The
+ * stored readings and the other families stay, and a row check that failed counts as not run. The days
+ * built so far are not built again for it, so the fix raises [derivedVersion] or the id of the check. The
+ * properties are plain data and must not throw.
  */
 interface SensorFamily {
     /**

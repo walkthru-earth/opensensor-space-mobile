@@ -245,6 +245,14 @@ checks with one key or one judged column, the first in the list of families runs
 what a board does not get. It is logged once per template and shown on the device card at Developer. A
 column whose check did not run has no flags and no quality line, so it never reads as checked.
 
+**Family code that throws costs only its own values.** Each call into a family goes through `familyCall`. A
+formula that throws gives that row no value. A `derive`, `rowChecks` or `capabilitiesOf` that throws gives the
+board nothing of that family. A row check that throws, or that does not give one flag per row, counts as not
+run. The day file then has no flag column and no check id for it and the tiers have no companion of it, as for a sensor without
+rules, and every average keeps all rows. The day is signed and stored as usual, so it is not built again until
+the family raises its `derivedVersion` or the id of the check. `FamilyFaults` logs each fault once per process,
+with ids of the app's own code and the kind of error, never its message.
+
 Nothing is installed by default. A read before the launch
 fails in tests and debug builds (`LaunchCheck`), and in a release build every column stays neutral. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and

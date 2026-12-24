@@ -8,9 +8,11 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -108,6 +110,32 @@ class StoredQcTest {
         assertContentEquals(IntArray(5), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
         assertNull(day.hour(RowChecks.FLAGS_ID))
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.PM25.id)))
+    }
+
+    @Test
+    fun ofTwoChecksWithOneKeyOnlyTheOneThatRanIsNamed() {
+        val broken = object : RowCheck by Above100 {
+            override val id = "test-broken-v1"
+            override val judged = setOf("relative_humidity_percent")
+            override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray = error("broken")
+        }
+        val alone = build(humidPm25Parquet(), above100)
+        for (list in listOf(listOf(Above100, broken), listOf(broken, Above100))) {
+            val day = build(humidPm25Parquet(), RowChecks { list })
+            assertContentEquals(intArrayOf(0, 4, 0, 0, 0), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
+            assertEquals(alone.file.metadata.keyValueMetadata, day.file.metadata.keyValueMetadata)
+            assertEquals(alone.pass.buckets, day.pass.buckets)
+        }
+    }
+
+    @Test
+    fun aCancellationInAFamilyIsNoFault() {
+        val stopped = object : RowCheck by Above100 {
+            override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray = throw CancellationException("stop")
+        }
+        assertFailsWith<CancellationException> { build(humidPm25Parquet(), RowChecks { listOf(stopped) }) }
+        val spec = AirMetrics.PM25_CORRECTED.copy(formula = { _, _ -> throw CancellationException("stop") })
+        assertFailsWith<CancellationException> { spec.valueOf(1.0, 50.0) }
     }
 
     @Test

@@ -74,7 +74,7 @@ data class DeviceCapabilities(
             if (thing == null) return@buildSet
             if (thing.template.setup.settings.any { it.id == SENSOR_SECTION }) add(Capability.SENSOR_IDENTITY)
             add(Capability.LIVE)
-            families.forEach { addAll(it.capabilitiesOf(thing)) }
+            families.forEach { family -> addAll(familyCall({ "capabilitiesOf of ${family::class.simpleName}" }, emptySet()) { family.capabilitiesOf(thing) }) }
         }
     }
 }

@@ -6,6 +6,7 @@ import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.showsAirCards
 import space.opensensor.model.Basis
 import space.opensensor.model.BoardTemplate
+import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
 import space.opensensor.model.Datastream
 import space.opensensor.model.Derivation
@@ -18,6 +19,7 @@ import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.model.TemplateKey
+import space.opensensor.model.Thing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -165,6 +167,24 @@ class NonAirBoardTest {
         val both = listOf(checks("one", "soil_moisture_percent", named = "a"), checks("two", "soil_temperature_c", named = "a"))
         assertEquals(listOf("two"), left(*both.toTypedArray()).checks)
         assertEquals(null, Metrics.of(probe, families = both).single { it.id == "soil_temperature_c" }.check)
+    }
+
+    @Test
+    fun `a family that throws on a board costs only its own part`() {
+        val good = soilProvider()
+        val throws = object : SensorFamily {
+            override fun derive(template: BoardTemplate): List<DerivedMetric> = error("derive")
+            override fun rowChecks(template: BoardTemplate): List<RowCheck> = error("checks")
+            override fun capabilitiesOf(thing: Thing): Set<Capability> = error("capabilities")
+        }
+        val with = listOf(throws, good)
+        assertEquals(Metrics.of(probe, families = listOf(good)).map { it.id }, Metrics.of(probe, families = with).map { it.id })
+        assertEquals(Metrics.derivedMarks(probe, listOf(good)), Metrics.derivedMarks(probe, with))
+        assertEquals(emptyList(), Metrics.checksOf(probe, with))
+        assertEquals(Metrics.LeftOut(emptyList(), emptyList()), Metrics.leftOut(probe, with))
+        Metrics.requireNoClash(listOf(probe), with)
+        val thing = checkNotNull(BundledCatalog.thing("thing-a", BundledCatalog.templates.first().dict))
+        assertEquals(DeviceCapabilities.capabilitiesOf(thing, 3, emptyList()), DeviceCapabilities.capabilitiesOf(thing, 3, with))
     }
 
     @Test

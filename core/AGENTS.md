@@ -46,7 +46,8 @@ Rules that hold across modules.
   It runs `Metrics.install`, which rebuilds `MetricCatalog.shared`, `DiscoverCollection.installBundled`
   and `HeroRegistry.install`. Two families that claim one metric, Discover column or hero fail there.
   A derived id belongs to the one family that declares it (`derivedUnits`), and a file is computed
-  as that family derives it on the file's own board (`MetricSpec.inTemplate`). Board data never fails. A read before the launch
+  as that family derives it on the file's own board (`MetricSpec.inTemplate`). Board data never fails, and family code that
+  throws costs only its own values (`familyCall`, `FamilyFaults`). A failed row check counts as not run. A read before the launch
   fails in tests and debug builds alone (`LaunchCheck`).
 - An Item or Collection the phone builds must equal the board's as JSON values
   (`CanonicalJson.difference`). `PublishGate` is the only caller of `FileItems.build`, and only a

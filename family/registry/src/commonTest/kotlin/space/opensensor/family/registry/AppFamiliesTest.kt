@@ -65,6 +65,18 @@ class AppFamiliesTest {
         }
     }
 
+    /** The core survives a family that throws, so a mistake on a bundled board has to show here. */
+    @Test
+    fun noShippedFamilyThrowsOnABundledBoard() {
+        for (ui in AppFamilies.FAMILIES) {
+            for (template in BundledCatalog.templates) {
+                ui.family.derive(template)
+                ui.family.rowChecks(template)
+                ui.family.capabilitiesOf(assertNotNull(BundledCatalog.thing("thing-a", template.dict)))
+            }
+        }
+    }
+
     /** A family that only repeats what [derived] and [columns] take from another one. */
     private fun copycat(derived: SensorFamily? = null, columns: List<DiscoverColumn> = emptyList(), capability: String = "copycat") = FamilyUi(
         object : SensorFamily {

@@ -103,11 +103,14 @@ data class MetricSpec(
     /** True for a metric the phone derives per row, see [formula]. */
     val derived: Boolean get() = formula != null
 
-    /** The value a row shows from its stored [raw] value and its [aux] value, or null when it has none. */
+    /**
+     * The value a row shows from its stored [raw] value and its [aux] value, or null when it has none. A
+     * [formula] that throws gives the row no value ([familyCall]).
+     */
     fun valueOf(raw: Double, aux: Double?): Double? = when {
         !raw.isFinite() -> null
         formula == null -> raw
-        else -> formula.valueOf(raw, aux)
+        else -> familyCall({ "the formula of $id" }, null) { formula.valueOf(raw, aux) }
     }
 
     /** The stored columns a row's value reads. */
@@ -263,11 +266,15 @@ object Metrics {
     /** Every id [families] declare, whatever the board. */
     private fun declared(families: List<SensorFamily>): Set<String> = families.flatMapTo(HashSet()) { it.derivedUnits.keys }
 
+    /** What [family] gives for [template], nothing when it throws. */
+    private fun deriveOn(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> =
+        familyCall({ "derive of ${family::class.simpleName}" }, emptyList()) { family.derive(template) }
+
     /**
      * What [family] derives on [template] as it declares it ([SensorFamily.derivedUnits]), from columns
      * the template stores, each id once.
      */
-    internal fun derivedOf(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> = family.derive(template).filter { metric ->
+    internal fun derivedOf(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> = deriveOn(template, family).filter { metric ->
         val ds = metric.datastream
         ds.unit != null && ds.unit == family.derivedUnits[ds.name] && rollupOf(ds) == Aggregate.MEAN && ds.sourceColumns.all { template.datastream(it) != null }
     }.distinctBy { it.datastream.name }
@@ -292,7 +299,7 @@ object Metrics {
     private fun splitChecks(template: BoardTemplate, families: List<SensorFamily>): Pair<List<RowCheck>, List<RowCheck>> {
         val keys = HashSet<String>()
         val judged = HashSet<String>()
-        return families.flatMap { it.rowChecks(template) }.partition { check ->
+        return families.flatMap { family -> familyCall({ "rowChecks of ${family::class.simpleName}" }, emptyList()) { family.rowChecks(template) } }.partition { check ->
             (check.key !in keys && check.judged.none(judged::contains)).also { kept ->
                 if (kept) {
                     keys += check.key
@@ -312,7 +319,7 @@ object Metrics {
      */
     fun leftOut(template: BoardTemplate, families: List<SensorFamily> = this.families): LeftOut {
         val stored = declared(families).filter { template.datastream(it) != null }
-        val derived = families.flatMap { family -> family.derive(template).map { it.datastream.name } - derivedOf(template, family).mapTo(HashSet()) { it.datastream.name } }
+        val derived = families.flatMap { family -> deriveOn(template, family).map { it.datastream.name } - derivedOf(template, family).mapTo(HashSet()) { it.datastream.name } }
         return LeftOut((stored + derived).distinct(), splitChecks(template, families).second.map { it.id })
     }
 
