@@ -1,8 +1,8 @@
 # Protocol quick reference, the mirror, not the contract
 
 **Scope:** constants as implemented in `:core:protocol`, for lookup. The **owner** is
-`../opensensor-space-firmware/docs/shared/ble-sync-protocol.md`; do not change a layout, opcode, UUID, JSON key
-or error code here before changing it there (and the firmware).
+`../opensensor-space-firmware/docs/shared/ble-sync-protocol.md`. Change a layout, opcode, UUID, JSON key
+or error code there (and in the firmware) first.
 **Code:** `core/protocol/…/data/protocol/Frames.kt`, `DeviceGatt.kt`, `LanProtocol.kt`, `DeviceConfig.kt`, `ConfigField.kt`, `JsonModels.kt`, `ParquetVerify.kt`. `DeviceUuids` and `LanFraming` in `jvmMain` wrap the shared constants for Android.
 **Related:** [transports.md](transports.md) (pipes), [sync-engine.md](sync-engine.md) (how the file opcodes are driven).
 
@@ -15,7 +15,7 @@ sequenceDiagram
   P->>D: request (opcode + args) ≤ 512 B
   D-->>P: response frame(s) … terminal frame
   D-->>P: STATUS / LIVE pushes (any time, on LAN even between CHUNKs)
-  Note over P,D: ERROR(op, code) may replace any response, op echoes the request opcode
+  Note over P,D: ERROR(op, code) may replace any response. op echoes the request opcode, or is 0
 ```
 
 ## GATT (`DeviceGatt`)
@@ -23,15 +23,15 @@ sequenceDiagram
 | Attribute | UUID (`255f595e-XXXX-47ed-8e0d-59994199b680`) | Role |
 | --- | --- | --- |
 | SERVICE | `0001` | the only scan filter. The board name (`OS-xxxx` today) is display data, never matched |
-| INFO | `0002` | read once: `proto`, `fw`, `thing`, `max_read`, … |
-| STATUS | `0003` | read + notify: status JSON (≤ 480 B) |
-| LIVE | `0004` | read + notify: live JSON (10-s sample, ≤ 480 B) |
-| CONTROL | `0005` | write: request |
-| RESPONSE | `0006` | notify: one frame per notification |
+| INFO | `0002` | read once, `proto`, `fw`, `thing`, `max_read`, … |
+| STATUS | `0003` | read and notify, status JSON (≤ 480 B) |
+| LIVE | `0004` | read and notify, live JSON (10 s sample, ≤ 480 B) |
+| CONTROL | `0005` | write, one request |
+| RESPONSE | `0006` | notify, one frame per notification |
 
 `MTU_REQUEST = 517`, `MTU_MINIMUM = 247`, `DeviceGatt.PROTOCOL_VERSION = 3`, and the app refuses a device below it (`ProtocolGate`). BLE `payload_max = min(MTU − 3, 512)`. Below MTU 483 a snapshot can exceed one notification and is skipped, so the app long reads STATUS and LIVE every 10 s.
 
-**Advertising service data** (`Advertisement`), under SERVICE in the ADV PDU; the name and UUID list are in the scan response (the `ScanRecord` merges both): `ver` u8 = 1 · `flags` u8 (bit 0 `no_utc`, 1 `new_files`, 2 `sd`, 3 `lan`, 4 `fail`, 5 `clk_restored`, 6 `setup` from CoreS3 `v6.24` and Waveshare `v2.18`, 0 on older firmware, read by `Advertisement.needsSetup`) · `fin` u32 LE · `boot16` u16 LE (last four hex digits of `info.boot`) · 2 reserved. `Advertisement.decode(scanRecord.getServiceData(SERVICE))`; `flagFilter(flag)` gives the `data/mask` pair for a hardware `ScanFilter`. Absent on older firmware → `null`.
+**Advertising service data** (`Advertisement`), under SERVICE in the ADV PDU. The name and UUID list are in the scan response, and the Android `ScanRecord` merges both. The bytes are `ver` u8 = 1 · `flags` u8 (bit 0 `no_utc`, 1 `new_files`, 2 `sd`, 3 `lan`, 4 `fail`, 5 `clk_restored`, 6 `setup` from CoreS3 `v6.24` and Waveshare `v2.18`, 0 on older firmware, read by `Advertisement.needsSetup`) · `fin` u32 LE · `boot16` u16 LE (last four hex digits of `info.boot`) · 2 reserved. `Advertisement.decode` reads them on both phones and gives `null` when they are absent (older firmware). `flagFilter(flag)` gives the data and mask pair of a hardware `ScanFilter` on Android.
 
 ## Opcodes (`Opcode`)
 
@@ -101,17 +101,18 @@ names the reason codes that `BYE` and `DIAG` carry.
 
 | Code | Meaning | App reaction |
 | --- | --- | --- |
-| 1 malformed request · 2 invalid name · 3 not a finalized Parquet · 4 open failed · 5 bad handle · 6 range outside file · 8 storage unavailable · 9 invalid epoch (2020–2100) · 10 nothing to flush · 11 unknown opcode | | outcome for that request (`FileOutcome.DeviceError` for files), never a broken pipe |
+| 1 malformed request · 2 invalid name · 3 not a finalized Parquet file or its STAC sidecar · 4 open failed · 5 bad handle · 6 range outside file · 8 storage unavailable · 9 invalid epoch (before the 2026-10-29 floor of the firmware or after 2100, or a bad microsecond fraction) · 10 nothing to flush · 11 unknown opcode | | the outcome of that request (`FileOutcome.DeviceError` for a file). The link stays up |
 | 7 | busy. The firmware sends it for a full command queue, a transfer in progress, another LIST running (`list`), a LIST ended by a storage remount (`remount`), a LIST or READ stopped early (`preempted`), a link too narrow for the answer (`mtu`) and an OTA upload owned by another session (`ota-owner`) | `DeviceBusyException`, retried later. At the LAN handshake the phone falls back to BLE |
-| 12 | invalid config | names the key; nothing changed on the device |
-| 13 | not allowed on this link | `GET_TOKEN` over LAN, force BLE |
-| 14 | authentication failed | LAN handshake: stored token is dead → clear + refetch over BLE (`LanTokenPolicy`) |
+| 12 | invalid config | names the key. Nothing changed on the device |
+| 13 | not allowed on this link | `GET_TOKEN` over LAN, or an upload secret over LAN (`ble-only`) or in pairing mode `none` (`ble-auth`). The app's own `GET_TOKEN` and every secret go over Bluetooth only. A Developer can still type `GET_TOKEN` as a Debug raw command on a LAN link, since `RawCommandPolicy.DENYLIST` does not hold it, and the board refuses it. The Cloud upload card also checks the pairing mode before it sends, and shows `ble-auth` as pairing needed and any other detail as Bluetooth needed (`DeviceUploadController`) |
+| 14 | authentication failed | At the LAN handshake the stored token is dead. The app clears it and fetches a new one over BLE (`LanTokenPolicy`) |
 | 15 | Wi-Fi unavailable | `WIFI_SCAN_END.status` → typed "Wi-Fi unavailable" |
 | 16 | aborted | the answer to a request that `ABORT` stopped (`TerminalRules.isAbortError`) |
-| 17 | no descriptor | `GET_DESCRIPTOR`: the board serves no template, keep the bundled one (`NoDescriptorException`) |
+| 17 | no descriptor | The board serves no template. The app keeps the bundled one (`NoDescriptorException`) |
 
-`ERROR.op` is "mine" only when it equals the request opcode (firmware echoes the first byte);
-anything else is a `ProtocolViolationException`.
+An `ERROR` ends the request in flight when its op equals the request opcode or is 0
+(`TerminalRules`). An `ERROR` for another op, and a late `ERROR` 16, is dropped and logged
+(`LinkEvent.ForeignDropped`), and the request keeps waiting for its own answer.
 
 The firmware contract also defines LAN OTA, opcodes `0x12` to `0x15`, frame `0x50 OTA_STATE` and
 error 18. The app implements none of them. It also does not read the STATUS keys `qf` and `qb` or
@@ -121,11 +122,11 @@ the CONFIG `ntp.*` keys.
 
 | Constant | Value |
 | --- | --- |
-| mDNS service | `_ossync._tcp` (TXT: `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
+| mDNS service | `_ossync._tcp` (TXT `proto`, `thash`, `fw`). `thash` is the first 8 lowercase hex of SHA-256 over `opensensor-mdns-thing-v1` followed by the Thing id (`THING_HASH_DOMAIN`, `thingHash`) |
 | `DEFAULT_PORT` | 47390 |
-| Handshake | unframed `"OSS1"` + 32-byte token, phone → device within `HANDSHAKE_TIMEOUT_MS` 5 s; answer is framed `HELLO(payload_max, proto)` or `ERROR` 14 / 7 |
-| Frame | `len` u16 LE + frame; `PAYLOAD_MAX` 1024 device→phone, `REQUEST_MAX` 512 phone→device |
-| Idle | `DEVICE_IDLE_LIMIT_MS` 300 s; phone sends `STATUS` after `KEEPALIVE_AFTER_IDLE_MS` 120 s |
+| Handshake | unframed `"OSS1"` + 32-byte token, phone → device within `HANDSHAKE_TIMEOUT_MS` 5 s. The answer is a framed `HELLO(payload_max, proto)`, `ERROR` 14 or 7, or a `BYE` |
+| Frame | `len` u16 LE + frame. `PAYLOAD_MAX` 1024 device→phone, `REQUEST_MAX` 512 phone→device |
+| Idle | `DEVICE_IDLE_LIMIT_MS` 300 s. The phone sends `STATUS` after `KEEPALIVE_AFTER_IDLE_MS` 120 s |
 
 `HELLO.payload_max` is trusted from 64 to 1024 (`LanHandshake.MIN_PAYLOAD_MAX` and `PAYLOAD_MAX`),
 and both phones refuse a HELLO outside that range. `mtu` reports `payload_max + 3` so the same
@@ -136,13 +137,14 @@ and both phones refuse a HELLO outside that range. `mtu` reports `payload_max + 
 `info` and `HELLO` carry `desc`, the first 16 hex of the SHA-256 of the board template the firmware
 serves. No `desc` means the board serves none, and the phone never asks.
 
-- Request `GET_DESCRIPTOR` is 7 bytes: op, offset u32 LE, length u16 LE (at least 1). Golden
+- Request `GET_DESCRIPTOR` is 7 bytes, op, offset u32 LE, length u16 LE (at least 1). Golden
   `11000200000004` asks for 1024 bytes at offset 512.
 - Reply `DESCRIPTOR_CHUNK` is total u32 LE, offset u32 LE (the echo), then the bytes. It carries
   min(length, total − offset, payload_max − 9) bytes, so the phone asks for payload_max − 9.
 - The phone asks for the next missing offset each time. It drops a chunk for another offset and
-  asks again. A lost reply costs one more request for the same offset. A changed total restarts once
-  from offset 0, and a second change fails the download.
+  asks again. A lost reply costs one more request for the same offset. A fourth miss in a row at one
+  offset (`RETRIES_PER_OFFSET` 3) fails the download, and so does a total over 256 KiB (`MAX_BYTES`).
+  A changed total restarts once from offset 0, and a second change fails the download.
 - The bytes are kept only when their SHA-256 starts with `desc`, they parse as an
   `OpenSensorTemplate` and their `firmware.dict` is `info.dict`.
 - Before any file is synced the phone has only the 16 hex prefix. Each synced raw file's `opensensor`
@@ -173,33 +175,57 @@ floor.
 - An app key keeps the app's type, timing and protections, and only gains a stricter confirmation
   or `disrupts`.
 - A board key is kept only outside the reserved prefixes `ble.`, `wifi.`, `lan.`, `location.`,
-  `thing.`, `owner.`, `sensor.` and `ntp.`, with a dotted lowercase name of at most 48 bytes and four parts, read
+  `thing.`, `owner.`, `sensor.`, `ntp.` and `up.` (`ConfigFields.RESERVED_PREFIXES`), with a dotted lowercase name of at most 48 bytes and four parts, read
   back from page 7. A board `action` always confirms, disrupts and applies once.
 
 `ConfigPatch.Builder.field` sends one merged board key. It refuses a secret, reserved or unmerged
 field and a value outside its type (`ConfigProblem.FIELD_VALUE`, the message never holds the value).
 
-`ble.pair` (random / fixed / none) · `ble.pin` (six ASCII digits, **write-only**. `CONFIG.ble`
-reports only `pin_set` and `pin_default`) · `ble.clear_bonds=1` · `wifi.on` · `wifi.ssid` (1–32 bytes) · `wifi.psk` (empty or 8–63 bytes,
-**write-only, never echoed or logged**) · `lan.on` · `lan.rotate_token=1` · Waveshare
-`sensor.vendor=Plantower`, `sensor.model=PMS5003T`, `sensor.serial=PMS5003T-YYYYMMDD` plus 1–9 unit digits.
-`CONFIG.sensor` echoes these three fields. A mismatched physical model is rejected. The app never sends
-`sensor.batch_candidate`, which firmware decision 0008 removed. No line breaks in
-values, and no control character (below 0x20, or 0x7F) in `wifi.ssid` or `wifi.psk`. Validated on the phone before sending. `CONFIG.flags` bit 0 = `ble.*` change pending
-until reboot.
+The keys of the default page, sent in `SET_CONFIG`, are
 
-BLE may return ordered `CONFIG_CHUNK` frames instead of one `CONFIG`: flags u8, total JSON
-bytes u16 LE, offset u16 LE, then a raw UTF-8 slice. The phone rejects gaps, overlaps,
-inconsistent flags/total, and incomplete replies before parsing JSON. LAN retains one CONFIG.
+`ble.pair` (random / fixed / none) · `ble.pin` (six ASCII digits, **write only**. `CONFIG.ble`
+reports only `pin_set` and `pin_default`) · `ble.clear_bonds=1` · `wifi.on` · `wifi.ssid` (1–32 bytes) · `wifi.psk` (empty or 8–63 bytes,
+**write only, never echoed or logged**) · `lan.on` · `lan.rotate_token=1` · Waveshare
+`sensor.vendor=Plantower`, `sensor.model=PMS5003T`, `sensor.serial=PMS5003T-YYYYMMDD` plus 1–9 unit digits.
+`CONFIG.sensor` echoes these three fields. A mismatched physical model is rejected.
+
+The other keys are `location.*`, `thing.mobility`, `thing.setup_ack`, `thing.setup_v`, the owner site
+(`owner.*` and `thing.deployment_id`) and `up.*`. The site keys go in a `SET_CONFIG` of their own, and so
+do the `up.*` keys (`ConfigPatch.Builder.build`).
+
+No value holds a line break, and `wifi.ssid` and `wifi.psk` hold no control character (below 0x20, or
+0x7F). The phone checks this before it sends. `CONFIG.flags` bit 0 says that a `ble.*` change waits for
+the next reboot.
+
+### CONFIG pages
+
+`GET_CONFIG` with an empty body returns the `ble`, `wifi`, `lan` and `sensor` snapshot. One more byte
+asks for a page (`Request.GetConfigPage`). Every page has the same framing and the 480 byte JSON limit.
+
+| Page | Content | Read by |
+| --- | --- | --- |
+| 1 | `location` and `thing` | `getLocationPage`, see [private device location](#private-device-location) |
+| 2 to 4 | Time policy, its status and the NTP servers | The app does not ask |
+| 5, 6 | Owner site, and its description | `getSite` |
+| 7 | Board keys of the template | `getBoardSettings` |
+| 8, 9, 10, 12 | Upload target, endpoint, prefix with source URL, host | `getUploadTarget` |
+| 11 | Upload status | `getUploadStatus` |
+
+An `ERROR` 1 `page` or `ERROR` 11 on page 8, or a page 8 with no `up`, hides the Cloud upload card. It is
+no proof that the board does not upload. Once a link showed the pages, a later such answer is a failed read. The pages never carry a write key.
+
+BLE may return ordered `CONFIG_CHUNK` frames instead of one `CONFIG`. Each has flags u8, total JSON
+bytes u16 LE, offset u16 LE, then a raw UTF-8 slice. The phone rejects gaps, overlaps, flags or a
+total that change, and an incomplete reply before it parses the JSON. LAN sends one `CONFIG`.
 
 ## Verification (`ParquetVerify`)
 
-Complete ⇔ byte count == `OPENED.size` **and** CRC-32 (IEEE, `java.util.zip.CRC32`) ==
+Complete ⇔ byte count == `OPENED.size` **and** CRC-32 (IEEE) ==
 `OPENED.crc32` **and** first/last 4 bytes are `PAR1`. Anything else is discarded, never data.
 
 ## JSON (`JsonModels`)
 
-`info`, `status`, `live`, `CONFIG` payloads. **No reading is `null`, never `0`.** `bat`/`pct` in
+These are the `info`, `status`, `live` and `CONFIG` payloads. **No reading is `null`, never `0`.** `bat`/`pct` in
 `live` are shown raw with a "board report, unqualified" label (16,372 → 23 mV seen with no battery).
 Feature gates use `info.proto` / `info.fw`, never guesses. The one exception is `LIST_SINCE`, gated by
 `status.ls` (`DeviceStatus.listSinceEpoch`, the card's FAT serial, 0 with no card, absent on older
@@ -256,13 +282,12 @@ new session resume the run, and verified files already on the phone are never fe
 
 ## Private device location
 
-`GET_CONFIG` with an empty body returns the `ble`, `wifi`, `lan` and `sensor` snapshot. Page byte `1` requests the `location`
+Page 1 carries the `location`
 object with cell, maximum `resolution`, actual `cell_resolution`, derived
 center `lat`/`lon` and declared `country`, plus the `thing` object with
 `mobility` (`fixed` or `moving`, default `fixed`) and, from CoreS3 `v6.24` and Waveshare `v2.18`,
 `setup` (1 or 0, matching advert bit 6, read as `ThingConfig.needsSetup`), and the setup record
-`setup_ack` and `setup_v` (decision 0003). It uses the same CONFIG/CONFIG_CHUNK
-framing and 480-byte JSON limit. `DeviceSession.getLocationPage` sends
+`setup_ack` and `setup_v` (decision 0003). `DeviceSession.getLocationPage` sends
 `Request.GetConfigPage(LOCATION)` and returns null when older firmware rejects that selector. When
 it returns the legacy object the page has no `location`, which reads as unsupported. A missing
 location object is not an unset supported location.
@@ -293,9 +318,8 @@ Moving tap (`DeviceConfigController`). `location.phone_cell` is the H3 cell of t
 which the board keeps in RAM for a limited time and writes with `location_source` 3. The firmware
 accepts it. The app names the key (`ConfigPatch.KEY_LOCATION_PHONE_CELL`) and does not send it yet
 ([#264](https://github.com/walkthru-earth/opensensor-space-mobile/issues/264)).
-Pages 2 to 4 are the firmware time policy, its status and the NTP servers, and the app does not
-request them. Pages 5 and 6 carry the owner site. `Request.GetConfigPage.SITE` returns
-`owner.title`, `owner.provider`, `owner.url` and `thing.deployment_id`, and `SITE_DESCRIPTION`
+`Request.GetConfigPage.SITE` (page 5) returns
+`owner.title`, `owner.provider`, `owner.url` and `thing.deployment_id`, and `SITE_DESCRIPTION` (page 6)
 returns `owner.description` (`DeviceSession.getSite`).
 See [device-location.md](device-location.md)
 and the firmware-owned [wire contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md).

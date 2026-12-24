@@ -1,8 +1,8 @@
 # Build, verify, release. Stack, hooks, CI, signing, the demo sensor
 
-**Scope:** toolchain versions, permissions declared, the `verify` gate, git hooks, GitHub Actions, release signing, and the debug-only demo sensor used by tests and demos.
-**Code:** `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `build.gradle.kts` (`verify`), `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/workflows/{verify,release,codeql,ios-device-release,ios-swift-tests,retry-ios-runner}.yml`, `.github/actions/`, `.github/dependabot.yml`, `build-logic/`, `tools/pins/`, `tools/ci/requirements.txt`, `tools/setup-hooks.sh`, `tools/setup-signing.sh`, `tools/check_no_demo.py`, `tools/check_page_size.py`, `tools/retry_unstarted_ios.py`, `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`, `AndroidManifest.xml`.
-**Related:** [architecture.md](architecture.md) (modules the gate builds), [status.md](status.md) (what the gate proves and what it cannot).
+**Scope:** the `verify` gate, git hooks, GitHub Actions, toolchain versions, permissions, release signing, the store builds, the demo sensor of debug builds, bundled places and third-party notices.
+**Code:** `build.gradle.kts` (`verify`), `build-logic/`, `gradle/libs.versions.toml`, `gradle.properties`, `gradle/gradle-daemon-jvm.properties`, `app/build.gradle.kts`, `app/src/main/keepRules/opensensor.keep`, `app/lint-baseline.xml`, `app/src/main/AndroidManifest.xml`, `.pre-commit-config.yaml`, `.editorconfig`, `.github/`, `tools/` ([map](../tools/AGENTS.md)), `core/demo/`, `app/src/debug/`, `app/src/release/`, `ios/shared/src/{iosDemo,iosNoDemo}/`.
+**Related:** [architecture.md](architecture.md) (modules the gate builds), [status.md](status.md) (what the gate proves and what it cannot), [store-compliance.md](store-compliance.md) (store forms and the owner's steps).
 
 ## Gate
 
@@ -45,15 +45,18 @@ Pull requests run on `pull_request` only, not again on the branch push. `main` r
 Changes to `docs/` or Markdown alone skip the gate (`paths-ignore`). A branch without a PR runs it
 with `workflow_dispatch`. On a pull request a newer push cancels the older run
 (`concurrency.cancel-in-progress`). On `main` every run finishes, so each merged commit has its own
-result and its run saves the `main` caches. In "iOS native validation" (60 minutes) the Kotlin tests
-stop after 40 minutes and the Xcode build after 20. The caches are saved
-right after the Kotlin tests, so a later step that hangs cannot lose them. The step limits add up
-to more than the job limit, so a late hang can still reach the 60 minutes first and end the job
-before its logs upload. A slow
-macOS runner can still end a step at its limit, and so can a hung test. Read the log of the last
-step that ran, then rerun the job when it shows a slow runner.
+result and its run saves the `main` caches.
 
-Two iOS checks run every night and by hand, not on pull requests or `main` pushes.
+"iOS native validation" has 60 minutes. Its Kotlin tests stop after 40 minutes, the Xcode build after
+20 and the compile without the demo after 15. The caches are saved right after the Kotlin tests, so a
+later step that hangs cannot lose them. The step limits add up to more than the job limit, so a late
+hang can reach the 60 minutes first and end the job before its logs upload. A slow macOS runner can end
+a step at its limit, and so can a hung test. Read the log of the last step that ran, then rerun the job
+when it shows a slow runner.
+
+### Nightly iOS checks
+
+Two iOS checks run once a day and by hand, not on pull requests or `main` pushes.
 
 - `ios-device-release.yml`, job "iOS device Release build" (45 minutes). `release.yml` also calls it on
   a `v*` tag, and the tag publishes nothing when it fails. It only reads the Gradle and Kotlin/Native
@@ -65,6 +68,12 @@ Two iOS checks run every night and by hand, not on pull requests or `main` pushe
   the step "Boot the simulator" names the simulator and calls it a runner fault. Rerun that job by hand,
   because `retry-ios-runner.yml` never reruns a job that ran a step. The Kotlin tests of `verifyIos` need
   no such step. Gradle runs them with `simctl spawn --standalone`, which boots no simulator.
+
+The cron times (07:23 and 07:43 UTC) are the earliest start, not the real one. GitHub starts scheduled
+runs of this repository hours late. The weekly runs of 2026-12-14 to 2026-12-21 began 7 to 20 hours after
+their cron time, one of them on the next day. So a missing nightly result in the morning is no failure.
+Start the workflow by hand when you need the result now, and read the commit of a nightly run before you
+rely on it.
 
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
@@ -90,19 +99,18 @@ through `verify`. Release-only APK optimization and signer checks remain additio
 `FirmwareTemplatesTest` (`:core:model`) compares `core/model/bundled/templates` with
 opensensor-space-firmware `docs/shared/templates` byte for byte (#261). The `verify.yml` gradle job
 and the `release.yml` `build` job check the firmware out at the commit the bundle was copied from, a
-literal `ref` in each workflow (opensensor-space-firmware `48fec03`, the lean columns of firmware decision 0008), and set
-`OPENSENSOR_FIRMWARE_DIR`. The sparse checkout also takes `tools/fixtures/stac/collection_cases.json` and `tools/fixtures/stac/templates/` for `FirmwareCollectionStorageTest` and `FirmwareCollectionCasesTest` (`:core:stac`, #266), which fail the same way when those files are missing. The `ref` stays a literal because CodeQL reports a checkout ref read
+literal `ref` in each workflow (`FirmwareRefPinTest` keeps the two equal), and set `OPENSENSOR_FIRMWARE_DIR`. The sparse checkout also takes `tools/fixtures/stac/collection_cases.json` and `tools/fixtures/stac/templates/` for `FirmwareCollectionStorageTest` and `FirmwareCollectionCasesTest` (`:core:stac`, #266), which fail the same way when those files are missing. The `ref` stays a literal because CodeQL reports a checkout ref read
 from a repository file as cache poisoning. With that variable set, a missing checkout fails the test. Locally the
 test finds an `opensensor-space-firmware` folder beside the repository and skips without one. The
-weekly `live-key-drift.yml` `templates` job runs the same test against firmware `main`, so a
+weekly `live-key-drift.yml` runs the same test against firmware `main`, so a
 template the app has not bundled yet turns that run red. The firmware folders are inputs of the
 `:core:model` test task, so a cached result never stands in for other firmware bytes.
 
-GitHub Actions runs `verify.yml` on pull requests, on pushes to `main` and by hand, never on a
-schedule. Scheduled workflows run from the default branch. `live-key-drift.yml` runs weekly and by hand only, so a green pull request run says nothing
-about the firmware `main` check. `release.yml` runs on pushes to `main`, on `v*` tags and by hand.
-A push to `main` that only touches `docs/**` or Markdown builds nothing. The rolling tag still moves to
-a code build when main is ahead of it by such commits only.
+Scheduled workflows run from the default branch. `live-key-drift.yml` runs weekly and by hand only, so a
+green pull request says nothing about firmware `main`. It has three jobs. One compares the LIVE digests of
+firmware `main` with the ones the app knows (`tools/check_live_key_drift.py`). One runs the template, notice
+bit and Thing Collection tests against firmware `main`. One reads the live Discover Collection and fails when
+it lists no cells file the app can draw (`tools/check_discover_collection.py`).
 
 `codeql.yml` is the CodeQL advanced setup, so GitHub's default setup stays off in the repository
 settings (GitHub rejects advanced uploads while default setup is on). It scans with the `default`
@@ -115,10 +123,10 @@ hand only, never on a pull request or a push. CodeQL cannot trace a build on mac
 ([changelog](https://github.blog/changelog/2026-10-19-codeql-changes-for-macos-27-xcode-27-and-swift-6-4/)),
 so this one job runs on `macos-26` with Xcode 26.6, unlike the Xcode 27.2 of "iOS native validation".
 Kotlin is not scanned, because CodeQL extracts Kotlin only from a traced Gradle build.
-A green run and the local gates are the acceptance evidence.
-Mobile CodeRabbit provides summaries only, so use a scoped source review before opening a PR.
-Run `./ios/tests/verify-native.sh` for the native host checks. No host or simulator gate qualifies
-phone radio, screen-off collection or board behavior.
+
+A green run and the local gates are the acceptance evidence. CodeRabbit reviews pull requests, without the
+tests, fixtures and copied files that `.coderabbit.yaml` leaves out.
+Run `./ios/tests/verify-native.sh` for the native host checks.
 
 ## Build JDK
 
@@ -199,12 +207,8 @@ current feature scope and simulator versus phone qualification.
 
 ### GitHub Actions iOS validation
 
-Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks. The device
-Release build and the Swift simulator run have their own nightly workflows. The validation job runs on
-pushes, pull requests and manual dispatch, so its check is present if made required in a
-branch ruleset. Changes to `docs/` or Markdown alone start no run. The workflow
-uses read-only repository permissions and cancels an older run only on a pull request. Validation needs
-no Apple account, provisioning profile or signing secret.
+Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks. It needs no Apple account,
+provisioning profile or signing secret.
 
 The project's chosen validation toolchain is **Xcode 27.2 / iOS 27.2 SDK** for every
 run, including PRs. Pin the installed release explicitly, not the image default (27.1). The `xcode-27` image is
@@ -217,28 +221,21 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 | Choice | Reason / behavior |
 | --- | --- |
 | `xcode-27` (standard ARM64 runner) | Matches `iosSimulatorArm64`; validates the latest chosen Apple SDK without an Intel target or a multi-version matrix. |
-| Explicit Xcode 27.2 through `DEVELOPER_DIR` | Matches the locally checked release build (27B52); avoids the runner's moving default and pre-release Xcode installations. |
+| Explicit Xcode 27.2 through `DEVELOPER_DIR` | Avoids the runner's moving default and pre-release Xcode installations. |
 | Temurin, version read from `gradle/gradle-daemon-jvm.properties`, + repository Gradle wrapper | Uses the same Java major as Linux CI and local builds, and keeps the project's pinned Gradle distribution. |
 | `setup-gradle` with `cache-provider: external`, Gradle home through `actions/cache` | `setup-gradle` validates the wrapper and the job caches `~/.gradle/caches` and `~/.gradle/wrapper` itself, with a restore key, so a build file change starts from the previous entry (see CI caches). Do not also enable Gradle caching in `setup-java`. |
-| Separate `~/.konan` cache | Reuses the native compiler, its dependencies and the compiler caches of every linked library, keyed by architecture, Xcode, Kotlin and the version catalog (see CI caches). No DerivedData cache. |
 | Two Gradle workers | Limits simultaneous native compilation on the standard runner's 7 GB RAM. |
-| `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation and Bluetooth GATT queue checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
-| `verifyIos` | Runs the simulator tests of every shared module (every `:core`, `:family`, `:ui` and `:feature` module and `:ios:shared`), compiles the `iosMain`, `appleMain` and `nativeMain` metadata, and links the Debug framework. |
+| `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation, Bluetooth GATT queue and refused bond checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
 | Xcode Debug simulator build | Compiles Swift adapters, app entry point and the Compose framework through the existing direct-integration build phase. |
 | Xcode Release device build, signing disabled, own workflow, nightly, and as an archive on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. See [iOS archive](#ios-archive). |
 
-The shared Xcode scheme has one hostless Swift Testing target, `OpenSensorTests`, which runs the
-`verify-native.sh` checks on a simulator. `verify.yml` only compiles it, and `ios-swift-tests.yml` runs
-it nightly through the scheme of the same name. Do not substitute `xcodebuild test` for the Kotlin
-simulator tests or claim native UI test coverage. Give each test action an explicit installed
-simulator destination and preserve its result bundle. No simulator result qualifies device
-Bluetooth, Bonjour, permission prompts or background behavior.
+Do not substitute `xcodebuild test` for the Kotlin simulator tests or claim native UI test coverage. Give each
+test action an explicit installed simulator destination and preserve its result bundle.
 
-Successful validation uploads a zipped simulator `.app`; install it only on an
-ARM64 simulator. Completed and failed builds attempt to upload toolchain/build
+Successful validation uploads a zipped simulator `.app`. Install it only on an ARM64 simulator, and check that the
+run is of the commit you want. Completed and failed builds attempt to upload toolchain/build
 logs, zipped `.xcresult` bundles, and Kotlin HTML/XML test reports, retained for 14
 days. Zipping Apple bundles preserves their executable permissions and bundle layout.
-The unsigned device product is a compile check, not an iPhone download.
 
 Check the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
 and [Kotlin compatibility matrix](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
@@ -248,12 +245,6 @@ the pinned Xcode disappears from the hosted image. The Xcode pin, the Gradle pin
 `gradle/libs.versions.toml`) can sit above the range that matrix lists for the pinned Kotlin
 (`kotlin`). Passing project builds do not extend the vendor's published compatibility range, so
 reassess compatibility during each toolchain update.
-
-The workflow follows JetBrains' [KMP CI guidance](https://kotlinlang.org/docs/multiplatform/github-actions-for-kmp.html)
-and [direct Xcode integration](https://kotlinlang.org/docs/multiplatform/multiplatform-direct-integration.html).
-Its cache choice follows the [Gradle action documentation](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md).
-Local checks use the Xcode version actually installed on the developer's Mac;
-record hosted results separately against the run's exact commit.
 
 ### iOS archive
 
@@ -266,9 +257,10 @@ compiles.
 
 A `v*` tag passes its version and the `release.yml` run number, the same number as the Android
 `versionCode`. A rerun of a tag keeps that number, and App Store Connect takes a build number once per
-version, so tag again after an upload. An archive is a store build and fails without the privacy policy
-address (see [Releases](#releases)). An unsigned archive cannot be installed or uploaded. It proves that the
-store configuration builds.
+version. So after an upload, use a new tag for the next build. An archive is a store build and fails without the privacy
+policy address (see [Store builds](#store-builds)). An unsigned archive cannot be installed or uploaded. It
+proves that the store configuration builds. The archive itself is not kept, only its dSYMs and logs, and
+those dSYMs match no app that anyone has installed.
 
 The signing and upload steps do not exist yet. When the owner has the account and secrets of
 [store-compliance.md](store-compliance.md#owner-steps-in-order), add them as a separate job, started by
@@ -295,11 +287,8 @@ it before a stable Kotlin 2.5.20. On 2.5.0 it breaks builds more often, even aft
 a rerun does not clear that failure ([KT-92405](https://youtrack.jetbrains.com/issue/KT-92405),
 [KT-90955](https://youtrack.jetbrains.com/issue/KT-90955)).
 
-KSP stays at 2.3.16 or later. Up to 2.3.15, a library change that gave `:app:kspDebugKotlin`
-nothing to process left its output folder on its own classpath, and every later run failed with
-"Number of loaded files in snapshots differs"
-([google/ksp#3334](https://github.com/google/ksp/issues/3334)). On a branch with the older pin, run
-`./gradlew :app:kspDebugKotlin -Pksp.incremental=false` once.
+KSP stays at 2.3.16 or later. Older versions can break every later `:app:kspDebugKotlin` run with "Number of
+loaded files in snapshots differs" ([google/ksp#3334](https://github.com/google/ksp/issues/3334)).
 
 ## Release build optimization (R8)
 
@@ -324,9 +313,8 @@ gives the same bytes, and `SHA256SUMS.txt` lists the `.gz` file. Run
 `gunzip mapping-<version>.txt.gz` first, then retrace a stack trace with `retrace` from the Android
 SDK command-line tools and the unpacked `mapping-<version>.txt`.
 
-**Local check without the release key.** `-Popensensor.localRelease=true` lets
-`./gradlew :app:assembleRelease -Popensensor.localRelease=true` build the minified release signed with
-the debug key. Without the flag, release tasks still require all four `OPENSENSOR_*` signing variables.
+**Local check without the release key.** `./gradlew :app:assembleRelease -Popensensor.localRelease=true`
+builds the minified release signed with the debug key. Without the flag, release tasks require all four `OPENSENSOR_*` signing variables.
 The flag is refused when `CI` is set, so it can not produce a published artifact. A debug-signed
 release can not update an installed release build, so uninstall first when testing it on a phone.
 
@@ -341,9 +329,8 @@ A release build would slow every pull request, and the debug APK packs the same 
 merges the same library manifests, plus the debug ones. The release workflow reads the release APK and
 AAB before it publishes. So a problem that only R8 or the release source set causes shows up there.
 
-**R8 runtime behavior is not yet qualified on a phone.** Before the first tagged release
-with R8, install the minified APK on a phone and check BLE and LAN sync,
-History charts, background sync, error messages and back stack restore after process death.
+**R8 runtime behavior is not yet qualified on a phone.** Before the first tagged release, install the
+minified APK on a phone and check BLE and LAN sync, History charts, background sync, error messages and back stack restore after process death.
 
 ## Permissions (`AndroidManifest.xml`)
 
@@ -365,80 +352,127 @@ merged manifest to it ([store-compliance.md](store-compliance.md#per-kind-gates-
 Only approximate location (`ACCESS_COARSE_LOCATION`), requested when **Near me**
 or the area map's **Use phone location** is tapped. No fine or background
 permission. Device provisioning sends only the selected H3 cell after explicit
-Save, never the phone fix. See [device-location.md](device-location.md). No analytics/crash SDKs, no accounts. `allowBackup` with
+Save, never the phone fix. See [device-location.md](device-location.md). The app has no
+accounts and no analytics or crash reporting of its own. Google's sticker scanner brings ML Kit usage logging
+([store-compliance.md](store-compliance.md#google-code-scanner)). `allowBackup` with
 `dataExtractionRules` ([data-model.md](data-model.md#backup)).
-
 
 ## Releases
 
-Every push to `main` refreshes the rolling **`latest`** pre-release (one APK with the two ARM ABIs,
-`arm64-v8a` and `armeabi-v7a`, the only ones every native library ships, h3 has no x86 build, plus
-`SHA256SUMS.txt`); a `v*` tag, three whole numbers such as `v1.2.0`, publishes a permanent release that
-also carries the app bundle (`.aab`) for Google Play. One Gradle run builds the APK and the AAB, so they
-share the commit, `versionCode`, signing key and R8 mapping, and pass the same scans. Artifact retention 14 days (org max).
-Signing is **fail-closed**. Release tasks require all four `OPENSENSOR_*` signing variables and an
-existing keystore. Gradle substitutes the debug signing config only for the explicit local
-`-Popensensor.localRelease=true` check, which is refused on CI. The release job requires the
-four keystore secrets plus `RELEASE_CERT_SHA256`, validates that the alias/private-key entry opens,
-compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner`, and the AAB signer with `jarsigner` and `keytool`, which also refuses an AAB entry that nobody signed, before publishing. A missing,
-partial, wrong, or debug configuration fails before release creation. A push to `main` runs only
-`:app:checkNoDemoShipped` and `:app:assembleRelease`, because `verify.yml` tests the same commit at the
-same time. It does not wait for that result, so check the `verify` run of the commit before relying on a
-rolling APK. A run by hand and a `v*` tag run the full `verify` suite against the pinned firmware in the
-same job, because a commit from a docs push has no `verify` run of its own. A `v*` tag also runs the iOS
-device Release build in its own job, and publishes only when both pass. The expected project key is
+`release.yml` publishes two kinds of release from this repository. No store release exists yet.
+
+| | Rolling `latest` | `v*` tag |
+| --- | --- | --- |
+| Starts on | a push to `main` that touches more than `docs/` or Markdown, or by hand | a pushed tag of `v` and three whole numbers, such as `v1.2.0`. Any other form is refused |
+| Tests in the run | `:app:checkNoDemoShipped` only on a push, since `verify.yml` tests the same commit at the same time. The full `verify` when started by hand | the full `verify`, and the iOS device archive in its own job |
+| Needs the privacy policy address | no | yes, see [Store builds](#store-builds) |
+| Android files | one signed APK | the signed APK and the app bundle (`.aab`) for Google Play |
+| iOS files | none | none in the release. The dSYMs of an unsigned archive stay as a workflow artifact, see [iOS archive](#ios-archive) |
+| Release | the pre-release "Latest Android build (rolling)", replaced in place | permanent, marked as the latest release |
+
+Both also carry the gzipped R8 mapping and `SHA256SUMS.txt`. The APK and the AAB have signed build provenance, the
+mapping has none. The APK holds
+`arm64-v8a` and `armeabi-v7a`. The `versionCode` is the number of the `release.yml` run, so it only grows
+across both kinds. On a tag one Gradle run builds the APK and the AAB, so they share the commit,
+`versionCode`, signing key and R8 mapping, and pass the same scans. A rolling APK does not wait for the
+`verify` run of its commit, so check that run before relying on it.
+
+```mermaid
+flowchart TD
+  S[push to main or by hand] --> B
+  T[v tag] --> P{three whole numbers and policy address set}
+  P -->|no| X[stop, nothing published]
+  P -->|yes| B[build job. verify or the short tasks, sign, scan]
+  B -->|a check fails| X
+  B -->|tag| I[iOS archive job]
+  I -->|fails| X
+  B -->|main| M{main still at this build}
+  M -->|no| K[keep the workflow artifact only]
+  M -->|yes| A[attest]
+  I --> A
+  A --> R[publish the release]
+```
+
+**Build job.** It runs with a `contents: read` token, reads the Gradle cache read-only and restores the
+Kotlin/Native cache without saving it. Signing is **fail-closed**. The job needs the four keystore secrets
+plus `RELEASE_CERT_SHA256`, opens the key entry and compares its certificate with that value before
+Gradle starts. Then it checks the signer of the APK with `apksigner`, and of the AAB with `jarsigner`,
+`keytool` and `openssl`, which also refuse an unsigned entry and a certificate outside its dates. After that
+come the scans for ABIs, 16 KB pages, required features, the demo sensor and public readings. The files stay
+as a workflow artifact for 14 days, the organisation maximum. The expected certificate is
 `CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
-A **store** build also needs the public privacy policy address, `opensensor.privacyPolicyUrl` in
-`gradle.properties`. `checkStorePrivacyPolicy` fails `:app:bundleRelease` and a non-Debug Xcode archive
-(`ACTION=install` with a `CONFIGURATION` other than `Debug`) without it, and `release.yml` runs it before
-the APK of a `v*` tag, which a store can take. `:app:assembleRelease`, the rolling APK, a Debug archive and
-plain Xcode builds do not run it. A set value that is not an https address on a public host name fails
-every build. The check reads only the form of the address, not whether the page is live, which is a step
-of the release checklist in [store-compliance.md](store-compliance.md).
+**Publish job.** It is the only job that can write tags and releases. It attests the files first
+(`actions/attest`), then moves the tag and the release, so a signing failure changes nothing public. A rolling
+build publishes only while `main` is at its commit, or ahead of it by `docs/` and Markdown commits alone. A build
+that `main` has overtaken, and one started by hand on another branch, is neither attested nor published. When
+pushes come close together GitHub may also cancel a waiting run, and the newest one publishes. A tag has no such
+check.
 
-`tools/setup-signing.sh` generates `secrets/release.jks` (PKCS12, RSA 4096, 30 y) and
-`secrets/.env` with the `OPENSENSOR_*` variables `app/build.gradle.kts` reads
-(`OPENSENSOR_KEYSTORE_FILE/PASSWORD`, `OPENSENSOR_KEY_ALIAS/PASSWORD`, `OPENSENSOR_VERSION_CODE/NAME`) and
-uploads the four Actions secrets. Local signed release:
-`set -a; source secrets/.env; set +a; ./gradlew :app:assembleRelease`. `secrets/` is git-ignored.
-**Back the keystore up.** Without it no future release installs over an existing one.
+The rolling release is updated in place. The job moves `latest` to the exact built commit through the
+[REST API](https://docs.github.com/en/rest/git/refs) and reads it back, uploads the new files, and only then
+removes the APK and mapping of older builds. Never point `latest` at another commit than the one its APK was
+built from. GitHub refuses a tag on a commit whose workflow files differ from the default branch when the token has no
+workflow permission ([rules](https://docs.github.com/en/rest/releases/releases#create-a-release)).
 
-The workflow runs as two jobs, plus the iOS device build on a tag. The `build` job validates the keystore, builds and
-checks the signed APK, and on a tag the AAB (after `verify`, unless a `main` push started it), writes the notes and uploads `dist/` with a `contents: read` token. It reads
-the Gradle cache read-only and restores the Kotlin/Native cache without saving it, so a release
-build never writes a cache entry. The `publish` job is the only
-one with `contents: write`. It downloads `dist/`, checks that a rolling build may
-still become `latest`, attests the APK and the AAB, then moves the tag and release, so a signing failure changes
-nothing public. A build the check refuses, such as one that `main` has overtaken or one started by hand on
-another branch, is neither attested nor published. A `v*` tag has no such check and is always attested.
-The attestation is signed build provenance (`actions/attest`, which needs `id-token: write` and
-`attestations: write`, held by this job only). Check a downloaded APK with
-`gh attestation verify <file> --repo walkthru-earth/opensensor-space-mobile`.
+### Check a downloaded release
 
-Rolling publication uses GitHub's [reference REST API](https://docs.github.com/en/rest/git/refs)
-with the publish job's `contents: write` token. It creates or updates `latest`
-to the exact verified build SHA and checks that reference before publishing. A
-queued build whose SHA is no longer `main` uploads its APK artifact but skips
-rolling publication. GitHub may require workflow-write permission when tagging
-commits whose workflow files differ from the default branch; REST is not a general
-permission bypass. Never retarget an older APK to a newer source SHA to avoid that
-restriction. See the [release API permission rules](https://docs.github.com/en/rest/releases/releases#create-a-release).
+```sh
+TAG=v1.2.0   # or latest
+gh release download "$TAG" --repo walkthru-earth/opensensor-space-mobile --dir "release-$TAG"
+cd "release-$TAG"
+shasum -a 256 -c SHA256SUMS.txt      # every listed file must say OK
+for file in *.apk *.aab; do
+  gh attestation verify "$file" --repo walkthru-earth/opensensor-space-mobile
+done
+```
 
-Update the rolling release in place. Keep its existing assets until the new upload
-succeeds, then remove only generated APK/mapping assets from previous builds
-(both `mapping-*.txt.gz` and the plain `mapping-*.txt` of older builds).
-Do not delete the release or tag before a potentially failing update. The signed
-APK artifact is uploaded before publication, so publication failures still leave
-the verified build available. No `gh` CLI or additional credential is needed.
+`latest` has no `.aab`, so name the APK alone there.
 
-The rolling release is titled **Latest Android build (rolling)** because its assets
-are Android APKs. Generated notes also describe iOS's current scope and link to the
-`verify` workflow's simulator app artifacts and the [iOS archive](#ios-archive) section. Match the
-successful validation run's SHA to the release commit before downloading its iOS
-artifact. A simulator ZIP is not a signed iPhone app, and an unsigned device compile
-check is not a TestFlight release. Do not claim an iOS validation run passed merely
-because Android publication succeeded.
+### Upload to Google Play
+
+The upload is by hand. A store cannot take a file back, so do it only in this order.
+
+1. Wait until the whole `release.yml` run of the tag is green, the `publish` job included. A run that stopped
+   while publishing can leave a release with some files missing or old, although the AAB is there.
+
+   ```sh
+   gh run list --repo walkthru-earth/opensensor-space-mobile --workflow release.yml --branch v1.2.0 --limit 1 \
+     --json status,conclusion
+   ```
+
+   It must say `completed` and `success`. An empty list means that the tag has no run.
+2. Download that release into a new folder and run the [check above](#check-a-downloaded-release). Every file
+   in `SHA256SUMS.txt` must be there and match, and the AAB must pass `gh attestation verify`.
+3. Upload that same `.aab` to internal testing in Play Console, and keep the folder with its mapping.
+
+When a step fails, rerun the failed jobs or make a new tag, then start again at step 1. Never upload a file from a workflow
+artifact, a local build or an unfinished release. The APK for Huawei AppGallery follows the same steps.
+
+### Store builds
+
+A store build needs the public privacy policy address, `opensensor.privacyPolicyUrl` in
+`gradle.properties`. **It is blank today, so every `v*` tag fails** until the owner publishes the policy and
+sets it. `checkStorePrivacyPolicy` fails `:app:bundleRelease` and a non-Debug Xcode archive
+(`ACTION=install` with a `CONFIGURATION` other than `Debug`) without it, and `release.yml` runs it on a tag,
+whose APK a store can take. `:app:assembleRelease`, the rolling APK, a Debug archive and plain Xcode builds do
+not run it. A set value that is not an https address on a public host name fails every build. The check reads
+only the form of the address, not whether the page is live.
+
+What else the owner has to do before a store release is in
+[store-compliance.md](store-compliance.md#owner-steps-in-order).
+
+### Signing key
+
+`tools/setup-signing.sh` creates `secrets/release.jks` (PKCS12, RSA 4096, 30 years) and `secrets/.env` with
+the four variables Gradle reads (`OPENSENSOR_KEYSTORE_FILE`, `OPENSENSOR_KEYSTORE_PASSWORD`,
+`OPENSENSOR_KEY_ALIAS`, `OPENSENSOR_KEY_PASSWORD`), then uploads the four keystore secrets to GitHub. It does
+not set `RELEASE_CERT_SHA256`. Set that one by hand from the certificate fingerprint the script prints. `secrets/` is
+git-ignored. **Back the keystore up.** Without it no future release installs over an existing one.
+
+Release tasks require those four variables and an existing keystore. For a local signed release run
+`set -a; source secrets/.env; set +a; ./gradlew :app:assembleRelease`. CI also sets `OPENSENSOR_VERSION_CODE`
+and `OPENSENSOR_VERSION_NAME`. A local build uses 1 and 1.0.
 
 ### CI supply chain
 
@@ -476,24 +510,22 @@ job restores only.
 | --- | --- | --- |
 | Gradle on Linux (`setup-gradle`, `cache-read-only` off `main`) | the Linux gradle job on `main` | the Linux gradle and release jobs |
 | Gradle home on macOS (`actions/cache/restore` and `actions/cache/save`) | "iOS native validation" on every `main` push | "iOS native validation" and "iOS device Release build" |
-| `~/.konan` (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job and "iOS native validation" on `main`, when the exact key missed | every Gradle job |
+| `~/.konan` (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job and "iOS native validation" on `main`, when the exact key missed | the Gradle jobs of `verify.yml`, `release.yml` and `ios-device-release.yml` |
 | pre-commit hook environments | the hooks job on `main`, when the exact key missed | the hooks job |
 
 The `~/.konan` key (`.github/actions/konan-cache-key`) is OS, architecture and the Kotlin version
 on Linux, which links no iOS binary. On macOS `~/.konan` also holds the compiler cache of every
 library an iOS binary links (`klib/cache/*-user-pl`), and a library bump needs new ones, so the
 key adds the Xcode version and a hash of `gradle/libs.versions.toml`. A catalog change then saves a
-new entry on `main`. With a key that ignored the catalog, a bump such as kotlinx-serialization 1.13
-hit the old entry, the rebuilt caches were never saved, and every later run spent about 20 more
-minutes rebuilding them.
+new entry on `main`. Without the hash a library bump would hit the old entry, and every run would build the
+changed caches again.
 The restore keys first drop the catalog hash and Kotlin version, then the Xcode version, so a bump
 starts from the newest entry and builds only what changed. Before saving, `main` deletes the
 compilers of older Kotlin versions, so that start does not carry them on. The entry grows a little
 with each catalog change until the next Kotlin bump starts a fresh compiler directory.
 
 Kotlin/Native keys each library cache by the whole set of libraries that library links against.
-A module that resolves older transitive versions, for example lifecycle 2.9.6 through Compose where
-`:ios:shared` has 2.11.0, makes its own copy of every Compose cache, about five copies in one build.
+A module that resolves other transitive versions than `:ios:shared` makes its own copy of every Compose cache.
 `alignIosLibraryVersions` in `build-logic` holds the iOS builds of every module to the versions the
 shipped framework resolves, through dependency constraints that add no library. When a new split
 appears, add the library to that list and to the catalog.
@@ -529,7 +561,7 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
 
 - **Android.** `app/src/debug` binds `DemoDevices` to `DebugDemoDevices` and is the only source set
   that depends on `:core:demo` (`debugImplementation`). `app/src/release` binds `DemoDevices.None`.
-  My devices → More shows *Demo sensor* (`FA:KE:00:00:00:01`) and *Demo sensor over Wi-Fi*
+  The More menu of My devices shows *Demo sensor* (`FA:KE:00:00:00:01`) and *Demo sensor over Wi-Fi*
   (`FA:KE:00:00:00:02`, `payload_max` 1024 and `GET_TOKEN` → `ERROR` 13, **not a socket**).
   `TransportFactory.demo` and `isDemoAddress` read `DemoDevices`, so `src/main` names no demo
   class or address.
@@ -549,14 +581,14 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
   the code, resources or keep rules of `src/main` or `src/release` name the demo package or a
   `FA:KE:` address. Markdown there is not read. `verify.yml` runs
   `tools/check_no_demo.py --expect-present` on the debug APK to prove the scan still sees the
-  demo, and `release.yml` runs it on the signed release APK and its R8 mapping, which must carry
+  demo, and `release.yml` runs it on the signed release APK, the AAB of a tag and the R8 mapping, which must carry
   no demo class or address. On iOS the same script reads the whole `.app` bundle. "iOS native
   validation" runs it with `--expect-present` on the Debug simulator app and compiles the shared
   Kotlin with `-Popensensor.iosDemo=false`. "iOS device Release build" runs it on the Release app.
 - **No bundled readings.** `:app:checkNoCellsFeedShipped` runs in `verify`. It fails when the merged
   release assets hold a Parquet file with an `h3_index` column, so no reading for the Discover map,
   real or made up, can ship. `tools/check_no_cells_feed.py` scans the debug and release APKs, the
-  Debug simulator app that CI offers for download and the iOS Release app the same way.
+  AAB of a tag, the Debug simulator app that CI offers for download and the iOS Release app the same way.
 
 ## Bundled places
 
@@ -570,8 +602,8 @@ The offline country of the area map ships Natural Earth 10m Admin 0 countries (p
 1,362,312 bytes of GZIP GeoParquet. `uv run tools/places/make_countries.py` downloads the zip from the versioned
 `naciscdn.org/naturalearth/5.1.1/` path, stops when its SHA-256 or its `VERSION.txt` differ from the
 pinned values, and writes it again with DuckDB spatial on PATH. `CountryIndexTest` keeps it under 1,500,000 bytes and
-checks small, coastal, inland and border places. It is the one file the pre-commit
-`check-added-large-files` hook (600 KB) excludes, since that test guards its size.
+checks small, coastal, inland and border places. The pre-commit `check-added-large-files` hook (600 KB)
+excludes two files, this one and the Rust standard library notice of MapLibre Native, since a test or check guards each.
 
 ## Third-party notices
 
@@ -586,7 +618,7 @@ The library list comes from the [AboutLibraries](https://github.com/mikepenz/Abo
 Gradle plugin 15.3.0, applied to `:app` and `:ios:shared` and configured once in
 `build-logic/src/main/kotlin/LibraryNotices.kt`. It reads the resolved runtime dependencies at build
 time, offline, with the SPDX licence texts and the extra entries of `config/aboutlibraries/`
-(license-list-data v3.29.0 texts, and `@protomaps/basemaps`, which npm and not Gradle supplies).
+(and `@protomaps/basemaps`, which npm and not Gradle supplies).
 Android generates one list per variant into its resources as `R.raw.aboutlibraries`
 (`prepareLibraryDefinitions<Variant>`). The iOS framework writes the iosArm64 list into its Compose
 resources as `files/aboutlibraries.json`. The plugin's per target task (`exportLibraryDefinitionsIosArm64`)
@@ -596,7 +628,7 @@ framework links.
 
 Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
-ML Kit terms are allowed for the Google Play services and ML Kit groups of the code scanner only.
+ML Kit terms are allowed only for the Google groups that the code scanner brings (`ALLOWED_FOR`).
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
 iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
 licence has neither text nor address, or when an MIT or BSD library has no line at its resolved
