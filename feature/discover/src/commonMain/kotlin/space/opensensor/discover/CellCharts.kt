@@ -64,9 +64,12 @@ import space.opensensor.designsystem.LocalReduceMotion
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.orSnap
 import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.swatchBorderColor
 import space.opensensor.designsystem.touchTarget
+import space.opensensor.family.air.citesWho
 import space.opensensor.family.air.colorOf
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
 import space.opensensor.publicfeed.CellScale
@@ -160,7 +163,9 @@ internal fun SpreadChart(
     val unit = unitLabel(property, units)
     val low = if (axis != null) edgeLabel(axis, domain.low, property, units) else formatValue(domain.low, property, units)
     val high = if (axis != null) edgeLabel(axis, domain.high, property, units) else formatValue(domain.high, property, units)
-    val offScale = offScaleMax?.let { strings.offScale("${formatValue(it, property, units)} $unit") }
+    val say = spokenValues()
+    val offScale = offScaleMax?.let { strings.offScale("${formatMean(it, property, units)} $unit") }
+    val offScaleSpoken = offScaleMax?.let { strings.offScale("${say(formatMean(it, property, units))} $unit") }
     fun binFrom(i: Int) = domain.low + (domain.high - domain.low) * i / bins
     fun binTo(i: Int) = domain.low + (domain.high - domain.low) * (i + 1) / bins
     // The fullest bar, so the spoken summary says where most areas sit, not only the axis ends.
@@ -171,10 +176,10 @@ internal fun SpreadChart(
         if (peak != null) append(". ").append(peak)
         if (here != null) {
             append(". ")
-            append(strings.rangeSummary(property.shownLabel(), formatValue(here, property, units), hereMin?.let { formatValue(it, property, units) }, hereMax?.let { formatValue(it, property, units) }, unit))
+            append(strings.rangeSummary(property.shownLabel(), say(formatMean(here, property, units)), hereMin?.let { say(formatMean(it, property, units)) }, hereMax?.let { say(formatMean(it, property, units)) }, unit))
             steps?.stepOf(here)?.let { append(". ").append(strings.stepName(steps, it)) }
         }
-        if (offScale != null) append(". ").append(offScale)
+        if (offScaleSpoken != null) append(". ").append(offScaleSpoken)
     }
     val separator = listSeparator()
     fun binRange(i: Int) = "${formatValue(binFrom(i), property, units)} ${strings.to} ${formatValue(binTo(i), property, units)} $unit"
@@ -369,7 +374,8 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
     val units = LocalDiscoverUnits.current
     val unit = unitLabel(p, units)
     val stepName = range.steps?.let { steps -> range.step?.let { strings.stepName(steps, it) } }
-    val summary = strings.rangeSummary(p.shownLabel(), formatValue(range.mean, p, units), range.min?.let { formatValue(it, p, units) }, range.max?.let { formatValue(it, p, units) }, unit)
+    val say = spokenValues()
+    val summary = strings.rangeSummary(p.shownLabel(), say(formatMean(range.mean, p, units)), range.min?.let { say(formatMean(it, p, units)) }, range.max?.let { say(formatMean(it, p, units)) }, unit)
     val spoken = if (stepName != null) "$summary. $stepName" else summary
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp)
@@ -403,7 +409,7 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
             marker(Offset(r + meanX * w, y), dot, ink, r - 1.dp.toPx())
         }
         Text(
-            formatValue(range.mean, p, units),
+            formatMean(range.mean, p, units),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
@@ -448,8 +454,11 @@ internal fun StepBar(scale: StepScale, property: FeedProperty, strings: Discover
     }
 }
 
-/** The mark at a scale's guideline. WHO for the WHO scale, a neutral word for any other. */
-internal fun guidelineMark(scale: StepScale, strings: DiscoverStrings): String = if (scale.who != null) strings.whoMark else strings.scaleMark
+/** True when the step names of this scale may show. Simple leaves out those of a scale that [citesWho], as in History. */
+internal fun StepScale.namesSteps(simple: Boolean): Boolean = !simple || !citesWho
+
+/** The mark at a scale's guideline. WHO for the WHO guideline, a neutral word for any other. */
+internal fun guidelineMark(scale: StepScale, strings: DiscoverStrings): String = if (scale.hasWhoLine) strings.whoMark else strings.scaleMark
 
 /**
  * An edge of [scale] as the legend and charts print it. WHO edges are µg/m³ as published and never

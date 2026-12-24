@@ -4,8 +4,8 @@ import space.opensensor.units.UcumDisplay
 
 /**
  * A published scale a metric is judged on, read against fixed ascending edges in the column's own
- * unit. A value sits in one of `edges.size + 1` steps, step 0 at or below the first edge (the
- * guideline) and the last step above the loosest edge. Edges are inclusive from below. It is built
+ * unit. A value sits in one of `edges.size + 1` steps, step 0 at or below the first edge
+ * and the last step above the loosest edge. Edges are inclusive from below. It is built
  * from a [Scale] entry ([of]), so a column without a scale stays neutral. [steps] keep the entry's
  * labels ([names]) and colour hints, so a screen shows the publisher's words and keeps no copy of
  * them.
@@ -15,7 +15,7 @@ data class HealthScale(
     val id: String,
     /** The unit the edges are in, as screens show it. The scale never converts. */
     val unit: String,
-    /** Upper edges of every closed step, ascending, the guideline first. */
+    /** Upper edges of every closed step, ascending. */
     val edges: List<Double>,
     /** The publication, for the legend's info sheet and the docs. */
     val source: String,
@@ -23,9 +23,11 @@ data class HealthScale(
     val steps: List<ScaleStep> = emptyList(),
     /** The ISO 8601 averaging period the edges apply to, such as `P1D`, or null when the entry gives none. */
     val period: String? = null,
+    /** The guideline the entry declares, in [unit], or null when it declares none. It need not be an edge. */
+    val guideline: Double? = null,
 ) {
     init {
-        require(edges.isNotEmpty()) { "a health scale has at least the guideline edge" }
+        require(edges.isNotEmpty()) { "a health scale has at least one edge" }
         require(edges.zipWithNext().all { (a, b) -> a < b }) { "edges ascend" }
         require(steps.isEmpty() || steps.size == edges.size + 1) { "a health scale has one step per edge and one open step" }
     }
@@ -36,11 +38,11 @@ data class HealthScale(
     /** The number of steps, one more than the edges since the last step is open. */
     val size: Int get() = edges.size + 1
 
-    /** The guideline value itself, the one line every chart draws. */
-    val guideline: Double get() = edges.first()
+    /** The one line every chart draws, the declared [guideline], else the upper edge of the first step. */
+    val line: Double get() = guideline ?: edges.first()
 
-    /** The middle edge, the lowest top a chart axis takes, so a normal day keeps the guideline readable. */
-    val axisFloor: Double get() = edges[edges.size / 2]
+    /** The middle edge or the [line] above it, the lowest top a chart axis takes, so a normal day keeps the line readable. */
+    val axisFloor: Double get() = maxOf(edges[edges.size / 2], line)
 
     /** The step index [value] falls in, from 0 to [edges] size. Non-finite values have no step. */
     fun stepIndexOf(value: Double): Int? {
@@ -63,7 +65,7 @@ data class HealthScale(
          */
         fun of(scale: Scale, unit: String = UcumDisplay.of(scale.unit.orEmpty())): HealthScale? {
             if (scale.steps.size < 2 || scale.steps.last().upper != null) return null
-            return HealthScale(scale.id, unit, scale.steps.mapNotNull { it.upper }, scale.source, scale.steps, scale.period)
+            return HealthScale(scale.id, unit, scale.steps.mapNotNull { it.upper }, scale.source, scale.steps, scale.period, scale.guideline?.takeIf { it.isFinite() })
         }
     }
 }
