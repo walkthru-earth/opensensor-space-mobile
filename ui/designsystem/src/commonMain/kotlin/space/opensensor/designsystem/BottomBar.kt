@@ -3,6 +3,7 @@ package space.opensensor.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,16 +51,23 @@ fun <T> BrandBottomBar(
     Surface(modifier, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
+            BoxWithConstraints(
                 Modifier
-                    .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = FloatingControl.Margin, vertical = 6.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(FloatingControl.MinSpacing),
+                    .padding(horizontal = FloatingControl.Margin, vertical = 6.dp),
             ) {
-                tabs.forEach { tab ->
-                    BottomBarItem(tab, selected = tab.key == selected, onClick = { onSelect(tab.key) }, modifier = Modifier.weight(1f))
+                val tabWidth = (maxWidth - FloatingControl.MinSpacing * (tabs.size - 1)) / tabs.size.coerceAtLeast(1)
+                // One size for all tabs. Measured in the selected weight, the wider one, so a selection never changes it.
+                val labelStyle = fitTogether(tabs.map { it.label }, MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), tabWidth)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(FloatingControl.MinSpacing),
+                ) {
+                    tabs.forEach { tab ->
+                        BottomBarItem(tab, labelStyle, selected = tab.key == selected, onClick = { onSelect(tab.key) }, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -66,7 +75,7 @@ fun <T> BrandBottomBar(
 }
 
 @Composable
-private fun BottomBarItem(tab: BottomBarTab<*>, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBarItem(tab: BottomBarTab<*>, labelStyle: TextStyle, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier
@@ -89,7 +98,7 @@ private fun BottomBarItem(tab: BottomBarTab<*>, selected: Boolean, onClick: () -
         // One line, shrunk to fit, never split inside a word ("أجهزتي" stays whole).
         FitText(
             tab.label,
-            style = MaterialTheme.typography.labelMedium,
+            style = labelStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.onSurface else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -215,8 +215,10 @@ private val OverlayPolicy = MeasurePolicy { measurables, constraints ->
     val search = measure(Slot.SEARCH)
     val add = measure(Slot.ADD)
     val near = measure(Slot.NEAR_ME)
+    val pill = measure(Slot.WINDOW)
+    val pillWidth = pill?.width ?: 0
     // The time pill may sit beside the credit, so its width always stays free there.
-    val creditRoom = room - size - gap - if (wide) 3 * size + 3 * gap + LEGEND_MIN.roundToPx() else 0
+    val creditRoom = room - pillWidth - gap - if (wide) 3 * size + 3 * gap + LEGEND_MIN.roundToPx() else 0
     val credit = measure(Slot.CREDIT, creditRoom)
     val nearHeight = near?.height ?: 0
     val creditHeight = credit?.let { it.height + gap } ?: 0
@@ -243,9 +245,8 @@ private val OverlayPolicy = MeasurePolicy { measurables, constraints ->
     val controlsWidth = if (zoomStands || zoom == null) nearWidth else nearWidth + gap + zoom.width
 
     // The start. The pill keeps its folded place above the legend, or moves down to the last row.
-    val pill = measure(Slot.WINDOW)
     // A feed label wide enough to reach over them pushes both down.
-    val startTop = if (width - margin - (feed?.width ?: 0) < margin + size + gap) topEnd else topStart
+    val startTop = if (width - margin - (feed?.width ?: 0) < margin + pillWidth + gap) topEnd else topStart
     val legendRoom = mainBottom - startTop - gap
     val pillLow = pill != null && (wide || (credit != null && legendRoom - size - gap < size))
     val besideLegend = if (wide) (if (pill != null) pill.width + gap else 0) + (if (credit != null) credit.width + gap else 0) else 0
@@ -360,7 +361,7 @@ private fun Legend(
                 daily -> strings.stepsInfoReal
                 else -> strings.stepsInfo
             }
-            LegendCard(property.shownLabel(), title, steps.colors.map { Color(it) }, spoken, info.from(sources), infoButton) {
+            LegendCard(property.shownLabel(), title, { StepStrip(steps) }, spoken, info.from(sources), infoButton) {
                 StepBar(steps, property, strings)
                 Spacer(Modifier.height(2.dp))
                 BodyText(caption, style = MaterialTheme.typography.labelSmall, color = muted)
@@ -372,9 +373,9 @@ private fun Legend(
             val ramp = SequentialRamp.stops.map { Color(it) }
             // Read as one item, label and unit, low, high and the note. The gradient is decorative.
             val spoken = spokenList(listOf("${property.shownLabel()} $unit", low, high, strings.noHealthScale), listSeparator())
-            LegendCard(property.shownLabel(), title, ramp, spoken, (if (daily) strings.scaleInfoReal else strings.scaleInfo).from(sources), infoButton) {
+            LegendCard(property.shownLabel(), title, { RampStrip(ramp) }, spoken, (if (daily) strings.scaleInfoReal else strings.scaleInfo).from(sources), infoButton) {
                 Spacer(Modifier.height(2.dp))
-                ColorStrip(ramp)
+                RampStrip(ramp)
                 Spacer(Modifier.height(2.dp))
                 Row(Modifier.fillMaxWidth()) {
                     Text(low, style = MaterialTheme.typography.labelSmall, color = muted)
@@ -397,7 +398,7 @@ private fun SimpleLegend(
     infoButton: @Composable (InfoText, Modifier) -> Unit,
 ) {
     val title = property.shownLabel()
-    LegendCard(title, title, scale.colors.map { Color(it) }, moodLegendText(title), strings.moodInfo.from(sources), infoButton) {
+    LegendCard(title, title, { StepStrip(scale) }, moodLegendText(title), strings.moodInfo.from(sources), infoButton) {
         Spacer(Modifier.height(2.dp))
         MoodLegend()
     }
@@ -405,14 +406,14 @@ private fun SimpleLegend(
 
 /**
  * The legend's card. Where the whole of it does not fit the height it is given, it folds to its
- * [label] over its [colors], one button that opens [info] with the whole legend on top. Screen
+ * [label] over the colours of [strip], one button that opens [info] with the whole legend on top. Screen
  * readers hear [spoken], the whole legend, either way.
  */
 @Composable
 private fun LegendCard(
     label: String,
     title: String,
-    colors: List<Color>,
+    strip: @Composable () -> Unit,
     spoken: String,
     info: InfoText,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
@@ -428,13 +429,13 @@ private fun LegendCard(
                     FitText(title, style = MaterialTheme.typography.labelMedium)
                     Column(content = details)
                     FitText(label, style = MaterialTheme.typography.labelMedium)
-                    ColorStrip(colors)
+                    strip()
                 },
                 modifier = Modifier.weight(1f)
                     .then(if (folded) Modifier.clickable(role = Role.Button) { open = true } else Modifier)
                     .clearAndSetSemantics { contentDescription = spoken }
                     .padding(start = 10.dp),
-            ) { (titleText, rest, labelText, strip), constraints ->
+            ) { (titleText, rest, labelText, colors), constraints ->
                 val inner = Constraints(maxWidth = constraints.maxWidth)
                 val pad = 8.dp.roundToPx()
                 val head = titleText.measure(inner)
@@ -444,7 +445,7 @@ private fun LegendCard(
                 folded = fold
                 if (fold) {
                     val name = labelText.measure(inner)
-                    val bar = strip.measure(inner)
+                    val bar = colors.measure(inner)
                     val inset = FloatingControl.Inset.roundToPx()
                     val content = name.height + inset + bar.height
                     val height = maxOf(FloatingControl.Size.roundToPx(), content + 2 * inset)
@@ -473,9 +474,9 @@ private fun LegendCard(
     }
 }
 
-/** The colours of a legend side by side, lowest first. The legend's text names them. */
+/** The gradient of a property without a health scale, lowest first, as the map colours it. */
 @Composable
-private fun ColorStrip(colors: List<Color>) {
+private fun RampStrip(colors: List<Color>) {
     Box(Modifier.fillMaxWidth().height(8.dp).clip(SwatchShape).background(Brush.horizontalGradient(colors)))
 }
 

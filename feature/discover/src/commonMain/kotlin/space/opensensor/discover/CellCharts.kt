@@ -428,23 +428,29 @@ internal fun StepBar(scale: StepScale, property: FeedProperty, strings: Discover
         val mark = if (guideBorder != null) listOf(guideBorder.toFloat() / n to guidelineMark(scale, strings)) else listOf(0f to " ")
         PositionedLabels(mark, MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), ink)
         Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-            val gap = 2.dp.toPx()
-            val barH = 10.dp.toPx()
-            val top = (size.height - barH) / 2
             val slot = size.width / n
-            scale.colors.forEachIndexed { i, color ->
-                val left = i * slot + if (i == 0) 0f else gap / 2
-                val right = (i + 1) * slot - if (i == n - 1) 0f else gap / 2
-                drawRoundRect(
-                    color = Color(color),
-                    topLeft = Offset(left, top),
-                    size = Size(right - left, barH),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
-                )
-            }
+            drawSteps(scale, 10.dp.toPx())
             if (guideBorder != null) drawLine(ink, Offset(guideBorder * slot, 0f), Offset(guideBorder * slot, size.height), strokeWidth = 2.dp.toPx())
         }
         PositionedLabels(scale.edges.mapIndexed { i, e -> (i + 1f) / n to edgeLabel(scale, e, property, units) }, MaterialTheme.typography.labelSmall, muted)
+    }
+}
+
+/** The swatches of [scale] alone, in the same colours as [StepBar], for a folded legend. */
+@Composable
+internal fun StepStrip(scale: StepScale, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(8.dp)) { drawSteps(scale, size.height) }
+}
+
+/** One swatch per step of [scale], [barH] high in the middle of the canvas. */
+private fun DrawScope.drawSteps(scale: StepScale, barH: Float) {
+    val gap = 2.dp.toPx()
+    val top = (size.height - barH) / 2
+    val slot = size.width / scale.size
+    scale.colors.forEachIndexed { i, color ->
+        val left = i * slot + if (i == 0) 0f else gap / 2
+        val right = (i + 1) * slot - if (i == scale.size - 1) 0f else gap / 2
+        drawRoundRect(color = Color(color), topLeft = Offset(left, top), size = Size(right - left, barH), cornerRadius = CornerRadius(3.dp.toPx()))
     }
 }
 

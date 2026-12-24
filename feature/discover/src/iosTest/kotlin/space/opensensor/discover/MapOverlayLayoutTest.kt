@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -25,9 +29,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -35,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
 import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
+import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BottomBarTab
 import space.opensensor.designsystem.BrandBottomBar
 import space.opensensor.designsystem.FloatingIconButton
@@ -49,6 +58,7 @@ import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.publicfeed.FeedWindow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -137,7 +147,9 @@ class MapOverlayLayoutTest {
                             peek = peek,
                         )
                     }
-                    BrandBottomBar(listOf("Discover", "My devices", "Settings").map { BottomBarTab(it, it, DiscoverIcons.Sensors) }, "Discover", {}, Modifier.fillMaxWidth())
+                    val icons = listOf(AppIcons.Outlined.Map, AppIcons.Outlined.Sensors, AppIcons.Outlined.Settings)
+                    val labels = if (setup.arabic) ARABIC_TABS else TABS
+                    BrandBottomBar(labels.zip(icons) { label, icon -> BottomBarTab(label, label, icon) }, labels.first(), {}, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -161,7 +173,7 @@ class MapOverlayLayoutTest {
     /** Every control and label over the map, as a screen reader finds them, the bottom bar left out. */
     private fun ComposeUiTest.controls(): List<SemanticsNode> =
         onAllNodes(SemanticsMatcher("has a name") { it.name.isNotEmpty() }).fetchSemanticsNodes()
-            .filter { SemanticsProperties.Selected !in it.config || it.name !in setOf("Discover", "My devices", "Settings") }
+            .filter { SemanticsProperties.Selected !in it.config || it.name !in TABS + ARABIC_TABS }
 
     private fun ComposeUiTest.show(setup: Setup) {
         setContent { Scene(setup) }
@@ -247,6 +259,55 @@ class MapOverlayLayoutTest {
     }
 
     @Test
+    fun aFoldedLegendKeepsTheStepsOfItsScale() {
+        val steps = (CellScale.of(properties.first(), emptyList()) as CellScale.Steps).scale.colors
+        for (simple in listOf(false, true)) {
+            runComposeUiTest {
+                show(Setup(320, 568, 2f, simple = simple))
+                val pixels = onNode(SemanticsMatcher("legend") { SemanticsActions.OnClick in it.config && it.name.startsWith("PM2.5 raw") && it.name.length > 20 }).captureToImage().toPixelMap()
+                val counts = steps.map { color -> (0 until pixels.width).sumOf { x -> (0 until pixels.height).count { y -> pixels[x, y] == Color(color) } } }
+                assertEquals(6, counts.size)
+                // Each swatch is a flat block about 11 by 8 px. A gradient shows a step's exact colour in a column or two.
+                assertTrue(counts.all { it >= 40 }, "pixels per step $counts")
+            }
+        }
+    }
+
+    @Test
+    fun everyTimeWindowNameStaysInsideItsStop() {
+        // windowShort in English and Arabic. DiscoverLabelsLocaleTest checks the Arabic catalogue still says this.
+        for ((arabic, names) in listOf(false to listOf("1h", "24h", "7d", "Day"), true to listOf("1 س", "24 س", "7 أيام", "يوم"))) {
+            for (scale in listOf(1f, 2f, 3.1f)) {
+                for (name in names) {
+                    runComposeUiTest {
+                        setContent {
+                            CompositionLocalProvider(LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = arabic), reduceMotion = true) {
+                                    Column {
+                                        CompositionLocalProvider(LocalDensity provides Density(4f, scale)) { StopLabel(name, selected = true) }
+                                        // The same name with all the room it wants at 100 percent.
+                                        CompositionLocalProvider(LocalDensity provides Density(4f, 1f)) {
+                                            Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val (stop, natural) = onAllNodesWithText(name).fetchSemanticsNodes().map { node ->
+                            mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+                        }
+                        fun TextLayoutResult.lineWidth() = (getLineRight(0) - getLineLeft(0)) / 4f
+                        assertEquals(1, stop.lineCount, "$name at $scale")
+                        assertFalse(stop.hasVisualOverflow, "$name is cut at $scale")
+                        assertTrue(stop.lineWidth() <= 40.5f, "$name is ${stop.lineWidth()} dp wide in a 48 dp thumb at $scale")
+                        assertTrue(stop.lineWidth() >= natural.lineWidth() - 0.5f, "$name at $scale is ${stop.lineWidth()} dp, under ${natural.lineWidth()} dp at 100 percent")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun withRoomNothingOverlapsEither() {
         for (scale in listOf(1f, 2f)) {
             for (arabic in listOf(false, true)) {
@@ -292,6 +353,8 @@ class MapOverlayLayoutTest {
 
     private companion object {
         const val NEAR_ME = "Near me"
+        val TABS = listOf("Discover", "My devices", "Settings")
+        val ARABIC_TABS = listOf("استكشاف", "أجهزتي", "الإعدادات")
 
         /** Only the legend speaks its caption, the info button names its topic. */
         const val WHOLE_LEGEND = "WHO 24-hour guideline. "
