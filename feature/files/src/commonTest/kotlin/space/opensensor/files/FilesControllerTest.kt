@@ -254,12 +254,14 @@ class FilesControllerTest {
             export(f.controller, p)
             advanceUntilIdle()
             assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion, name)
-            assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
+            assertTrue(p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
+            // Only the manifests of a staged daily zip say what it holds. The others ask before they stage.
+            assertEquals(if (name == "daily") 1 else 0, f.space.runs.size, name)
             f.controller.answerTrack(false)
             advanceUntilIdle()
             assertNull(f.controller.state.value.trackQuestion, name)
             assertFalse(f.controller.state.value.exporting, name)
-            assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no")
+            assertTrue(f.space.runs.all { it.deleted } && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no")
             export(f.controller, p)
             f.controller.answerTrack(true)
             advanceUntilIdle()
@@ -305,7 +307,7 @@ class FilesControllerTest {
                 assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, "$name, $why")
                 f.controller.answerTrack(false)
                 advanceUntilIdle()
-                assertTrue(f.space.runs.isEmpty() && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no, $why")
+                assertTrue(f.space.runs.all { it.deleted } && p.shared.isEmpty() && p.saved.isEmpty(), "$name left after a no, $why")
             }
         }
     }
@@ -338,6 +340,18 @@ class FilesControllerTest {
             assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, name)
             assertTrue(p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
         }
+    }
+
+    /** A moving file whose rows carry no time is in no day, so no manifest names it and it raises no question. */
+    @Test
+    fun aMovingFileOutsideEveryDayDoesNotAsk() = runTest {
+        val f = trackFixture("moving") { day("s", nameA) }
+        advanceUntilIdle()
+        val p = Presenter()
+        f.controller.shareDaily(p)
+        advanceUntilIdle()
+        assertNull(f.controller.state.value.trackQuestion)
+        assertEquals(1, p.shared.size)
     }
 
     /** The zip holds two sensors when INFO then names one of them. The other one's late file still counts. */
@@ -439,7 +453,7 @@ class FilesControllerTest {
         }
     }
 
-    /** The day files are built after the check, so a file that arrived by then is checked before they leave. */
+    /** A file that arrives while the day files are built is in a manifest, so it asks before they leave. */
     @Test
     fun aDayBuiltFromALateMovingFileAsksBeforeItLeaves() = runTest {
         for (go in listOf(false, true)) {

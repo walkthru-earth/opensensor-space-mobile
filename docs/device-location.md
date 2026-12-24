@@ -113,8 +113,9 @@ read earlier never skips the question. The Cloud upload
 card says so for as long as a moving sensor uploads or may upload. The board stores only `up.on`, not which consent text the
 owner read, so this note also covers an upload turned on under an older text. On Files, sharing or
 saving asks first unless the footer of every file says `fixed` (`FilesController.mayLeave`). A daily export
-is judged by the source files its manifests name. A source that is gone, or a manifest that does not read,
-asks too.
+asks once, after its zip is staged, and is judged only by the source files its manifests name. A source that
+is gone, a manifest that is missing or does not read, or a day built again meanwhile asks too. A no removes
+the staged zip.
 
 - Fixed is the default. The Thing stands in its chosen cell and every row writes source 1.
 - Moving hides the cell and Choose area. Each row takes the cell of the board's own GNSS fix, or
