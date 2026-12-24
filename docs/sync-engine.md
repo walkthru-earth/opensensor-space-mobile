@@ -1,6 +1,6 @@
 # Sync engine, pull, verify, archive
 
-**Scope:** the file transfer: planner → engine → archive; integrity; lost windows; stale-frame drain; resume; the state-changing requests.
+**Scope:** the file transfer from planner to engine to archive, integrity, lost windows, the drain of old frames, resume, and the requests that change the sensor.
 **Code:** `core/sync` commonMain `link/`, `collection/`, `data/ble/DeviceSession.kt`,
 `data/sync/SyncEngine.kt` and `ArchiveCollector.kt`. Android `data/DeviceFacade.kt`,
 `DeviceLinkOwner.kt`, `data/archive/` and `data/sync/FileArchive.kt`. iOS `core/archive`
@@ -15,9 +15,9 @@ regressions. Android facade and `ConcurrentArchiveTest`. iOS simulator `SensorSy
 Android and iOS run the same `SyncEngine` and `ArchiveCollector` from `:core:sync`. Each
 platform supplies only an `ArchiveStore`, an `ArchiveIndex` and a byte pipe. On iOS the pipe is
 `IosLink`, one per connection over `LinkSession`. Swift owns the `NWConnection` or the Core Bluetooth peripheral, sends each whole
-request frame and hands back each reply frame. `SensorSync` runs one collection per link off the
-main thread and reports progress (at most four times a second) and one `SyncResult` on the main
-thread. The engine only lists, opens, reads and closes files. It never asks the sensor to delete,
+request frame and hands back each reply frame. `SensorCollections` runs one collection per sensor off
+the main thread and reports progress (at most four times a second) and one `SyncResult` on the main
+thread. `SensorSync` holds the engine and the per connection upkeep under it. The engine only lists, opens, reads and closes files. It never asks the sensor to delete,
 rename or rewrite one. Swift keeps LAN framing, keepalive, STATUS and LIVE pushes, and the BLE
 token request. The HELLO verdict and the LAN limits come from the shared `LanHandshake` through
 `SyncWire`.
@@ -35,19 +35,19 @@ sentence for them.
 | Partials | App files | Application Support `archive-partial`. A partial in the older layout that `ArchiveLayout` names is adopted when size and CRC match |
 | Index | Room `ArchiveIndex` | the same Room `ArchiveIndex` from `:core:database`. `LegacyReceiptImport` imports receipt files once, and a record with no hash is filled on the next verify |
 | Safe names | Shared check | Shared check. A name the plan rejects is reported and never downloaded |
-| Byte counter | Card shows bytes received | `receivedBytes` counts only this run. Today and Files show that run's planned remaining bytes and received bytes, including on LAN |
-| One link per thing | Engine holds one writer | `SensorSync` refuses a second link for the same thing with `msg_hardware_in_use` |
+| Byte counter | Card shows bytes received | `receivedBytes` counts only this run, on both links |
+| List after a sync | Whole list only when it can change the screen | Whole list after every run while the Files page of that sensor is open ([below](#ui-progress-and-terminal-state)) |
+| One link per sensor | `DeviceIdentityClaims` refuses a second endpoint of the same board | `SensorCollections` refuses a second run for the same sensor with `msg_hardware_in_use` |
 | LAN `AUTH_FAILED` | Renews the token over BLE and falls back to Bluetooth | Drops the saved Keychain token (`SyncResult.dropsLanToken`). A sensor open can fall back to an already permitted Bluetooth link, and the next Bluetooth link fetches a new token quietly (`tokenWanted`) |
-| LAN busy | `msg_lan_*` wording that names the Bluetooth fallback | A sensor open can fall back to Bluetooth when permitted; an already running sync reports `msg_busy` without interrupting its link |
+| LAN busy | Falls back to Bluetooth with no message | A sensor open can fall back to Bluetooth when permitted. An already running sync reports `msg_busy` without interrupting its link |
 | HELLO mismatch | `msg_identity_*` | Same keys. A different hardware ID and a different thing give different notices |
-| Today Smart Sync | Syncs over the link the router picked | Routes to Wi-Fi when an idle LAN session for the same sensor is open; the shared Today card shows its progress and result |
+| Today Smart Sync | Syncs over the link the router picked | Routes to Wi-Fi when an idle LAN session for the same sensor is open. The shared Today card shows its progress and result |
 | Phone storage fault | `msg_file_failed` for that file, the run goes on | The run goes on and ends with `companion_sync_storage_failed`. The link stays |
 | Lost foreground sync | Shared `CollectionController` retries preparation and transfer while PROCESS remains held | The same controller and `RetryPolicy` through `SensorCollections`. A retry that finds no open link asks Swift to dial again. Stop and disconnect cancel pending attempts |
 | BLE writes | With response | `control` with response. The MTU comes from `maximumWriteValueLength(for: .withoutResponse)` capped at 512, plus the 3 byte header (`BlePhysicalLink.attMtu`) |
 | Background | `SyncWorker` on WorkManager | UIKit background-task leases for active BLE and LAN transfers. iOS 26 continued tasks support eligible collection, with bounded lease fallback |
 
-The keepalive rules are the same on both phones. See [ios.md](ios.md) for
-bounded execution and phone qualification.
+The keepalive rules are the same on both phones.
 
 ## One file
 
@@ -66,7 +66,7 @@ sequenceDiagram
     E->>E: on loss: re-READ from own offset (≤ 5×, 300 ms × attempt)
   end
   E->>E: verify size + CRC-32 + PAR1 → rename .partial → archive/
-  E->>S: CLOSE handle (or oweClose on Stop, sent by the link after the drain)
+  E->>S: CLOSE handle, or oweClose on Stop, sent by the link after the drain
   D-->>S: CLOSED
 ```
 
@@ -105,20 +105,22 @@ sync, never a worker's.
 
 ## Planner (`SyncPlanner`)
 
-Groups the manifest by `HivePartition` (`Dated` / `Unsynced` boot / `Benchmarks` / `Other`),
-validates names, and diffs against `archived_file` + partials → `SyncPlan.toDownload` and
-`missingBytes`. Android supplies projected `thing`, `name`, `bytes` and `crc32` archive
-identities, not full history rows. Verified files are skipped, so a resume only pulls what
+The planner groups the listing by `HivePartition` (`Dated`, `Unsynced`, `Benchmarks`, `Legacy` or
+`Other`), checks the names, and compares them with the archive index and the partials. The result is
+`SyncPlan.toDownload` and `missingBytes`.
+A `data_` file without a slot name (`DataFileName`, firmware decision 0007) goes to `SyncPlan.ignored`.
+A STAC item beside a data file (`data_1300.json`) goes to `SyncPlan.sidecars`. Neither is downloaded,
+shown or counted, and both stay on the card. Verified files are skipped, so a resume only pulls what
 is missing. Each controller attempt takes a fresh listing and archive snapshot. A listed file with no
 phone copy and a `PrunedFiles` record of the same thing, name and size is `REMOVED`. The user
-removed it in Settings, so it is not downloaded and counts as done. The FILE frame has no CRC, so
+removed it in Settings, so it is not downloaded and counts as done. The engine checks that record once
+more under the writer lease before it opens the file (`FileOutcome.Removed`). The FILE frame has no CRC, so
 the size is the match. A phone copy always wins. A whole listing drops the records of names it no
 longer has, since the device dropped that file. A run for one selected file and an incremental
 listing keep them.
 A `Dated` or `Unsynced` entry whose Hive path names another Thing than the session INFO is left out
-of the plan (`SyncPlan.otherThing`). After a factory reset the card can still hold the old Thing's
-files. They are not downloaded, not an error and not invalid, and they do not hold back the all
-synced state. Files already on the phone keep their Thing and are never relabeled.
+of the plan too (`SyncPlan.otherThing`,
+[device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card)).
 `FileSyncState`: `NOT_SYNCED · PARTIAL · SYNCING · SYNCED · REMOVED · MISMATCH · INVALID_NAME`.
 
 ## Incremental listing
@@ -190,9 +192,10 @@ sequenceDiagram
 
 Synced ⇔ exactly `size` bytes **and** own CRC-32 == `OPENED.crc32` **and** head/tail `PAR1`. Then
 committed without replacement through `AtomicFiles` under the **verbatim Hive path**,
-SHA-256 calculated and recorded, then indexed. Android records archive and history index in one Room
-transaction. iOS records it in the same Room `archived_file` table. `OPENED.name` ≠ requested name → `Mismatch`, not
-silently accepted. Nothing incomplete is ever presented as data.
+SHA-256 calculated and recorded, then indexed in the Room `archived_file` table on both phones. An
+`OPENED.name` that differs from the requested name is a `Mismatch`. A resumed partial that fails the
+check is thrown away and the file is read once more from zero on the same handle. Nothing incomplete is
+ever presented as data.
 
 ## Disk writes and Stop (#55)
 
@@ -222,7 +225,7 @@ The writer lease of the archive's one `DeviceCoordinator` (`core/sync`) guards O
 verification, immutable commit and Room indexing. Other devices with different file identities can
 transfer concurrently. A second writer for the same identity waits cancellably and then rechecks
 any committed destination against the current OPENED size/CRC/PAR1 and recorded SHA-256.
-Identical content is reused without changing source provenance; `alreadyArchived` excludes it from
+Identical content is reused without changing its recorded source. `alreadyArchived` excludes it from
 worker new-file counts. Conflicting or corrupt existing bytes are retained and reported, never
 replaced. `commit` also refuses an existing destination with `AlreadyCommitted` (`AtomicFiles.commitNoReplace`,
 #60). The engine then adopts the existing file through the same size, CRC, `PAR1` and SHA-256
@@ -230,16 +233,15 @@ check, so a final that appears between the plan and the commit is never replaced
 the commit and the index record is repaired by `StorageJanitor` at the next start.
 Every archive index write also takes the coordinator's thing gate, after the lease when there is
 one. Sync, `ArchiveIndexRepair`, the janitor and `LegacyFileCleanup` share one coordinator per
-archive, made once by Hilt on Android and by `IosArchive` on iOS, so the cleanup's live record check, record removal and file delete never interleave
-with a row written back for the same thing. Readers never take it. Host coverage: `ConcurrentArchiveTest`;
-physical concurrent transfers remain unverified.
+archive, made once by Hilt on Android and by `IosArchive` on iOS, so the cleanup never interleaves
+with a row written back for the same thing. Readers never take it. `ConcurrentArchiveTest` covers this on the
+host. Concurrent transfers from real boards are not verified.
 
 The per-address controller reserves interactive/background ownership and the manager rejects
 competing full hardware IDs. Current proto 3 firmware has independent logical handles
 per BLE connection and LAN peer. Phone ownership policy remains per physical device.
-Raw Hive paths and outer INFO-thing namespaces remain unchanged. After thing regeneration the
-planner leaves out files whose Hive path names the old thing, so they are never collected under the
-new one. Earlier epochs remain separately selectable ([device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card)).
+Files of an earlier thing on the same card are described in
+[device-identity.md](device-identity.md#files-from-another-thing-on-the-same-sd-card).
 
 ## Archive layout (`ArchiveLayout`)
 
@@ -250,8 +252,8 @@ filesDir/archive-partial/<thing>/<name>.partial.meta    "<size> <crc32>" from OP
 ```
 
 Root for names without a thing (`benchmarks/…`, `legacy-parquet/…`) is still
-`archive/<thing uuid from info>/<name>`, so dated files sit at `…/<uuid>/thing=<uuid>/year=…`,
-redundant on purpose: two devices can never collide. Partials resume by absolute offset after a
+`archive/<thing uuid from info>/<name>`, so dated files sit at `…/<uuid>/thing=<uuid>/year=…`. The
+repeat is on purpose, so two devices can never collide. Partials resume by absolute offset after a
 re-`OPEN` confirms `size`/`crc32` are unchanged.
 
 `ArchiveLayout` in `core/archive` builds every path above and decides the resume once.
@@ -271,13 +273,13 @@ flowchart LR
   E -. counted .-> G["windowsRecovered → 'recovered N lost windows'"]
 ```
 
-The **window** fails, never the sync; the device's `next_offset` is never trusted over our byte
+The **window** fails, never the sync, and the device's `next_offset` is never trusted over our byte
 count. Continuity is checked **in the session**, so the "one request, one ordered reply" invariant
 holds for every caller ([lesson](lessons-learned.md#protocol--sync)). `ProtocolViolationException`
 is reserved for malformed streams (wrong handle, undecodable frame). The device's `max_read`
 (16 KiB) is the `READ` window cap on **both** links and the window starts there. `ReadWindow.kt`
-records why BLE does not start smaller. `info.max_read` missing → `DEFAULT_MAX_READ` 4096 (dead guard, firmware always
-sends 16384). `STATUS` has no window field, so `max_read` is the only firmware cap.
+records why BLE does not start smaller. When `info.max_read` is missing the app uses `DEFAULT_MAX_READ`
+4096. The window is also never above half the inbox budget of the link (`ReadWindow`).
 
 Under the cap, each link adapts its window (`AdaptiveReadWindow`, #98, shared by Android and iOS
 through `DeviceSession.readWindow`). A lost window halves it, rounded down to whole `CHUNK` frames
@@ -289,9 +291,7 @@ offset with the smaller window, under the same retry budget, and a timeout never
 A send timeout, or a timeout past the budget, ends the attempt, and a reconnect starts again at
 `max_read`. The size, CRC-32 and `PAR1` checks still gate the commit. The window lives as long as the link, so the next
 file on a weak link starts small. The window changes only the `READ` length, the wire frames are
-the contract's. The engine logs one line per real change with the old length, the new length and the
-reason, `READ window 16384 to 8112 bytes, lost window` for one. A window that stays at the cap or the
-floor logs nothing. The lines go to logcat under the tag `SyncEngine` on Android and to the device log
+the contract's. The engine logs one line per real change. The lines go to logcat under the tag `SyncEngine` on Android and to the device log
 through `syncLog` on iOS. A file that could not be stored is named there by its file name alone, never by its
 folders, and a sensor id inside that name is redacted.
 
@@ -444,98 +444,80 @@ Per-file outcomes remain separate from controller failure. iOS receives typed `S
 `SyncProgress.endReason`: Done is COMPLETED, Failed uses `CollectionFailure.endReason()`, Stopped by
 USER or APP is STOPPED and by SYSTEM or FGS_TIMEOUT is INTERRUPTED. Null while active or idle.
 
-**Session errors end the run.** An `ERROR` about the session, not the file, is not a
-per-file `DeviceError`. `AUTH_FAILED`, `BUSY` and any `ERROR` with op 0 during `OPEN` or `READ`
-are rethrown by `SyncEngine`, so the run ends with that exception and no later file is tried.
-iOS ends with `AUTH_FAILED` or `BUSY`. Android ends the run as `FAILURE` with the "sync stopped early" message. Host test
-`ArchiveCollectorTest`, `SensorSyncTest` on the simulator.
+**Session errors end the attempt.** An `ERROR` about the session is not a per-file `DeviceError`.
+`SyncEngine` rethrows `AUTH_FAILED`, `BUSY` and any `ERROR` with op 0 during `OPEN` or `READ`, so no
+later file is tried in that attempt. The controller then decides, the same on both phones. `BUSY` is the
+retryable cause `Busy`, so the run waits and starts again. `AUTH_FAILED` becomes `Auth(TOKEN_REJECTED)`
+and ends the run at once. Any other `ERROR` with op 0 ends it as `CollectionFailure.Device`. A protocol
+fault, such as a wrong handle or a frame that cannot be decoded, is `FramingViolation` and is not retried
+either. The last two read as `SyncEndReason.OTHER`, with the `msg_sync_aborted` words
+(`ArchiveCollectorTest`, `CollectionControllerTest`).
 
 **This phone's storage fails one file.** Every `ArchiveStore` and `ArchiveIndex`
 call in `SyncEngine` (exists, open, write, sync, verify read, discard, commit, receipt) turns a
 failure into `FileOutcome.Failed(storage = true)` for that file, `FileProblem.STORAGE` in the
 summary, and the next file runs. The engine logs the file name, the exception class and its
-message, never bytes or secrets. Verified bytes stay as a partial for the next run. iOS ends such a
-run with `SyncEnd.STORAGE_FAILED` (`companion_sync_storage_failed`) and keeps the link. A protocol
-fault still ends the run with `SyncEnd.FAILED` (`msg_sync_aborted`), logged by class and message,
-and also keeps the link, BLE included. Android shows `msg_file_failed` for that file and goes on.
-A directory at a final path is a per-file storage failure too. Host test
-`ArchiveCollectorTest`, `SensorSyncTest` on the simulator.
+message, never bytes or secrets. The bytes on disk stay as a partial for the next run. iOS ends such a
+run with `SyncEnd.STORAGE_FAILED` (`companion_sync_storage_failed`) and keeps the link. Android shows
+`msg_file_failed` for that file. A directory at a final path is a per-file storage failure too
+(`ArchiveCollectorTest`, `SensorSyncTest` on the simulator).
 
-**A post-sync `LIST` runs inside finalization, and only when it can change the screen.** The run's own
-listing is already on screen. Android interactive collection reads the whole list again before
-publishing Done, while PROCESS and the LAN WIFI lease remain held, only when that listing still has a
-file the phone lacks (`holdsEveryListedFile`). Then a file failed, or the board dropped it and a short
-list could not say so. A file written during the run shows with the next one. iOS always reads it again.
-A failed refresh preserves verified files and the previous listing. The post-sync derive
+**The list after a sync differs per phone.** On Android the run's own listing is already on screen
+(`collectionListed`). A run the user started reads the whole list again, before it publishes Done and
+with its leases still held, only when that listing has a file the phone lacks or there is no listing
+(`DeviceLinkOwner.collectionFinished`, `holdsEveryListedFile`). Then a file failed, or the board dropped
+it and a short list could not say so. A file written during the run shows with the next one.
+On iOS the run does not hand its listing to the screen. The Files page of the sensor lists on its own
+lease, with a plain `LIST`, when the link comes up and after every run that leaves the link open, also when nothing was
+missing (`IosDeviceFiles` in `FilesBridge.kt`). With no Files page open iOS sends no extra list.
+On both phones a failed refresh keeps the files and the previous listing. On Android the post-sync derive
 (`deriveAfterSync`) and the timeline report start after finalization in the link owner's scope, so a
 derive that waits for a slow back-fill never holds the link, and the next collection can start
 (`DeviceFacadeTest`, #125). The worker skips the second
 LIST because its owned link closes after collection. Stop cancels finalization and retains its
-own terminal reason. Service lifetime follows PROCESS leases, with no flag inference or grace
-period.
+own terminal reason.
 
 **A refresh never blanks the listing** (`ManifestState`, `core/sync` commonMain `data/ManifestState.kt`). `Loading` and
-`Error` carry the last `Loaded` in `last`; `plan` derives from `last`, and the Files screen keeps
+`Error` carry the last `Loaded` in `last`. The plan comes from `last`, and the Files screen keeps
 the list with "refreshing…" or "Refresh failed: …, showing the last listing." above it. Only a
-new session (`resetDerivedState` → `Idle`) drops it. There is no blind retry of `LIST` on the same
-session: a lost link is a reconnect (which re-lists), a timeout means the device is not answering
-and a second request would only queue behind the stale reply. A longer timeout does not help
-either. "Link lost" fires on the transport's state change, not on the `RequestSpec` timeouts
-(`firstFrameTimeout`, `interFrameTimeout`).
+new session on Android (`resetDerivedState`), or another thing on iOS, drops it. There is no blind retry
+of `LIST` on the same session. A lost link reconnects and lists again. A timeout means the device is not
+answering, and a second request would only queue behind the first.
 
 **Explicit whole-device sync takes a fresh listing.** Android Sync all and Smart
 Sync reserve the same operation gate before launching, take a fresh listing, and plan directly from the
-returned snapshot and current archive. They never execute a retained `plan` flow from an earlier
-listing, even when that plan has zero missing files. A failed refresh keeps known files visible
-but reports a typed collection failure, starts no download, and cannot emit `UpToDate`. The Files screen
-suppresses its all-synced message while the latest refresh is loading or failed. Stop and disconnect
-also cancel preparation before the first OPEN; the command slot hands off atomically to the transfer.
-Host regressions: `DeviceFacadeTest`. The shared `DeviceSession.list` rejects a
+returned snapshot and current archive, never from the plan on screen. A failed listing keeps known files
+visible, reports a typed failure, starts no download and cannot say that all is up to date. The Files
+screen hides its all synced message while the latest refresh is loading or failed. Stop and disconnect
+also cancel preparation before the first OPEN (`DeviceFacadeTest`). The shared `DeviceSession.list` rejects a
 FILE-frame count that differs from LIST_END on both phone platforms without delaying the next
 request and with the link still Ready (`DeviceSessionTest`). These checks
-cannot detect a firmware scan that silently skips card entries and reports its own smaller count;
-the firmware must report scan failure instead of LIST_END in that case.
+cannot detect a firmware scan that silently skips card entries and reports its own smaller count.
+The firmware must report scan failure instead of LIST_END in that case.
 
 ## Resume after a lost link
 
-Android active collection retry belongs exclusively to `CollectionController`. A retryable
-`DisconnectCause` enters Waiting with PROCESS held, then restarts CONNECT, clock setup, LIST
-and PLAN. Partial bytes resume only after a new OPENED confirms size and CRC. The controller
-uses its bounded `RetryPolicy`.
-
-Idle reconnect belongs to `DeviceLinkOwner`, which suppresses its watcher while collection
-is reserved. A user Stop, deliberate disconnect, service timeout or refused protection
-ends the relevant intent. Workers additionally remain bounded by their eight-minute attempt.
-iOS runs the same controller retry through `SensorCollections`.
+The shared controller alone retries an active collection, on both phones, by the retry rule
+[above](#collection-controller-coresync-collection-56). A retry starts again at CONNECT, checks the clock
+and lists again. Partial bytes are used only after a new OPENED confirms size and CRC. An Android worker is
+also bound by its eight minute attempt. A link lost while no collection runs is
+[another matter](transports.md#lost-link-and-reconnect).
 
 ## Smart Sync and state-changing requests
 
-**Device UTC synchronizes automatically on connection, before LIST.** Android and iOS send
-phone UTC without a manual clock control or consent setting. Smart Sync sets missing or
-RTC-restored UTC automatically. A phone anchor (`clk == 1`) is kept until it is six hours old,
-whatever the difference, and refreshed after that. A network anchor (`clk == 3`) is replaced
-only when a pushed `STATUS` measured it within a minute of the phone and it is stale. More than a
-minute off, or not measured, it is kept. The full rules are in
-[time-reconciliation.md](time-reconciliation.md).
-
-The accepted UTC/monotonic acknowledgement is bound to the full thing and boot identity. It is kept as
-evidence and dates no file. Android collection
-persists the exact accepted receipt before LIST, retaining its verified session identity even if
-the link then closes. Persistence completes independently of cancellation; touched-day derivation stays cancellable within the collection or worker run. Platform link cleanup
-also completes before the controller releases its shared permit and PROCESS lease.
-Original archive files remain immutable. Clock rejection leaves time unconfirmed but does not
-prevent collecting original files over a healthy transport. Future connections retry.
-`FLUSH` remains a separate confirmed action. Firmware may finalize short files automatically
-when recovering UTC so that its anchor is available promptly to other collectors.
+The clock is set automatically, before the list, by the rules in
+[time-reconciliation.md](time-reconciliation.md#connection-and-storage). A clock check that fails does not
+stop the collection of files over a healthy link.
 
 `FLUSH`, `SET_CONFIG`, `REBOOT` (and `ble.clear_bonds` / `lan.rotate_token` inside `SET_CONFIG`)
 remain explicit actions. Reboot, rotate token, forget bonds and pairing mode `none` need a
-confirmation dialog. Automatic `SET_TIME` requires no user action.
+confirmation dialog. The automatic requests are `SET_TIME`, `GET_TOKEN`
+and `lan.on=1` ([transports.md](transports.md#automatic-wi-fi-sync-and-token)).
 
-`REBOOT` (0x0B) has exactly **one** call path: `DeviceSession.reboot()` ←
-`DeviceFacade.rebootAndReconnect()` through `DeviceLinkOwner` ← the Device screen's confirmation dialog. It is
-refused while `sync.running`, takes the operation gate synchronously so a re-fired confirm cannot
-send a second one, and the dialog checks its own flag too. `DeviceSession.rawCommand` itself refuses
+`REBOOT` (0x0B) has exactly **one** source, the shared confirmation dialog of the Device page
+(`DeviceConfigController`). Android sends it through `DeviceFacade.rebootAndReconnect()`, iOS through
+`IosDeviceConfigSource.reboot()`. Both refuse it while a sync runs. Android takes the operation gate in the
+same step, so a second confirm cannot send a second one. `DeviceSession.rawCommand` itself refuses
 `REBOOT`, `SET_CONFIG` and manual `SET_TIME` (`RawCommandPolicy.DENYLIST`, `RawCommandRefusedException`) before anything is
 written, and the Debug raw-command box keeps its own check as a second guard.
 
@@ -569,7 +551,7 @@ through `SetupAck`) and the app floors into the ordered steps both wizards walk.
   Only location and mobility can be required, as only they have a fact on page 1.
 - A board id whose `config_keys` survive `SetupPlan.fieldsOf` is a generic form. Those keys are board
   keys on page 7 only. A secret, an app key, a key under a reserved prefix (`ble.`, `wifi.`, `lan.`,
-  `location.`, `thing.`, `owner.`, `sensor.`, `ntp.`) and a type `ConfigFields.declared` cannot read are left
+  `location.`, `thing.`, `owner.`, `sensor.`, `ntp.`, `up.`) and a type `ConfigFields.declared` cannot read are left
   out, and an action key always confirms. Without such keys an optional board id is dropped, and a
   required one is unsupported, so setup stays pending until the app is updated.
 - Location is required on a fixed Thing whatever the manifest says. A `fixed` Thing, or a page with

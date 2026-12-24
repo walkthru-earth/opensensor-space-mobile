@@ -41,18 +41,17 @@ history stays reachable after a thing change. Missing identity fields never matc
 | --- | --- |
 | Same device, same `dev` and thing, new boot | Reconnects, reopens files, verifies partial size and CRC, resumes from the received offset |
 | Firmware or dictionary change | Refreshes the profile. Unknown interpretation stays unavailable |
-| Device away longer than the retries | Three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), then the device waits for presence, periodic work or an explicit connect |
+| Device away longer than the retries | Android tries three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), iOS none, then the device waits for a wake, periodic work or an explicit connect ([transports.md](transports.md#lost-link-and-reconnect)) |
 | Same device and `dev`, new thing | Adds an epoch, drops the stale LAN token and fetches a new one over bonded BLE |
 | Same device and thing, new `dev` and new `fw`, over bonded BLE | The reflash that salts the id. Pins the new `dev` quietly (`Decision.Accept.hardwareRepinned`). iOS keys its Keychain credential by `dev`, so it drops the credential of the old `dev` and fetches a new token. Android keys the LAN token by the Bluetooth address and keeps it, because the board keeps its token in NVS over the reflash and HELLO checks the new `dev`. Android writes the diagnostic line "hardware id pinned again after reflash", with no id |
 | Token refused or unreadable ciphertext | Clears only that device's token and refreshes it over BLE |
-| Firmware lost its bond keys | `BleStaleBondDetector` stops retries and the page shows the pairing repair message. Other devices keep collecting |
+| Firmware lost its bond keys | Retries stop and the page shows the pairing repair message. Android finds a stale bond with `BleStaleBondDetector` too ([transports.md](transports.md#reset-reflash-and-identity-continuity)). Other devices keep collecting |
 | `dev` changes any other way, over LAN, or a changed address without continuity | Rejected as an identity mismatch. The user enrolls the replacement |
 
 The app never re-pairs silently, never uses hidden bond APIs, never forgets a bond on its own and
 never sends configuration or reset commands to recover. A name, its `OS-xxxx` suffix, advert boot
-field or mDNS TXT never authorises replacing trust. TXT carries only `proto`, `thash` and `fw`.
-`thash` is the first 8 lowercase hex of the SHA-256 of `opensensor-mdns-thing-v1` followed by the
-Thing id. The phone hashes each Thing it knows (`LanProtocol.thingHash`) and dials only a service whose
+field or mDNS TXT never authorises replacing trust. TXT carries only `proto`, `thash` and `fw`
+([protocol-quickref.md](protocol-quickref.md#lan-framing-lanprotocol) says how `thash` is made). The phone hashes each Thing it knows (`LanProtocol.thingHash`) and dials only a service whose
 `thash` matches one of them (`LanServiceMatch`). A missing or malformed `thash`, or one that matches
 two known Things, is skipped. HELLO after the token still confirms the Thing and `dev`. The LAN bearer
 token authenticates the phone to the device, not the reverse, so TXT and INFO comparisons are
@@ -73,9 +72,10 @@ names another thing, so it never joins the new thing's daily files. Raw paths an
 Interpretation comes from a board template. The app resolves it from the template the board
 served over `GET_DESCRIPTOR`, from a file's footer href when its SHA-256 is the footer desc
 (`TemplateHrefs`), or from the bundled copy (`TemplateIndex`). CoreS3 sends `imu_t`, shown as board
-temperature. The other three boards send `t`, ambient temperature, and `rh`. A dict with no reviewed profile,
-CrowPanel e-paper SEN63C included, has no LIVE view, and nothing shows guessed labels or units. LIVE
-for any verified template is the 2026-11-17 plan, not built
-(`docs/superpowers/specs/2026-11-17-metadata-driven-app/`). History availability comes from the file's columns and validity gates,
+temperature. The other three boards send `t`, ambient temperature, and `rh`. Any board with a verified
+template has a LIVE view, with labels, units and decimals from the template and the registry
+(`DeviceCapabilities.from`). An app profile is optional and only two boards have one. A dict with no
+template has no LIVE view, and nothing shows guessed labels or units
+([protocol-quickref.md](protocol-quickref.md#json-jsonmodels)). History availability comes from the file's columns and validity gates,
 not from a dictionary entry. Only PM values get health bands. The metric model is in
 [devices-and-discovery.md](devices-and-discovery.md).
