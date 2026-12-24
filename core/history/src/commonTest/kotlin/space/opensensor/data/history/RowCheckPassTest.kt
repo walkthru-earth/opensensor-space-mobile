@@ -64,7 +64,6 @@ class RowCheckPassTest {
             }
         }
         val times = utcOfKept.toLongArray()
-        assertEquals(old.checks, new.checks)
         val out = Outcome(old.flags(times, times.size), new.flags(times, times.size), oldTiers.buckets(), newTiers.buckets())
         assertEquals(old.checks, new.checks, "the ids for the footer outlive the rows")
         return out

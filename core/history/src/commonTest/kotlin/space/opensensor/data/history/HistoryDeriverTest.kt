@@ -35,6 +35,12 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.family.air.QcRules
 import space.opensensor.model.BoardTemplate
+import space.opensensor.model.Derivation
+import space.opensensor.model.DerivedMetric
+import space.opensensor.model.LocalizedText
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
+import space.opensensor.model.SensorFamily
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.QuotaEnforcer
@@ -42,6 +48,7 @@ import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
  * The one deriver of both phones over an in-memory archive and the platform's real derived files.
@@ -236,6 +243,185 @@ class HistoryDeriverTest {
             assertEquals(originalSources, index.rows.value)
             assertTrue(originalBytes.contentEquals(store.files.values.single()))
             assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /**
+     * The days of a board with other column names were built before the corrected PM2.5 read them by
+     * property, and signed without a version of the family. They rebuild once.
+     */
+    @Test
+    fun aDaySignedBeforeTheAirFamilyHadAVersionRebuildsOnceWithItsCorrectedValues() = runTest {
+        withRig(Rig(templates = renamedFiles)) {
+            val source = put("thing=$thing/day=2026-09-17/raw.parquet", board, bytes = humidPm25Parquet(thing, renamed = true))
+            val line = "${source.name}:${source.crc32}:t${renamedTemplate.key.desc}" + DeriveSignature.checkSuffix(source, renamedFiles)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            val current = days.rows.single()
+            days.upsert(current.copy(sourceSignature = signatureOf(DeriveSignature.VERSION, listOf(line))))
+            for (i in days.buckets.indices) days.buckets[i] = days.buckets[i].copy(metrics = days.buckets[i].metrics - AirMetrics.PM25_CORRECTED.id)
+
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.buckets.any { AirMetrics.PM25_CORRECTED.id in it.metrics })
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** A family that doubles the stored [column], or fits no board when the board lacks it. */
+    private class Doubled(private val column: String, override val derivedVersion: Int = 1) : SensorFamily {
+        override val derivedUnits = mapOf("doubled" to "%")
+
+        override fun derive(template: BoardTemplate): List<DerivedMetric> {
+            val source = template.datastream(column) ?: return emptyList()
+            val ds = source.copy(name = "doubled", liveKey = null, unit = "%", derived = Derivation(listOf(column), "test"))
+            return listOf(DerivedMetric(ds, label = LocalizedText.of("Doubled"), formula = { v, _ -> v * 2 }))
+        }
+    }
+
+    @Test
+    fun aNewOrChangedFamilyRebuildsOnlyTheDaysItReads() = runTest {
+        fun install(vararg families: SensorFamily) = Metrics.install(listOf(AirFamily) + families)
+        try {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                val airOnly = days.rows.single().sourceSignature
+                fun doubled() = days.buckets.count { "doubled" in it.metrics }
+
+                install(Doubled("no_such_column"))
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                install(Doubled("light_ch0_raw"))
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertTrue(doubled() > 0)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                install(Doubled("light_ch0_raw", derivedVersion = 2))
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+
+                // Without the family the day is signed as before it, and holds none of its values.
+                install()
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertEquals(airOnly, days.rows.single().sourceSignature)
+                assertEquals(0, doubled())
+            }
+        } finally {
+            AirFamily.install()
+        }
+    }
+
+    /** A family on the light column whose [formula] and [flags] may fail. */
+    private class Faulty(
+        private val id: String,
+        private val formula: (Double) -> Double? = { it },
+        private val flags: ((Int) -> IntArray)? = null,
+    ) : SensorFamily {
+        override val derivedUnits = mapOf(id to "%")
+
+        override fun derive(template: BoardTemplate): List<DerivedMetric> {
+            val ds = template.datastream(LIGHT)?.copy(name = id, liveKey = null, unit = "%", derived = Derivation(listOf(LIGHT), "test")) ?: return emptyList()
+            return listOf(DerivedMetric(ds, label = LocalizedText.of(id), formula = { v, _ -> formula(v) }))
+        }
+
+        override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOfNotNull(flags).map { run ->
+            object : RowCheck {
+                override val id = this@Faulty.id
+                override val columns = listOf(LIGHT)
+                override val judged = setOf(LIGHT)
+                override fun flags(timeMs: LongArray, values: List<RowValues>) = run(timeMs.size)
+            }
+        }
+    }
+
+    /** The families of [faulty] beside air, over one day built twice. [body] sees the day after the first build. */
+    private suspend fun withFamily(faulty: SensorFamily?, body: suspend Rig.() -> Unit) {
+        val lines = mutableListOf<String>()
+        val before = FamilyFaults.log
+        FamilyFaults.log = { lines += it }
+        Metrics.install(listOfNotNull(AirFamily, faulty))
+        try {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertNotNull(days.rows.single().dailyFile)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                assertEquals("$lines", if (faulty == null) 0 else 1, lines.size)
+                assertTrue("$lines", lines.none { "secret" in it })
+                body()
+            }
+        } finally {
+            FamilyFaults.log = before
+            AirFamily.install()
+        }
+    }
+
+    /** The tiers without what the family with [id] adds. */
+    private fun Days.without(id: String) = buckets.map { b -> b.copy(metrics = b.metrics - id) }
+
+    @Test
+    fun aFormulaThatThrowsCostsOnlyItsOwnValuesAndTheDayIsBuiltOnce() = runTest {
+        var plain = emptyList<Bucket>()
+        withFamily(null) { plain = days.buckets.toList() }
+        withFamily(Faulty("faulty_all", formula = { error("secret $it") })) {
+            assertEquals(105, days.dayPm25Rows())
+            assertEquals(plain, days.buckets.toList())
+        }
+        // One bad row is one missing value, the other rows keep theirs.
+        var calls = 0
+        withFamily(Faulty("faulty_one", formula = { v -> if (calls++ == 3) error("secret $v") else v })) {
+            assertEquals(plain, days.without("faulty_one"))
+            val light = days.buckets.single { it.resolution == Resolution.DAY }.metrics
+            assertEquals(light.getValue(LIGHT).n - 1, light.getValue("faulty_one").n)
+        }
+    }
+
+    /** An [Error], such as a full memory, is no fault of the family. The day stays open and the next pass builds it whole. */
+    @Test
+    fun anErrorInAFamilyPassesOnAndTheNextPassBuildsTheDay() = runTest {
+        val lines = mutableListOf<String>()
+        val before = FamilyFaults.log
+        FamilyFaults.log = { lines += it }
+        try {
+            for (inCheck in listOf(false, true)) {
+                var full = true
+                fun use() = if (full) throw Error("out of memory") else Unit
+                val family = if (inCheck) Faulty("full_check", flags = { use(); IntArray(it) }) else Faulty("full_formula", formula = { use(); it })
+                Metrics.install(listOf(AirFamily, family))
+                withRig(Rig()) {
+                    put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                    assertEquals("out of memory", assertFailsWith<Error> { deriver.deriveStale() }.message)
+                    assertTrue(days.rows.isEmpty())
+                    full = false
+                    assertEquals(1, deriver.deriveStale().daysRebuilt)
+                    val day = days.buckets.single { it.resolution == Resolution.DAY }.metrics
+                    assertEquals(day.getValue(LIGHT).n, day.getValue(family.derivedUnits.keys.single()).n)
+                    assertEquals(inCheck, dayFile(days.rows.single().epochDay).leaves.any { it.name == RowChecks.flagsColumn("full_check") })
+                    assertEquals(0, deriver.deriveStale().daysRebuilt)
+                }
+            }
+            assertEquals(emptyList<String>(), lines)
+        } finally {
+            FamilyFaults.log = before
+            AirFamily.install()
+        }
+    }
+
+    /** Rows a check failed on are not checked, so the day says nothing about them, as for a sensor without rules. */
+    @Test
+    fun aCheckThatFailsLeavesNoTraceOfAResultAndTheDayIsBuiltOnce() = runTest {
+        var plain = emptyList<Bucket>()
+        var columns = emptyList<String>()
+        withFamily(null) {
+            plain = days.buckets.toList()
+            columns = dayFile(days.rows.single().epochDay).leaves.map { it.name }
+        }
+        val faults = mapOf<String, (Int) -> IntArray>("faulty_throws" to { error("secret") }, "faulty_short" to { IntArray(it - 1) { 1 } }, "faulty_long" to { IntArray(it + 1) { 1 } })
+        for ((id, flags) in faults) {
+            withFamily(Faulty(id, flags = flags)) {
+                assertEquals(id, plain, days.without(id))
+                assertTrue(id, days.buckets.any { id in it.metrics })
+                val file = dayFile(days.rows.single().epochDay)
+                assertEquals(id, columns, file.leaves.map { it.name })
+                assertTrue(id, file.metadata.keyValueMetadata.none { id in it.key || id in it.value })
+                assertTrue(RowChecks.FLAGS_COLUMN in columns)
+            }
         }
     }
 
@@ -844,6 +1030,41 @@ class HistoryDeriverTest {
         }
     }
 
+    /** A family raises its version, as the air family did. No signature may cost a day its last copy. */
+    @Test
+    fun aChangedSignatureAloneNeverBuildsADayWhoseRecordingIsMissing() = runTest {
+        fun install(version: Int) = Metrics.install(listOf(AirFamily, Doubled(LIGHT, derivedVersion = version)))
+        try {
+            install(1)
+            withRig(Rig()) {
+                val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+                val averages = lostOne()
+                val before = deriver.signature(index.rows.value)
+                suspend fun assertKept() {
+                    assertEquals(0, deriver.deriveStale().daysRebuilt)
+                    assertEquals(0, deriver.ensureDailyFiles())
+                    assertEquals(averages, days.buckets)
+                    assertEquals(2, days.rows.single().sourceFiles)
+                }
+
+                install(2)
+                assertFalse(before == deriver.signature(index.rows.value))
+                assertKept()
+                // Also once the sensor lost the recording, while nothing newer came.
+                deriver.releaseUnlisted(thing, names())
+                assertKept()
+
+                // Back on the phone, the day is built by the new version.
+                put(name, board, 1, syncedAt = Long.MAX_VALUE)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertEquals(deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+            }
+        } finally {
+            AirFamily.install()
+        }
+    }
+
     /** As before, a removal in Settings that leaves a day with no recording takes its averages too. */
     @Test
     fun aRemovalThatEmptiesAWaitingDayDropsIt() = runTest {
@@ -929,6 +1150,7 @@ class HistoryDeriverTest {
 
     private companion object {
         const val DAY_S = 86_400L
+        const val LIGHT = "light_ch0_raw"
         const val MAX_READ = 64L * 1024 * 1024
         const val WAIT_MS = 2_000L
         const val SEP_08 = 20_704L // 2026-09-08

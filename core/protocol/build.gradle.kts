@@ -10,7 +10,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.serialization.json)
-            // The bundled board templates and app profiles that LIVE profiles come from (#184).
+            // The bundled board templates LIVE reads (#184).
             api(project(":core:model"))
         }
         jvmTest.dependencies {

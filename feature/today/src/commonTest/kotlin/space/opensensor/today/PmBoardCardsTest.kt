@@ -3,7 +3,6 @@ package space.opensensor.today
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.NowReading
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Role
@@ -19,7 +18,7 @@ import kotlin.test.assertTrue
 /** What a PM board shows beside its particles, on the bundled single sensor boards and on one the app does not know. */
 class PmBoardCardsTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private val singleSensorBoards = listOf("crowpanel-epaper-telemetry-v2", "waveshare-epaper-397-telemetry-v2")

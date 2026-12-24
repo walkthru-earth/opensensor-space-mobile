@@ -19,14 +19,14 @@ class ThingModuleTest {
     @Before
     fun clear() {
         Metrics.install(emptyList())
-        DiscoverCollection.installBundled("""{"type":"Collection","id":"discover-cells-bundled"}""")
+        DiscoverCollection.installBundled(emptyList())
     }
 
     @After
     fun restore() = AirFamily.install()
 
     @Test
-    fun theAppListsTheBoardKindAndFeedsItsMetrics() {
+    fun theAppListsTheBoardKindAndInstallsItsFamilies() {
         val kinds = ThingModule.provideThingKinds()
         assertEquals(1, kinds.size)
         assertEquals(OpenSensorBoardKind, kinds[OpenSensorBoardKind.id])

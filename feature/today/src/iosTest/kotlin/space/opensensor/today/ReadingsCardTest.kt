@@ -10,7 +10,6 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.designsystem.notAvailableText
-import space.opensensor.family.air.AirFamily
 import space.opensensor.model.BundledCatalog
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.resources.Res
@@ -22,7 +21,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class ReadingsCardTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private var missing = ""

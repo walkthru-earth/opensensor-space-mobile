@@ -3,6 +3,8 @@ package space.opensensor.data.history
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.model.BoardTemplate
+import space.opensensor.model.ObservedProperty
 import kotlin.test.Test
 
 class FileSummaryTest {
@@ -29,6 +31,21 @@ class FileSummaryTest {
         assertEquals(27.9333f, c.mean!!, 0.001f)
         assertEquals(1f, c.coverage, 1e-6f) // every row passed the PMS gate
         assertFalse(c.estimated)
+    }
+
+    /** Two boards may give one column to different quantities, in one unit. */
+    @Test
+    fun `a metric reads only the files where its column means the same`() {
+        fun summary(board: BoardTemplate) = FileSummary.of("humid.parquet", ParquetFile.wrap(humidPm25Parquet()), templates = { _, _ -> board }, metrics = MetricCatalog.shared.union.value)
+        val pollen = waveshareTemplate.copy(datastreams = waveshareTemplate.datastreams.map { if (it.name == AirFamily.PM25) it.copy(property = ObservedProperty("urn:example:pollen")) else it })
+        fun shown(board: BoardTemplate, id: String) = Metrics.pickerOrder(MetricCatalog.shared.union.value, board).single { it.id == id }
+        val dust = shown(waveshareTemplate, AirFamily.PM25)
+        assertEquals(4, summary(waveshareTemplate).agg(dust)?.n)
+        assertNull(summary(pollen).agg(dust))
+        assertNull(summary(pollen).column(0, dust).mean)
+        assertEquals(4, summary(pollen).agg(shown(pollen, AirFamily.PM25))?.n)
+        // Another column of the same file is read as before.
+        assertEquals(4, summary(pollen).agg(shown(waveshareTemplate, AirMetrics.HUMIDITY.id))?.n)
     }
 
     @Test

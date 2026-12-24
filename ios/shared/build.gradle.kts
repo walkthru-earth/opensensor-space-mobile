@@ -60,10 +60,12 @@ kotlin {
             implementation(project(":core:sync"))
             implementation(project(":core:templates"))
             implementation(project(":core:archive"))
-            // The Thing kinds the app lists at launch (ThingKindsIos.kt).
+            // The ThingKinds registry (ThingKindsIos.kt).
             implementation(project(":core:thing"))
-            // The air family the app installs at launch next to the kinds (ThingKindsIos.kt).
+            // The WHO moods of the air family (CompanionState).
             implementation(project(":family:air"))
+            // The sensor families and Thing kinds the app installs at launch (ThingKindsIos.kt).
+            implementation(project(":family:registry"))
             // The Room index and removed-file marks, shared with Android (IosArchiveDatabase).
             implementation(project(":core:database"))
             implementation(project(":feature:discover"))

@@ -21,6 +21,9 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
     class Group(val check: RowCheck, cleaned: Int) {
         var size = 0
 
+        /** True once [check] gave a flag for each of its rows. */
+        var ran = false
+
         // The rows of a source are kept one after another, so a run of them needs only its start.
         private var runs = 0
         private var runAt = IntArray(16)
@@ -83,7 +86,8 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
         }
         if (tier != null && aggregator != null) {
             for (j in g.clean.indices) {
-                g.clean[j][at] = if (aggregator.cleanedColumn(j) in g.check.judged) aggregator.valueOf(tier, aggregator.cleaned[j], i) else Double.NaN
+                val k = aggregator.cleaned[j]
+                g.clean[j][at] = if (tier.sources[k] in g.check.judged) aggregator.valueOf(tier, k, i) else Double.NaN
             }
         }
     }
@@ -93,26 +97,30 @@ internal class RowCheckPass(private val aggregator: Aggregator?) {
         for (g in groups.values) g.truncate(first)
     }
 
-    /** The checks that read any kept row by their key, in first use order. */
-    val checks: Map<String, List<RowCheck>> get() = groups.values.filter { it.size > 0 }.map { it.check }.groupBy { it.key }
+    /** The checks that ran on any kept row by their key, in first use order. Empty before [flags]. */
+    val checks: Map<String, List<RowCheck>> get() = groups.values.filter { it.ran }.map { it.check }.groupBy { it.key }
 
     /**
      * Runs every check and returns each kept row's flags by [RowCheck.key], -1 for a row that key's checks
-     * did not read. A key none of whose checks read a row is not in the map. [keptUtc] holds the kept
+     * did not read. A key none of whose checks read a row is not in the map. A check that throws, or that
+     * does not give one flag per row, ran on no row, so its rows count as not read ([familyCall]). [keptUtc] holds the kept
      * rows' timeline instants in nanoseconds.
      */
     fun flags(keptUtc: LongArray, kept: Int): Map<String, IntArray> {
         val byKey = LinkedHashMap<String, IntArray>()
         for (g in groups.values) {
             if (g.size == 0) continue
-            val out = byKey.getOrPut(g.check.key) { IntArray(kept) { -1 } }
             // A check that read every row needs no copy of their times.
             val times = if (g.size == kept) keptUtc else LongArray(g.size) { keptUtc[g.keptOf(it)] }
             val order = IntArray(g.size) { it }
             DailyParquetBuilder.sortByTimeline(order, times)
             val timeMs = LongArray(g.size) { times[order[it]].floorDiv(NS_PER_MS) }
             val values = g.values.map { v -> RowValues { v[order[it]] } }
-            val flags = g.check.flags(timeMs, values)
+            val flags = familyCall({ "row check ${g.check.id}" }, null) {
+                g.check.flags(timeMs, values).also { check(it.size == timeMs.size) { "one flag per row" } }
+            } ?: continue
+            g.ran = true
+            val out = byKey.getOrPut(g.check.key) { IntArray(kept) { -1 } }
             for (p in 0 until g.size) {
                 val e = order[p]
                 val k = g.keptOf(e)

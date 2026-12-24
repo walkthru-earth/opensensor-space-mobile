@@ -13,7 +13,7 @@ dependency of a `build.gradle.kts`. Test only dependencies are left out, and so 
 ```mermaid
 flowchart TB
   subgraph core["Kotlin core, no Android, Hilt or Log. JVM and iOS, except :core:database (Android and iOS)"]
-    MO[":core:model<br/>board templates, app profiles, datastreams, scales, thing join, H3Cell"]
+    MO[":core:model<br/>board templates, app profile, datastreams, scales, thing join, SensorFamily, H3Cell"]
     PR[":core:protocol<br/>wire frames, codec, JSON, names, CRC and PAR1 rules"]
     PQ[":core:parquet<br/>reader and writer, ByteReader, RangeSource, page index, codec SPI, WKB"]
     ST[":core:storage<br/>atomic files, storage budget, quotas, memory caches"]
@@ -31,8 +31,9 @@ flowchart TB
     TK[":core:thing:testkit<br/>ThingKindContract"]
     DM[":core:demo<br/>DemoSensor, debug builds only"]
   end
-  subgraph family["Sensor families, JVM and iOS"]
+  subgraph family["Sensor families, JVM and iOS, except :family:registry"]
     AQ[":family:air<br/>WHO 2021 scales, EPA correction, NowCast, moods, air metrics, PM quality checks"]
+    FR[":family:registry (Compose, Android and iOS)<br/>AppFamilies, the one list of families and Thing kinds"]
   end
   subgraph ui["Shared UI, Compose Multiplatform, Android and iOS"]
     STR[":ui:strings<br/>UiText, shared copy, copy lint tests"]
@@ -62,13 +63,14 @@ flowchart TB
   TH --> HI & MO & PR & PF & SC & SY
   TK --> TH
   AQ --> HI & MO & PR & PF & UN
+  FR --> TH & FE
   PM --> STR
   STR --> SY & UN
   DS --> HI & AQ & SY & UN & STR
   MP --> PF & DS & PM
   FE --> SY & HI & PF & SE & UN & DS & MP & PM & STR & SC
-  APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & DS & MP & PM
-  IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & DS & MP & PM & STR
+  APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & FR & DS & MP & PM
+  IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & FR & DS & MP & PM & STR
   IOS --> IS
 ```
 
@@ -88,17 +90,18 @@ and `:feature:discover` also takes `:core:sync`.
 | `:feature:settings` | `:core:settings`, `:core:units`, `:ui:designsystem` |
 | `:feature:debug` | `:core:sync`, `:ui:designsystem` |
 
+`:family:registry` depends on `:core:thing` and `:feature:today` alone.
+
 No `:core` module names air quality. `:family:air` (#188) holds the WHO 2021 scales and palette,
 the EPA PM2.5 correction, the moods, the air metrics of each Thing, the PM sensor status and sticker, the
-public cell summary, the PM NowCast (`PmNowCast`) and the quality checks (`QcRules`, `LiveQc`). It plugs in through the generic seams. `AirFamily` is a
-`DerivedMetricProvider` that names its scales and capabilities. It finds its columns by
+public cell summary, the PM NowCast (`PmNowCast`) and the quality checks (`QcRules`, `LiveQc`). It plugs in through one contract. `AirFamily` is a
+`SensorFamily`. It finds its columns by
 `opensensor:property` (`AirColumns`), never by name, so any board that declares a PM2.5 property is
-air with no profile, and the EPA correction applies only to a Plantower CF=1 PM2.5 with RH. A board
-whose profile names no hero gets the air hero from the `particles` capability. `AirDiscover.COLLECTION` is the
-bundled Discover scale set (`DiscoverCollection.installBundled`). Each app entry point installs it
-at launch with one call, `AirFamily.install(kinds.metricProviders)`, when it builds its Thing kinds
-(`ThingModule` on Android, `ThingKindsIos.kt` on iOS). Core
-modules use it in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
+air, and the EPA correction applies only to a Plantower CF=1 PM2.5 with RH. `AirUi` in `:feature:today` ties the family to its hero,
+which a board gets from the `particles` capability. `AppFamilies` in `:family:registry` lists every
+family and Thing kind once, and each app entry point (`ThingModule` on Android, `ThingKindsIos.kt` on
+iOS) calls `AppFamilies.launch`. Core
+modules use `AirFamily` in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
 in `:family:air` fails the gate when a production source under `core/` names an air term.
 
 `:core:history` exposes `:core:model`, `:core:parquet`, `:core:protocol` and `:core:archive` as `api`.
@@ -151,7 +154,7 @@ bytecode target come from `OpenSensorConventions.kt`.
 | --- | --- | --- |
 | `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64`, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64`, no Compose and no `jvm` target, for a library that ships separate Android and iOS artifacts (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
-| `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
+| `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
 | `opensensor.jvm.library` | `:tools:history-benchmark`, `:tools:pins` | Kotlin/JVM with Java and Kotlin bytecode 17, `kotlin-test` for tests. Adds `compileKotlin` and `test` to `verify` |
 | `opensensor.android.application` | `:app` | AGP's application plugin with the SDK levels and Java and Kotlin bytecode 17 |
@@ -216,7 +219,7 @@ flowchart LR
 | `data/coroutines/` | `suspendRunCatching`, `@ApplicationScope`, `WallClock` and `MonotonicTime` |
 | `data/local/` | `di/DatabaseModule` (opens the shared `AppDatabase` of `:core:database`), `security/LanTokenCipher` and `SecureKnownDeviceDao` |
 | `data/settings/`, `data/storage/` | The Android view of `:core:settings` (`AppSettings`, `DiscoverStore`) and of `:core:storage` (`AndroidStorageBudget`, `AppStorageControls`) |
-| `data/di/` | `ThingModule` (the `ThingKinds` list), coroutine and data bindings |
+| `data/di/` | `ThingModule` (`AppFamilies.launch`, which gives the `ThingKinds`), coroutine and data bindings |
 | `data/demo/DemoDevices.kt` | The demo sensor port. `app/src/debug` binds it to the in-process `DemoSensor` of `:core:demo`, `app/src/release` binds it empty |
 | `ui/` | Android hosts of the shared screens. `Navigation.kt` supplies the Android entries to the shared `AppShell` (`:feature:shell`), each `*Route.kt` and `*ViewModel.kt` hosts one `:feature` screen, `permissions/` launches the system dialogs, and `ui/files` adds the Android slots and the chart by file |
 
@@ -240,7 +243,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import |
-| `model` | Board templates, app profiles, datastreams, scales, `Thing.join` and the pure `H3Cell` check |
+| `model` | Board templates, the app profile, datastreams, the `SensorFamily` contract, scales, `Thing.join` and the pure `H3Cell` check |
 | `stac` | The STAC File Item and Thing Collection of a synced file, and `CanonicalJson` |
 | `templates` | `BoardDescriptors` (the template a board serves over its link) and `TemplateHrefs` (the template a file footer links to), both filling History's `ServedTemplates` |
 | `thing`, `thing:testkit` | The `ThingKind` contract, the `ThingKinds` registry, `PublishGate`, `PlatformNeedsTable` and the contract checks every kind runs |

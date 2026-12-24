@@ -3,7 +3,6 @@ package space.opensensor.thing
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.protocol.DeviceGatt
 import space.opensensor.data.protocol.LanProtocol
-import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.model.H3Cell
 
 /**
@@ -26,9 +25,6 @@ object OpenSensorBoardKind : ThingKind {
     const val PUBLISHED_RES = H3Cell.RESOLUTION
 
     override val source: DataSource = DataSource.PullSync(PublishPolicy.OptInCcBy(publishedRes = PUBLISHED_RES, trimSessionEnds = false))
-
-    /** None of its own. The families the app installs name what its sensors derive ([ThingKinds.metricProviders]). */
-    override val derivedMetrics: List<DerivedMetricProvider> = emptyList()
 
     override fun recognize(evidence: Evidence): Recognition? = when (evidence) {
         is Evidence.BleAdvert -> if (evidence.serviceUuids.any { it.equals(DeviceGatt.SERVICE, ignoreCase = true) }) Recognition(id) else null
