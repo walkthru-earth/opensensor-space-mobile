@@ -112,8 +112,9 @@ which work without the user's own sensors, so the network switch is always in re
 old format files and the removed files (`SettingsController.savedSensorsOpen`). Every other page shows the message
 until the database opens (`DatabaseProblemTest`). A save that fails for space, or a busy
 database, never shows this message ([data-model.md](data-model.md)). A choice in
-Settings, Auto-sync or wake when nearby that cannot be saved shows its stored value again, with the one line
-`setting_not_saved`. The name in Add sensor shows the same line and stays on its page. A cache that
+Settings that cannot be saved shows its stored value again, with the one line `setting_not_saved`. On Android so
+do Auto-sync and wake when nearby. iOS has no wake switch, and its Auto-sync is kept in UserDefaults, outside the
+database, with no such line. The name in Add sensor shows the same line and stays on its page. A cache that
 could not be cleared says so under its row, with the size that is there.
 
 ## Detail levels (`DetailLevel`, DataStore)
