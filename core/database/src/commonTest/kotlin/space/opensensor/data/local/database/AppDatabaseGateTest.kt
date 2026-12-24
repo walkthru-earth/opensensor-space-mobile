@@ -1,10 +1,12 @@
 package space.opensensor.data.local.database
 
+import androidx.room.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import space.opensensor.storage.DatabaseFailure
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseNotOpenException
 import space.opensensor.storage.DatabaseProblem
@@ -137,15 +139,39 @@ class AppDatabaseGateTest {
         assertFailsWith<DatabaseNotOpenException> { daos.knownDevices.get("sensor 0") }
     }
 
+    /** Lets the file grow no more, or again, the way a full disk stops it. */
+    private suspend fun AppDatabase.limitPages(count: Long) = useWriterConnection { it.usePrepared("PRAGMA max_page_count = $count") { row -> row.step() } }
+
     @Test
-    fun anEmptiedFileIsDamageAndStaysEmpty() = runTest {
+    fun aWriteWithNoRoomReachesItsCallerAndEveryReadGoesOn() = runTest {
+        writeSensors(1)
+        val (db, gate) = gate(freeBytes = 1024)
+        val daos = GatedDaos(db, gate)
+        assertTrue(gate.tryOpen())
+        val file = ArchivedFile(thing = "thing", name = "a.parquet", bytes = 1, crc32 = 1, sha256 = "a", syncedAtEpochMs = 1, sourceDevice = "s")
+        daos.archivedFiles.upsert(file)
+        db.limitPages(1)
+        assertFails { daos.archivedFiles.upsert(file.copy(name = "b.parquet", sourceDevice = "s".repeat(50_000))) }
+        assertEquals<DatabaseState>(DatabaseState.Open, gate.state.value)
+        assertEquals(listOf("a.parquet"), daos.archivedFiles.observeForThing("thing").first().map { it.name })
+        daos.archivedFiles.delete("thing", "a.parquet")
+        assertEquals(emptyList(), daos.archivedFiles.forThing("thing"))
+        assertEquals<DatabaseState>(DatabaseState.Open, gate.state.value)
+    }
+
+    @Test
+    fun theCodeOfAnErrorSaysWhatItMeans() {
+        fun code(n: Int) = failureOf(IllegalStateException("wrapped", IllegalStateException("Error code: $n, message: x")))
+        assertEquals(listOf(DatabaseFailure.BUSY, DatabaseFailure.BUSY, DatabaseFailure.BUSY), listOf(5, 6, 261).map(::code))
+        assertEquals(listOf(DatabaseFailure.DAMAGE, DatabaseFailure.DAMAGE), listOf(11, 26).map(::code))
+        assertEquals(null, failureOf(IllegalStateException("x")))
+    }
+
+    @Test
+    fun aFileOfZeroBytesOpensAsANewDatabase() = runTest {
         writeFile(path, ByteArray(0))
-        val db = fileAppDatabase(path).also { open += it }
-        val gate = databaseGate(db, path, { 1024 }, log = {}, emptied = { fileBytes(path).isEmpty() })
-        assertFalse(gate.tryOpen())
-        assertFailsWith<DatabaseNotOpenException> { GatedDaos(db, gate).knownDevices.allByLastConnected() }
-        assertFalse(gate.tryOpen())
-        assertFailed(DatabaseProblem.OTHER, gate)
-        assertEquals(0, fileBytes(path).size)
+        val (db, gate) = gate()
+        assertTrue(gate.tryOpen())
+        assertEquals(emptyList(), GatedDaos(db, gate).knownDevices.allByLastConnected())
     }
 }

@@ -7,7 +7,6 @@ import androidx.room.useWriterConnection
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey
-import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
@@ -41,10 +40,6 @@ internal fun prepareDatabaseDirectory(path: String) {
     }
 }
 
-/** Whether the file at [path] exists and has no bytes. */
-internal fun isEmptyFile(path: String): Boolean =
-    (NSFileManager.defaultManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue == 0L
-
 /** Bytes the volume that holds [path] has left, or plenty when iOS does not say. */
 internal fun volumeFreeBytes(path: String): Long {
     val attributes = NSFileManager.defaultManager.attributesOfFileSystemForPath(path.substringBeforeLast('/'), null)
@@ -55,14 +50,14 @@ internal fun volumeFreeBytes(path: String): Long {
 /**
  * Makes every commit so far survive a power loss. Room runs WAL with `synchronous = NORMAL`, where the
  * last commits can roll back after a power cut. A full checkpoint copies the WAL into the database file
- * and syncs it, with `F_FULLFSYNC` like the archive's Durable files. Throws when a reader kept it from
- * finishing, so the caller retries.
+ * and syncs it, with `F_FULLFSYNC` like the archive's Durable files. Throws [DatabaseBusyException] when
+ * a reader kept it from finishing, so the caller retries.
  */
 suspend fun AppDatabase.checkpointDurably() {
     useWriterConnection { connection ->
         connection.usePrepared("PRAGMA checkpoint_fullfsync = 1") { it.step() }
         connection.usePrepared("PRAGMA wal_checkpoint(FULL)") { statement ->
-            check(statement.step() && statement.getLong(0) == 0L) { "database checkpoint did not finish" }
+            if (!statement.step() || statement.getLong(0) != 0L) throw DatabaseBusyException("database checkpoint did not finish")
         }
     }
 }

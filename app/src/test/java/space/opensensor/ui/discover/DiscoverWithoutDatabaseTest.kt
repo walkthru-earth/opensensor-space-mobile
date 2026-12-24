@@ -6,10 +6,11 @@ import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -107,7 +108,8 @@ class DiscoverWithoutDatabaseTest {
                 controller.state.first { it.publicSensors == true }
             }
         } finally {
-            scope.cancel()
+            // A reader still in SQLite when the database closes would crash the process.
+            scope.coroutineContext.job.cancelAndJoin()
             Thread.setDefaultUncaughtExceptionHandler(handler)
             db.close()
         }

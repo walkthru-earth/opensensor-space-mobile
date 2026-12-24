@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import platform.Foundation.NSFileManager
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
@@ -25,7 +24,6 @@ import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.local.database.buildAppDatabase
 import space.opensensor.data.local.database.checkpointDurably
 import space.opensensor.data.local.database.databaseGate
-import space.opensensor.data.local.database.isEmptyFile
 import space.opensensor.data.local.database.prepareDatabaseDirectory
 import space.opensensor.data.local.database.volumeFreeBytes
 import space.opensensor.data.sync.ListCursorState
@@ -42,9 +40,9 @@ import space.opensensor.storage.DatabaseGate
  * reader sees the index before the older receipts are in. Only the first pass checkpoints the database,
  * before it writes [IMPORT_MARKER]. Once [IMPORT_SETTLED] exists no launch walks the archive or
  * checkpoints. A failed import throws to that caller and runs again on the next call. A flow does not
- * throw it, it goes on after the next open. Every failure closes the [gate].
+ * throw it, it goes on after the next open. A failed import or read closes the [gate], a busy database only waits.
  */
-class IosArchiveDatabase(store: IosArchiveStore, private val dir: String) {
+class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
     private val path = "$dir/${AppDatabase.FILE_NAME}"
     private val database: AppDatabase by lazy { buildAppDatabase(path) }
 
@@ -56,8 +54,6 @@ class IosArchiveDatabase(store: IosArchiveStore, private val dir: String) {
             freeBytes = { volumeFreeBytes(path) },
             log = ::println,
             prepare = { prepareDatabaseDirectory(path) },
-            // The marker follows a finished checkpoint, so the file had its rows by then.
-            emptied = { isEmptyFile(path) && NSFileManager.defaultManager.fileExistsAtPath("$dir/$IMPORT_MARKER") },
             alsoFails = { it is ReceiptImportFailed },
         )
     }
@@ -71,7 +67,7 @@ class IosArchiveDatabase(store: IosArchiveStore, private val dir: String) {
 
     private suspend fun roomPruned(): PrunedFiles = ready().second
 
-    private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> = gate.run {
+    private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> = gate.read {
         if (!imported.value) {
             importLock.withLock {
                 if (!imported.value) {

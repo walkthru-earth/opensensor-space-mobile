@@ -264,27 +264,40 @@ never deletes, renames or resets the file. A failure is one of three problems, a
 less than 10 MiB free when nothing found damage), a file from a newer app (its stored version, read without
 changing it) or anything else. Room opens the same instance again on a later try.
 
-SQLite opens a file of zero bytes as a new and empty database. The gate stops before that when the phone had one,
-which Android sees by sensor files in the archive and iOS by the `receipts-imported` marker. It then shows the
-message for anything else and leaves the file as it is. A missing file opens as a new database without a message,
-as on a first start.
-
 Both apps read and write only through `GatedDaos`. Its flows go through `whileOpen`, which waits for the open and
-starts again after a failed read. Its suspend calls go through `run`, which closes the gate when one fails, does
+starts again after a failed read. Its suspend reads go through `read`, which closes the gate when one fails, does
 not touch the file while the gate is closed, and throws to the caller. So a page damaged outside the small tables
 brings the same message when it is first read. `HistorySeriesReader` and `CellTrackReader` call the index inside a
-flow, so they take the gate too. A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in
-its scope ends the app on both phones. The janitor, index and derive start wait for the gate, so nothing in the
-archive changes while it is closed (`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`,
-`DiscoverWithoutDatabaseTest`, `HistoryWithDamagedPagesTest`). The message is in `docs/screens.md`.
+flow, so they take the gate too.
+
+Its suspend writes go through `write`. A failed write throws to its caller and leaves the gate open, so with a full
+phone a sync ends with its own storage text while History, Files and sharing keep working. Only a write that found
+damage (SQLite code 11 or 26) makes the gate check every page, once per open, and the gate closes when that check
+fails. On iOS the first read also runs the one time import of old receipts, and a failed import counts as a failed
+read, because without it the files are not listed.
+
+A busy or locked database (codes 5 and 6, or a checkpoint that another reader held up) never brings the message.
+A flow and `awaitOpen` try again after a second, `tryOpen` keeps the state it had, and a suspend call throws to its
+caller.
+
+A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in its scope ends the app on both
+phones. The janitor, index and derive start wait for the gate, so nothing in the archive changes while it is closed
+(`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`, `DiscoverWithoutDatabaseTest`,
+`HistoryWithDamagedPagesTest`, `SyncOnFullDiskTest`, `SensorSyncTest`). The message is in `docs/screens.md`.
+
+A missing file, or one of zero bytes, opens as a new database without a message. The next start of
+`HistoryStartup` lists the recordings again on both phones. `StorageJanitor` finds every archive file without a
+row, checks it, and adds it with the source `adopted` and the current time as its sync time. The index and derive
+passes after it rebuild History.
 
 What a person would lose with the database file, and where it comes back from:
 
 | Lost | Comes back |
 | --- | --- |
+| The list of recordings, History and daily files | By itself at the next app start, from the files on the phone |
 | Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
-| Known sensors, names and last seen times | Connect to each sensor again |
-| Auto-sync and wake when nearby | Set them again |
+| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain. On Android the recordings of a sensor have no page until then |
+| Auto-sync and wake when nearby on Android | Set them again. iOS keeps Auto-sync in its settings |
 | LAN tokens on Android | The next bonded Bluetooth session |
 | Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
 | Earlier Thing IDs of a sensor, sync times and the source of each file | Never. Files keep their own Thing ID in their path |

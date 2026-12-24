@@ -8,15 +8,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import space.opensensor.storage.DatabaseFailure
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
 
 /**
  * The [DatabaseGate] of [database], whose file is at [path]. Room opens the same instance again after a
  * failure, so every DAO taken from it works once a later try succeeds. [prepare] runs before each try.
- * [freeBytes] is what the volume has left. [emptied] is true when the file has no bytes although this
- * phone had a database, which SQLite would silently open as a new one. [alsoFails] names other errors
- * that mean the rows are not ready.
+ * [freeBytes] is what the volume has left. [alsoFails] names other errors that mean the rows are not ready.
  */
 fun databaseGate(
     database: AppDatabase,
@@ -24,23 +23,22 @@ fun databaseGate(
     freeBytes: () -> Long,
     log: (String) -> Unit,
     prepare: () -> Unit = {},
-    emptied: () -> Boolean = { false },
     alsoFails: (Throwable) -> Boolean = { false },
 ): DatabaseGate = DatabaseGate(
     open = { wholeFile ->
-        withContext(Dispatchers.IO) {
-            prepare()
-            if (emptied()) throw DatabaseDamagedException()
-        }
+        withContext(Dispatchers.IO) { prepare() }
         database.readOnce(wholeFile)
     },
     problemOf = { e -> withContext(Dispatchers.IO) { problemOf(e, path, freeBytes) } },
-    isDatabaseError = { e -> generateSequence(e) { it.cause }.take(CAUSES).any { it is SQLiteException || alsoFails(it) } },
+    failureOf = { failureOf(it, alsoFails) },
     log = log,
 )
 
-/** The app's own checks found damage, where SQLite gave no error code. */
+/** The check of every page found damage, which SQLite reports as a row and not as an error. */
 internal class DatabaseDamagedException : IllegalStateException("the database is damaged")
+
+/** A step that waits for other connections gave up, and works on a later try. */
+internal class DatabaseBusyException(message: String) : IllegalStateException(message)
 
 /** Opens the database and reads the small tables nothing can rebuild. [wholeFile] also checks every page. */
 private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnection { connection ->
@@ -57,16 +55,32 @@ private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnecti
  * found damage. The code is only in the message. A newer file is recognised by its stored version.
  */
 internal fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
-    val causes = generateSequence(e) { it.cause }.take(CAUSES)
-    val codes = causes.mapNotNull { SQLITE_CODE.find(it.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull() }
+    val codes = sqliteCodes(e)
     return when {
         (storedVersion(path) ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
-        causes.any { it is DatabaseDamagedException } -> DatabaseProblem.OTHER
-        codes.any { it and PRIMARY_CODE == SQLITE_FULL } -> DatabaseProblem.STORAGE_FULL
-        codes.none { it and PRIMARY_CODE in DAMAGED } && freeBytes() < NEARLY_FULL_BYTES -> DatabaseProblem.STORAGE_FULL
+        causes(e).any { it is DatabaseDamagedException } -> DatabaseProblem.OTHER
+        SQLITE_FULL in codes -> DatabaseProblem.STORAGE_FULL
+        codes.none { it in DAMAGED } && freeBytes() < NEARLY_FULL_BYTES -> DatabaseProblem.STORAGE_FULL
         else -> DatabaseProblem.OTHER
     }
 }
+
+/** Sorts a database error by its SQLite code, or null when [e] is no database error. An unknown code is never damage. */
+internal fun failureOf(e: Throwable, alsoFails: (Throwable) -> Boolean = { false }): DatabaseFailure? {
+    val codes = sqliteCodes(e)
+    return when {
+        codes.any { it in BUSY } || causes(e).any { it is DatabaseBusyException } -> DatabaseFailure.BUSY
+        codes.any { it in DAMAGED } || causes(e).any { it is DatabaseDamagedException } -> DatabaseFailure.DAMAGE
+        causes(e).any { it is SQLiteException || alsoFails(it) } -> DatabaseFailure.OTHER
+        else -> null
+    }
+}
+
+private fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it.cause }.take(CAUSES)
+
+/** The primary SQLite codes in the messages of [e] and its causes. */
+private fun sqliteCodes(e: Throwable): List<Int> =
+    causes(e).mapNotNull { SQLITE_CODE.find(it.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.and(PRIMARY_CODE) }.toList()
 
 /** The version in the file at [path], read without changing it, or null when it cannot be read. */
 private fun storedVersion(path: String): Int? = try {
@@ -90,6 +104,9 @@ private fun storedVersion(path: String): Int? = try {
 private val SQLITE_CODE = Regex("Error code: (\\d+)")
 private const val PRIMARY_CODE = 0xFF
 private const val SQLITE_FULL = 13
+
+/** SQLITE_BUSY and SQLITE_LOCKED. */
+private val BUSY = setOf(5, 6)
 
 /** SQLITE_CORRUPT and SQLITE_NOTADB. */
 private val DAMAGED = setOf(11, 26)

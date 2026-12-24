@@ -7,10 +7,11 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -108,7 +109,8 @@ class HistoryWithDamagedPagesTest {
             assertEquals(DatabaseState.Failed(DatabaseProblem.OTHER), gate.state.value)
             assertArrayEquals(damaged, file.readBytes())
         } finally {
-            scope.cancel()
+            // A reader still in SQLite when the database closes would crash the process.
+            scope.coroutineContext.job.cancelAndJoin()
             Thread.setDefaultUncaughtExceptionHandler(handler)
             db.close()
         }

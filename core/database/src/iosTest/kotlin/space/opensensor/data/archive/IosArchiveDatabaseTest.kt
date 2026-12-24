@@ -6,8 +6,10 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
@@ -25,10 +27,15 @@ import space.opensensor.data.local.database.deleteTempDir
 import space.opensensor.data.local.database.fileBytes
 import space.opensensor.data.local.database.newTempDir
 import space.opensensor.data.local.database.openAppDatabase
+import space.opensensor.data.local.database.writeFile
 import space.opensensor.data.protocol.ParquetVerify
+import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.data.sync.ThingPlace
 import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
+import space.opensensor.storage.IosStorageTree
+import space.opensensor.storage.StorageRole
+import space.opensensor.storage.StorageRoots
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -106,10 +113,8 @@ class IosArchiveDatabaseTest {
 
             IosArchiveDatabase(store, dir).apply {
                 assertFails { index.get(ArchiveKey(thing, name)) }
-                // A screen's flow waits instead of throwing into its scope, where it would end the app.
-                val records = backgroundScope.async { index.observeAll().first() }
-                gate.state.first { it is DatabaseState.Failed }
-                assertFalse(records.isCompleted)
+                // The database is only busy, so no message shows, and a screen's flow waits instead of throwing.
+                assertEquals(DatabaseState.Open, gate.state.value)
                 close()
             }
             assertFalse(fm.fileExistsAtPath("$dir/${IosArchiveDatabase.IMPORT_MARKER}"))
@@ -187,23 +192,57 @@ class IosArchiveDatabaseTest {
         }
     }
 
+    /** Adopting needs the store and the database only, as in the app's start before the first derive. */
+    private fun janitor(database: IosArchiveDatabase) = StorageJanitor(StorageRoots(mapOf(StorageRole.Archive to finals)), IosStorageTree(), store, database.index, Dispatchers.Default)
+
     @Test
-    fun anEmptiedFileIsReportedOnlyWhenThisPhoneHadADatabase() = runTest {
+    fun theRecordingsAreListedAgainAfterTheDatabaseFileWasEmptied() = runTest {
         val path = "$dir/${AppDatabase.FILE_NAME}"
-        write(path, ByteArray(1))
-        fm.createFileAtPath(path, NSData(), null)
+        write("$finals/$thing/$name", bytes)
         IosArchiveDatabase(store, dir).apply {
-            assertTrue(gate.tryOpen(), "a first start that was cut short opens as new")
-            index.things()
+            index.put(ArchiveRecord(thing, name, bytes.size.toLong(), ParquetVerify.crc32(bytes), "a".repeat(64), 1_000L, "dev"))
+            places.put(ThingPlace(thing, "cell", 1L))
             close()
         }
         assertTrue(fm.fileExistsAtPath("$dir/${IosArchiveDatabase.IMPORT_MARKER}"))
         listOf("-wal", "-shm").forEach { fm.removeItemAtPath(path + it, null) }
-        fm.createFileAtPath(path, NSData(), null)
+        writeFile(path, ByteArray(0))
+
         IosArchiveDatabase(store, dir).apply {
-            assertFalse(gate.tryOpen())
-            assertEquals<DatabaseState>(DatabaseState.Failed(DatabaseProblem.OTHER), gate.state.value)
+            assertTrue(gate.tryOpen())
+            assertEquals(emptyList(), index.observeAll().first())
+            assertEquals(1, janitor(this).run().adopted)
+            assertEquals(listOf(name to StorageJanitor.ADOPTED_SOURCE), index.observeAll().first().map { it.name to it.sourceDevice })
+            assertEquals(emptyList(), places.observeAll().first())
             close()
+        }
+    }
+
+    @Test
+    fun aLockedDatabaseIsNeverAProblem() = runBlocking<Unit> {
+        val path = "$dir/${AppDatabase.FILE_NAME}"
+        openAppDatabase(path).close()
+        val other = BundledSQLiteDriver().open(path)
+        try {
+            IosArchiveDatabase(store, dir).apply {
+                index.things()
+                other.execSQL("BEGIN IMMEDIATE")
+                assertFails { places.put(ThingPlace(thing, "cell", 1L)) }
+                assertEquals(DatabaseState.Open, gate.state.value)
+                other.execSQL("ROLLBACK")
+                places.put(ThingPlace(thing, "cell", 1L))
+                close()
+            }
+            other.execSQL("PRAGMA locking_mode = EXCLUSIVE")
+            other.execSQL("PRAGMA journal_mode = DELETE")
+            other.execSQL("BEGIN EXCLUSIVE")
+            IosArchiveDatabase(store, dir).apply {
+                assertFalse(gate.tryOpen())
+                assertEquals(DatabaseState.Opening, gate.state.value)
+                close()
+            }
+        } finally {
+            other.close()
         }
     }
 }

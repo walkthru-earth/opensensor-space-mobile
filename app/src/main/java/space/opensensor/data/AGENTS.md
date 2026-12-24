@@ -66,4 +66,4 @@ The shared `ArchiveCollector` plans and the shared `SyncEngine` downloads throug
   destructive fallback, `sensor_installation` cannot be made again.
 - Work that no screen started asks `DatabaseGate` before it reads Room (`tryOpen` in a worker, receiver or
   service, `awaitOpen` at app start). Every DAO comes from `GatedDaos`, so a failed read brings the message by
-  itself. A ViewModel wraps a suspend DAO call in `DatabaseGate.attempt`.
+  itself, and a failed write only throws to its caller. A ViewModel wraps a suspend DAO call in `DatabaseGate.attempt`.

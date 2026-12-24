@@ -110,7 +110,8 @@ nothing was deleted. Try again opens it again, and so does one quiet try each ti
 There is no button that resets or deletes. See the public map opens Discover and Settings opens Settings, both of
 which work without the user's own sensors, so the network switch is always in reach. Settings leaves out only the
 old format files and the removed files (`SettingsController.savedSensorsOpen`). Every other page shows the message
-until the database opens (`DatabaseProblemTest`).
+until the database opens (`DatabaseProblemTest`). A save that fails for space, or a busy
+database, never shows this message (`docs/data-model.md`).
 
 ## Detail levels (`DetailLevel`, DataStore)
 
