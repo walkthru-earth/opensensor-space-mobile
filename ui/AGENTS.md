@@ -19,8 +19,7 @@ copy, permission timing and floating control rules in full.
 - Brand blue marks the selected or primary thing only. Everything else is neutral surface and text.
   Never use purple.
 - Band colours are the WHO 2021 steps from `:family:air` (`WhoStep.color()` in `ColorContrast.kt`,
-  the one mapping). Never restyle them. Put text on a band with `onColor()` and band coloured text
-  with `textColorOnSurface()`.
+  the one mapping). Never restyle them. Put text on a band with `onColor()`.
 - Floating controls follow the rules at the top of `FloatingControls.kt`. One layer over content,
   compact at rest and growing into their options while in use, curved cards and never circles,
   touch targets of at least `FloatingControl.Size`.

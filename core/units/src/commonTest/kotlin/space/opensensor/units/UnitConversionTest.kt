@@ -68,7 +68,6 @@ class UnitConversionTest {
         assertNull(f.value(null as Double?, "°C"))
         assertNull(f.value(null as Float?, "°C"))
         close(77.0, f.value(25.0, "°C"))
-        assertEquals(1, f.decimals("°C"))
     }
 
     @Test

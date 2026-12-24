@@ -149,9 +149,6 @@ class UnitFormatter(system: UnitSystem) {
 
     fun unit(unit: String): String = UnitConversion.displayUnit(unit, system)
 
-    /** Usual decimals of a converted value, or null when the unit is shown as is. */
-    fun decimals(unit: String): Int? = UnitConversion.displayDecimals(unit, system)
-
     /** Decimals for a column that shows [decimals] in [unit], kept as they are when the unit does not convert. */
     fun decimals(unit: String, decimals: Int): Int = UnitConversion.displayDecimals(unit, system, decimals) ?: decimals
 
