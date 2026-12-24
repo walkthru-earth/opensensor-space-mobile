@@ -240,7 +240,8 @@ jobs:
         run: |
           set -euo pipefail
           # With -strict the exit code is a sum of flags. 4 is the self-signed certificate, which every
-          # Android key has. Any other flag stops the release, such as 16 for an entry nobody signed.
+          # Android key has. It also covers a certificate out of its dates, so those are checked below.
+          # Any other flag stops the release, such as 16 for an entry nobody signed.
           status=0
           jarsigner -verify -strict "$AAB" > "${RUNNER_TEMP}/jarsigner.txt" || status=$?
           cat "${RUNNER_TEMP}/jarsigner.txt"
@@ -251,6 +252,12 @@ jobs:
           actual=$(keytool -printcert -jarfile "$AAB" | sed -nE 's/^[[:space:]]*SHA256: ([[:xdigit:]:]+)$/\1/p' | tr -d ':' | sort -u)
           if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
             echo "::error::Built AAB signer does not match the validated release certificate"
+            exit 1
+          fi
+          # The certificate is its own trust anchor here, so this checks its start and end dates.
+          keytool -printcert -rfc -jarfile "$AAB" | openssl x509 -out "${RUNNER_TEMP}/aab-signer.pem"
+          if ! openssl verify -partial_chain -CAfile "${RUNNER_TEMP}/aab-signer.pem" "${RUNNER_TEMP}/aab-signer.pem"; then
+            echo "::error::The signing certificate of the AAB is expired or not yet valid, $(openssl x509 -in "${RUNNER_TEMP}/aab-signer.pem" -noout -startdate -enddate | paste -sd ' ' -)"
             exit 1
           fi
 

@@ -137,6 +137,8 @@ def self_test():
         # The local header is 30 bytes and the name of each entry, so this filler ends on a page.
         ("library at an aligned offset", "a.apk", stored, {"x": bytes(PAGE - 61 - len(lib)), lib: good}, None),
         ("4 KB segment", "a.apk", deflated, {lib: elf((PT_LOAD, 0, 0x680, 4096))}, "aligned to 4096"),
+        ("4 KB segment after a 16 KB one", "a.apk", deflated, {lib: elf(small_code, (PT_LOAD, 0x4680, 0x1D8, 4096))}, "aligned to 4096"),
+        ("no LOAD segment", "a.apk", deflated, {lib: elf((PT_GNU_RELRO, 0, PAGE, 1))}, "no LOAD segment"),
         ("x86_64 is checked too", "a.apk", deflated, {"lib/x86_64/a.so": elf((PT_LOAD, 0, 0x680, 4096))}, "aligned to 4096"),
         ("32-bit is left out", "a.apk", deflated, {lib: good, "lib/armeabi-v7a/a.so": b"32"}, None),
         ("RELRO shares its page", "a.apk", deflated, {lib: elf(code, (PT_LOAD, 0xDFAF0, 0x4510, PAGE), (PT_GNU_RELRO, 0xDFAF0, 0x1510, 1))}, "GNU_RELRO"),
