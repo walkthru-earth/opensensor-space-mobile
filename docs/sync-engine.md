@@ -311,8 +311,9 @@ throw `ProtocolViolationException` on a mismatch, with the link still Ready.
 `RequestSpec.of(request, kind)` picks the waits per transport. On Bluetooth it allows 20 s between
 reply frames and normally 15 s for the first frame. WIFI_SCAN allows 20 s. OPEN, FLUSH and REBOOT
 allow 60 s for the first frame. On LAN every wait is at least 30 s (`RequestSpec.LAN_REPLY_WAIT`).
-That number comes from the firmware contract, which tells a LAN phone to allow at least 30 s for a
-reply. OPEN, FLUSH and REBOOT keep 60 s on LAN too. The connection-open deadline is
+The 30 s are the app's own choice. The firmware contract ("LAN transport") gives 15 s for the first frame, 20 s
+for WIFI_SCAN and 20 s between frames. The app waits longer because the board can hold a frame for 30 s or
+more while its send ring is full, and a phone with a shorter wait can time out first. OPEN, FLUSH and REBOOT keep 60 s on LAN too. The connection-open deadline is
 separate, 180 s through `DeviceSession.over` to cover Bluetooth connect and bonding.
 Timeouts carry `DisconnectCause.Timeout` with the failed phase.
 

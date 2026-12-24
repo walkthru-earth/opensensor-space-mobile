@@ -101,10 +101,10 @@ names the reason codes that `BYE` and `DIAG` carry.
 
 | Code | Meaning | App reaction |
 | --- | --- | --- |
-| 1 malformed request · 2 invalid name · 3 not a finalized Parquet file or its STAC sidecar · 4 open failed · 5 bad handle · 6 range outside file · 8 storage unavailable · 9 invalid epoch (2020–2100) · 10 nothing to flush · 11 unknown opcode | | the outcome of that request (`FileOutcome.DeviceError` for a file). The link stays up |
+| 1 malformed request · 2 invalid name · 3 not a finalized Parquet file or its STAC sidecar · 4 open failed · 5 bad handle · 6 range outside file · 8 storage unavailable · 9 invalid epoch (before the 2026-10-29 floor of the firmware or after 2100, or a bad microsecond fraction) · 10 nothing to flush · 11 unknown opcode | | the outcome of that request (`FileOutcome.DeviceError` for a file). The link stays up |
 | 7 | busy. The firmware sends it for a full command queue, a transfer in progress, another LIST running (`list`), a LIST ended by a storage remount (`remount`), a LIST or READ stopped early (`preempted`), a link too narrow for the answer (`mtu`) and an OTA upload owned by another session (`ota-owner`) | `DeviceBusyException`, retried later. At the LAN handshake the phone falls back to BLE |
 | 12 | invalid config | names the key. Nothing changed on the device |
-| 13 | not allowed on this link | `GET_TOKEN` over LAN, or an upload secret over LAN (`ble-only`) or in pairing mode `none` (`ble-auth`). `GET_TOKEN` and secrets never go over LAN from the app. The Cloud upload card also checks the pairing mode before it sends, and shows `ble-auth` as pairing needed and any other detail as Bluetooth needed (`DeviceUploadController`) |
+| 13 | not allowed on this link | `GET_TOKEN` over LAN, or an upload secret over LAN (`ble-only`) or in pairing mode `none` (`ble-auth`). The app's own `GET_TOKEN` and every secret go over Bluetooth only. A Developer can still type `GET_TOKEN` as a Debug raw command on a LAN link, since `RawCommandPolicy.DENYLIST` does not hold it, and the board refuses it. The Cloud upload card also checks the pairing mode before it sends, and shows `ble-auth` as pairing needed and any other detail as Bluetooth needed (`DeviceUploadController`) |
 | 14 | authentication failed | At the LAN handshake the stored token is dead. The app clears it and fetches a new one over BLE (`LanTokenPolicy`) |
 | 15 | Wi-Fi unavailable | `WIFI_SCAN_END.status` → typed "Wi-Fi unavailable" |
 | 16 | aborted | the answer to a request that `ABORT` stopped (`TerminalRules.isAbortError`) |

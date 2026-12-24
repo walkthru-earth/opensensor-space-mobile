@@ -223,7 +223,7 @@ only. The other two run once per connection, over Bluetooth or Wi-Fi. Android ru
 
 ## LAN token lifecycle
 
-`LanTokenPolicy` is the shared rule. A LAN close clears the stored token whenever `invalidatesToken(cause)` holds. iOS removes the Keychain token of that sensor (`SyncResult.dropsLanToken`). The rest of this section is Android. In `DeviceLinkOwner` the clear is one conditional update on the ciphertext that link authenticated with, so a token renewed meanwhile survives. A clear, not only a stale mark, because a stored token is never fetched again.
+`LanTokenPolicy` is the shared rule for which close causes prove a token dead (`invalidatesToken(cause)`). On Android every LAN close with such a cause clears the stored token, also an idle one. iOS removes the Keychain token of that sensor only when a run ends that way (`SyncResult.dropsLanToken`) or a handshake is refused. When an idle iOS session closes the token stays (`LanDiscovery.sessionClosed`), and the next refused handshake removes it. The rest of this section is Android. In `DeviceLinkOwner` the clear is one conditional update on the ciphertext that link authenticated with, so a token renewed meanwhile survives. A clear, not only a stale mark, because a stored token is never fetched again.
 
 ```mermaid
 stateDiagram-v2
