@@ -296,7 +296,7 @@ The rules for a new screen or component.
 7. **Contrast and non-colour cues.** `ColorContrast.kt` in `:ui:designsystem` is the single definition
    of `relativeLuminance`, `contrastRatio`, `BODY_TEXT_CONTRAST` (`4.5`), `LARGE_TEXT_CONTRAST` (`3.0`),
    `UI_COMPONENT_CONTRAST` (`3.0`), `WhoStep.color()`, `WhoStep.onColor()`,
-   `WhoStep.textColorOnSurface()`, `signalBarColor()` and `swatchBorderColor()`, with `app`,
+   `signalBarColor()` and `swatchBorderColor()`, with `app`,
    `:feature:today` and `:feature:history` delegating to it. `FloatingSurface`, `FloatingIconButton`
    and `FloatingTextButton` borders, `SignalBars` filled and hollow-outlined unfilled bars, and
    `MoodLegend` swatch borders maintain at least 3 to 1 contrast in both Light and Dark themes, while
@@ -465,7 +465,7 @@ To add a language `xx`.
    `ios/App/InfoPlist.xcstrings` an `xx` value.
 3. Run `verify`. `TranslationsTest` fails on a missing or extra key, a placeholder that differs, a
    language missing from the Android picker or the iOS purpose strings. `CopyLintTest` lints the new
-   files and checks that a key `:ui:strings` owns says the same words wherever it is still repeated.
+   files and checks that the few keys Android repeats for its sync notification say the same words in both places.
 4. Have a native speaker review the copy and check the screens on a phone, then record it in
    `status.md`.
 

@@ -89,6 +89,16 @@ class ScaleWordsTest {
         assertEquals(15 to PeriodUnit.MINUTES, periodOf("PT15M"))
         assertEquals(3 to PeriodUnit.MONTHS, periodOf("P3M"))
         assertEquals(1 to PeriodUnit.YEARS, periodOf("P1Y"))
-        assertNull(periodOf("P1DT12H"))
+    }
+
+    @Test
+    fun equalDayAndTimePartsReadTheSame() {
+        for (day in listOf("P1D", "PT24H", "PT1440M", "PT86400S", "P1DT0H", "P0DT24H", "PT23H60M")) assertEquals(24 to PeriodUnit.HOURS, periodOf(day), day)
+        for (two in listOf("P2D", "PT48H", "P1DT24H")) assertEquals(2 to PeriodUnit.DAYS, periodOf(two), two)
+        assertEquals(36 to PeriodUnit.HOURS, periodOf("P1DT12H"))
+        assertEquals(90 to PeriodUnit.MINUTES, periodOf("PT1H30M"))
+        assertEquals(1 to PeriodUnit.HOURS, periodOf("PT3600S"))
+        assertEquals(1 to PeriodUnit.WEEKS, periodOf("P1W"))
+        for (none in listOf("PT0S", "P0D", "PT30S", "P1Y6M", "P1M1D", "P1W1D", "P", "PT", "P1.5D", "P99999999999999999999D")) assertNull(periodOf(none), none)
     }
 }

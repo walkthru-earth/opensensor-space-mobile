@@ -63,4 +63,11 @@ class PlaceIndexTest {
         assertEquals("ال", PlaceIndex.fold("ال"))
         assertEquals("cote d ivoire", PlaceIndex.fold("Côte d'Ivoire"))
     }
+
+    @Test
+    fun aNumberInAPlaceNameIsFoundInEveryDigitSet() {
+        val places = PlaceIndex.parse("Sector 45\t\t\tIN\t28.45\t77.07\t20000\nمدينة ٦ أكتوبر\t\t\tEG\t29.94\t30.91\t350000")
+        for (query in listOf("sector 45", "sector ٤٥", "sector ۴۵")) assertEquals("IN", places.search(query).single().country)
+        for (query in listOf("مدينة 6", "مدينة ٦", "مدينة ۶")) assertEquals("EG", places.search(query).single().country)
+    }
 }

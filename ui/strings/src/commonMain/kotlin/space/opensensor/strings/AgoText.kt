@@ -2,6 +2,7 @@ package space.opensensor.strings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.strings.resources.Res
 import space.opensensor.strings.resources.ago_days
@@ -29,6 +30,23 @@ fun agoParts(ageMs: Long, seconds: Boolean = true): Pair<AgoUnit, Long> {
     }
 }
 
+/**
+ * One count for each plural form of the shipped languages. Arabic has all six, zero, one, two,
+ * few (3), many (11) and other (100). English needs only one and other.
+ */
+private val PLURAL_SAMPLES = listOf(0, 1, 2, 3, 11, 100)
+
+/**
+ * The count of [PLURAL_SAMPLES] that takes the same plural form as [n] in every shipped language,
+ * so a template read once per composition fits any later count.
+ */
+fun pluralSample(n: Long): Int = when {
+    n in 0..2 -> n.toInt()
+    n % 100 in 3..10 -> 3
+    n % 100 in 11..99 -> 11
+    else -> 100
+}
+
 /** Puts [count] into a template's first positional slot, `%1$d` or `%1$s`. */
 fun fillCount(template: String, count: Long): String =
     template.replace("%1\$d", count.toString()).replace("%1\$s", count.toString())
@@ -45,7 +63,7 @@ fun rememberAgoFormatter(seconds: Boolean = true): (Long) -> String {
     val secondsAgo = stringResource(Res.string.ago_seconds)
     val minutes = stringResource(Res.string.ago_minutes)
     val hours = stringResource(Res.string.ago_hours)
-    val days = stringResource(Res.string.ago_days)
+    val days = PLURAL_SAMPLES.associateWith { pluralStringResource(Res.plurals.ago_days, it) }
     return remember(seconds, justNow, secondsAgo, minutes, hours, days) {
         { ageMs ->
             val (unit, n) = agoParts(ageMs, seconds)
@@ -54,7 +72,7 @@ fun rememberAgoFormatter(seconds: Boolean = true): (Long) -> String {
                 AgoUnit.SECONDS -> fillCount(secondsAgo, n)
                 AgoUnit.MINUTES -> fillCount(minutes, n)
                 AgoUnit.HOURS -> fillCount(hours, n)
-                AgoUnit.DAYS -> fillCount(days, n)
+                AgoUnit.DAYS -> fillCount(days.getValue(pluralSample(n)), n)
             }
         }
     }

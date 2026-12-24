@@ -5,14 +5,6 @@
   or semicolons. Compose resources keep a plain apostrophe, there is no backslash escape here.
 -->
 <resources>
-    <plurals name="scan_files">
-        <item quantity="one">%1$d file</item>
-        <item quantity="other">%1$d files</item>
-    </plurals>
-    <plurals name="row_groups">
-        <item quantity="one">%1$d row group</item>
-        <item quantity="other">%1$d row groups</item>
-    </plurals>
     <string name="files_title">Files</string>
     <string name="files_all_synced_title">All synced</string>
     <string name="files_all_synced_body">Everything is on this phone and checked.</string>
@@ -72,7 +64,6 @@
     <string name="file_metrics_named">Metrics for %1$s</string>
     <string name="file_share_named">Share %1$s</string>
     <string name="files_no_daily">No daily files yet. They need synced files with a time.</string>
-    <string name="history_of">%1$d of %2$d</string>
     <string name="files_group_count">%1$d/%2$d · %3$s</string>
     <string name="files_group_utc_day">%1$s, UTC day</string>
     <string name="files_group_unsynced">Time not known</string>
@@ -128,10 +119,6 @@
     <string name="fm_sequence">sequence</string>
     <string name="fm_boot">boot</string>
     <string name="fm_row_groups">Row groups</string>
-    <plurals name="fm_rows_count">
-        <item quantity="one">%1$d row</item>
-        <item quantity="other">%1$d rows</item>
-    </plurals>
     <string name="fm_row_groups_note">Spans come from the footer statistics without decoding rows.</string>
     <string name="fm_columns_decoded">Columns · decoded</string>
     <string name="fm_col_name">name</string>

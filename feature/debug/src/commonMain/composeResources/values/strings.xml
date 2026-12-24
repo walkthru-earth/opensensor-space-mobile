@@ -7,15 +7,6 @@
 <resources>
     <string name="debug_link_busy">The link to this sensor is busy. Try again in a moment.</string>
 
-    <plurals name="scan_files">
-        <item quantity="one">%1$d file</item>
-        <item quantity="other">%1$d files</item>
-    </plurals>
-    <plurals name="fm_rows_count">
-        <item quantity="one">%1$d row</item>
-        <item quantity="other">%1$d rows</item>
-    </plurals>
-
     <string name="debug_transport_title">Active transport</string>
     <string name="debug_transport">transport</string>
     <string name="debug_endpoint">endpoint</string>

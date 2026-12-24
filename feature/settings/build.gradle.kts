@@ -29,5 +29,9 @@ kotlin {
             // Reads the generated library list of Third-party notices (LibraryList.kt).
             implementation(libs.kotlinx.serialization.json)
         }
+        // Robolectric has Android's ICU, which writes the dates of the picker.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
+        }
     }
 }

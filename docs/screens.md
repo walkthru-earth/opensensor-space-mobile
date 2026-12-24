@@ -166,9 +166,10 @@ link notices and sync lines alike. Today and Device settings pass the same codes
 screen words a code again. Exception detail stays in the log or a Developer-level line. Every
 "N ago" line reads through `rememberAgoFormatter` in `:ui:strings`. Words that more than one module
 shows live once in `:ui:strings`, and Android screens in `:app` read them from there too.
-`CopyLintTest` fails on a new key or English text repeated across catalogues. The repeats still
-left are listed in `ui/strings/repeated-keys.txt` and `ui/strings/repeated-values.txt`, and both
-lists may only shrink.
+`CopyLintTest` fails on a key in more than one catalogue. The only exceptions are the words of
+Android's sync notification, listed with the reason in `ui/strings/repeated-keys.txt`, and their
+copies must say the same in every language. English text still repeated under another key is listed
+in `ui/strings/repeated-values.txt`, which may only shrink.
 
 | Screen | Behind the info button |
 | --- | --- |
@@ -186,8 +187,11 @@ English and Arabic. Android lists both in the system per-app language picker
 (`knownRegions`, `CFBundleLocalizations`). Arabic lays every screen out right to left. Rows, cards,
 the bottom bar and sheets mirror because layouts use start and end. Back and paging arrows mirror
 through `autoMirror`. Canvas charts keep time running left to right in both directions. Digits
-follow each platform's number formatting, so Arabic-Indic digits may appear in Android resource
-strings. Both points need a phone check. How to add a language is in
+are Latin (0 to 9) in every language on both phones, dates, times and notifications included. A number
+goes into an Android string as `%1$s`, never `%1$d`, a date from an iOS formatter goes through
+`latinDigits` in `:core:units`, and `LatinDigitsLintTest` fails on a new mix. A number field reads Latin,
+Arabic-Indic and Persian digits, its change handler passes the text through `latinDigits`. The old files dates have
+their own fields (`DateRangeEntry`), Material's read one set only. A passphrase, a name and a key stay as typed. Both points need a phone check. How to add a language is in
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 
@@ -232,8 +236,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   every phone. Wallpaper dynamic colour stays off (identity first). Air-quality colours
   are the six WHO 2021 steps (`WhoStep.color`, mapped once by `WhoStep.color()` /
   `AirMood.color()`), a scientific scale, never brand colours, and Signal blue never judges a
-  value. Ink on a step uses `onColor()`, step-coloured text uses `textColorOnSurface()` and falls
-  back to the text colour where a step cannot reach 3:1 (yellow on light paper, maroon on dark paper).
+  value. Ink on a step uses `onColor()`.
 - **Type.** Quicksand (OFL variable TTF from google/fonts) for text, Cairo (OFL variable TTF
   version 3.130 from google/fonts `ofl/cairo`, the website's file with its `slnt` axis pinned to 0) for Arabic-script
   locales, right-to-left layouts and display numbers, because Quicksand has
@@ -311,7 +314,7 @@ A screen is a shared stateless `XScreen(state, onAction)` with its cards and its
 one-off events through `CollectEvents` while STARTED, launchers, permissions, confirmation
 dialogs), and on iOS `AppRoot` does. Device, Today, Files, Discover and Setup have a `*Route.kt`.
 The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScreen.kt` and
-`ScanScreen.kt`. The Android only Auto-sync and device info cards are in
+`ScanScreen.kt`. The Android only Auto-sync card is in
 `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
 The Wi-Fi `connecting` poll lives in the shared `DeviceConfigController`. Capability questions (sensor sticker,

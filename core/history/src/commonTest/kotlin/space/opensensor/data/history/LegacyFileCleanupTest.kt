@@ -251,7 +251,7 @@ class LegacyFileCleanupTest {
         val noUtc = record(name(1, 4), single("sequence", null), null)
         val broken = record(name(1, 5), byteArrayOf(1, 2, 3), day * dayNs)
         val s = setup(files = arrayOf(old1 to unannotated, old2 to nanos, current to micros, noUtc to single("sequence", null), broken to byteArrayOf(1, 2, 3)))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         assertEquals(listOf(old1.key, old2.key), plan.keys)
         assertEquals(old1.bytes + old2.bytes, plan.bytes)
         assertEquals(1, plan.things)
@@ -273,7 +273,7 @@ class LegacyFileCleanupTest {
         val s = setup(files = arrayOf(before, first, last, after, spanning, unplaced, estimated).map { it to nanos }.toTypedArray())
         val plan = s.cleanup.plan(UtcDayRange(day, day + 1))
         assertEquals(listOf(first.key, last.key, spanning.key, estimated.key), plan.keys)
-        assertEquals(7, s.cleanup.plan(null).files)
+        assertEquals(7, s.cleanup.planEveryDate().files)
         assertFailsWith<IllegalArgumentException> { UtcDayRange(day + 1, day) }
     }
 
@@ -283,7 +283,7 @@ class LegacyFileCleanupTest {
         val unplaced = record(name(1, 2), unannotated, null, owner = "other-thing")
         val current = record(name(1, 3), micros, day * dayNs)
         val s = setup(files = arrayOf(old to nanos, unplaced to unannotated, current to micros))
-        val report = s.cleanup.remove(s.cleanup.plan())
+        val report = s.cleanup.remove(s.cleanup.planEveryDate())
         assertEquals(LegacyFileCleanup.Report(removed = 2, bytes = old.bytes + unplaced.bytes), report)
         assertEquals(listOf(current.key), s.index.rows.value.map { it.key })
         assertEquals(setOf(current.key), s.store.files.keys)
@@ -301,7 +301,7 @@ class LegacyFileCleanupTest {
         val b = record(name(1, 2), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos, b to nanos))
         s.tree.failOn = { it.endsWith(a.name) }
-        val report = s.cleanup.remove(s.cleanup.plan())
+        val report = s.cleanup.remove(s.cleanup.planEveryDate())
         assertEquals(1, report.removed)
         assertEquals(0, report.kept)
         assertEquals(1, report.failed)
@@ -317,7 +317,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
         s.pruned.failPut = true
-        assertEquals(LegacyFileCleanup.Report(failed = 1), s.cleanup.remove(s.cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(failed = 1), s.cleanup.remove(s.cleanup.planEveryDate()))
         assertEquals(a, s.index.get(a.key))
         assertTrue(a.key in s.store.files)
         assertTrue(s.tree.deleted.isEmpty())
@@ -328,7 +328,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
         s.pruned.full = { s.store.files.isNotEmpty() }
-        assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = a.bytes), s.cleanup.remove(s.cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = a.bytes), s.cleanup.remove(s.cleanup.planEveryDate()))
         assertTrue(s.store.files.isEmpty())
         assertNull(s.index.get(a.key))
         assertEquals(listOf(a.key), s.pruned.files.value.map { it.key })
@@ -340,7 +340,7 @@ class LegacyFileCleanupTest {
         val b = record(name(1, 2), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos, b to nanos))
         s.pruned.full = { s.store.files.isNotEmpty() }
-        assertEquals(2, s.cleanup.remove(s.cleanup.plan()).removed)
+        assertEquals(2, s.cleanup.remove(s.cleanup.planEveryDate()).removed)
         assertEquals(setOf(a.key, b.key), s.pruned.files.value.map { it.key }.toSet())
     }
 
@@ -349,7 +349,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
         s.pruned.full = { true }
-        assertEquals(LegacyFileCleanup.Report(mayReturn = 1), s.cleanup.remove(s.cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(mayReturn = 1), s.cleanup.remove(s.cleanup.planEveryDate()))
         assertTrue(s.store.files.isEmpty())
         // A record left behind would claim the phone still holds the file.
         assertNull(s.index.get(a.key))
@@ -363,7 +363,7 @@ class LegacyFileCleanupTest {
         val s = setup(files = arrayOf(a to nanos, b to nanos))
         s.pruned.full = { a.key in s.store.files }
         s.index.failRemove = { it == a.key && a.key !in s.store.files }
-        assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = b.bytes, mayReturn = 1), s.cleanup.remove(s.cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = b.bytes, mayReturn = 1), s.cleanup.remove(s.cleanup.planEveryDate()))
         assertTrue(s.store.files.isEmpty())
         // The startup janitor drops this record, since nothing here can.
         assertEquals(a, s.index.get(a.key))
@@ -376,7 +376,7 @@ class LegacyFileCleanupTest {
         val s = setup(files = arrayOf(a to nanos))
         s.pruned.full = { true }
         s.tree.failOn = { true }
-        assertEquals(LegacyFileCleanup.Report(failed = 1), s.cleanup.remove(s.cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(failed = 1), s.cleanup.remove(s.cleanup.planEveryDate()))
         assertEquals(a, s.index.get(a.key))
         assertTrue(a.key in s.store.files)
     }
@@ -386,7 +386,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val b = record(name(1, 2), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos, b to nanos))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         val held = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         // Another writer holds the gate after the cleanup read the records, and changes both meanwhile.
@@ -413,7 +413,7 @@ class LegacyFileCleanupTest {
     fun theCleanupWaitsForTheWriterLeaseOfARunningDownloadBeforeItWritesTheTombstone() = runTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         val held = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         // A download of the same file holds its writer lease.
@@ -441,7 +441,7 @@ class LegacyFileCleanupTest {
     fun repairAndCleanupTakeTurnsSoNoRecordComesBackForADeletedFile() = runTest {
         val a = record(name(1, 1), nanos, day * dayNs).copy(indexedAtEpochMs = null)
         val s = setup(files = arrayOf(a to nanos))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         val repair = ArchiveIndexRepair(s.store, s.index, io = Dispatchers.Unconfined, writers = s.coordinator)
         val inside = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -470,7 +470,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val b = record(name(1, 2), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos, b to nanos))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         s.store.files[a.key] = micros
         s.index.remove(b.key)
         val report = s.cleanup.remove(plan)
@@ -485,7 +485,7 @@ class LegacyFileCleanupTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos))
         s.index.onRemove = { s.index.rows.value += a.copy(sourceDevice = "adopted") }
-        assertEquals(1, s.cleanup.remove(s.cleanup.plan()).removed)
+        assertEquals(1, s.cleanup.remove(s.cleanup.planEveryDate()).removed)
         assertTrue(s.index.rows.value.isEmpty())
         assertTrue(s.store.files.isEmpty())
     }
@@ -498,7 +498,7 @@ class LegacyFileCleanupTest {
         val tree = Tree(store, root)
         val noArchive = StorageRoots(mapOf(StorageRole.Derived to "/data/app/cache/derived/v1"))
         val cleanup = LegacyFileCleanup(store, index, noArchive, tree, DeviceCoordinator(Pruned()), Dispatchers.Unconfined)
-        assertEquals(LegacyFileCleanup.Report(kept = 1), cleanup.remove(cleanup.plan()))
+        assertEquals(LegacyFileCleanup.Report(kept = 1), cleanup.remove(cleanup.planEveryDate()))
         assertNotNull(index.get(a.key))
         assertTrue(tree.deleted.isEmpty())
     }
@@ -521,7 +521,7 @@ class LegacyFileCleanupTest {
         val now = record(name(1, 2), renamed, day * dayNs)
         val between = record(name(1, 3), transitional, day * dayNs)
         val s = setup(files = arrayOf(old to nanos, now to renamed, between to transitional))
-        val plan = s.cleanup.plan()
+        val plan = s.cleanup.planEveryDate()
         assertEquals(listOf(old.key), plan.keys)
         assertEquals(0, plan.skipped)
         assertEquals(1, s.cleanup.remove(plan).removed)
@@ -532,7 +532,7 @@ class LegacyFileCleanupTest {
     fun aRebuildThatThrowsStillReportsTheRemovedFiles() = runTest {
         val a = record(name(1, 1), nanos, day * dayNs)
         val s = setup(files = arrayOf(a to nanos), afterRemoval = { throw IllegalStateException("derive") })
-        val report = s.cleanup.remove(s.cleanup.plan())
+        val report = s.cleanup.remove(s.cleanup.planEveryDate())
         assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = a.bytes, rebuildFailed = true), report)
         assertTrue(s.store.files.isEmpty())
         assertNull(s.index.get(a.key))
@@ -545,7 +545,7 @@ class LegacyFileCleanupTest {
         val s = setup(files = arrayOf(a to nanos, b to nanos))
         s.tree.failOn = { it.endsWith(a.name) }
         s.index.failPut = true
-        val report = s.cleanup.remove(s.cleanup.plan())
+        val report = s.cleanup.remove(s.cleanup.planEveryDate())
         assertEquals(LegacyFileCleanup.Report(removed = 1, bytes = b.bytes, failed = 1), report)
         // The file stays without its record, the startup janitor adopts it again. Sync no longer skips it.
         assertTrue(a.key in s.store.files)
@@ -560,7 +560,7 @@ class LegacyFileCleanupTest {
         val b = record(name(1, 2), nanos, (day + 1) * dayNs)
         lateinit var s: Setup
         val job = launch {
-            s.cleanup.remove(s.cleanup.plan())
+            s.cleanup.remove(s.cleanup.planEveryDate())
         }
         s = setup(files = arrayOf(a to nanos, b to nanos))
         // The first delete cancels the caller, like leaving Settings while it runs.

@@ -74,6 +74,12 @@
     <string name="storage_old_files_all_dates">كل التواريخ</string>
     <string name="storage_old_files_dates">من %1$s إلى %2$s</string>
     <string name="storage_old_files_pick_dates">اختيار التواريخ</string>
+    <string name="storage_date_start">تاريخ البداية</string>
+    <string name="storage_date_end">تاريخ النهاية</string>
+    <string name="storage_date_wrong">اكتب التاريخ بالصيغة %1$s</string>
+    <string name="storage_date_not_allowed">هذا التاريخ خارج نطاق الملفات المحفوظة</string>
+    <string name="storage_date_order">تاريخ النهاية قبل تاريخ البداية</string>
+    <string name="storage_date_calendar">عرض التقويم</string>
     <string name="storage_removed_files">ملفات محذوفة</string>
     <string name="storage_removed_files_again">التنزيل مرة أخرى</string>
     <string name="storage_removed_files_confirm_title">تنزيل الملفات المحذوفة مرة أخرى؟</string>

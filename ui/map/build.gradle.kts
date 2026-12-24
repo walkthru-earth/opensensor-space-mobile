@@ -18,6 +18,8 @@ kotlin {
             api(project(":ui:designsystem"))
             // Near me follows the shared permission policy and its settings link.
             api(project(":ui:permissions"))
+            // Latin digits for the place search.
+            implementation(project(":core:units"))
             // Callers draw their layers in the map's content slot and drive its MapState.
             api(libs.maplibre.compose)
         }

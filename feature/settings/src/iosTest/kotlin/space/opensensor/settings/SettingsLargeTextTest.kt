@@ -55,7 +55,7 @@ class SettingsLargeTextTest {
         override suspend fun clearHistoryCache() = Unit
         override suspend fun clearMapCache() = error("full")
         override suspend fun archiveDays(): OldFilesRange? = null
-        override suspend fun findOldFiles(range: OldFilesRange?) = OldFilesPlan(files = 1203, bytes = 150 * MB, things = 1, range = range, skipped = 12, handle = "plan")
+        override suspend fun findOldFiles(dates: OldFilesChoice) = OldFilesPlan(files = 1203, bytes = 150 * MB, things = 1, dates = dates, skipped = 12, handle = "plan")
         override suspend fun removeOldFiles(plan: OldFilesPlan) = OldFilesResult(removed = 1200, bytes = plan.bytes, kept = 1, failed = 2, rebuildFailed = true, mayReturn = 3)
         override suspend fun removedFiles(): Int = 1200
         override suspend fun downloadRemovedAgain() = Unit
@@ -113,6 +113,7 @@ class SettingsLargeTextTest {
         assertTrue(onAllNodesWithText(historyCache).fetchSemanticsNodes().isNotEmpty(), "the page is not in $language")
         assertWholeWords("the page")
 
+        controller.setOldFilesDates(OldFilesChoice.EveryDate)
         controller.findOldFiles()
         controller.clearMapCache()
         store.full = true

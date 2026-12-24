@@ -837,8 +837,10 @@ private fun InView(
                 val steps = (state.scale as? CellScale.Steps)?.scale
                 val step = steps?.stepOf(value)
                 val mood = if (simple) steps?.who?.stepOf(value) else null
-                Box(Modifier.size(14.dp).clip(CircleShape).background(Color(state.scale?.color(value) ?: SequentialRamp.stops.first())))
-                Spacer(Modifier.width(12.dp))
+                rowColour(state.scale, value, simple)?.let {
+                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color(it)))
+                    Spacer(Modifier.width(12.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     val shown = "${formatMean(value, property, units)} ${unitLabel(property, units)}"
                     Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
@@ -849,6 +851,16 @@ private fun InView(
             }
         }
     }
+}
+
+/**
+ * The colour of the dot before an area's [value]. Null for a scale whose steps [simple] can put neither
+ * a mood nor a name to, since a step colour never stands alone.
+ */
+internal fun rowColour(scale: CellScale?, value: Double, simple: Boolean): Int? {
+    val steps = (scale as? CellScale.Steps)?.scale
+    if (simple && steps != null && steps.who == null && !steps.namesSteps(simple = true)) return null
+    return scale?.color(value) ?: SequentialRamp.stops.first()
 }
 
 /**

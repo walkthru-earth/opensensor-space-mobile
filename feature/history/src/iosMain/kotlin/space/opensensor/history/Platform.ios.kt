@@ -8,11 +8,15 @@ import platform.Foundation.NSTimeZone
 import platform.Foundation.currentLocale
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeZoneWithName
+import space.opensensor.units.latinDigits
 
-internal actual fun formatEpoch(epochS: Long, zone: TimeZone, pattern: String): String {
+internal actual fun formatEpoch(epochS: Long, zone: TimeZone, pattern: String): String =
+    formatEpoch(epochS, zone, pattern, NSLocale.currentLocale)
+
+internal fun formatEpoch(epochS: Long, zone: TimeZone, pattern: String, locale: NSLocale): String {
     val formatter = NSDateFormatter()
-    formatter.locale = NSLocale.currentLocale
+    formatter.locale = locale
     formatter.dateFormat = pattern
     NSTimeZone.timeZoneWithName(zone.id)?.let { formatter.timeZone = it }
-    return formatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochS.toDouble()))
+    return latinDigits(formatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochS.toDouble())))
 }

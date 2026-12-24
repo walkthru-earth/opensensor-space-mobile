@@ -124,7 +124,7 @@ class RemovalOnFullDiskTest {
                 val pruned = object : PrunedFiles by RoomPrunedFiles(GatedDaos(db, gate).prunedFiles) {
                     override suspend fun put(file: PrunedFile) = gate.write { if (disk.full) throw error else marks += file }
                 }
-                val report = cleanup(disk, index, pruned).let { it.remove(it.plan()) }
+                val report = cleanup(disk, index, pruned).let { it.remove(it.planEveryDate()) }
                 val case = "$kind with $free bytes free"
                 assertEquals(kind in clear, report.removed == 1, case)
                 assertEquals(kind !in clear, disk.full, case)
@@ -179,7 +179,7 @@ class RemovalOnFullDiskTest {
         }
         val cleanup = cleanup(disk, index, pruned)
 
-        val report = cleanup.remove(cleanup.plan())
+        val report = cleanup.remove(cleanup.planEveryDate())
         assertEquals(1, report.removed, "$report after $marks marks")
         assertTrue(!disk.full)
         assertEquals(emptyList(), index.observeAll().first())

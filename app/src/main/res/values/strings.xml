@@ -3,6 +3,8 @@
   User-facing copy. Rules (docs/cross-platform-guide.md, Copy). No em dashes, no colons and no
   semicolons in sentences. Plain words at the Simple level. Errors say what happened and what to do.
   Units, model names and protocol tokens are data, not copy.
+  A number goes in as %1$s, never %1$d. Android writes %d in the digits of the locale, and every
+  screen shows Latin digits.
 -->
 <resources>
     <string name="app_name">opensensor.space</string>
@@ -16,21 +18,7 @@
 
     <!-- Sensor states -->
 
-    <!-- Device -->
-    <string name="device_title">Device</string>
-    <string name="device_connected_over">Connected over %1$s</string>
-    <string name="device_firmware">firmware</string>
-    <string name="device_protocol">protocol</string>
-    <string name="device_schema">schema</string>
-    <string name="device_thing">sensor ID</string>
-    <string name="device_id">device id</string>
-    <string name="device_boot">boot</string>
-    <string name="device_dictionary">dictionary</string>
-    <string name="device_max_read">max_read</string>
-    <string name="device_default">default</string>
-    <string name="device_link">link</string>
-    <string name="device_config_read">settings read</string>
-
+    <!-- Auto-sync card -->
     <string name="autosync_unreachable">Connect once over Bluetooth first.</string>
     <string name="autosync_wifi">Wi-Fi</string>
     <string name="autosync_wifi_token">token stored, tried first on this network</string>
@@ -56,12 +44,10 @@
     <!-- Settings and the bottom bar tabs. Their copy lives in feature/settings and ui/strings composeResources, shared with iOS. -->
 
     <!-- On-demand permissions (permissions/RuntimeAccess.kt). Asked only from the action that needs them. -->
-    <string name="perm_bt_title">Allow nearby devices</string>
-    <string name="perm_bt_body">Bluetooth finds your sensors and copies their readings. It never uses your location.</string>
-    <string name="perm_bt_settings_title">Nearby devices is off</string>
-    <string name="perm_bt_settings_body">Turn on Nearby devices for opensensor.space in settings to connect to your sensors.</string>
+    <string name="perm_nearby_title">Allow nearby devices</string>
+    <string name="perm_nearby_settings_title">Nearby devices is off</string>
+    <string name="perm_nearby_settings_body">Turn on Nearby devices for opensensor.space in settings to connect to your sensors.</string>
     <string name="perm_lan_title">Allow local network</string>
-    <string name="perm_lan_body">Finds your sensor on your Wi-Fi so syncing is faster. Bluetooth works without it.</string>
     <string name="perm_lan_settings_title">Local network is off</string>
     <string name="perm_lan_settings_body">Turn on local network access for opensensor.space in settings. Bluetooth keeps working.</string>
 
@@ -71,21 +57,21 @@
     <!-- Bottom bar -->
 
     <!-- Files -->
+    <!-- These two are for the sync notification. ui/strings/repeated-keys.txt says why they repeat. -->
     <string name="files_stop">Stop</string>
     <string name="files_bytes_of">%1$s of %2$s</string>
-    <string name="files_autosync_event_on">Auto-sync is on, about every %1$d min.</string>
+    <string name="files_autosync_event_on">Auto-sync is on, about every %1$s min.</string>
     <string name="files_autosync_event_off">Auto-sync is off for this sensor.</string>
     <string name="chart_by_file">Chart by file</string>
     <plurals name="chart_by_file_summary">
-        <item quantity="one">%1$d file, %2$s</item>
-        <item quantity="other">%1$d files, %2$s</item>
+        <item quantity="one">%1$s file, %2$s</item>
+        <item quantity="other">%1$s files, %2$s</item>
     </plurals>
     <string name="chart_reading_files">Reading files…</string>
     <string name="chart_no_files">No files on this phone yet.</string>
-    <string name="chart_touch">Touch a column to read it</string>
     <string name="chart_older">Older files</string>
     <string name="chart_newer">Newer files</string>
-    <string name="chart_page">files %1$d to %2$d of %3$d</string>
+    <string name="chart_page">files %1$s to %2$s of %3$s</string>
     <string name="chart_no_time">no time</string>
 
     <!-- History -->
@@ -105,42 +91,34 @@
     <string name="file_chart_estimated">%1$s, estimated</string>
     <string name="file_chart_unplaced">No place on the timeline yet. This boot has no clock time.</string>
     <plurals name="file_chart_rows">
-        <item quantity="one">%1$s · %2$d valid %3$s reading · %4$s</item>
-        <item quantity="other">%1$s · %2$d valid %3$s readings · %4$s</item>
+        <item quantity="one">%1$s · %2$s valid %3$s reading · %4$s</item>
+        <item quantity="other">%1$s · %2$s valid %3$s readings · %4$s</item>
     </plurals>
     <string name="file_chart_stats">mean %1$s %2$s · min %3$s · max %4$s</string>
     <string name="file_chart_no_valid">No valid %1$s readings in this file.</string>
-    <string name="device_schema_cols">%1$s, %2$s columns</string>
-    <string name="device_payload">payload %1$d B</string>
     <string name="notif_channel_progress">Sync progress</string>
     <string name="notif_channel_progress_desc">Shown while files are copied from a sensor. Keeps the transfer alive when the screen is off.</string>
     <string name="notif_channel_summary">Sync results</string>
     <string name="notif_channel_summary_desc">One notification when an automatic sync copied new files.</string>
     <string name="notif_device">sensor</string>
-    <string name="notif_reconnecting">%1$s · reconnecting, %2$d of %3$d…</string>
+    <string name="notif_reconnecting">%1$s · reconnecting, %2$s of %3$s…</string>
     <plurals name="notif_progress">
-        <item quantity="one">%1$s · %2$d/%3$d file · %4$s</item>
-        <item quantity="other">%1$s · %2$d/%3$d files · %4$s</item>
+        <item quantity="one">%1$s · %2$s/%3$s file · %4$s</item>
+        <item quantity="other">%1$s · %2$s/%3$s files · %4$s</item>
     </plurals>
     <string name="notif_preparing">%1$s · preparing sync…</string>
     <string name="notif_link_lost">Link lost. The sync resumes when the sensor is back.</string>
     <string name="notif_listing">Listing files on the sensor…</string>
     <plurals name="notif_synced">
-        <item quantity="one">Synced %1$d new file from %2$s · %3$s</item>
-        <item quantity="other">Synced %1$d new files from %2$s · %3$s</item>
+        <item quantity="one">Synced %1$s new file from %2$s · %3$s</item>
+        <item quantity="other">Synced %1$s new files from %2$s · %3$s</item>
     </plurals>
     <string name="notif_problems">Sync from %1$s had problems</string>
     <plurals name="notif_failures">
-        <item quantity="one">%1$d file could not be verified. It is retried next time.</item>
-        <item quantity="other">%1$d files could not be verified. They are retried next time.</item>
+        <item quantity="one">%1$s file could not be verified. It is retried next time.</item>
+        <item quantity="other">%1$s files could not be verified. They are retried next time.</item>
     </plurals>
     <string name="notif_verified">Verified and stored in the archive on this phone.</string>
-
-    <!-- Row count for the chart by file and Debug. The inspector strings live in :feature:files. -->
-    <plurals name="fm_rows_count">
-        <item quantity="one">%1$d row</item>
-        <item quantity="other">%1$d rows</item>
-    </plurals>
 
     <!-- Byte counts in steps of 1024, the same words as Files (core/units byteSize). -->
     <string name="unit_bytes">%1$s B</string>

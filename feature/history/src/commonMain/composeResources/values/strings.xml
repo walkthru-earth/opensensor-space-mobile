@@ -21,7 +21,6 @@
     <string name="history_none_yet">none yet</string>
     <string name="history_span_utc">first and last UTC day</string>
     <string name="history_files_time">files with time</string>
-    <string name="history_of">%1$d of %2$d</string>
     <string name="history_waiting_index">waiting to index</string>
     <string name="history_index_failed">could not index</string>
     <string name="history_read_failed">could not read</string>
@@ -62,7 +61,6 @@
     <string name="history_dev_points">points</string>
     <string name="history_dev_valid_rows">valid rows</string>
     <string name="history_dev_thing">sensor ID</string>
-    <string name="chart_touch">Touch a column to read it</string>
     <string name="chart_who_24h">WHO 24 h guideline</string>
     <string name="chart_mean_hourly">Bars are hourly means.</string>
     <string name="chart_mean_daily">Bars are daily means.</string>
