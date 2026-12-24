@@ -168,6 +168,13 @@ class NonAirBoardTest {
     }
 
     @Test
+    fun `a stored column that loses its metric to a declared id changes the signature of its days`() {
+        assertEquals(listOf("a@1"), Metrics.derivedMarks(probe, listOf(soilProvider("a"))))
+        assertEquals(listOf("-soil_temperature_c"), Metrics.derivedMarks(probe, listOf(Deriver("soil_temperature_c") { null })))
+        assertEquals(emptyList(), Metrics.derivedMarks(probe, listOf(Deriver("a") { null })))
+    }
+
+    @Test
     fun `families that clash on a bundled board fail at launch`() {
         fun clash(vararg families: SensorFamily) = assertFailsWith<IllegalArgumentException> { Metrics.requireNoClash(listOf(probe), families.toList()) }
         clash(soilProvider(), soilProvider())

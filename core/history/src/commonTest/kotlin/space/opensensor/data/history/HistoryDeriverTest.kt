@@ -33,6 +33,10 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.family.air.QcRules
 import space.opensensor.model.BoardTemplate
+import space.opensensor.model.Derivation
+import space.opensensor.model.DerivedMetric
+import space.opensensor.model.LocalizedText
+import space.opensensor.model.SensorFamily
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.QuotaEnforcer
@@ -218,6 +222,47 @@ class HistoryDeriverTest {
             assertEquals(originalSources, index.rows.value)
             assertTrue(originalBytes.contentEquals(store.files.values.single()))
             assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** A family that doubles the stored [column], or fits no board when the board lacks it. */
+    private class Doubled(private val column: String, override val derivedVersion: Int = 1) : SensorFamily {
+        override val derivedUnits = mapOf("doubled" to "%")
+
+        override fun derive(template: BoardTemplate): List<DerivedMetric> {
+            val source = template.datastream(column) ?: return emptyList()
+            val ds = source.copy(name = "doubled", liveKey = null, unit = "%", derived = Derivation(listOf(column), "test"))
+            return listOf(DerivedMetric(ds, label = LocalizedText.of("Doubled"), formula = { v, _ -> v * 2 }))
+        }
+    }
+
+    @Test
+    fun aNewOrChangedFamilyRebuildsOnlyTheDaysItReads() = runTest {
+        fun install(vararg families: SensorFamily) = Metrics.install(listOf(AirFamily) + families)
+        try {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                val airOnly = days.rows.single().sourceSignature
+                fun doubled() = days.buckets.count { "doubled" in it.metrics }
+
+                install(Doubled("no_such_column"))
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                install(Doubled("light_ch0_raw"))
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertTrue(doubled() > 0)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+                install(Doubled("light_ch0_raw", derivedVersion = 2))
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+
+                // Without the family the day is signed as before it, and holds none of its values.
+                install()
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertEquals(airOnly, days.rows.single().sourceSignature)
+                assertEquals(0, doubled())
+            }
+        } finally {
+            AirFamily.install()
         }
     }
 

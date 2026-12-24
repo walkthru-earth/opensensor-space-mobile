@@ -17,6 +17,13 @@ interface SensorFamily {
     val derivedUnits: Map<String, String> get() = emptyMap()
 
     /**
+     * The version of what [derive] computes, a part of the signature of each day it reads. So a new family
+     * and a raised version rebuild the days of the boards this family fits and no other day. 0 leaves the
+     * signature as it was before families had a version, for the one family whose days were derived then.
+     */
+    val derivedVersion: Int get() = 1
+
+    /**
      * The metrics the phone derives for [template], empty when it lacks their source columns. At most one
      * is the view of a column ([DerivedMetric.viewOf]).
      */

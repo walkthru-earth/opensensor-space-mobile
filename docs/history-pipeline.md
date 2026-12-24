@@ -442,7 +442,10 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
 `-` for none, then `q<check id>` when a row check reads the file, with several ids joined by `+`. A rule
 change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
-sensor rebuild, with no `DeriveSignature.VERSION` change.
+sensor rebuild, with no `DeriveSignature.VERSION` change. A sensor family signs its days the same way, with
+`d<metric id>@<version>` from `SensorFamily.derivedVersion`, so a new family or a raised version rebuilds only
+the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`. The
+air family has version 0, which adds nothing, so the days derived before families had a version stay as they are.
 
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of

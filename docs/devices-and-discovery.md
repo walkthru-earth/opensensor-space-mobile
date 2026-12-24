@@ -106,7 +106,7 @@ Rules.
    A PM board needs no status column. When `opensensor:valid_when` compares a status with `equals`,
    that status decides. With a `finite` gate or none, a finite PM2.5 is a reading and a null one is missing.
 
-A family is these three parts.
+A family is these parts.
 
 - A module `:family:<name>`, one `include` line in `settings.gradle.kts` and a `build.gradle.kts` with
   the plugin `opensensor.kmp.compose-feature` and a dependency on `:feature:today`. Its object implements
@@ -117,6 +117,8 @@ A family is these three parts.
   cards, and one `FamilyUi` that ties the family, the capability and the presenter. The air family is in
   two places. `:family:air` has the plugin `opensensor.kmp.library`, since shared UI modules and core
   tests use its science, and so `AirUi` and `AirPresenter` are in `:feature:today`.
+- A raised `derivedVersion` with each later change of what it derives. The days of its boards then rebuild,
+  and those of a new family do so on their own.
 - One line in `AppFamilies.FAMILIES` and one dependency in `family/registry/build.gradle.kts`. Both apps
   read that list and need no edit.
 

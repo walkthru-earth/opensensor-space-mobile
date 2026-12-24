@@ -263,6 +263,16 @@ object Metrics {
     }.distinctBy { it.datastream.name }
 
     /**
+     * What [families] make of a day of [template] in its signature, sorted. `<id>@<version>` for a metric
+     * derived there, and `-<id>` for a stored column that a declared id takes the metric from, whose
+     * buckets of before must go.
+     */
+    internal fun derivedMarks(template: BoardTemplate, families: List<SensorFamily> = this.families): List<String> = families.flatMap { family ->
+        val derived = if (family.derivedVersion == 0) emptyList() else derivedOf(template, family).map { "${it.datastream.name}@${family.derivedVersion}" }
+        derived + family.derivedUnits.keys.filter { template.datastream(it) != null }.map { "-$it" }
+    }.sorted()
+
+    /**
      * The row checks of [families] on [template]. A check whose key is taken, or that judges a column an
      * earlier check judges, is left out, in the order of [families]. [leftOut] names it.
      */

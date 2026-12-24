@@ -50,6 +50,9 @@ object AirFamily : SensorFamily {
 
     override val derivedUnits = mapOf(PM25_CORRECTED_ID to "ug/m3")
 
+    /** Raise it with a change of the correction. 0 keeps the signature of every day already derived. */
+    override val derivedVersion = 0
+
     override fun derive(template: BoardTemplate): List<DerivedMetric> {
         val air = AirColumns.all(template).firstOrNull { it.epa } ?: return emptyList()
         val cf1 = air.pm25Cf1 ?: return emptyList()
