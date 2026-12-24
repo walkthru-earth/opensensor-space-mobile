@@ -2,6 +2,7 @@ package space.opensensor.publicfeed
 
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.colorOf
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
@@ -94,6 +95,16 @@ class StepScaleTest {
         // Just inside the rounding slack of zero half units, so the top rounds to zero and the bin
         // search would divide by it.
         assertNull(StepAxis.bins(s, 4.9e-10))
+    }
+
+    @Test
+    fun theMarkIsOfWhoOnlyWhereTheGuidelineIs() {
+        val pm = DiscoverCollection.BUNDLED.scale("pm25")!!
+        assertTrue(StepScale.of("pm25", pm)!!.hasWhoLine)
+        val other = StepScale.of("pm25", pm.copy(guideline = 25.0))!!
+        assertNotNull(other.who, "it keeps its moods")
+        assertFalse(other.hasWhoLine)
+        assertFalse(StepScale.of("pm25", pm.copy(source = "https://example.test/other"))!!.hasWhoLine)
     }
 
     @Test

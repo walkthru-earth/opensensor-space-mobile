@@ -49,7 +49,8 @@ object ChartAxes {
 
     /** A zero-based axis whose top is the first scale edge at or above [raw], with a step that divides it. */
     internal fun snapped(raw: Float, scale: HealthScale): ChartAxis {
-        val edge = scale.edges.firstOrNull { it >= raw }?.toFloat()
+        // Compared as floats, since 0.2f is a little above the edge 0.2.
+        val edge = scale.edges.map { it.toFloat() }.firstOrNull { it >= raw }
         if (edge == null) {
             val step = Columns.niceStep(raw)
             return ChartAxis(0f, ceil(raw / step) * step, step)
@@ -66,6 +67,6 @@ object ChartAxes {
         return Columns.niceStep(max)
     }
 
-    /** The guideline line a chart draws for [metric], in its own unit, or null when it has none. */
-    fun guidelineOf(metric: MetricSpec): Float? = metric.healthScale?.guideline?.toFloat()
+    /** The line a chart draws for [metric], in its own unit, the declared guideline or else the first edge, or null without a scale. */
+    fun guidelineOf(metric: MetricSpec): Float? = metric.healthScale?.line?.toFloat()
 }

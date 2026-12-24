@@ -3,6 +3,7 @@ package space.opensensor.data.history
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.WhoGuidelines
+import space.opensensor.model.HealthScale
 import space.opensensor.model.PlausibleRange
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -96,5 +97,17 @@ class ChartAxisTest {
             val lines = top / step
             assertTrue(abs(lines - lines.roundToInt()) < 1e-4f && lines in 3f..6f, "$edge by $step")
         }
+    }
+
+    @Test
+    fun `a declared guideline is the line and stays in view and the first edge stands in without one`() {
+        val scale = HealthScale("soil", "m³/m³", listOf(0.1, 0.2, 0.4), "https://example.org/scale")
+        val soil = AirMetrics.AMBIENT_TEMP.copy(unit = "m³/m³", healthScale = scale)
+        val columns = List(10) { column(0.05f) }
+        assertEquals(0.1f, ChartAxes.guidelineOf(soil))
+        assertEquals(0.2f, ChartAxes.of(columns, soil).max, "a fractional edge is its own top")
+        val declared = soil.copy(healthScale = scale.copy(guideline = 0.4))
+        assertEquals(0.4f, ChartAxes.guidelineOf(declared))
+        assertEquals(0.4f, ChartAxes.of(columns, declared).max)
     }
 }
