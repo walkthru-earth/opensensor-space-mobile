@@ -25,10 +25,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # xcodebuild boots this device anyway, so a good run pays the boot once, here with a limit and one
+      # retry on a fresh device. At worst it takes about 12 minutes.
+      - name: Boot the simulator
+        id: simulator
+        run: python3 -I tools/boot_simulator.py 'iPhone 18 Pro' 27.2 >> "$GITHUB_OUTPUT"
       - name: Run Swift Testing target on simulator
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           xcodebuild test -project ios/OpenSensor.xcodeproj -scheme OpenSensorTests \
-            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' \
+            -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath ios/build/DerivedData-swift-tests \
             -resultBundlePath ios/build/ci/swift-tests.xcresult \
             CODE_SIGNING_ALLOWED=NO
