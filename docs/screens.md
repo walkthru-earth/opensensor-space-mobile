@@ -152,9 +152,10 @@ link notices and sync lines alike. Today and Device settings pass the same codes
 screen words a code again. Exception detail stays in the log or a Developer-level line. Every
 "N ago" line reads through `rememberAgoFormatter` in `:ui:strings`. Words that more than one module
 shows live once in `:ui:strings`, and Android screens in `:app` read them from there too.
-`CopyLintTest` fails on a new key or English text repeated across catalogues. The repeats still
-left are listed in `ui/strings/repeated-keys.txt` and `ui/strings/repeated-values.txt`, and both
-lists may only shrink.
+`CopyLintTest` fails on a key in more than one catalogue. The only exceptions are the words of
+Android's sync notification, listed with the reason in `ui/strings/repeated-keys.txt`, and their
+copies must say the same in every language. English text still repeated under another key is listed
+in `ui/strings/repeated-values.txt`, which may only shrink.
 
 | Screen | Behind the info button |
 | --- | --- |
@@ -297,7 +298,7 @@ A screen is a shared stateless `XScreen(state, onAction)` with its cards and its
 one-off events through `CollectEvents` while STARTED, launchers, permissions, confirmation
 dialogs), and on iOS `AppRoot` does. Device, Today, Files, Discover and Setup have a `*Route.kt`.
 The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScreen.kt` and
-`ScanScreen.kt`. The Android only Auto-sync and device info cards are in
+`ScanScreen.kt`. The Android only Auto-sync card is in
 `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
 The Wi-Fi `connecting` poll lives in `DeviceViewModel`. Capability questions (sensor sticker,

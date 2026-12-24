@@ -105,8 +105,6 @@ import space.opensensor.debug.resources.debug_sync_title
 import space.opensensor.debug.resources.debug_transport
 import space.opensensor.debug.resources.debug_transport_title
 import space.opensensor.debug.resources.debug_unplaced
-import space.opensensor.debug.resources.fm_rows_count
-import space.opensensor.debug.resources.scan_files
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
@@ -129,7 +127,9 @@ import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_disconnected
+import space.opensensor.strings.resources.fm_rows_count
 import space.opensensor.strings.resources.nav_debug
+import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.text
 import kotlin.time.Instant
 import space.opensensor.strings.resources.Res as SharedRes
@@ -444,10 +444,10 @@ private fun connectionName(c: ConnectionState): String = when (c) {
 }
 
 @Composable
-private fun files(n: Int): String = pluralStringResource(Res.plurals.scan_files, n, n)
+private fun files(n: Int): String = pluralStringResource(SharedRes.plurals.scan_files, n, n)
 
 @Composable
-private fun rows(n: Long): String = pluralStringResource(Res.plurals.fm_rows_count, n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), n)
+private fun rows(n: Long): String = pluralStringResource(SharedRes.plurals.fm_rows_count, n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), n)
 
 /** True once the stored level is known and is below Developer. Null (still loading) stays. */
 internal fun leavesDebug(developer: Boolean?): Boolean = developer == false

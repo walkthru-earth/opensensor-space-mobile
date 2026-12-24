@@ -81,7 +81,6 @@ import space.opensensor.files.resources.fm_metadata
 import space.opensensor.files.resources.fm_row_groups
 import space.opensensor.files.resources.fm_row_groups_note
 import space.opensensor.files.resources.fm_rows
-import space.opensensor.files.resources.fm_rows_count
 import space.opensensor.files.resources.fm_rows_next
 import space.opensensor.files.resources.fm_rows_page
 import space.opensensor.files.resources.fm_rows_previous
@@ -101,11 +100,12 @@ import space.opensensor.files.resources.fm_utc_none
 import space.opensensor.files.resources.fm_utc_rows
 import space.opensensor.files.resources.fm_valid_rows
 import space.opensensor.files.resources.fm_writer
-import space.opensensor.files.resources.history_of
-import space.opensensor.files.resources.row_groups
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.fm_rows_count
+import space.opensensor.strings.resources.history_of
 import space.opensensor.strings.resources.notif_device
+import space.opensensor.strings.resources.row_groups
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -173,7 +173,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 )
                 StatLine(
                     stringResource(Res.string.fm_rows),
-                    if (developer) idx.rows.toString() + " · " + pluralStringResource(Res.plurals.row_groups, idx.rowGroups, idx.rowGroups) else idx.rows.toString(),
+                    if (developer) idx.rows.toString() + " · " + pluralStringResource(SharedRes.plurals.row_groups, idx.rowGroups, idx.rowGroups) else idx.rows.toString(),
                 )
                 StatLine(
                     stringResource(Res.string.fm_columns),
@@ -198,13 +198,13 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
         item(key = "time") {
             SectionCard(stringResource(Res.string.fm_time)) {
                 if (idx.hasUtc) {
-                    StatLine(stringResource(Res.string.fm_utc_rows), stringResource(Res.string.history_of, idx.utcRows, idx.rows))
+                    StatLine(stringResource(Res.string.fm_utc_rows), stringResource(SharedRes.string.history_of, idx.utcRows, idx.rows))
                     StatLine(stringResource(Res.string.fm_first), idx.firstUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
                     StatLine(stringResource(Res.string.fm_last), idx.lastUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
                 } else {
                     StatLine(stringResource(Res.string.fm_utc), stringResource(Res.string.fm_utc_none))
                 }
-                idx.validRows?.let { valid -> StatLine(stringResource(Res.string.fm_valid_rows), stringResource(Res.string.history_of, valid, idx.rows)) }
+                idx.validRows?.let { valid -> StatLine(stringResource(Res.string.fm_valid_rows), stringResource(SharedRes.string.history_of, valid, idx.rows)) }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_uptime_span), "${idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE} → ${idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE}")
                     StatLine(stringResource(Res.string.fm_sequence), "${idx.firstSeq ?: NO_VALUE} → ${idx.lastSeq ?: NO_VALUE}")
@@ -219,7 +219,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                         val first = g.firstUtcNs
                         val last = g.lastUtcNs
                         StatLine(
-                            "#${g.ordinal} · " + pluralStringResource(Res.plurals.fm_rows_count, g.rows.toInt(), g.rows) + " · " + formatBytes(g.bytes),
+                            "#${g.ordinal} · " + pluralStringResource(SharedRes.plurals.fm_rows_count, g.rows.toInt(), g.rows) + " · " + formatBytes(g.bytes),
                             if (first != null && last != null) "${formatUtcNs(first).substring(11)} → ${formatUtcNs(last).substring(11)}" else NO_VALUE,
                         )
                     }

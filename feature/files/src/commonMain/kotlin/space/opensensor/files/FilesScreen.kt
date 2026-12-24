@@ -142,12 +142,12 @@ import space.opensensor.files.resources.files_syncing
 import space.opensensor.files.resources.files_title
 import space.opensensor.files.resources.files_track_body
 import space.opensensor.files.resources.files_track_title
-import space.opensensor.files.resources.scan_files
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.perm_continue
+import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -363,7 +363,7 @@ fun FilesScreen(
                             if (level.developer) {
                                 pluralStringResource(Res.plurals.files_dev_summary, quantity, count, listing.end.partials, formatBytes(listing.end.sdUsedKib * 1024), formatBytes(listing.end.sdKib * 1024))
                             } else {
-                                pluralStringResource(Res.plurals.scan_files, quantity, count)
+                                pluralStringResource(SharedRes.plurals.scan_files, quantity, count)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -35,7 +35,7 @@ import space.opensensor.device.resources.board_range
 import space.opensensor.device.resources.board_read_failed
 import space.opensensor.device.resources.board_save
 import space.opensensor.device.resources.board_saved
-import space.opensensor.device.resources.board_title
+import space.opensensor.device.resources.board_settings_title
 import space.opensensor.device.resources.site_retry
 
 /** Whether a board form may send now. */
@@ -115,7 +115,7 @@ fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAct
 fun BoardSettingsCard(state: DeviceConfigUiState, section: DeviceSection.Board, onAction: (DeviceConfigAction) -> Unit, modifier: Modifier = Modifier) {
     val fields = section.fields
     BrandCard(modifier = modifier) {
-        CardHeader(section.title(preferredLanguage()) ?: stringResource(Res.string.board_title))
+        CardHeader(section.title(preferredLanguage()) ?: stringResource(Res.string.board_settings_title))
         Spacer(Modifier.height(8.dp))
         GenericFieldsForm(state, fields, onAction)
         if (fields.any { it.field.type != FieldType.Action }) {

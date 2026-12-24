@@ -80,7 +80,7 @@ class PresentationLiteralsTest {
         assertTrue(textLiteral.containsMatchIn("""Text("Now", style = s)"""))
         assertTrue(textLiteral.containsMatchIn("""Text(if (busy) "Saving…" else "Save")"""))
         assertTrue(textLiteral.containsMatchIn("""Text(text = "Connect")"""))
-        assertTrue(!textLiteral.containsMatchIn("""Text(stringResource(Res.string.companion_now))"""))
+        assertTrue(!textLiteral.containsMatchIn("""Text(stringResource(Res.string.ago_just_now))"""))
         assertTrue(!hasWords("${'$'}{property.label}  ${'$'}unit"))
         assertTrue(hasWords("${'$'}count sensors"))
         assertTrue(sentence.containsMatchIn("""message = "Looking for nearby sensors…""""))

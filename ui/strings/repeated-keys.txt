@@ -1,38 +1,16 @@
-# Keys still in more than one English catalogue, one per line with the modules that hold them.
-# CopyLintTest.repeatedKeysOnlyShrink keeps this list exact. Remove a line when its copies become one.
-board_title feature/device feature/today
-chart_touch app feature/history
-device_boot app feature/today
-device_config_read app feature/today
-device_connected_over app feature/today
-device_default app feature/today
-device_dictionary app feature/today
-device_firmware app feature/today
-device_id app feature/today
-device_link app feature/today
-device_max_read app feature/today
-device_payload app feature/today
-device_protocol app feature/today
-device_schema app feature/today
-device_schema_cols app feature/today
-device_thing app feature/today
-device_title app feature/today
+# The only keys that may be in two catalogues, one per line with the modules that hold them.
+# Android builds the sync notification (SyncNotifications.kt) in a service or a worker, with no
+# composition, and a foreground service must post it at once. So it reads res/values through
+# Resources, and Compose resources load only in a composition or a suspend call. The shared copies
+# serve the Files screen, the device messages and the iOS notification.
+# CopyLintTest keeps this list exact and fails when the copies say different words.
 files_bytes_of app feature/files
 files_stop app feature/files
-fm_rows_count app feature/debug feature/files
-history_of feature/files feature/history
 notif_device app ui/strings
 notif_failures app ui/strings
 notif_problems app ui/strings
 notif_synced app ui/strings
 notif_verified app ui/strings
-perm_bt_body app feature/devices
-perm_bt_settings_body app feature/devices
-perm_bt_settings_title app feature/devices
-perm_bt_title app feature/devices
-perm_lan_body app feature/device
-row_groups feature/files feature/today
-scan_files feature/debug feature/devices feature/files
 unit_bytes app ui/strings
 unit_gigabytes app ui/strings
 unit_kilobytes app ui/strings

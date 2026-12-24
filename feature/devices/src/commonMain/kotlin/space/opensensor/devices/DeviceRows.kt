@@ -68,7 +68,6 @@ import space.opensensor.devices.resources.scan_archive_day
 import space.opensensor.devices.resources.scan_archive_day_plain
 import space.opensensor.devices.resources.scan_background
 import space.opensensor.devices.resources.scan_collecting
-import space.opensensor.devices.resources.scan_files
 import space.opensensor.devices.resources.scan_finish_setup
 import space.opensensor.devices.resources.scan_no_clock
 import space.opensensor.devices.resources.scan_seen
@@ -91,6 +90,7 @@ import space.opensensor.strings.resources.conn_failed
 import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
+import space.opensensor.strings.resources.scan_files
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -302,7 +302,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
     glance ?: return
     val day = glance.lastDay
     val line = day?.let { dayLine(it, LocalArchiveUnits.current, level.detailed) }
-    val files = pluralStringResource(Res.plurals.scan_files, glance.files, glance.files)
+    val files = pluralStringResource(SharedRes.plurals.scan_files, glance.files, glance.files)
     val syncedTemplate = stringResource(Res.string.scan_synced)
     val ago = rememberAgoFormatter()
     if (day != null && line != null) {

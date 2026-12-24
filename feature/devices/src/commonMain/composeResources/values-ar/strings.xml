@@ -53,14 +53,6 @@
     </plurals>
     <string name="scan_seen">شوهد %1$s</string>
     <string name="scan_synced">تمت المزامنة %1$s</string>
-    <plurals name="scan_files">
-        <item quantity="zero">%1$d ملف</item>
-        <item quantity="one">%1$d ملف</item>
-        <item quantity="two">%1$d ملفان</item>
-        <item quantity="few">%1$d ملفات</item>
-        <item quantity="many">%1$d ملفًا</item>
-        <item quantity="other">%1$d ملف</item>
-    </plurals>
     <string name="scan_failed">تعذّر البحث. حاول مرة أخرى.</string>
     <string name="scan_bluetooth_off">Bluetooth متوقف. شغّله وابحث مرة أخرى.</string>
     <string name="scan_local_network_denied">الوصول إلى الشبكة المحلية متوقف. اسمح به في الإعدادات للعثور على المستشعرات عبر Wi-Fi.</string>
@@ -91,7 +83,6 @@
     <string name="info_wifi_only">رمز الوصول يأتي عبر Bluetooth فقط. صِله عبر Bluetooth مرة واحدة للمزامنة عبر Wi-Fi.</string>
 
     <string name="perm_bt_title">السماح بـ Bluetooth</string>
-    <string name="perm_bt_body">يعثر Bluetooth على مستشعراتك وينسخ قراءاتها. ولا يستخدم موقعك أبدًا.</string>
     <string name="perm_bt_settings_title">Bluetooth متوقف لهذا التطبيق</string>
     <string name="perm_bt_settings_body">فعّل Bluetooth لتطبيق opensensor.space في الإعدادات للاتصال بمستشعراتك.</string>
 </resources>

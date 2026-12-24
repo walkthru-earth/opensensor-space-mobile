@@ -32,7 +32,6 @@
     <string name="tab_my_devices">أجهزتي</string>
 
     <!-- My devices on iOS, Bluetooth. -->
-    <string name="companion_now">الآن</string>
     <string name="companion_connecting_pin">جارٍ الاتصال… إذا طُلب منك، أدخل رمز PIN للإقران الظاهر على مستشعرك.</string>
     <string name="companion_info_invalid">معلومات هذا المستشعر غير صالحة أو غير مدعومة.</string>
     <string name="companion_live">متصل · قراءات مباشرة</string>
@@ -246,9 +245,46 @@
     <string name="ago_seconds">قبل %1$d ث</string>
     <string name="ago_minutes">قبل %1$d د</string>
     <string name="ago_hours">قبل %1$d س</string>
-    <string name="ago_days">قبل %1$d يوم</string>
+    <!-- Needs a native speaker's check. The forms follow period_days and discover_updated_hours_ago. -->
+    <plurals name="ago_days">
+        <item quantity="zero">قبل %1$d يوم</item>
+        <item quantity="one">قبل %1$d يوم</item>
+        <item quantity="two">قبل يومين</item>
+        <item quantity="few">قبل %1$d أيام</item>
+        <item quantity="many">قبل %1$d يومًا</item>
+        <item quantity="other">قبل %1$d يوم</item>
+    </plurals>
     <string name="msg_config_rejected_upload">رفض المستشعر إعدادات الرفع. لم يتغيّر شيء.</string>
     <string name="upload_title">الرفع إلى السحابة</string>
     <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
     <string name="info_privacy">تبقى ملفاتك على هذا الهاتف ما لم تشاركها أو تنقلها إلى هاتف جديد. لا يرفع الهاتف أيًا منها. لا يرفع المستشعر ملفاته إلى مساحة تخزين تملكها إلا بعد أن تفعّل ذلك. يُستخدم الموقع التقريبي فقط لتحريك الخريطة أو اقتراح منطقة، ولا يصل إلى مستشعرك إلا المنطقة التي تحفظها. لا تُنزَّل القراءات العامة والخرائط وأوصاف المستشعرات إلا عند تشغيل عرض المستشعرات العامة. قد تُحمَّل الخرائط أيضًا من خوادم أخرى، فترى عنوان شبكتك وأجزاء الخريطة المطلوبة. لا حساب ولا إعلانات.</string>
+    <!-- Words more than one module shows, kept once here (#305). -->
+    <string name="chart_touch">المس عمودًا لقراءته</string>
+    <plurals name="fm_rows_count">
+        <item quantity="zero">%1$d صف</item>
+        <item quantity="one">%1$d صف</item>
+        <item quantity="two">%1$d صفان</item>
+        <item quantity="few">%1$d صفوف</item>
+        <item quantity="many">%1$d صفًا</item>
+        <item quantity="other">%1$d صف</item>
+    </plurals>
+    <string name="history_of">%1$d من %2$d</string>
+    <plurals name="row_groups">
+        <item quantity="zero">%1$d مجموعة صفوف</item>
+        <item quantity="one">%1$d مجموعة صفوف</item>
+        <item quantity="two">%1$d مجموعتا صفوف</item>
+        <item quantity="few">%1$d مجموعات صفوف</item>
+        <item quantity="many">%1$d مجموعة صفوف</item>
+        <item quantity="other">%1$d مجموعة صفوف</item>
+    </plurals>
+    <plurals name="scan_files">
+        <item quantity="zero">%1$d ملف</item>
+        <item quantity="one">%1$d ملف</item>
+        <item quantity="two">%1$d ملفان</item>
+        <item quantity="few">%1$d ملفات</item>
+        <item quantity="many">%1$d ملفًا</item>
+        <item quantity="other">%1$d ملف</item>
+    </plurals>
+    <string name="perm_bt_body">يعثر Bluetooth على مستشعراتك وينسخ قراءاتها. ولا يستخدم موقعك أبدًا.</string>
+    <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
 </resources>

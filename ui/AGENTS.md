@@ -50,9 +50,10 @@ copy, permission timing and floating control rules in full.
   Words that more than one module shows, the device messages included, live once in `:ui:strings`,
   and `:app` screens read them from there. `app/src/main/res/values/strings.xml` keeps the copy only
   Android shows, and notification and byte unit copy that Android builds outside composition.
-- `CopyLintTest` fails on a key or an English text repeated across catalogues unless
-  `ui/strings/repeated-keys.txt` or `repeated-values.txt` lists it. Both lists may only shrink.
-  A key that `:ui:strings` owns and another catalogue still repeats must say the same words there.
+- A key lives in one catalogue. `CopyLintTest` fails on a repeat unless `ui/strings/repeated-keys.txt`
+  lists it, which holds only the words of Android's sync notification, and it fails when the listed
+  copies differ in any language. English text repeated under another key is listed in
+  `repeated-values.txt`, and that list may only shrink.
 - Every custom tap target names its role (`SemanticsLintTest`).
 
 ## Permissions

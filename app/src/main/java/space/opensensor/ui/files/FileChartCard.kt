@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.toKotlinTimeZone
+import org.jetbrains.compose.resources.stringResource
 import space.opensensor.app.R
 import space.opensensor.data.history.FileSummary
 import space.opensensor.data.history.HistoryColumn
@@ -44,12 +45,16 @@ import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.BandColumnChart
+import space.opensensor.strings.resources.chart_touch
+import space.opensensor.strings.resources.fm_rows_count
 import space.opensensor.ui.components.LocalUnits
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import org.jetbrains.compose.resources.pluralStringResource as sharedPlural
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * "Chart by file": one column per archived Parquet file of the connected thing, in file order,
@@ -136,7 +141,7 @@ fun FileChartCard(
             SelectedFile(sel, state.metric, fmt)
         } else {
             Text(
-                stringResource(R.string.chart_touch),
+                stringResource(SharedRes.string.chart_touch),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -172,7 +177,7 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
     Column(Modifier.padding(top = 4.dp)) {
         Text(s.name.substringAfterLast('/'), style = MaterialTheme.typography.labelMedium.mono())
         Text(
-            pluralStringResource(R.plurals.file_chart_rows, a?.n ?: 0, pluralStringResource(R.plurals.fm_rows_count, s.rows.toInt(), s.rows), a?.n ?: 0, metricLabel(metric), span),
+            pluralStringResource(R.plurals.file_chart_rows, a?.n ?: 0, sharedPlural(SharedRes.plurals.fm_rows_count, s.rows.toInt(), s.rows), (a?.n ?: 0).toString(), metricLabel(metric), span),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

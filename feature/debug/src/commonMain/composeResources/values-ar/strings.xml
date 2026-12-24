@@ -2,23 +2,6 @@
 <resources>
     <string name="debug_link_busy">الاتصال بهذا المستشعر مشغول. حاول مرة أخرى بعد قليل.</string>
 
-    <plurals name="scan_files">
-        <item quantity="zero">%1$d ملف</item>
-        <item quantity="one">%1$d ملف</item>
-        <item quantity="two">%1$d ملفان</item>
-        <item quantity="few">%1$d ملفات</item>
-        <item quantity="many">%1$d ملفًا</item>
-        <item quantity="other">%1$d ملف</item>
-    </plurals>
-    <plurals name="fm_rows_count">
-        <item quantity="zero">%1$d صف</item>
-        <item quantity="one">%1$d صف</item>
-        <item quantity="two">%1$d صفان</item>
-        <item quantity="few">%1$d صفوف</item>
-        <item quantity="many">%1$d صفًا</item>
-        <item quantity="other">%1$d صف</item>
-    </plurals>
-
     <string name="debug_transport_title">وسيلة النقل النشطة</string>
     <string name="debug_transport">وسيلة النقل</string>
     <string name="debug_endpoint">نقطة الاتصال</string>

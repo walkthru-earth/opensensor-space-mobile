@@ -465,7 +465,7 @@ To add a language `xx`.
    `ios/App/InfoPlist.xcstrings` an `xx` value.
 3. Run `verify`. `TranslationsTest` fails on a missing or extra key, a placeholder that differs, a
    language missing from the Android picker or the iOS purpose strings. `CopyLintTest` lints the new
-   files and checks that a key `:ui:strings` owns says the same words wherever it is still repeated.
+   files and checks that the few keys Android repeats for its sync notification say the same words in both places.
 4. Have a native speaker review the copy and check the screens on a phone, then record it in
    `status.md`.
 

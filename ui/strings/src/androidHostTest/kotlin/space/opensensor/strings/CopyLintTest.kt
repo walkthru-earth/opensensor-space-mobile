@@ -60,24 +60,27 @@ class CopyLintTest {
         listOf("Status %1\$s", "At 12:30", "It\\'s", "Wi-Fi · Connected").forEach { assertEquals(false, violates(it, compose = false), it) }
     }
 
+    /** The keys Android reads outside Compose, `key modules`, with the reason in the file itself. */
+    private fun listedKeys(): Set<String> = java.io.File(Catalogues.root, "ui/strings/repeated-keys.txt").readText()
+        .lines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
+
     /**
-     * One catalogue for shared copy (#305). A key name in more than one English catalogue is a second
-     * copy of the same words. The ones left are listed in `ui/strings/repeated-keys.txt`, and the list may only
-     * shrink. A new repeat fails, and so does a listed key that is no longer repeated, so the list
-     * stays exact as copies move into `:ui:strings`.
+     * One catalogue for shared copy (#305). A key lives in one catalogue. The only exceptions are the
+     * words of Android's sync notification, which `ui/strings/repeated-keys.txt` lists. Any other
+     * repeat fails, and so does a listed key that is no longer repeated or that `app` does not hold.
      */
     @Test
-    fun repeatedKeysOnlyShrink() {
+    fun aKeyLivesInOneCatalogue() {
         val owners = sortedMapOf<String, MutableSet<String>>()
         for (file in Catalogues.all().filter { it.parentFile.name == "values" }) {
             val module = Catalogues.relative(file).substringBefore("/src/")
             for (key in Catalogues.parse(file).keys) owners.getOrPut(key.substringBefore('/')) { sortedSetOf() } += module
         }
         val now = owners.filterValues { it.size > 1 }.map { (key, modules) -> "$key ${modules.joinToString(" ")}" }.toSet()
-        val listed = java.io.File(Catalogues.root, "ui/strings/repeated-keys.txt").readText()
-            .lines().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
-        assertEquals(emptySet(), now - listed, "keys newly repeated across catalogues, keep one copy in :ui:strings")
+        val listed = listedKeys()
+        assertEquals(emptySet(), now - listed, "keys in more than one catalogue, keep one copy in :ui:strings")
         assertEquals(emptySet(), listed - now, "repeated-keys.txt lists keys that are no longer repeated, remove those lines")
+        assertEquals(emptyList(), listed.filterNot { " app " in it }, "only a copy that Android reads from its own resources may repeat")
     }
 
     /**
@@ -101,28 +104,26 @@ class CopyLintTest {
     }
 
     /**
-     * A key that `:ui:strings` owns and another catalogue still repeats says the same words there,
-     * in every language, so the two apps never drift while the copy waits to move. Android escapes
-     * an apostrophe with a backslash and Compose resources do not, so the shown text is compared.
+     * A listed key says the same words in every catalogue that holds it, in every language and plural
+     * form, so the notification never drifts from the screens. Android escapes an apostrophe with a
+     * backslash and Compose resources do not, so the shown text is compared.
      */
     @Test
-    fun sharedKeysSayTheSameWhereRepeated() {
-        val compared = mutableSetOf<String>()
+    fun repeatedKeysSayTheSameWords() {
         val drift = listOf("values", "values-ar").flatMap { folder ->
-            val shared = Catalogues.parse(java.io.File(Catalogues.root, "ui/strings/src/commonMain/composeResources/$folder/strings.xml"))
-            Catalogues.all().filter { it.parentFile.name == folder && !Catalogues.relative(it).startsWith("ui/strings/") }.flatMap { file ->
-                val repeated = Catalogues.parse(file).filter { (key, _) -> key in shared }
-                repeated.forEach { (key, _) -> compared += "${Catalogues.relative(file)} $key" }
-                repeated.filter { (key, text) -> text.replace("\\'", "'") != shared.getValue(key) }
-                    .map { (key, text) -> "${Catalogues.relative(file)} $key = $text, shared says ${shared.getValue(key)}" }
+            val catalogues = Catalogues.all().filter { it.parentFile.name == folder }
+                .associate { Catalogues.relative(it).substringBefore("/src/") to Catalogues.parse(it) }
+            listedKeys().flatMap { line ->
+                val key = line.substringBefore(' ')
+                val copies = line.split(' ').drop(1).associateWith { module ->
+                    catalogues.getValue(module).filterKeys { it.substringBefore('/') == key }.mapValues { (_, text) -> text.replace("\\'", "'") }
+                }
+                // A wrong path or an empty parse would compare nothing and pass silently.
+                assertTrue(copies.size > 1 && copies.values.all { it.isNotEmpty() }, "$folder $key is missing in one of $copies")
+                if (copies.values.distinct().size == 1) emptyList() else listOf("$folder $key $copies")
             }
         }
-        // A wrong path or an empty parse would compare nothing and pass silently.
-        val known = listOf("notif_device", "notif_verified", "notif_synced/other", "unit_bytes", "unit_megabytes").flatMap { key ->
-            listOf("values", "values-ar").map { "app/src/main/res/$it/strings.xml $key" }
-        }
-        assertTrue(compared.containsAll(known), "compared only $compared")
-        assertTrue(drift.isEmpty(), "repeated shared keys drift\n${drift.joinToString("\n")}")
+        assertTrue(drift.isEmpty(), "repeated keys drift\n${drift.joinToString("\n")}")
     }
 
     private fun violates(text: String, compose: Boolean): Boolean {

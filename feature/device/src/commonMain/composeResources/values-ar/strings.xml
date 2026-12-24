@@ -128,7 +128,6 @@
     <string name="wifi_switch">Wi-Fi المستشعر</string>
     <string name="wifi_title">Wi-Fi</string>
     <string name="wifi_unknown">حالة Wi-Fi غير معروفة</string>
-    <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
     <string name="msg_sticker_invalid">أدخل الملصق بصيغة PMS5003T مع التاريخ وأرقام الوحدة.</string>
     <string name="msg_wifi_still_joining">ما زال الانضمام إلى Wi-Fi جاريًا. تحقّق من الاسم وكلمة المرور.</string>
     <string name="config_problem_pin">يتكوّن رمز PIN من 6 أرقام بالضبط.</string>
@@ -204,7 +203,7 @@
     <string name="location_moving_no_gnss">لا يحتوي هذا المستشعر على GPS، لذلك لا تحمل قراءاته أي موقع</string>
     <string name="location_use_gnss">استخدام GPS المستشعر</string>
     <string name="location_cell_change">القراءات الجديدة تستخدم المنطقة الجديدة. الملفات السابقة تحتفظ بالقديمة، ويبدأ ملف جديد.</string>
-    <string name="board_title">إعدادات المستشعر</string>
+    <string name="board_settings_title">إعدادات المستشعر</string>
     <string name="board_save">الحفظ على الجهاز</string>
     <string name="board_saved">حُفظ على الجهاز</string>
     <string name="board_not_confirmed">لم يؤكد الجهاز كل القيم</string>

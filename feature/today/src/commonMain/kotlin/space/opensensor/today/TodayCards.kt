@@ -89,6 +89,7 @@ import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
+import space.opensensor.strings.resources.row_groups
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.uptimeText
@@ -149,7 +150,6 @@ import space.opensensor.today.resources.particles_title
 import space.opensensor.today.resources.readings_absent
 import space.opensensor.today.resources.readings_cf1
 import space.opensensor.today.resources.readings_title
-import space.opensensor.today.resources.row_groups
 import space.opensensor.today.resources.storage_buffered
 import space.opensensor.today.resources.storage_codec
 import space.opensensor.today.resources.storage_degraded
@@ -882,7 +882,7 @@ internal fun StorageCard(
             valueColor = if (status.sd == 0) warn else MaterialTheme.colorScheme.onSurface,
         )
         if (level.developer) {
-            status.openRowGroups?.let { StatLine(stringResource(Res.string.storage_open_row_groups), pluralStringResource(Res.plurals.row_groups, it, it)) }
+            status.openRowGroups?.let { StatLine(stringResource(Res.string.storage_open_row_groups), pluralStringResource(SharedRes.plurals.row_groups, it, it)) }
             StatLine(stringResource(Res.string.storage_codec), status.codec ?: notAvailableText())
             StatLine(stringResource(Res.string.storage_partial), status.part?.toString() ?: notAvailableText())
             StatLine(stringResource(Res.string.storage_uptime), status.upSeconds?.let { uptimeText(it).resolve() } ?: notAvailableText())
@@ -927,10 +927,11 @@ private fun todayMean(today: TodaySoFar): String =
 
 /**
  * The device card. Simple names the device and how it is connected. Detailed adds firmware and
- * protocol. Developer adds every identifier the firmware reports and the link details.
+ * protocol. Developer adds every identifier the firmware reports and the link details, with the
+ * [endpoint] where the platform shows one. Today and Android's Device settings show the same card.
  */
 @Composable
-internal fun DeviceInfoCard(
+fun DeviceInfoCard(
     name: String?,
     info: DeviceInfo?,
     connection: ConnectionState,
@@ -939,6 +940,7 @@ internal fun DeviceInfoCard(
     modifier: Modifier = Modifier,
     pairingRepair: Boolean = false,
     configReadAtEpochMs: Long? = null,
+    endpoint: String? = null,
 ) {
     BrandCard(modifier = modifier) {
         Eyebrow(stringResource(Res.string.device_title), heading = true)
@@ -968,7 +970,7 @@ internal fun DeviceInfoCard(
             val payload = (connection as? ConnectionState.Ready)?.mtu?.takeIf { it > 3 }?.let { stringResource(Res.string.device_payload, it - 3) }
             StatLine(
                 stringResource(Res.string.device_link),
-                spokenList(listOfNotNull(transport?.labelText(), payload), listSeparator()).ifEmpty { notAvailableText() },
+                spokenList(listOfNotNull(transport?.labelText(), endpoint, payload), listSeparator()).ifEmpty { notAvailableText() },
             )
             if (configReadAtEpochMs != null) {
                 val label = stringResource(Res.string.device_config_read)

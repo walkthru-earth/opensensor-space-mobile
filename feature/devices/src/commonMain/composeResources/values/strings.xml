@@ -37,10 +37,6 @@
     </plurals>
     <string name="scan_seen">seen %1$s</string>
     <string name="scan_synced">synced %1$s</string>
-    <plurals name="scan_files">
-        <item quantity="one">%1$d file</item>
-        <item quantity="other">%1$d files</item>
-    </plurals>
     <string name="scan_failed">Could not scan. Try again.</string>
     <string name="scan_bluetooth_off">Bluetooth is off. Turn it on and scan again.</string>
     <string name="scan_local_network_denied">Local Network access is off. Allow it in Settings to find sensors on Wi-Fi.</string>
@@ -71,7 +67,6 @@
     <string name="info_wifi_only">The token comes over Bluetooth only. Connect it over Bluetooth once to sync over Wi-Fi.</string>
 
     <string name="perm_bt_title">Allow Bluetooth</string>
-    <string name="perm_bt_body">Bluetooth finds your sensors and copies their readings. It never uses your location.</string>
     <string name="perm_bt_settings_title">Bluetooth is off for this app</string>
     <string name="perm_bt_settings_body">Turn on Bluetooth for opensensor.space in Settings to connect to your sensors.</string>
 </resources>
