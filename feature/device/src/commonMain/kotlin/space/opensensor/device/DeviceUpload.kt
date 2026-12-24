@@ -9,6 +9,7 @@ import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadProblem
 import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
@@ -200,8 +201,11 @@ data class DeviceUploadState(
 ) {
     val hasTarget: Boolean get() = stored?.hasTarget == true && stored.complete == true
 
-    /** False only when the board is known not to upload. An unread or [stale] page counts as on. */
-    val mayBeOn: Boolean get() = supported != false && (stale || stored?.on != false)
+    /**
+     * False only when the last read of both pages says the board does not upload ([uploadIsOff]). It decides
+     * what the card says. Moving never trusts it and reads the pages again ([DeviceUploadController.refresh]).
+     */
+    val mayBeOn: Boolean get() = supported != false && (stale || !uploadIsOff(stored, status))
 
     /**
      * The board holds an S3 target without its keys. A commit from LAN, serial or a link that may not
@@ -252,3 +256,9 @@ const val SAS_WARN_S = 14L * 86_400L
 /** Whether this link may carry an upload secret now, bonded Bluetooth in pairing mode random or fixed. */
 val DeviceConfigUiState.uploadSecretsAllowed: Boolean get() =
     overBle && snapshot.config?.config?.ble?.pairMode.let { it == PairMode.RANDOM || it == PairMode.FIXED }
+
+/**
+ * Whether page 8 and page 11 both say that upload is off. Page 11 says `off` only while `up.on` is 0, and
+ * `no_target` when upload is on without a complete target. An unread page or an unknown answer is not off.
+ */
+internal fun uploadIsOff(target: UploadTarget?, status: UploadStatus?): Boolean = target?.on == false && status?.state == UploadState.OFF

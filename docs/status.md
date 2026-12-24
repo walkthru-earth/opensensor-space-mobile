@@ -105,6 +105,24 @@ Other checks owed, with no issue of their own.
   lists them.
 - Auto-sync. A 15 minute periodic cycle, overnight on the OnePlus, with the OEM battery settings it
   needs.
+- The upload state and the question before Moving ([PR #429](https://github.com/walkthru-earth/opensensor-space-mobile/pull/429)),
+  not run on any phone. Host and simulator tests only (`DeviceUploadControllerTest`). One phone, one board
+  with a GPS receiver and firmware that reports `thing.mobility` and the upload pages, paired over Bluetooth,
+  with storage saved in Cloud upload.
+  1. Turn upload off, set the sensor to Fixed and open Device settings. The upload switch can be tapped.
+  2. Make a read fail while the app still shows the sensor as connected. Cut the board's power and at once
+     tap Refresh settings, or carry the phone out of range. The Cloud upload card must say that the app could not
+     check the sensor, and the switch must be disabled. If the app shows the link as lost first, the try does
+     not count. Start again.
+  3. Restore the power or the range and tap Try again on the card, or connect again when the link was lost.
+     After a good read the message goes and the switch can be tapped. Write down which of the two it was.
+  4. With upload off, tap Moving. It is sent with no question. Set it back to Fixed.
+  5. Turn upload on and tap Moving. The app asks once. Cancel leaves Fixed. Tap Moving again and confirm. It
+     is sent with no second question, and the Cloud upload card says what the files can show.
+  6. Set it back to Fixed. Cut the board's power and at once tap Moving. The app asks within about 10 seconds
+     or shows the link as lost, and the choice can be tapped again after the board is back.
+  Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
+  and remove the test files at the end.
 - Arabic map labels on an iPhone set to Arabic.
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).

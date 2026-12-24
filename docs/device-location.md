@@ -104,8 +104,11 @@ Location page shows a Fixed or Moving choice with an info icon. Firmware that do
 key never sees the choice, because it refuses a request with an unknown key. A tap sends
 `thing.mobility` alone through the existing `SET_CONFIG` path (`DeviceConfigAction.SetMobility`),
 and the card says saved only when page 1 reads back the same value. Nothing else sends it.
-Moving asks first when cloud upload is on or its state is not known, also after a failed refresh
-(`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a dated track of areas. The Cloud upload
+A tap on Moving first reads pages 8 and 11 again (`DeviceUploadController.isOffNow`, 10 s at most). It is
+sent without a question only when page 8 says `up.on` is 0 and page 11 says `off`, or when the firmware has
+no upload pages. Any other answer, a failed read or none asks first
+(`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a dated track of areas. An answer
+read earlier never skips the question. The Cloud upload
 card says so for as long as a moving sensor uploads or may upload. The board stores only `up.on`, not which consent text the
 owner read, so this note also covers an upload turned on under an older text. On Files, sharing or
 saving asks first unless the footer of every file says `fixed` (`FilesController.mayLeave`). A daily export

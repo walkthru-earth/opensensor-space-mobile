@@ -3,7 +3,9 @@ package space.opensensor.device
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,25 +97,44 @@ internal class DeviceUploadController(
         return if (status?.collection == CollectionState.NO_SOURCE_URL) copy(form = open.copy(sourceAsked = true)) else this
     }
 
-    /** Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. */
-    suspend fun refresh() {
+    /**
+     * Whether the board says, now, that it does not upload. The one check before a sensor is set to Moving.
+     * It reads the pages again ([refresh]) and takes at most [OFF_CHECK_MS], so a board that never answers
+     * leaves the owner with the question and not with a wait. Every end but a clear off is false.
+     */
+    suspend fun isOffNow(): Boolean {
+        val gen = generation
+        return withTimeoutOrNull(OFF_CHECK_MS) { refresh() } ?: run {
+            update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
+            false
+        }
+    }
+
+    /**
+     * Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. True only when
+     * this read says that the board does not upload, see [uploadIsOff]. Firmware without the pages has no
+     * upload, but a board that had them before is not believed. False while another read or change runs.
+     */
+    suspend fun refresh(): Boolean {
         val s = _state.value
-        if (s.working || s.testing) return
+        if (s.working || s.testing) return false
         val gen = generation
         _state.value = s.copy(working = true, result = null)
         try {
             val target = source.readWhenFree { source.readUploadTarget() }
             if (target == null) {
                 update(gen) { DeviceUploadState(supported = false) }
-                return
+                return s.supported != true
             }
             val status = source.readWhenFree { source.readUploadStatus() }
             update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()) }
-        } catch (e: CancellationException) {
-            throw e
+            return uploadIsOff(target, status)
         } catch (_: Exception) {
+            // A read that timed out by itself ends here too. Only a cancel of this job goes on.
+            currentCoroutineContext().ensureActive()
             // What an earlier read said may no longer hold, another link can have changed it.
             update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
+            return false
         }
     }
 
@@ -216,6 +237,7 @@ internal class DeviceUploadController(
                         result = result,
                         rejected = field,
                         form = it.form?.copy(checked = true),
+                        stale = it.stale || (reread != null && reread.first == null),
                         stored = reread?.first ?: it.stored,
                         status = if (reread == null) it.status else it.status.readBack(reread.second),
                     )
@@ -452,7 +474,7 @@ internal class DeviceUploadController(
             } catch (e: Exception) {
                 val (result, field) = failure(e)
                 val reread = readAfter(result)
-                update(gen) { it.copy(working = false, result = result, rejected = field, stored = reread?.first ?: it.stored, status = if (reread == null) it.status else it.status.readBack(reread.second)) }
+                update(gen) { it.copy(working = false, result = result, rejected = field, stale = it.stale || (reread != null && reread.first == null), stored = reread?.first ?: it.stored, status = if (reread == null) it.status else it.status.readBack(reread.second)) }
                 return@launchOnLink
             }
             val target = readTargetQuietly()
@@ -566,6 +588,9 @@ internal class DeviceUploadController(
 
     companion object {
         const val TEST_POLL_MS = 2_000L
+
+        /** The longest a tap on Moving waits for pages 8 and 11. */
+        const val OFF_CHECK_MS = 10_000L
         const val TEST_WAIT_MS = 150_000L
         const val DETAIL_DRAFT_HELD = "up-draft"
         const val DETAIL_BLE_AUTH = "ble-auth"

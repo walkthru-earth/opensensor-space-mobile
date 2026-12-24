@@ -655,21 +655,35 @@ class DeviceConfigController(
     /**
      * Sends `thing.mobility` alone, an explicit tap, and reads page 1 back (#263). Only offered when the
      * board reports the key. A moving Thing takes its cell from its own GNSS receiver, never the phone.
-     * Moving asks first ([DeviceConfigDialog.MovingWhileUploading]) unless upload is known to be off.
+     * Moving asks first ([DeviceConfigDialog.MovingWhileUploading]) unless the board says at this tap that
+     * upload is off ([DeviceUploadController.isOffNow]). An earlier answer never skips the question.
      */
     fun saveMobility(mobility: ThingMobility) {
         if (!canSendMobility(mobility)) return
-        // A read or a change of the upload pages under way can still end with upload on.
-        if (mobility == ThingMobility.MOVING && upload.state.value.let { it.mayBeOn || (it.working && it.supported != false) }) {
-            _dialog.value = DeviceConfigDialog.MovingWhileUploading
-        } else {
+        if (mobility != ThingMobility.MOVING) {
             sendMobility(mobility)
+            return
+        }
+        location.update { it.copy(working = true, result = null) }
+        val epoch = linkEpoch
+        scope.launch {
+            val off = upload.isOffNow()
+            // A new link reset the form, and the next tap asks that link.
+            if (epoch != linkEpoch) return@launch
+            location.update { it.copy(working = false) }
+            when {
+                !off -> _dialog.compareAndSet(null, DeviceConfigDialog.MovingWhileUploading)
+                canSendMobility(mobility, ownRead = true) -> sendMobility(mobility)
+                else -> _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
+            }
         }
     }
 
-    private fun canSendMobility(mobility: ThingMobility): Boolean {
+    /** [ownRead] right after this controller read the board, when the snapshot may still say busy from that read. */
+    private fun canSendMobility(mobility: ThingMobility, ownRead: Boolean = false): Boolean {
         val loc = location.value
-        if (!now.canEdit || now.snapshot.syncRunning || loc.supported != true || loc.working) return false
+        val s = now.let { if (ownRead) it.copy(snapshot = it.snapshot.copy(busy = false)) else it }
+        if (!s.canEdit || s.snapshot.syncRunning || loc.supported != true || loc.working) return false
         return loc.mobility != null && loc.mobility != mobility
     }
 
