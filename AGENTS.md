@@ -124,7 +124,9 @@ The app has no instrumented tests. The pre-commit hook checks hygiene, secrets a
 pre-push hook runs `verify`. Phone behavior requires a phone run and dated evidence.
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
-"iOS native validation" job. A change that only touches `docs/**` or Markdown starts no run. The device
+"iOS native validation" job. A change that only touches `docs/**` or Markdown starts no run
+and no pre-push `verify`. `docs/privacy-policy.md` and files under `composeResources/` start both (`paths` in
+`verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator
 tests (`ios-swift-tests.yml`) run nightly and by hand, never on a pull request.
 

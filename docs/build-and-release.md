@@ -42,7 +42,12 @@ The repository is public, so standard GitHub-hosted runners, `xcode-27` included
 [free and unlimited](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 macOS runners are scarce, though, and a job can wait for one, so `verify.yml` runs once per change.
 Pull requests run on `pull_request` only, not again on the branch push. `main` runs on push.
-Changes to `docs/` or Markdown alone skip the gate (`paths-ignore`). A branch without a PR runs it
+Changes to `docs/` or Markdown alone skip the gate, except `docs/privacy-policy.md`, which tests read, and files
+under `composeResources/`, which the apps ship. The one list is `paths` in `verify.yml`. The pre-push hook
+reads it too (`tools/docs_only_push.py`) and skips Gradle when every file changed since `origin/main` is
+such a document. A missing `origin/main`, a commit that is not checked out or an unreadable range still runs it.
+If GitHub drops the idle connection of a push during a long gate, push again with
+`GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30" git push`. A branch without a PR runs `verify.yml`
 with `workflow_dispatch`. On a pull request a newer push cancels the older run
 (`concurrency.cancel-in-progress`). On `main` every run finishes, so each merged commit has its own
 result and its run saves the `main` caches.
