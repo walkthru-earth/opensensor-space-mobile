@@ -44,7 +44,7 @@ import space.opensensor.net.HttpRangeEngine
 import space.opensensor.net.HttpRangeException
 import space.opensensor.net.HttpRangeResponse
 import space.opensensor.net.HttpTransportException
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

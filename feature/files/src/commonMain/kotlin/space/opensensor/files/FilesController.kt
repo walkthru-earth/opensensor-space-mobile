@@ -188,7 +188,7 @@ class FilesController(
         return s.records.firstOrNull { it.thing == o && it.name == name }
     }
 
-    /** The user's answer to [FilesState.trackQuestion]. False ends the export with nothing staged. */
+    /** The user's answer to [FilesState.trackQuestion]. False ends the export and nothing leaves the phone. */
     fun answerTrack(go: Boolean) {
         trackAnswer.value?.answer?.complete(go)
     }
@@ -281,12 +281,8 @@ class FilesController(
 
     fun shareDaily(presenter: ExportPresenter) = run(presenter) {
         val list = daily ?: return@run null
-        // A day file is built from the listed files, so they tell whether it holds a track. It keeps the
-        // rows of a file that is gone, and then nothing says how they were recorded.
-        val checked = state.value.shown
-        if (!agreed(trackQuestion(checked.map { it.key }, gone = TrackQuestion.MAY_HOLD))) return@run null
         // The things the archive zip covers, the owner's alone when there is one (#156).
-        val things = checked.mapTo(HashSet()) { it.thing }
+        val things = state.value.shown.mapTo(HashSet()) { it.thing }
         var zip: StagedFile? = null
         var sources: Set<ArchiveKey>? = null
         try {
@@ -309,11 +305,12 @@ class FilesController(
             _messages.tryEmit(FilesMessage.NoDaily)
             return@run null
         }
-        // The manifests in the zip name every file its days were built from. Those can be newer than the
-        // check, or files the list no longer holds, whichever sensor is on screen by now.
+        // The manifests in the zip name every file its days were built from, so they alone tell whether it
+        // holds a track. A day keeps the rows of a file that is gone, and then nothing says how they were
+        // recorded.
         val go = try {
-            val late = sources?.let { it - checked.mapTo(HashSet()) { r -> r.key } }
-            agreed(if (late == null) TrackQuestion.MAY_HOLD else trackQuestion(late, gone = TrackQuestion.MAY_HOLD))
+            val from = sources
+            agreed(if (from == null) TrackQuestion.MAY_HOLD else trackQuestion(from, gone = TrackQuestion.MAY_HOLD))
         } catch (e: Throwable) {
             discard(staged.run)
             throw e

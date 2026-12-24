@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.hilt.gradle)
     alias(libs.plugins.ksp)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.aboutlibraries)
 }
 
@@ -317,6 +316,7 @@ dependencies {
 
     // Local tests: jUnit, coroutines, Android runner
     testImplementation(project(":core:storage:testkit"))
+    testImplementation(project(":core:net:testkit"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
@@ -327,8 +327,7 @@ dependencies {
     implementation(project(":feature:shell"))
     implementation(libs.androidx.navigation3.runtime)
 
-    // Serialization (info/status/live JSON) and coroutines on Android
-    implementation(libs.kotlinx.serialization.json)
+    // Coroutines on Android
     implementation(libs.kotlinx.coroutines.android)
 
     // System-hosted barcode UI; no app camera permission. Manual entry remains available offline.

@@ -235,10 +235,9 @@ stateDiagram-v2
 every ViewModel, see only that ciphertext, enough for `hasLanToken`. The plaintext hex comes only from
 `LanCredentialStore.lanCredential(address)`, which `DeviceLinkOwner` calls at the moment it builds a LAN
 transport (`tryLan`, the facade `syncInBackground` worker path). **Never logged, never displayed**: `KnownDevice.toString`,
-`Frame.Token.toString`, `FrameRecorder` and the raw-command view redact it. Startup finishes the
-one-time plaintext migration before Auto-sync scheduling or triggers can read credentials. Failed GCM
+`Frame.Token.toString`, `FrameRecorder` and the raw-command view redact it. Failed GCM
 authentication (`AEADBadTagException`, which is also what a regenerated key gives), a key Android
-invalidated for good, or a malformed `enc1` value clears only the token and port, keeps the
+invalidated for good, or a value that is not well formed `enc1` ciphertext (plaintext included) clears only the token and port, keeps the
 known-device row, and falls back to BLE. The next bonded BLE session fetches a fresh token. A
 `KeyStoreException`, an `UnrecoverableKeyException` or another transient Keystore error keeps the
 credential and uses BLE for this connect only.

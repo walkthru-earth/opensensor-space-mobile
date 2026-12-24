@@ -88,6 +88,7 @@ import space.opensensor.data.sync.ReadWindow
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.data.sync.SyncListing
 import space.opensensor.data.sync.SyncPlan
+import space.opensensor.data.sync.SyncPlanner
 import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.data.sync.recordFrom
@@ -1413,10 +1414,13 @@ class DeviceLinkOwner @Inject constructor(
      * Finalization runs while the collection still owns its protection and link, so only the manifest
      * refresh, which needs the link, runs here. The derive and the timeline report run after it in
      * [scope], since a derive waits for any backfill in flight and must never hold the sensor (#125).
+     *
+     * The run already listed the board, so the whole `LIST` goes out only when the listing on screen
+     * still has a file this phone lacks. That file failed, or the board dropped it (#98).
      */
     internal suspend fun collectionFinished(refresh: Boolean, startedMs: Long) {
         val session = _session.value
-        if (refresh && session?.isUsable == true) refreshManifestNow(session)
+        if (refresh && session?.isUsable == true && !holdsEveryListedFile()) refreshManifestNow(session)
         scope.launch {
             suspendRunCatching {
                 if (refresh) historyDeriver.deriveAfterSync(startedMs)
@@ -1424,6 +1428,14 @@ class DeviceLinkOwner @Inject constructor(
             }.onFailure { Log.w(TAG, "derive after collection failed (${it::class.simpleName})") }
         }
     }
+
+    /** Plans afresh, since [plan] can lag behind the last file saved. False without a listing. */
+    private suspend fun holdsEveryListedFile(): Boolean = suspendRunCatching {
+        val thing = _info.value?.thing ?: return false
+        val listed = _manifest.value.last ?: return false
+        val rows = archivedFileDao.observeIdentitiesForThing(thing).first().map { it.toIdentity() }
+        listed.confirmsAllSynced(SyncPlanner.plan(thing, listed.files, rows, pruned = pruned.forThing(thing)))
+    }.getOrDefault(false)
 
     /** Drain queued last-lend cleanup before handing the endpoint to another owner. */
     internal suspend fun closeReturnedLend() {

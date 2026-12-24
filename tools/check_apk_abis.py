@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Fails when an APK ships native code for other ABIs than the app supports (#61).
+"""Fails when an APK or app bundle ships native code for other ABIs than the app supports (#61).
 
 The app supports arm64-v8a and armeabi-v7a. Every supported ABI must carry the MapLibre and H3
-libraries, so a phone never loads a partial set. Usage, python3 tools/check_apk_abis.py <apk>...
+libraries, so a phone never loads a partial set. Usage, python3 tools/check_apk_abis.py <app.apk | app.aab>...
 """
 
 import re
@@ -21,8 +21,9 @@ def check(path):
     with zipfile.ZipFile(path) as apk:
         for name in apk.namelist():
             parts = name.split("/")
-            if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
-                libs.setdefault(parts[1], set()).add(parts[2])
+            # lib/<abi>/x.so in an APK, <module>/lib/<abi>/x.so in a bundle.
+            if len(parts) in (3, 4) and parts[-3] == "lib" and parts[-1].endswith(".so"):
+                libs.setdefault(parts[-2], set()).add(parts[-1])
     problems = []
     found = set(libs)
     if found != SUPPORTED:

@@ -85,7 +85,9 @@ import space.opensensor.data.local.security.LanTokenCipherContract
 import space.opensensor.data.local.security.SecureKnownDeviceDao
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.Frame
+import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.LanFraming
+import space.opensensor.data.protocol.ListCursor
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadKind
@@ -95,6 +97,8 @@ import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.data.sync.FileOutcome
+import space.opensensor.data.sync.ListCursorState
+import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.SetupPlan
 import space.opensensor.data.sync.SyncEngine
 import space.opensensor.data.sync.ThingPlace
@@ -109,12 +113,14 @@ import space.opensensor.link.LinkInfo
 import space.opensensor.link.LinkState
 import space.opensensor.link.UnavailableKind
 import space.opensensor.link.retryable
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.testkit.FakeStorageBudget
 import space.opensensor.templates.BoardDescriptors
 import java.io.File
 import java.net.InetAddress
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -600,7 +606,7 @@ class DeviceFacadeTest {
     }
 
     @Test
-    fun `snapshot reads pause for a transfer and never overlap its requests`() = harnessTest { h ->
+    fun `snapshot reads pause for a transfer and never overlap its requests`() = harnessTest(chunkDelayMs = 80) { h ->
         h.factory.smallMtu = true
         h.factory.snapshotReadMs = 2_000
         h.repo.connect(ADDRESS, "OS-6b40")
@@ -608,7 +614,7 @@ class DeviceFacadeTest {
         // Start the transfer while a paced read is in flight.
         val setupReads = h.factory.snapshotReads.size
         h.until { h.factory.snapshotReads.size > setupReads }
-        // LIST answers just inside its write deadline, so the transfer spans more than one read tick.
+        // LIST answers just inside its write deadline and chunks come slowly, so the transfer spans more than one read tick.
         h.factory.listDelayMs = 8_000
         val started = h.test.testScheduler.currentTime
         h.repo.syncAll()
@@ -778,9 +784,74 @@ class DeviceFacadeTest {
         h.repo.syncAll()
         h.until { h.archived.rows.any { it.name == newer.name } && !h.repo.sync.value.running }
 
-        assertEquals(previousListCount + 2, h.factory.requests.count { it == Opcode.LIST })
+        assertEquals(previousListCount + 1, h.factory.requests.count { it == Opcode.LIST })
         assertEquals(listOf(newer.name), h.repo.sync.value.outcomes.map { it.name })
         assertFalse(h.events.contains(DeviceEvent.Info(DeviceMessage.UpToDate)))
+    }
+
+    /** A board with the short list, three old files and one of each of the last two days, all on the phone. */
+    private fun Harness.syncedOnShortLists() {
+        factory.mount = 0x51
+        device.files += dayFile(16)
+        device.files += dayFile(17)
+        repo.connect(ADDRESS, "OS-6b40", demo = true)
+        until { repo.plan.value != null }
+        syncAgain()
+        assertEquals(device.files.size, archived.rows.size)
+    }
+
+    /** One more sync and what it asked the board for, `LIST`, `LIST_SINCE` and the names they sent. */
+    private fun Harness.syncAgain(): List<Int> {
+        factory.requests.clear()
+        factory.namesListed = 0
+        val intent = repo.collectionState.value.intentId
+        repo.syncAll()
+        until { repo.collectionState.value.let { it is CollectionState.Done && it.intentId != intent } && !repo.busy.value }
+        return listOf(factory.requests.count { it == Opcode.LIST }, factory.requests.count { it == Opcode.LIST_SINCE }, factory.namesListed)
+    }
+
+    private fun Harness.assertShowsTheBoard() = assertEquals(device.files.map { it.name }, (repo.manifest.value as ManifestState.Loaded).files.map { it.name })
+
+    @Test
+    fun `a sync that saved every file reads no second list`() = harnessTest { h ->
+        h.syncedOnShortLists()
+        // Yesterday and today are named again each time.
+        assertEquals(listOf(0, 1, 2), h.syncAgain())
+        h.device.files += h.dayFile(17, "1000")
+        assertEquals(listOf(0, 1, 3), h.syncAgain())
+        h.assertShowsTheBoard()
+        h.until { h.repo.plan.value?.missingCount == 0 }
+    }
+
+    @Test
+    fun `a sync that left a file behind reads the whole list`() = harnessTest { h ->
+        h.syncedOnShortLists()
+        h.device.files += h.dayFile(17, "1000")
+        h.partialFailuresRemaining = 1
+        assertEquals(listOf(1, 1, 3 + 6), h.syncAgain())
+        h.until { h.repo.plan.value?.missingCount == 1 }
+    }
+
+    @Test
+    fun `a file the board dropped is not left missing by a short list`() = harnessTest { h ->
+        h.syncedOnShortLists()
+        val dropped = h.dayFile(17, "1000")
+        h.device.files += dropped
+        h.repo.refreshManifest()
+        h.until { h.repo.plan.value?.missingCount == 1 }
+        h.device.files -= dropped
+        assertEquals(listOf(1, 1, 2 + 5), h.syncAgain())
+        h.assertShowsTheBoard()
+        h.until { h.repo.plan.value?.missingCount == 0 }
+    }
+
+    @Test
+    fun `a sync that opens the link itself still shows every file`() = harnessTest { h ->
+        h.syncedOnShortLists()
+        h.repo.disconnect()
+        h.until { h.repo.session.value == null && !h.repo.busy.value }
+        h.syncAgain()
+        h.assertShowsTheBoard()
     }
 
     @Test
@@ -831,7 +902,7 @@ class DeviceFacadeTest {
         h.until { h.archived.rows.size == h.device.files.size && !h.repo.sync.value.running }
 
         assertTrue(h.events.any { it == DeviceEvent.Info(DeviceMessage.Busy) || it == DeviceEvent.Info(DeviceMessage.BusyBeforeSync) })
-        assertEquals(before + 2, h.factory.requests.count { it == Opcode.LIST })
+        assertEquals(before + 1, h.factory.requests.count { it == Opcode.LIST })
         assertFalse(h.repo.busy.value)
     }
 
@@ -1006,6 +1077,22 @@ class DeviceFacadeTest {
         assertNotNull("a fresh token was fetched over the Bluetooth session", renewed)
         assertFalse(renewed == OLD_TOKEN)
         assertTrue("the fallback and the renewal are quiet", h.events.none { it is DeviceEvent.Info })
+    }
+
+    @Test
+    fun `a stored plaintext LAN token is never used and the Bluetooth session renews it`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null))
+        h.rawKnown.renew(ADDRESS, OLD_TOKEN, 47390)
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.repo.connectionState.value.isReady }
+
+        assertEquals(TransportKind.FAKE, h.repo.activeTransport.value)
+        assertTrue("no LAN link was built with it", h.factory.lanTransports.isEmpty())
+        val stored = h.rawKnown.get(ADDRESS)?.lanToken
+        assertTrue("the renewed token is ciphertext", stored != null && stored.startsWith("enc1:"))
+        assertFalse(h.knownDao.lanToken(ADDRESS) == OLD_TOKEN)
     }
 
     @Test
@@ -1656,6 +1743,13 @@ class DeviceFacadeTest {
         val committedNames = mutableListOf<String>()
         val clockAnchorsBeforeList = mutableListOf<Int>()
         val derivedSince = mutableListOf<Long>()
+        private val cursors = object : ListCursors {
+            private val rows = HashMap<String, ListCursorState>()
+            override suspend fun get(thing: String): ListCursorState? = rows[thing]
+            override suspend fun put(state: ListCursorState) {
+                rows[state.thing] = state
+            }
+        }
 
         /** When set, each post-sync derive waits for it, as a derive behind a slow backfill does. */
         var deriveGate: CompletableDeferred<Unit>? = null
@@ -1720,7 +1814,7 @@ class DeviceFacadeTest {
             val engine = SyncEngine(store, RoomArchiveIndex(archived), HistoryIndexer(fileArchive, archived, coordinator).asRecordIndexer(fileArchive), windowRetryBackoffMs = 1, clock = { test.testScheduler.currentTime }, io = dispatcher, coordinator = coordinator)
             repo = DeviceFacade(
                 linkOwner = owner,
-                collector = ArchiveCollector(store, RoomArchiveIndex(archived), engine, FakeStorageBudget(), test.testScheduler.timeSource),
+                collector = ArchiveCollector(store, RoomArchiveIndex(archived), engine, FakeStorageBudget(), test.testScheduler.timeSource, cursors = cursors, clock = { test.testScheduler.currentTime }),
                 keepAlive = KeepAlive { kind, _ ->
                     if (kind == KeepAliveKind.PROCESS) {
                         processAcquires++
@@ -1763,8 +1857,10 @@ class DeviceFacadeTest {
             lanPort = 47390,
         )
 
-        fun newFile() = DemoSensor.DemoFile(
-            "thing=${device.thing}/year=2026/month=09/day=17/data_0900.parquet",
+        fun newFile() = dayFile(17)
+
+        fun dayFile(day: Int, slot: String = "0900") = DemoSensor.DemoFile(
+            "thing=${device.thing}/year=2026/month=09/day=$day/data_$slot.parquet",
             device.files.first().bytes,
         )
 
@@ -1825,6 +1921,25 @@ class DeviceFacadeTest {
         var configDelayMs = 0L
         val requests = CopyOnWriteArrayList<Int>()
 
+        /** The `ls` of a board that has `LIST_SINCE`, null for one without it. */
+        var mount: Int? = null
+
+        /** `FILE` frames sent for any list request. */
+        var namesListed = 0
+
+        /** As the firmware walks, from the smaller of the cursor day and yesterday. Today is the 17th. */
+        private fun answerListSince(request: ByteArray) {
+            fun send(frame: Frame) = (device.responseFrames as Channel<ByteArray>).trySend(FrameCodec.encode(frame))
+            val cursor = ByteBuffer.wrap(request, 1, ListCursor.BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            val full = cursor.getInt() != mount
+            val floor = if (full) 0 else minOf(cursor.getInt(), 20_260_916)
+            val listed = device.files.filter { file -> file.name.substringAfter("year=").substringBeforeLast('/').filter(Char::isDigit).toInt() >= floor }
+            namesListed += listed.size
+            listed.forEach { send(Frame.File(it.bytes.size.toLong(), it.name)) }
+            val next = ByteBuffer.allocate(ListCursor.BYTES).order(ByteOrder.LITTLE_ENDIAN).putInt(checkNotNull(mount)).putInt(20_260_917).array()
+            send(Frame.ListSinceEnd(listed.size.toLong(), 0, 1024, 0, if (full) Frame.ListSinceEnd.FLAG_FULL else 0, ListCursor(next)))
+        }
+
         /** The device link drops once, when this opcode is written. */
         var dropOn: Int? = null
 
@@ -1852,7 +1967,12 @@ class DeviceFacadeTest {
         val writesDuringRead = CopyOnWriteArrayList<Int>()
         private var liveSeq = 100L
         private var statusUp = 5_000L
-        private fun clockStatus(payload: ByteArray): ByteArray = if (clockMissingOnReconnect && fakeConnects > 1) payload.decodeToString().replace("\"utc\":1", "\"utc\":0").encodeToByteArray() else payload
+        private fun clockStatus(payload: ByteArray): ByteArray {
+            var json = payload.decodeToString()
+            if (clockMissingOnReconnect && fakeConnects > 1) json = json.replace("\"utc\":1", "\"utc\":0")
+            mount?.let { json = json.replaceFirst("{", "{\"ls\":$it,") }
+            return json.encodeToByteArray()
+        }
         private val observedDevice = object : DeviceTransport by device {
             override val statusNotifications: Flow<ByteArray> = device.statusNotifications.map(::clockStatus)
             override suspend fun readStatus(): ByteArray = clockStatus(device.readStatus())
@@ -1874,7 +1994,9 @@ class DeviceFacadeTest {
                 if (op == Opcode.LIST) {
                     delay(listDelayMs)
                     listFailure?.let { throw it }
+                    namesListed += device.files.size
                 }
+                if (op == Opcode.LIST_SINCE && mount != null) return answerListSince(request)
                 if (op == Opcode.SET_CONFIG) delay(configDelayMs)
                 device.writeControl(request)
             }
@@ -1994,9 +2116,11 @@ class DeviceFacadeTest {
 
     private class PrefixCipher : LanTokenCipherContract {
         override fun encrypt(tokenHex: String) = if (tokenHex.startsWith("enc1:")) tokenHex else "enc1:$tokenHex"
-        override fun decrypt(stored: String) = stored.removePrefix("enc1:")
-        override fun migrationRequired() = false
-        override fun markMigrationComplete() = Unit
+        override fun decrypt(stored: String): String {
+            // The real cipher's answer to anything it did not write.
+            require(stored.startsWith("enc1:")) { "Malformed encrypted LAN token" }
+            return stored.removePrefix("enc1:")
+        }
     }
 
     private class InMemoryKnownDeviceDao(private val epochs: InMemoryThingEpochDao) : KnownDeviceDao {

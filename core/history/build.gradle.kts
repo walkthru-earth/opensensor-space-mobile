@@ -36,7 +36,7 @@ kotlin {
             // Tests only. The real janitor and coordinator, and cloud catch up beside History.
             implementation(project(":core:sync"))
             // Tests only. A real feed block cache for the startup quota step.
-            implementation(project(":core:net"))
+            implementation(project(":core:net:testkit"))
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.coroutines.test)
         }

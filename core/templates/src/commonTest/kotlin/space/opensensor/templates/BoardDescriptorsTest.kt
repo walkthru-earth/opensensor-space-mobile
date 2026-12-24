@@ -25,7 +25,7 @@ import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
 import space.opensensor.model.SensorFamily
 import space.opensensor.net.BlockStore
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

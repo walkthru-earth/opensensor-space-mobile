@@ -838,6 +838,15 @@ class DeviceConfigControllerTest {
         assertEquals(PhoneFixState(cell = CELL8, serial = 1), c.state.value.phoneFix)
     }
 
+    /** The platform answers null when the phone has no location service or no provider is on. */
+    @Test
+    fun aPhoneWithoutALocationServiceReportsAFailedFix() = runTest {
+        val c = controller(FakeSource())
+        c.locate { null }
+        assertEquals(PhoneFixState(failed = true), c.state.value.phoneFix)
+        assertEquals("", c.state.value.location.draft.cell)
+    }
+
     @Test
     fun aFixThatThrowsFailsAndANotReadyLinkStartsNone() = runTest {
         val source = FakeSource()

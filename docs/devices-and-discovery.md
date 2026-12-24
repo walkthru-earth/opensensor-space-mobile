@@ -394,7 +394,8 @@ second bottom bar. Each bottom bar tab keeps its own back stack (`docs/screens.m
 
 The map never asks for location at launch. It opens on the first of these that exists.
 
-1. The last viewed area (saved camera).
+1. The last viewed area (saved camera). Nothing is saved while the first fit is still pending
+   (`CameraRest.fitPending`), so a rotation or the next launch fits the region instead.
 2. A region from the phone's IANA time zone, using a bundled zone to bounding box table
    (`TimeZoneRegions`). This
    lands on the right country or metro for most people, and on a continent overview otherwise,
@@ -570,7 +571,8 @@ template host with no redirect, and only when nothing on the phone resolves that
 bytes are kept only when their SHA-256 is the footer desc (`TemplateHrefs`, see
 `history-pipeline.md`). No cookies, accounts, identifiers or analytics. A Settings switch, "Show
 public sensors", turns them all off. It is on by default,
-so a first open reads the feed and the basemap. No request leaves before the saved switch is read.
+so a first open reads the feed and the basemap. When a damaged settings file had to be replaced, it
+stays off until the person turns it on (`createSettingsDataStore`). No request leaves before the saved switch is read.
 When it is off, Discover shows no public reading, says "Public sensors are off, so the map uses no
 internet" and offers a button that turns the switch on. When the network fails, Discover shows the last kept
 index and its cells from the block cache, labelled cached with its age, and with nothing kept it
@@ -892,7 +894,7 @@ read.
 | `:core:templates` | `BoardDescriptors` caches the template a board serves over `GET_DESCRIPTOR`, and `TemplateHrefs` fetches the one a file footer links to. Each binds only when its SHA-256 is the expected desc and adds it to History's `ServedTemplates` |
 | `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |
 | `:core:parquet` | The portable reader, with `RangeSource`, `ParquetReader` (footer cache, coalesced reads, one-pass decoding), row group pruning by INT64 statistics and page pruning by the column and offset indexes |
-| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit, tried again when the map grows if the insets left no room for it and nobody moved the map since, and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when `LocalMapNetwork` is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
+| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit, tried again when the map size or the insets change if the insets left no room for it and nobody moved the map since, and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when `LocalMapNetwork` is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
 | `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps. Targets Android (`com.android.kotlin.multiplatform.library`) and iOS, not the JVM |
 | `tools/discover-fixture/` | `make_hourly_fixture.py` writes the hourly test fixture (Python `h3`, PyArrow, SNAPPY, one row group per file sorted by `h3_index`, 16-row pages with page indexes, about 270 KB for 18 files, made-up cells around Berlin, Cairo, Lisbon, Nairobi, New York, Jakarta and Accra). `make_basemap_style.mjs` writes the light and dark styles from `@protomaps/basemaps`. `make_openaq_fixture.py` writes the OpenAQ and STAC test fixtures. The feed fixtures are committed under `core/publicfeed/src/commonTest/fixtures/`, the styles under `ui/map/src/commonMain/composeResources/files/basemap/` |
 

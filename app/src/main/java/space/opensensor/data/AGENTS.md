@@ -62,4 +62,5 @@ The shared `ArchiveCollector` plans and the shared `SyncEngine` downloads throug
   uploads. No other remote call belongs in this layer.
 - Preserve immutable Hive paths and thing epochs. `:core:database` keeps every Room migration
   from schema 1 to `AppDatabase.version`, with the exported schemas in `core/database/schemas/`.
-  `ThingSourceMigrationTest` and `ThingPlaceMigrationTest` cover the hand written steps.
+  `ThingSourceMigrationTest`, `ThingPlaceMigrationTest` and `Migration7To8Test` cover the steps. There is no
+  destructive fallback, `sensor_installation` cannot be made again.

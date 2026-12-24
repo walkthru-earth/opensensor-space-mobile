@@ -19,7 +19,6 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.suspendRunCatching
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryStartup
-import space.opensensor.data.local.security.LanTokenMigration
 import space.opensensor.map.MapCache
 import space.opensensor.model.LaunchCheck
 import space.opensensor.settings.SettingsRepository
@@ -60,9 +59,6 @@ class OpenSensorApplication :
     lateinit var syncTriggers: SyncTriggers
 
     @Inject
-    lateinit var lanTokenMigration: LanTokenMigration
-
-    @Inject
     lateinit var historyStartup: HistoryStartup
 
     @Inject
@@ -101,7 +97,6 @@ class OpenSensorApplication :
             }
         }
         appScope.launch {
-            suspendRunCatching { lanTokenMigration.migratePlaintextTokens() }
             autoSyncScheduler.start(appScope)
             syncTriggers.register(appScope)
         }

@@ -7,9 +7,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** The phone's IANA time zone, used only to pick the region the map first opens on. */
-internal expect fun currentTimeZoneId(): String
-
 internal expect fun nowEpochMillis(): Long
 
 /**
