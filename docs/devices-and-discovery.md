@@ -260,7 +260,10 @@ an info button.
 - **Open search.** An open search wins over every control but the attribution. The sheet sinks to make
   room for the field and one match, and what the field or its matches would cover steps aside until
   the search closes. In the shortest windows only the field and the attribution are left, side by
-  side. The matches scroll, and the keyboard's search key picks the first one.
+  side. Both stay above the software keyboard, and the last match scrolls clear of it, while the map
+  and the sheet stay where they are. "© OpenStreetMap" folds early for the search only where the two
+  have no room below or beside each other, and the info button still opens it in full. The keyboard's
+  search key picks the first match. Back and Escape close the search before they do anything else.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
   also shows "Data OpenAQ", which stays while the map is on screen and opens

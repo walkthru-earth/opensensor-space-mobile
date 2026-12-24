@@ -2,6 +2,7 @@ package space.opensensor.discover
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -23,7 +24,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -41,12 +45,14 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -59,6 +65,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.navigationevent.DirectNavigationEventInput
+import androidx.navigationevent.NavigationEventDispatcher
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.datetime.LocalDate
 import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
@@ -100,6 +110,8 @@ class MapOverlayLayoutTest {
         val credit: Boolean = false,
         val cached: Boolean = false,
         val property: String = "pm25",
+        /** How high the software keyboard stands over the window, 0 while it is closed. */
+        val keyboard: Int = 0,
     ) {
         val statusBar: Int get() = if (width < 480) 24 else 0
     }
@@ -149,6 +161,9 @@ class MapOverlayLayoutTest {
     private var overlay by mutableStateOf(IntSize.Zero)
     private var peek = 0.dp
     private var adds = 0
+
+    // What the test's window has under the scene. A keyboard inset counts from the window's end.
+    private var underScene by mutableStateOf(0)
     private val places = mutableListOf<String>()
     private var searching by mutableStateOf(false)
 
@@ -160,7 +175,7 @@ class MapOverlayLayoutTest {
             LocalMapNetwork provides true,
         ) {
             OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = setup.arabic), reduceMotion = true) {
-                Column(Modifier.requiredSize(setup.width.dp, setup.height.dp).testTag(SCENE)) {
+                Column(Modifier.requiredSize(setup.width.dp, setup.height.dp).testTag(SCENE).onGloballyPositioned { underScene = it.findRootCoordinates().size.height - it.positionInRoot().y.toInt() - it.size.height }) {
                     // A status bar, none on a phone on its side.
                     Box(Modifier.weight(1f).padding(top = setup.statusBar.dp).onSizeChanged { overlay = it }) {
                         peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + setup.statusBar.dp, setup.fontScale, top = setup.statusBar.dp, searching = searching)
@@ -171,7 +186,7 @@ class MapOverlayLayoutTest {
                             onAddSensor = { adds++ }, onPlace = { places += it.name }, onProperty = {}, onMore = {}, onWindow = {},
                             zoom = { ZoomPair({}, {}) },
                             nearMe = { FloatingIconButton(onClick = {}, contentDescription = NEAR_ME) { Icon(DiscoverIcons.Sensors, contentDescription = null) } },
-                            peek = peek,
+                            peek = peek, keyboard = WindowInsets(bottom = if (setup.keyboard > 0) underScene + setup.keyboard else 0),
                         )
                     }
                     val icons = listOf(AppIcons.Outlined.Map, AppIcons.Outlined.Sensors, AppIcons.Outlined.Settings)
@@ -210,7 +225,8 @@ class MapOverlayLayoutTest {
     /** The map above the sheet, in px, one per dp here. */
     private fun mapArea(setup: Setup): Rect {
         val top = setup.statusBar.toFloat()
-        return Rect(0f, top, overlay.width.toFloat(), top + overlay.height - peek.value)
+        val keyboardTop = if (setup.keyboard > 0) (setup.height - setup.keyboard).toFloat() else Float.MAX_VALUE
+        return Rect(0f, top, overlay.width.toFloat(), minOf(top + overlay.height - peek.value, keyboardTop))
     }
 
     private fun problems(setup: Setup): List<String> {
@@ -282,7 +298,10 @@ class MapOverlayLayoutTest {
         }
         val credit = onAllNodes(SemanticsMatcher("credit text") { SemanticsActions.GetTextLayoutResult in it.config && it.slot() == CREDIT }, useUnmergedTree = true).fetchSemanticsNodes()
         if (credit.none { "OpenAQ" in it.name }) out += "no credit"
-        if (setup.credit && !searching && credit.none { "OpenStreetMap" in it.name }) out += "no map credit"
+        // An open search folds the map's credit only where both have no room beside or below each other.
+        val below = maxOf(56f, 24 * setup.fontScale + 32) + 130
+        val roomy = !searching || setup.width >= 480 || (area.height >= below && setup.width >= 280)
+        if (setup.credit && roomy && credit.none { "OpenStreetMap" in it.name }) out += "no map credit"
         for (node in credit) {
             val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
             if (text.hasVisualOverflow || breaksInsideWord(text) || (0 until text.lineCount).any { text.isLineEllipsized(it) }) out += "${node.name} is cut"
@@ -317,6 +336,16 @@ class MapOverlayLayoutTest {
                                     checked++
                                     broken += brokenRules(setup, open).map { "$w x $h at $scale arabic $arabic searching $open, $it" }
                                 }
+                            }
+                        }
+                        // The keyboard of an open search on phones both ways and on a tablet.
+                        for ((w, h, keyboard) in KEYBOARDS) {
+                            if (!open) continue
+                            for (scale in listOf(1f, 2f, 3.1f)) {
+                                setup = Setup(w, h, scale, arabic, credit = true, keyboard = keyboard)
+                                waitForIdle()
+                                checked++
+                                broken += brokenRules(setup, open).map { "$w x $h at $scale arabic $arabic keyboard $keyboard, $it" }
                             }
                         }
                     }
@@ -380,6 +409,67 @@ class MapOverlayLayoutTest {
                 waitForIdle()
                 assertFalse(searching)
                 assertEquals("Accra", places.removeLast())
+            }
+        }
+    }
+
+    @Test
+    fun theLastMatchScrollsAboveTheKeyboard() {
+        val match = SemanticsMatcher("a match") { it.slot() == SEARCH && SemanticsActions.OnClick in it.config && SemanticsActions.SetText !in it.config && SemanticsProperties.Text in it.config }
+        for (setup in listOf(Setup(844, 390, 1f, credit = true, keyboard = 209), Setup(412, 915, 2f, credit = true, keyboard = 335))) {
+            runSkikoComposeUiTest(size = Size(920f, 1020f)) {
+                searching = true
+                show(setup)
+                onNode(SemanticsMatcher("search field") { SemanticsActions.SetText in it.config }).performTextInput("San")
+                waitUntil(timeoutMillis = 10_000) { onAllNodes(match).fetchSemanticsNodes().size > 2 }
+                onAllNodes(match).onLast().performScrollTo()
+                waitForIdle()
+                val last = onAllNodes(match).fetchSemanticsNodes().last()
+                assertTrue(last.boundsInRoot.height >= 48f, "$setup shows ${last.boundsInRoot} of the last match")
+                assertEquals(emptyList(), brokenRules(setup, searching = true))
+            }
+        }
+    }
+
+    @Test
+    fun theKeyboardMovesOnlyTheSearchAndTheCredit() = runSkikoComposeUiTest(size = Size(920f, 1020f)) {
+        // Tall enough that Near me stays clear of the keyboard.
+        var setup by mutableStateOf(Setup(800, 1000, 1f))
+        setContent { Scene(setup) }
+        searching = true
+        waitForIdle()
+        fun near() = onNodeWithContentDescription("Time window").fetchSemanticsNode().boundsInRoot
+        val before = near() to peek
+        setup = setup.copy(keyboard = 350)
+        waitForIdle()
+        assertEquals(before, near() to peek)
+    }
+
+    @Test
+    fun backAndEscapeCloseAnOpenSearchFirst() {
+        for (escape in listOf(false, true)) {
+            runComposeUiTest {
+                var left = 0
+                val input = DirectNavigationEventInput()
+                val owner = object : NavigationEventDispatcherOwner {
+                    override val navigationEventDispatcher = NavigationEventDispatcher(onBackCompletedFallback = { left++ }).also { it.addInput(input) }
+                }
+                lateinit var mode: InputModeManager
+                searching = true
+                setContent {
+                    mode = LocalInputModeManager.current
+                    CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) { Scene(Setup(412, 700, 1f)) }
+                }
+                runOnIdle { mode.requestInputMode(InputMode.Keyboard) }
+                val field = onNode(SemanticsMatcher("search field") { SemanticsActions.SetText in it.config })
+                field.assertIsFocused()
+                if (escape) field.performKeyInput { pressKey(Key.Escape) } else runOnIdle { input.backCompleted() }
+                waitForIdle()
+                assertFalse(searching, "escape $escape leaves the search open")
+                assertEquals(0, left)
+                if (escape) onNodeWithContentDescription("Search places").assertIsFocused()
+                runOnIdle { input.backCompleted() }
+                assertEquals(1, left)
             }
         }
     }
@@ -597,6 +687,9 @@ class MapOverlayLayoutTest {
     private companion object {
         const val NEAR_ME = "Near me"
         const val SEARCH = 0
+
+        /** Width, height and keyboard. */
+        val KEYBOARDS = listOf(Triple(320, 568, 253), Triple(412, 915, 335), Triple(393, 852, 336), Triple(568, 320, 199), Triple(844, 390, 209), Triple(800, 1000, 350))
         const val CREDIT = 8
         const val RAMP = "ramp"
         const val SCENE = "scene"

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -33,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,14 +47,22 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -65,12 +75,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
@@ -97,6 +111,7 @@ import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.publicfeed.FeedWindow
 import space.opensensor.publicfeed.SequentialRamp
 import space.opensensor.publicfeed.StepScale
+import kotlin.math.roundToInt
 
 /** The widest a window can be and still stack its controls, and the shortest it can be on its side. */
 private val WIDE_MIN = 480.dp
@@ -114,6 +129,9 @@ private val MATCH_ROW = FloatingControl.Size + FloatingControl.Inset
 
 // The insets of the overlay, above its controls and between them and the sheet.
 private val OVERLAY_INSETS = FloatingControl.Inset + FloatingControl.MinSpacing
+
+// The least width of an open search field beside the credit, its two icons and as much text.
+private val SEARCH_LEAST = FloatingControl.Size * 3
 
 /** How tall the open search field is, one line of its text with the padding of a text field. */
 private fun searchField(line: Dp): Dp = (line + 32.dp).coerceAtLeast(56.dp)
@@ -150,7 +168,9 @@ internal fun peekHeight(height: Dp, fontScale: Float, top: Dp, searching: Boolea
  *
  * An open search is in use, so it wins over everything but the credit. What its field or its matches
  * would cover steps aside until it closes, and in the shortest window only the two are left, side by
- * side. What gave way takes no touch, no key and no focus, and screen readers skip it.
+ * side. Both stay above the software [keyboard], which moves nothing else. The map's own credit folds
+ * for the search only where the two cannot stand below or beside each other with it. Back and Escape
+ * close the search first. What gave way takes no touch, no key and no focus, and screen readers skip it.
  *
  * Screen readers go through them in the order they are written here, whatever the arrangement.
  */
@@ -174,6 +194,7 @@ internal fun MapOverlay(
     nearMe: @Composable () -> Unit,
     peek: Dp,
     modifier: Modifier = Modifier,
+    keyboard: WindowInsets = WindowInsets.ime,
 ) {
     val property = state.property
     val scale = state.scale
@@ -183,9 +204,13 @@ internal fun MapOverlay(
     // A chip is one line of its label, at least a touch target, with an inset above and below.
     val chipRow = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }.coerceAtLeast(FloatingControl.Size) + FloatingControl.Inset * 2
     val field = if (searching) searchField(with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }) else null
-    // Searching uses the map, and the map's own credit folds into the info button on the first use.
-    val credit = creditSize(strings, open = attributionOpen && !searching)
-    val policy = remember(peek, chipRow, field, credit) { OverlayPolicy(peek, chipRow, field, credit.least, onHidden = { hidden = it }) }
+    val credit = creditSize(strings, open = attributionOpen)
+    val folded = if (searching && credit.map != null) credit.copy(map = null) else null
+    // What the window has under the map, the bottom bar, which the keyboard covers first.
+    var underMap by remember { mutableIntStateOf(0) }
+    val policy = remember(peek, chipRow, field, credit, folded, keyboard) {
+        OverlayPolicy(peek, chipRow, field, credit.least, folded?.least, keyboard = { keyboard.getBottom(this) - underMap }, onHidden = { hidden = it })
+    }
 
     // A control that gives way hands the focus to one that is there, or it would still take the keys.
     val focus = remember { Slot.entries.associateWith { FocusRequester() } }
@@ -193,8 +218,21 @@ internal fun MapOverlay(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(hidden, focused) {
         if (focused !in hidden) return@LaunchedEffect
-        val taken = listOf(Slot.SEARCH, Slot.NEAR_ME, Slot.CREDIT).any { it !in hidden && runCatching { focus.getValue(it).requestFocus() }.getOrDefault(false) }
+        val taken = listOf(Slot.SEARCH, Slot.NEAR_ME, Slot.CREDIT, Slot.FOLDED_CREDIT).any { it !in hidden && runCatching { focus.getValue(it).requestFocus() }.getOrDefault(false) }
         if (!taken) focusManager.clearFocus(force = true)
+    }
+
+    // The screen's own handler is older, so an open search takes Back before it.
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = searching,
+        onBackCompleted = { onSearching(false) },
+    )
+    var escaped by remember { mutableStateOf(false) }
+    LaunchedEffect(searching) {
+        // Whoever closes the search with a key goes on from its button.
+        if (!searching && escaped) runCatching { focus.getValue(Slot.SEARCH).requestFocus() }
+        escaped = false
     }
 
     @Composable
@@ -245,9 +283,21 @@ internal fun MapOverlay(
             }
             Control(Slot.ZOOM) { zoom() }
             Control(Slot.NEAR_ME) { nearMe() }
-            if (LocalMapNetwork.current) Control(Slot.CREDIT) { Attribution(strings, credit, infoButton) }
+            if (LocalMapNetwork.current) {
+                Control(Slot.CREDIT) { Attribution(strings, credit, infoButton) }
+                if (folded != null) Control(Slot.FOLDED_CREDIT) { Attribution(strings, folded, infoButton) }
+            }
         },
         modifier = modifier.fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                val close = searching && event.key == Key.Escape
+                if (close && event.type == KeyEventType.KeyDown) {
+                    escaped = true
+                    onSearching(false)
+                }
+                close
+            }
+            .onGloballyPositioned { underMap = it.findRootCoordinates().size.height - it.positionInRoot().y.roundToInt() - it.size.height }
             .layout { measurable, constraints ->
                 policy.mapHeight = constraints.maxHeight
                 val inner = measurable.measure(constraints)
@@ -261,8 +311,8 @@ internal fun MapOverlay(
     )
 }
 
-/** The controls over the map, in the order a screen reader goes through them. */
-private enum class Slot { SEARCH, ADD, CHIPS, FEED, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT }
+/** The controls over the map, in the order a screen reader goes through them. One of the two credits shows at a time. */
+private enum class Slot { SEARCH, ADD, CHIPS, FEED, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT, FOLDED_CREDIT }
 
 @Composable
 private fun Control(slot: Slot, hidden: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
@@ -271,7 +321,7 @@ private fun Control(slot: Slot, hidden: Boolean, modifier: Modifier, content: @C
     } else {
         Modifier.semantics {
             isTraversalGroup = true
-            traversalIndex = slot.ordinal.toFloat()
+            traversalIndex = minOf(slot, Slot.CREDIT).ordinal.toFloat()
         }
     }
     Box(modifier.layoutId(slot).then(semantics)) { content() }
@@ -280,14 +330,17 @@ private fun Control(slot: Slot, hidden: Boolean, modifier: Modifier, content: @C
 /**
  * Places every [Slot] of [MapOverlay] where nothing else is, by the sizes measured. [chipRow] is how
  * high the chips are, needed before they can be measured, [field] how high the search field is while
- * it is open, and [creditLeast] the least width that holds the credit in full. [onHidden] hears which
- * slots got no place.
+ * it is open, and [creditLeast] the least width that holds the credit in full. [foldedLeast] is that
+ * of the folded credit, where there is one to choose. [keyboard] is how much of the map's end the
+ * keyboard covers, in px. [onHidden] hears which slots got no place.
  */
 private class OverlayPolicy(
     private val peek: Dp,
     private val chipRow: Dp,
     private val field: Dp?,
     private val creditLeast: Dp,
+    private val foldedLeast: Dp?,
+    private val keyboard: Density.() -> Int,
     private val onHidden: (Set<Slot>) -> Unit,
 ) : MeasurePolicy {
     /** The whole map in px, with the parts behind the status bar and the sheet. Set before each measure. */
@@ -306,24 +359,32 @@ private class OverlayPolicy(
 
         val hidden = mutableSetOf<Slot>()
         val hasCredit = measurables.any { it.layoutId == Slot.CREDIT }
-        val creditNeed = if (hasCredit) creditLeast.roundToPx() else 0
-        if (field != null && field.roundToPx() + MATCH_ROW.roundToPx() + (if (hasCredit) CREDIT_ROW.roundToPx() else 0) > height) {
+        val creditRow = if (hasCredit) CREDIT_ROW.roundToPx() else 0
+        // The search and the credit end above the keyboard, the rest stays where it is, behind it.
+        val free = if (field == null) height else (height + peek.roundToPx() - keyboard()).coerceIn(minOf(size, height), height)
+        val raised = free < height
+        val beside = field != null && field.roundToPx() + MATCH_ROW.roundToPx() + creditRow > free
+        // The map's own credit folds only where the row cannot hold it.
+        val creditSpace = if (beside) room - gap - SEARCH_LEAST.roundToPx() else room
+        val folds = foldedLeast != null && creditLeast.roundToPx() > creditSpace
+        val creditSlot = if (folds) Slot.FOLDED_CREDIT else Slot.CREDIT
+        val creditNeed = if (hasCredit) (if (folds) foldedLeast else creditLeast).roundToPx() else 0
+        if (beside) {
             // Too short for the field, a match and the credit in one column. Only the two are left, side by side.
-            onHidden(Slot.entries.toSet() - Slot.SEARCH - Slot.CREDIT)
-            // The rest is measured all the same, a layout measures each child.
-            val credit = measure(Slot.CREDIT, creditNeed)
-            val open = measure(Slot.SEARCH, room - (credit?.let { it.width + gap } ?: 0))
+            onHidden(Slot.entries.toSet() - Slot.SEARCH - creditSlot)
+            val credit = measure(creditSlot, maxOf(creditNeed, (room - gap) / 2))
+            val open = measure(Slot.SEARCH, room - (credit?.let { it.width + gap } ?: 0), free)
             return layout(width, height) {
                 open?.placeRelative(margin, 0)
-                credit?.placeRelative(width - margin - credit.width, height - credit.height)
+                credit?.placeRelative(width - margin - credit.width, free - credit.height)
             }
         }
+        hidden += if (folds) Slot.CREDIT else Slot.FOLDED_CREDIT
         // On its side there is height for one row on top and one below.
         val wide = width >= WIDE_MIN.roundToPx() && height < WIDE_MAX_HEIGHT.roundToPx()
         val zoomLong = 2 * size + 1.dp.roundToPx()
-        val creditRow = if (hasCredit) CREDIT_ROW.roundToPx() else 0
 
-        val search = measure(Slot.SEARCH, maxHeight = if (field == null) height else height - creditRow)
+        val search = measure(Slot.SEARCH, maxHeight = if (field == null) height else free - creditRow)
         val add = measure(Slot.ADD)
         val near = measure(Slot.NEAR_ME)
         val pill = measure(Slot.WINDOW)
@@ -379,6 +440,7 @@ private class OverlayPolicy(
         val creditMargin = if (wide || oneRow) margin else FloatingControl.Inset.roundToPx()
         fun creditRoom(): Int {
             var left = width - margin - creditMargin
+            if (raised) return left
             if (pillLow()) left -= pillRoom
             if ((wide || oneRow) && near != null && Slot.NEAR_ME !in hidden) left -= near.width + gap
             if (wide && Slot.ZOOM !in hidden) left -= 2 * size + gap
@@ -391,7 +453,7 @@ private class OverlayPolicy(
             if (hidden.add(slot) && creditRoom() == before) hidden -= slot
         }
         val pillLow = pillLow()
-        val credit = measure(Slot.CREDIT, creditRoom())
+        val credit = measure(creditSlot, creditRoom())
         val nearWidth = if (Slot.NEAR_ME in hidden) 0 else near?.width ?: 0
 
         // The end column. The zoom pair stands on Near me, or lies beside it.
@@ -429,7 +491,9 @@ private class OverlayPolicy(
         if (zoom != null) {
             put(Slot.ZOOM, zoom, if (zoomStands) end - zoom.width else end - nearWidth - gap - zoom.width, if (zoomStands) nearY - gap - zoom.height else mainBottom - zoom.height)
         }
-        if (credit != null) put(Slot.CREDIT, credit, if (wide || oneRow) end - (if (controlsWidth > 0) controlsWidth + gap else 0) - credit.width else width - creditMargin - credit.width, height - credit.height)
+        val creditX = width - creditMargin - (credit?.width ?: 0) - if ((wide || oneRow) && !raised && controlsWidth > 0) controlsWidth + gap else 0
+        val creditY = free - (credit?.height ?: 0)
+        put(creditSlot, credit, creditX, creditY)
         put(Slot.LEGEND, legend, if (wide && pillLow) margin + pillRoom else margin, legendY)
         fun stepAside(over: IntRect, slots: List<Slot>) {
             val covered = slots.filter { slot -> at[slot]?.let { (p, xy) -> over.overlaps(IntRect(xy, IntSize(p.width, p.height))) } == true }
@@ -449,8 +513,15 @@ private class OverlayPolicy(
             // Open, the pill may need the place of others. They step aside until it folds.
             if (field == null && Slot.WINDOW !in hidden) stepAside(IntRect(IntOffset(margin, pillY), IntSize(pill.width, pill.height)), UNDER_PILL)
         }
-        // The open search needs its place more than any other but the credit, which it leaves free.
-        if (field != null && search != null) stepAside(IntRect(IntOffset(margin, 0), IntSize(search.width, search.height)), Slot.entries - Slot.SEARCH - Slot.CREDIT)
+        if (field != null) {
+            // The open search needs its place more than any other but the credit, which it leaves free.
+            val others = Slot.entries - Slot.SEARCH - creditSlot
+            if (search != null) stepAside(IntRect(IntOffset(margin, 0), IntSize(search.width, search.height)), others)
+            if (raised) {
+                if (credit != null) stepAside(IntRect(IntOffset(creditX, creditY), IntSize(credit.width, credit.height)), others)
+                stepAside(IntRect(0, free, width, height), others)
+            }
+        }
         onHidden(hidden)
 
         return layout(width, height) {
