@@ -55,11 +55,20 @@ class HistoryDeriverTest {
 
     private class Store : ArchiveStore {
         val files = HashMap<ArchiveKey, ByteArray>()
+
+        /** The file whose close fails after its rows were read. */
+        var failsOnClose: String? = null
         override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(files.getValue(key))
+        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+            val bytes = ByteArrayReader(files.getValue(key))
+            if (key.name != failsOnClose) return bytes
+            return object : ByteReader by bytes {
+                override fun close(): Unit = throw IllegalStateException("lost")
+            }
+        }
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = files.keys.filter { thing == null || it.thing == thing }
     }
@@ -352,6 +361,36 @@ class HistoryDeriverTest {
                 assertTrue(days.rows.single().dailyFile != null)
                 assertEquals(0, deriver.deriveStale().daysRebuilt)
             }
+        }
+    }
+
+    @Test
+    fun aDayWithASourceThatFailsAfterItsRowsIsNeverCurrentAndTheNextPassReadsItAgain() = runTest {
+        withRig(Rig()) {
+            val first = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+            put(first, board, 1)
+            store.failsOnClose = first
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertNull("the day shows no row of a file that failed", days.dayPm25Rows())
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+            repeat(2) {
+                // The later file holds the same rows, and each counts once.
+                assertEquals("every pass reads the day again", 1, deriver.deriveStale().daysRebuilt)
+                assertEquals(105, days.dayPm25Rows())
+                val day = days.rows.single()
+                assertNull(day.dailyFile)
+                assertFalse(day.sourceSignature == deriver.signature(index.rows.value))
+                assertFalse(isDayFile(SEP_17))
+                assertNull(DerivedDayReader(derived, days, CoreS3Files).open(thing, SEP_17, index.rows.value))
+            }
+            val partial = days.buckets.toList()
+
+            store.failsOnClose = null
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertEquals(partial, days.buckets)
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
         }
     }
 

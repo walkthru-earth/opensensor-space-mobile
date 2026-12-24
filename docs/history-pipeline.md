@@ -384,7 +384,9 @@ about 8 MB instead of 20 MB without row checks and at about 9 MB with the instal
 columns packed in blocks of two byte whole numbers, floats or doubles, whichever holds every value exactly.
 The checks read them in place through `RowValues`. The keys that find duplicate rows are cleared before the
 first hour is written. A source that cannot be reopened, or whose row count changed, fails the
-daily file and is listed in `failedSources`. Row keys use a 64-bit hash with exact comparison
+daily file and is listed in `failedSources`. A source that fails after some of its rows were counted makes
+the pass read the other sources again without it, so the tiers never hold a part of a file, and a copy of its
+rows in another file counts. Row keys use a 64-bit hash with exact comparison
 of the identity fields on collisions. Primitive timeline arrays preserve source order on ties. Every UTC row of the day from the verified files is time-ordered and de-duplicated, with
 **one row group per UTC hour**. Columns: union of sources + `source_file_index` (INT32 into the manifest's `sources`). UTC instants are
 written as `TIMESTAMP(MICROS, UTC)`, whatever the source stored, so a day that mixes older NANOS files and current MICROS files still has one
@@ -599,7 +601,9 @@ in tiers, daily output and raw chart fallback, including fractional chart window
 identities with conflicting payloads resolve the same way everywhere.
 
 Both phones keep the tiers in Room (`metric_bucket`) and read them through `RoomHistoryTiers`. A
-failed daily file keeps its tiers under the `:no-daily-file` signature, so the next pass retries it.
+failed daily file keeps its tiers under the `:no-daily-file` signature, so the next pass retries it. A day with
+a source that could not be read is kept the same way. Its rows are missing from the tiers, so its coverage is
+lower, until a later pass reads the file.
 
 The host benchmark and its fixed synthetic corpus are documented in
 [`tools/history-benchmark`](../tools/history-benchmark/README.md). Its timing and allocation
