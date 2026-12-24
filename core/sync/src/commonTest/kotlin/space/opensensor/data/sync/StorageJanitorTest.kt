@@ -38,7 +38,6 @@ class StorageJanitorTest {
             StorageRole.Partials to "$base/archive-partial",
             StorageRole.ClockAnchors to "$base/clock-anchors",
             StorageRole.Derived to "$base/derived/v1",
-            StorageRole.LegacyDerived to "$base/files/derived/v1",
             StorageRole.Temp to "$base/storage-tmp",
             StorageRole.Exports to "$base/cache/export",
         ),
@@ -112,7 +111,6 @@ class StorageJanitorTest {
         val hour = 60L * 60_000L
         val oldTemp = "$base/storage-tmp/.ostmp-old.tmp"
         val liveTemp = "$base/storage-tmp/.ostmp-live.tmp"
-        val legacyDerived = "$base/derived/v1/$known/.derived-123.parquet"
         val dayFile = "$base/derived/v1/$known/2026-10-01.parquet"
         val oldRun = "$base/cache/export/run-old"
         val freshRun = "$base/cache/export/run-fresh"
@@ -124,7 +122,6 @@ class StorageJanitorTest {
         val clockTemp = "$base/clock-anchors/$known/.clock-1.tmp"
         tree.file(oldTemp, now - 2 * hour)
         tree.file(liveTemp, now - 10 * 60_000L)
-        tree.file(legacyDerived, now - 2 * hour)
         tree.file(dayFile, now - hour)
         tree.dir(oldRun, now - 2 * hour)
         tree.file("$oldRun/a.zip", now - 2 * hour)
@@ -138,7 +135,7 @@ class StorageJanitorTest {
 
         val report = janitor(tree, store, index, testScheduler).run()
 
-        assertEquals(2, report.tempsSwept)
+        assertEquals(1, report.tempsSwept)
         assertEquals(1, report.exportsSwept)
         assertEquals(2, report.partialsSwept)
         assertEquals(1, report.partialsKept)
@@ -147,7 +144,7 @@ class StorageJanitorTest {
         assertEquals(0, report.refused)
         assertEquals(0, report.failures)
 
-        val gone = setOf(oldTemp, legacyDerived, oldRun, strangerPartial, stalePartial)
+        val gone = setOf(oldTemp, oldRun, strangerPartial, stalePartial)
         assertEquals(gone, tree.deleted.toSet())
         for (kept in listOf(liveTemp, dayFile, freshRun, freshPartial, freshMeta, archived, clockTemp)) {
             assertTrue(kept in tree.entries, "kept $kept")
@@ -387,43 +384,20 @@ class StorageJanitorTest {
     }
 
     @Test
-    fun theLegacyDerivedRootIsRemovedWhole() = runTest {
-        val tree = FakeTree()
-        val durable = tree.durable()
-        val legacy = "$base/files/derived/v1"
-        tree.dir("$legacy/$known", now)
-        tree.file("$legacy/$known/2026-10-01.parquet", now)
-        tree.file("$legacy/$known/manifest.json", now)
-
-        val report = janitor(tree, MemoryArchiveStore(), MemoryArchiveIndex(), testScheduler).run()
-
-        assertEquals(1, report.legacyDerivedSwept)
-        assertEquals(0, report.refused)
-        assertEquals(0, report.failures)
-        // One delete of the root itself, never of anything below a Durable root.
-        assertEquals(listOf(legacy), tree.deleted)
-        assertTrue(tree.entries.keys.none { it.startsWith("$legacy/") })
-        for (path in durable) assertTrue(path in tree.entries, "kept $path")
-
-        // A second run finds nothing left to remove.
-        assertEquals(0, janitor(tree, MemoryArchiveStore(), MemoryArchiveIndex(), testScheduler).run().legacyDerivedSwept)
-    }
-
-    @Test
-    fun aLegacyDerivedRootInsideTheArchiveIsRefused() = runTest {
+    fun aTempRootInsideTheArchiveIsRefused() = runTest {
         val unsafe = StorageRoots(
             mapOf(
                 StorageRole.Archive to "$base/archive",
-                StorageRole.LegacyDerived to "$base/archive/derived/v1",
+                StorageRole.Temp to "$base/archive/storage-tmp",
             ),
         )
         val tree = FakeTree()
-        tree.file("$base/archive/derived/v1/$known/2026-10-01.parquet", 0L)
+        tree.file("$base/archive/storage-tmp/.ostmp-old.tmp", 0L)
         val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now })
 
         val report = janitor.run()
 
-        assertEquals(0, report.legacyDerivedSwept)
+        assertEquals(0, report.tempsSwept)
         assertEquals(1, report.refused)
         assertTrue(tree.deleted.isEmpty())
     }

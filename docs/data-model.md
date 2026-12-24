@@ -251,17 +251,36 @@ than the session's INFO, so a file is never collected under a thing it does not 
 silently reparent old files or relabel their rows as the current generation. Collection routing and history interpretation must preserve that distinction
 ([canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md#phone-sync-algorithm)).
 
-No destructive fallback. Every version's JSON is exported to `core/database/schemas/`. Token encryption does
-not change the SQL schema: `SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
+No destructive fallback. Every version's JSON is exported to `core/database/schemas/`, and every step from
+version 1 stays, since published builds go back to version 1 and a phone can still be on an old one. A version
+with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (`Migration7To8`) clears every
+`lanToken` that is not `enc1` ciphertext, with its `lanPort`, and overwrites the freed bytes. No other row changes.
+The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
+with it over Wi-Fi, and Bluetooth sync keeps working.
+
+What a person would lose with the database file, and where it comes back from:
+
+| Lost | Comes back |
+| --- | --- |
+| Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
+| Known sensors, names and last seen times | Connect to each sensor again |
+| Auto-sync and wake when nearby | Set them again |
+| LAN tokens on Android | The next bonded Bluetooth session |
+| Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
+| Earlier Thing IDs of a sensor, sync times and the source of each file | Never. Files keep their own Thing ID in their path |
+| Files marked as removed | Never, so sync can download them again |
+
+Archive files, clock anchors, settings, nicknames, iOS Keychain tokens and system Bluetooth bonds are not in
+the database. Neither is the upload switch. It is `up.on` on the board, so a board that uploads keeps
+uploading until the owner turns it off on that board. The app never sends `up.on=0` on its own.
+
+`SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
 non-exportable Android Keystore key. Row reads return the ciphertext unchanged, so ViewModels never
 hold plaintext, and an upsert of a read row stores the same ciphertext again. Only
-`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. On first launch after upgrade,
-existing 64-character plaintext values are encrypted in place before the scheduler or event triggers
-start; a dedicated `LanTokenMigration` binding avoids casting the DAO implementation. A marker in
-`noBackupFilesDir` makes that migration idempotent without putting key state into backup. If an
+`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. If an
 encrypted value cannot be authenticated (`AEADBadTagException`, also the result when the key was
 regenerated, for example after device-to-device transfer), its key was permanently invalidated, or it
-has malformed `enc1` framing, `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
+is not a well formed `enc1` value (a plaintext value is not one), `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
 the device and settings, and returns no credential until a later bonded BLE session refreshes it. A
 transient `KeyStoreException` or `UnrecoverableKeyException` propagates and keeps the credential.
 Unrelated crypto, programming and database failures also propagate.
@@ -324,7 +343,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Class | Directories | Janitor |
 | --- | --- | --- |
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
-| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`) | old derived temps, a `derived/` left in `filesDir` or Application Support by an older build (removed whole), then the derived quota |
+| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`) | the derived quota |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
 | Settings | `datastore/` | never deletes |
 
@@ -353,8 +372,8 @@ what is left after the map cap and the 16 MiB block cap (`derivedQuotaWithin`). 
 (`derived_quota_bytes`, `map_cache_bytes`, `SettingsRepository.setRetention`), and a missing or negative
 value reads as the default. Both apps read the derived quota from it at each enforcement and the map cap
 once at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
-oldest written first, until their total is under the cap, and keeps the manifests. A manifest, a temp
-or a file an older build left never counts, so it cannot hold the total over the cap. A missing day
+oldest written first, until their total is under the cap, and keeps the manifests. Any other
+file, a manifest included, never counts, so it cannot hold the total over the cap. A missing day
 file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
 and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
 the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
@@ -366,11 +385,8 @@ then lists and zips the day files inside
 fails to build is not listed, a day an older app built and a waiting file still holds is left out
 (`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
-no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
-are never read or exported, and the quota skips them. The History cache size in Settings counts
-them, so Clear History cache removes them with the day files (`DerivedQuota.clear`), and iOS may purge
-them with the rest of Caches before that. There is no startup migration (owner decision 14, no backward
-compatibility).
+no manifest alone (#395). Clear History cache deletes every file under `derived/v1` but the
+manifests, whatever wrote it, while the quota only ever evicts day files.
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt
@@ -413,7 +429,7 @@ flowchart LR
   DB --> T["Device-to-device transfer"]
   AR["archive/"] --> T
   AP["archive-partial/"] -.excluded.-> X[( )]
-  KEY["Android Keystore key + noBackup marker"] -.never backed up.-> X
+  KEY["Android Keystore key"] -.never backed up.-> X
 ```
 
 Cloud backup excludes the complete Room database: Android extraction rules cannot redact one column,

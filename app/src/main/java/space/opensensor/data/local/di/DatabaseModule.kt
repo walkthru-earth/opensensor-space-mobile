@@ -27,7 +27,6 @@ import space.opensensor.data.local.database.openAppDatabase
 import space.opensensor.data.local.security.LanCredentialStore
 import space.opensensor.data.local.security.LanTokenCipher
 import space.opensensor.data.local.security.LanTokenCipherContract
-import space.opensensor.data.local.security.LanTokenMigration
 import space.opensensor.data.local.security.SecureKnownDeviceDao
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.ThingPlaces
@@ -51,9 +50,6 @@ class DatabaseModule {
 
     @Provides
     fun provideLanCredentialStore(dao: SecureKnownDeviceDao): LanCredentialStore = dao
-
-    @Provides
-    fun provideLanTokenMigration(dao: SecureKnownDeviceDao): LanTokenMigration = dao
 
     @Provides
     fun provideArchivedFileDao(db: AppDatabase): ArchivedFileDao = db.archivedFileDao()

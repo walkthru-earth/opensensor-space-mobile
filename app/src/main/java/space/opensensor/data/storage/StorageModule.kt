@@ -58,7 +58,6 @@ object StorageModule {
                 StorageRole.Index to context.getDatabasePath("opensensor.db").absoluteFile.parentFile!!.path,
                 StorageRole.ClockAnchors to File(files, "clock-anchors").path,
                 StorageRole.Derived to File(cache, ArchiveLayout.DERIVED).path,
-                StorageRole.LegacyDerived to File(files, "derived").path,
                 StorageRole.Partials to File(files, ArchiveLayout.PARTIAL).path,
                 StorageRole.Temp to File(files, AtomicFiles.TEMP_DIR).path,
                 StorageRole.Exports to File(cache, "export").path,

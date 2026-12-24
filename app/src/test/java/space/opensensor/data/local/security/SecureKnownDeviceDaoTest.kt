@@ -82,29 +82,17 @@ class SecureKnownDeviceDaoTest {
     }
 
     @Test
-    fun `migration encrypts plaintext before marking complete`() = runTest {
-        val first = device("ab".repeat(32))
-        val second = device(null, address = SECOND_ADDRESS)
-        val cipher = FakeTokenCipher(migrationNeeded = true)
-        val delegate = FakeKnownDeviceDao(first, second)
-        val secure = SecureKnownDeviceDao(delegate, cipher)
+    fun `a stored plaintext token is rejected as malformed, cleared and never named`() = runTest {
+        val token = "ab".repeat(32)
+        val original = device(token, autoSync = true)
+        val delegate = FakeKnownDeviceDao(original)
+        val secure = SecureKnownDeviceDao(delegate, LanTokenCipher())
 
-        secure.migratePlaintextTokens()
+        val error = assertThrows(IllegalArgumentException::class.java) { LanTokenCipher().decrypt(token) }
+        assertFalse("the error must not carry the token", error.toString().contains(token))
 
-        assertTrue(delegate.rows.first { it.address == ADDRESS }.lanToken!!.startsWith("enc1:"))
-        assertEquals(47390, delegate.rows.first { it.address == ADDRESS }.lanPort)
-        assertEquals(listOf("encrypt", "mark"), cipher.events)
-        assertTrue(cipher.markedComplete)
-    }
-
-    @Test
-    fun `migration failure is not marked complete`() = runTest {
-        val cipher = FakeTokenCipher(migrationNeeded = true).apply { encryptFailure = IllegalStateException("write failed") }
-        val secure = SecureKnownDeviceDao(FakeKnownDeviceDao(device("ab".repeat(32))), cipher)
-
-        assertThrows(IllegalStateException::class.java) { runTest { secure.migratePlaintextTokens() } }
-
-        assertFalse(cipher.markedComplete)
+        assertEquals("no credential, so the next bonded session asks for a new one", null, secure.lanCredential(ADDRESS))
+        assertEquals("only the token and port go", original.copy(lanToken = null, lanPort = null), delegate.rows.single())
     }
 
     @Test
@@ -193,10 +181,9 @@ class SecureKnownDeviceDaoTest {
 
     private fun device(
         token: String?,
-        address: String = ADDRESS,
         autoSync: Boolean = false,
     ) = KnownDevice(
-        address = address,
+        address = ADDRESS,
         name = "OS-test",
         thing = "thing",
         deviceId = "device",
@@ -209,17 +196,12 @@ class SecureKnownDeviceDaoTest {
         companionAssociationId = 7,
     )
 
-    private class FakeTokenCipher(
-        private val migrationNeeded: Boolean = false,
-    ) : LanTokenCipherContract {
+    private class FakeTokenCipher : LanTokenCipherContract {
         var encryptFailure: Throwable? = null
         var decryptFailure: Throwable? = null
         var decrypts = 0
-        var markedComplete = false
-        val events = mutableListOf<String>()
 
         override fun encrypt(tokenHex: String): String {
-            events += "encrypt"
             encryptFailure?.let { throw it }
             return if (tokenHex.startsWith("enc1:")) tokenHex else "enc1:$tokenHex"
         }
@@ -228,13 +210,6 @@ class SecureKnownDeviceDaoTest {
             decrypts++
             decryptFailure?.let { throw it }
             return stored.removePrefix("enc1:")
-        }
-
-        override fun migrationRequired(): Boolean = migrationNeeded
-
-        override fun markMigrationComplete() {
-            events += "mark"
-            markedComplete = true
         }
     }
 
@@ -300,6 +275,5 @@ class SecureKnownDeviceDaoTest {
 
     companion object {
         private const val ADDRESS = "00:11:22:33:44:55"
-        private const val SECOND_ADDRESS = "00:11:22:33:44:66"
     }
 }

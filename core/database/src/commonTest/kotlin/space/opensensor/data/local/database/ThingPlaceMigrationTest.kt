@@ -38,7 +38,7 @@ class ThingPlaceMigrationTest {
         try {
             assertEquals(listOf(ThingPlace("thing-a", "8828308281fffff", 42, moving = false)), RoomThingPlaces(db.thingPlaceDao()).observeAll().first())
             val version = db.useReaderConnection { c -> c.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0) } }
-            assertEquals(7L, version)
+            assertEquals(8L, version)
         } finally {
             db.close()
         }
