@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -29,6 +30,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -447,7 +449,9 @@ class MapOverlayLayoutTest {
 
     @Test
     fun backAndEscapeCloseAnOpenSearchFirst() {
-        for (escape in listOf(false, true)) {
+        // On an iPhone the Escape key of a text field arrives as its focus being released.
+        for (way in listOf("back", "escape", "released focus")) {
+            val escape = way != "back"
             runComposeUiTest {
                 var left = 0
                 val input = DirectNavigationEventInput()
@@ -455,19 +459,38 @@ class MapOverlayLayoutTest {
                     override val navigationEventDispatcher = NavigationEventDispatcher(onBackCompletedFallback = { left++ }).also { it.addInput(input) }
                 }
                 lateinit var mode: InputModeManager
+                lateinit var focus: FocusManager
                 searching = true
                 setContent {
                     mode = LocalInputModeManager.current
+                    focus = LocalFocusManager.current
                     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) { Scene(Setup(412, 700, 1f)) }
                 }
                 runOnIdle { mode.requestInputMode(InputMode.Keyboard) }
                 val field = onNode(SemanticsMatcher("search field") { SemanticsActions.SetText in it.config })
                 field.assertIsFocused()
-                if (escape) field.performKeyInput { pressKey(Key.Escape) } else runOnIdle { input.backCompleted() }
+                when (way) {
+                    "back" -> runOnIdle { input.backCompleted() }
+                    "escape" -> field.performKeyInput { pressKey(Key.Escape) }
+                    else -> runOnIdle { focus.clearFocus(force = true) }
+                }
                 waitForIdle()
-                assertFalse(searching, "escape $escape leaves the search open")
+                assertFalse(searching, "$way leaves the search open")
                 assertEquals(0, left)
                 if (escape) onNodeWithContentDescription("Search places").assertIsFocused()
+                // Opened with a key, the focus goes from the button to the field and the search stays open.
+                if (escape) {
+                    onNodeWithContentDescription("Search places").performKeyInput { pressKey(Key.Enter) }
+                    waitForIdle()
+                    field.assertIsFocused()
+                    field.performKeyInput { pressKey(Key.Tab) }
+                    waitForIdle()
+                    assertTrue(searching, "a tab closed the search")
+                    runOnIdle { input.backCompleted() }
+                    waitForIdle()
+                    assertFalse(searching)
+                    assertEquals(0, left)
+                }
                 runOnIdle { input.backCompleted() }
                 assertEquals(1, left)
             }

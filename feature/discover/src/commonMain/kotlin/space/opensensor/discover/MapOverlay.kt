@@ -229,6 +229,10 @@ internal fun MapOverlay(
         onBackCompleted = { onSearching(false) },
     )
     var escaped by remember { mutableStateOf(false) }
+    val escape = {
+        escaped = true
+        onSearching(false)
+    }
     LaunchedEffect(searching) {
         // Whoever closes the search with a key goes on from its button.
         if (!searching && escaped) runCatching { focus.getValue(Slot.SEARCH).requestFocus() }
@@ -253,6 +257,7 @@ internal fun MapOverlay(
                     open = searching,
                     onOpenChange = onSearching,
                     onPlace = onPlace,
+                    modifier = if (searching) textFieldEscape(escape) else Modifier,
                     noMatches = { text -> DiscoverStateMessage(text, PeacockExpression.CONFUSED, Modifier.padding(16.dp)) },
                 )
             }
@@ -289,14 +294,7 @@ internal fun MapOverlay(
             }
         },
         modifier = modifier.fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                val close = searching && event.key == Key.Escape
-                if (close && event.type == KeyEventType.KeyDown) {
-                    escaped = true
-                    onSearching(false)
-                }
-                close
-            }
+            .onEscapeKey(enabled = searching, escape)
             .onGloballyPositioned { underMap = it.findRootCoordinates().size.height - it.positionInRoot().y.roundToInt() - it.size.height }
             .layout { measurable, constraints ->
                 policy.mapHeight = constraints.maxHeight
@@ -309,6 +307,13 @@ internal fun MapOverlay(
             .padding(top = FloatingControl.Inset, bottom = peek + FloatingControl.MinSpacing),
         measurePolicy = policy,
     )
+}
+
+/** Calls [onEscape] for the Escape key inside this node, whichever of its controls has the focus. */
+private fun Modifier.onEscapeKey(enabled: Boolean, onEscape: () -> Unit): Modifier = onPreviewKeyEvent { event ->
+    val escape = enabled && event.key == Key.Escape
+    if (escape && event.type == KeyEventType.KeyDown) onEscape()
+    escape
 }
 
 /** The controls over the map, in the order a screen reader goes through them. One of the two credits shows at a time. */
