@@ -6,6 +6,7 @@ import space.opensensor.model.Capability
 import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.DiscoverColumn
+import space.opensensor.model.LocalizedText
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowFormula
@@ -14,7 +15,7 @@ import space.opensensor.model.Thing
 import space.opensensor.publicfeed.DiscoverCollection
 
 /**
- * The air family, what it adds to the generic core through [DerivedMetricProvider]. It finds its
+ * The air family, what it adds to the generic core through [SensorFamily]. It finds its
  * columns by `opensensor:property` ([AirColumns]), never by name, so any board that declares those
  * properties gets it with no app change. A template that stores a Plantower CF=1 PM2.5 and RH gets the
  * US EPA corrected PM2.5 ([EpaPm25Correction], #92), a corrected view of its PM2.5 that shares its
@@ -58,7 +59,7 @@ object AirFamily : SensorFamily {
             unitLabel = null,
             derived = Derivation(listOf(cf1.name, rh.name), EPA_METHOD),
         )
-        return listOf(DerivedMetric(corrected, label = "PM2.5 corrected", formula = EpaFormula, viewOf = air.pm25.name))
+        return listOf(DerivedMetric(corrected, label = CORRECTED_LABEL, formula = EpaFormula, viewOf = air.pm25.name))
     }
 
     /**
@@ -102,6 +103,9 @@ object AirFamily : SensorFamily {
         val pm25 = datastream(air.pm25.name) ?: return false
         return pm25.scale?.id == WhoGuidelines.PM25.id && pm25.datastream.role == Role.PHYSICAL_MEASUREMENT && pm25.datastream.liveKey in live.keys
     }
+
+    /** The words of `pm25_corrected` in `:ui:designsystem`, which every chart and card shows. */
+    private val CORRECTED_LABEL = LocalizedText(mapOf("en" to "PM2.5 corrected", "ar" to "PM2.5 مصحح"))
 
     private object EpaFormula : RowFormula {
         override fun valueOf(primary: Double, second: Double?): Double? = EpaPm25Correction.correct(primary, second)

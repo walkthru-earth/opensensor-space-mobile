@@ -15,6 +15,7 @@ import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.SecretNeedsBluetoothException
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.CollectionState
@@ -288,6 +289,10 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceUploadControllerTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private fun TestScope.controller(source: UploadSource, level: DetailLevel = DetailLevel.DETAILED): DeviceConfigController {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S })

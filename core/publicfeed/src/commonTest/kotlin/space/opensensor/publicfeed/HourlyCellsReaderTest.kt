@@ -7,6 +7,7 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.data.history.parquet.SourceId
+import space.opensensor.family.air.AirFamily
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,6 +18,10 @@ import kotlin.test.assertTrue
  * (`com.uber:h3` on the JVM, the H3 C library on iOS). Vectors come from Python `h3` 4.5.0.
  */
 class HourlyCellsReaderTest {
+    init {
+        AirFamily.install()
+    }
+
     private val h3 = platformH3Grid()
 
     @Test

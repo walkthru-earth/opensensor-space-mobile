@@ -10,10 +10,12 @@ import space.opensensor.model.Capability
 import space.opensensor.model.Datastream
 import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
-import space.opensensor.model.DerivedMetricProvider
+import space.opensensor.model.LaunchCheck
+import space.opensensor.model.LocalizedText
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowFormula
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +26,10 @@ import kotlin.test.assertTrue
 
 /** A board with no PM columns builds metrics, a catalog and capabilities without any air metric. */
 class NonAirBoardTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val probe = BoardTemplate(
         key = TemplateKey("cd".repeat(32), desc = "ef".repeat(32)),
         id = "soil-probe-v1",
@@ -51,15 +57,15 @@ class NonAirBoardTest {
     }
 
     /** A soil family provider with a temperature compensated view of the stored moisture, named [id]. */
-    private fun soilProvider(id: String = "soil_moisture_compensated") = DerivedMetricProvider { template ->
-        val moisture = template.datastream("soil_moisture_percent") ?: return@DerivedMetricProvider emptyList()
+    private fun soilProvider(id: String = "soil_moisture_compensated") = SensorFamily { template ->
+        val moisture = template.datastream("soil_moisture_percent") ?: return@SensorFamily emptyList()
         val view = moisture.copy(name = id, liveKey = null, derived = Derivation(listOf("soil_moisture_percent", "soil_temperature_c"), "test-compensation"))
-        listOf(DerivedMetric(view, label = "Soil moisture compensated", formula = RowFormula { m, _ -> m }, viewOf = "soil_moisture_percent"))
+        listOf(DerivedMetric(view, label = LocalizedText.of("Soil moisture compensated"), formula = RowFormula { m, _ -> m }, viewOf = "soil_moisture_percent"))
     }
 
     @Test
     fun `a non air view is raw or corrected on its own property`() {
-        val metrics = Metrics.of(probe, providers = listOf(soilProvider()))
+        val metrics = Metrics.of(probe, families = listOf(soilProvider()))
         val view = metrics.single { it.derived }
         val stored = metrics.single { it.id == "soil_moisture_percent" }
         assertEquals(Basis.CORRECTED, view.basis)
@@ -68,50 +74,74 @@ class NonAirBoardTest {
         assertEquals("soil_moisture_percent", stored.property)
     }
 
-    @Test
-    fun `a derived id that repeats a stored column is refused`() {
-        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(soilProvider("soil_temperature_c"))) }
+    /** A family with one row check, under [named] or the default key, that judges [column]. */
+    private fun checks(rules: String, column: String, named: String = rules) = object : SensorFamily {
+        override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
+
+        override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOf(if (named == rules) Check(rules, column) else NamedCheck(rules, column, named))
+    }
+
+    private class NamedCheck(rules: String, column: String, override val key: String) : RowCheck by Check(rules, column)
+
+    private class Check(override val id: String, column: String) : RowCheck {
+        override val columns = listOf(column)
+        override val judged = setOf(column)
+
+        override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
     }
 
     @Test
-    fun `two providers deriving one id are refused`() {
-        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(soilProvider(), soilProvider())) }
+    fun `a board whose column has the id of a derived metric keeps the derived one`() {
+        val metrics = Metrics.of(probe, families = listOf(soilProvider("soil_temperature_c")))
+        assertEquals(listOf("soil_temperature_c", "soil_moisture_percent"), metrics.map { it.id })
+        assertTrue(metrics.first().derived)
     }
 
     @Test
-    fun `two providers with their own view of one column are refused`() {
-        val error = assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(soilProvider("a"), soilProvider("b"))) }
-        assertTrue("the corrected view of soil_moisture_percent" in error.message.orEmpty(), error.message)
+    fun `where two families claim one metric of a board the first keeps it`() {
+        assertEquals(1, Metrics.of(probe, families = listOf(soilProvider(), soilProvider())).count { it.derived })
+        val views = Metrics.of(probe, families = listOf(soilProvider("a"), soilProvider("b"))).filter { it.derived }
+        assertEquals(listOf("a"), views.map { it.id }, "one corrected view of a column")
     }
 
     @Test
-    fun `two providers deriving one id on different boards are refused`() {
-        fun only(id: String) = DerivedMetricProvider { t -> if (t.id == id) soilProvider().derive(t) else emptyList() }
+    fun `families that clash on a bundled board fail at launch`() {
+        fun clash(vararg families: SensorFamily) = assertFailsWith<IllegalArgumentException> { Metrics.requireNoClash(listOf(probe), families.toList()) }
+        clash(soilProvider(), soilProvider())
+        clash(soilProvider("a"), soilProvider("b"))
+        clash(soilProvider("soil_temperature_c"))
+        clash(checks("one", "soil_moisture_percent"), checks("two", "soil_moisture_percent"))
+        clash(checks("one", "soil_moisture_percent", named = "a"), checks("two", "soil_temperature_c", named = "a"))
+        Metrics.requireNoClash(listOf(probe), listOf(soilProvider(), checks("one", "soil_moisture_percent"), checks("two", "soil_temperature_c")))
+
+        // One id from two families on two boards.
         val other = probe.copy(key = TemplateKey("ab".repeat(32), desc = "ef".repeat(32)), id = "other-probe")
-        assertFailsWith<IllegalArgumentException> { Metrics.catalogOf(listOf(probe, other), listOf(only(probe.id), only(other.id))) }
-        assertEquals(1, Metrics.catalogOf(listOf(probe, other), listOf(soilProvider())).count { it.derived })
+        fun only(id: String) = SensorFamily { t -> if (t.id == id) soilProvider().derive(t) else emptyList() }
+        assertFailsWith<IllegalArgumentException> { Metrics.requireNoClash(listOf(probe, other), listOf(only(probe.id), only(other.id))) }
     }
 
     @Test
-    fun `two providers that judge one column or share a check key are refused`() {
-        fun checks(key: String, column: String) = object : DerivedMetricProvider {
-            override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
-
-            override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOf(
-                object : RowCheck {
-                    override val id = "$key-1"
-                    override val key = key
-                    override val columns = listOf(column)
-                    override val judged = setOf(column)
-
-                    override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
-                },
-            )
+    fun `a read before launch fails in tests and not in a release build`() {
+        try {
+            Metrics.installed = null
+            assertFailsWith<IllegalStateException> { Metrics.families }
+            LaunchCheck.strict = false
+            assertEquals(emptyList(), Metrics.families)
+        } finally {
+            LaunchCheck.strict = true
+            AirFamily.install()
         }
-        val first = checks("a", "soil_moisture_percent")
-        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(first, checks("b", "soil_moisture_percent"))) }
-        assertFailsWith<IllegalArgumentException> { Metrics.of(probe, providers = listOf(first, checks("a", "soil_temperature_c"))) }
-        assertEquals("b", Metrics.of(probe, providers = listOf(first, checks("b", "soil_temperature_c"))).single { it.id == "soil_temperature_c" }.check?.key)
+    }
+
+    @Test
+    fun `where two families check one column or share a key the first keeps it`() {
+        fun keyOf(column: String, vararg families: SensorFamily) = Metrics.of(probe, families = families.toList()).single { it.id == column }.check?.key
+        val first = checks("one", "soil_moisture_percent", named = "a")
+        assertEquals("a", keyOf("soil_moisture_percent", first, checks("two", "soil_moisture_percent", named = "b")))
+        assertEquals(null, keyOf("soil_temperature_c", first, checks("two", "soil_temperature_c", named = "a")))
+        assertEquals("b", keyOf("soil_temperature_c", first, checks("two", "soil_temperature_c", named = "b")))
+        // Checks that name no key never share one.
+        assertEquals("two", keyOf("soil_temperature_c", checks("one", "soil_moisture_percent"), checks("two", "soil_temperature_c")))
     }
 
     @Test

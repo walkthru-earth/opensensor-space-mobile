@@ -11,7 +11,7 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
 import space.opensensor.model.DerivedMetric
-import space.opensensor.model.DerivedMetricProvider
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,13 +94,13 @@ class DeviceCapabilitiesTest {
     @Test
     fun `providers run on every resolved thing`() {
         val probe = Capability("probe")
-        val provider = object : DerivedMetricProvider {
+        val provider = object : SensorFamily {
             override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
 
             override fun capabilitiesOf(thing: Thing) = setOf(probe)
         }
         val template = assertNotNull(BundledCatalog.template(waveshareDict))
-        assertTrue(probe in DeviceCapabilities.capabilitiesOf(Thing.join("t", template), proto = 3, providers = listOf(provider)))
-        assertEquals(setOf(Capability.CONFIG), DeviceCapabilities.capabilitiesOf(null, proto = 3, providers = listOf(provider)))
+        assertTrue(probe in DeviceCapabilities.capabilitiesOf(Thing.join("t", template), proto = 3, families = listOf(provider)))
+        assertEquals(setOf(Capability.CONFIG), DeviceCapabilities.capabilitiesOf(null, proto = 3, families = listOf(provider)))
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.DiscoverColumn
 import space.opensensor.model.H3Cell
+import space.opensensor.model.LaunchCheck
 import space.opensensor.model.Scale
 import space.opensensor.model.ThingCollection
 import kotlin.concurrent.Volatile
@@ -204,12 +205,14 @@ class DiscoverCollection private constructor(
         /**
          * The Collection the app's families ship, for a feed that has no Collection (the
          * OpenAQ manifest feed). It names no scale until an app entry point installs
-         * the families' columns ([installBundled]).
+         * the families' columns ([installBundled]), see [LaunchCheck].
          */
-        val BUNDLED: DiscoverCollection get() = bundled
+        val BUNDLED: DiscoverCollection get() = LaunchCheck.installedOr(bundled, "DiscoverCollection", NONE)
+
+        private val NONE = bundledOf(emptyList())
 
         @Volatile
-        private var bundled: DiscoverCollection = bundledOf(emptyList())
+        private var bundled: DiscoverCollection? = null
 
         /**
          * Makes [columns], those of every family of the app, the [BUNDLED] Collection. Two columns with one

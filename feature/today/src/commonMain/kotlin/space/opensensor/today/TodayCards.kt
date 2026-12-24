@@ -63,6 +63,7 @@ import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.describe
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.nowEpochMillis
 import space.opensensor.designsystem.peacockExpressionFor
@@ -479,7 +480,7 @@ internal fun EnvironmentCard(
 internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: DetailLevel, modifier: Modifier = Modifier) {
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Eyebrow(stringResource(Res.string.today_so_far), heading = true)
-        today?.let { FitText(it.metric.basis?.let { basis -> pm25Label(basis, it.metric.sensorName) } ?: it.metric.label(preferredLanguage()), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        today?.let { FitText(metricLabel(it.metric), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
         if (today == null) {
             // The Clock card is Developer only, so every level reads here why no timed readings show yet.

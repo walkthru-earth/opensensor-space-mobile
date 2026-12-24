@@ -125,7 +125,7 @@ ios/App/          Xcode app · Swift adapters for Core Bluetooth, sockets, Bonjo
 ios/shared/       iOS only Kotlin · AppRoot hosts the shared screens, bridges to the Swift adapters
 build-logic/      convention plugins and the verify gates
 
-core/model/       BoardTemplate, Datastream, AppProfile, Thing, H3Cell, bundled templates and profiles
+core/model/       BoardTemplate, Datastream, AppProfile, Thing, H3Cell, bundled templates and registries
 core/protocol/    contract mirror · UUIDs, frames, CONFIG, LAN framing, JSON, PAR1 and CRC-32 verify
 core/parquet/     own Parquet reader and writer (GeoParquet 2.0, codec SPI) · test fixtures
 core/net/         HTTP range reads and the disk block cache

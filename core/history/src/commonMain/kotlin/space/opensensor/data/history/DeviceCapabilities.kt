@@ -6,8 +6,8 @@ import space.opensensor.data.protocol.LiveSample
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
-import space.opensensor.model.DerivedMetricProvider
 import space.opensensor.model.Role
+import space.opensensor.model.SensorFamily
 import space.opensensor.model.StepId
 import space.opensensor.model.Thing
 import space.opensensor.model.ThingDatastream
@@ -25,8 +25,8 @@ import space.opensensor.model.ThingDatastream
  * - [Capability.CONFIG] is protocol v2 or later: pairing, Wi-Fi, LAN and bonds can be edited.
  * - [Capability.SENSOR_IDENTITY] is a template that lists the `sensor` settings section, a board that
  *   stores the fitted sensor module's sticker (`sensor` config). The serial goes to the file footer.
- * - Every other capability is a family's ([DerivedMetricProvider.capabilitiesOf]), from the
- *   providers [Metrics] installed.
+ * - Every other capability is a family's ([SensorFamily.capabilitiesOf]), from
+ *   [Metrics.families].
  */
 data class DeviceCapabilities(
     val thing: Thing?,
@@ -68,13 +68,13 @@ data class DeviceCapabilities(
             return DeviceCapabilities(thing, capabilitiesOf(thing, proto = info.proto ?: 1))
         }
 
-        /** The capabilities of [thing] on a board speaking sync protocol [proto], with the [providers]' own. */
-        fun capabilitiesOf(thing: Thing?, proto: Int, providers: List<DerivedMetricProvider> = Metrics.providers): Set<Capability> = buildSet {
+        /** The capabilities of [thing] on a board speaking sync protocol [proto], with the [families]' own. */
+        fun capabilitiesOf(thing: Thing?, proto: Int, families: List<SensorFamily> = Metrics.families): Set<Capability> = buildSet {
             if (proto >= 2) add(Capability.CONFIG)
             if (thing == null) return@buildSet
             if (thing.template.setup.settings.any { it.id == SENSOR_SECTION }) add(Capability.SENSOR_IDENTITY)
             add(Capability.LIVE)
-            providers.forEach { addAll(it.capabilitiesOf(thing)) }
+            families.forEach { addAll(it.capabilitiesOf(thing)) }
         }
     }
 }

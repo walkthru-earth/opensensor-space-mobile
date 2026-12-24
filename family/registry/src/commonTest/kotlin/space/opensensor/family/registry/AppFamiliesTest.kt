@@ -51,6 +51,7 @@ class AppFamiliesTest {
         AppFamilies.launch(AppFamilies.FAMILIES + SoilUi)
         val wetness = Metrics.of(SoilBoard.template).single { it.id == SoilFamily.WETNESS }
         assertEquals(62.0, wetness.formula?.valueOf(0.31, null))
+        assertEquals(listOf("Soil wetness", "رطوبة التربة"), listOf(wetness.label("en"), wetness.label("ar")))
         assertEquals("https://example.org/property/soil_moisture", DiscoverCollection.BUNDLED.property("soil_moisture"))
         assertSame(SoilPresenter, soil().presenter)
 

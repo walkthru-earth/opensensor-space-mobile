@@ -45,6 +45,8 @@ Rules that hold across modules.
   registration. Both apps call `AppFamilies.launch` once (`data/di/ThingModule`, `ThingKindsIos.kt`).
   It runs `Metrics.install`, which rebuilds `MetricCatalog.shared`, `DiscoverCollection.installBundled`
   and `HeroRegistry.install`. Two families that claim one metric, Discover column or hero fail there.
+  Board data never fails, the first family keeps the claim (`Metrics.of`). A read before the launch
+  fails in tests and debug builds alone (`LaunchCheck`).
 - An Item or Collection the phone builds must equal the board's as JSON values
   (`CanonicalJson.difference`). `PublishGate` is the only caller of `FileItems.build`, and only a
   `Cleared` check carries a `Publication`.
@@ -69,7 +71,7 @@ Rules that hold across modules.
   `FirmwareTemplatesTest` compares the copy byte for byte (#261). LIVE (`LiveReading`, #185) and
   History read them. History builds each `MetricSpec` from a template datastream
   and the profile (`Metrics.of`), plus the derived metrics of each
-  `DerivedMetricProvider` (`AirFamily` for corrected PM2.5), and reads each file by the template of its
+  `SensorFamily` (`AirFamily` for corrected PM2.5), and reads each file by the template of its
   `opensensor` footer JSON (`OpenSensorFooter`, `FileTemplates`), by
   `TemplateIndex.resolve`, the same rule LIVE uses (#259). `MetricCatalog.shared.union` is every metric of the
   bundled and served templates, and only grows. History opens on a Thing's own primary.

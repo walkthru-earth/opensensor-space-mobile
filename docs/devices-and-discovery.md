@@ -31,7 +31,7 @@ host agree on names. The types live in `:core:model` unless the table says other
 | `Capability` | An open id of what a connected Thing can do (`LIVE`, `CONFIG`, `SENSOR_IDENTITY`). `DeviceCapabilities` in `:core:history` builds the set from `INFO` and the resolved Thing |
 | `ThingKind` (`:core:thing`) | One kind of Thing. It says how its Things are recognized (`Evidence`), where their data comes from (`DataSource`) and whether it may ever be published (`PublishPolicy`). `OpenSensorBoardKind` is the one kind, and `AppFamilies` lists the kinds once for both apps |
 | `Scale`, `HealthScale` | An optional interpretation of a value. A `Scale` is parsed from a Collection's `opensensor:scales`. A `HealthScale` is one a family names, such as `WhoGuidelines` in `:family:air`, with the step names of its registry scale |
-| `SensorFamily` | What a sensor family brings. Derived metrics, row checks and capabilities (`DerivedMetricProvider`), and its Discover columns. `FamilyUi` in `:feature:today` adds its hero |
+| `SensorFamily` | What a sensor family brings. Derived metrics, row checks, capabilities and Discover columns. `FamilyUi` in `:feature:today` adds its hero |
 
 Rules.
 
@@ -108,18 +108,24 @@ Rules.
 
 A family is these three parts.
 
-- A module `:family:<name>` with an object that implements `SensorFamily`. It finds its columns by
-  `opensensor:property`, derives its metrics, adds a capability to its Things and lists its
-  `discoverColumns`, each with a scale of the bundled registry or none.
-- A `FamilyPresenter` with its hero, which may delegate to `GenericPresenter` for the cards, and one
-  `FamilyUi` that ties the family, the capability and the presenter. `AirUi` is the example.
+- A module `:family:<name>`, one `include` line in `settings.gradle.kts` and a `build.gradle.kts` with
+  the plugin `opensensor.kmp.compose-feature` and a dependency on `:feature:today`. Its object implements
+  `SensorFamily`. It finds its columns by `opensensor:property`, derives its metrics with a label in
+  English and Arabic, adds a capability to its Things and lists its `discoverColumns`, each with a scale
+  of the bundled registry or none.
+- In the same module, a `FamilyPresenter` with its hero, which may delegate to `GenericPresenter` for the
+  cards, and one `FamilyUi` that ties the family, the capability and the presenter. The air family is in
+  two places. `:family:air` has the plugin `opensensor.kmp.library`, since shared UI modules and core
+  tests use its science, and so `AirUi` and `AirPresenter` are in `:feature:today`.
 - One line in `AppFamilies.FAMILIES` and one dependency in `family/registry/build.gradle.kts`. Both apps
-  read that list. Two families that claim one metric, Discover column or hero fail at launch and in
-  `AppFamiliesTest`. A Thing that fits two families gets the hero of the first.
+  read that list and need no edit.
+
+Two families that claim one metric, row check, Discover column or hero on the bundled boards fail at
+launch and in `AppFamiliesTest`. On any other board nothing fails and the first family in the list keeps
+the claim (`Metrics.of`). A Thing that fits two families gets the hero of the first.
 
 `SoilFamily` in the tests of `:family:registry` is a whole second family in one file. Some things are not
-part of the contract. A new kind of card needs a `TodayCard` entry and its case in `TodayScreen`. The label
-of a derived metric is English unless `metricLabelRes` in `:ui:designsystem` translates it. The moods on
+part of the contract. A new kind of card needs a `TodayCard` entry and its case in `TodayScreen`. The moods on
 Stations, History and Discover belong to the air family alone. Today so far averages the primary column
 of any other Thing.
 

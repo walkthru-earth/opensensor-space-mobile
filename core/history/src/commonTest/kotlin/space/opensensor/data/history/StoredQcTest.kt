@@ -27,6 +27,7 @@ class StoredQcTest {
     /** Flags with bit 4 every row whose atmospheric PM2.5 is above 100. */
     private object Above100 : RowCheck {
         override val id = "test-above-100-v1"
+        override val key = ""
         override val columns = listOf(AirMetrics.PM25.column)
         override val judged = setOf(AirMetrics.PM25.column, AirMetrics.PM25_CORRECTED.column)
         override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }

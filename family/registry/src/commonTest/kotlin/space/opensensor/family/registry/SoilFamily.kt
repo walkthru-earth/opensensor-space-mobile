@@ -10,6 +10,7 @@ import space.opensensor.model.Capability
 import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.DiscoverColumn
+import space.opensensor.model.LocalizedText
 import space.opensensor.model.RowFormula
 import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
@@ -28,7 +29,7 @@ internal object SoilFamily : SensorFamily {
     override fun derive(template: BoardTemplate): List<DerivedMetric> {
         val moisture = template.datastreams.firstOrNull { it.property?.id == SOIL_MOISTURE } ?: return emptyList()
         val wetness = moisture.copy(name = WETNESS, fieldId = null, liveKey = null, unit = "%", derived = Derivation(listOf(moisture.name), "test-wetness"))
-        return listOf(DerivedMetric(wetness, label = "Soil wetness", formula = RowFormula { vwc, _ -> vwc / SATURATED * 100 }))
+        return listOf(DerivedMetric(wetness, label = LocalizedText(mapOf("en" to "Soil wetness", "ar" to "رطوبة التربة")), formula = RowFormula { vwc, _ -> vwc / SATURATED * 100 }))
     }
 
     override fun capabilitiesOf(thing: Thing): Set<Capability> =

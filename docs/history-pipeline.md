@@ -225,15 +225,18 @@ sensor in the label of every column of those sensors, spelled as the template ti
 from the template, so a board with one sensor per quantity shows none and no code names a board.
 `pickerOrder` and `MetricCatalog.observe` show each metric of the union as the Thing's own template names it.
 
-**Derived metrics come from providers.** A `DerivedMetricProvider` (`:core:model`) reads a template
-and returns `DerivedMetric`s, each a derived `Datastream` with a label, a `RowFormula` over its
-`derived.from` columns and an optional stored column it is a view of. `Metrics.providers` lists them.
+**Derived metrics come from sensor families.** A `SensorFamily` (`:core:model`) reads a template
+and returns `DerivedMetric`s, each a derived `Datastream` with a label in each language, a `RowFormula` over its
+`derived.from` columns and an optional stored column it is a view of. `Metrics.families` lists them.
 Each app installs its sensor families at launch with one call, `AppFamilies.launch` in
 `:family:registry`. That call runs `Metrics.install`, which rebuilds `MetricCatalog.shared` and fails when
-two families claim one metric, one corrected view, one row check or one check key. Nothing is
-installed by default, so every column stays neutral until then. Today the one family is `AirFamily`
+two families claim one metric, one corrected view, one judged column or one check key on a bundled
+board. A served or linked template never fails. There the first family in the list keeps the claim, a
+later derived metric or row check that repeats it is left out, and a stored column with the id of a
+derived metric gets no metric of its own. Nothing is installed by default. A read before the launch
+fails in tests and debug builds (`LaunchCheck`), and in a release build every column stays neutral. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and
-`relative_humidity_percent`. A provider also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A
+`relative_humidity_percent`. A family also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A
 template without PM columns builds its metrics and the catalog (`Metrics.catalogOf`) with no air
 metric. The named air specs (`AirMetrics.PM25` and the rest in `:family:air`) resolve from the
 catalog on every read, never while it is built.
@@ -342,14 +345,14 @@ Means over a span are weighted by valid rows, never averages of averages.
 
 ### Stored row checks (#91)
 
-A family names one `RowCheck` per sensor model of a template through `DerivedMetricProvider.rowChecks`.
+A family names one `RowCheck` per sensor model of a template through `SensorFamily.rowChecks`.
 A check is a pure `commonMain` function of one thing-day of rows that returns a flag bitmask per row and
 never changes a value. The air family picks the rules by the sensor's `opensensor:procedure`, never by the
 board. `AirQc` holds the Plantower rules (`QcRules`) and `SensirionQc` those of the SEN63C and SPS30. The
 rules, their reasons and sources are in [air-quality-checks.md](air-quality-checks.md). A flag speaks only
 for the stored columns of its own sensor (`RowCheck.judged`). A sensor whose model has no check keeps every
 row, has no flag column and shows no quality line. A flag of 0 means the rules that had their inputs found
-nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the providers, and
+nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the families, and
 `:core` names no check itself.
 
 `RowCheck.key` keeps the sensors apart. The Plantower check has the empty key, so its names are those below

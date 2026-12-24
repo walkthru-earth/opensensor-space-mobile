@@ -59,6 +59,10 @@ import kotlin.time.Duration.Companion.seconds
  * Runs on the JVM and the iOS simulator.
  */
 class TemplateHrefsTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val thing = "thing-a"
     private val dict = "5011" + "ab".repeat(30)
     private val json = soilTemplateJson(dict)

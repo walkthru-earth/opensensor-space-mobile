@@ -22,10 +22,11 @@ import space.opensensor.model.Thing
  */
 class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
     private val templates = MutableStateFlow(bundled)
-    private val _union = MutableStateFlow(Metrics.catalogOf(bundled))
+    private val _union = MutableStateFlow(build(bundled))
+    private val readable = _union.asStateFlow()
 
-    /** Every metric of the templates known so far, each id once, in picker order. */
-    val union: StateFlow<List<MetricSpec>> = _union.asStateFlow()
+    /** Every metric of the templates known so far, each id once, in picker order. Reading [Metrics.families] checks the launch. */
+    val union: StateFlow<List<MetricSpec>> get() = readable.also { Metrics.families }
 
     /** Adds [template]'s metrics to [union]. A template already held changes nothing. */
     fun adopt(template: BoardTemplate) {
@@ -35,10 +36,13 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
         rebuild()
     }
 
-    /** Builds [union] again under the installed derived metric providers ([Metrics.install]). */
+    /** Builds [union] again under the installed families ([Metrics.install]). */
     fun rebuild() {
-        _union.value = Metrics.catalogOf(templates.value)
+        _union.value = build(templates.value)
     }
+
+    /** Without the launch check, since a catalog may be made before the launch and is built again by it. */
+    private fun build(templates: List<BoardTemplate>) = Metrics.catalogOf(templates, Metrics.installed.orEmpty())
 
     /** The [union] metric of [id], or null when no known template has it. */
     fun byId(id: String): MetricSpec? = union.value.firstOrNull { it.id == id }

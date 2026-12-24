@@ -4,6 +4,8 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.Capability
+import space.opensensor.model.LaunchCheck
 import space.opensensor.settings.DetailLevel
 import space.opensensor.today.TodayCard.BOARD
 import space.opensensor.today.TodayCard.CLOCK
@@ -22,6 +24,7 @@ import space.opensensor.units.UnitSystem
 import space.opensensor.units.formatFixed
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -41,6 +44,34 @@ class FamilyPresenterTest {
     fun theCapabilityPicksTheFamilyAndNoFamilyIsGeneric() {
         assertSame(GenericPresenter, HeroRegistry.presenterFor(emptySet()))
         assertSame(AirPresenter, HeroRegistry.presenterFor(setOf(AirFamily.PARTICLES)))
+    }
+
+    @Test
+    fun aThingOfTwoFamiliesGetsTheHeroOfTheFirst() {
+        val second = Capability("second")
+        val both = setOf(second, AirFamily.PARTICLES)
+        val other = FamilyUi(AirFamily, second, GenericPresenter)
+        try {
+            HeroRegistry.install(listOf(AirUi, other))
+            assertSame(AirPresenter, HeroRegistry.presenterFor(both))
+            HeroRegistry.install(listOf(other, AirUi))
+            assertSame(GenericPresenter, HeroRegistry.presenterFor(both))
+        } finally {
+            installAir()
+        }
+    }
+
+    @Test
+    fun aHeroBeforeLaunchFailsInTestsAndIsGenericInARelease() {
+        try {
+            HeroRegistry.installed = null
+            assertFailsWith<IllegalStateException> { state(null, null, DetailLevel.SIMPLE) }
+            LaunchCheck.strict = false
+            assertSame(GenericPresenter, state(null, null, DetailLevel.SIMPLE).presenter)
+        } finally {
+            LaunchCheck.strict = true
+            installAir()
+        }
     }
 
     /** Pinned on the code that still had a bundled profile per board, so every board keeps its screen. */

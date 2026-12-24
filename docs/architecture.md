@@ -87,7 +87,7 @@ Each feature module takes only what its screen needs.
 No `:core` module names air quality. `:family:air` (#188) holds the WHO 2021 scales and palette,
 the EPA PM2.5 correction, the moods, the air metrics of each Thing, the PM sensor status and sticker, the
 public cell summary, the PM NowCast (`PmNowCast`) and the quality checks (`QcRules`, `LiveQc`). It plugs in through one contract. `AirFamily` is a
-`SensorFamily`, a `DerivedMetricProvider` with its Discover columns. It finds its columns by
+`SensorFamily`. It finds its columns by
 `opensensor:property` (`AirColumns`), never by name, so any board that declares a PM2.5 property is
 air, and the EPA correction applies only to a Plantower CF=1 PM2.5 with RH. `AirUi` in `:feature:today` ties the family to its hero,
 which a board gets from the `particles` capability. `AppFamilies` in `:family:registry` lists every

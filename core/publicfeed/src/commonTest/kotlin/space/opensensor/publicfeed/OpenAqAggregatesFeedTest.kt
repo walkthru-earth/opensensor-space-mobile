@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.RangePolicy
+import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.family.air.who
 import space.opensensor.net.BlockCache
@@ -35,6 +36,10 @@ import kotlin.time.Instant
 /** [OpenAqAggregatesFeed] over a fake [HttpRangeEngine] serving the fixture and its manifest. No network. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenAqAggregatesFeedTest {
+    init {
+        AirFamily.install()
+    }
+
     private val root = "https://example.test/openaq-aggregates"
 
     /** A static object store: `Range` (`bytes=-n`, `bytes=a-b`) and `If-Range` as S3 answers them. */

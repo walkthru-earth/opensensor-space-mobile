@@ -11,6 +11,7 @@ import space.opensensor.family.air.air
 import space.opensensor.family.air.airNow
 import space.opensensor.family.air.airStandsIn
 import space.opensensor.model.Capability
+import space.opensensor.model.LaunchCheck
 import space.opensensor.model.Role
 import space.opensensor.model.SensorFamily
 import space.opensensor.model.Thing
@@ -55,10 +56,10 @@ interface FamilyPresenter {
  */
 class FamilyUi(val family: SensorFamily, val capability: Capability, val presenter: FamilyPresenter)
 
-/** The presenter of each installed family. Without one, every Thing gets [GenericPresenter]. */
+/** The presenter of each installed family. Before [install] every Thing gets [GenericPresenter], see [LaunchCheck]. */
 object HeroRegistry {
     @Volatile
-    private var installed: List<FamilyUi> = emptyList()
+    internal var installed: List<FamilyUi>? = null
 
     /** Makes [families] the ones that may draw Today, in the order they are asked. Two with one capability fail. */
     fun install(families: List<FamilyUi>) {
@@ -68,7 +69,7 @@ object HeroRegistry {
 
     /** The first installed family's presenter whose capability is in [capabilities], else [GenericPresenter]. */
     fun presenterFor(capabilities: Set<Capability>): FamilyPresenter =
-        installed.firstOrNull { it.capability in capabilities }?.presenter ?: GenericPresenter
+        LaunchCheck.installedOr(installed, "HeroRegistry", emptyList()).firstOrNull { it.capability in capabilities }?.presenter ?: GenericPresenter
 }
 
 /** The air family with its peacock hero and WHO moods, for a Thing whose LIVE shows PM2.5. */

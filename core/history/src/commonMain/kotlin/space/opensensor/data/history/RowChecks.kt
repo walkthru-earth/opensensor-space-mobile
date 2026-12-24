@@ -25,8 +25,8 @@ fun interface RowChecks {
         /** No check. The golden comparisons with the builders that predate the checks use it. */
         val NONE: RowChecks = RowChecks { emptyList() }
 
-        /** The installed families' checks ([Metrics.providers]), one per key. [Metrics.install] refuses two families with one key. */
-        val INSTALLED: RowChecks = RowChecks { t -> t?.let { Metrics.providers.flatMap { p -> p.rowChecks(it) }.distinctBy { c -> c.key } }.orEmpty() }
+        /** The installed families' checks ([Metrics.checksOf]), one per key. */
+        val INSTALLED: RowChecks = RowChecks { t -> t?.let { Metrics.checksOf(it) }.orEmpty() }
 
         /**
          * The nullable INT32 day file column of each row's flags from the check without a key. Null for a
