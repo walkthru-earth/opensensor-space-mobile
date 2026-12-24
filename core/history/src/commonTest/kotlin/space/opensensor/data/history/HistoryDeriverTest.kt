@@ -237,6 +237,26 @@ class HistoryDeriverTest {
         }
     }
 
+    /**
+     * The days of a board with other column names were built before the corrected PM2.5 read them by
+     * property, and signed without a version of the family. They rebuild once.
+     */
+    @Test
+    fun aDaySignedBeforeTheAirFamilyHadAVersionRebuildsOnceWithItsCorrectedValues() = runTest {
+        withRig(Rig(templates = renamedFiles)) {
+            val source = put("thing=$thing/day=2026-09-17/raw.parquet", board, bytes = humidPm25Parquet(thing, renamed = true))
+            val line = "${source.name}:${source.crc32}:t${renamedTemplate.key.desc}" + DeriveSignature.checkSuffix(source, renamedFiles)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            val current = days.rows.single()
+            days.upsert(current.copy(sourceSignature = signatureOf(DeriveSignature.VERSION, listOf(line))))
+            for (i in days.buckets.indices) days.buckets[i] = days.buckets[i].copy(metrics = days.buckets[i].metrics - AirMetrics.PM25_CORRECTED.id)
+
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.buckets.any { AirMetrics.PM25_CORRECTED.id in it.metrics })
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
     /** A family that doubles the stored [column], or fits no board when the board lacks it. */
     private class Doubled(private val column: String, override val derivedVersion: Int = 1) : SensorFamily {
         override val derivedUnits = mapOf("doubled" to "%")

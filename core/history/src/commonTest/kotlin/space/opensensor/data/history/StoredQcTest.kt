@@ -38,9 +38,9 @@ class StoredQcTest {
 
     private val above100 = RowChecks { listOf(Above100) }
 
-    private fun record(bytes: ByteArray, name: String = "humid.parquet"): ArchiveRecord {
+    private fun record(bytes: ByteArray, name: String = "humid.parquet", templates: FileTemplates = FileTemplates.BUNDLED): ArchiveRecord {
         val file = ParquetFile.wrap(bytes)
-        val index = ParquetIndexer.index(file, templates = FileTemplates.BUNDLED)
+        val index = ParquetIndexer.index(file, templates = templates)
         return ArchiveRecord(
             file.metadata.footer?.thingId ?: "thing-a", name, bytes.size.toLong(), 123, "hash", 1, "device",
             indexedAtEpochMs = 1, rows = index.rows, bootId = index.bootId, utcRows = index.utcRows,
@@ -53,11 +53,11 @@ class StoredQcTest {
         fun hour(id: String): MetricAgg? = pass.buckets.single { it.resolution == Resolution.HOUR }.metrics[id]
     }
 
-    private fun build(bytes: ByteArray, checks: RowChecks): Day {
-        val record = record(bytes)
+    private fun build(bytes: ByteArray, checks: RowChecks, templates: FileTemplates = FileTemplates.BUNDLED): Day {
+        val record = record(bytes, templates = templates)
         val day = record.firstUtcNs!! / 86_400_000_000_000L
         val sink = MemorySink()
-        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = FileTemplates.BUNDLED, checks = checks)
+        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = templates, checks = checks)
         assertNotNull(pass.daily)
         return Day(pass, ParquetFile.wrap(sink.toByteArray()))
     }
@@ -94,6 +94,20 @@ class StoredQcTest {
         // Humidity has no health scale, so it gets no companion.
         assertNotNull(day.hour(AirMetrics.HUMIDITY.id))
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.HUMIDITY.id)))
+    }
+
+    /** A flag takes its row out of the corrected PM2.5 whatever the board names the column it is made from. */
+    @Test
+    fun aBoardWithOtherColumnNamesGetsTheSameCleanCompanions() {
+        val source = Metrics.of(renamedTemplate).single { it.id == AirMetrics.PM25_CORRECTED.id }.column
+        assertTrue(source != AirMetrics.PM25_CORRECTED.column)
+        val check = object : RowCheck by Above100 { override val judged = setOf(AirMetrics.PM25.column, source) }
+        val bundled = build(humidPm25Parquet(), above100)
+        val served = build(humidPm25Parquet(renamed = true), RowChecks { listOf(check) }, renamedFiles)
+        for (metric in listOf(AirMetrics.PM25, AirMetrics.PM25_CORRECTED)) {
+            assertNotNull(bundled.hour(RowChecks.cleanId(metric.id)))
+            for (id in listOf(metric.id, RowChecks.cleanId(metric.id))) assertEquals(bundled.hour(id), served.hour(id), id)
+        }
     }
 
     @Test

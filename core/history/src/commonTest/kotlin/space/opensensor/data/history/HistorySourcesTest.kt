@@ -345,7 +345,10 @@ class HistorySourcesTest {
         assertEquals(64, expected.length)
     }
 
-    /** Literal hashes of before families had a version, so an app update rebuilds no day of a bundled board. */
+    /**
+     * Literal hashes, so an app update rebuilds no day of a bundled board unawares. Only the board with a corrected
+     * PM2.5 names a family version, the others are signed as before families had one.
+     */
     @Test
     fun theBundledBoardsKeepTheirSignatures() {
         val signed = BundledCatalog.templates.associate { t ->
@@ -357,7 +360,7 @@ class HistorySourcesTest {
                 "waveshare-epaper-397-telemetry-v2" to "0433163be982d5fc009f3c31ec06ed0d5fa84304c7eea4cb2951f01b615da9b4",
                 "crowpanel-epaper-telemetry-v2" to "ed6a757e690370c3670041e33d7fef3bc4fe5f1812b51276199e09a6b5337654",
                 "cores3-telemetry-v7" to "cb75ae3f5fb585790f2cad8e4aa81771af4c3b5a974ffe663125d2b2f7ea0882",
-                "waveshare-sim7670g-telemetry-v8" to "d14f8ffe7e3bf0998527e5680403f36fd834942ae6bbd387fb1fa5c8b1d09a2a",
+                "waveshare-sim7670g-telemetry-v8" to "e0f5d7be29490bb882a0ce847d4ac17aa2017bc50baaf5cbed267cb5adb1439d",
             ),
             signed,
         )

@@ -159,17 +159,25 @@ data class MetricSpec(
      * the template lacks a source column, stores it in another unit or rolls it up another way. A file
      * of another template then gives this metric no values, so units never mix in one bucket. A derived
      * metric is computed the way its [family] derives it on [template], never the way it does on another
-     * board, and is null where the family derives none.
+     * board, and is null where the family derives none. [column] and [property] are then the ones of [template].
      */
     fun inTemplate(template: BoardTemplate): MetricSpec? {
         if (family != null) {
-            val own = Metrics.derivedOf(template, family).firstOrNull { it.datastream.name == id } ?: return null
+            val own = Metrics.derivedOn(template, (Metrics.families + family).distinct()).firstOrNull { (by, metric) -> by == family && metric.datastream.name == id }?.second ?: return null
             val from = own.datastream.sourceColumns
-            return copy(column = from.first(), auxColumn = from.getOrNull(1), formula = own.formula, gate = own.datastream.validWhen, settleSeconds = own.datastream.settleSeconds)
+            return copy(
+                column = from.first(),
+                auxColumn = from.getOrNull(1),
+                formula = own.formula,
+                gate = own.datastream.validWhen,
+                settleSeconds = own.datastream.settleSeconds,
+                property = own.viewOf?.let(template::datastream)?.let(Metrics::propertyOf) ?: id,
+            )
         }
         val ds = template.datastream(column) ?: return null
         if (ds.unit != sourceUnit || Metrics.rollupOf(ds) != aggregate) return null
-        return if (ds.validWhen == gate && ds.settleSeconds == settleSeconds) this else copy(gate = ds.validWhen, settleSeconds = ds.settleSeconds)
+        val means = Metrics.propertyOf(ds)
+        return if (ds.validWhen == gate && ds.settleSeconds == settleSeconds && means == property) this else copy(gate = ds.validWhen, settleSeconds = ds.settleSeconds, property = means)
     }
 }
 
@@ -205,6 +213,9 @@ object Metrics {
     /** The aggregate the tiers apply to [ds]. A missing aggregate is a mean, an unknown one a point (rule 5). */
     fun rollupOf(ds: Datastream): Aggregate = if (ds.aggregate == null) Aggregate.MEAN else ds.rollup
 
+    /** The quantity [ds] measures ([MetricSpec.property]). */
+    internal fun propertyOf(ds: Datastream): String = ds.property?.id ?: ds.name
+
     /**
      * The metric for [ds] under [profile]. [basis] marks a column with a derived corrected view. The
      * profile's scale for the column becomes its [HealthScale], and a column without one stays neutral.
@@ -224,7 +235,7 @@ object Metrics {
             aggregate = rollupOf(ds),
             plausibleRange = ds.plausibleRange,
             healthScale = profile.scales[ds.name]?.let { HealthScale.of(it, unit) },
-            property = ds.property?.id ?: ds.name,
+            property = propertyOf(ds),
             basis = basis,
             primary = ds.name == profile.primary,
             labels = labels,
@@ -244,15 +255,17 @@ object Metrics {
      * when the file stores it, and a file without it gives it no values. A template with none of a
      * family's source columns simply gets none of its metrics. Ids are unique, and board data never
      * fails. An id a family declares ([SensorFamily.derivedUnits]) is that family's on every board, so
-     * a stored column of that name gets no metric.
+     * a stored column of that name gets no metric. Of two corrected views of one column the first
+     * family's stays ([derivedOn]).
      */
     fun of(
         template: BoardTemplate,
         profile: AppProfile = AppProfile.derive(template),
         families: List<SensorFamily> = this.families,
     ): List<MetricSpec> {
-        val derived = families.flatMap { family -> derivedOf(template, family).map { of(it, family, template, profile) } }.distinctBy { it.id }
-        val views = families.flatMap { derivedOf(template, it) }.mapNotNullTo(HashSet()) { it.viewOf }
+        val gives = derivedOn(template, families)
+        val derived = gives.map { (family, metric) -> of(metric, family, template, profile) }.distinctBy { it.id }
+        val views = gives.mapNotNullTo(HashSet()) { it.second.viewOf }
         val checks = checksOf(template, families)
         fun checkOf(column: String): MetricCheck? = checks.firstOrNull { column in it.judged }?.let { MetricCheck(it.key, it.notes) }
         val columns = LinkedHashSet<String>()
@@ -274,20 +287,27 @@ object Metrics {
      * What [family] derives on [template] as it declares it ([SensorFamily.derivedUnits]), from columns
      * the template stores, each id once.
      */
-    internal fun derivedOf(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> = deriveOn(template, family).filter { metric ->
+    private fun derivedOf(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> = deriveOn(template, family).filter { metric ->
         val ds = metric.datastream
         ds.unit != null && ds.unit == family.derivedUnits[ds.name] && rollupOf(ds) == Aggregate.MEAN && ds.sourceColumns.all { template.datastream(it) != null }
     }.distinctBy { it.datastream.name }
+
+    /**
+     * What each of [families] derives on [template], in their order. A corrected view of a column that an
+     * earlier one already corrects is left out, and [leftOut] names it.
+     */
+    internal fun derivedOn(template: BoardTemplate, families: List<SensorFamily>): List<Pair<SensorFamily, DerivedMetric>> {
+        val viewed = HashSet<String>()
+        return families.flatMap { family -> derivedOf(template, family).map { family to it } }.filter { (_, metric) -> metric.viewOf?.let(viewed::add) ?: true }
+    }
 
     /**
      * What [families] make of a day of [template] in its signature, sorted. `<id>@<version>` for a metric
      * derived there, and `-<id>` for a stored column that a declared id takes the metric from, whose
      * buckets of before must go.
      */
-    internal fun derivedMarks(template: BoardTemplate, families: List<SensorFamily> = this.families): List<String> = families.flatMap { family ->
-        val derived = if (family.derivedVersion == 0) emptyList() else derivedOf(template, family).map { "${it.datastream.name}@${family.derivedVersion}" }
-        derived + family.derivedUnits.keys.filter { template.datastream(it) != null }.map { "-$it" }
-    }.sorted()
+    internal fun derivedMarks(template: BoardTemplate, families: List<SensorFamily> = this.families): List<String> =
+        (derivedOn(template, families).map { (family, metric) -> "${metric.datastream.name}@${family.derivedVersion}" } + declared(families).filter { template.datastream(it) != null }.map { "-$it" }).sorted()
 
     /**
      * The row checks of [families] on [template]. A check whose key is taken, or that judges a column an
@@ -314,12 +334,14 @@ object Metrics {
 
     /**
      * What [families] leave out on [template], for the log and the device card at Developer. A metric is a
-     * stored column with a declared id, or one its family derives in another way than it declares. A row
+     * stored column with a declared id, one its family derives in another way than it declares, or a second
+     * corrected view of one column. A row
      * check is one whose key or columns an earlier check has ([checksOf]), so its rules did not run.
      */
     fun leftOut(template: BoardTemplate, families: List<SensorFamily> = this.families): LeftOut {
         val stored = declared(families).filter { template.datastream(it) != null }
-        val derived = families.flatMap { family -> deriveOn(template, family).map { it.datastream.name } - derivedOf(template, family).mapTo(HashSet()) { it.datastream.name } }
+        val gives = derivedOn(template, families).groupBy({ it.first }, { it.second.datastream.name })
+        val derived = families.flatMap { family -> deriveOn(template, family).map { it.datastream.name } - gives[family].orEmpty().toSet() }
         return LeftOut((stored + derived).distinct(), splitChecks(template, families).second.map { it.id })
     }
 
@@ -330,8 +352,6 @@ object Metrics {
         for (template in templates) {
             val left = leftOut(template, families)
             require(left.metrics.isEmpty() && left.checks.isEmpty()) { "${template.id} loses ${left.metrics + left.checks} to a clash" }
-            val views = families.flatMap { derivedOf(template, it) }.mapNotNull { it.viewOf }
-            require(views.size == views.toSet().size) { "two derived metrics correct one column of ${template.id}" }
         }
     }
 

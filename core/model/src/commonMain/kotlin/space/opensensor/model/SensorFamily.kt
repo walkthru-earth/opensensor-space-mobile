@@ -23,8 +23,8 @@ interface SensorFamily {
 
     /**
      * The version of what [derive] computes, a part of the signature of each day it reads. So a new family
-     * and a raised version rebuild the days of the boards this family fits and no other day. 0 leaves the
-     * signature as it was before families had a version, for the one family whose days were derived then.
+     * and a raised version rebuild the days of the boards this family fits and no other day. Raise it with
+     * every change of a derived value.
      */
     val derivedVersion: Int get() = 1
 

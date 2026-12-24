@@ -124,7 +124,8 @@ A family is these parts.
 Two families that declare one metric id, Discover column or hero capability, or that judge one column of
 a bundled board, fail at launch and in `AppFamiliesTest`. No other board fails, and the device card at
 Developer names what it does not get (`Metrics.leftOut`). A Thing that fits two families gets the hero of the first.
-After a reflash that changes what a column means, the days from before are judged by the newest template.
+After a reflash that changes what a column means, History judges the days from before by the newest template.
+The file chart on Android shows no reading for such an older file (`FileSummary.agg`).
 
 `SoilFamily` in the tests of `:family:registry` is a whole second family in one file. Some things are not
 part of the contract. A new kind of card needs a `TodayCard` entry and its case in `TodayScreen`. The moods on

@@ -149,6 +149,26 @@ class HistoryRepositoryTest {
         assertEquals(105, repo.fileSummaries(thing, listOf(row)).single().agg(AirMetrics.PM25)?.n)
     }
 
+    /** A template that stops resolving between two reads must not leave an empty summary under it. */
+    @Test
+    fun `a file summary is read by the template it is kept under`() = runBlocking {
+        val tmp = File.createTempFile("aq-hist-summary", "").apply { delete(); mkdirs(); deleteOnExit() }
+        val archive = FileArchive(tmp)
+        val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+        archive.fileFor(thing, name).apply { parentFile!!.mkdirs(); writeBytes(bytes("device/v3-board-2rg-105rows.parquet")) }
+        val row = ArchivedFile(thing = thing, name = name, bytes = 1, crc32 = 1, sha256 = "s", syncedAtEpochMs = 1, sourceDevice = "fake", indexedAtEpochMs = 1)
+        var asked = 0
+        val dropped = object : FileTemplates {
+            override val metrics get() = listOf(AirMetrics.PM25)
+            override fun template(dict: String?, desc: String?) = if (++asked > 1) null else CoreS3Files.template(dict, desc)
+        }
+        val repo = HistoryRepository(archive, Files(), Buckets(), DerivedDayFiles.NONE, afterFixtures, dropped)
+        repeat(2) {
+            asked = 0
+            assertEquals(105, repo.fileSummaries(thing, listOf(row)).single().agg(AirMetrics.PM25)?.n)
+        }
+    }
+
     @Test
     fun `day view counts duplicate boot sequences once across files`() = runBlocking {
         val tmp = File.createTempFile("aq-hist-duplicates", "").apply { delete(); mkdirs(); deleteOnExit() }

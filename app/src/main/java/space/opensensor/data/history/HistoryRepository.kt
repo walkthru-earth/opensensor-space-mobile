@@ -66,7 +66,7 @@ class HistoryRepository internal constructor(
             val file = archive.fileFor(f.thing, f.name)
             if (!file.isFile) return@mapNotNull null
             try {
-                ParquetFile.open(file).use { FileSummary.of(f.name, it, templates, metrics) }
+                ParquetFile.open(file).use { FileSummary.of(f.name, it, FileTemplates { _, _ -> template }, metrics) }
                     .also { synchronized(summaryCache) { summaryCache[key] = CachedSummary(template, metrics, it) } }
             } catch (e: ParquetFormatException) {
                 null

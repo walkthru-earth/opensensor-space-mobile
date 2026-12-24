@@ -170,6 +170,26 @@ class NonAirBoardTest {
     }
 
     @Test
+    fun `of two corrected views of one column a served board gets the first`() {
+        val families = listOf(soilProvider("a"), soilProvider("b"), Deriver("c", view = false) { it.datastream("soil_moisture_percent") })
+        assertEquals(listOf("a", "c"), Metrics.of(probe, families = families).filter { it.derived }.map { it.id })
+        assertEquals(listOf("b"), Metrics.leftOut(probe, families).metrics)
+        assertEquals(listOf("a@1", "c@1"), Metrics.derivedMarks(probe, families))
+        // A board that lacks the first view gets the second, and its metric in the union gives the probe no values.
+        val other = board("other", column("moisture", "urn:other"))
+        val onOther = Deriver("b") { t -> t.datastream("soil_moisture_percent") ?: t.datastream("moisture") }
+        try {
+            Metrics.installed = listOf(soilProvider("a"), onOther)
+            val union = Metrics.catalogOf(listOf(other, probe))
+            assertEquals(setOf("a", "b"), union.filter { it.derived }.mapTo(HashSet()) { it.id })
+            assertEquals(listOf("a"), FileTemplate(probe, 0).bind(union).filterNotNull().filter { it.derived }.map { it.id })
+            assertEquals(listOf("b"), FileTemplate(other, 0).bind(union).filterNotNull().filter { it.derived }.map { it.id })
+        } finally {
+            Metrics.installed = emptyList()
+        }
+    }
+
+    @Test
     fun `a family that throws on a board costs only its own part`() {
         val good = soilProvider()
         val throws = object : SensorFamily {

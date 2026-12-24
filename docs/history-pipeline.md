@@ -240,7 +240,8 @@ judged column or one check key on a bundled board.
 A served or linked template never fails, and what it shows never depends on the boards seen before it.
 A derived id means one quantity in one unit, a mean of its one family. Each file is computed as that
 family derives it on the file's own template (`MetricSpec.inTemplate`). A stored column with a declared
-id gets no metric, and neither does a derived metric that differs from its declaration. Of two row
+id gets no metric, and neither does a derived metric that differs from its declaration. Of two corrected
+views of one column, the view of the first family in the list stays. Of two row
 checks with one key or one judged column, the first in the list of families runs. `Metrics.leftOut` names
 what a board does not get. It is logged once per template and shown on the device card at Developer. A
 column whose check did not run has no flags and no quality line, so it never reads as checked.
@@ -464,8 +465,7 @@ the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.d
 change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
 sensor rebuild, with no `DeriveSignature.VERSION` change. A sensor family signs its days the same way, with
 `d<metric id>@<version>` from `SensorFamily.derivedVersion`, so a new family or a raised version rebuilds only
-the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`. The
-air family has version 0, which adds nothing, so the days derived before families had a version stay as they are.
+the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`.
 
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of

@@ -85,9 +85,6 @@ class Aggregator(
     internal val cleaned: IntArray = metrics.indices.filter { metrics[it].keepsClean }.toIntArray()
     private val c = cleaned.size
 
-    /** The stored column [cleaned] metric [j] reads its value from. */
-    internal fun cleanedColumn(j: Int): String = metrics[cleaned[j]].column
-
     private var capacity = 16
     private var slots = 0
     private var slotRes = IntArray(capacity)
@@ -122,6 +119,8 @@ class Aggregator(
     internal class Columns(
         /** The file's clock, null when its footer gives none, and no row of it counts as settling. */
         val clock: FileClock?,
+        /** Per metric, the stored column of this file it reads, null when this file gives it no values. */
+        val sources: Array<String?>,
         /** Per metric, null when this file gives it no values. */
         val values: Array<DoubleColumn?>,
         /** Per metric, null when every non-null value counts. */
@@ -143,6 +142,7 @@ class Aggregator(
         val gateCache = HashMap<ValidityGate, GateColumn>()
         return Columns(
             clock = file.footer?.clock,
+            sources = Array(m) { k -> bound[k]?.column },
             values = Array(m) { k ->
                 val spec = bound[k] ?: return@Array null
                 val stored = double(spec.column)
