@@ -246,9 +246,6 @@ object UploadRules {
         return null
     }
 
-    /** The `se` of a SAS in Unix seconds, or null when the SAS has none or it does not parse. */
-    fun sasExpiryOf(value: String): Long? = value.split('&').firstOrNull { it.startsWith("se=") }?.let { sasExpiry(it.substring(3)) }
-
     /** `a`, `c` and `w` in that order, each at most once, with `w` among them. */
     private fun sasPermissionsOk(sp: String): Boolean = sp.isNotEmpty() && 'w' in sp && Regex("a?c?w").matches(sp)
 

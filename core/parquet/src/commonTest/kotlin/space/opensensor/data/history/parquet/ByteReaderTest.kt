@@ -140,7 +140,7 @@ class ByteReaderTest {
     }
 
     @Test
-    fun `INT64 row group statistics prune row groups by value ranges`() {
+    fun `INT64 row group statistics prune row groups by value ranges`() = runTest {
         val pf = ParquetFile.wrap(fixtureBytes(hourly))
         val stats = pf.metadata.longStatistics("time_ms")
         assertEquals(4, stats.size)
@@ -157,20 +157,28 @@ class ByteReaderTest {
         val min3 = checkNotNull(stats[3]?.min)
         val max3 = checkNotNull(stats[3]?.max)
         val min0 = checkNotNull(stats[0]?.min)
-        assertEquals(listOf(1), pf.metadata.rowGroupsOverlapping("time_ms", listOf(min1..min1)))
-        assertEquals(listOf(1, 3), pf.metadata.rowGroupsOverlapping("time_ms", listOf(max1..max1, min3..max3)))
-        assertEquals(emptyList<Int>(), pf.metadata.rowGroupsOverlapping("time_ms", listOf(Long.MIN_VALUE..(min0 - 1))))
-        assertEquals(listOf(0, 1, 2, 3), pf.metadata.rowGroupsOverlapping("time_ms", listOf(Long.MIN_VALUE..Long.MAX_VALUE)))
+        suspend fun groupsRead(vararg ranges: LongRange) = rowGroupsRead(hourly, "time_ms", ranges.toList())
+        assertEquals(1, groupsRead(min1..min1))
+        assertEquals(2, groupsRead(max1..max1, min3..max3))
+        assertEquals(0, groupsRead(Long.MIN_VALUE..(min0 - 1)))
+        assertEquals(4, groupsRead(Long.MIN_VALUE..Long.MAX_VALUE))
         try { pf.metadata.longStatistics("no_such_column"); fail("unknown column accepted") } catch (_: ParquetFormatException) { }
     }
 
     @Test
-    fun `chunks without statistics are kept by pruning`() {
+    fun `chunks without statistics are kept by pruning`() = runTest {
         // The v1 firmware writer records null_count only, so nothing can be ruled out.
-        val pf = ParquetFile.wrap(fixtureBytes("parquet/device/v1-none-90rows-dated.parquet"))
+        val path = "parquet/device/v1-none-90rows-dated.parquet"
+        val pf = ParquetFile.wrap(fixtureBytes(path))
         val leaf = pf.leaves.first { it.type == ParquetType.INT64 }
-        assertEquals(List(pf.rowGroupCount) { it }, pf.metadata.rowGroupsOverlapping(leaf.name, listOf(0L..0L)))
+        assertEquals(pf.rowGroupCount, rowGroupsRead(path, leaf.name, listOf(0L..0L)))
     }
+
+    /** How many row groups a scan of [column] over [ranges] reads when only the footer statistics prune. */
+    private suspend fun rowGroupsRead(path: String, column: String, ranges: List<LongRange>): Int =
+        ParquetReader.open(MemoryRangeSource(fixtureBytes(path))).use {
+            it.scan(ScanRequest(listOf(column), filterColumn = column, filterRanges = ranges, usePageIndex = false)).rowGroupsRead
+        }
 
     @Test
     fun `typed accessors expose primitive arrays without boxing`() {

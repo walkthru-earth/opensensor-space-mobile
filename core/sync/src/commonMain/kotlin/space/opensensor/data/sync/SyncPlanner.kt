@@ -41,7 +41,6 @@ data class SyncPlan(
     val unread: List<String> get() = ignored + sidecars
     val missingBytes: Long get() = toDownload.sumOf { it.bytes - it.partialBytes }
     val missingCount: Int get() = toDownload.size
-    val syncedCount: Int get() = entries.count { it.state == FileSyncState.SYNCED }
 }
 
 /**

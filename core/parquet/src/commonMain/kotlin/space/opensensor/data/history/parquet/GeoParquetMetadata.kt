@@ -34,9 +34,6 @@ data class GeoParquetMetadata(
     @SerialName("primary_column") val primaryColumn: String,
     val columns: Map<String, GeoColumnMetadata> = emptyMap(),
 ) {
-    /** `"1"` or `"2"`; null for a malformed version string. */
-    val majorVersion: Int? get() = version.substringBefore('.').toIntOrNull()
-
     fun toJson(): String = json.encodeToString(serializer(), this)
 
     companion object {
@@ -199,7 +196,7 @@ data class GeometryColumn(
     /** `planar`, `spherical`, `vincenty`, `thomas`, `andoyer`, `karney`. */
     val edges: String,
     val primary: Boolean,
-    /** From `geo`, spec names (`"Point Z"`); null when the file did not say. Prefer [statisticsTypes]. */
+    /** From `geo`, spec names (`"Point Z"`); null when the file did not say. */
     val geometryTypes: List<String>?,
     /** From `geo`, file-level `[xmin, ymin, (zmin, (mmin,)) xmax, ymax, (zmax, (mmax))]`. */
     val bbox: List<Double>?,
@@ -208,12 +205,6 @@ data class GeometryColumn(
     val statistics: List<GeospatialStatistics>,
 ) {
     val name: String get() = leaf.name
-
-    /** The union of the row-group bounding boxes, or null when no row group has statistics. */
-    val statisticsBbox: BoundingBox? get() = statistics.mapNotNull { it.bbox }.reduceOrNull { a, b -> a.union(b) }
-
-    /** The union of the row-group type codes (ISO WKB integers), empty when unknown. */
-    val statisticsTypes: List<Int> get() = statistics.flatMap { it.geospatialTypes }.distinct().sorted()
 
     /** Bbox from the `geo` key as a [BoundingBox] (X/Y only; Z/M when present). */
     val geoBbox: BoundingBox? get() = bbox?.let { b ->
@@ -224,6 +215,4 @@ data class GeometryColumn(
             else -> null
         }
     }
-
-    private fun <T> List<T>.reduceOrNull(op: (T, T) -> T): T? = if (isEmpty()) null else reduce(op)
 }

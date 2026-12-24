@@ -272,7 +272,7 @@ The setup record is `SetupAck`. Bit `i` of `setup_ack` marks step `i` of the tem
 done. `setup_v` is `SetupAck.version` of the ordered step ids. It takes the first four bytes of
 SHA-256 over the ids joined by `\n` in UTF-8, reads them big endian, clears the top bit and maps 0 to
 1, so it is never 0. A `setup_v` that differs from the phone's reads as no step done
-(`SetupAck.done`), and `SetupAck.withStep` starts a stale record from zero. The phone sends both with
+(`SetupAck.done`). The phone sends both with
 `ConfigPatch.Builder.setupAck`, `thing.setup_v` first. A list holds at most 31 steps. The record
 never proves a required step, those stay derived from the config.
 

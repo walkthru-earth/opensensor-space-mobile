@@ -7,6 +7,7 @@ import space.opensensor.permissions.AccessStep
 import space.opensensor.permissions.PermissionFlow
 import space.opensensor.strings.UiText
 import space.opensensor.strings.resources.Res
+import space.opensensor.strings.resources.companion_ble_off
 import space.opensensor.strings.resources.companion_info_invalid
 import space.opensensor.strings.resources.companion_lan_denied
 import space.opensensor.strings.resources.companion_lan_waiting
@@ -158,7 +159,7 @@ class CompanionStateTest {
         lanConnected(state, "kitchen", thing = "thing-a")
         assertEquals(setOf("thing-ble", "thing-a"), state.linkedThings())
         state.lanSessionChanged("kitchen", false, false, "disconnected", 0, 0, 0)
-        state.bluetoothChanged(false, "Bluetooth is off")
+        state.bluetoothNoticed(false, CompanionNotice.BLUETOOTH_OFF)
         assertEquals(emptySet(), state.linkedThings())
     }
 
@@ -208,13 +209,13 @@ class CompanionStateTest {
         assertEquals(NowReading.Waiting, state.reading)
     }
 
-    @Test fun messagesAreCatalogueKeysAndAdapterWordsPassThrough() {
+    @Test fun messagesAreCatalogueKeys() {
         val state = connected()
         assertEquals(UiText.of(Res.string.companion_live), state.message)
         state.receiveLive("bad JSON")
         assertEquals(UiText.of(Res.string.companion_live_unreadable), state.message)
-        state.bluetoothChanged(false, "Bluetooth is off")
-        assertEquals(UiText.Plain("Bluetooth is off"), state.message)
+        state.bluetoothNoticed(false, CompanionNotice.BLUETOOTH_OFF)
+        assertEquals(UiText.of(Res.string.companion_ble_off), state.message)
         state.connectionStarted("device")
         assertFalse(state.receiveInfo("{}"))
         assertEquals(UiText.of(Res.string.companion_info_invalid), state.message)
@@ -231,7 +232,7 @@ class CompanionStateTest {
     @Test fun disconnectAndRadioLossClearDeviceAndValues() {
         val state = connected()
         state.receiveLive("{\"st\":4,\"pm25\":12.0}")
-        state.bluetoothChanged(false, "Bluetooth is off")
+        state.bluetoothNoticed(false, CompanionNotice.BLUETOOTH_OFF)
         assertNull(state.selectedId)
         assertNull(state.live)
         assertNull(state.info)

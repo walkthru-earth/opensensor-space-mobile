@@ -23,14 +23,6 @@ kotlin {
             implementation(project(":ui:map"))
             // Shared action words such as Back.
             implementation(project(":ui:strings"))
-            implementation(libs.kotlinx.coroutines.core)
-        }
-        commonTest.dependencies {
-            implementation(libs.kotlinx.coroutines.test)
-        }
-        // Chart semantics tests render headless on the iOS simulator (verifyIos), as in :ui:designsystem.
-        iosTest.dependencies {
-            implementation(libs.compose.ui.test)
         }
     }
 }

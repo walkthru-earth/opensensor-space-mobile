@@ -345,7 +345,7 @@ scale converter, spoken tick quantisation and reduce-motion helpers. `DisplayFon
 `FontScaleConverter` table at every Android font size step. `SemanticsTest` in `:ui:designsystem`
 `iosTest` renders the shared components on the iOS simulator and checks 48 dp touch bounds, 8 dp bottom
 bar spacing, headings, merged rows, 200 percent font scale fitting without split words, the 55 percent
-`StatLine` value cap, the internal `valueSemantics` replacing its text, `TickingText` speaking in 10 second steps,
+`StatLine` value cap, `TickingText` speaking in 10 second steps,
 `InfoSheet` close action, switch rows, tab roles and live iOS reduce-motion notifications. `FitTextTest` in
 `:ui:designsystem` `commonTest` pins the size search and the mid-word check, and `FitTextLayoutTest`
 in `iosTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
