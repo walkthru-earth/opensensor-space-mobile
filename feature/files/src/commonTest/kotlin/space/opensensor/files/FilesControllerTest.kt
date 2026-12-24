@@ -479,6 +479,22 @@ class FilesControllerTest {
         }
     }
 
+    /** The daily zip is staged before the question, so an export cancelled at the question removes it. */
+    @Test
+    fun aDailyExportCancelledAtTheQuestionLeavesNoZip() = runTest {
+        val f = trackFixture("moving", oneDay)
+        advanceUntilIdle()
+        val p = Presenter()
+        f.controller.shareDaily(p)
+        advanceUntilIdle()
+        assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion)
+        assertFalse(f.space.runs.single().deleted)
+        f.job.cancel()
+        advanceUntilIdle()
+        assertTrue(f.space.runs.single().deleted)
+        assertTrue(p.shared.isEmpty())
+    }
+
     /** Android recreates the screen while the question is open. The new screen's sheet is used, never the old one. */
     @Test
     fun anExportAskedOnAnOldScreenIsShownByTheNewOne() = runTest {
