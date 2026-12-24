@@ -1,5 +1,15 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.BoardTemplate
@@ -15,6 +25,7 @@ import kotlin.test.assertTrue
  * One column name on several boards. Each board judges its value by its own property and unit, whichever
  * board the phone met first, and a value no scale fits has no scale, so it shows without a colour or word.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class OwnScaleTest {
     init {
         AirFamily.install()
@@ -61,5 +72,34 @@ class OwnScaleTest {
             // It may hold older values of another board, and the boards do not agree on how to judge them.
             assertEquals(null, shown(without).healthScale, name)
         }
+    }
+
+    /** The union has no scale once two boards disagree, so a template that comes late changes the answer and not the union. */
+    @Test
+    fun aTemplateThatComesAfterTheFileBringsItsScaleAtOnce() = runTest {
+        val late = board("4", "late") { it }
+        val served = ServedTemplates().apply { add(dust) }
+        val union = served.catalog.union.value
+        val files = MutableStateFlow(listOf(ArchiveRecord("thing", "a.parquet", 1, 1, "s", 1, "d", dictionarySha256 = late.dict, templateSha256 = late.key.desc, indexedAtEpochMs = 1)))
+        val index = object : ArchiveIndex {
+            override fun observeAll(): Flow<List<ArchiveRecord>> = files
+            override fun observeThing(thing: String): Flow<List<ArchiveRecord>> = files
+            override suspend fun get(key: ArchiveKey): ArchiveRecord? = null
+            override suspend fun put(record: ArchiveRecord) = Unit
+            override suspend fun remove(key: ArchiveKey) = Unit
+            override suspend fun unindexed(limit: Int): List<ArchiveRecord> = emptyList()
+            override suspend fun timeline(thing: String, fromNs: Long, toNs: Long): List<ArchiveRecord> = emptyList()
+            override suspend fun indexedForThing(thing: String): List<ArchiveRecord> = files.value
+            override suspend fun things(): List<String> = listOf("thing")
+        }
+        val seen = mutableListOf<String?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            served.catalog.observe("thing", index, FileTemplates.over(served)).collect { metrics -> seen += metrics.single { it.id == id }.healthScale?.id }
+        }
+        assertEquals(listOf<String?>(null), seen)
+        served.add(late)
+        runCurrent()
+        assertEquals(union, served.catalog.union.value, "the union stays equal, so only the templates tell")
+        assertEquals(WhoGuidelines.PM25_ID, seen.last())
     }
 }

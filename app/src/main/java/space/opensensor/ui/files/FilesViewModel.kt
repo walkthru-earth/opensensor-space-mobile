@@ -236,7 +236,7 @@ class FilesViewModel @AssistedInject constructor(
 
     private val fileChart: Flow<FileChartState?> = combine(
         fileChartOn,
-        combine(fileChartMetric, settings.detailLevel, MetricCatalog.shared.union) { metric, level, catalog -> Triple(metric, level.detailed, catalog) },
+        combine(fileChartMetric, settings.detailLevel, MetricCatalog.shared.unionOver(FileTemplates.SERVED)) { metric, level, catalog -> Triple(metric, level.detailed, catalog) },
         fileChartOffset,
         fileSummaryRequest,
         fileSummaries,

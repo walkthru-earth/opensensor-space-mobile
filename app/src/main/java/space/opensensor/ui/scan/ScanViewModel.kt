@@ -33,6 +33,7 @@ import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ScannedDevice
 import space.opensensor.data.demo.DemoDevices
 import space.opensensor.data.demo.DemoEntry
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
 import space.opensensor.data.history.MetricCatalog
@@ -43,6 +44,7 @@ import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.MetricBucket
 import space.opensensor.data.local.database.MetricBucketDao
+import space.opensensor.data.local.database.ThingTemplateKey
 import space.opensensor.data.local.database.newestTemplates
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.settings.DetailLevel
@@ -82,6 +84,21 @@ internal fun latestDays(rows: List<List<MetricBucket>>, metrics: List<MetricSpec
     return byThing.mapNotNull { (thing, buckets) -> LatestDays.latest(buckets, Metrics.pickerOrder(metrics, templates[thing]))?.let { thing to it } }.toMap()
 }
 
+/** [latestDays] of the metrics of [catalog] over their [days], each thing by the board its file [keys] name in [templates]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeLatestDays(
+    catalog: MetricCatalog,
+    templates: FileTemplates,
+    days: (metricId: String) -> Flow<List<MetricBucket>>,
+    keys: Flow<List<ThingTemplateKey>>,
+): Flow<Map<String, LatestDay>> = catalog.unionOver(templates).flatMapLatest { metrics ->
+    if (metrics.isEmpty()) {
+        flowOf(emptyMap())
+    } else {
+        combine(combine(metrics.map { days(it.id) }) { it.toList() }, keys) { rows, files -> latestDays(rows, metrics, files.newestTemplates(templates)) }
+    }
+}
+
 @HiltViewModel
 class ScanViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -96,18 +113,9 @@ class ScanViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private val summaries: Flow<Map<String, ArchiveGlance>> = combine(
         archivedFileDao.observeThingGlances(),
-        MetricCatalog.shared.union.flatMapLatest { metrics ->
-            if (metrics.isEmpty()) {
-                flowOf(emptyMap())
-            } else {
-                combine(combine(metrics.map { bucketDao.observeAllDays(it.id) }) { it.toList() }, archivedFileDao.observeThingTemplateKeys()) { rows, keys ->
-                    latestDays(rows, metrics, keys.newestTemplates())
-                }
-            }
-        },
+        observeLatestDays(MetricCatalog.shared, FileTemplates.SERVED, bucketDao::observeAllDays, archivedFileDao.observeThingTemplateKeys()),
     ) { glances, latestDay ->
         glances.associate { g -> g.thing to ArchiveGlance(g.files, g.lastSyncedMs, g.lastDataUtcNs, latestDay[g.thing]) }
     }

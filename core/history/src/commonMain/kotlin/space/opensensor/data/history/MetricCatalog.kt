@@ -64,12 +64,18 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
     }
 
     /**
+     * The [union], given again whenever [templates] may resolve a file otherwise. A template that comes
+     * after its file can leave the union equal, so a flow that shows metrics by a file's board reads this.
+     */
+    fun unionOver(templates: FileTemplates): Flow<List<MetricSpec>> = combine(union, templates.changes) { metrics, _ -> metrics }
+
+    /**
      * The [union] as one [thing]'s own board shows it ([Metrics.pickerOrder] for the template its newest
-     * file in [index] names), read again as files arrive. So a list of many Things names each value by
+     * file in [index] names), read again as files and templates arrive. So a list of many Things names each value by
      * the sensor of its Thing, not by the first board that has the column.
      */
     fun observe(thing: String, index: ArchiveIndex, templates: FileTemplates = FileTemplates.SERVED): Flow<List<MetricSpec>> =
-        combine(index.observeThing(thing), union) { records, metrics -> templates.newestOf(records) to metrics }
+        combine(index.observeThing(thing), unionOver(templates)) { records, metrics -> templates.newestOf(records) to metrics }
             .distinctUntilChanged()
             .map { (template, metrics) -> Metrics.pickerOrder(metrics, template) }
 

@@ -1,18 +1,29 @@
 package space.opensensor.ui.scan
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.Metrics
+import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.local.database.MetricBucket
+import space.opensensor.data.local.database.ThingTemplateKey
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.BundledCatalog
+import space.opensensor.model.Datastream
 import space.opensensor.model.ObservedProperty
 import space.opensensor.model.TemplateKey
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LatestDaysTest {
     init {
         AirFamily.install()
@@ -67,6 +78,31 @@ class LatestDaysTest {
             assertEquals(WhoGuidelines.PM25_ID, out.getValue("air").metric.healthScale?.id)
             assertNull(out.getValue("pollen").metric.healthScale)
         }
+    }
+
+    @Test
+    fun `a template that comes after the file brings its scale at once`() = runTest {
+        val bundled = BundledCatalog.templates.first()
+        fun board(digit: String, edit: (Datastream) -> Datastream) = bundled.copy(
+            key = TemplateKey(digit.repeat(64), digit.repeat(64)),
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) edit(it) else it },
+        )
+        val served = ServedTemplates()
+        served.add(board("1") { it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) })
+        val late = board("2") { it }
+        val union = served.catalog.union.value
+        val keys = flowOf(listOf(ThingTemplateKey("a", late.dict, late.key.desc, 1, 1)))
+        val seen = mutableListOf<String?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            observeLatestDays(served.catalog, FileTemplates.over(served), { m -> flowOf(if (m == AirFamily.PM25) listOf(day("a", m, 86_400, 80f)) else emptyList()) }, keys)
+                .collect { seen += it.getValue("a").metric.healthScale?.id }
+        }
+        runCurrent()
+        assertNull(seen.last())
+        served.add(late)
+        runCurrent()
+        assertEquals("the union stays equal, so only the templates tell", union, served.catalog.union.value)
+        assertEquals(WhoGuidelines.PM25_ID, seen.last())
     }
 
     @Test
