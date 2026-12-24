@@ -123,6 +123,20 @@ class Migration7To8Test {
         assertTrue(left.contains(CIPHERTEXT))
     }
 
+    /** The bundled SQLite may start with this setting on, so the byte test above cannot show that the step sets it. */
+    @Test
+    fun theStepTurnsOnOverwritingOfFreedBytes() {
+        writeVersion7()
+
+        val setting = raw { c ->
+            c.execSQL("PRAGMA secure_delete = OFF")
+            Migration7To8.migrate(c)
+            c.prepare("PRAGMA secure_delete").use { it.step(); it.getLong(0) }
+        }
+
+        assertEquals(1L, setting)
+    }
+
     @Test
     fun aSecondStartChangesNothing() = runTest {
         writeVersion7()
