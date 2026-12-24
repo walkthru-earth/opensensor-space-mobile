@@ -636,22 +636,36 @@ internal fun periodText(period: String): String? {
 
 internal enum class PeriodUnit { MINUTES, HOURS, DAYS, WEEKS, MONTHS, YEARS }
 
-/** The count and unit of an ISO 8601 duration with one part, `PT8H` or `P1Y`. One day reads as 24 hours, as guidelines state it. */
+/**
+ * The count and unit of an ISO 8601 duration. Day and time parts add up, so `P1D`, `PT24H` and
+ * `PT86400S` read the same, up to one day in hours as guidelines state it, then in whole days. Weeks,
+ * months and years have no fixed place in that sum, so they read only as a single part.
+ */
 internal fun periodOf(period: String): Pair<Int, PeriodUnit>? {
-    val (count, unit) = Regex("^P(T?\\d+[A-Z])$").matchEntire(period)?.groupValues?.get(1)?.let { it.dropLast(1) to it.last() } ?: return null
-    val timed = count.startsWith("T")
-    val n = count.removePrefix("T").toIntOrNull()?.takeIf { it > 0 } ?: return null
-    return when {
-        timed && unit == 'M' -> n to PeriodUnit.MINUTES
-        timed && unit == 'H' -> n to PeriodUnit.HOURS
-        timed -> null
-        unit == 'D' -> if (n == 1) 24 to PeriodUnit.HOURS else n to PeriodUnit.DAYS
-        unit == 'W' -> n to PeriodUnit.WEEKS
-        unit == 'M' -> n to PeriodUnit.MONTHS
-        unit == 'Y' -> n to PeriodUnit.YEARS
-        else -> null
+    CALENDAR_PERIOD.matchEntire(period)?.let { match ->
+        val n = match.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return n to when (match.groupValues[2]) {
+            "W" -> PeriodUnit.WEEKS
+            "M" -> PeriodUnit.MONTHS
+            else -> PeriodUnit.YEARS
+        }
     }
+    val parts = DAY_TIME_PERIOD.matchEntire(period)?.groupValues?.drop(1) ?: return null
+    // An Int part keeps the sum far inside a Long.
+    val seconds = parts.zip(listOf(86_400L, 3_600L, 60L, 1L)) { part, unit -> if (part.isEmpty()) 0L else (part.toIntOrNull() ?: return null) * unit }.sum()
+    if (seconds <= 0 || seconds % 60 != 0L) return null
+    val minutes = seconds / 60
+    val (count, unit) = when {
+        minutes > MINUTES_PER_DAY && minutes % MINUTES_PER_DAY == 0L -> minutes / MINUTES_PER_DAY to PeriodUnit.DAYS
+        minutes % 60 == 0L -> minutes / 60 to PeriodUnit.HOURS
+        else -> minutes to PeriodUnit.MINUTES
+    }
+    return if (count <= Int.MAX_VALUE) count.toInt() to unit else null
 }
+
+private const val MINUTES_PER_DAY = 1_440L
+private val CALENDAR_PERIOD = Regex("^P([0-9]+)([WMY])$")
+private val DAY_TIME_PERIOD = Regex("^P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?$")
 
 /** The WHO note under the chart about the dashed line. Simple never names WHO. */
 internal fun guidelineNoteRes(level: DetailLevel): StringResource = if (level.detailed) Res.string.chart_guideline_note else Res.string.chart_guideline_note_simple

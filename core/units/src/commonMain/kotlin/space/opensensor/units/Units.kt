@@ -178,14 +178,22 @@ class UnitFormatter(system: UnitSystem) {
         (usual..usual + 2).map { formatFixed(shown, it) }.firstOrNull { step(it.toDouble()) == step(shown) }?.let { return it }
         // Rounding crosses a bound whatever the decimals, so the bound itself is shown with the side the value is on.
         val above = bounds.lastOrNull { it < shown }
-        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return ABOVE + boundText(above)
+        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return ABOVE + boundText(above) { it < shown }
         val below = bounds.firstOrNull { it >= shown } ?: return formatFixed(shown, usual)
-        return if (below == shown) boundText(below) else BELOW + boundText(below)
+        return if (below == shown) boundText(below) else BELOW + boundText(below) { it > shown }
     }
 
-    /** [bound] with only the decimals it needs. */
-    private fun boundText(bound: Double): String =
-        (0..UnitConversion.MAX_DECIMALS).map { formatFixed(bound, it) }.let { all -> all.firstOrNull { it.toDouble() == bound } ?: all.last() }
+    /**
+     * [bound] with only the decimals it needs. A converted bound can need more than the last one printed,
+     * so it moves by one in that decimal when the rounded number does not hold the comparison [isTrue].
+     */
+    private fun boundText(bound: Double, isTrue: (Double) -> Boolean = { true }): String {
+        val texts = (0..UnitConversion.MAX_DECIMALS).map { formatFixed(bound, it) }
+        texts.firstOrNull { it.toDouble() == bound }?.let { return it }
+        val last = 10.0.pow(-UnitConversion.MAX_DECIMALS)
+        return (listOf(texts.last()) + listOf(bound - last, bound + last).map { formatFixed(it, UnitConversion.MAX_DECIMALS) })
+            .firstOrNull { isTrue(it.toDouble()) } ?: texts.last()
+    }
 
     companion object {
         val Metric = UnitFormatter(UnitSystem.METRIC)

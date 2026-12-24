@@ -171,6 +171,28 @@ class UnitConversionTest {
         assertEquals("15.0", f.formatAverage(14.9996, "µg/m³", 0, listOf(15.0)), "15.0 is within 15, so nothing contradicts")
     }
 
+    /** A converted bound has more decimals than the text prints, so the printed one lies on the side that keeps the comparison true. */
+    @Test
+    fun aPrintedComparisonIsTrueForEveryBound() {
+        val f = UnitFormatter(imperial)
+        assertEquals("> 0.35433", f.formatAverage(9.000001, "mm", 0, listOf(9.0)).trimEnd('0'))
+        var compared = 0
+        for (unit in listOf("mm", "hPa", "Pa", "km/h", "m/s", "m", "Cel")) {
+            for (step in 1..400) {
+                val bound = step * 0.7
+                for (off in listOf(-1e-6, -1e-7, -1e-9, 1e-9, 1e-7, 1e-6)) {
+                    val value = bound + off
+                    val text = f.formatAverage(value, unit, 0, listOf(bound))
+                    val shown = f.value(value, unit)
+                    if (text.startsWith(UnitFormatter.ABOVE)) assertTrue(shown > text.drop(2).toDouble(), "$value $unit is $shown, not $text")
+                    if (text.startsWith(UnitFormatter.BELOW)) assertTrue(shown < text.drop(2).toDouble(), "$value $unit is $shown, not $text")
+                    if (text[0] in "<>") compared++
+                }
+            }
+        }
+        assertTrue(compared > 1000, "only $compared comparisons")
+    }
+
     @Test
     fun aPascalBarometerReadsTwoDecimals() {
         assertEquals("29.92", UnitFormatter(imperial).format(101325.0, "Pa", decimals = 0))
