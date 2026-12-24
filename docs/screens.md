@@ -220,7 +220,7 @@ iOS has no Local Network status API (TN3179), so it stays unknown until the brow
 | --- | --- | --- | --- |
 | Bluetooth (`BLUETOOTH_SCAN` neverForLocation, `BLUETOOTH_CONNECT`; iOS Core Bluetooth) | Scan, Collect from all, Reconnect, Reconnect over Bluetooth. Turning the adapter on uses the system dialog from the same tap. Opening a sensor never asks, it opens on its archive and connects only over a ready link (#147). Once held, Devices scans while visible | My devices Scan or Collect from all tap, and Reconnect on a sensor page or in Device settings. With existing access it also scans on tab entry. First access creates `CBCentralManager` | Archive views (History, Files) still open. A sensor opens without a link until Reconnect |
 | Local network (`ACCESS_LOCAL_NETWORK`, API 37+; iOS Local Network) | My devices Scan tap, and Allow local network or the Sync over Wi-Fi switch on the Developer card. Setup, the token and background runs never ask. Discovery runs only once held | My devices Scan or an automatic scan with existing Bluetooth access starts `NWBrowser`; Allow local network on the Developer Sync over Wi-Fi card also starts a browse | Bluetooth sync works. The token fetch still runs |
-| Notifications (`POST_NOTIFICATIONS`, API 33+) | Sync now, Sync all, file sync, Collect from all, Auto-sync on, Set up wake when nearby. Asked once per screen | Not requested | The sync runs, its progress notification is hidden |
+| Notifications (`POST_NOTIFICATIONS`, API 33+) | Sync now, Sync all, file sync, Collect from all, Auto-sync on, Set up wake when nearby. Asked once per screen | Auto-sync on, only while iOS has never asked | The sync runs, its notification is hidden |
 | Camera (iOS only, AVFoundation video) | Not requested. Google Code Scanner runs in Play services with no camera permission | Scan on the sensor sticker card in Device settings, straight to the system prompt with no rationale. A later tap after a denial offers Settings. Restricted gets a note only | Typing the sticker always works |
 | Location (`ACCESS_COARSE_LOCATION` only, never fine) | Discover **Near me** only moves the map. The **Use phone location** button of the area map (setup Location and Device settings) obtains a one-shot fix, converts it to a resolution 8 cell and moves the map there. With no cell chosen yet that cell is drafted. A tap on a cell picks it, and **Save** sends only that cell and the country, which is filled offline when empty. No exact fix is stored or sent | Same explicit taps, When In Use with reduced accuracy | The map opens on the last area or the time zone region |
 
@@ -305,8 +305,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
 Android notifications use the same compact portraits as coloured large icons. Their small status
 icon is a white-and-transparent peacock silhouette because Android tints notification icons.
 Portraits preload off the main thread and are cached; the silhouette is also the immediate fallback.
-The system controls notification icon sizing. This does not add an air-quality alert or an iOS
-notification permission request.
+The system controls notification icon sizing. There is no air-quality alert.
 
 ## Route and screen split
 
@@ -315,8 +314,8 @@ A screen is a shared stateless `XScreen(state, onAction)` with its cards and its
 one-off events through `CollectEvents` while STARTED, launchers, permissions, confirmation
 dialogs), and on iOS `AppRoot` does. Device, Today, Files, Discover and Setup have a `*Route.kt`.
 The other Android hosts are `DebugScreen.kt`, `HistoryScreen.kt`, `SettingsScreen.kt` and
-`ScanScreen.kt`. The Android only Auto-sync card is in
-`ui/device/cards/`. Previews in
+`ScanScreen.kt`. The Android host of the shared Auto-sync card, which adds
+wake when nearby, is in `ui/device/cards/`. Previews in
 `ui/device/ScreenPreviews.kt` render light and dark at Simple and Developer from fake state.
 The Wi-Fi `connecting` poll lives in the shared `DeviceConfigController`. Capability questions (sensor sticker,
 LIVE, configurable) come from `DeviceCapabilities.from(info)` in
