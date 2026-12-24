@@ -110,13 +110,15 @@ class CopyLintTest {
      */
     @Test
     fun repeatedKeysSayTheSameWords() {
-        val drift = listOf("values", "values-ar").flatMap { folder ->
+        val folders = Catalogues.all().map { it.parentFile.name }.distinct()
+        assertTrue(folders.containsAll(listOf("values", "values-ar")), "language folders $folders")
+        val drift = folders.flatMap { folder ->
             val catalogues = Catalogues.all().filter { it.parentFile.name == folder }
                 .associate { Catalogues.relative(it).substringBefore("/src/") to Catalogues.parse(it) }
             listedKeys().flatMap { line ->
                 val key = line.substringBefore(' ')
                 val copies = line.split(' ').drop(1).associateWith { module ->
-                    catalogues.getValue(module).filterKeys { it.substringBefore('/') == key }.mapValues { (_, text) -> text.replace("\\'", "'") }
+                    catalogues[module].orEmpty().filterKeys { it.substringBefore('/') == key }.mapValues { (_, text) -> text.replace("\\'", "'") }
                 }
                 // A wrong path or an empty parse would compare nothing and pass silently.
                 assertTrue(copies.size > 1 && copies.values.all { it.isNotEmpty() }, "$folder $key is missing in one of $copies")
