@@ -17,7 +17,7 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
 import space.opensensor.net.BlockStore
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

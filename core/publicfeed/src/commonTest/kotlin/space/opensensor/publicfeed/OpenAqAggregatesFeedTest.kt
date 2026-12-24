@@ -14,7 +14,7 @@ import space.opensensor.net.BodyLimit
 import space.opensensor.net.HttpRangeEngine
 import space.opensensor.net.HttpRangeException
 import space.opensensor.net.HttpRangeResponse
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.publicfeed.OpenAqFixture.ACCRA
 import space.opensensor.publicfeed.OpenAqFixture.CAIRO
 import space.opensensor.publicfeed.OpenAqFixture.LAGOS
