@@ -352,8 +352,8 @@ identical on Android and iOS, and every one carries a spoken summary of its valu
 - **Step names.** Colour never carries a step alone. The cell headline, each row of the
   cell list and each range row with a step scale name the step in text, the scale's own label in
   the app's language. Discover reads that label from the scale the Collection names
-  (`opensensor:scale`), then the bundled registry. History reads it from the family's scale, which
-  carries the registry's names. The app keeps no copy of it.
+  (`opensensor:scale`), then the bundled registry. History and My devices read it from the metric's
+  `HealthScale`, WHO or not, with any number of steps. The app keeps no copy of it.
 - **Range rows.** One row per other metric the cell reports, in dictionary order, grouped by
   category past five rows. Label and unit, a track for that metric's axis (zero to an edge
   with a dashed guideline tick for a step scale, the extent in view for the rest), the cell's min to max
@@ -580,9 +580,9 @@ The board, not the phone, uploads its own files to object storage the owner hold
 decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
 the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
-uploads (every 10 second row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
-sensor serial and the owner fields), states CC BY 4.0 and says a public bucket cannot be taken
-back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
+sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
+states CC BY 4.0 and says a public bucket cannot be taken back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then

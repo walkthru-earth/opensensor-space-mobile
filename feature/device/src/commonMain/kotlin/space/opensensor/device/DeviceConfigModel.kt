@@ -14,6 +14,7 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
@@ -129,6 +130,9 @@ data class DeviceConfigUiState(
         return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown })
     }
 
+    /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
+    val mayUploadATrack: Boolean get() = location.mobility == ThingMobility.MOVING && upload.mayBeOn
+
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)
     val isV2: Boolean get() = capabilities.configurable
@@ -236,8 +240,9 @@ interface DeviceConfigSource {
     suspend fun writeBoardSettings(patch: ConfigPatch): BoardSettings? = null
 
     /**
-     * Pages 8, 9, 10 and 12 merged, or null when the board offers no upload (page 8 `ERROR` 1 or no
-     * `up` object). Throws when a page after 8 fails.
+     * Pages 8, 9, 10 and 12 merged, or null when the board shows no upload (page 8 `ERROR` 1 `page` or
+     * no `up` object). Null hides the card and is no proof that the board does not upload, see
+     * [space.opensensor.data.ble.DeviceSession.getUploadTarget]. Throws on any other failure.
      */
     suspend fun readUploadTarget(): UploadTarget? = null
 

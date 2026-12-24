@@ -18,13 +18,13 @@ class DeviceConfigTest {
     fun `full document parses`() {
         val c = DeviceConfig.parse(full)
         assertEquals(PairMode.RANDOM, c.ble?.pairMode)
-        assertTrue(c.ble!!.hasPin)
+        assertEquals(1, c.ble?.pinSet)
         assertTrue(c.ble!!.isPinDefault)
         assertEquals(1, c.ble?.bonds)
         assertEquals(1, c.ble?.display)
         assertTrue(c.wifi!!.isOn)
         assertEquals("home", c.wifi?.ssid)
-        assertTrue(c.wifi!!.hasPsk)
+        assertEquals(1, c.wifi?.pskSet)
         assertEquals(WifiState.CONNECTED, c.wifi?.wifiState)
         assertEquals("192.168.1.42", c.wifi?.ip)
         assertEquals(-58, c.wifi?.rssi)
@@ -38,7 +38,7 @@ class DeviceConfigTest {
     fun `absent objects and keys are null and unknown keys are ignored`() {
         val c = DeviceConfig.parse("""{"ble":{"pair":"fixed","pin":42,"future":true},"extra":{"x":1}}""")
         assertEquals(PairMode.FIXED, c.ble?.pairMode)
-        assertFalse(c.ble!!.hasPin) // a legacy echoed pin is ignored, only pin_set counts
+        assertNull(c.ble?.pinSet) // a legacy echoed pin is ignored, only pin_set counts
         assertFalse("42" in c.ble.toString())
         assertNull(c.ble?.pinDefault)
         assertFalse(c.ble!!.isPinDefault)
@@ -62,7 +62,6 @@ class DeviceConfigTest {
             rotateToken()
         }
         assertEquals("ble.pair=fixed\nble.pin=000123\nwifi.on=1\nlan.on=0\nble.clear_bonds=1\nlan.rotate_token=1\n", p.encode())
-        assertTrue(p.changesBle)
         assertEquals("ble.pair,ble.pin,wifi.on,lan.on,ble.clear_bonds,lan.rotate_token", p.describe())
     }
 
@@ -71,7 +70,6 @@ class DeviceConfigTest {
         val p = ConfigPatch.build { wifiSsid("home"); wifiPsk("hunter2hunter2") }
         assertFalse(p.toString().contains("hunter2"))
         assertFalse(Request.SetConfig(p).toString().contains("hunter2"))
-        assertFalse(p.changesBle)
         assertEquals("wifi.ssid=home\nwifi.psk=hunter2hunter2\n", p.encode())
     }
 

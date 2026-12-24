@@ -28,7 +28,6 @@ kotlin {
             api(project(":ui:designsystem"))
             // Shared action words such as Cancel.
             implementation(project(":ui:strings"))
-            implementation(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
@@ -38,13 +37,6 @@ kotlin {
             // modules, for the end to end test of a board no app code names.
             kotlin.srcDir(rootProject.file("core/model/src/acmeFixture/kotlin"))
             kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
-        }
-        commonTest.dependencies {
-            implementation(libs.kotlinx.coroutines.test)
-        }
-        // The PIN field tests render headless on the iOS simulator (verifyIos), as in :feature:settings.
-        iosTest.dependencies {
-            implementation(libs.compose.ui.test)
         }
     }
 }

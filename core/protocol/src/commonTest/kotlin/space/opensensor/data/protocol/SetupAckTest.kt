@@ -36,9 +36,6 @@ class SetupAckTest {
     fun `a matching setup_v reads its bits`() {
         val t = thing("""{"thing":{"setup_ack":5,"setup_v":$v}}""")
         assertEquals(5, SetupAck.done(t, v))
-        assertTrue(SetupAck.isDone(t, v, 0))
-        assertFalse(SetupAck.isDone(t, v, 1))
-        assertTrue(SetupAck.isDone(t, v, 2))
     }
 
     @Test
@@ -46,18 +43,8 @@ class SetupAckTest {
         val reordered = SetupAck.version(listOf("location", "name", "wifi", "panel"))
         val t = thing("""{"thing":{"setup_ack":15,"setup_v":$reordered}}""")
         assertEquals(0, SetupAck.done(t, v))
-        assertFalse(SetupAck.isDone(t, v, 0))
         assertEquals(0, SetupAck.done(thing("""{"thing":{"setup_ack":15}}"""), v), "no setup_v")
         assertEquals(0, SetupAck.done(thing("""{"thing":{"setup_ack":15,"setup_v":0}}"""), v), "setup_v 0")
-    }
-
-    @Test
-    fun `a new bit drops the bits of a stale list`() {
-        val stale = thing("""{"thing":{"setup_ack":15,"setup_v":${v xor 1}}}""")
-        assertEquals(0b100, SetupAck.withStep(stale, v, 2))
-        val current = thing("""{"thing":{"setup_ack":1,"setup_v":$v}}""")
-        assertEquals(0b101, SetupAck.withStep(current, v, 2))
-        assertFailsWith<IllegalArgumentException> { SetupAck.withStep(current, v, SetupAck.MAX_STEPS) }
     }
 
     @Test

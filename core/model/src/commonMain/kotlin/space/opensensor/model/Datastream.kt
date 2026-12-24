@@ -95,12 +95,6 @@ data class Datastream(
     /** The code class of [value], or null for a column without classes or an unlisted value. */
     fun classOf(value: Long): CodeClass? = classes.firstOrNull { it.value == value }
 
-    /** The template title in [language], else the plain [title], else null. The registry label is the caller's next step. */
-    fun titleIn(language: String): String? = titleI18n[language] ?: title
-
-    /** The template description in [language], else the plain [description], else null. */
-    fun descriptionIn(language: String): String? = descriptionI18n[language] ?: description
-
     companion object {
         /** The most digits after the point a display hint may ask for. */
         const val MAX_DECIMALS = 9

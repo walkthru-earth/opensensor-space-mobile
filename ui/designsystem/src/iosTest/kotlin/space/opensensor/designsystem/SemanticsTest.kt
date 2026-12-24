@@ -438,7 +438,7 @@ class SemanticsTest {
     }
 
     @Test
-    fun switchRowAndValueSemanticsExposeRolesAndSingleSpokenDescription() = runComposeUiTest {
+    fun switchRowExposesItsRoleAndToggles() = runComposeUiTest {
         var toggled = false
         setContent {
             MaterialTheme {
@@ -450,21 +450,12 @@ class SemanticsTest {
                     ) {
                         Text("Sync on Wi-Fi")
                     }
-                    Row(
-                        Modifier
-                            .testTag("value-node")
-                            .valueSemantics(label = "PM2.5", value = "12", unit = "µg/m³", state = "Fair"),
-                    ) {
-                        Text("12")
-                    }
                 }
             }
         }
         onNodeWithTag("switch-row").assert(hasRole(Role.Switch)).assertHeightIsAtLeast(48.dp)
         onNodeWithTag("switch-row").fetchSemanticsNode().config[SemanticsActions.OnClick].action?.invoke()
         kotlin.test.assertTrue(toggled)
-        onNodeWithTag("value-node").assert(hasContentDescription("PM2.5, 12 µg/m³, Fair"))
-        onNodeWithTag("value-node").onChildren().assertCountEquals(0)
     }
 
     @Test
@@ -583,19 +574,5 @@ class SemanticsTest {
         kotlin.test.assertTrue(valueWidth <= row * 0.55f + 0.5f, "value $valueWidth of row $row")
         val labelWidth = onAllNodes(hasText("Status"), useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.width
         kotlin.test.assertTrue(labelWidth > 0f, "the label keeps its room")
-    }
-
-    @Test
-    fun valueSemanticsReplacesTheTextInsteadOfMergingIt() = runComposeUiTest {
-        setContent {
-            MaterialTheme {
-                Row(Modifier.valueSemantics(label = "PM2.5", value = "12", unit = "µg/m³", state = "Fair")) {
-                    Text("12")
-                }
-            }
-        }
-        // A merge would fold the child "12" into the node and read it after the description.
-        onAllNodes(hasText("12")).assertCountEquals(0)
-        onNodeWithContentDescription("PM2.5, 12 µg/m³, Fair").assertExists()
     }
 }

@@ -22,6 +22,7 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.preferredLanguage
 import space.opensensor.family.air.stepOf
@@ -57,12 +58,6 @@ internal fun readingText(reading: LiveReading?, column: ThingDatastream): String
     val value = formatReading(reading?.value(column.name), column, units) ?: return notAvailableText()
     val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
     return if (unit == null) value else "$value $unit"
-}
-
-/** The ARGB of a `#RRGGBB` colour hint, or null for any other text. */
-internal fun hintColor(hint: String?): Color? {
-    val hex = hint?.removePrefix("#")?.takeIf { it.length == 6 } ?: return null
-    return hex.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
 }
 
 /**

@@ -1,5 +1,6 @@
 package space.opensensor.family.air
 
+import space.opensensor.model.RowValues
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -134,11 +135,11 @@ object QcRules {
         val bins = rows.maxOfOrNull { it.counts?.size ?: 0 } ?: 0
         val columns = Columns(
             timeMs = LongArray(rows.size) { rows[it].timeMs },
-            pm1 = DoubleArray(rows.size) { rows[it].pm1 },
-            pm25 = DoubleArray(rows.size) { rows[it].pm25 },
-            pm10 = DoubleArray(rows.size) { rows[it].pm10 },
-            rh = DoubleArray(rows.size) { rows[it].rh },
-            counts = List(bins) { b -> DoubleArray(rows.size) { i -> rows[i].counts?.getOrNull(b)?.toDouble() ?: Double.NaN } },
+            pm1 = RowValues { rows[it].pm1 },
+            pm25 = RowValues { rows[it].pm25 },
+            pm10 = RowValues { rows[it].pm10 },
+            rh = RowValues { rows[it].rh },
+            counts = List(bins) { b -> RowValues { i -> rows[i].counts?.getOrNull(b)?.toDouble() ?: Double.NaN } },
             countWidth = IntArray(rows.size) { rows[it].counts?.size ?: -1 },
         )
         return flags(columns, maxStepMs)
@@ -149,8 +150,14 @@ object QcRules {
 
     /** The median positive step between consecutive [timeMs], or 0 when there is none. */
     fun typicalStepMs(timeMs: LongArray): Long {
-        val steps = (1 until timeMs.size).map { timeMs[it] - timeMs[it - 1] }.filter { it > 0 }.sorted()
-        return if (steps.isEmpty()) 0 else steps[steps.size / 2]
+        val steps = LongArray(timeMs.size)
+        var n = 0
+        for (i in 1 until timeMs.size) {
+            val step = timeMs[i] - timeMs[i - 1]
+            if (step > 0) steps[n++] = step
+        }
+        steps.sort(0, n)
+        return if (n == 0) 0 else steps[n / 2]
     }
 
     /**
@@ -160,11 +167,11 @@ object QcRules {
      */
     class Columns(
         val timeMs: LongArray,
-        val pm1: DoubleArray,
-        val pm25: DoubleArray,
-        val pm10: DoubleArray,
-        val rh: DoubleArray,
-        val counts: List<DoubleArray>,
+        val pm1: RowValues,
+        val pm25: RowValues,
+        val pm10: RowValues,
+        val rh: RowValues,
+        val counts: List<RowValues>,
         val countWidth: IntArray,
     ) {
         val size: Int get() = timeMs.size
@@ -216,7 +223,7 @@ object QcRules {
         close(rows.size)
     }
 
-    private fun markSpikes(rows: Columns, linked: BooleanArray, out: IntArray, mass: DoubleArray) {
+    private fun markSpikes(rows: Columns, linked: BooleanArray, out: IntArray, mass: RowValues) {
         for (i in 1 until rows.size - 1) {
             if (!linked[i] || !linked[i + 1]) continue
             val before = mass[i - 1]

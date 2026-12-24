@@ -28,7 +28,8 @@ kotlin {
             implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
         commonTest {
-            // The Acme soil probe template and a full `opensensor` footer, test fixtures of the core modules.
+            // The Acme soil probe template of `:core:model` for the bit names, and a full `opensensor` footer of
+            // `:core:history` for them and for the question before a track leaves.
             kotlin.srcDir(rootProject.file("core/model/src/acmeFixture/kotlin"))
             kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
         }
@@ -39,6 +40,10 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             // FileProvider.
             implementation(libs.androidx.core.ktx)
+        }
+        // Robolectric gives the Android host a real activity to recreate under an open export question.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
         }
     }
 }

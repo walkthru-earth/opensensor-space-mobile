@@ -7,6 +7,7 @@ import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -29,7 +30,7 @@ class StoredQcTest {
         override val id = "test-above-100-v1"
         override val columns = listOf(AirMetrics.PM25.column)
         override val judged = setOf(AirMetrics.PM25.column, AirMetrics.PM25_CORRECTED.column)
-        override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
+        override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
     }
 
     private val above100 = RowChecks { listOf(Above100) }
@@ -102,7 +103,7 @@ class StoredQcTest {
 
     @Test
     fun aRowNoFlagIsRaisedOnHasNoCompanions() {
-        val day = build(humidPm25Parquet(), RowChecks { listOf(object : RowCheck by Above100 { override val id = "test-none-v1"; override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size) }) })
+        val day = build(humidPm25Parquet(), RowChecks { listOf(object : RowCheck by Above100 { override val id = "test-none-v1"; override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) }) })
         assertContentEquals(IntArray(5), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
         assertNull(day.hour(RowChecks.FLAGS_ID))
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.PM25.id)))
@@ -127,7 +128,7 @@ class StoredQcTest {
         val time = day.file.readColumn(UtcColumns.EVENT_US).longValues()
         val values = check.columns.map { c -> day.file.leaves.firstOrNull { it.name == c }?.let { day.file.readColumn(it).doubleValues().let { v -> DoubleArray(v.size) { i -> v[i] } } } ?: DoubleArray(time.size) { Double.NaN } }
         val stored = (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values
-        assertContentEquals(check.flags(LongArray(time.size) { time[it] / 1_000 }, values), stored)
+        assertContentEquals(check.flags(LongArray(time.size) { time[it] / 1_000 }, values.map(RowValues::of)), stored)
         // Every source row is in the day file with its PM2.5 as measured.
         val source = ParquetFile.wrap(bytes).readColumn(AirMetrics.PM25.column).doubleValues().sorted()
         assertEquals(source, day.file.readColumn(AirMetrics.PM25.column).doubleValues().sorted())

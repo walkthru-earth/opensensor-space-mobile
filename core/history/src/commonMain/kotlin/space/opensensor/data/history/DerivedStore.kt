@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
@@ -71,7 +72,7 @@ class DerivedStore(
     fun shareable(entries: List<ExportEntry>): List<ExportEntry> {
         val outdated = entries.map { it.path }.filter { it.endsWith(MANIFEST_SUFFIX) && builderOf(it).let { b -> b != null && b != DailyParquetBuilder.BUILDER } }
             .mapTo(HashSet()) { it.removeSuffix(MANIFEST_SUFFIX) }
-        return entries.filter { it.path.removeSuffix(MANIFEST_SUFFIX).removeSuffix(".parquet") !in outdated }
+        return entries.filter { it.path.removeSuffix(MANIFEST_SUFFIX).removeSuffix(PARQUET_SUFFIX) !in outdated }
     }
 
     /** The builder the manifest at [path] names, null when it does not read. */
@@ -80,9 +81,31 @@ class DerivedStore(
 
     companion object {
         private const val MANIFEST_SUFFIX = ".manifest.json"
+        private const val PARQUET_SUFFIX = ".parquet"
 
         /** A manifest larger than this is not one the builder wrote. */
         const val MAX_MANIFEST_BYTES: Long = 1_048_576
+
+        /**
+         * The archive files the daily Parquet files in [entries] were built from, as their manifests say. Null
+         * when a daily file has no manifest that reads, so its sources are not known.
+         */
+        fun sourcesOf(entries: List<ExportEntry>): Set<ArchiveKey>? {
+            val byPath = entries.associateBy { it.path }
+            return try {
+                entries.filter { it.path.endsWith(PARQUET_SUFFIX) }.flatMapTo(HashSet()) { day ->
+                    val receipt = byPath.getValue(day.path.removeSuffix(PARQUET_SUFFIX) + MANIFEST_SUFFIX).open().use { r ->
+                        check(r.size <= MAX_MANIFEST_BYTES) { "not a manifest" }
+                        DailyManifest.decode(r.read(0, r.size.toInt()).decodeToString())
+                    }
+                    receipt.sources.map { ArchiveKey(receipt.thing, it.name) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         fun dayLabel(epochDay: Long): String = ArchiveLayout.dayLabel(epochDay)
 

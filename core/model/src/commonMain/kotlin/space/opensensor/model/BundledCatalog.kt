@@ -73,9 +73,6 @@ object BundledCatalog {
     /** The bundled template for [dict], or for [desc] when the caller has one, by [TemplateIndex.resolve]. */
     fun template(dict: String, desc: String? = null): BoardTemplate? = resolve(dict, desc)
 
-    /** The bundled template whose exact bytes hash to [desc], or null when none does. */
-    fun templateByDesc(desc: String): BoardTemplate? = templates.firstOrNull { it.key.desc == desc }
-
     /** The bundled profile overlay for [dict], or null when none is bundled. */
     fun profile(dict: String): AppProfile? = profilesByDict[dict]
 

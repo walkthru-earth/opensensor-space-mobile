@@ -89,7 +89,6 @@ data class BoardTemplate(
     }
 
     private val byName: Map<String, Datastream> = datastreams.associateBy { it.name }
-    private val byLiveKey: Map<String, String> = liveKeys.entries.associate { (column, key) -> key to column }
 
     val dict: String get() = key.dict
 
@@ -101,9 +100,6 @@ data class BoardTemplate(
      */
     fun datastreamOf(property: String, procedure: String?): Datastream? =
         datastreams.firstOrNull { !it.isDerived && it.property?.id == property && it.sensor?.procedure == procedure }
-
-    /** The column a LIVE [key] carries on this template, or null for a key it does not map. */
-    fun columnForLiveKey(key: String): String? = byLiveKey[key]
 
     /** The template scale a column's `opensensor:scale` names, or null when it names none or one [scales] lacks. */
     fun scaleOf(datastream: Datastream): Scale? = datastream.scale?.let { scales[it] }

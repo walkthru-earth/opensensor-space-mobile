@@ -70,7 +70,6 @@ import space.opensensor.devices.resources.info_collect_foreground
 import space.opensensor.devices.resources.info_connect_body1
 import space.opensensor.devices.resources.info_connect_body2
 import space.opensensor.devices.resources.info_connect_title
-import space.opensensor.devices.resources.info_privacy
 import space.opensensor.devices.resources.scan_bluetooth_off
 import space.opensensor.devices.resources.scan_button_scan
 import space.opensensor.devices.resources.scan_button_stop
@@ -89,6 +88,7 @@ import space.opensensor.devices.resources.scan_welcome_body
 import space.opensensor.devices.resources.scan_welcome_title
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.info_privacy
 import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.strings.resources.tab_my_devices
 import space.opensensor.units.UnitFormatter
@@ -156,7 +156,7 @@ fun MyDevicesScreen(
                                 stringResource(Res.string.info_connect_title),
                                 stringResource(Res.string.info_connect_body1),
                                 stringResource(Res.string.info_connect_body2),
-                                stringResource(Res.string.info_privacy),
+                                stringResource(SharedRes.string.info_privacy),
                             ),
                         )
                         topActions()

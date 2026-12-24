@@ -5,10 +5,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.history.parquet.ByteArrayReader
+import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetWriter
+import space.opensensor.family.air.AirFamily
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
 
 /**
  * #98. Peak heap of one thing-day build, the streaming [DailyParquetBuilder] against the builder
@@ -17,6 +22,10 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * reachable, not what it allocates on the way. A JVM measurement, the 2 GB phone is still to measure.
  */
 class DailyParquetMemoryTest {
+    init {
+        AirFamily.install()
+    }
+
     private val board = fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet")
 
     /** [files] files of [rowsPerFile] rows over [fileSeconds] each, every column of the board file, one UTC day. */
@@ -82,15 +91,31 @@ class DailyParquetMemoryTest {
         }
     }
 
+    /** [check] with the heap probed as it starts and ends. */
+    private class ProbedCheck(private val check: RowCheck, private val probe: Probe) : RowCheck by check {
+        override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray {
+            probe.sample()
+            return check.flags(timeMs, values).also { probe.sample() }
+        }
+    }
+
+    /** [checks] with the heap probed around each, one probed check per check. */
+    private fun probedChecks(checks: RowChecks, probe: Probe): RowChecks {
+        val probed = HashMap<RowCheck, RowCheck>()
+        return RowChecks { t -> checks.of(t).map { c -> probed.getOrPut(c) { ProbedCheck(c, probe) } } }
+    }
+
     private class Measured(val peakBytes: Long, val bytes: ByteArray, val millis: Long)
 
     /**
      * One build. With [probed] the heap is sampled at every 4th source open and every 16th sink write,
      * enough to catch the old builder holding the day and the new one holding its hour. Without it the
-     * build runs untouched and only its time counts.
+     * build runs untouched and only its time counts. [checks] applies to the streaming builder only, the
+     * old one predates them.
      */
-    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean): Measured {
+    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
         val probe = Probe()
+        val ran = if (!probed || checks === RowChecks.NONE) checks else probedChecks(checks, probe)
         var writes = 0
         var opens = 0
         val out = MemorySinkProbe { if (probed && writes++ % 16 == 0) probe.sample() }
@@ -99,7 +124,7 @@ class DailyParquetMemoryTest {
         val baseline = if (probed) probe.used() else 0L
         val start = System.nanoTime()
         if (streaming) {
-            DailyParquetBuilder.build(thing, epochDay, sources, out, 0, checks = RowChecks.NONE)
+            DailyParquetBuilder.build(thing, epochDay, sources, out, 0, templates = CoreS3Files, checks = ran)
         } else {
             PreStreamingDailyParquetBuilder.build(thing, epochDay, sources, out, 0)
         }
@@ -170,5 +195,85 @@ class DailyParquetMemoryTest {
         val (old, new) = report("1 s cadence", 900)
         // Measured 2.9x to 4.6x apart, the hour of 1 s columns swings with GC. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
+    }
+
+    /**
+     * The path production takes, the installed air check on every row. [RowCheckPass] keeps the check's
+     * columns of the whole day packed until the check has run, before the first hour is written, and the
+     * bound is the one of the cases without checks. The heap is probed as the check starts and ends too,
+     * when the day is still held.
+     */
+    private fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
+        val epochDay = 20_000L
+        val files = day(epochDay, rowsPerFile)
+        val old = measure(files, epochDay, streaming = false, probed = true)
+        val plain = measure(files, epochDay, streaming = true, probed = true)
+        val checked = measure(files, epochDay, streaming = true, probed = true, checks = RowChecks.INSTALLED)
+        println(
+            "DailyParquetMemoryTest $label with row checks, 96 files × $rowsPerFile rows: peak before ${old.peakBytes / 1024} KiB, " +
+                "after ${plain.peakBytes / 1024} KiB without checks and ${checked.peakBytes / 1024} KiB with them",
+        )
+        // The check really ran, on every row of the day.
+        val out = ParquetFile.wrap(checked.bytes)
+        assertEquals(RowChecks.INSTALLED.of(coreS3Template).single().id, out.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
+        val flags = out.readColumn(RowChecks.FLAGS_COLUMN)
+        assertEquals(96 * rowsPerFile, flags.size)
+        assertTrue("every row was read by the check", (0 until flags.size).none { flags.isNull(it) })
+        assertTrue("before ${old.peakBytes}, checked ${checked.peakBytes}", checked.peakBytes * 2 < old.peakBytes)
+    }
+
+    @Test
+    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("10 s cadence", 90)
+
+    @Test
+    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("1 s cadence", 900)
+
+    /** The peak in bytes while the tiers of [files] are read with the installed checks, the file at [bad] failing on close. */
+    private fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
+        val probe = Probe()
+        val checks = probedChecks(RowChecks.INSTALLED, probe)
+        var opens = 0
+        val sources = files.mapIndexed { f, (record, bytes) ->
+            DailyParquetSource(record) {
+                if (opens++ % 4 == 0) probe.sample()
+                val reader = ByteArrayReader(bytes)
+                if (f != bad) {
+                    ParquetFile.open(reader, record.name)
+                } else {
+                    ParquetFile.open(
+                        object : ByteReader by reader {
+                            override fun close(): Unit = throw IllegalStateException("lost")
+                        },
+                        record.name,
+                    )
+                }
+            }
+        }
+        val baseline = probe.used()
+        val pass = DayPass.run(files.first().first.thing, epochDay, sources, null, 0, templates = CoreS3Files, checks = checks)
+        probe.sample()
+        val rowsPerFile = checkNotNull(files.first().first.rows).toInt()
+        val good = files.size - if (bad == null) 0 else 1
+        assertEquals(good * rowsPerFile, pass.buckets.filter { it.resolution == Resolution.DAY }.sumOf { it.rows })
+        assertEquals(listOfNotNull(bad?.let { files[it].first }), pass.failedSources)
+        assertEquals(if (bad == null) files.size else files.size + good, opens)
+        return probe.peak - baseline
+    }
+
+    @Test
+    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() {
+        val epochDay = 20_000L
+        val files = day(epochDay, 900)
+        val good = tierReadPeak(files, epochDay, bad = null)
+        val failed = tierReadPeak(files, epochDay, bad = files.size / 2)
+        println("DailyParquetMemoryTest 1 s cadence read for the tiers: peak ${good / 1024} KiB, with one failed file ${failed / 1024} KiB")
+        // Measured at about 12.5 MB for both. A second read that keeps the first one reachable takes about 18.9 MB.
+        assertTrue("all good $good", good < READ_LIMIT)
+        assertTrue("one failed $failed", failed < READ_LIMIT)
+    }
+
+    private companion object {
+        /** What reading a 1 s day of 96 files for its tiers may hold, with or without a failed file. */
+        const val READ_LIMIT = 15L * 1024 * 1024
     }
 }
