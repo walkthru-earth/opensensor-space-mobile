@@ -25,6 +25,19 @@ class AgoTextTest {
         assertEquals(AgoUnit.DAYS to 3L, agoParts(3 * 24 * 60 * 60_000L + 5, seconds = false))
     }
 
+    /** The Unicode plural rules for Arabic, by the last two digits from three up. */
+    @Test
+    fun daysTakeTheirArabicForm() {
+        val arabic = Catalogues.parse(java.io.File(Catalogues.root, "ui/strings/src/commonMain/composeResources/values-ar/strings.xml"))
+        val forms = mapOf(0 to "zero", 1 to "one", 2 to "two", 3 to "few", 11 to "many", 100 to "other")
+        fun days(n: Long) = fillCount(arabic.getValue("ago_days/${forms.getValue(pluralSample(n))}"), n)
+        assertEquals("قبل 1 يوم", days(1))
+        assertEquals("قبل يومين", days(2))
+        listOf(3L, 10, 103, 110).forEach { assertEquals("قبل $it أيام", days(it)) }
+        listOf(11L, 26, 99, 111, 365).forEach { assertEquals("قبل $it يومًا", days(it)) }
+        listOf(100L, 101, 102, 200).forEach { assertEquals("قبل $it يوم", days(it)) }
+    }
+
     @Test
     fun fillCountTakesEitherPlaceholder() {
         assertEquals("12 s ago", fillCount("%1\$d s ago", 12))

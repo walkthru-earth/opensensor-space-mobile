@@ -48,6 +48,7 @@ import space.opensensor.map.MapCache
 import space.opensensor.net.BlockCache
 import space.opensensor.net.DiskBlockStore
 import space.opensensor.net.UrlSessionRangeEngine
+import space.opensensor.settings.OldFilesChoice
 import space.opensensor.settings.OldFilesPlan
 import space.opensensor.settings.OldFilesRange
 import space.opensensor.settings.OldFilesResult
@@ -240,9 +241,12 @@ internal object IosArchive {
 
             override suspend fun archiveDays(): OldFilesRange? = oldFiles.archiveDays()?.let { OldFilesRange(it.fromEpochDay, it.toEpochDay) }
 
-            override suspend fun findOldFiles(range: OldFilesRange?): OldFilesPlan {
-                val plan = oldFiles.plan(range?.let { UtcDayRange(it.fromEpochDay, it.toEpochDay) })
-                return OldFilesPlan(plan.files, plan.bytes, plan.things, range, skipped = plan.skipped, handle = plan)
+            override suspend fun findOldFiles(dates: OldFilesChoice): OldFilesPlan {
+                val plan = when (dates) {
+                    OldFilesChoice.EveryDate -> oldFiles.planEveryDate()
+                    is OldFilesChoice.Days -> oldFiles.plan(UtcDayRange(dates.range.fromEpochDay, dates.range.toEpochDay))
+                }
+                return OldFilesPlan(plan.files, plan.bytes, plan.things, dates, skipped = plan.skipped, handle = plan)
             }
 
             override suspend fun removeOldFiles(plan: OldFilesPlan): OldFilesResult {

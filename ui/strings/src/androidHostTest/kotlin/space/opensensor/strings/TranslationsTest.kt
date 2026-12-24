@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  * languages.
  */
 class TranslationsTest {
-    /** The languages the apps ship besides English. Adding one here makes every check below cover it. */
+    /** The languages the apps ship besides English. Adding one here makes every check below cover it. `pluralSample` in AgoText.kt must fit its plural forms too. */
     private val languages = listOf("ar")
 
     /** CLDR plural categories a language uses. Android and Compose resources choose among these. */

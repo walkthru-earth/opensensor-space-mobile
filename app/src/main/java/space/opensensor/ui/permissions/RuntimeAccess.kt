@@ -25,7 +25,9 @@ import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.openAppSettings
 import space.opensensor.strings.resources.action_not_now
+import space.opensensor.strings.resources.perm_bt_body
 import space.opensensor.strings.resources.perm_continue
+import space.opensensor.strings.resources.perm_lan_body
 import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.permissions.AccessDialogs as SharedAccessDialogs
 import space.opensensor.strings.resources.Res as SharedRes
@@ -106,7 +108,7 @@ private fun BindRuntimeAccess(
 private fun accessTexts(kind: AccessKind): AccessDialogTexts = when (kind) {
     AccessKind.LOCAL_NETWORK -> AccessDialogTexts(
         rationaleTitle = stringResource(R.string.perm_lan_title),
-        rationaleBody = stringResource(R.string.perm_lan_body),
+        rationaleBody = stringResource(SharedRes.string.perm_lan_body),
         settingsTitle = stringResource(R.string.perm_lan_settings_title),
         settingsBody = stringResource(R.string.perm_lan_settings_body),
         continueLabel = stringResource(SharedRes.string.perm_continue),
@@ -115,10 +117,10 @@ private fun accessTexts(kind: AccessKind): AccessDialogTexts = when (kind) {
         icon = AppIcons.Wifi,
     )
     else -> AccessDialogTexts(
-        rationaleTitle = stringResource(R.string.perm_bt_title),
-        rationaleBody = stringResource(R.string.perm_bt_body),
-        settingsTitle = stringResource(R.string.perm_bt_settings_title),
-        settingsBody = stringResource(R.string.perm_bt_settings_body),
+        rationaleTitle = stringResource(R.string.perm_nearby_title),
+        rationaleBody = stringResource(SharedRes.string.perm_bt_body),
+        settingsTitle = stringResource(R.string.perm_nearby_settings_title),
+        settingsBody = stringResource(R.string.perm_nearby_settings_body),
         continueLabel = stringResource(SharedRes.string.perm_continue),
         notNow = stringResource(SharedRes.string.action_not_now),
         openSettings = stringResource(SharedRes.string.perm_open_settings),

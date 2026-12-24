@@ -82,7 +82,6 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
-import space.opensensor.history.resources.chart_touch
 import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
 import space.opensensor.history.resources.history_coverage
@@ -113,7 +112,6 @@ import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
 import space.opensensor.history.resources.history_none_yet
 import space.opensensor.history.resources.history_nothing_indexed
-import space.opensensor.history.resources.history_of
 import space.opensensor.history.resources.history_other_thing
 import space.opensensor.history.resources.history_page_earlier
 import space.opensensor.history.resources.history_page_later
@@ -142,6 +140,8 @@ import space.opensensor.history.resources.info_history_body5_simple
 import space.opensensor.history.resources.info_history_scale_source
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.chart_touch
+import space.opensensor.strings.resources.history_of
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -330,7 +330,7 @@ internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
         if (firstDay != null && lastDay != null && level.developer) {
             StatLine(stringResource(Res.string.history_span_utc), formatEpoch(firstDay, TimeZone.UTC, UTC_DAY) + " · " + formatEpoch(lastDay, TimeZone.UTC, UTC_DAY))
         }
-        StatLine(stringResource(Res.string.history_files_time), stringResource(Res.string.history_of, files.withTime, files.total))
+        StatLine(stringResource(Res.string.history_files_time), stringResource(SharedRes.string.history_of, files.withTime, files.total))
         if (files.pending > 0) StatLine(stringResource(Res.string.history_waiting_index), files.pending.toString())
         if (files.failed > 0) StatLine(stringResource(Res.string.history_index_failed), files.failed.toString())
         val unreadable = state.series?.unreadableSources ?: 0
@@ -471,7 +471,7 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
     val say = spokenValues()
     // The shown line, and the same line for a screen reader, which gets a word for a sign beside a bound.
     val (text, spoken) = if (c == null) {
-        stringResource(Res.string.chart_touch).let { it to it }
+        stringResource(SharedRes.string.chart_touch).let { it to it }
     } else {
         val pattern = when (state.range) {
             HistoryRange.DAY -> "HH:mm"

@@ -137,10 +137,6 @@
     <string name="storage_not_mounted">not mounted</string>
     <string name="storage_used_of">%1$s of %2$s used</string>
     <string name="storage_open_row_groups">open file</string>
-    <plurals name="row_groups">
-        <item quantity="one">%1$d row group</item>
-        <item quantity="other">%1$d row groups</item>
-    </plurals>
     <string name="storage_codec">codec</string>
     <string name="storage_partial">retained .partial</string>
     <string name="storage_uptime">uptime</string>

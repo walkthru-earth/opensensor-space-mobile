@@ -5,22 +5,6 @@
   or semicolons. Compose resources keep a plain apostrophe, there is no backslash escape here.
 -->
 <resources>
-    <plurals name="scan_files">
-        <item quantity="zero">%1$d ملف</item>
-        <item quantity="one">%1$d ملف</item>
-        <item quantity="two">%1$d ملفان</item>
-        <item quantity="few">%1$d ملفات</item>
-        <item quantity="many">%1$d ملفًا</item>
-        <item quantity="other">%1$d ملف</item>
-    </plurals>
-    <plurals name="row_groups">
-        <item quantity="zero">%1$d مجموعة صفوف</item>
-        <item quantity="one">%1$d مجموعة صفوف</item>
-        <item quantity="two">%1$d مجموعتا صفوف</item>
-        <item quantity="few">%1$d مجموعات صفوف</item>
-        <item quantity="many">%1$d مجموعة صفوف</item>
-        <item quantity="other">%1$d مجموعة صفوف</item>
-    </plurals>
     <string name="files_title">الملفات</string>
     <string name="files_all_synced_title">تمت مزامنة الكل</string>
     <string name="files_all_synced_body">كل شيء على هذا الهاتف وتم فحصه.</string>
@@ -103,7 +87,6 @@
     <string name="file_metrics_named">مقاييس %1$s</string>
     <string name="file_share_named">مشاركة %1$s</string>
     <string name="files_no_daily">لا توجد ملفات يومية بعد. تحتاج إلى ملفات متزامنة فيها وقت.</string>
-    <string name="history_of">%1$d من %2$d</string>
     <string name="files_group_count">%1$d/%2$d · %3$s</string>
     <string name="files_group_utc_day">%1$s، يوم بتوقيت UTC</string>
     <string name="files_group_unsynced">الوقت غير معروف</string>
@@ -167,14 +150,6 @@
     <string name="fm_sequence">التسلسل</string>
     <string name="fm_boot">التشغيل</string>
     <string name="fm_row_groups">مجموعات الصفوف</string>
-    <plurals name="fm_rows_count">
-        <item quantity="zero">%1$d صف</item>
-        <item quantity="one">%1$d صف</item>
-        <item quantity="two">%1$d صفان</item>
-        <item quantity="few">%1$d صفوف</item>
-        <item quantity="many">%1$d صفًا</item>
-        <item quantity="other">%1$d صف</item>
-    </plurals>
     <string name="fm_row_groups_note">تأتي المدد من إحصاءات التذييل دون فك ترميز الصفوف.</string>
     <string name="fm_columns_decoded">الأعمدة · مفكوكة</string>
     <string name="fm_col_name">الاسم</string>

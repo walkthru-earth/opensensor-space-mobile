@@ -127,15 +127,20 @@ class LegacyFileCleanup(
         data object Failed : Outcome
     }
 
-    /** Every old layout file in [range], or in the whole archive when [range] is null. */
-    suspend fun plan(range: UtcDayRange? = null): Plan {
+    /** Every old layout file with rows in [range]. */
+    suspend fun plan(range: UtcDayRange): Plan = planOf(range::covers)
+
+    /** Every old layout file in the whole archive, those without a date included. Its own call, so a missing range never means it. */
+    suspend fun planEveryDate(): Plan = planOf { true }
+
+    private suspend fun planOf(covered: (ArchiveRecord) -> Boolean): Plan {
         val keys = ArrayList<ArchiveKey>()
         var bytes = 0L
         var skipped = 0
         val things = HashSet<String>()
         val unreadable = UnreadableLog()
         for (record in index.observeAll().first()) {
-            if (range != null && !range.covers(record)) continue
+            if (!covered(record)) continue
             when (isLegacy(record.key, unreadable)) {
                 true -> {
                     keys += record.key

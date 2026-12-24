@@ -6,10 +6,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import space.opensensor.family.air.AirFamily
@@ -25,6 +29,9 @@ import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.publicfeed.FeedWindow
 import space.opensensor.publicfeed.StepScale
 import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Simple never names WHO on a public area, and the legend names WHO only for a line that is WHO's. */
@@ -69,7 +76,10 @@ class WhoWordsTest {
         MapLegend(property, steps(property), window, discoverStrings(thisYear = 2026), { info, _ -> Text(info.title + info.body.joinToString()) }, daily, simple)
     }
 
-    private fun sheet(property: FeedProperty, simple: Boolean, open: Boolean) = words {
+    private fun sheet(property: FeedProperty, simple: Boolean, open: Boolean) = words { AreaList(property, simple, open) }
+
+    @Composable
+    private fun AreaList(property: FeedProperty, simple: Boolean, open: Boolean = false) {
         val rows = listOf(20.0, 40.0, 60.0).mapIndexed { i, v -> CellRow(i + 1L, devices = 1, updatedEpochMs = 0L, stats = mapOf(property.id to CellStat(1, v, v, v))) }
         val state = DiscoverUiState(
             loading = false,
@@ -98,6 +108,35 @@ class WhoWordsTest {
             assertTrue(all.any { "20.0" in it } && all.none { "WHO" in it }, "open $open reads $all")
             assertTrue(sheet(no2, simple = false, open = open).any { "Within the WHO guideline" in it }, "Detailed names the step")
         }
+    }
+
+    /** The step colour never stands alone. Simple has no name for a step of [no2Scale], so its rows show no dot. */
+    @Test
+    fun aStepColourShowsOnlyBesideItsName() {
+        val no2 = steps(property("no2", no2Scale))
+        val other = steps(property("no2", no2Scale.copy(source = "https://example.org/scale")))
+        assertNull(rowColour(no2, 20.0, simple = true))
+        for (named in listOf(rowColour(no2, 20.0, simple = false), rowColour(other, 20.0, simple = true), rowColour(steps(property("pm25", pmScale)), 20.0, simple = true))) {
+            assertNotNull(named)
+        }
+    }
+
+    @Test
+    fun simpleListRowsOfAnotherWhoScaleDrawNoStepColour() {
+        assertTrue(drawsStepColour(property("no2", no2Scale.copy(source = "https://example.org/scale"))), "a named step keeps its dot")
+        assertFalse(drawsStepColour(property("no2", no2Scale)))
+    }
+
+    /** Whether the list of areas in Simple, which has no chart for this scale, draws the step colour. */
+    private fun drawsStepColour(property: FeedProperty): Boolean {
+        var found = false
+        runComposeUiTest {
+            setContent { MaterialTheme { Column(Modifier.width(360.dp)) { AreaList(property, simple = true) } } }
+            waitForIdle()
+            val pixels = onRoot().captureToImage().toPixelMap()
+            found = (0 until pixels.height).any { y -> (0 until pixels.width).any { x -> pixels[x, y] == Color(0xFF3A7CA5) } }
+        }
+        return found
     }
 
     @Test

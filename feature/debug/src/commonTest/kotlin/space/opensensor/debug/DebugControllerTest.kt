@@ -21,7 +21,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class FakeSource : DebugSource {
+internal class FakeSource : DebugSource {
     val recorder = FrameRecorder()
     val sent = mutableListOf<ByteArray>()
     var replies: List<Pair<ByteArray, Frame?>> = emptyList()

@@ -111,42 +111,17 @@ class ColorContrastTest {
     }
 
     @Test
-    fun whoStepsAndAirMoodsMaintainReadableInksAndSurfaceFallbacks() {
+    fun whoStepsAndAirMoodsMaintainReadableInks() {
         val lum = WhoStep.entries.map { relativeLuminance(it.color()) }
         assertEquals(lum.sortedDescending(), lum, "WHO steps run light to dark for greyscale legibility")
         for (step in WhoStep.entries) {
             assertEquals(step.darkFill, step.onColor() == BandInkLight, step.name)
         }
-        val lightLargeKept = WhoStep.entries.filter {
-            it.textColorOnSurface(BrandLightScheme.surface, BrandLightScheme.onSurface, LARGE_TEXT_CONTRAST) == it.color()
-        }.toSet()
-        assertEquals(setOf(WhoStep.IT2, WhoStep.IT1, WhoStep.ABOVE_IT1), lightLargeKept)
-
-        val lightBodyKept = WhoStep.entries.filter {
-            it.textColorOnSurface(BrandLightScheme.surface, BrandLightScheme.onSurface, BODY_TEXT_CONTRAST) == it.color()
-        }.toSet()
-        assertEquals(setOf(WhoStep.IT1, WhoStep.ABOVE_IT1), lightBodyKept)
-
-        val darkLargeKept = WhoStep.entries.filter {
-            it.textColorOnSurface(BrandDarkScheme.surface, BrandDarkScheme.onSurface, LARGE_TEXT_CONTRAST) == it.color()
-        }.toSet()
-        assertEquals(setOf(WhoStep.GUIDELINE, WhoStep.IT4, WhoStep.IT3, WhoStep.IT2), darkLargeKept)
-
-        val darkBodyKept = WhoStep.entries.filter {
-            it.textColorOnSurface(BrandDarkScheme.surface, BrandDarkScheme.onSurface, BODY_TEXT_CONTRAST) == it.color()
-        }.toSet()
-        assertEquals(setOf(WhoStep.GUIDELINE, WhoStep.IT4, WhoStep.IT3), darkBodyKept)
-
         for (mood in AirMood.entries) {
             assertEquals(mood.step.color(), mood.color())
             assertEquals(mood.step.onColor(), mood.onColor())
             val inkRatio = contrastRatio(mood.onColor(), mood.color())
             assertTrue(inkRatio >= BODY_TEXT_CONTRAST, "${mood.name} ink contrast $inkRatio")
-            for (scheme in listOf(BrandLightScheme, BrandDarkScheme)) {
-                val textColor = mood.textColorOnSurface(scheme.surface, scheme.onSurface, BODY_TEXT_CONTRAST)
-                val textRatio = contrastRatio(textColor, scheme.surface)
-                assertTrue(textRatio >= BODY_TEXT_CONTRAST, "${mood.name} text on surface contrast $textRatio")
-            }
         }
     }
 }

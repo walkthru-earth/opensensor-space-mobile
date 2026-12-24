@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import space.opensensor.data.history.parquet.Gzip
 import space.opensensor.map.resources.Res
+import space.opensensor.units.latinDigits
 
 /**
  * One bundled place from GeoNames cities15000 (CC BY 4.0, credited in the map info). [ascii] is its
@@ -83,11 +84,11 @@ class PlaceIndex internal constructor(val places: List<Place>) {
 
         /**
          * The search form of [s]. Lower case, Latin accents dropped, Arabic hamza forms, ta marbuta
-         * and alef maqsura unified, diacritics and tatweel dropped, and "ال" taken off each word.
+         * and alef maqsura unified, diacritics and tatweel dropped, "ال" taken off each word and every digit in the Latin set.
          */
         internal fun fold(s: String): String {
             val folded = buildString {
-                for (c in s.trim().lowercase()) {
+                for (c in latinDigits(s).trim().lowercase()) {
                     if (c in 'ً'..'ْ' || c == 'ـ') continue
                     append(LATIN[c] ?: ARABIC[c] ?: c)
                 }

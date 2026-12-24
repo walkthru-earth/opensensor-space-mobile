@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.ScreenPadding
@@ -38,9 +39,9 @@ import space.opensensor.strings.resources.device_refresh
 import space.opensensor.strings.resources.device_screen_title
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.nav_disconnect
+import space.opensensor.today.DeviceInfoCard
 import space.opensensor.ui.components.ConnectionBanner
 import space.opensensor.ui.device.cards.AutoSyncCard
-import space.opensensor.ui.device.cards.DeviceInfoCard
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** Everything the Device screen can ask for. Device-changing ones are confirmed by the shared controller. */
@@ -131,6 +132,7 @@ fun DeviceScreen(
                         endpoint = state.endpoint,
                         configReadAtEpochMs = state.config?.atEpochMs,
                         level = state.detailLevel,
+                        pairingRepair = BleConnectionFailure.needsPairingRepair(state.connection),
                     )
                 }
                 item(key = "autosync") {

@@ -157,14 +157,6 @@
     <string name="storage_not_mounted">غير مركّبة</string>
     <string name="storage_used_of">مُستخدم %1$s من %2$s</string>
     <string name="storage_open_row_groups">الملف المفتوح</string>
-    <plurals name="row_groups">
-        <item quantity="zero">%1$d مجموعة صفوف</item>
-        <item quantity="one">%1$d مجموعة صفوف</item>
-        <item quantity="two">%1$d مجموعتا صفوف</item>
-        <item quantity="few">%1$d مجموعات صفوف</item>
-        <item quantity="many">%1$d مجموعة صفوف</item>
-        <item quantity="other">%1$d مجموعة صفوف</item>
-    </plurals>
     <string name="storage_codec">الترميز</string>
     <string name="storage_partial">ملف ‎.partial محتفَظ به</string>
     <string name="storage_uptime">مدة التشغيل</string>

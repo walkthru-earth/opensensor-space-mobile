@@ -17,21 +17,7 @@
 
     <!-- Sensor states -->
 
-    <!-- Device -->
-    <string name="device_title">الجهاز</string>
-    <string name="device_connected_over">متصل عبر %1$s</string>
-    <string name="device_firmware">البرنامج الثابت</string>
-    <string name="device_protocol">البروتوكول</string>
-    <string name="device_schema">المخطط</string>
-    <string name="device_thing">معرّف المستشعر</string>
-    <string name="device_id">معرّف الجهاز</string>
-    <string name="device_boot">التشغيل</string>
-    <string name="device_dictionary">القاموس</string>
-    <string name="device_max_read">max_read</string>
-    <string name="device_default">الافتراضي</string>
-    <string name="device_link">الاتصال</string>
-    <string name="device_config_read">قراءة الإعدادات</string>
-
+    <!-- Auto-sync card -->
     <string name="autosync_unreachable">اتصل مرة واحدة عبر Bluetooth أولًا.</string>
     <string name="autosync_wifi">Wi-Fi</string>
     <string name="autosync_wifi_token">رمز الوصول محفوظ، ويُجرَّب أولًا على هذه الشبكة</string>
@@ -57,12 +43,10 @@
     <!-- Settings and the bottom bar tabs. Their copy lives in feature/settings and ui/strings composeResources, shared with iOS. -->
 
     <!-- On-demand permissions (permissions/RuntimeAccess.kt). Asked only from the action that needs them. -->
-    <string name="perm_bt_title">السماح بالأجهزة القريبة</string>
-    <string name="perm_bt_body">يعثر Bluetooth على مستشعراتك وينسخ قراءاتها. ولا يستخدم موقعك أبدًا.</string>
-    <string name="perm_bt_settings_title">إذن الأجهزة القريبة متوقف</string>
-    <string name="perm_bt_settings_body">فعّل الأجهزة القريبة لتطبيق opensensor.space في الإعدادات للاتصال بمستشعراتك.</string>
+    <string name="perm_nearby_title">السماح بالأجهزة القريبة</string>
+    <string name="perm_nearby_settings_title">إذن الأجهزة القريبة متوقف</string>
+    <string name="perm_nearby_settings_body">فعّل الأجهزة القريبة لتطبيق opensensor.space في الإعدادات للاتصال بمستشعراتك.</string>
     <string name="perm_lan_title">السماح بالشبكة المحلية</string>
-    <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
     <string name="perm_lan_settings_title">الشبكة المحلية متوقفة</string>
     <string name="perm_lan_settings_body">فعّل الوصول إلى الشبكة المحلية لتطبيق opensensor.space في الإعدادات. يظل Bluetooth يعمل.</string>
 
@@ -72,25 +56,25 @@
     <!-- Bottom bar -->
 
     <!-- Files -->
+    <!-- These two are for the sync notification. ui/strings/repeated-keys.txt says why they repeat. -->
     <string name="files_stop">إيقاف</string>
     <string name="files_bytes_of">%1$s من %2$s</string>
-    <string name="files_autosync_event_on">المزامنة التلقائية مفعّلة، كل %1$d دقيقة تقريبًا.</string>
+    <string name="files_autosync_event_on">المزامنة التلقائية مفعّلة، كل %1$s دقيقة تقريبًا.</string>
     <string name="files_autosync_event_off">المزامنة التلقائية متوقفة لهذا المستشعر.</string>
     <string name="chart_by_file">رسم بياني حسب الملف</string>
     <plurals name="chart_by_file_summary">
-        <item quantity="zero">%1$d ملف، %2$s</item>
-        <item quantity="one">ملف واحد (%1$d)، %2$s</item>
-        <item quantity="two">ملفان (%1$d)، %2$s</item>
-        <item quantity="few">%1$d ملفات، %2$s</item>
-        <item quantity="many">%1$d ملفًا، %2$s</item>
-        <item quantity="other">%1$d ملف، %2$s</item>
+        <item quantity="zero">%1$s ملف، %2$s</item>
+        <item quantity="one">ملف واحد (%1$s)، %2$s</item>
+        <item quantity="two">ملفان (%1$s)، %2$s</item>
+        <item quantity="few">%1$s ملفات، %2$s</item>
+        <item quantity="many">%1$s ملفًا، %2$s</item>
+        <item quantity="other">%1$s ملف، %2$s</item>
     </plurals>
     <string name="chart_reading_files">جارٍ قراءة الملفات…</string>
     <string name="chart_no_files">لا توجد ملفات على هذا الهاتف بعد.</string>
-    <string name="chart_touch">المس عمودًا لقراءته</string>
     <string name="chart_older">ملفات أقدم</string>
     <string name="chart_newer">ملفات أحدث</string>
-    <string name="chart_page">الملفات من %1$d إلى %2$d من أصل %3$d</string>
+    <string name="chart_page">الملفات من %1$s إلى %2$s من أصل %3$s</string>
     <string name="chart_no_time">بلا وقت</string>
 
     <!-- History -->
@@ -109,62 +93,50 @@
     <string name="file_chart_estimated">%1$s، تقديري</string>
     <string name="file_chart_unplaced">لا مكان له على الخط الزمني بعد. لا يملك هذا التشغيل وقتًا من الساعة.</string>
     <plurals name="file_chart_rows">
-        <item quantity="zero">%1$s · %2$d قراءة %3$s صالحة · %4$s</item>
-        <item quantity="one">%1$s · %2$d قراءة %3$s صالحة · %4$s</item>
-        <item quantity="two">%1$s · %2$d قراءتان %3$s صالحتان · %4$s</item>
-        <item quantity="few">%1$s · %2$d قراءات %3$s صالحة · %4$s</item>
-        <item quantity="many">%1$s · %2$d قراءة %3$s صالحة · %4$s</item>
-        <item quantity="other">%1$s · %2$d قراءة %3$s صالحة · %4$s</item>
+        <item quantity="zero">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
+        <item quantity="one">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
+        <item quantity="two">%1$s · %2$s قراءتان %3$s صالحتان · %4$s</item>
+        <item quantity="few">%1$s · %2$s قراءات %3$s صالحة · %4$s</item>
+        <item quantity="many">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
+        <item quantity="other">%1$s · %2$s قراءة %3$s صالحة · %4$s</item>
     </plurals>
     <string name="file_chart_stats">المتوسط %1$s %2$s · الأدنى %3$s · الأعلى %4$s</string>
     <string name="file_chart_no_valid">لا توجد قراءات %1$s صالحة في هذا الملف.</string>
-    <string name="device_schema_cols">%1$s، %2$s أعمدة</string>
-    <string name="device_payload">الحمولة %1$d B</string>
     <string name="notif_channel_progress">تقدّم المزامنة</string>
     <string name="notif_channel_progress_desc">يظهر أثناء نسخ الملفات من مستشعر. يُبقي النقل مستمرًا عند إطفاء الشاشة.</string>
     <string name="notif_channel_summary">نتائج المزامنة</string>
     <string name="notif_channel_summary_desc">إشعار واحد عندما تنسخ مزامنة تلقائية ملفات جديدة.</string>
     <string name="notif_device">مستشعر</string>
-    <string name="notif_reconnecting">%1$s · جارٍ إعادة الاتصال، %2$d من %3$d…</string>
+    <string name="notif_reconnecting">%1$s · جارٍ إعادة الاتصال، %2$s من %3$s…</string>
     <plurals name="notif_progress">
-        <item quantity="zero">%1$s · %2$d/%3$d ملف · %4$s</item>
-        <item quantity="one">%1$s · %2$d/%3$d ملف · %4$s</item>
-        <item quantity="two">%1$s · %2$d/%3$d ملفان · %4$s</item>
-        <item quantity="few">%1$s · %2$d/%3$d ملفات · %4$s</item>
-        <item quantity="many">%1$s · %2$d/%3$d ملفًا · %4$s</item>
-        <item quantity="other">%1$s · %2$d/%3$d ملف · %4$s</item>
+        <item quantity="zero">%1$s · %2$s/%3$s ملف · %4$s</item>
+        <item quantity="one">%1$s · %2$s/%3$s ملف · %4$s</item>
+        <item quantity="two">%1$s · %2$s/%3$s ملفان · %4$s</item>
+        <item quantity="few">%1$s · %2$s/%3$s ملفات · %4$s</item>
+        <item quantity="many">%1$s · %2$s/%3$s ملفًا · %4$s</item>
+        <item quantity="other">%1$s · %2$s/%3$s ملف · %4$s</item>
     </plurals>
     <string name="notif_preparing">%1$s · جارٍ التحضير للمزامنة…</string>
     <string name="notif_link_lost">انقطع الاتصال. تُستأنف المزامنة عند عودة المستشعر.</string>
     <string name="notif_listing">جارٍ عرض الملفات على المستشعر…</string>
     <plurals name="notif_synced">
-        <item quantity="zero">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="one">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="two">تمت مزامنة %1$d ملفين جديدين من %2$s · %3$s</item>
-        <item quantity="few">تمت مزامنة %1$d ملفات جديدة من %2$s · %3$s</item>
-        <item quantity="many">تمت مزامنة %1$d ملفًا جديدًا من %2$s · %3$s</item>
-        <item quantity="other">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
+        <item quantity="zero">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="one">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="two">تمت مزامنة %1$s ملفين جديدين من %2$s · %3$s</item>
+        <item quantity="few">تمت مزامنة %1$s ملفات جديدة من %2$s · %3$s</item>
+        <item quantity="many">تمت مزامنة %1$s ملفًا جديدًا من %2$s · %3$s</item>
+        <item quantity="other">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
     </plurals>
     <string name="notif_problems">واجهت المزامنة من %1$s مشكلات</string>
     <plurals name="notif_failures">
-        <item quantity="zero">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="one">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="two">تعذّر التحقق من %1$d ملفين. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="few">تعذّر التحقق من %1$d ملفات. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="many">تعذّر التحقق من %1$d ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="other">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="zero">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="one">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="two">تعذّر التحقق من %1$s ملفين. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="few">تعذّر التحقق من %1$s ملفات. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="many">تعذّر التحقق من %1$s ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="other">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
     </plurals>
     <string name="notif_verified">تم التحقق منها وحفظها في الأرشيف على هذا الهاتف.</string>
-
-    <!-- Row count for the chart by file and Debug. The inspector strings live in :feature:files. -->
-    <plurals name="fm_rows_count">
-        <item quantity="zero">%1$d صف</item>
-        <item quantity="one">%1$d صف</item>
-        <item quantity="two">%1$d صفان</item>
-        <item quantity="few">%1$d صفوف</item>
-        <item quantity="many">%1$d صفًا</item>
-        <item quantity="other">%1$d صف</item>
-    </plurals>
 
     <!-- Byte counts in steps of 1024, the same words as Files (core/units byteSize). -->
     <string name="unit_bytes">%1$s بايت</string>

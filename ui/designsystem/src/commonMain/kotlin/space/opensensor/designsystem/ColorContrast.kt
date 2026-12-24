@@ -1,8 +1,6 @@
 package space.opensensor.designsystem
 
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import space.opensensor.family.air.AirMood
@@ -44,37 +42,6 @@ fun AirMood.onColor(): Color = step.onColor()
 /** Whichever of [BandInkDark] or [BandInkLight] has higher WCAG contrast on [band]. */
 fun onBand(band: Color): Color =
     if (contrastRatio(BandInkDark, band) >= contrastRatio(BandInkLight, band)) BandInkDark else BandInkLight
-
-/**
- * A [WhoStep] colour used as text on [surface], falling back to [onSurface] when the band cannot
- * reach [minContrast] on that surface (such as light green or yellow on light paper, or maroon on
- * dark paper).
- */
-fun WhoStep.textColorOnSurface(
-    surface: Color,
-    onSurface: Color,
-    minContrast: Double = BODY_TEXT_CONTRAST,
-): Color {
-    val band = color()
-    return if (contrastRatio(band, surface) >= minContrast) band else onSurface
-}
-
-/** A [WhoStep] colour used as text on the current theme surface. */
-@Composable
-fun WhoStep.textColorOnSurface(minContrast: Double = BODY_TEXT_CONTRAST): Color =
-    textColorOnSurface(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, minContrast)
-
-/** An [AirMood] colour used as text on [surface], falling back to [onSurface] below [minContrast]. */
-fun AirMood.textColorOnSurface(
-    surface: Color,
-    onSurface: Color,
-    minContrast: Double = BODY_TEXT_CONTRAST,
-): Color = step.textColorOnSurface(surface, onSurface, minContrast)
-
-/** An [AirMood] colour used as text on the current theme surface. */
-@Composable
-fun AirMood.textColorOnSurface(minContrast: Double = BODY_TEXT_CONTRAST): Color =
-    step.textColorOnSurface(minContrast)
 
 /**
  * Contrast-safe colour for a signal bar in [SignalBars]. Filled and unfilled bars both maintain at
