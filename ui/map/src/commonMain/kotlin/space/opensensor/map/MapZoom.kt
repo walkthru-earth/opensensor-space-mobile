@@ -1,12 +1,9 @@
 package space.opensensor.map
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,10 +12,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.maplibre.compose.camera.CameraUpdate
@@ -108,14 +108,41 @@ fun ZoomControls(mapState: MapState, modifier: Modifier = Modifier) {
     ZoomPair(onZoomIn = { zoomBy(1) }, onZoomOut = { zoomBy(-1) }, modifier = modifier)
 }
 
-/** The two buttons alone, apart from any map, so they render in tests. */
+/**
+ * The two buttons alone, apart from any map, so they render in tests. They stand one over the other,
+ * or lie side by side with zoom out first where the height given is too short for both.
+ */
 @Composable
-internal fun ZoomPair(onZoomIn: () -> Unit, onZoomOut: () -> Unit, modifier: Modifier = Modifier) {
+fun ZoomPair(onZoomIn: () -> Unit, onZoomOut: () -> Unit, modifier: Modifier = Modifier) {
     FloatingSurface(modifier.semantics { isTraversalGroup = true }) {
-        Column(Modifier.width(FloatingControl.Size)) {
-            ZoomHalf(stringResource(Res.string.map_zoom_in), MapIcons.Add, onZoomIn)
-            HorizontalDivider(Modifier.padding(horizontal = FloatingControl.Inset * 2), color = MaterialTheme.colorScheme.outlineVariant)
-            ZoomHalf(stringResource(Res.string.map_zoom_out), MapIcons.Remove, onZoomOut)
+        Layout(
+            content = {
+                ZoomHalf(stringResource(Res.string.map_zoom_in), MapIcons.Add, onZoomIn)
+                ZoomHalf(stringResource(Res.string.map_zoom_out), MapIcons.Remove, onZoomOut)
+                Box(Modifier.background(MaterialTheme.colorScheme.outlineVariant))
+            },
+        ) { (zoomIn, zoomOut, divider), constraints ->
+            val half = FloatingControl.Size.roundToPx()
+            val line = 1.dp.roundToPx()
+            val inset = (FloatingControl.Inset * 2).roundToPx()
+            val long = 2 * half + line
+            val stands = constraints.maxHeight >= long
+            val buttons = listOf(zoomIn, zoomOut).map { it.measure(Constraints.fixed(half, half)) }
+            if (stands) {
+                val rule = divider.measure(Constraints.fixed(half - 2 * inset, line))
+                layout(half, long) {
+                    buttons[0].placeRelative(0, 0)
+                    rule.placeRelative(inset, half)
+                    buttons[1].placeRelative(0, half + line)
+                }
+            } else {
+                val rule = divider.measure(Constraints.fixed(line, half - 2 * inset))
+                layout(long, half) {
+                    buttons[1].placeRelative(0, 0)
+                    rule.placeRelative(half, inset)
+                    buttons[0].placeRelative(half + line, 0)
+                }
+            }
         }
     }
 }

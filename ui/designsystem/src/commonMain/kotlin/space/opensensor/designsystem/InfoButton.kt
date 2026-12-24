@@ -79,21 +79,30 @@ fun InfoButton(
     if (open) InfoSheet(info, onDismiss = { open = false })
 }
 
-/** The bottom sheet behind [InfoButton]: a heading, short paragraphs, and a visible Close button. */
+/**
+ * The bottom sheet behind [InfoButton]: a heading, short paragraphs, and a visible Close button.
+ * [lead] goes between the heading and the paragraphs, for a picture the text explains.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InfoSheet(info: InfoContent, onDismiss: () -> Unit) {
+fun InfoSheet(info: InfoContent, onDismiss: () -> Unit, lead: (@Composable () -> Unit)? = null) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        InfoSheetContent(info = info, closeLabel = stringResource(Res.string.info_close), onDismiss = onDismiss)
+        InfoSheetContent(info = info, closeLabel = stringResource(Res.string.info_close), onDismiss = onDismiss, lead = lead)
     }
 }
 
 @Composable
-internal fun InfoSheetContent(info: InfoContent, closeLabel: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun InfoSheetContent(
+    info: InfoContent,
+    closeLabel: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    lead: (@Composable () -> Unit)? = null,
+) {
     Column(
         modifier
             .fillMaxWidth()
@@ -103,6 +112,10 @@ internal fun InfoSheetContent(info: InfoContent, closeLabel: String, onDismiss: 
             .padding(bottom = 32.dp),
     ) {
         BodyText(info.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.headingSemantics(), heading = true)
+        if (lead != null) {
+            Spacer(Modifier.height(10.dp))
+            lead()
+        }
         info.body.forEach { paragraph ->
             Spacer(Modifier.height(10.dp))
             BodyText(paragraph, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

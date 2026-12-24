@@ -13,16 +13,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -245,6 +249,53 @@ fun FitText(
         overflow = TextOverflow.Ellipsis,
         style = merged.wordSafe(heading = true),
     )
+}
+
+/**
+ * [style] in the one size that fits every one of [labels] in [width], by the rules of [FitText], for
+ * a row of equally wide controls. Pass [style] in the widest weight a label may take.
+ */
+@Composable
+internal fun fitTogether(labels: List<String>, style: TextStyle, width: Dp): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val oneScale = MaterialTheme.typography.oneScaleSize(style)
+    return remember(measurer, density, direction, labels, style, oneScale, width) {
+        with(density) {
+            val safe = style.wordSafe(heading = true)
+            // One px less, as a row may round a control down.
+            val constraints = Constraints(maxWidth = (width.roundToPx() - 1).coerceAtLeast(0))
+            val choice = chooseFit(style.fontSize.toPx(), oneScale.value.dp.toPx(), singleLine = true) { candidate ->
+                val trials = labels.map { label ->
+                    val layout = measurer.measure(label, safe.copy(fontSize = candidate.toSp()), TextOverflow.Ellipsis, maxLines = FitTextLimits.LabelMaxLines, constraints = constraints)
+                    FitTrial(layout.lineCount, layout.hasVisualOverflow, breaksInsideWord(layout))
+                }
+                FitTrial(trials.maxOfOrNull { it.lines } ?: 1, trials.any { it.overflow }, trials.any { it.midWordBreak })
+            }
+            safe.copy(fontSize = choice.px.toSp())
+        }
+    }
+}
+
+/**
+ * How wide [label] is on one line at the floor of [FitText], the least width that shows it there in
+ * full, whatever the text size. For a layout that must keep a label whole.
+ */
+@Composable
+fun labelFloorWidth(label: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val merged = LocalTextStyle.current.merge(style)
+    val oneScale = MaterialTheme.typography.oneScaleSize(merged)
+    return remember(measurer, density, direction, label, merged, oneScale) {
+        with(density) {
+            val floor = minOf(oneScale.value.dp.toPx(), merged.fontSize.toPx()) * FitTextLimits.FloorFraction
+            // Two px more, as a row may round a share of its width down.
+            (measurer.measure(label, merged.wordSafe(heading = true).copy(fontSize = floor.toSp()), maxLines = 1).size.width + 2).toDp()
+        }
+    }
 }
 
 /**

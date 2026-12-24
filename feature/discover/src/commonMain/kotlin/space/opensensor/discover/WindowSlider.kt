@@ -51,6 +51,9 @@ import kotlin.math.roundToInt
 // One stop per window, a full touch target each.
 private val STOP = FloatingControl.Size
 
+// Wide enough for the longest name ("24 س") at 100 percent text, inside the thumb with a gap each side.
+private val PILL_WIDTH = 56.dp
+
 /**
  * The time window as a compact pill on the map's left edge. At rest it shows only the chosen
  * window. Touching it grows it into one snap stop per window, shortest at the top, with a tinted
@@ -99,7 +102,7 @@ internal fun WindowSlider(
     val state = windowLabel(window, strings, daily)
     val actions = windows.filter { it != window }.map { w -> CustomAccessibilityAction(windowLabel(w, strings, daily)) { pick(w); true } }
     FloatingSurface(
-        modifier = modifier.width(STOP).height(height).clearAndSetSemantics {
+        modifier = modifier.width(PILL_WIDTH).height(height).clearAndSetSemantics {
             contentDescription = title
             stateDescription = state
             role = Role.Button
@@ -148,25 +151,31 @@ internal fun WindowSlider(
                 Box(
                     Modifier.offset { IntOffset(0, (thumb * stopPx).roundToInt()) }
                         .padding(FloatingControl.Inset)
-                        .size(STOP - FloatingControl.Inset * 2)
+                        .size(width = PILL_WIDTH - FloatingControl.Inset * 2, height = STOP - FloatingControl.Inset * 2)
                         .background(FloatingControl.Selected, FloatingControl.concentric()),
                 )
                 Column {
                     windows.forEachIndexed { i, w ->
                         val selected = if (drag != null) i == thumb.roundToInt() else w == window
-                        Box(Modifier.size(STOP), contentAlignment = Alignment.Center) {
-                            FitText(
-                                strings.windowShort(w, daily),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) FloatingControl.OnSelected else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
+                        StopLabel(strings.windowShort(w, daily), selected)
                     }
                 }
             }
         }
+    }
+}
+
+/** One stop's short name, shrunk to stay inside the thumb at any font size. */
+@Composable
+internal fun StopLabel(text: String, selected: Boolean) {
+    Box(Modifier.size(width = PILL_WIDTH, height = STOP).padding(horizontal = FloatingControl.Inset * 2), contentAlignment = Alignment.Center) {
+        FitText(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) FloatingControl.OnSelected else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }
 
