@@ -520,7 +520,8 @@ hours. `Today so far` uses the same local-day bounds. Hourly UTC tier buckets wh
 window remain cheap; at a fractional-offset midnight, `HistoryRepository` reads just the two
 partial boundary intervals from verified rows so the adjacent UTC bucket cannot pollute the mean.
 The Month/Year calendar and columns split tier points at variable local-day/week boundaries;
-the fall-back 01:00 hours remain separate and selected-hour labels include UTC offsets.
+the repeated hour at the end of summer time stays two columns. Both show the same clock time, since no label
+shows a UTC offset.
 
 `rebin` folds a series into fixed slots and `rebinHours/rebinLocalDays/rebinLocalWeeks` fold into
 the selected calendar window, with means weighted by covered seconds. The y axis starts at zero;
