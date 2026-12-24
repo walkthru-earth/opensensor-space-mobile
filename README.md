@@ -31,31 +31,36 @@ or later. A board describes itself, so a new board or sensor needs no app change
 
 ## What it does with data
 
-- **Your readings stay on the phone** until you share or export them. The app has no account and no
-  analytics of its own, and it uploads nothing.
+- **Your readings stay on the phone** until you share or export them, or move to a new Android phone. The
+  Android system transfer copies your files, sensor records and history to the new phone. Phone backups
+  can hold the app's settings, but not your readings. The app has no account and no analytics of its
+  own, and it uploads nothing.
 - **A sensor can upload its own files to storage you own.** This is off by default. You turn it on per
   sensor in its settings, after a confirmation that lists what is uploaded and states CC BY 4.0. The
   storage keys go to the sensor over bonded Bluetooth, and the phone never stores them.
-- **Internet use is anonymous and read only.** The app downloads the public readings, the basemap, and a
-  board template when a file names one the phone lacks. The one switch *Show public sensors* in Settings
-  turns all of it off.
+- **The app's own downloads are anonymous and read only.** They are the public readings, the basemap, and
+  a board template when a file names one the phone lacks. The one switch *Show public sensors* in Settings
+  turns these downloads off.
+- **The Android sticker scanner is Google's and is not anonymous.** Its library sends Google usage and
+  diagnostic data with a device identifier, and *Show public sensors* does not control it. You can type
+  the sticker code instead. See [store compliance](docs/store-compliance.md#google-code-scanner).
 - **Wi-Fi sync stays on your network.** It connects only to sensors found there by mDNS, with a token
   fetched over bonded Bluetooth.
 - **Location is approximate and only on a tap**, from *Near me* on Discover or *Use phone location* on the
   area map of a sensor. It moves the map, and on the area map it can pick the hexagon. Only the hexagon goes to your
   sensor, when you save. The position itself is never stored or sent.
-- **The Android sticker scanner is Google's.** Its library sends Google usage and diagnostic data, see
-  [store compliance](docs/store-compliance.md#google-code-scanner).
 
 The [privacy policy draft](docs/privacy-policy.md) and [store compliance](docs/store-compliance.md) have
 the full account, and [device location](docs/device-location.md) covers the area of a sensor.
 
 ## Build and run
 
-You need a JDK 25 and the Android SDK, and on a Mac also Xcode for iOS.
-[CONTRIBUTING.md](CONTRIBUTING.md) sets up a new Mac.
+You need a JDK 25, the Android SDK and [`pre-commit`](https://pre-commit.com), and for iOS a Mac with
+Xcode. [CONTRIBUTING.md](CONTRIBUTING.md) sets up a new Mac and says what is known about Linux.
 
 ```sh
+git clone https://github.com/walkthru-earth/opensensor-space-mobile.git
+cd opensensor-space-mobile
 tools/setup-hooks.sh               # once per clone, the git hooks
 ./gradlew --no-daemon verify       # the gate, lint, debug APK and host tests, plus the iOS checks on a Mac with Xcode
 adb install app/build/outputs/apk/debug/app-debug.apk
