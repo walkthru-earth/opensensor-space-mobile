@@ -124,6 +124,7 @@ internal object ModelJson {
             sampleIntervalS = dto.sampleIntervalS,
             primary = dto.primary?.takeIf { it.isNotEmpty() },
             scales = dto.scales.mapValues { (id, scale) -> scale.toScale(id) },
+            columns = columns.map { it.name }.toSet(),
             columnTitles = columns.mapNotNull { c -> c.title?.let { c.name to it } }.toMap(),
             columnScales = columns.mapNotNull { c -> c.scale?.let { c.name to it } }.toMap(),
             columnProperties = columns.mapNotNull { c -> c.property?.takeIf { it.isNotEmpty() }?.let { c.name to it } }.toMap(),

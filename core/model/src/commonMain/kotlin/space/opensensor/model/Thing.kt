@@ -13,6 +13,8 @@ data class ThingCollection(
     /** `opensensor:primary`, the column the thing opens on. It wins over the template's. */
     val primary: String? = null,
     val scales: Map<String, Scale> = emptyMap(),
+    /** Every column the Collection lists, with or without a title, a scale or a property. */
+    val columns: Set<String> = emptySet(),
     val columnTitles: Map<String, String> = emptyMap(),
     /** Column name to the id of its scale in [scales]. */
     val columnScales: Map<String, String> = emptyMap(),
