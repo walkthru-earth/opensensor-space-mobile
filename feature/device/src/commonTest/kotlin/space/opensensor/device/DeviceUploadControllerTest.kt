@@ -84,6 +84,9 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     /** Page 8 takes the request and never answers while set. */
     var targetSilent = false
 
+    /** Page 8 answers with this while set, on every try. */
+    var targetError: Exception? = null
+
     /** Holds each page 11 read until completed, when set. */
     var statusGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var statusCalls = 0
@@ -167,6 +170,7 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
 
     override suspend fun readUploadTarget(): UploadTarget? {
         if (targetSilent) kotlinx.coroutines.awaitCancellation()
+        targetError?.let { throw it }
         readsBeforeFailure?.let { left ->
             if (left <= 0) throw error(ProtocolError.BUSY, "busy")
             readsBeforeFailure = left - 1
@@ -374,10 +378,18 @@ class DeviceUploadControllerTest {
 
     private enum class Page { ON, OFF, FAILED, SILENT }
 
-    private fun UploadSource.answer(page8: Page, page11: Page) {
-        target = generic(keys = true).copy(on = page8 == Page.ON)
-        readsBeforeFailure = if (page8 == Page.FAILED) 0 else null
-        targetSilent = page8 == Page.SILENT
+    /**
+     * [MISSING] is what the contract says a build without upload answers, `ERROR` 1 `page`. A board with upload
+     * says the same while it starts, so it proves nothing. [JSON] is `ERROR` 1 of a board that has the page
+     * and could not write it.
+     */
+    private enum class Page8 { ON, OFF, FAILED, SILENT, MISSING, JSON }
+
+    private fun UploadSource.answer(page8: Page8, page11: Page) {
+        target = if (page8 == Page8.MISSING) null else generic(keys = true).copy(on = page8 == Page8.ON)
+        targetError = if (page8 == Page8.JSON) error(ProtocolError.MALFORMED_REQUEST, "json") else null
+        readsBeforeFailure = if (page8 == Page8.FAILED) 0 else null
+        targetSilent = page8 == Page8.SILENT
         status = UploadStatus(state = if (page11 == Page.ON) UploadState.IDLE else UploadState.OFF, collection = CollectionState.OK)
         statusFails = page11 == Page.FAILED
         statusGate = if (page11 == Page.SILENT) kotlinx.coroutines.CompletableDeferred() else null
@@ -385,23 +397,25 @@ class DeviceUploadControllerTest {
 
     /**
      * Every answer of page 8 and page 11 at the tap on Moving, after each answer they gave before it. Only
-     * two fresh answers that say off send it without the question, whatever was read earlier or never.
+     * two fresh answers that say off send it without the question, whatever was read earlier or never, and
+     * also on a board that says it has no upload pages.
      */
     @Test
     fun movingIsSentWithoutAQuestionOnlyWhenBothPagesSayOffAtTheTap() = runTest {
-        for (before8 in Page.entries) {
+        for (before8 in Page8.entries) {
             for (before11 in Page.entries) {
-                for (page8 in Page.entries) {
+                for (page8 in Page8.entries) {
                     for (page11 in Page.entries) {
                         val case = "before $before8 $before11, at the tap $page8 $page11"
                         val source = movingSource().apply { answer(before8, before11) }
                         val c = controller(source)
                         // A first read that never ends is still under way at the tap, and then the app asks at once.
-                        val reading = before8 == Page.SILENT || (before8 != Page.FAILED && before11 == Page.SILENT)
+                        val hadPages = before8 == Page8.ON || before8 == Page8.OFF
+                        val reading = before8 == Page8.SILENT || (hadPages && before11 == Page.SILENT)
                         advanceTimeBy(60_000)
                         assertEquals(reading, c.state.value.upload.working, case)
                         source.answer(page8, page11)
-                        val off = page8 == Page.OFF && page11 == Page.OFF && !reading
+                        val off = page8 == Page8.OFF && page11 == Page.OFF && !reading
                         c.saveMobility(ThingMobility.MOVING)
                         advanceTimeBy(60_000)
                         assertEquals(if (off) null else DeviceConfigDialog.MovingWhileUploading, c.dialog.value, case)
@@ -434,16 +448,50 @@ class DeviceUploadControllerTest {
         assertTrue(movingAsks(c, source), "page 8 without up.on")
     }
 
+    /** The same wrong answer again is no better than the first, on a tap or on the card's Try again. */
     @Test
-    fun aBoardWithoutUploadIsSetToMovingWithoutAQuestion() = runTest {
-        val source = movingSource().apply { target = null }
-        val c = controller(source)
-        assertFalse(movingAsks(c, source))
-        // A board that had the pages and now says it has none is not believed.
-        val other = movingSource()
-        val d = controller(other)
-        other.target = null
-        assertTrue(movingAsks(d, other))
+    fun anAnswerThatOnlyLooksLikeMissingPagesAsksHoweverOftenItComes() = runTest {
+        for (page8 in listOf(Page8.MISSING, Page8.JSON)) {
+            for (seen in listOf(true, false)) {
+                val source = movingSource(on = true)
+                if (!seen) source.answer(page8, Page.ON)
+                val c = controller(source)
+                advanceTimeBy(60_000)
+                source.answer(page8, Page.ON)
+                repeat(3) {
+                    assertTrue(movingAsks(c, source), "$page8, seen $seen, tap $it")
+                    c.dismiss()
+                    c.onAction(DeviceConfigAction.UploadRetryRead)
+                    advanceTimeBy(60_000)
+                }
+                // The card of a board that showed the pages stays, and says that it could not read them.
+                if (seen) assertTrue(c.state.value.upload.shown && c.state.value.upload.stale, "$page8")
+                if (!seen) assertEquals(page8 == Page8.JSON, c.state.value.upload.shown, "a card only when the page may be there")
+            }
+        }
+    }
+
+    /** What the last link answers late says nothing about the new one, so it neither sends nor asks. */
+    @Test
+    fun aCheckOfTheLastLinkDoesNothingOnTheNextOne() = runTest {
+        for (state in listOf(UploadState.OFF, UploadState.IDLE)) {
+            val source = movingSource()
+            val c = controller(source)
+            val open = source.snapshot.value
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            source.statusGate = gate
+            c.saveMobility(ThingMobility.MOVING)
+            source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+            source.statusGate = null
+            source.snapshot.value = open
+            assertEquals(false, c.state.value.upload.stored?.on, "the new link is read")
+            source.status = UploadStatus(state = state)
+            gate.complete(Unit)
+            advanceTimeBy(60_000)
+            assertEquals(emptyList(), source.mobilitySent, "$state")
+            assertEquals(null, c.dialog.value, "$state")
+            assertEquals(ThingMobility.FIXED, c.state.value.location.mobility)
+        }
     }
 
     /** Back to a fixed area shares less, so it never asks and reads nothing first. */

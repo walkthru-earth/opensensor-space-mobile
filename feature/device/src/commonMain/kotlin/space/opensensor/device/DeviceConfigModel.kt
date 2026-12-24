@@ -240,8 +240,9 @@ interface DeviceConfigSource {
     suspend fun writeBoardSettings(patch: ConfigPatch): BoardSettings? = null
 
     /**
-     * Pages 8, 9, 10 and 12 merged, or null when the board offers no upload (page 8 `ERROR` 1 or no
-     * `up` object). Throws when a page after 8 fails.
+     * Pages 8, 9, 10 and 12 merged, or null when the board shows no upload (page 8 `ERROR` 1 `page` or
+     * no `up` object). Null hides the card and is no proof that the board does not upload, see
+     * [space.opensensor.data.ble.DeviceSession.getUploadTarget]. Throws on any other failure.
      */
     suspend fun readUploadTarget(): UploadTarget? = null
 

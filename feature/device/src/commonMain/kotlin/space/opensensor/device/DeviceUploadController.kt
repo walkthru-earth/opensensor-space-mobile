@@ -64,9 +64,13 @@ internal class DeviceUploadController(
      */
     private var generation = 0
 
+    /** The board answered page 8 on this link, so it has the upload pages. */
+    private var showedPages = false
+
     /** A new link, or none. Nothing read from the last one is kept. */
     fun reset() {
         generation++
+        showedPages = false
         testJob?.cancel()
         testJob = null
         jobs.forEach { it.cancel() }
@@ -112,8 +116,9 @@ internal class DeviceUploadController(
 
     /**
      * Reads pages 8, 9, 10, 12 and 11. The open form stays, so a refresh never drops typing. True only when
-     * this read says that the board does not upload, see [uploadIsOff]. Firmware without the pages has no
-     * upload, but a board that had them before is not believed. False while another read or change runs.
+     * this read says that the board does not upload, see [uploadIsOff]. A board without the pages gets no
+     * card, but that is no proof ([DeviceConfigSource.readUploadTarget]), and once a link showed them a board
+     * that has none any more is a failed read. False while another read or change runs.
      */
     suspend fun refresh(): Boolean {
         val s = _state.value
@@ -123,9 +128,11 @@ internal class DeviceUploadController(
         try {
             val target = source.readWhenFree { source.readUploadTarget() }
             if (target == null) {
+                check(!showedPages) { "the upload pages are gone" }
                 update(gen) { DeviceUploadState(supported = false) }
-                return s.supported != true
+                return false
             }
+            if (gen == generation) showedPages = true
             val status = source.readWhenFree { source.readUploadStatus() }
             update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()) }
             return uploadIsOff(target, status)
