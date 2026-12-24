@@ -9,16 +9,17 @@
 The rules go by the sensor model, `opensensor:procedure` in the template. They are the same on every board.
 Raw data never changes. A flag takes a row out of the clean average only. A note keeps the row everywhere.
 
-| Bit | Name | PMS5003T | SEN63C | SPS30 | Effect |
+| Bit | Name | PMSA003, PMS5003T | SEN63C | SPS30 | Effect |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `PM25_ABOVE_PM10` | yes | yes | yes | flag |
 | 2 | `FLATLINE` | yes | no | no | flag |
 | 4 | `SPIKE` | yes | no | no | flag |
-| 8 | `HIGH_HUMIDITY` | yes, above 85 percent | no | no | flag |
+| 8 | `HIGH_HUMIDITY` | PMS5003T only, above 85 percent | no | no | flag |
 | 16 | `FAN_SPEED` | no such register | yes | yes, firmware 2.2 or newer | flag |
 | 32 | `HUMIDITY_ABOVE_RECOMMENDED` | no | above 80 percent | no humidity of its own | note |
 
 - A bit keeps its meaning forever. A new rule takes the next free bit.
+- The PMSA003 measures no humidity, so the humidity rule never runs for it.
 - A model that is not in the table has no rules. It keeps every row and shows no quality line.
 - 0 means that the rules with their inputs found nothing. The app never says that a reading passed.
 - The live value has no status register, so the fan rule runs on stored rows only.
@@ -26,7 +27,7 @@ Raw data never changes. A flag takes a row out of the clean average only. A note
 ```mermaid
 flowchart LR
   T[Template] -->|procedure| M{Sensor model}
-  M -->|pms5003t| P[QcRules]
+  M -->|pmsa003, pms5003t| P[QcRules]
   M -->|sen63c, sps30| S[SensirionQc]
   M -->|other| N[No rules, no line]
   P --> F[Flags of that sensor only]
@@ -38,6 +39,10 @@ flowchart LR
 
 **PM2.5 above PM10.** PM10 includes PM2.5, so PM2.5 should be the lower one [1]. The rule allows 1 µg/m³,
 the resolution of a Plantower value [2].
+
+**Spike, Plantower.** The manual gives a consistency of ±10 µg/m³ up to 100 µg/m³ and ±10 percent above [2]. So a
+spike differs from both neighbours by more than 20 µg/m³ and more than 20 percent, while the particle counts of
+the same rows stay almost still.
 
 **Fan speed.** Both Sensirion sensors set bit 21 of their status register when the fan is off its target
 speed. The SEN6x datasheet says more than 10 percent off, and that the particle values might be wrong [3].
@@ -65,7 +70,7 @@ counts of the same row. No source and no real data support such a limit for the 
 - We found no published stuck or spike limit for these sensors. The EPA guide speaks of hours, with three
   hours as an example [1].
 - The 30 equal rows and the 85 percent of the Plantower rules have no source. They are choices of this project.
-- The PMS5003 manual [2] is not a document about the PMS5003T.
+- The PMS5003 manual [2] is not a document about the PMSA003 or the PMS5003T.
 - The Sensirion rules are tested with made rows only. No real SEN63C rows were at hand. The request for a read
   only copy is in [firmware issue 292](https://github.com/walkthru-earth/opensensor-space-firmware/issues/292#issuecomment-7936997592).
 

@@ -7,7 +7,7 @@ at one commit, `3e0b05687dfab94c673f75c763667bed745d9a9f`, under the v0.1.0 URLs
 | --- | --- |
 | `spec/examples/` | `examples/`, the Collection and the one File Item of the three example Things |
 | `spec/fixtures/` | `fixtures/`, the `owner.json` of each Thing and the rows of its one file |
-| `spec/fixtures/golden/` | `fixtures/golden/`, one Parquet data file per board and its expected Item. The values are synthetic. Git keeps the bytes (`-text`) |
+| `spec/fixtures/golden/` | `fixtures/golden/`, one Parquet data file for each example board and its expected Item. The values are synthetic. Git keeps the bytes (`-text`) |
 | `spec/footers/`, `spec/templates/` | the same paths, the footer of each board and the template it names. Git keeps the template bytes (`-text`) |
 | `footer.json`, `profile.json`, `schema.json` | `json-schema/` |
 
