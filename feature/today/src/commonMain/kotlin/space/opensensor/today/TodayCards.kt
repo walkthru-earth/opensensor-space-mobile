@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import space.opensensor.data.SyncProgress
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.DeviceCapabilities
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.TodaySoFar
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
@@ -81,6 +83,7 @@ import space.opensensor.family.air.airNow
 import space.opensensor.family.air.pmGated
 import space.opensensor.family.air.pmState
 import space.opensensor.family.air.pmValid
+import space.opensensor.model.BoardTemplate
 import space.opensensor.model.Datastream
 import space.opensensor.model.SensorNames
 import space.opensensor.model.ThingDatastream
@@ -120,6 +123,7 @@ import space.opensensor.today.resources.clock_set
 import space.opensensor.today.resources.clock_title
 import space.opensensor.today.resources.clock_unknown
 import space.opensensor.today.resources.device_boot
+import space.opensensor.today.resources.device_checks_not_run
 import space.opensensor.today.resources.device_config_read
 import space.opensensor.today.resources.device_connected_over
 import space.opensensor.today.resources.device_default
@@ -128,6 +132,7 @@ import space.opensensor.today.resources.device_firmware
 import space.opensensor.today.resources.device_id
 import space.opensensor.today.resources.device_link
 import space.opensensor.today.resources.device_max_read
+import space.opensensor.today.resources.device_metrics_left_out
 import space.opensensor.today.resources.device_payload
 import space.opensensor.today.resources.device_protocol
 import space.opensensor.today.resources.device_schema
@@ -940,6 +945,7 @@ internal fun DeviceInfoCard(
     modifier: Modifier = Modifier,
     pairingRepair: Boolean = false,
     configReadAtEpochMs: Long? = null,
+    template: BoardTemplate? = null,
 ) {
     BrandCard(modifier = modifier) {
         Eyebrow(stringResource(Res.string.device_title), heading = true)
@@ -965,6 +971,11 @@ internal fun DeviceInfoCard(
             StatLine(stringResource(Res.string.device_id), info?.dev ?: notAvailableText())
             StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: notAvailableText())
             StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: notAvailableText())
+            // A check that did not run leaves values without flags, so it is named here and never looks passed.
+            template?.let { remember(it) { Metrics.leftOut(it) } }?.let { left ->
+                if (left.metrics.isNotEmpty()) StatLine(stringResource(Res.string.device_metrics_left_out), spokenList(left.metrics, listSeparator()))
+                if (left.checks.isNotEmpty()) StatLine(stringResource(Res.string.device_checks_not_run), spokenList(left.checks, listSeparator()))
+            }
             StatLine(stringResource(Res.string.device_max_read), info?.maxRead?.let { stringResource(SharedRes.string.unit_bytes, it.toString()) } ?: stringResource(Res.string.device_default))
             val payload = (connection as? ConnectionState.Ready)?.mtu?.takeIf { it > 3 }?.let { stringResource(Res.string.device_payload, it - 3) }
             StatLine(

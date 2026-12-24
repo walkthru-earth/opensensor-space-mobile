@@ -45,7 +45,8 @@ Rules that hold across modules.
   registration. Both apps call `AppFamilies.launch` once (`data/di/ThingModule`, `ThingKindsIos.kt`).
   It runs `Metrics.install`, which rebuilds `MetricCatalog.shared`, `DiscoverCollection.installBundled`
   and `HeroRegistry.install`. Two families that claim one metric, Discover column or hero fail there.
-  Board data never fails, the first family keeps the claim (`Metrics.of`). A read before the launch
+  A derived id belongs to the one family that declares it (`derivedUnits`), and a file is computed
+  as that family derives it on the file's own board (`MetricSpec.inTemplate`). Board data never fails. A read before the launch
   fails in tests and debug builds alone (`LaunchCheck`).
 - An Item or Collection the phone builds must equal the board's as JSON values
   (`CanonicalJson.difference`). `PublishGate` is the only caller of `FileItems.build`, and only a

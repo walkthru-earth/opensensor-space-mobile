@@ -7,12 +7,20 @@ package space.opensensor.model
  * `:feature:today`, picked by one of its capabilities. Both apps read the one list of families in
  * `:family:registry`.
  */
-fun interface SensorFamily {
+interface SensorFamily {
+    /**
+     * The id of every metric [derive] can give, on any board, with its UCUM unit. One id is one quantity,
+     * of one family in one unit, whichever boards the phone meets. So two families with one id fail at
+     * launch, a stored column of that name is no metric, and a derived metric that is not declared here
+     * or does not roll up as a mean is left out.
+     */
+    val derivedUnits: Map<String, String> get() = emptyMap()
+
     /**
      * The metrics the phone derives for [template], empty when it lacks their source columns. At most one
      * is the view of a column ([DerivedMetric.viewOf]).
      */
-    fun derive(template: BoardTemplate): List<DerivedMetric>
+    fun derive(template: BoardTemplate): List<DerivedMetric> = emptyList()
 
     /** The family capabilities [thing] has, beyond the generic ones core reads from any template. */
     fun capabilitiesOf(thing: Thing): Set<Capability> = emptySet()

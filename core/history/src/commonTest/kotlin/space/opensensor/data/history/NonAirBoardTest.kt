@@ -12,6 +12,7 @@ import space.opensensor.model.Derivation
 import space.opensensor.model.DerivedMetric
 import space.opensensor.model.LaunchCheck
 import space.opensensor.model.LocalizedText
+import space.opensensor.model.ObservedProperty
 import space.opensensor.model.Role
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowFormula
@@ -56,12 +57,26 @@ class NonAirBoardTest {
         assertTrue(metrics.none { it.derived || it.healthScale != null || it.basis != null })
     }
 
-    /** A soil family provider with a temperature compensated view of the stored moisture, named [id]. */
-    private fun soilProvider(id: String = "soil_moisture_compensated") = SensorFamily { template ->
-        val moisture = template.datastream("soil_moisture_percent") ?: return@SensorFamily emptyList()
-        val view = moisture.copy(name = id, liveKey = null, derived = Derivation(listOf("soil_moisture_percent", "soil_temperature_c"), "test-compensation"))
-        listOf(DerivedMetric(view, label = LocalizedText.of("Soil moisture compensated"), formula = RowFormula { m, _ -> m }, viewOf = "soil_moisture_percent"))
+    /** A family that derives [id] in [unit] by [formula] where [on] gives it a source column, a view of it when [view]. */
+    private class Deriver(
+        private val id: String,
+        private val label: String = id,
+        private val unit: String = "%",
+        private val view: Boolean = true,
+        private val formula: RowFormula = RowFormula { v, _ -> v },
+        private val on: (BoardTemplate) -> Datastream?,
+    ) : SensorFamily {
+        override val derivedUnits = mapOf(id to "%")
+
+        override fun derive(template: BoardTemplate): List<DerivedMetric> {
+            val source = on(template) ?: return emptyList()
+            val ds = source.copy(name = id, liveKey = null, unit = unit, derived = Derivation(listOf(source.name), "test"))
+            return listOf(DerivedMetric(ds, label = LocalizedText.of(label), formula = formula, viewOf = source.name.takeIf { view }))
+        }
     }
+
+    /** A soil family with a compensated view of the stored moisture, named [id]. */
+    private fun soilProvider(id: String = "soil_moisture_compensated") = Deriver(id) { it.datastream("soil_moisture_percent") }
 
     @Test
     fun `a non air view is raw or corrected on its own property`() {
@@ -76,8 +91,6 @@ class NonAirBoardTest {
 
     /** A family with one row check, under [named] or the default key, that judges [column]. */
     private fun checks(rules: String, column: String, named: String = rules) = object : SensorFamily {
-        override fun derive(template: BoardTemplate) = emptyList<DerivedMetric>()
-
         override fun rowChecks(template: BoardTemplate): List<RowCheck> = listOf(if (named == rules) Check(rules, column) else NamedCheck(rules, column, named))
     }
 
@@ -90,18 +103,68 @@ class NonAirBoardTest {
         override fun flags(timeMs: LongArray, values: List<DoubleArray>) = IntArray(timeMs.size)
     }
 
+    private fun board(id: String, vararg columns: Datastream) =
+        probe.copy(key = TemplateKey(id.first().code.toString(16).repeat(32), desc = id.first().code.toString(16).repeat(32)), id = id, datastreams = columns.toList(), liveKeys = emptyMap())
+
+    private fun column(name: String, property: String? = null, unit: String = "%") =
+        Datastream(name, "float", Role.PHYSICAL_MEASUREMENT, unit = unit, property = property?.let { ObservedProperty(it) })
+
+    /**
+     * Three boards the app does not bundle. Soil and noise both store `level`, a second noise board names
+     * its column otherwise, and the last stores a column with a derived id. Whatever the order they arrive
+     * in, each board shows its own derivation and name, and the stored column is no metric.
+     */
     @Test
-    fun `a board whose column has the id of a derived metric keeps the derived one`() {
-        val metrics = Metrics.of(probe, families = listOf(soilProvider("soil_temperature_c")))
-        assertEquals(listOf("soil_temperature_c", "soil_moisture_percent"), metrics.map { it.id })
-        assertTrue(metrics.first().derived)
+    fun `what a board shows does not depend on the boards seen before it`() {
+        fun of(property: String) = { t: BoardTemplate -> t.datastreams.firstOrNull { it.property?.id == property } }
+        val families = listOf(
+            Deriver("soil_adjusted", "Soil adjusted", view = false, formula = { v, _ -> v * 2 }, on = of("urn:soil")),
+            Deriver("noise_adjusted", "Noise adjusted", view = false, formula = { v, _ -> v * 100 }, on = of("urn:noise")),
+        )
+        val soil = board("soil", column("level", "urn:soil"))
+        val noise = board("noise", column("level", "urn:noise"))
+        val loud = board("loud", column("loudness", "urn:noise"))
+        val stores = board("board", column("noise_adjusted"), column("other"))
+        val seen = permutations(listOf(soil, noise, loud, stores)).map { order ->
+            Metrics.installed = families
+            val catalog = MetricCatalog(emptyList()).apply { order.forEach(::adopt) }
+            order.associate { t ->
+                val picker = Metrics.pickerOrder(catalog.union.value, t).associateBy { it.id }
+                t.id to FileTemplate(t, 0).bind(catalog.union.value).filterNotNull().associate { bound ->
+                    val tiered = Metrics.of(t).firstOrNull { it.id == bound.id }?.let { catalog.tiered(it, t) }
+                    assertEquals(bound.valueOf(10.0, null), tiered?.valueOf(10.0, null))
+                    bound.id to "${picker.getValue(bound.id).label} ${bound.column} ${bound.valueOf(10.0, null)}"
+                }
+            }
+        }
+        assertEquals(24, seen.size)
+        assertEquals(
+            mapOf(
+                "soil" to mapOf("level" to "level level 10.0", "soil_adjusted" to "Soil adjusted level 20.0"),
+                "noise" to mapOf("level" to "level level 10.0", "noise_adjusted" to "Noise adjusted level 1000.0"),
+                "loud" to mapOf("loudness" to "loudness loudness 10.0", "noise_adjusted" to "Noise adjusted loudness 1000.0"),
+                "board" to mapOf("other" to "other other 10.0"),
+            ),
+            seen.distinct().single(),
+        )
     }
 
+    private fun <T> permutations(list: List<T>): List<List<T>> =
+        if (list.isEmpty()) listOf(emptyList()) else list.flatMap { head -> permutations(list - head).map { listOf(head) + it } }
+
     @Test
-    fun `where two families claim one metric of a board the first keeps it`() {
-        assertEquals(1, Metrics.of(probe, families = listOf(soilProvider(), soilProvider())).count { it.derived })
-        val views = Metrics.of(probe, families = listOf(soilProvider("a"), soilProvider("b"))).filter { it.derived }
-        assertEquals(listOf("a"), views.map { it.id }, "one corrected view of a column")
+    fun `a metric or check a board does not get is named`() {
+        fun left(vararg families: SensorFamily) = Metrics.leftOut(probe, families.toList())
+        assertEquals(Metrics.LeftOut(emptyList(), emptyList()), left(soilProvider(), checks("one", "soil_moisture_percent")))
+        assertEquals(listOf("soil_temperature_c"), left(soilProvider("soil_temperature_c")).metrics)
+        val otherUnit = Deriver("wet", unit = "1") { it.datastream("soil_moisture_percent") }
+        assertEquals(listOf("wet"), left(otherUnit).metrics)
+        assertTrue(Metrics.of(probe, families = listOf(otherUnit)).none { it.derived })
+
+        // The check that did not run leaves its column without one, so nothing says its rows were judged.
+        val both = listOf(checks("one", "soil_moisture_percent", named = "a"), checks("two", "soil_temperature_c", named = "a"))
+        assertEquals(listOf("two"), left(*both.toTypedArray()).checks)
+        assertEquals(null, Metrics.of(probe, families = both).single { it.id == "soil_temperature_c" }.check)
     }
 
     @Test
@@ -114,10 +177,8 @@ class NonAirBoardTest {
         clash(checks("one", "soil_moisture_percent", named = "a"), checks("two", "soil_temperature_c", named = "a"))
         Metrics.requireNoClash(listOf(probe), listOf(soilProvider(), checks("one", "soil_moisture_percent"), checks("two", "soil_temperature_c")))
 
-        // One id from two families on two boards.
-        val other = probe.copy(key = TemplateKey("ab".repeat(32), desc = "ef".repeat(32)), id = "other-probe")
-        fun only(id: String) = SensorFamily { t -> if (t.id == id) soilProvider().derive(t) else emptyList() }
-        assertFailsWith<IllegalArgumentException> { Metrics.requireNoClash(listOf(probe, other), listOf(only(probe.id), only(other.id))) }
+        // One id from two families fails even when no bundled board has it.
+        clash(Deriver("a") { null }, Deriver("a") { null })
     }
 
     @Test

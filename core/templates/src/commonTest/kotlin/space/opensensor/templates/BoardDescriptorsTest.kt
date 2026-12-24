@@ -126,10 +126,12 @@ class BoardDescriptorsTest {
     /** Two families that clash only on a board the app does not bundle, so no launch check saw it. */
     @Test
     fun aServedBoardTwoFamiliesClaimIsCachedAndLoadsOnTheNextStart() = runTest {
-        fun family() = object : SensorFamily {
+        fun family(name: String) = object : SensorFamily {
+            override val derivedUnits = mapOf(name to "us")
+
             override fun derive(template: BoardTemplate): List<DerivedMetric> {
                 val time = template.datastreams.singleOrNull { template.id == "served-board-v1" } ?: return emptyList()
-                val view = time.copy(name = "claimed", liveKey = null, derived = Derivation(listOf(time.name), "test"))
+                val view = time.copy(name = name, unit = "us", liveKey = null, derived = Derivation(listOf(time.name), "test"))
                 return listOf(DerivedMetric(view, label = LocalizedText.of("Claimed"), formula = { v, _ -> v }, viewOf = time.name))
             }
 
@@ -144,13 +146,14 @@ class BoardDescriptorsTest {
             }
         }
         try {
-            Metrics.install(listOf(family(), family()))
+            Metrics.install(listOf(family("claimed"), family("second")))
             val first = harness()
             assertIs<DescriptorOutcome.Fetched>(first.descriptors.ensure(info) { bytes })
             val again = ServedTemplates()
             assertEquals(1, BoardDescriptors(first.store, again, emptyList(), StandardTestDispatcher(testScheduler)).load())
             assertEquals(1, again.catalog.union.value.count { it.id == "claimed" })
             assertEquals(1, RowChecks.INSTALLED.of(again.all.value.single()).size)
+            assertEquals(listOf("same"), Metrics.leftOut(again.all.value.single()).checks)
         } finally {
             Metrics.install(emptyList())
         }

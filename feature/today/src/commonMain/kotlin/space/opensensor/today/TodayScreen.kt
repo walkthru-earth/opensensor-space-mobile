@@ -334,6 +334,7 @@ fun TodayContent(
                                     transport = snapshot.transport,
                                     level = level,
                                     pairingRepair = snapshot.needsPairingRepair,
+                                    template = state.capabilities.thing?.template,
                                 )
                             }
                         }

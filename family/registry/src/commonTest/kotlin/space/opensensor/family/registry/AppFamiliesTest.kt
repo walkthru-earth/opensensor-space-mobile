@@ -68,6 +68,7 @@ class AppFamiliesTest {
     /** A family that only repeats what [derived] and [columns] take from another one. */
     private fun copycat(derived: SensorFamily? = null, columns: List<DiscoverColumn> = emptyList(), capability: String = "copycat") = FamilyUi(
         object : SensorFamily {
+            override val derivedUnits = derived?.derivedUnits.orEmpty()
             override fun derive(template: BoardTemplate): List<DerivedMetric> = derived?.derive(template).orEmpty()
             override val discoverColumns = columns
         },

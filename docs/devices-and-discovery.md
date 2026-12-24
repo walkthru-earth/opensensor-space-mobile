@@ -110,8 +110,8 @@ A family is these three parts.
 
 - A module `:family:<name>`, one `include` line in `settings.gradle.kts` and a `build.gradle.kts` with
   the plugin `opensensor.kmp.compose-feature` and a dependency on `:feature:today`. Its object implements
-  `SensorFamily`. It finds its columns by `opensensor:property`, derives its metrics with a label in
-  English and Arabic, adds a capability to its Things and lists its `discoverColumns`, each with a scale
+  `SensorFamily`. It finds its columns by `opensensor:property`, declares the id and unit of each metric
+  it derives (`derivedUnits`), derives them with a label in English and Arabic, adds a capability to its Things and lists its `discoverColumns`, each with a scale
   of the bundled registry or none.
 - In the same module, a `FamilyPresenter` with its hero, which may delegate to `GenericPresenter` for the
   cards, and one `FamilyUi` that ties the family, the capability and the presenter. The air family is in
@@ -120,9 +120,9 @@ A family is these three parts.
 - One line in `AppFamilies.FAMILIES` and one dependency in `family/registry/build.gradle.kts`. Both apps
   read that list and need no edit.
 
-Two families that claim one metric, row check, Discover column or hero on the bundled boards fail at
-launch and in `AppFamiliesTest`. On any other board nothing fails and the first family in the list keeps
-the claim (`Metrics.of`). A Thing that fits two families gets the hero of the first.
+Two families that declare one metric id, Discover column or hero capability, or that judge one column of
+a bundled board, fail at launch and in `AppFamiliesTest`. No other board fails, and the device card at
+Developer names what it does not get (`Metrics.leftOut`). A Thing that fits two families gets the hero of the first.
 
 `SoilFamily` in the tests of `:family:registry` is a whole second family in one file. Some things are not
 part of the contract. A new kind of card needs a `TodayCard` entry and its case in `TodayScreen`. The moods on

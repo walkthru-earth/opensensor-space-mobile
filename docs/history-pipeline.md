@@ -230,10 +230,18 @@ and returns `DerivedMetric`s, each a derived `Datastream` with a label in each l
 `derived.from` columns and an optional stored column it is a view of. `Metrics.families` lists them.
 Each app installs its sensor families at launch with one call, `AppFamilies.launch` in
 `:family:registry`. That call runs `Metrics.install`, which rebuilds `MetricCatalog.shared` and fails when
-two families claim one metric, one corrected view, one judged column or one check key on a bundled
-board. A served or linked template never fails. There the first family in the list keeps the claim, a
-later derived metric or row check that repeats it is left out, and a stored column with the id of a
-derived metric gets no metric of its own. Nothing is installed by default. A read before the launch
+two families declare one metric id (`SensorFamily.derivedUnits`), or claim one corrected view, one
+judged column or one check key on a bundled board.
+
+A served or linked template never fails, and what it shows never depends on the boards seen before it.
+A derived id means one quantity in one unit, a mean of its one family. Each file is computed as that
+family derives it on the file's own template (`MetricSpec.inTemplate`). A stored column with a declared
+id gets no metric, and neither does a derived metric that differs from its declaration. Of two row
+checks with one key or one judged column, the first in the list of families runs. `Metrics.leftOut` names
+what a board does not get. It is logged once per template and shown on the device card at Developer. A
+column whose check did not run has no flags and no quality line, so it never reads as checked.
+
+Nothing is installed by default. A read before the launch
 fails in tests and debug builds (`LaunchCheck`), and in a release build every column stays neutral. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and
 `relative_humidity_percent`. A family also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A

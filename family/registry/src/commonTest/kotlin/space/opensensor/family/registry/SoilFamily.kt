@@ -26,6 +26,8 @@ internal object SoilFamily : SensorFamily {
     val SOIL = Capability("soil")
     const val WETNESS = "soil_wetness"
 
+    override val derivedUnits = mapOf(WETNESS to "%")
+
     override fun derive(template: BoardTemplate): List<DerivedMetric> {
         val moisture = template.datastreams.firstOrNull { it.property?.id == SOIL_MOISTURE } ?: return emptyList()
         val wetness = moisture.copy(name = WETNESS, fieldId = null, liveKey = null, unit = "%", derived = Derivation(listOf(moisture.name), "test-wetness"))

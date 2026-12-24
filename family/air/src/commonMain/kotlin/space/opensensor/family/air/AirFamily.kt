@@ -48,6 +48,8 @@ object AirFamily : SensorFamily {
     /** The bundled CoreS3 count bin names, per 0.1 L, from the smallest size up, for tests. */
     val PARTICLE_BINS: List<String> = listOf("gt03", "gt05", "gt10", "gt25", "gt50", "gt100").map { "particles_${it}_per_01l" }
 
+    override val derivedUnits = mapOf(PM25_CORRECTED_ID to "ug/m3")
+
     override fun derive(template: BoardTemplate): List<DerivedMetric> {
         val air = AirColumns.all(template).firstOrNull { it.epa } ?: return emptyList()
         val cf1 = air.pm25Cf1 ?: return emptyList()

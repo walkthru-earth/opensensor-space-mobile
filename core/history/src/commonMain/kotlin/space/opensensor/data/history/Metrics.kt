@@ -68,6 +68,8 @@ data class MetricSpec(
     val formula: RowFormula? = null,
     /** The second stored column [formula] reads, or null when it reads only [column]. */
     val auxColumn: String? = null,
+    /** The family that derives it, which says how for each board ([inTemplate]). Null for a stored column. */
+    val family: SensorFamily? = null,
     /** True for the profile's primary column and its corrected view, the metric Simple offers. */
     val primary: Boolean = false,
     /** Labels by language from the profile, or null when it has none. */
@@ -142,12 +144,18 @@ data class MetricSpec(
     /**
      * This metric as [template] defines it, with that template's gate and settle time, or null when
      * the template lacks a source column, stores it in another unit or rolls it up another way. A file
-     * of another template then gives this metric no values, so units never mix in one bucket.
+     * of another template then gives this metric no values, so units never mix in one bucket. A derived
+     * metric is computed the way its [family] derives it on [template], never the way it does on another
+     * board, and is null where the family derives none.
      */
     fun inTemplate(template: BoardTemplate): MetricSpec? {
+        if (family != null) {
+            val own = Metrics.derivedOf(template, family).firstOrNull { it.datastream.name == id } ?: return null
+            val from = own.datastream.sourceColumns
+            return copy(column = from.first(), auxColumn = from.getOrNull(1), formula = own.formula, gate = own.datastream.validWhen, settleSeconds = own.datastream.settleSeconds)
+        }
         val ds = template.datastream(column) ?: return null
         if (ds.unit != sourceUnit || Metrics.rollupOf(ds) != aggregate) return null
-        if (auxColumn != null && template.datastream(auxColumn) == null) return null
         return if (ds.validWhen == gate && ds.settleSeconds == settleSeconds) this else copy(gate = ds.validWhen, settleSeconds = ds.settleSeconds)
     }
 }
@@ -170,7 +178,7 @@ object Metrics {
      * Makes [families], the app's families, the ones every catalog applies, and builds
      * [MetricCatalog.shared] again under them. Each app calls it once at launch, before any screen reads
      * a metric. Two families that claim one metric of a bundled board are a mistake in the app and fail
-     * here ([requireNoClash]). A board the app does not bundle never fails ([derivedOf], [checksOf]).
+     * here ([requireNoClash]). A board the app does not bundle never fails ([leftOut]).
      */
     fun install(families: List<SensorFamily>) {
         requireNoClash(BundledCatalog.templates, families.distinct())
@@ -222,48 +230,49 @@ object Metrics {
      * `auxiliaryInformation` column that [charts]. A board-derived column counts
      * when the file stores it, and a file without it gives it no values. A template with none of a
      * family's source columns simply gets none of its metrics. Ids are unique, and board data never
-     * fails. Where families claim one metric the first keeps it ([derivedOf]), and a stored column with
-     * the id of a derived metric gets no metric of its own.
+     * fails. An id a family declares ([SensorFamily.derivedUnits]) is that family's on every board, so
+     * a stored column of that name gets no metric.
      */
     fun of(
         template: BoardTemplate,
         profile: AppProfile = AppProfile.derive(template),
         families: List<SensorFamily> = this.families,
     ): List<MetricSpec> {
-        val derived = derivedOf(template, families)
-        val derivedIds = derived.mapTo(HashSet()) { it.datastream.name }
-        val views = derived.mapNotNullTo(HashSet()) { it.viewOf }
+        val derived = families.flatMap { family -> derivedOf(template, family).map { of(it, family, template, profile) } }.distinctBy { it.id }
+        val views = families.flatMap { derivedOf(template, it) }.mapNotNullTo(HashSet()) { it.viewOf }
         val checks = checksOf(template, families)
         fun checkOf(column: String): MetricCheck? = checks.firstOrNull { column in it.judged }?.let { MetricCheck(it.key, it.notes) }
         val columns = LinkedHashSet<String>()
         profile.primary?.let(columns::add)
         template.datastreams.filter { it.role?.isMeasurement == true }.mapTo(columns) { it.name }
         template.datastreams.filter { it.role == Role.AUXILIARY_INFORMATION && charts(it) }.mapTo(columns) { it.name }
-        val stored = (columns - derivedIds).mapNotNull { name -> template.datastream(name)?.let { of(it, profile, if (name in views) Basis.RAW else null, checkOf(name)) } }
-        return derived.map { of(it, template, profile).run { copy(check = checkOf(column)) } } + stored
+        val stored = (columns - declared(families)).mapNotNull { name -> template.datastream(name)?.let { of(it, profile, if (name in views) Basis.RAW else null, checkOf(name)) } }
+        return derived.map { it.copy(check = checkOf(it.column)) } + stored
     }
 
+    /** Every id [families] declare, whatever the board. */
+    private fun declared(families: List<SensorFamily>): Set<String> = families.flatMapTo(HashSet()) { it.derivedUnits.keys }
+
     /**
-     * The derived metrics of [families] on [template]. Where two claim one id, or a view of one column, the
-     * first in the order of [families] keeps it. It never fails, since [template] may come from any board.
+     * What [family] derives on [template] as it declares it ([SensorFamily.derivedUnits]), from columns
+     * the template stores, each id once.
      */
-    private fun derivedOf(template: BoardTemplate, families: List<SensorFamily>): List<DerivedMetric> {
-        val ids = HashSet<String>()
-        val viewed = HashSet<String>()
-        return families.flatMap { it.derive(template) }.filter { metric ->
-            val view = metric.viewOf
-            (view == null || view !in viewed) && ids.add(metric.datastream.name).also { if (it && view != null) viewed += view }
-        }
-    }
+    internal fun derivedOf(template: BoardTemplate, family: SensorFamily): List<DerivedMetric> = family.derive(template).filter { metric ->
+        val ds = metric.datastream
+        ds.unit != null && ds.unit == family.derivedUnits[ds.name] && rollupOf(ds) == Aggregate.MEAN && ds.sourceColumns.all { template.datastream(it) != null }
+    }.distinctBy { it.datastream.name }
 
     /**
      * The row checks of [families] on [template]. A check whose key is taken, or that judges a column an
-     * earlier check judges, is left out, in the order of [families]. It never fails, like [derivedOf].
+     * earlier check judges, is left out, in the order of [families]. [leftOut] names it.
      */
-    internal fun checksOf(template: BoardTemplate, families: List<SensorFamily> = this.families): List<RowCheck> {
+    internal fun checksOf(template: BoardTemplate, families: List<SensorFamily> = this.families): List<RowCheck> = splitChecks(template, families).first
+
+    /** The row checks that run on [template], and those left out. */
+    private fun splitChecks(template: BoardTemplate, families: List<SensorFamily>): Pair<List<RowCheck>, List<RowCheck>> {
         val keys = HashSet<String>()
         val judged = HashSet<String>()
-        return families.flatMap { it.rowChecks(template) }.filter { check ->
+        return families.flatMap { it.rowChecks(template) }.partition { check ->
             (check.key !in keys && check.judged.none(judged::contains)).also { kept ->
                 if (kept) {
                     keys += check.key
@@ -273,25 +282,34 @@ object Metrics {
         }
     }
 
-    /** Fails when [families] clash on [templates], so that [derivedOf], [checksOf] or a catalog would leave something out. */
+    /** The ids of the metrics and of the row checks that [template] does not get from [families], empty for a bundled board. */
+    data class LeftOut(val metrics: List<String>, val checks: List<String>)
+
+    /**
+     * What [families] leave out on [template], for the log and the device card at Developer. A metric is a
+     * stored column with a declared id, or one its family derives in another way than it declares. A row
+     * check is one whose key or columns an earlier check has ([checksOf]), so its rules did not run.
+     */
+    fun leftOut(template: BoardTemplate, families: List<SensorFamily> = this.families): LeftOut {
+        val stored = declared(families).filter { template.datastream(it) != null }
+        val derived = families.flatMap { family -> family.derive(template).map { it.datastream.name } - derivedOf(template, family).mapTo(HashSet()) { it.datastream.name } }
+        return LeftOut((stored + derived).distinct(), splitChecks(template, families).second.map { it.id })
+    }
+
+    /** Fails when two of [families] declare one id, or when one of [templates] would lose something ([leftOut]). */
     internal fun requireNoClash(templates: List<BoardTemplate>, families: List<SensorFamily>) {
-        val owners = HashMap<String, SensorFamily>()
+        val repeated = families.flatMap { it.derivedUnits.keys }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        require(repeated.isEmpty()) { "two families claim the metric ${repeated.joinToString()}" }
         for (template in templates) {
-            val derived = families.flatMap { family -> family.derive(template).map { family to it } }
-            for ((family, metric) in derived) {
-                val id = metric.datastream.name
-                require(owners.getOrPut(id) { family } === family) { "two families claim the metric $id" }
-                require(template.datastream(id) == null) { "the derived metric $id has the id of a column of ${template.id}" }
-            }
-            require(derivedOf(template, families).size == derived.size) { "two derived metrics correct one column of ${template.id}" }
-            require(checksOf(template, families).size == families.sumOf { it.rowChecks(template).size }) {
-                "two row checks share a key or judge one column on ${template.id}"
-            }
+            val left = leftOut(template, families)
+            require(left.metrics.isEmpty() && left.checks.isEmpty()) { "${template.id} loses ${left.metrics + left.checks} to a clash" }
+            val views = families.flatMap { derivedOf(template, it) }.mapNotNull { it.viewOf }
+            require(views.size == views.toSet().size) { "two derived metrics correct one column of ${template.id}" }
         }
     }
 
     /** [metric] on [template], sharing the profile unit, scale, decimals and primary flag of the column it is a view of. */
-    private fun of(metric: DerivedMetric, template: BoardTemplate, profile: AppProfile): MetricSpec {
+    private fun of(metric: DerivedMetric, family: SensorFamily, template: BoardTemplate, profile: AppProfile): MetricSpec {
         val ds = metric.datastream
         val from = ds.sourceColumns
         val shown = metric.viewOf?.let(template::datastream)?.let { of(it, profile) }
@@ -312,6 +330,7 @@ object Metrics {
             basis = if (metric.viewOf != null) Basis.CORRECTED else null,
             formula = metric.formula,
             auxColumn = from.getOrNull(1),
+            family = family,
             primary = shown?.primary ?: false,
             decimals = shown?.decimals ?: profile.decimalsOf(ds),
             auxiliary = shown?.auxiliary ?: false,

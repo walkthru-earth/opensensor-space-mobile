@@ -34,6 +34,9 @@ class MetricCatalog(bundled: List<BoardTemplate> = BundledCatalog.templates) {
         if (held.any { it.key == template.key }) return
         templates.value = held + template
         rebuild()
+        // Once per template and process. Only ids of the app's own families and the dictionary prefix.
+        val left = Metrics.leftOut(template, Metrics.installed.orEmpty())
+        if (left.metrics.isNotEmpty() || left.checks.isNotEmpty()) println("board ${template.dict.take(12)} left out metrics ${left.metrics} checks ${left.checks}")
     }
 
     /** Builds [union] again under the installed families ([Metrics.install]). */
