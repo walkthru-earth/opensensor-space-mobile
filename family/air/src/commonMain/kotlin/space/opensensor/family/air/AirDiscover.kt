@@ -44,12 +44,14 @@ object AirDiscover {
 }
 
 /**
- * The WHO guideline scale this scale is, for the mood surfaces (Simple mode). Set only for a scale
- * cited to the WHO 2021 guidelines whose edges are those of a [WhoGuidelines] registry scale.
+ * The WHO guideline scale this scale is, for the mood surfaces (Simple mode), by [whoPmScale] like History.
+ * A closed last step is not the WHO scale.
  */
 val StepScale.who: HealthScale?
-    get() = if (scale.source == WhoGuidelines.URL && scale.steps.last().upper == null) {
-        WhoGuidelines.all.firstOrNull { it.edges == edges }
-    } else {
-        null
-    }
+    get() = if (scale.steps.last().upper == null) whoPmScale(scale.source, edges) else null
+
+/** True when WHO published this scale, whatever it measures, so Simple leaves its step names out, the rule of [citesWho]. */
+val StepScale.citesWho: Boolean get() = citesWho(scale.source)
+
+/** True when this scale's guideline is the WHO one, so its mark may say WHO, the rule of [hasWhoLine]. */
+val StepScale.hasWhoLine: Boolean get() = who?.let { guideline == null || guideline == it.line } == true

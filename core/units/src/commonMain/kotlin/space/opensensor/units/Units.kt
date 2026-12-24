@@ -1,6 +1,7 @@
 package space.opensensor.units
 
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /**
@@ -44,12 +45,26 @@ expect fun systemUnitSystem(): UnitSystem
  * its value and shows the [UcumDisplay] symbol of its code, so an unknown string passes through.
  */
 object UnitConversion {
-    private class Rule(val to: String, val decimals: Int, val forward: (Double) -> Double, val inverse: (Double) -> Double)
+    /** The most decimals a converted value shows. */
+    const val MAX_DECIMALS = 6
 
-    private fun scale(to: String, factor: Double, decimals: Int) = Rule(to, decimals, { it * factor }, { it / factor })
+    /**
+     * [decimals] show a value whose own precision the caller does not know. [factor] is how much the
+     * shown value moves per source unit. [most] caps the decimals of a unit people read at a fixed precision.
+     */
+    private class Rule(
+        val to: String,
+        val decimals: Int,
+        val factor: Double,
+        val most: Int = MAX_DECIMALS,
+        val forward: (Double) -> Double = { it * factor },
+        val inverse: (Double) -> Double = { it / factor },
+    )
 
-    private val celsius = Rule("°F", 1, { it * 9.0 / 5.0 + 32.0 }, { (it - 32.0) * 5.0 / 9.0 })
-    private val kelvin = Rule("°F", 1, { (it - 273.15) * 9.0 / 5.0 + 32.0 }, { (it - 32.0) * 5.0 / 9.0 + 273.15 })
+    private fun scale(to: String, factor: Double, decimals: Int, most: Int = MAX_DECIMALS) = Rule(to, decimals, factor, most)
+
+    private val celsius = Rule("°F", 1, 1.8, forward = { it * 9.0 / 5.0 + 32.0 }, inverse = { (it - 32.0) * 5.0 / 9.0 })
+    private val kelvin = Rule("°F", 1, 1.8, forward = { (it - 273.15) * 9.0 / 5.0 + 32.0 }, inverse = { (it - 32.0) * 5.0 / 9.0 + 273.15 })
 
     private const val IN_HG_PER_HPA = 1.0 / 33.86389
     private const val FT_PER_M = 1.0 / 0.3048
@@ -60,8 +75,8 @@ object UnitConversion {
     private val rules: Map<String, Rule> = buildMap {
         listOf("°C", "℃", "degC", "Cel").forEach { put(it, celsius) }
         put("K", kelvin)
-        listOf("hPa", "mbar", "mb").forEach { put(it, scale("inHg", IN_HG_PER_HPA, 2)) }
-        put("Pa", scale("inHg", IN_HG_PER_HPA / 100.0, 2))
+        listOf("hPa", "mbar", "mb").forEach { put(it, scale("inHg", IN_HG_PER_HPA, 2, most = 2)) }
+        put("Pa", scale("inHg", IN_HG_PER_HPA / 100.0, 2, most = 2))
         put("kPa", scale("inHg", IN_HG_PER_HPA * 10.0, 2))
         put("mm", scale("in", IN_PER_MM, 2))
         put("cm", scale("in", IN_PER_MM * 10.0, 1))
@@ -95,8 +110,23 @@ object UnitConversion {
     /** The unit string shown under [system], the converted unit or else the [UcumDisplay] symbol. */
     fun displayUnit(unit: String, system: UnitSystem): String = rule(unit, system)?.to ?: UcumDisplay.of(unit)
 
-    /** Decimals to show for a converted value, or null when [unit] does not convert (keep the caller's). */
+    /**
+     * Usual decimals of a converted value, for a caller that does not know the column's own, or null
+     * when [unit] does not convert (keep the caller's).
+     */
     fun displayDecimals(unit: String, system: UnitSystem): Int? = rule(unit, system)?.decimals
+
+    /**
+     * Decimals that keep the precision of a column that shows [decimals] in [unit] once converted, or
+     * null when [unit] does not convert. It takes the fewest decimals whose last digit is worth at most
+     * two of the column's own, so 1.23 m is 4.04 ft, 21.5 °C is 70.7 °F and 12.3 km/h is 7.6 mph.
+     * Barometric hPa and Pa stop at the usual two decimals of inHg.
+     */
+    fun displayDecimals(unit: String, system: UnitSystem, decimals: Int): Int? {
+        val r = rule(unit, system) ?: return null
+        val coarsest = 2.0 * r.factor * 10.0.pow(-decimals) * (1 + 1e-9)
+        return (0..r.most).firstOrNull { 10.0.pow(-it) <= coarsest } ?: r.most
+    }
 
     /** A shown value back to [unit] (the SI side). The inverse of [convert]. */
     fun toSource(shown: Double, unit: String, system: UnitSystem): Double = rule(unit, system)?.inverse?.invoke(shown) ?: shown
@@ -119,21 +149,66 @@ class UnitFormatter(system: UnitSystem) {
 
     fun unit(unit: String): String = UnitConversion.displayUnit(unit, system)
 
-    /** Decimals for a converted value, or null when the unit is shown as is. */
+    /** Usual decimals of a converted value, or null when the unit is shown as is. */
     fun decimals(unit: String): Int? = UnitConversion.displayDecimals(unit, system)
+
+    /** Decimals for a column that shows [decimals] in [unit], kept as they are when the unit does not convert. */
+    fun decimals(unit: String, decimals: Int): Int = UnitConversion.displayDecimals(unit, system, decimals) ?: decimals
 
     fun converts(unit: String): Boolean = UnitConversion.converts(unit, system)
 
     /**
-     * [value] in [unit] as this system shows it, with the profile's [decimals]. A unit this system
-     * converts keeps its own decimals.
+     * One sample [value] in [unit] as this system shows it, with the column's own [decimals]. A unit this
+     * system converts gets the decimals that keep that precision.
      */
-    fun format(value: Double, unit: String, decimals: Int): String = formatFixed(value(value, unit), decimals(unit) ?: decimals)
+    fun format(value: Double, unit: String, decimals: Int): String = formatFixed(value(value, unit), decimals(unit, decimals))
+
+    /**
+     * An average [value] (an hour, a day, a file) in [unit], of a column that shows [decimals]. An average
+     * is finer than one sample, so it shows the column's decimals and at least one, except that from 100
+     * up a column of 0 or 1 decimals shows none. [edges] are the bounds of the column's scale in [unit].
+     * The step is judged on the unrounded value, so where rounding would print a number on the other
+     * side of a bound, up to two more decimals keep the number and its step from contradicting each other.
+     * A value closer than that says its side of the bound, "> 15", with [ABOVE] or [BELOW] in front. A stored `Float` comes in through [decimal].
+     */
+    fun formatAverage(value: Double, unit: String, decimals: Int, edges: List<Double> = emptyList()): String {
+        val shown = value(value, unit)
+        val own = decimals(unit, decimals)
+        val usual = if (own <= 1 && abs(shown) >= WHOLE_FROM) 0 else maxOf(own, 1)
+        val bounds = edges.map { value(it, unit) }
+
+        fun step(v: Double) = bounds.indexOfFirst { v <= it }
+        (usual..usual + 2).map { formatFixed(shown, it) }.firstOrNull { step(it.toDouble()) == step(shown) }?.let { return it }
+        // Rounding crosses a bound whatever the decimals, so the bound itself is shown with the side the value is on.
+        val above = bounds.lastOrNull { it < shown }
+        if (above != null && formatFixed(shown, usual + 2).toDouble() <= above) return ABOVE + boundText(above)
+        val below = bounds.firstOrNull { it >= shown } ?: return formatFixed(shown, usual)
+        return if (below == shown) boundText(below) else BELOW + boundText(below)
+    }
+
+    /** [bound] with only the decimals it needs. */
+    private fun boundText(bound: Double): String =
+        (0..UnitConversion.MAX_DECIMALS).map { formatFixed(bound, it) }.let { all -> all.firstOrNull { it.toDouble() == bound } ?: all.last() }
 
     companion object {
         val Metric = UnitFormatter(UnitSystem.METRIC)
+
+        /** The sign before a bound a value is just above. A screen reader gets a word for it. */
+        const val ABOVE = "> "
+
+        /** The sign before a bound a value is just below. */
+        const val BELOW = "< "
+
+        /** From here up an average of a column with 0 or 1 decimals is whole. */
+        private const val WHOLE_FROM = 100.0
     }
 }
+
+/**
+ * This stored value as the decimal number it stands for. `0.1f.toDouble()` is a little above 0.1, so a
+ * mean on a bound would land in the next step. Convert once, before both judging and formatting.
+ */
+fun Float.decimal(): Double = if (isFinite()) toString().toDouble() else toDouble()
 
 /** [value] with exactly [decimals] decimals, `.` as separator. Common code has no `String.format`. */
 fun formatFixed(value: Double, decimals: Int): String {

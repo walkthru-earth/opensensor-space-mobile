@@ -36,10 +36,9 @@ class YAxisTicksTest {
     }
 
     @Test
-    fun valuesAndAxisLabelsNeedNoPlatformFormatter() {
-        assertEquals("12", fmtAxis(12f))
-        assertEquals("12.5", fmtAxis(12.5f))
-        assertEquals("172", fmtValue(172.4f))
-        assertEquals("9.0", fmtValue(9f))
+    fun axisLabelsCarryTheDecimalsOfTheirStep() {
+        assertEquals(listOf("0", "0.05", "0.10", "0.15", "0.20"), yAxisTicks(ChartAxis(0f, 0.2f, 0.05f), "m³/m³", UnitSystem.METRIC).map { it.second })
+        assertEquals(listOf("0", "0.2", "0.4", "0.6", "0.8", "1"), yAxisTicks(ChartAxis(0f, 1f, 0.2f), "m³/m³", UnitSystem.METRIC).map { it.second })
+        assertEquals(listOf("0", "7.5", "15", "22.5", "30", "37.5"), yAxisTicks(ChartAxis(0f, 37.5f, 7.5f), "µg/m³", UnitSystem.METRIC).map { it.second })
     }
 }

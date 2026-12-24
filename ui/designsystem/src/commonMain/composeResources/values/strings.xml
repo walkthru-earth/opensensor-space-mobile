@@ -65,4 +65,6 @@
     <string name="conn_held_background">Syncing in the background. This page updates when it finishes.</string>
     <string name="conn_link_lost_detail">Link lost (%1$s). Reconnecting, attempt %2$d of %3$d…</string>
     <string name="conn_bluetooth_settings">Bluetooth settings</string>
+    <string name="value_above">above %1$s</string>
+    <string name="value_below">below %1$s</string>
 </resources>
