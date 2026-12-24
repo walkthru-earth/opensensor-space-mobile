@@ -359,7 +359,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Class | Directories | Janitor |
 | --- | --- | --- |
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
-| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota |
+| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota, day files only. The map and feed block caches have caps of their own, and the template cache keeps the newest 16 (`BoardDescriptors.MAX_TEMPLATES`) |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
 | Settings | `datastore/` | never deletes |
 

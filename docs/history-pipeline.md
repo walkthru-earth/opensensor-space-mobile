@@ -464,8 +464,9 @@ line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)`
 ## Time since boot and settling
 
 The footer `clock` gives the time since boot of a row (`FileClock`, see [time-reconciliation.md](time-reconciliation.md)).
-A valid row is settled when that time is at least the `settle_s` of its column, 180 s on the Plantower boards and
-30 s on the SEN63C boards. A file without a clock counts no row as settling. One column name has a different
+A valid row is settled when that time is at least the `settle_s` of its column. That is 180 s for the
+particle columns of a Plantower sensor, 30 s for those of a SEN63C or SPS30 and 24 s for the CO₂ of a SEN63C. The
+Waveshare V2 carries all three sensors, so its columns settle at different times. A file without a clock counts no row as settling. One column name has a different
 sensor, settle time and decimals per board, so every reader takes them from the template of the file.
 
 The app dates no row on its own. `estimatedRows` stays 0, and `clearEstimates` empties the estimated spans an older
