@@ -119,6 +119,7 @@ class AutoSyncTest {
             },
             isOwned = { false },
             log = {},
+            canRecord = { true },
         )
         var summary: BackgroundRunSummary? = null
         val handle = bridge.runDue(null) { summary = it }
@@ -134,6 +135,43 @@ class AutoSyncTest {
     }
 
     @Test
+    fun aRunThatCannotRecordOpensNoLinkAndAsksForNoRetry() = runTest {
+        val s = settings()
+        s.set(a, true)
+        var links = 0
+        var tries = 0
+        val bridge = BackgroundSyncBridge(
+            devices = devices(),
+            settings = s,
+            scope = this,
+            browse = { _, done ->
+                links++
+                done(emptyList(), emptyList())
+            },
+            sync = { _, _, done ->
+                links++
+                done(BackgroundStepResult(0, 0, 0, null, false))
+            },
+            isOwned = { false },
+            log = {},
+            canRecord = {
+                tries++
+                false
+            },
+        )
+        var summary: BackgroundRunSummary? = null
+        bridge.runWake(a) { summary = it }
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, tries)
+        assertEquals(0, links)
+        val done = assertNotNull(summary)
+        assertFalse(done.notify)
+        assertFalse(done.retry)
+        assertTrue(s.isDue(a), "the sensor is collected once the database opens")
+        assertFalse(s.shouldWake(a), "the same sensor does not wake the app again within the period")
+    }
+
+    @Test
     fun ownedOrSkippedSensorsStayDue() = runTest {
         val s = settings()
         s.set(a, true)
@@ -146,6 +184,7 @@ class AutoSyncTest {
             sync = { id, _, done -> done(BackgroundStepResult(0, 0, 0, "connect failed", false)) },
             isOwned = { it == a },
             log = {},
+            canRecord = { true },
         )
         var summary: BackgroundRunSummary? = null
         bridge.runDue(null) { summary = it }
@@ -208,6 +247,7 @@ class AutoSyncTest {
             },
             isOwned = { false },
             log = {},
+            canRecord = { true },
         )
 
     @Test

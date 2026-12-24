@@ -10,6 +10,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BoardPowerTest {
+    init {
+        installAir()
+    }
+
     private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
     private val cores3 = DeviceInfo(proto = 1, schema = "cores3-telemetry-v5", dict = "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6")
 

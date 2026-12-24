@@ -3,12 +3,11 @@ package space.opensensor.today
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.protocol.DeviceInfo
-import space.opensensor.model.AppProfile
 import space.opensensor.model.BoardTemplate
 
 /**
- * A soil board no bundled profile knows, served as a template. Its primary is soil moisture, the first
- * measured column. [profile] is a bundled style overlay of its dictionary.
+ * A soil board the app does not bundle, served as a template. Its primary is soil moisture, the first
+ * measured column.
  */
 internal object SoilFixture {
     const val MOISTURE = "soil_moisture"
@@ -41,14 +40,7 @@ internal object SoilFixture {
 
     val info = DeviceInfo(proto = 3, schema = "soil-probe-v1", dict = DICT, desc = DESC.take(16), thing = "soil")
 
-    /** An overlay of the soil dictionary, as a bundled one would be. */
-    val profile = AppProfile(dict = DICT)
-
-    /** The served soil template joined with [profile]. */
-    fun capabilities(): DeviceCapabilities = DeviceCapabilities.from(info, served = listOf(template)) { profile.takeIf { p -> p.dict == it } }
-
-    /** The served soil template with no reviewed profile, as the app sees a board it has not reviewed. */
-    fun unreviewed(): DeviceCapabilities = DeviceCapabilities.from(info, served = listOf(template))
+    fun capabilities(): DeviceCapabilities = DeviceCapabilities.from(info, served = listOf(template))
 
     /** Runs [block] with the soil template served app wide, as `GET_DESCRIPTOR` would leave it. */
     fun <T> served(block: () -> T): T {

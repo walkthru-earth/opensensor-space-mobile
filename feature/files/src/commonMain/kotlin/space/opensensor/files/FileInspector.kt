@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveStore
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.ParquetIndex
 import space.opensensor.data.history.ParquetIndexer
 import space.opensensor.data.history.UtcColumns
@@ -23,6 +24,7 @@ import space.opensensor.data.history.parquet.ParquetFormatException
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.Wkb
+import space.opensensor.model.BitField
 import space.opensensor.units.formatFixed
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
@@ -42,6 +44,12 @@ data class ColumnSummary(
     /** Footer statistics (v6 writer) for cross-checking against the decode, else null. */
     val statsMin: String?,
     val statsMax: String?,
+    /**
+     * What a status column says over every row, named by the file's board template. Empty when no row set
+     * anything. Null for a column the template gives no bit fields, for one without a value, and for a
+     * floating point column with a value that is no whole number, which keeps its range.
+     */
+    val bits: List<SetBit>? = null,
 )
 
 /**
@@ -105,11 +113,11 @@ object FileInspector {
      * Rows [from] until `from + size` of the file, or null when it cannot be read. [from] is clamped
      * into the file, so a page past the end shows the last rows.
      */
-    suspend fun page(store: ArchiveStore, thing: String, name: String, from: Long, size: Int = PAGE_ROWS): RowPage? {
+    suspend fun page(store: ArchiveStore, thing: String, name: String, from: Long, size: Int = PAGE_ROWS, templates: FileTemplates = FileTemplates.SERVED): RowPage? {
         val key = runCatching { ArchiveKey(thing, name) }.getOrNull() ?: return null
         return try {
             if (!store.exists(key)) return null
-            ParquetFile.open(store.reader(key), name).use { page(it, from, size) }
+            ParquetFile.open(store.reader(key), name).use { page(it, from, size, templates) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -120,15 +128,17 @@ object FileInspector {
 
     /**
      * One page of [pf]. Each column decodes only the row groups the page overlaps, each cell is formatted
-     * once with [format], or with [formatGeometry] in a geometry column.
+     * once with [format], with [formatGeometry] in a geometry column, or with [formatBits] in a column
+     * the file's template in [templates] gives bit fields.
      */
-    internal fun page(pf: ParquetFile, from: Long, size: Int, format: (ColumnValues, Int) -> String = ::formatCell): RowPage {
+    internal fun page(pf: ParquetFile, from: Long, size: Int, templates: FileTemplates = FileTemplates.SERVED, format: (ColumnValues, Int) -> String = ::formatCell): RowPage {
         require(size > 0) { "page size must be positive" }
         val total = pf.numRows
         val start = from.coerceIn(0L, maxOf(0L, total - size))
         val end = minOf(total, start + size)
         val leaves = pf.leaves
         val geometry = geometryNames(pf)
+        val bitfields = bitfields(pf, templates)
         val cells = Array((end - start).toInt()) { arrayOfNulls<String>(leaves.size) }
         var groupStart = 0L
         pf.metadata.rowGroups.forEachIndexed { g, rg ->
@@ -138,7 +148,12 @@ object FileInspector {
             if (lo < hi) {
                 leaves.forEachIndexed { c, leaf ->
                     val col = pf.readColumn(leaf, g)
-                    val cell = if (leaf.name in geometry) ::formatGeometry else format
+                    val fields = bitfields[leaf.name]
+                    val cell: (ColumnValues, Int) -> String = when {
+                        fields != null -> { values, i -> values.bitsAt(i)?.let { formatBits(it, fields) } ?: format(values, i) }
+                        leaf.name in geometry -> ::formatGeometry
+                        else -> format
+                    }
                     for (r in lo until hi) {
                         val i = (r - groupStart).toInt()
                         cells[(r - start).toInt()][c] = if (col.isNull(i)) NO_VALUE else cell(col, i)
@@ -150,7 +165,7 @@ object FileInspector {
         return RowPage(start, total, leaves.map { it.name }, cells.map { row -> row.map { it ?: NO_VALUE } })
     }
 
-    suspend fun describe(store: ArchiveStore, thing: String, name: String): FileMetricsState {
+    suspend fun describe(store: ArchiveStore, thing: String, name: String, templates: FileTemplates = FileTemplates.SERVED): FileMetricsState {
         val key = runCatching { ArchiveKey(thing, name) }.getOrNull()
             ?: return FileMetricsState.Failed(FailReason.NOT_IN_ARCHIVE, name)
         return try {
@@ -159,7 +174,7 @@ object FileInspector {
             val reader = store.reader(key)
             // Closes the file and its reader before returning (#61).
             ParquetFile.open(reader, name).use { pf ->
-                val index = ParquetIndexer.index(pf)
+                val index = ParquetIndexer.index(pf, templates)
                 val md = pf.metadata
                 val utcLeaf = UtcColumns.eventLeaf(md)
                 // Footer statistics are in the column's own unit, the summary is in nanoseconds.
@@ -169,6 +184,7 @@ object FileInspector {
                     RowGroupSummary(g, rg.numRows, rg.totalByteSize, s?.minLong(ParquetType.INT64)?.let { UtcColumns.scaleToNs(it, scale!!) }, s?.maxLong(ParquetType.INT64)?.let { UtcColumns.scaleToNs(it, scale!!) })
                 }
                 val geometry = geometryNames(pf)
+                val bitfields = bitfields(pf, templates)
                 val columns = pf.leaves.map { leaf ->
                     val col = pf.readColumn(leaf)
                     val stats = md.rowGroups.firstOrNull()?.columns?.get(leaf.index)?.statistics?.takeIf { md.rowGroups.size == 1 && it.hasMinMax }
@@ -180,6 +196,7 @@ object FileInspector {
                         col,
                         stats?.let { s -> if (float) s.minFloat()?.toString() else s.minLong(leaf.type)?.toString() },
                         stats?.let { s -> if (float) s.maxFloat()?.toString() else s.maxLong(leaf.type)?.toString() },
+                        bitfields[leaf.name],
                         if (leaf.name in geometry) ::formatGeometry else ::formatCell,
                     )
                 }
@@ -214,6 +231,7 @@ object FileInspector {
         col: ColumnValues,
         statsMin: String?,
         statsMax: String?,
+        bitfields: List<BitField>? = null,
         format: (ColumnValues, Int) -> String = ::formatCell,
     ): ColumnSummary {
         // Indexes only. Formatting every value of a long column cost a string per row (#98).
@@ -224,6 +242,9 @@ object FileInspector {
         var minL = Long.MAX_VALUE
         var maxL = Long.MIN_VALUE
         var any = false
+        // A field of several bits keeps each value it held, so the values are not merged into one mask.
+        val held = LinkedHashSet<Long>()
+        var allBits = bitfields != null
         for (i in 0 until col.size) {
             if (col.isNull(i)) continue
             any = true
@@ -235,6 +256,7 @@ object FileInspector {
                     if (!v.isNaN()) {
                         if (v < minD) minD = v
                         if (v > maxD) maxD = v
+                        if (allBits) col.bitsAt(i)?.let(held::add) ?: run { allBits = false }
                     }
                 }
                 // Strings and WKB have no numeric range.
@@ -243,6 +265,7 @@ object FileInspector {
                     val v = col.asLong(i)!!
                     if (v < minL) minL = v
                     if (v > maxL) maxL = v
+                    if (allBits) col.bitsAt(i)?.let(held::add)
                 }
             }
         }
@@ -255,8 +278,13 @@ object FileInspector {
         }
         val firstText = if (first < 0) NO_VALUE else format(col, first)
         val lastText = if (last < 0) NO_VALUE else format(col, last)
-        return ColumnSummary(name, type, timestampUnit, col.size, col.nullCount, minText, maxText, firstText, lastText, statsMin, statsMax)
+        val bits = bitfields?.takeIf { allBits && held.isNotEmpty() }?.let { setBitsOver(held, it) }
+        return ColumnSummary(name, type, timestampUnit, col.size, col.nullCount, minText, maxText, firstText, lastText, statsMin, statsMax, bits)
     }
+
+    /** The declared bit fields of each column of [pf], from the board template its footer names. Empty when none resolves. */
+    private fun bitfields(pf: ParquetFile, templates: FileTemplates): Map<String, List<BitField>> =
+        templates.of(pf.metadata.keyValueMetadata).template?.datastreams.orEmpty().filter { it.bitfields.isNotEmpty() }.associate { it.name to it.bitfields }
 
     private fun unitLabel(unit: ParquetLogicalType.TimeUnit): String = when (unit) {
         ParquetLogicalType.TimeUnit.MILLIS -> "ms"
@@ -303,6 +331,8 @@ class FileMetricsController(
     private val scope: CoroutineScope,
     private val store: ArchiveStore,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Names the status bits of a file from its board template, the served ones and then the bundled ones. */
+    private val templates: FileTemplates = FileTemplates.SERVED,
 ) {
     private val _state = MutableStateFlow<FileMetricsState>(FileMetricsState.Loading)
     val state: StateFlow<FileMetricsState> = _state.asStateFlow()
@@ -321,7 +351,7 @@ class FileMetricsController(
         paging?.cancel()
         _rows.value = RowsState.Idle
         scope.launch {
-            _state.value = withContext(io) { FileInspector.describe(store, thing, name) }
+            _state.value = withContext(io) { FileInspector.describe(store, thing, name, templates) }
         }
     }
 
@@ -331,7 +361,7 @@ class FileMetricsController(
         paging?.cancel()
         _rows.value = RowsState.Loading
         paging = scope.launch {
-            val page = withContext(io) { FileInspector.page(store, thing, name, from) }
+            val page = withContext(io) { FileInspector.page(store, thing, name, from, templates = templates) }
             _rows.value = page?.let(RowsState::Shown) ?: RowsState.Unavailable(from)
         }
     }

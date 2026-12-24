@@ -9,6 +9,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import space.opensensor.data.history.HistoryDeriver
+import space.opensensor.storage.DatabaseGate
 
 /**
  * The history backfill that a post-sync derive deferred ([HistoryDeriver.deriveAfterSync]). A full
@@ -20,14 +21,16 @@ class DeriveWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
     private val historyDeriver: HistoryDeriver,
+    private val database: DatabaseGate,
 ) : CoroutineWorker(appContext, params) {
+    // The next app start derives every stale day, so a database that cannot open needs no retry here.
     override suspend fun doWork(): Result = try {
-        historyDeriver.deriveStale()
+        if (database.tryOpen()) historyDeriver.deriveStale()
         Result.success()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, "derive backfill failed: ${e::class.simpleName}: ${e.message}")
+        Log.w(TAG, "derive backfill failed: ${e::class.simpleName}")
         if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
     }
 

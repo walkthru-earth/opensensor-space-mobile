@@ -16,6 +16,7 @@ kotlin {
             api(project(":core:storage"))
         }
         commonTest.dependencies {
+            implementation(project(":core:net:testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
         jvmMain.dependencies {

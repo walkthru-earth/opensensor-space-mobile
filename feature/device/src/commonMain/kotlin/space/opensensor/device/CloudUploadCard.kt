@@ -74,7 +74,6 @@ import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.rotate_button
-import space.opensensor.device.resources.site_retry
 import space.opensensor.device.resources.upload_ca_remove
 import space.opensensor.device.resources.upload_ca_removed
 import space.opensensor.device.resources.upload_ca_stored
@@ -209,6 +208,7 @@ import space.opensensor.device.resources.upload_test_running
 import space.opensensor.device.resources.upload_untested
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
+import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.upload_title
 import space.opensensor.strings.resources.Res as SharedRes
@@ -242,7 +242,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             WarningNote(stringResource(Res.string.upload_read_failed))
             MovingNote(state)
             Spacer(Modifier.height(8.dp))
-            OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+            OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
             return@BrandCard
         }
 
@@ -256,7 +256,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         if (upload.stale) {
             WarningNote(stringResource(Res.string.upload_stale))
             Spacer(Modifier.height(8.dp))
-            OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+            OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
         }
         MovingNote(state)
         val gap = upload.gapWhileOn

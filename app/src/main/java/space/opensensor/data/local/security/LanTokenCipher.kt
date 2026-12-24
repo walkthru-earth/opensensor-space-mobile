@@ -1,11 +1,8 @@
 package space.opensensor.data.local.security
 
-import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -16,16 +13,14 @@ import javax.inject.Singleton
 
 interface LanTokenCipherContract {
     fun encrypt(tokenHex: String): String
+
+    /** The token behind [stored]. Anything [encrypt] did not write, plaintext included, throws as malformed. */
     fun decrypt(stored: String): String
-    fun migrationRequired(): Boolean
-    fun markMigrationComplete()
 }
 
 /** Encrypts LAN bearer tokens with a non-exportable Android Keystore key. */
 @Singleton
-class LanTokenCipher @Inject constructor(@ApplicationContext context: Context) : LanTokenCipherContract {
-    private val migrationMarker = File(context.noBackupFilesDir, MIGRATION_MARKER)
-
+class LanTokenCipher @Inject constructor() : LanTokenCipherContract {
     override fun encrypt(tokenHex: String): String {
         if (isEncrypted(tokenHex)) return tokenHex
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -38,7 +33,6 @@ class LanTokenCipher @Inject constructor(@ApplicationContext context: Context) :
     }
 
     override fun decrypt(stored: String): String {
-        if (!isEncrypted(stored)) return stored
         val parts = stored.split(DELIMITER)
         require(parts.size == 3 && parts[0] == PREFIX) { "Malformed encrypted LAN token" }
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -48,13 +42,6 @@ class LanTokenCipher @Inject constructor(@ApplicationContext context: Context) :
             GCMParameterSpec(TAG_BITS, Base64.decode(parts[1], Base64.NO_WRAP)),
         )
         return cipher.doFinal(Base64.decode(parts[2], Base64.NO_WRAP)).toString(Charsets.UTF_8)
-    }
-
-    override fun migrationRequired(): Boolean = !migrationMarker.isFile
-
-    override fun markMigrationComplete() {
-        migrationMarker.parentFile?.mkdirs()
-        check(migrationMarker.createNewFile() || migrationMarker.isFile) { "Could not persist LAN token migration marker" }
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -77,12 +64,11 @@ class LanTokenCipher @Inject constructor(@ApplicationContext context: Context) :
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "opensensor_lan_token_v1"
-        private const val MIGRATION_MARKER = "lan-token-encryption-v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val TAG_BITS = 128
         private const val PREFIX = "enc1"
         private const val DELIMITER = ":"
 
-        fun isEncrypted(value: String): Boolean = value.startsWith("$PREFIX$DELIMITER")
+        private fun isEncrypted(value: String): Boolean = value.startsWith("$PREFIX$DELIMITER")
     }
 }

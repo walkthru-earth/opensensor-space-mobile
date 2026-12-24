@@ -26,7 +26,7 @@ class CompanionNoticeTest {
 
     @Test fun lanNoticeKeepsTheCardCountsAndStopsTheRate() {
         val state = CompanionState()
-        state.lanSessionChanged("a", true, true, "syncing", 2, 4, 4096, 1024.0)
+        state.lanSessionNoticed("a", true, true, CompanionNotice.LAN_SYNCING, 2, 4, 4096, 1024.0)
         state.lanSessionNoticed("a", false, false, CompanionNotice.HARDWARE_IN_USE, 2, 4, 4096, 1024.0)
         val session = state.lanSessions.getValue("a")
         assertEquals(2, session.filesDone)

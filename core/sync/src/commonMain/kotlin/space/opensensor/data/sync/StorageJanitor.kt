@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
@@ -30,14 +31,18 @@ import space.opensensor.sync.nowEpochMs
  * one-time WorkManager job, iOS from `IosArchive.startIndexRepair`). Idempotent and cheap when there
  * is nothing to do.
  *
- * 1. Temp files of [AtomicFiles] older than [TEMP_AGE_MS], and the older builds' derived temps.
+ * 1. Temp files of [AtomicFiles] older than [TEMP_AGE_MS].
  * 2. Released export runs older than [ExportRuns.MAX_AGE_MS]. A run a live export still leases stays.
  * 3. Partials of a thing the phone does not know, after [UNKNOWN_THING_AGE_MS], and any partial
  *    untouched for [STALE_PARTIAL_AGE_MS]. A fresh partial of a known thing is kept for resume.
  * 4. Final files without an index record, left by a crash between the commit and the record. Each is
  *    hashed (size, CRC-32, SHA-256) and checked for `PAR1`, then indexed as adopted.
- * 5. The pre #61 `derived/v1` in app files ([StorageRole.LegacyDerived]), removed whole, and the
- *    derived day files over the quota, through [quota] (#61).
+ * 5. Index records whose file is gone, left when the phone stopped after the old file cleanup deleted a
+ *    file it could not mark on a full disk. Without the record the next whole listing fetches the file
+ *    again when the sensor still has it. Found in the listing of step 4, so nothing else is walked, and
+ *    dropped only when opening the file says that nothing is there. What History derived from it stays,
+ *    through [keepDays].
+ * 6. The derived day files over the quota, through [quota] (#61).
  *
  * It never deletes anything under a [StorageClass.Durable] root: [sweep] refuses any path not under
  * a Scratch or Rebuildable root. It logs counts only, never paths or thing ids.
@@ -61,6 +66,13 @@ class StorageJanitor(
      * adopted file is on the phone again, so its tombstone goes.
      */
     private val coordinator: DeviceCoordinator = DeviceCoordinator(),
+    /**
+     * Keeps the averages of the days these missing recordings are in, before their records go. Each platform
+     * passes `HistoryDeriver.keepDaysOf` of `:core:history`. When it throws, the records stay.
+     */
+    private val keepDays: suspend (List<ArchiveRecord>) -> Unit,
+    /** Where each station's incremental list left off. A station that lost a file lists in full next time. */
+    private val cursors: ListCursors = ListCursors.None,
 ) {
     private val pruned: PrunedFiles get() = coordinator.pruned
 
@@ -70,14 +82,14 @@ class StorageJanitor(
         val partialsSwept: Int = 0,
         val partialsKept: Int = 0,
         val adopted: Int = 0,
+        /** Index records dropped because their file is gone. */
+        val dropped: Int = 0,
         /** Unindexed finals that failed the `PAR1` check. Kept in place, never deleted. */
         val unverifiable: Int = 0,
         /** Finals without a slot name ([DataFileName.isIgnored]). They stay in place and nothing reads them. */
         val ignored: Int = 0,
         /** Deletes refused because the path was not under a Scratch or Rebuildable root. */
         val refused: Int = 0,
-        /** The pre #61 derived directory was found and removed. */
-        val legacyDerivedSwept: Int = 0,
         /** Derived day files evicted to bring the derived root under its quota. */
         val derivedEvicted: Int = 0,
         /** Steps or files that threw. The rest of the sweep went on. */
@@ -85,7 +97,7 @@ class StorageJanitor(
     ) {
         fun describe(): String =
             "storage janitor: swept $tempsSwept temp, $exportsSwept export, $partialsSwept partial, kept $partialsKept partial, " +
-                "adopted $adopted, unverifiable $unverifiable, ignored $ignored, legacy derived $legacyDerivedSwept, evicted $derivedEvicted, " +
+                "adopted $adopted, dropped $dropped, unverifiable $unverifiable, ignored $ignored, evicted $derivedEvicted, " +
                 "refused $refused, failures $failures"
     }
 
@@ -97,8 +109,10 @@ class StorageJanitor(
         step { sweepTemps(now) }
         step { sweepExports(now) }
         step { sweepPartials(now) }
-        step { adoptOrphans() }
-        step { sweepLegacyDerived() }
+        step {
+            val finals = store.listFinal().groupBy { it.thing }
+            for (thing in finals.keys + index.things()) step { reconcile(thing, finals[thing].orEmpty()) }
+        }
         step { enforceQuota() }
         log(report.describe())
         return report
@@ -108,16 +122,6 @@ class StorageJanitor(
         roots[StorageRole.Temp]?.let { dir ->
             for (entry in list(dir)) {
                 if (!entry.isDirectory && now - entry.modifiedEpochMs >= TEMP_AGE_MS) {
-                    if (sweep("$dir/${entry.path}")) report = report.copy(tempsSwept = report.tempsSwept + 1)
-                }
-            }
-        }
-        // Earlier builds wrote derived temps beside the day files: `.derived-*` on Android, `<target>.<uuid>.tmp` on iOS.
-        roots[StorageRole.Derived]?.let { dir ->
-            for (entry in list(dir)) {
-                val name = entry.path.substringAfterLast('/')
-                val legacy = name.startsWith(LEGACY_DERIVED_PREFIX) || LEGACY_UUID_TEMP.matches(name)
-                if (!entry.isDirectory && legacy && now - entry.modifiedEpochMs >= TEMP_AGE_MS) {
                     if (sweep("$dir/${entry.path}")) report = report.copy(tempsSwept = report.tempsSwept + 1)
                 }
             }
@@ -180,12 +184,6 @@ class StorageJanitor(
         if (key == null) block() else coordinator.withWriter(key) { block() }
     }
 
-    private suspend fun sweepLegacyDerived() {
-        val dir = roots[StorageRole.LegacyDerived] ?: return
-        if (list(dir).isEmpty()) return
-        if (sweep(dir)) report = report.copy(legacyDerivedSwept = report.legacyDerivedSwept + 1)
-    }
-
     private suspend fun enforceQuota() {
         val derived = quota ?: return
         val result = withContext(io) { derived.enforce() }
@@ -196,16 +194,58 @@ class StorageJanitor(
         )
     }
 
-    private suspend fun adoptOrphans() {
-        for ((thing, keys) in store.listFinal().groupBy { it.thing }) {
-            val indexed = index.observeThing(thing).first().mapTo(HashSet()) { it.name }
-            for (key in keys) {
-                if (DataFileName.isIgnored(key.name)) {
-                    report = report.copy(ignored = report.ignored + 1)
-                    continue
+    /** Adopts the [finals] of [thing] without a record, and drops its records without a final. */
+    private suspend fun reconcile(thing: String, finals: List<ArchiveKey>) {
+        val indexed = index.observeThing(thing).first().mapTo(HashSet()) { it.name }
+        for (key in finals) {
+            if (DataFileName.isIgnored(key.name)) {
+                report = report.copy(ignored = report.ignored + 1)
+                continue
+            }
+            if (key.name in indexed) continue
+            step { coordinator.withWriter(key) { adopt(key) } }
+        }
+        for (batch in (indexed - finals.mapTo(HashSet()) { it.name }).chunked(DROP_BATCH)) step { dropGone(thing, batch) }
+    }
+
+    /**
+     * Drops the records of [names] whose file is gone, in one transaction. [keepDays] runs before, outside
+     * the gate, since a History pass takes the gate itself. The files are asked again under the gate, where a
+     * download writes its record after its file, so one that ends meanwhile keeps or writes its record. A
+     * file the user removed keeps no days, its mark says so.
+     */
+    private suspend fun dropGone(thing: String, names: List<String>) {
+        val gone = gone(thing, names).toSet()
+        if (gone.isEmpty()) return
+        val removed = pruned.forThing(thing).mapTo(HashSet()) { it.name to it.bytes }
+        keepDays(index.observeThing(thing).first().filter { it.name in gone && (it.name to it.bytes) !in removed })
+        coordinator.withThing(thing) {
+            val dropped = index.removeAll(thing, gone(thing, gone.toList(), count = false))
+            report = report.copy(dropped = report.dropped + dropped)
+        }
+        // The next sync takes a whole listing, which fetches the file again or says that the sensor lost it too.
+        cursors.get(thing)?.let { cursors.put(it.copy(wholeAtEpochMs = 0L)) }
+    }
+
+    /**
+     * The [names] with nothing at their path. An empty listing proves nothing, so each file itself is
+     * asked. Any error but a missing file keeps the record, and counts as a failure when [count].
+     */
+    private suspend fun gone(thing: String, names: List<String>, count: Boolean = true): List<String> = withContext(io) {
+        names.filter { name ->
+            try {
+                store.reader(ArchiveKey(thing, name)).close()
+                false
+            } catch (_: ArchiveFileMissingException) {
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (count) {
+                    report = report.copy(failures = report.failures + 1)
+                    log("storage janitor file check failed: ${e::class.simpleName}")
                 }
-                if (key.name in indexed) continue
-                step { coordinator.withWriter(key) { adopt(key) } }
+                false
             }
         }
     }
@@ -295,6 +335,9 @@ class StorageJanitor(
     }
 
     companion object {
+        /** The records dropped in one transaction. Each names a bound value, far below the limit of SQLite. */
+        const val DROP_BATCH: Int = 500
+
         /** A temp file this old belongs to no live write. Derived builds stream into theirs for minutes. */
         const val TEMP_AGE_MS: Long = 60L * 60_000L
 
@@ -306,8 +349,5 @@ class StorageJanitor(
 
         /** `sourceDevice` of a record the janitor wrote for an orphan final. */
         const val ADOPTED_SOURCE: String = "adopted"
-
-        private const val LEGACY_DERIVED_PREFIX = ".derived-"
-        private val LEGACY_UUID_TEMP = Regex(""".+\.[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\.tmp$""")
     }
 }

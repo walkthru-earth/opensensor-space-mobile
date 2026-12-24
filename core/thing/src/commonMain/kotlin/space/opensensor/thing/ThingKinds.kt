@@ -1,10 +1,8 @@
 package space.opensensor.thing
 
-import space.opensensor.model.DerivedMetricProvider
-
 /**
- * The Thing kinds one app supports, a plain list built once at each app entry point (Hilt on Android,
- * `launchThingKinds` on iOS). Kotlin/Native has no `ServiceLoader` and initialises top level
+ * The Thing kinds one app supports, a plain list built once by `AppFamilies.launch` in
+ * `:family:registry`, which each app calls at its entry point. Kotlin/Native has no `ServiceLoader` and initialises top level
  * properties lazily, so a kind that registered itself would leave this list empty on iOS.
  */
 class ThingKinds(val kinds: List<ThingKind>) {
@@ -19,10 +17,4 @@ class ThingKinds(val kinds: List<ThingKind>) {
 
     /** The first kind's reading of [evidence], in list order, or null when no kind recognizes it. */
     fun recognize(evidence: Evidence): Recognition? = kinds.firstNotNullOfOrNull { it.recognize(evidence) }
-
-    /**
-     * Every kind's derived metric providers, each once, in list order. Each app hands them to its
-     * sensor family's install at launch, which puts them after the family in `Metrics.install`.
-     */
-    val metricProviders: List<DerivedMetricProvider> get() = kinds.flatMap { it.derivedMetrics }.distinct()
 }

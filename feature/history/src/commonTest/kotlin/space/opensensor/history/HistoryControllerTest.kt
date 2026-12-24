@@ -33,9 +33,11 @@ import space.opensensor.data.history.UtcColumns
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.family.air.WhoGuidelines
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Datastream
+import space.opensensor.model.ObservedProperty
 import space.opensensor.model.Role
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
@@ -213,6 +215,28 @@ class HistoryControllerTest {
         val week = assertNotNull(c.track.value)
         assertEquals(c.state.value.window, week.window)
         assertEquals(HistoryRange.WEEK, c.state.value.range)
+    }
+
+    @Test
+    fun aTemplateThatComesAfterTheFileBringsItsScaleAtOnce() = runTest {
+        val bundled = BundledCatalog.templates.first()
+        fun board(digit: String, edit: (Datastream) -> Datastream) = bundled.copy(
+            key = TemplateKey(digit.repeat(64), digit.repeat(64)),
+            datastreams = bundled.datastreams.map { if (it.name == AirFamily.PM25) edit(it) else it },
+        )
+        val served = ServedTemplates()
+        served.add(board("1") { it.copy(property = ObservedProperty("urn:example:pollen"), scale = null) })
+        val late = board("2") { it }
+        val union = served.catalog.union.value
+        val file = record("s1").copy(dictionarySha256 = late.dict, templateSha256 = late.key.desc)
+        val c = controller(metricIds = setOf(AirFamily.PM25), index = Index(listOf(file)), served = served)
+        fun scale() = c.state.value.availableMetrics.single { it.id == AirFamily.PM25 }.healthScale?.id
+        c.state.first { !it.initializing && it.availableMetrics.isNotEmpty() }
+        assertNull(scale())
+        served.add(late)
+        runCurrent()
+        assertEquals(union, served.catalog.union.value, "the union stays equal, so only the templates tell")
+        assertEquals(WhoGuidelines.PM25_ID, scale())
     }
 
     @Test

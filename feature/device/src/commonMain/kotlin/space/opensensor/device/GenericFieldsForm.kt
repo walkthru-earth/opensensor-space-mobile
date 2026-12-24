@@ -36,8 +36,9 @@ import space.opensensor.device.resources.board_read_failed
 import space.opensensor.device.resources.board_save
 import space.opensensor.device.resources.board_saved
 import space.opensensor.device.resources.board_settings_title
-import space.opensensor.device.resources.site_retry
+import space.opensensor.strings.resources.action_try_again
 import space.opensensor.units.latinDigits
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** Whether a board form may send now. */
 val DeviceConfigUiState.canEditBoard: Boolean get() = canEdit && !snapshot.syncRunning && board.supported == true && !board.working
@@ -101,7 +102,7 @@ fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAct
             DeviceBoardResult.READ_FAILED -> {
                 Text(stringResource(Res.string.board_read_failed), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 TextButton(enabled = state.ready && state.isV2 && !board.working, onClick = { onAction(DeviceConfigAction.Refresh) }) {
-                    Text(stringResource(Res.string.site_retry))
+                    Text(stringResource(SharedRes.string.action_try_again))
                 }
             }
             DeviceBoardResult.SAVED -> Text(stringResource(Res.string.board_saved), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

@@ -25,6 +25,7 @@ import space.opensensor.archive.PrunedFiles
 import space.opensensor.archive.directoryEntries
 import space.opensensor.data.archive.IosArchiveDatabase
 import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.DerivedDayReader
 import space.opensensor.data.history.DerivedStore
 import space.opensensor.data.history.HistoryDeriver
@@ -37,6 +38,7 @@ import space.opensensor.data.history.TemplateRederive
 import space.opensensor.data.history.UtcDayRange
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
+import space.opensensor.data.local.database.isDiskFull
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.StorageJanitor
@@ -53,6 +55,7 @@ import space.opensensor.settings.OldFilesResult
 import space.opensensor.settings.StorageControls
 import space.opensensor.settings.StorageUsage
 import space.opensensor.storage.AtomicFiles
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.IosAtomicFiles
 import space.opensensor.storage.IosStorageBudget
@@ -75,6 +78,12 @@ internal object IosArchive {
 
     /** The shared Room tables in `Application Support/database/opensensor.db`, after the one time receipt import. */
     private val database by lazy { IosArchiveDatabase(store, "$base/database") }
+
+    /**
+     * Opens the database for the whole app. While it cannot open, the shell shows one message, the saved
+     * sensors stay unread, and the History start and Auto-sync do nothing.
+     */
+    val gate: DatabaseGate get() = database.gate
     val index: ArchiveIndex get() = database.index
     private val clockAnchorsRoot get() = store.finalRoot + "-clock-anchors"
     val clockAnchors by lazy { IosClockAnchorStore(clockAnchorsRoot) }
@@ -105,8 +114,11 @@ internal object IosArchive {
     /** The History tiers, Room's `metric_bucket`, which [deriver] keeps in step with the archive. */
     val tiers: HistoryTiers get() = database.tiers
     val reader: HistorySeriesReader by lazy {
-        HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derivedStore, database.derivedDays))
+        HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derivedStore, database.derivedDays), gate = gate)
     }
+
+    /** The rows' own cells, for the track of a History window. */
+    val tracks by lazy { CellTrackReader(store, index, Dispatchers.Default, gate) }
 
     /**
      * The archive's one coordinator, shared by sync, the janitor, the index repair and [oldFiles]. It
@@ -149,20 +161,17 @@ internal object IosArchive {
 
     /**
      * The shared History start (#125). The janitor and the feed block quota first, then the backfill,
-     * then [deriver], and again whenever a record waits for its index. [startIndexRepair]
-     * starts it once.
+     * then [deriver], and again whenever a record waits for its index. The first step waits for [gate].
+     * [startIndexRepair] starts it once.
      */
-    val historyStartup by lazy { HistoryStartup(history, { janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
+    val historyStartup by lazy { HistoryStartup(history, { gate.awaitOpen(); janitor.run() }, { feedBlocks.enforce() }, log = ::println, rederive = templateRederive, templateHrefs = templateHrefs::run) }
 
     /** The one template gate of the process, which [historyStartup] watches. */
     private val templateRederive by lazy { TemplateRederive(index, log = ::println) }
 
     private val base get() = store.finalRoot.substringBeforeLast('/')
 
-    /**
-     * Rebuildable data lives in `Library/Caches` (#61). Builds before #61 kept `derived/v1` in
-     * Application Support, which the janitor removes whole ([StorageRole.LegacyDerived]).
-     */
+    /** Rebuildable data lives in `Library/Caches` (#61). */
     val roots: StorageRoots by lazy {
         StorageRoots(
             mapOf(
@@ -170,7 +179,6 @@ internal object IosArchive {
                 StorageRole.Partials to store.partialRoot,
                 StorageRole.ClockAnchors to clockAnchorsRoot,
                 StorageRole.Derived to "${cachesDirectory()}/${ArchiveLayout.DERIVED}",
-                StorageRole.LegacyDerived to "$base/derived",
                 StorageRole.Temp to "$base/${AtomicFiles.TEMP_DIR}",
                 StorageRole.Exports to IosExportSpace.temporaryRoot(),
                 StorageRole.FeedBlocks to "${cachesDirectory()}/feed-blocks",
@@ -244,7 +252,7 @@ internal object IosArchive {
             override suspend fun removeOldFiles(plan: OldFilesPlan): OldFilesResult {
                 val planned = plan.handle as? LegacyFileCleanup.Plan ?: return OldFilesResult(0, 0, plan.files)
                 val report = oldFiles.remove(planned)
-                return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed)
+                return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed, report.mayReturn)
             }
 
             override suspend fun removedFiles(): Int = pruned.observeAll().first().size
@@ -268,8 +276,9 @@ internal object IosArchive {
             tree = IosStorageTree(),
             writers = coordinator,
             io = Dispatchers.IO,
-            afterRemoval = { deriver.deriveStale() },
+            afterRemoval = { deriver.deriveAfterRemoval(it) },
             log = ::println,
+            isDiskFull = ::isDiskFull,
         )
     }
 
@@ -277,7 +286,7 @@ internal object IosArchive {
     private val derivedAtomic by lazy { IosAtomicFiles("$base/${AtomicFiles.TEMP_DIR}") }
     private val derivedStore by lazy { DerivedStore.of(roots, derivedAtomic) }
     private val janitor by lazy {
-        StorageJanitor(roots, IosStorageTree(), store, index, Dispatchers.IO, log = ::println, quota = derivedQuota, coordinator = coordinator)
+        StorageJanitor(roots, IosStorageTree(), store, index, Dispatchers.IO, log = ::println, quota = derivedQuota, coordinator = coordinator, keepDays = { deriver.keepDaysOf(it) }, cursors = cursors)
     }
 
     /**
@@ -294,6 +303,9 @@ internal object IosArchive {
     suspend fun recordClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
         deriver.persistClockAnchor(thing, boot, utcNs, monotonicUs)
     }
+
+    /** Tells History what a whole listing of [thing] named, see `HistoryDeriver.releaseUnlisted`. */
+    suspend fun releaseUnlisted(thing: String, listed: Set<String>) = deriver.releaseUnlisted(thing, listed)
 
     /**
      * The daily export's listing (#301), the same steps as Android. One derive pass builds every day
@@ -352,7 +364,7 @@ internal object IosArchive {
  */
 fun sharedSensorSync(): SensorSync {
     IosArchive.startIndexRepair()
-    return SensorSync(IosArchive.store, IosArchive.index, Dispatchers.Default, Dispatchers.Main, recordClockAnchor = IosArchive::recordClockAnchor, developer = { settingsRepository.current().detailLevel.developer }, budget = IosArchive.budget, coordinator = IosArchive.coordinator, cursors = IosArchive.cursors, sources = IosArchive.sources)
+    return SensorSync(IosArchive.store, IosArchive.index, Dispatchers.Default, Dispatchers.Main, recordClockAnchor = IosArchive::recordClockAnchor, developer = { settingsRepository.current().detailLevel.developer }, budget = IosArchive.budget, coordinator = IosArchive.coordinator, cursors = IosArchive.cursors, sources = IosArchive.sources, onWholeListing = IosArchive::releaseUnlisted)
 }
 
 /** `Library/Caches` of this app. */

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import space.opensensor.data.settings.AppSettings
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 
 /**
@@ -14,7 +15,11 @@ import javax.inject.Inject
  * level it reads itself, not on a screen's word. Null until the store is read, which counts as no.
  */
 @HiltViewModel
-class ShellLevelViewModel @Inject constructor(settings: AppSettings) : ViewModel() {
+class ShellLevelViewModel @Inject constructor(
+    settings: AppSettings,
+    /** The shell shows one message while the database cannot open. */
+    val database: DatabaseGate,
+) : ViewModel() {
     val developer: StateFlow<Boolean?> = settings.advancedMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }

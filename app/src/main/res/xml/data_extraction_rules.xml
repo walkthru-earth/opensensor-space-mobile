@@ -21,7 +21,7 @@
   Device-to-device transfer (cable / local Wi-Fi, no server) carries the settings, the archive, its boot clock receipts and
   the database so a user-initiated local migration retains history. Keystore keys are device-bound,
   so LAN access may require fetching the token again over Bluetooth on the destination. Partial
-  downloads in `archive-partial/` and encryption key material in `noBackupFilesDir` are never included.
+  downloads in `archive-partial/` are never included.
 -->
 <data-extraction-rules>
     <cloud-backup disableIfNoEncryptionCapabilities="true">

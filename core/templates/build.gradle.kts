@@ -23,6 +23,7 @@ kotlin {
             kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin"))
         }
         commonTest.dependencies {
+            implementation(project(":core:net:testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
     }

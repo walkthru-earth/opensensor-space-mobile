@@ -6,6 +6,8 @@ import kotlinx.coroutines.test.runTest
 import space.opensensor.data.ble.NoDescriptorException
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.Metrics
+import space.opensensor.data.history.RowChecks
 import space.opensensor.data.history.ServedTemplates
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
@@ -16,8 +18,14 @@ import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Capability
+import space.opensensor.model.Derivation
+import space.opensensor.model.DerivedMetric
+import space.opensensor.model.LocalizedText
+import space.opensensor.model.RowCheck
+import space.opensensor.model.RowValues
+import space.opensensor.model.SensorFamily
 import space.opensensor.net.BlockStore
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,6 +34,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class BoardDescriptorsTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val dict = "0a024b85c632f621c0e1223f1ecafe3a9c4524a1ec3c0d03d910d191aaee2f82"
     private val bytes = template(dict).encodeToByteArray()
     private val sha = ParquetVerify.sha256Hex(bytes)
@@ -110,6 +122,42 @@ class BoardDescriptorsTest {
         var downloads = 0
         assertEquals(DescriptorOutcome.Known, reopened.ensure(info) { downloads++; bytes })
         assertEquals(0, downloads)
+    }
+
+    /** Two families that clash only on a board the app does not bundle, so no launch check saw it. */
+    @Test
+    fun aServedBoardTwoFamiliesClaimIsCachedAndLoadsOnTheNextStart() = runTest {
+        fun family(name: String) = object : SensorFamily {
+            override val derivedUnits = mapOf(name to "us")
+
+            override fun derive(template: BoardTemplate): List<DerivedMetric> {
+                val time = template.datastreams.singleOrNull { template.id == "served-board-v1" } ?: return emptyList()
+                val view = time.copy(name = name, unit = "us", liveKey = null, derived = Derivation(listOf(time.name), "test"))
+                return listOf(DerivedMetric(view, label = LocalizedText.of("Claimed"), formula = { v, _ -> v }, viewOf = time.name))
+            }
+
+            override fun rowChecks(template: BoardTemplate): List<RowCheck> = template.datastreams.filter { template.id == "served-board-v1" }.map { ds ->
+                object : RowCheck {
+                    override val id = "same"
+                    override val columns = listOf(ds.name)
+                    override val judged = setOf(ds.name)
+
+                    override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size)
+                }
+            }
+        }
+        try {
+            Metrics.install(listOf(family("claimed"), family("second")))
+            val first = harness()
+            assertIs<DescriptorOutcome.Fetched>(first.descriptors.ensure(info) { bytes })
+            val again = ServedTemplates()
+            assertEquals(1, BoardDescriptors(first.store, again, emptyList(), StandardTestDispatcher(testScheduler)).load())
+            assertEquals(1, again.catalog.union.value.count { it.id == "claimed" })
+            assertEquals(1, RowChecks.INSTALLED.of(again.all.value.single()).size)
+            assertEquals(listOf("same"), Metrics.leftOut(again.all.value.single()).checks)
+        } finally {
+            Metrics.install(emptyList())
+        }
     }
 
     @Test

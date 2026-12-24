@@ -24,7 +24,7 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.model.TemplateKey
 import space.opensensor.net.BlockCache
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.storage.StorageEntry
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.StorageTree
@@ -135,7 +135,7 @@ class HistoryOrchestratorTest {
 
     /** The run of a real janitor, the step each platform hands [HistoryStartup]. */
     private fun TestScope.janitor(log: (String) -> Unit): suspend () -> Unit {
-        val janitor = StorageJanitor(StorageRoots(emptyMap()), NoTree, store, index, StandardTestDispatcher(testScheduler), clock = { 42L }, log = log)
+        val janitor = StorageJanitor(StorageRoots(emptyMap()), NoTree, store, index, StandardTestDispatcher(testScheduler), clock = { 42L }, log = log, keepDays = {})
         return { janitor.run() }
     }
 

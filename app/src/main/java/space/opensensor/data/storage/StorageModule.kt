@@ -16,18 +16,21 @@ import space.opensensor.archive.ArchiveStore
 import space.opensensor.data.archive.asRecordIndexer
 import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
+import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
+import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.net.BlockCache
 import space.opensensor.net.DiskBlockStore
 import space.opensensor.net.OkHttpRangeEngine
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.storage.AtomicFiles
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DerivedQuota
 import space.opensensor.storage.JvmAtomicFiles
 import space.opensensor.storage.JvmStorageTree
@@ -58,7 +61,6 @@ object StorageModule {
                 StorageRole.Index to context.getDatabasePath("opensensor.db").absoluteFile.parentFile!!.path,
                 StorageRole.ClockAnchors to File(files, "clock-anchors").path,
                 StorageRole.Derived to File(cache, ArchiveLayout.DERIVED).path,
-                StorageRole.LegacyDerived to File(files, "derived").path,
                 StorageRole.Partials to File(files, ArchiveLayout.PARTIAL).path,
                 StorageRole.Temp to File(files, AtomicFiles.TEMP_DIR).path,
                 StorageRole.Exports to File(cache, "export").path,
@@ -178,6 +180,8 @@ object StorageModule {
         clock: WallClock,
         quota: DerivedQuota,
         coordinator: DeviceCoordinator,
+        deriver: HistoryDeriver,
+        cursors: ListCursors,
         @IoDispatcher io: CoroutineDispatcher,
     ): StorageJanitor = StorageJanitor(
         roots = roots,
@@ -191,6 +195,8 @@ object StorageModule {
         quota = quota,
         coordinator = coordinator,
         log = { Log.i("StorageJanitor", it) },
+        keepDays = deriver::keepDaysOf,
+        cursors = cursors,
     )
 
     /** The shared order of the History passes (#100). It logs class names only, never paths or thing ids. */
@@ -202,10 +208,11 @@ object StorageModule {
     /**
      * The shared History start (#125). The janitor sweeps once per process start, then the feed block
      * quota applies even when the sweep failed, then the backfill and the derive the app start hands in,
-     * with the template gate and the template href fetch beside them.
+     * with the template gate and the template href fetch beside them. The first step waits for the
+     * database, so nothing is swept, indexed or derived while it cannot open.
      */
     @Provides
     @Singleton
-    fun provideHistoryStartup(orchestrator: HistoryOrchestrator, janitor: StorageJanitor, blocks: BlockCache, templateHrefs: TemplateHrefs): HistoryStartup =
-        HistoryStartup(orchestrator, { janitor.run() }, { blocks.enforce() }, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs::run)
+    fun provideHistoryStartup(orchestrator: HistoryOrchestrator, janitor: StorageJanitor, blocks: BlockCache, templateHrefs: TemplateHrefs, database: DatabaseGate): HistoryStartup =
+        HistoryStartup(orchestrator, { database.awaitOpen(); janitor.run() }, { blocks.enforce() }, log = { Log.i("HistoryStartup", it) }, templateHrefs = templateHrefs::run)
 }

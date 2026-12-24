@@ -632,6 +632,28 @@ class DiscoverControllerTest {
     }
 
     @Test
+    fun aCameraIsNotSavedWhileTheFirstFitIsPending() = runTest {
+        val feed = FakeFeed()
+        val prefs = MemoryPrefs()
+        val c = DiscoverController(backgroundScope, feed, FakeGrid, prefs, "UTC", now = { 1_000L }, io = StandardTestDispatcher(testScheduler), countryAt = { null })
+        c.onPublicSensors(true)
+        val skipped = CameraRest(GeoBounds(-122.01, 36.99, -121.99, 37.01), zoom = 6.25, lat = 37.0, lng = -122.0, fitPending = true)
+        c.onCamera(skipped)
+        settle()
+        assertTrue(feed.calls.isNotEmpty(), "the view is still read")
+        c.selectWindow(FeedWindow.WEEK)
+        settle()
+        // A map built again after a rotation, and the next launch, still open on the region to fit.
+        assertTrue(c.resumeStart() is StartView.Region)
+        assertNull(prefs.saved.camera)
+        // The fit ran or the person moved the map, so the view is one to come back to.
+        c.onCamera(skipped.copy(fitPending = false))
+        settle()
+        assertEquals(StartView.Camera(SavedCamera(37.0, -122.0, 6.25)), c.resumeStart())
+        assertEquals(SavedCamera(37.0, -122.0, 6.25), prefs.saved.camera)
+    }
+
+    @Test
     fun aRealDailyCellIsJudgedAgainstThePartitionDateNotTheClock() = runTest {
         // Rows that ran to 8 Oct end at midnight UTC on 9 Oct. The phone reads them 98 hours later.
         val endOfDay = LocalDate(2026, 10, 9).toEpochDays() * 86_400_000L

@@ -1,28 +1,6 @@
 package space.opensensor.model
 
 /**
- * What one device family (`:family:*`) adds to the generic core. Its phone derived datastreams, each
- * named as data, a [Datastream] with [Datastream.derived] set, plus its per row [RowFormula], so
- * History builds it like a stored column and holds no family code. The [capabilitiesOf] a Thing of
- * the family. And the [rowChecks] that
- * flag its suspect rows. The app lists its providers once where it builds the metric catalog, never
- * from static registration.
- */
-fun interface DerivedMetricProvider {
-    /** The datastreams the phone derives for [template], empty when it lacks their source columns. */
-    fun derive(template: BoardTemplate): List<DerivedMetric>
-
-    /** The family capabilities [thing] has, beyond the generic ones core reads from any template. */
-    fun capabilitiesOf(thing: Thing): Set<Capability> = emptySet()
-
-    /**
-     * The quality checks this family runs on the rows of [template], one per sensor model it has rules
-     * for, each with its own [RowCheck.key]. A sensor without rules has none, and nothing says it passed.
-     */
-    fun rowChecks(template: BoardTemplate): List<RowCheck> = emptyList()
-}
-
-/**
  * A family's quality check, a pure function of one thing-day of rows. It returns a flag bitmask per
  * row and never changes a value, so the daily builder stores the flags beside the raw columns and a
  * rule change needs only a rebuild of the derived tier. Two checks with the same [id] give the same
@@ -34,9 +12,10 @@ interface RowCheck {
 
     /**
      * Keeps the flags of the sensors of one board apart. Each key has its own column in the day file
-     * and its own tier companion. One check may have the empty key, whose names carry no suffix.
+     * and its own tier companion. It is the [id] unless a check names its own, so two checks never share
+     * one by accident. One check may take the empty key, whose names carry no suffix.
      */
-    val key: String get() = ""
+    val key: String get() = id
 
     /**
      * The flag bits that are notes. A row with only these keeps its place in every value and average,
@@ -87,13 +66,13 @@ fun interface RowFormula {
 }
 
 /**
- * A derived [datastream] with its English [label] and [formula]. Its `derived.from` lists one or two
+ * A derived [datastream] with its [label] in each language the app speaks and its [formula]. Its `derived.from` lists one or two
  * stored columns, the ones [RowFormula.valueOf] reads in order. [viewOf] is the stored column this is a
  * corrected view of, whose unit, scale and primary flag it shares, or null for a new quantity.
  */
 class DerivedMetric(
     val datastream: Datastream,
-    val label: String,
+    val label: LocalizedText,
     val formula: RowFormula,
     val viewOf: String? = null,
 ) {

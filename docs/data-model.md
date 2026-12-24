@@ -22,10 +22,10 @@ for lifecycle and validation limits.
 
 ## Room schema (`opensensor.db`)
 
-One Room KMP schema in `:core:database` serves both phones, at the version `AppDatabase` declares, on the bundled SQLite driver. Android
+One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on the bundled SQLite driver. Android
 keeps the file in its app database directory. iOS keeps it at
-`Application Support/database/opensensor.db`, excluded from backup, and uses only `archived_file`,
-`pruned_file`, `list_cursor`, `thing_source`, `thing_place`, `known_device` and `thing_epoch`. Its
+`Application Support/database/opensensor.db`, excluded from backup, and uses every table but
+`sensor_installation`, which only the Android Device screen writes. Its
 `known_device` rows never hold a LAN token, which stays in the Keychain (#303). Exported schemas live in `core/database/schemas/`.
 
 ```mermaid
@@ -75,8 +75,8 @@ erDiagram
     long estFirstUtcNs "always null, see below"
     long estLastUtcNs
     string estAnchorFile
-    string dictionarySha256 "footer digests, History resolves the template from them"
-    string templateSha256
+    string dictionarySha256 "index, a footer digest that names the template"
+    string templateSha256 "index, the other one"
     long uploadedAtEpochMs "null until an upload status listing proves it"
   }
   metric_bucket {
@@ -116,6 +116,19 @@ erDiagram
     long wholeAtEpochMs "phone time of the last whole listing"
     int sinceWhole "incremental runs since then"
   }
+  sensor_installation {
+    long id PK "auto"
+    string address "index"
+    string thing "index"
+    string deviceId
+    string vendor
+    string model
+    string serial
+    string batch
+    long startedAtEpochMs
+    long endedAtEpochMs
+    string source "barcode or manual"
+  }
   thing_source {
     string thing_uuid PK "one row per Thing"
     string kind "ThingKind id, opensensor-board"
@@ -133,6 +146,7 @@ erDiagram
   archived_file }o--o{ metric_bucket : "derived per thing-day"
   archived_file }o--|| derived_day : "signature over sources"
   known_device ||--o{ pruned_file : "thing"
+  known_device ||--o{ sensor_installation : "address (no foreign key)"
   known_device ||--o| list_cursor : "thing"
   thing_source ||--o| known_device : "thing_uuid, the Bluetooth adapter row"
   thing_source ||--o{ archived_file : "thing_uuid"
@@ -143,13 +157,11 @@ erDiagram
 The EPA corrected PM2.5 (`metricId = pm25_epa`, #92) is one more `metric_bucket` metric derived
 from the raw cf1 and RH columns. Archived files and `archived_file` rows never change.
 
-**Values under old column names.** A `metricId` is a column name, and firmware decision 0008 renamed columns, such
-as `pm25_atmospheric_ug_m3` to `pm25_ug_m3`. On the first start after the app update every day has an old
-signature (`DeriveSignature.VERSION` 11), so `deriveStale` builds it again and replaces its tier rows. The app
-reads only the new layout, so a file of the old layout keeps its row count and gets no metric value. Its tier
-rows under the old names go, and no old value is ever shown under a new name. The file and its `archived_file` row
-stay, and Share, Export and Metrics still open it. `ArchiveIndexRepair.clearEstimates` takes the estimated span
-off the rows an older app dated. No Room migration is needed
+**Values under old column names.** A `metricId` is a column name. The app reads only the current column names
+(firmware decision 0008), so a file of an older layout keeps its row count and gets no metric value. No old value
+is ever shown under a new name. The file and its `archived_file` row stay, and Share, Export and Metrics still
+open it. A new `DeriveSignature.VERSION` (now 11) makes every day stale, so `deriveStale` builds it again and
+replaces its tier rows, with no Room migration
 (`HistoryDeriverTest.tierRowsUnderOldColumnNamesGoAndTheirFileStays`).
 `archived_file` keys a file by its Thing and full Hive path, since one slot name comes back every day.
 A `data_` file without a slot name (`DataFileName.isIgnored`) is ignored. Its row and its bytes stay,
@@ -211,7 +223,8 @@ reopens every row indexed without an error so the back-fill reads them. Version 
 `uploadedAtEpochMs` and the `(thing, sha256)` index to `archived_file` through
 `AutoMigration(from = 5, to = 6)`, and every file starts as not uploaded. Version 7 adds
 `moving` to `thing_place` through `AutoMigration(from = 6, to = 7)`, and every stored place starts
-as fixed. A schema change adds an
+as fixed. Version 8 changes no table, see
+[Thing generations](#thing-generations-and-device-continuity). A schema change adds an
 explicit or auto migration and the next `core/database/schemas/<n>.json`.
 
 `sensor_installation` is an owner-entered identity record, not evidence of a calibration. It stores
@@ -251,17 +264,76 @@ than the session's INFO, so a file is never collected under a thing it does not 
 silently reparent old files or relabel their rows as the current generation. Collection routing and history interpretation must preserve that distinction
 ([canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md#phone-sync-algorithm)).
 
-No destructive fallback. Every version's JSON is exported to `core/database/schemas/`. Token encryption does
-not change the SQL schema: `SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
+No destructive fallback. Every version's JSON is exported to `core/database/schemas/`, and every step from
+version 1 stays, since published builds go back to version 1 and a phone can still be on an old one. A version
+with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (`Migration7To8`) clears every
+`lanToken` that is not `enc1` ciphertext, with its `lanPort`, and overwrites the freed bytes. No other row changes.
+The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
+with it over Wi-Fi, and Bluetooth sync keeps working.
+
+One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
+phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It
+never deletes, renames or resets the file. A failure is one of three problems, a full phone (SQLite code 13, or
+less than 10 MiB free when nothing found damage), a file from a newer app (its stored version, read without
+changing it) or anything else. Room opens the same instance again on a later try.
+
+Only one open runs at a time, and everyone who asks meanwhile takes its result. A reader that comes after a failure
+starts none. One caller waits at most 8 seconds and then goes on without the database, while the open runs to its end.
+
+Both apps read and write only through `GatedDaos`. The DAO getters of `AppDatabase` are internal to `:core:database`,
+so no other module can go around the gate. Its flows go through `whileOpen`, which waits for the open and
+starts again after a failed read. Its suspend reads go through `read`, which closes the gate when one fails, does
+not touch the file while the gate is closed, and throws to the caller. So a page damaged outside the small tables
+brings the same message when it is first read. `HistorySeriesReader` and `CellTrackReader` call the index inside a
+flow, so they take the gate too.
+
+Its suspend writes go through `write`. A failed write throws to its caller and leaves the gate open, so with a full
+phone a sync ends with its own storage text while History, Files and sharing keep working. Only a write that found
+damage (SQLite code 11 or 26) makes the gate check every page, once per open, and the gate closes when that check
+fails. On iOS the first use of the archive tables also runs the one time import of old receipts. The saved sensors
+read without it. A failed import counts as a failed read, because without it the files are not listed, and the gate
+then opens again only once the import worked.
+
+A busy or locked database (codes 5 and 6, or a checkpoint that another reader held up) never brings the message.
+`awaitOpen` and flows try again after 1 second, then after pauses that double up to 30 seconds, with one waiter
+asking for all. A return to the app asks at once. `tryOpen` keeps the state it had, and a suspend call throws to
+its caller.
+
+A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in its scope ends the app on both
+phones. The janitor, index and derive wait for the gate before they start. One that already runs when the gate closes
+is not stopped, its next database call fails
+(`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`, `DiscoverWithoutDatabaseTest`,
+`HistoryWithDamagedPagesTest`, `SyncOnFullDiskTest`, `SensorSyncTest`). The message is in `docs/screens.md`.
+
+A missing file, or one of zero bytes, opens as a new database without a message. The next start of
+`HistoryStartup` lists the recordings again on both phones. `StorageJanitor` finds every archive file without a
+row, checks it, and adds it with the source `adopted` and the current time as its sync time. The index and derive
+passes after it rebuild History.
+
+What a person would lose with the database file, and where it comes back from:
+
+| Lost | Comes back |
+| --- | --- |
+| The list of recordings, History and daily files | By itself at the next app start, from the files on the phone |
+| Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
+| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain. On Android the recordings of a sensor have no page until then |
+| Auto-sync and wake when nearby on Android | Set them again. iOS keeps Auto-sync in its settings |
+| LAN tokens on Android | The next bonded Bluetooth session |
+| Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
+| Earlier Thing IDs of a sensor, sync times and the source of each file | Never. Files keep their own Thing ID in their path |
+| Files marked as removed | Never, so sync can download them again |
+
+Archive files, clock anchors, settings, nicknames, iOS Keychain tokens and system Bluetooth bonds are not in
+the database. Neither is the upload switch. It is `up.on` on the board, so a board that uploads keeps
+uploading until the owner turns it off on that board. The app never sends `up.on=0` on its own.
+
+`SecureKnownDeviceDao` encrypts new values with AES-256-GCM under a
 non-exportable Android Keystore key. Row reads return the ciphertext unchanged, so ViewModels never
 hold plaintext, and an upsert of a read row stores the same ciphertext again. Only
-`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. On first launch after upgrade,
-existing 64-character plaintext values are encrypted in place before the scheduler or event triggers
-start; a dedicated `LanTokenMigration` binding avoids casting the DAO implementation. A marker in
-`noBackupFilesDir` makes that migration idempotent without putting key state into backup. If an
+`LanCredentialStore.lanCredential(address)` decrypts, in the data layer, when a LAN transport is built. If an
 encrypted value cannot be authenticated (`AEADBadTagException`, also the result when the key was
 regenerated, for example after device-to-device transfer), its key was permanently invalidated, or it
-has malformed `enc1` framing, `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
+is not a well formed `enc1` value (a plaintext value is not one), `lanCredential` clears only that row's `lanToken` and `lanPort` with one conditional update that matches the ciphertext it read, so a token renewed meanwhile survives. It preserves
 the device and settings, and returns no credential until a later bonded BLE session refreshes it. A
 transient `KeyStoreException` or `UnrecoverableKeyException` propagates and keeps the credential.
 Unrelated crypto, programming and database failures also propagate.
@@ -304,6 +376,9 @@ fix. iOS keeps the same values in `NSUserDefaults` under `discover.*` keys.
 ```
 archive/<thing>/<hive path>.parquet              verified device files, byte-exact SD mirror   (sync-engine)
 archive-partial/<thing>/<name>.partial(.meta)    in-progress downloads                           (sync-engine)
+clock-anchors/                                   boot clock receipts                             (time-reconciliation)
+storage-tmp/.ostmp-*                             temps of the atomic writes below
+datastore/                                       the two Preferences files above
 ```
 
 Derived day files live in the OS cache directory, Android `cacheDir/derived/v1/` and
@@ -324,7 +399,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Class | Directories | Janitor |
 | --- | --- | --- |
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
-| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`) | old derived temps, a `derived/` left in `filesDir` or Application Support by an older build (removed whole), then the derived quota |
+| Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota, day files only. The map and feed block caches have caps of their own, and the template cache keeps the newest 16 (`BoardDescriptors.MAX_TEMPLATES`) |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
 | Settings | `datastore/` | never deletes |
 
@@ -343,7 +418,11 @@ phones), so a record the engine writes meanwhile is never replaced. A final that
 fails `PAR1` stays in place, counted as unverifiable. A stale partial is re-listed before it is
 deleted, since opening a partial rewrites its meta. The 30 day sweep re-lists under the thing's
 `DeviceCoordinator` writer lease, the one the sync engine holds while it writes that file, so a resume that
-starts during the sweep keeps its partial. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
+starts during the sweep keeps its partial. A record whose file is missing from the same listing is dropped when opening
+the file says that nothing is there, and kept on any other error. The rows of one sensor go in batches of 500, each
+in one transaction. Before they go, their days are marked as waiting, so what History shows for them stays
+([history pipeline](history-pipeline.md)). The saved list cursor
+of that sensor is set due, so its next sync takes a whole LIST and downloads the file again when the sensor still has it. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
 
 ### Quotas and memory pressure (#61)
 
@@ -352,9 +431,9 @@ of map tiles and 16 MiB of feed blocks by default. Inside the OS cache allowance
 what is left after the map cap and the 16 MiB block cap (`derivedQuotaWithin`). Durable data has no cap. The policy is stored in the shared settings DataStore
 (`derived_quota_bytes`, `map_cache_bytes`, `SettingsRepository.setRetention`), and a missing or negative
 value reads as the default. Both apps read the derived quota from it at each enforcement and the map cap
-once at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
-oldest written first, until their total is under the cap, and keeps the manifests. A manifest, a temp
-or a file an older build left never counts, so it cannot hold the total over the cap. A missing day
+at process start. No screen edits the quotas yet. `QuotaEnforcer` counts and deletes only derived `.parquet` day files, the
+oldest written first, until their total is under the cap, and keeps the manifests. Any other
+file, a manifest included, never counts, so it cannot hold the total over the cap. A missing day
 file with a matching manifest is rebuilt when something reads it. A changed day loses its old file
 and manifest before it builds, so a failed build leaves no file of the older sources. On both phones
 the daily export calls `HistoryDeriver.ensureDailyFiles()` first, which builds every day whose
@@ -366,11 +445,8 @@ then lists and zips the day files inside
 fails to build is not listed, a day an older app built and a waiting file still holds is left out
 (`DerivedStore.shareable`), and the other days of that thing still build. `ArchiveExport.dailyEntries`
 takes a manifest only beside its own day's Parquet file, so an evicted day whose rebuild failed adds
-no manifest alone (#395). The `day=….tiers` files iOS builds before #367 wrote beside the day files in `Library/Caches/derived/v1`
-are never read or exported, and the quota skips them. The History cache size in Settings counts
-them, so Clear History cache removes them with the day files (`DerivedQuota.clear`), and iOS may purge
-them with the rest of Caches before that. There is no startup migration (owner decision 14, no backward
-compatibility).
+no manifest alone (#395). Clear History cache deletes every file under `derived/v1` but the
+manifests, whatever wrote it, while the quota only ever evicts day files.
 When the last hold ends, after
 success, failure or cancellation, the quota is applied at once, and a Clear History cache tapped during
 the hold runs then. The quota also runs after a derive pass that rebuilt
@@ -380,16 +456,18 @@ a day and in the janitor. The feed `BlockCache` (#94) reads its quota at every w
 Rebuildable data, so the cache gives its files back under storage pressure, and the OS may purge the
 directory at any time. It evicts the least recently used block first, before each write, so it never
 holds more than the quota. It applies the quota again once at process start, right after the
-startup sweep in `HistoryStartup.start`, on both phones, also when the sweep failed. The map cap is set once per process through MapLibre
-`MapRuntimeOptions.maximumCacheSizeBytes`, before the first map. Settings shows the bytes per class
+startup sweep in `HistoryStartup.start`, on both phones, also when the sweep failed. The map cap is set through MapLibre
+`MapRuntimeOptions.maximumCacheSizeBytes`. iOS reads the stored cap before the first map. Android sets the
+default at once and then the stored cap, so a map that already started keeps the default until the next
+start. Settings shows the bytes per class
 and clears the History cache, which also empties the feed block cache, or the map cache. Sensor files have no clear button.
 
 `MemoryPressure` carries the OS signal to memory caches. Android maps `onTrimMemory`
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_RUNNING_LOW` to Moderate, and `TRIM_MEMORY_BACKGROUND` and
 above and `TRIM_MEMORY_RUNNING_CRITICAL` to Critical. iOS sends
 Critical on `UIApplicationDidReceiveMemoryWarningNotification`. A `MemoryTrimmable` cache trims to half
-its budget on Moderate and clears on Critical. The iOS History tiers keep at most 8 MiB of day
-columns (`ByteBudgetLru`).
+its budget on Moderate and clears on Critical. The one such cache holds the daily rows of the public feed
+(`OpenAqAggregatesFeed`, a `ByteBudgetLru` of 4 MiB) on both phones.
 
 These relative paths are defined once, in `ArchiveLayout` (`:core:archive`), for both phones. The
 root is Android `filesDir`. iOS keeps its finals under `Application Support/SensorArchive/` and its
@@ -399,27 +477,33 @@ synced" receipt is the `archived_file` record (`ArchiveRecord` behind the `Archi
 ports have no file delete. A verified copy is removed only when the user removes old format files in
 Settings (`LegacyFileCleanup`, [parquet](parquet.md#removing-old-files-from-the-phone)), never by sync or the janitor (audit C, B6).
 Each removal leaves a `PrunedFiles` record, so sync does not download the file again while the
-device lists it at the same size. A whole LIST that no longer names the file drops the record, and
+device lists it at the same size. The record comes first. Only when that write itself says the disk
+is full (`isDiskFull`, SQLite code 13 or the system's no space error, never little free space alone), the file goes
+first and the record follows into the space it left, at once or at the end of the run. When it still does not fit,
+the sensor offers the file again (`RemovalOnFullDiskTest`), and Settings says so. When the phone stops after the
+delete and before the row is settled, `StorageJanitor` drops the row at the next start (`StorageJanitorTest`). A whole LIST that no longer names the file drops the record, and
 so does Download again.
 
 ## Backup
 
-`res/xml/data_extraction_rules.xml`.
+Android follows `res/xml/data_extraction_rules.xml`. iOS excludes the archive and the database directory from backup.
 
 ```mermaid
 flowchart LR
-  PREFS[(UI preferences)] --> C["Cloud Auto Backup<br/>encrypted-capable devices only"]
+  PREFS[("UI preferences<br/>both datastore files")] --> C["Cloud Auto Backup<br/>encrypted-capable devices only"]
   DB[(opensensor.db)] -."excluded: contains bearer secret".-> C
   DB --> T["Device-to-device transfer"]
+  PREFS --> T
   AR["archive/"] --> T
+  CA["clock-anchors/"] --> T
   AP["archive-partial/"] -.excluded.-> X[( )]
-  KEY["Android Keystore key + noBackup marker"] -.never backed up.-> X
+  KEY["Android Keystore key"] -.never backed up.-> X
 ```
 
 Cloud backup excludes the complete Room database: Android extraction rules cannot redact one column,
 and `known_device.lanToken` is a bearer credential. Only non-secret UI preferences are eligible.
 The archive is reproducible and commonly exceeds Auto Backup's 25 MB quota, so it is excluded too.
-A user-initiated device-to-device transfer still carries the database and archive; because Android
+A user-initiated device-to-device transfer still carries the settings, the database, the archive and the clock receipts. Because Android
 Keystore keys do not transfer, the encrypted token may be unreadable on the destination and must be
 fetched again over Bluetooth. The LAN protocol remains plaintext TCP: at-rest encryption and backup
 exclusion do not encrypt traffic on the local network. The manifest sets only `dataExtractionRules`,

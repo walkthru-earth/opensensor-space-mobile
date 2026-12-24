@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import space.opensensor.app.BuildConfig
 import space.opensensor.data.background.AutoSyncScheduler
 import space.opensensor.data.background.SyncTriggers
 import space.opensensor.data.coroutines.ApplicationScope
@@ -18,9 +19,10 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.suspendRunCatching
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryStartup
-import space.opensensor.data.local.security.LanTokenMigration
 import space.opensensor.map.MapCache
+import space.opensensor.model.LaunchCheck
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.MemoryPressure
 import space.opensensor.storage.RetentionPolicy
 import space.opensensor.thing.ThingKinds
@@ -38,7 +40,12 @@ class OpenSensorApplication :
     Application(),
     Configuration.Provider {
 
-    // First, so the kinds' metric providers are in the catalog before any field below reads it.
+    init {
+        // Before Hilt injects anything, so a missed AppFamilies.launch fails in a debug build only.
+        LaunchCheck.strict = BuildConfig.DEBUG
+    }
+
+    // First, so the sensor families are in the catalog before any field below reads it.
     // ThingModuleTest holds this order.
     @Inject
     lateinit var thingKinds: ThingKinds
@@ -53,9 +60,6 @@ class OpenSensorApplication :
     lateinit var syncTriggers: SyncTriggers
 
     @Inject
-    lateinit var lanTokenMigration: LanTokenMigration
-
-    @Inject
     lateinit var historyStartup: HistoryStartup
 
     @Inject
@@ -63,6 +67,9 @@ class OpenSensorApplication :
 
     @Inject
     lateinit var settings: SettingsRepository
+
+    @Inject
+    lateinit var database: DatabaseGate
 
     // The process scope logs a failure of the startup work below instead of ending the process.
     @Inject @ApplicationScope
@@ -94,7 +101,7 @@ class OpenSensorApplication :
             }
         }
         appScope.launch {
-            suspendRunCatching { lanTokenMigration.migratePlaintextTokens() }
+            database.awaitOpen()
             autoSyncScheduler.start(appScope)
             syncTriggers.register(appScope)
         }

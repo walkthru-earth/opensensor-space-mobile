@@ -100,31 +100,49 @@ class QuotaEnforcerTest {
     }
 
     @Test
-    fun clearAlsoRemovesTheTierFilesAnOlderBuildLeftAndATrimKeepsThem() = runTest {
+    fun clearRemovesEveryFileButTheManifestsAndATrimKeepsThem() = runTest {
         val tree = FakeTree()
         val untouchable = tree.untouchable()
-        // A .tiers name under the archive is not a leftover of the derived cache, so it stays.
-        tree.file("$base/archive/s1/day=2026-10-01.tiers", 10, 0)
         tree.file("$derived/s1/day=2026-10-01.parquet", 100, 10)
         tree.file("$derived/s1/day=2026-10-01.manifest.json", 10, 0)
-        tree.file("$derived/s1/day=2026-10-01.tiers", 500, 0)
+        tree.file("$derived/s1/day=2026-10-01.other", 500, 0)
+        tree.file("$derived/stray", 0, 0)
         val quota = DerivedQuota(QuotaEnforcer(roots, tree)) { 1L shl 40 }
 
-        // A trim never touches them, they do not count toward the quota.
+        // A trim takes day files only.
         quota.enforce()
         quota.holding { }
         assertTrue(tree.deleted.isEmpty())
 
-        // The Settings clear removes them with the day files, so the History cache size drops to the manifests (#395).
-        assertEquals(1, quota.clear().leftovers)
+        val report = quota.clear()
+
+        // The empty file goes too, and the total covers what the clear removed.
+        assertEquals(QuotaEnforcer.Report(bytesBefore = 600, bytesAfter = 0, evicted = 3), report)
         assertEquals(listOf("$derived/s1/day=2026-10-01.manifest.json"), tree.files.keys.filter { it.startsWith(derived) })
-        assertTrue("$base/archive/s1/day=2026-10-01.tiers" in tree.files)
         for (path in untouchable) assertTrue(path in tree.files, "kept $path")
 
-        // A clear deferred by a hold removes them when the hold ends.
-        tree.file("$derived/s2/day=2026-10-02.tiers", 500, 0)
+        // A clear deferred by a hold does the same when the hold ends.
+        tree.file("$derived/s2/day=2026-10-02.other", 500, 0)
         quota.holding { quota.clear() }
-        assertTrue("$derived/s2/day=2026-10-02.tiers" !in tree.files)
+        assertTrue("$derived/s2/day=2026-10-02.other" !in tree.files)
+    }
+
+    @Test
+    fun aClearOfADerivedRootInsideTheArchiveIsRefused() = runTest {
+        val unsafe = StorageRoots(
+            mapOf(
+                StorageRole.Archive to "$base/archive",
+                StorageRole.Derived to "$base/archive/derived",
+            ),
+        )
+        val tree = FakeTree()
+        tree.file("$base/archive/derived/s1/2026-10-01.parquet", 100, 10)
+        tree.file("$base/archive/derived/s1/other", 100, 10)
+
+        val report = DerivedQuota(QuotaEnforcer(unsafe, tree)).clear()
+
+        assertTrue(tree.deleted.isEmpty())
+        assertEquals(2, report.refused)
     }
 
     @Test
@@ -143,8 +161,6 @@ class QuotaEnforcerTest {
         val tree = FakeTree()
         tree.file("$derived/s1/manifest.json", 500, 0)
         tree.file("$derived/s1/2026-10-01.parquet.tmp", 500, 0)
-        // A tier file an older iOS build left under the derived root.
-        tree.file("$derived/s1/2026-10-01.tiers", 500, 0)
         tree.file("$derived/s1/2026-10-01.parquet", 100, 10)
 
         // The day file alone is within the quota, so nothing goes.
@@ -169,18 +185,11 @@ class QuotaEnforcerTest {
         val tree = FakeTree()
         tree.file("$base/archive/derived/s1/2026-10-01.parquet", 100, 10)
         tree.file("$base/archive/derived/s1/2026-10-02.parquet", 100, 20)
-        tree.file("$base/archive/derived/s1/2026-10-01.tiers", 500, 0)
 
         val report = QuotaEnforcer(unsafe, tree).enforce(0)
 
         assertTrue(tree.deleted.isEmpty())
         assertEquals(QuotaEnforcer.Report(bytesBefore = 200, bytesAfter = 200, refused = 2), report)
-
-        // The clear's leftover delete takes the same check, so a .tiers name there stays too (#395).
-        val cleared = QuotaEnforcer(unsafe, tree).enforce(0, dropLeftovers = true)
-
-        assertTrue(tree.deleted.isEmpty())
-        assertEquals(QuotaEnforcer.Report(bytesBefore = 200, bytesAfter = 200, refused = 3), cleared)
     }
 
     @Test

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
 import space.opensensor.settings.resources.Res
@@ -176,7 +177,7 @@ internal fun DateRangeEntry(state: DateRangePickerState, draft: DateRangeDraft, 
             },
             modifier = Modifier.padding(horizontal = 12.dp),
         ) {
-            Text(stringResource(Res.string.storage_date_calendar))
+            FitText(stringResource(Res.string.storage_date_calendar))
         }
     }
 }

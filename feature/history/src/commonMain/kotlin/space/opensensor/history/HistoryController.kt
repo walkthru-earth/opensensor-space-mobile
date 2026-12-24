@@ -141,7 +141,7 @@ class HistoryController(
         if (s == null) {
             flowOf(ThingMetrics())
         } else {
-            combine(tiers.observeMetricsWithData(s), index.observeThing(s), catalog.union) { ids, records, union ->
+            combine(tiers.observeMetricsWithData(s), index.observeThing(s), catalog.unionOver(templates)) { ids, records, union ->
                 thingMetrics(union.filter { it.id in ids }, records, templates)
             }
         }
@@ -201,13 +201,15 @@ class HistoryController(
         val result = seriesResult.forQuery(query)
         val counts = countsResult.forQuery(sel.thing)
         val dayResult = daysResult.forQuery(sel.thing)
-        val available = availableResult.forQuery(sel.thing)?.available
+        val metrics = availableResult.forQuery(sel.thing)
+        // The list may arrive before the metric it opens on, so the metric of before never counts as loaded.
+        val opened = metrics != null && (userPicked || metrics.opening == null || sel.metric == metrics.opening)
         HistoryUiState(
-            initializing = sel.thing != null && (result == null || counts == null || dayResult == null || available == null),
+            initializing = sel.thing != null && (result == null || counts == null || dayResult == null || !opened),
             thing = sel.thing,
             things = sel.things,
             metric = sel.metric,
-            availableMetrics = available.orEmpty(),
+            availableMetrics = metrics?.available.orEmpty(),
             range = sel.range,
             zone = zone,
             toS = sel.toS,

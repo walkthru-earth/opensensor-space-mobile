@@ -19,6 +19,17 @@
     <string name="conn_disconnected">غير متصل</string>
     <string name="action_not_now">ليس الآن</string>
     <string name="action_back">رجوع</string>
+    <string name="action_try_again">حاول مجددًا</string>
+    <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
+    <string name="database_full_title">مساحة الهاتف ممتلئة</string>
+    <string name="database_full_body">احذف بعض الصور أو مقاطع الفيديو أو التطبيقات، ثم حاول مجددًا.</string>
+    <string name="database_newer_title">حدّث التطبيق</string>
+    <string name="database_newer_body">المستشعرات المحفوظة من إصدار أحدث من هذا التطبيق. ثبّت أحدث إصدار، ثم افتح التطبيق من جديد.</string>
+    <string name="database_other_title">تعذر فتح المستشعرات المحفوظة</string>
+    <string name="database_other_body">حاول مجددًا. إذا لم ينجح ذلك، فأعد تشغيل هاتفك.</string>
+    <string name="database_safe">لم يُحذف أي شيء. لم تتغير تسجيلاتك على هذا الهاتف ولا على المستشعر. لا تحذف التطبيق، لأن حذفه يحذف ما حفظه على هذا الهاتف.</string>
+    <string name="database_still">ما زال لا يفتح.</string>
+    <string name="database_map">عرض الخريطة العامة</string>
     <string name="action_show">عرض</string>
     <string name="action_hide">إخفاء</string>
     <string name="state_expanded">مفتوح</string>
@@ -256,6 +267,7 @@
     </plurals>
     <string name="msg_config_rejected_upload">رفض المستشعر إعدادات الرفع. لم يتغيّر شيء.</string>
     <string name="upload_title">الرفع إلى السحابة</string>
+    <string name="setting_not_saved">لم يُحفظ التغيير. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
     <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
     <string name="info_privacy">تبقى ملفاتك على هذا الهاتف ما لم تشاركها أو تنقلها إلى هاتف جديد. لا يرفع الهاتف أيًا منها. لا يرفع المستشعر ملفاته إلى مساحة تخزين تملكها إلا بعد أن تفعّل ذلك. يُستخدم الموقع التقريبي فقط لتحريك الخريطة أو اقتراح منطقة، ولا يصل إلى مستشعرك إلا المنطقة التي تحفظها. لا تُنزَّل القراءات العامة والخرائط وأوصاف المستشعرات إلا عند تشغيل عرض المستشعرات العامة. قد تُحمَّل الخرائط أيضًا من خوادم أخرى، فترى عنوان شبكتك وأجزاء الخريطة المطلوبة. لا حساب ولا إعلانات.</string>
     <!-- Words more than one module shows, kept once here (#305). -->

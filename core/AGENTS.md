@@ -8,10 +8,11 @@ gate when a `:core` source names one. Open the doc of the module you change.
 
 | Module | Owns | Doc |
 | --- | --- | --- |
-| `model/` | What a thing measures as data. `BoardTemplate`, `TemplateIndex`, `Datastream`, `AppProfile`, `Thing.join`, `H3Cell`, a column's display hints, `SetupManifest`, the bundled templates and profiles under `bundled/`, and `PropertyRegistry` and `ScaleRegistry` over `bundled/registry/` | [devices and discovery](../docs/devices-and-discovery.md) |
+| `model/` | What a thing measures as data. `BoardTemplate`, `TemplateIndex`, `Datastream`, `AppProfile`, `Thing.join`, `H3Cell`, a column's display hints, `SetupManifest`, the bundled templates under `bundled/`, the `SensorFamily` contract, and `PropertyRegistry` and `ScaleRegistry` over `bundled/registry/` | [devices and discovery](../docs/devices-and-discovery.md) |
 | `protocol/` | The mirror of the firmware `docs/shared/ble-sync-protocol.md`. Frames, opcodes, `DeviceGatt`, `LanProtocol`, `LiveReading`, `ParquetVerify`, `SafeName` | [protocol quickref](../docs/protocol-quickref.md) |
 | `parquet/` | The Parquet reader and writer and the codec SPI. `ByteReader`, `RangeSource`, `ParquetFile`, `ParquetReader` | [parquet](../docs/parquet.md) |
 | `net/` | HTTP range reads (`HttpRangeSource`) and the disk block cache (`CachedRangeSource`, `BlockCache`) | [parquet](../docs/parquet.md) |
+| `net/testkit/` | `MemoryBlockStore` for tests | [parquet](../docs/parquet.md) |
 | `storage/` | `StorageClass`, `StorageRoots`, `AtomicFiles`, `StorageBudget`, `RetentionPolicy`, `QuotaEnforcer`, `MemoryPressure` | [data model](../docs/data-model.md) |
 | `storage/testkit/` | `FakeStorageBudget` for tests | [data model](../docs/data-model.md) |
 | `archive/` | The archive layout, the verifier, records, `HivePartition`, the `ArchiveWriters` gates and the `ArchiveStore` and `ArchiveIndex` ports | [data model](../docs/data-model.md) |
@@ -41,27 +42,31 @@ Rules that hold across modules.
   adapters implement (`CoreModuleEdgesTest`). No package is declared in two `:core` modules
   (`CorePackagesAreNotSplitTest`).
 - `ParquetFile` and `ByteReader` are `AutoCloseable`, open them with `use`.
-- Each app builds the `ThingKinds` registry as a plain list, Android in `data/di/ThingModule` and
-  iOS in `ThingKindsIos.kt`, with no self registration, and hands `ThingKinds.metricProviders` to
-  `AirFamily.install`, which passes them to `Metrics.install` and rebuilds `MetricCatalog.shared`.
+- `AppFamilies` in `:family:registry` is the one list of sensor families and Thing kinds, with no self
+  registration. Both apps call `AppFamilies.launch` once (`data/di/ThingModule`, `ThingKindsIos.kt`).
+  It runs `Metrics.install`, which rebuilds `MetricCatalog.shared`, `DiscoverCollection.installBundled`
+  and `HeroRegistry.install`. Two families that claim one metric, Discover column or hero fail there.
+  A derived id belongs to the one family that declares it (`derivedUnits`), and a file is computed
+  as that family derives it on the file's own board (`MetricSpec.inTemplate`). Board data never fails, and family code that
+  throws costs only its own values (`familyCall`, `FamilyFaults`). A failed row check counts as not run. A read before the launch
+  fails in tests and debug builds alone (`LaunchCheck`).
 - An Item or Collection the phone builds must equal the board's as JSON values
   (`CanonicalJson.difference`). `PublishGate` is the only caller of `FileItems.build`, and only a
   `Cleared` check carries a `Publication`.
 - `ManifestPermissionsTest` (app) and `IosBundleGateTest` (ios/shared, simulator) fail on any
   manifest or bundle entry the enabled kinds do not declare in `PlatformNeedsTable`, and on any
   declared entry that is missing.
-- Change firmware's shared contract first for wire or measurement schema edits;
+- Change firmware's shared contract first for wire or measurement schema edits, and
   preserve old archived bytes. Tests here should exercise real fixtures and
   PyArrow/DuckDB oracles where the format is involved.
 - The core is sensor agnostic. Air quality is one device family, and new
-  families arrive as data (a measurement dictionary and a family entry), never as
+  families arrive as a board template and one `SensorFamily`, never as
   a code branch or a schema string check in a screen. `:core:model` holds
-  the data model (#183) and the bundled board templates and app profiles under
+  the data model (#183) and the bundled board templates under
   `core/model/bundled/` (#184). `bundled/templates/` is opensensor-space-firmware `docs/shared/templates` copied
   byte for byte at `48fec03`, four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
   CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`, and Waveshare ESP32-S3-ePaper-3.97 SEN63C,
-  `waveshare-esp32-s3-epaper-397`), and `bundled/profiles/` holds the
-  CoreS3 and Waveshare profiles (marked `-text`, excluded from the whitespace hooks), and `BundledTemplateBytesTest`
+  `waveshare-esp32-s3-epaper-397`), marked `-text` and excluded from the whitespace hooks. `BundledTemplateBytesTest`
   checks each file's SHA-256 against its `index.json` desc and its pinned hash, `index.json`
   included, so never reformat it and update the pins with each copy. A re-copy is
   `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/`,
@@ -69,13 +74,13 @@ Rules that hold across modules.
   `FirmwareTemplatesTest` compares the copy byte for byte (#261). LIVE (`LiveReading`, #185) and
   History read them. History builds each `MetricSpec` from a template datastream
   and the profile (`Metrics.of`), plus the derived metrics of each
-  `DerivedMetricProvider` (`AirFamily` for corrected PM2.5), and reads each file by the template of its
+  `SensorFamily` (`AirFamily` for corrected PM2.5), and reads each file by the template of its
   `opensensor` footer JSON (`OpenSensorFooter`, `FileTemplates`), by
   `TemplateIndex.resolve`, the same rule LIVE uses (#259). `MetricCatalog.shared.union` is every metric of the
   bundled and served templates, and only grows. History opens on a Thing's own primary.
   `AppProfile.derive` labels, rounds, scales and picks the primary of every column from the template
-  display hints, the Thing Collection and the bundled property and scale registries. A bundled profile
-  only overlays the family, hero and hidden columns. LIVE shows for any template whose SHA-256 is
+  display hints, the Thing Collection and the bundled property and scale registries, so the
+  app ships no profile. LIVE shows for any template whose SHA-256 is
   verified, bundled, served or fetched from its footer href, and its values still pass the template's
   `plausible_range` and `valid_when` checks. The old unprefixed footer
   keys are not read. A missing column produces no value. Read `docs/devices-and-discovery.md` first. New shared types use generic
@@ -83,16 +88,16 @@ Rules that hold across modules.
 - Public discover data carries H3 cells, never coordinates. The publisher owns aggregation and
   the privacy rules. The phone uses H3 (`publicfeed`, `H3Grid`) for geometry, viewport cover, descendant
   ranges and explicit private device provisioning. Provisioning converts a
-  one-shot foreground fix to a cell before passing it to UI/protocol state;
+  one-shot foreground fix to a cell before passing it to UI or protocol state, and
   neither exact coordinates nor uploading belong to that flow.
   `H3Cell` in `:core:model` is the pure Kotlin cell check (mode 1, reserved bits clear, base cell under 122,
   digits 0 to 6 down to the resolution and 7 below, no deleted K axis under a pentagon) and its
   hex parser. `H3Index.isCell` delegates to it, so `:core:protocol` and `:core:sync` check cells
-  without `publicfeed`. `LocationConfig.hasCell()` (in `DeviceLocation.kt`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
+  without `publicfeed`. `LocationConfig.hasCell()` (in `:feature:device`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
   cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM and iOS bindings keep their library call, and `H3IsCellTest` holds
   `isCell` to the H3 library.
 - Keep protocol and sensor-domain analysis pure and reusable by Android, iOS and
-  host tools. Android files/DAO integration belongs in `:app` adapters; Apple OS
+  host tools. Android files/DAO integration belongs in `:app` adapters, and Apple OS
   integration belongs in `ios/` adapters.
 - Every `:core` module is Kotlin Multiplatform with the standard layout.
   `src/commonMain` compiles for JVM and iOS, except in `:core:database`, which targets Android and
@@ -102,12 +107,10 @@ Rules that hold across modules.
   through `ByteReader` (blocking, `ParquetFile`) or `RangeSource` (suspending, `ParquetReader`)
   (docs/parquet.md), so a new source (a cache, another transport) implements `RangeSource`
   instead of touching the decoder. The decoder reads `ByteView`s in place and never copies them.
-- Module build files apply a convention plugin from `../build-logic/` (`opensensor.kmp.library`,
-  `opensensor.kmp.android-library` for `:core:database`, `opensensor.kmp.compose-feature`,
-  `opensensor.kmp.ios-framework`, `opensensor.jvm.library`, and `opensensor.android.application` for `:app`).
-  Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
+- Module build files apply a convention plugin from `../build-logic/`, `opensensor.kmp.library`, or
+  `opensensor.kmp.android-library` for `:core:database`. Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
   See `../build-logic/AGENTS.md` and `docs/architecture.md`.
-- Sync rules that both phones must share live in `protocol/commonMain`. `ParquetVerify` (size,
+- Sync rules that both phones must share live in `:core:protocol`. `ParquetVerify` (size,
   CRC-32, `PAR1` head and tail) decides when a file is synced, `Crc32` is the streaming checksum,
   and `SafeName` is the firmware name rule (charset, no `..` or `//`, 399-byte cap) plus the phone's
   241-byte segment cap, so every sibling of a segment fits a 255-byte file name. Platform code
@@ -149,7 +152,7 @@ Rules that hold across modules.
   See `docs/ios.md`.
 - Common code must compile for every declared target and cannot import Java, Android,
   Room, UIKit, or Apple framework APIs. Put platform behavior behind narrow interfaces
-  constructed at app entry points; use `expect`/`actual` only for small seams where it
+  constructed at app entry points, and use `expect`/`actual` only for small seams where it
   simplifies the boundary. Prefer existing source-set conventions over restructuring
   modules as part of an unrelated feature.
 - Keep the Kotlin API exported to Swift small and documented with KDoc. The current

@@ -138,12 +138,6 @@ internal object ModelJson {
         throw IllegalArgumentException(e.message, e)
     }
 
-    fun parseProfile(text: String): AppProfile {
-        val dto = decode<ProfileDto>(text)
-        require(FileChecksum.isSha256Hex(dto.dict)) { "app profile has a malformed dict digest" }
-        return AppProfile(dict = dto.dict, hero = dto.hero, hidden = dto.hidden.toSet())
-    }
-
     private inline fun <reified T> decode(text: String): T = try {
         json.decodeFromString<T>(text)
     } catch (e: SerializationException) {
@@ -419,13 +413,6 @@ internal class StepDto(
     val upper: Double?,
     val label: JsonElement,
     @SerialName("color_hint") val colorHint: String? = null,
-)
-
-@Serializable
-internal class ProfileDto(
-    val dict: String,
-    val hero: String? = null,
-    val hidden: List<String> = emptyList(),
 )
 
 @Serializable

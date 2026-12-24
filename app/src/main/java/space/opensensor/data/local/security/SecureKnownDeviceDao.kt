@@ -6,11 +6,6 @@ import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import javax.crypto.AEADBadTagException
 
-/** Startup task that must finish before services are allowed to consume stored LAN credentials. */
-fun interface LanTokenMigration {
-    suspend fun migratePlaintextTokens()
-}
-
 /**
  * The only way to read a LAN bearer token in plaintext. Called by the data layer at the moment a
  * LAN transport is built, never by a ViewModel.
@@ -42,7 +37,6 @@ class SecureKnownDeviceDao(
     private val delegate: KnownDeviceDao,
     private val cipher: LanTokenCipherContract,
 ) : KnownDeviceDao,
-    LanTokenMigration,
     LanCredentialStore {
     override fun observeAll(): Flow<List<KnownDevice>> = delegate.observeAll()
 
@@ -102,24 +96,13 @@ class SecureKnownDeviceDao(
         }
     }
 
-    override suspend fun migratePlaintextTokens() {
-        if (!cipher.migrationRequired()) return
-        delegate.allByLastConnected().forEach { device ->
-            val token = device.lanToken ?: return@forEach
-            if (!LanTokenCipher.isEncrypted(token)) {
-                delegate.setLanToken(device.address, cipher.encrypt(token), device.lanPort)
-            }
-        }
-        cipher.markMigrationComplete()
-    }
-
     private fun encrypt(device: KnownDevice): KnownDevice =
         device.copy(lanToken = device.lanToken?.let(cipher::encrypt))
 
     /**
      * True only for failures that prove the ciphertext is dead: an authentication tag mismatch
      * (wrong or regenerated key, tampering), a key Android invalidated for good, or a malformed
-     * envelope. A `KeyStoreException`, an `UnrecoverableKeyException` or any other
+     * envelope, plaintext included. A `KeyStoreException`, an `UnrecoverableKeyException` or any other
      * `InvalidKeyException` can be a transient Keystore problem and keeps the credential.
      */
     private fun isUnusableCiphertext(error: Exception): Boolean =

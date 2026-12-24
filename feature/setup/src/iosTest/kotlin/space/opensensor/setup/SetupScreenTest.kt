@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
@@ -94,6 +95,10 @@ private class LocationSource(var location: LocationConfig, var mobility: String?
 /** System back and the plan from page 1, through the real screen and its Navigation Event handler. */
 @OptIn(ExperimentalTestApi::class)
 class SetupScreenTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val dispatcher = NavigationEventDispatcher()
     private val back = DirectNavigationEventInput().also { dispatcher.addInput(it) }
     private val owner = object : NavigationEventDispatcherOwner {

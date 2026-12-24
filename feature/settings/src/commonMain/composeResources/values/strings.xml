@@ -35,6 +35,7 @@
     <string name="storage_megabytes">%1$s MB</string>
     <string name="storage_clear">Clear</string>
     <string name="storage_clear_named">Clear %1$s</string>
+    <string name="storage_not_cleared">Not cleared. Check free space on this phone and try again.</string>
     <string name="settings_storage_body">Caches rebuild on their own when needed. Sensor files stay unless you remove old format ones.</string>
     <string name="storage_old_files">Old format files</string>
     <string name="storage_old_files_find">Find</string>
@@ -57,6 +58,10 @@
     <string name="storage_old_files_removed_none">No files removed</string>
     <string name="storage_old_files_not_removed">Could not remove %1$s</string>
     <string name="storage_old_files_kept">%1$s kept</string>
+    <plurals name="storage_old_files_may_return">
+        <item quantity="one">Deleted %1$d file, but a sync may download the file again</item>
+        <item quantity="other">Deleted %1$d files, but a sync may download the files again</item>
+    </plurals>
     <string name="storage_old_files_history_later">History updates later</string>
     <string name="storage_old_files_all_dates">All dates</string>
     <string name="storage_old_files_dates">%1$s to %2$s</string>

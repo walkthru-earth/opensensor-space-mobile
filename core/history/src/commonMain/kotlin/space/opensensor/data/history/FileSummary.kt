@@ -22,8 +22,11 @@ data class FileSummary(
     val firstS: Long?,
     val lastS: Long?,
     val metrics: Map<String, MetricAgg>,
+    /** The quantity each of [metrics] is in this file ([MetricSpec.property]), by metric id. */
+    val properties: Map<String, String> = emptyMap(),
 ) {
-    fun agg(metric: MetricSpec): MetricAgg? = metrics[metric.id]
+    /** The rollup of [metric], or null when the file has none, or gives its id to another quantity. */
+    fun agg(metric: MetricSpec): MetricAgg? = metrics[metric.id]?.takeIf { (properties[metric.id] ?: metric.property) == metric.property }
 
     /** The file has no place on the timeline at all. */
     val untimed: Boolean get() = timedRows == 0
@@ -34,7 +37,7 @@ data class FileSummary(
      * rows that passed the gate (a warm-up file is faint).
      */
     fun column(index: Int, metric: MetricSpec): HistoryColumn {
-        val a = metrics[metric.id]
+        val a = agg(metric)
         return HistoryColumn(
             startS = index.toLong(),
             endS = index + 1L,
@@ -93,6 +96,7 @@ data class FileSummary(
                 firstS = if (timed > 0) first.floorDiv(1_000_000_000L) else null,
                 lastS = if (timed > 0) last.floorDiv(1_000_000_000L) else null,
                 metrics = per,
+                properties = bound.filterNotNull().filter { it.id in per }.associate { it.id to it.property },
             )
         }
     }

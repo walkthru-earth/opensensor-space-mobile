@@ -21,6 +21,10 @@ actual fun fileAppDatabase(path: String): AppDatabase {
 
 actual fun newTempDir(): String = Files.createTempDirectory("app-database-test").toFile().absolutePath
 
+actual fun fileBytes(path: String): ByteArray = File(path).readBytes()
+
 actual fun deleteTempDir(dir: String) {
     File(dir).deleteRecursively()
 }
+
+actual fun writeFile(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)

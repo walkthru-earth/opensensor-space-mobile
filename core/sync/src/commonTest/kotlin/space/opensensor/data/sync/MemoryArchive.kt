@@ -3,6 +3,7 @@ package space.opensensor.data.sync
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
@@ -24,6 +25,9 @@ class MemoryArchiveStore : ArchiveStore {
 
     /** A storage fault to raise when that file is moved into the archive. */
     var failCommit: (ArchiveKey) -> Exception? = { null }
+
+    /** A fault to raise when that file is opened, such as a folder that cannot be searched. */
+    var failRead: (ArchiveKey) -> Exception? = { null }
 
     /** Runs just before a commit, so a test can place a final the planner did not see. */
     var beforeCommit: (ArchiveKey) -> Unit = {}
@@ -75,7 +79,8 @@ class MemoryArchiveStore : ArchiveStore {
 
     override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
         val path = if (partial) ArchiveLayout.partialPath(key) else ArchiveLayout.finalPath(key)
-        return ByteArrayReader(files[path] ?: throw NoSuchElementException(path))
+        failRead(key)?.let { throw it }
+        return ByteArrayReader(files[path] ?: throw ArchiveFileMissingException("gone"))
     }
 
     override suspend fun commit(key: ArchiveKey) {

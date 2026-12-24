@@ -80,7 +80,6 @@ import space.opensensor.debug.resources.debug_log_idle
 import space.opensensor.debug.resources.debug_log_incomplete
 import space.opensensor.debug.resources.debug_log_loading
 import space.opensensor.debug.resources.debug_log_refresh
-import space.opensensor.debug.resources.debug_log_retry
 import space.opensensor.debug.resources.debug_log_summary
 import space.opensensor.debug.resources.debug_log_title
 import space.opensensor.debug.resources.debug_raw_bad_length
@@ -125,6 +124,7 @@ import space.opensensor.designsystem.mono
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_disconnected
 import space.opensensor.strings.resources.fm_rows_count
@@ -326,7 +326,7 @@ private fun LogCard(log: DebugLog, ready: Boolean, ago: (Long) -> String, onRefr
                     stringResource(
                         when (log) {
                             DebugLog.Idle -> Res.string.debug_log_fetch
-                            is DebugLog.Failed -> Res.string.debug_log_retry
+                            is DebugLog.Failed -> SharedRes.string.action_try_again
                             else -> Res.string.debug_log_refresh
                         },
                     ),

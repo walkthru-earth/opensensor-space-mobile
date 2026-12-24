@@ -12,6 +12,7 @@ import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.sync.ThingPlace
 import space.opensensor.data.sync.ThingPlaces
+import space.opensensor.storage.DatabaseGate
 
 /**
  * What Discover reads from the phone, given by each app (#303). Every source here is local. The
@@ -40,22 +41,25 @@ class DiscoverPorts(
  * Feeds [controller] from [ports] for as long as [scope] lives, the one wiring both apps use. The
  * controller outlives the screen, so the network switch reaches a read in flight even while
  * Settings is open, and turning public sensors off cancels it before another request leaves.
+ *
+ * The phone's own Things wait for [database], so the public map works while it cannot open, and a read
+ * that fails never reaches [scope], where it would end the app.
  */
-fun followPhone(controller: DiscoverController, scope: CoroutineScope, ports: DiscoverPorts) {
+fun followPhone(controller: DiscoverController, scope: CoroutineScope, ports: DiscoverPorts, database: DatabaseGate) {
     ports.publicSensors.onEach(controller::onPublicSensors).launchIn(scope)
     val saved = ports.places.observeAll()
     // The user's own Things, each at its saved cell (#226).
-    observeKnownOwnThings(saved, ports.knownNames)
+    database.whileOpen(observeKnownOwnThings(saved, ports.knownNames))
         .onEach(controller::showOwnThings)
         .launchIn(scope)
     // A moving Thing's last day of rows, its own cell per row (#263).
     val moving = saved.map { places -> places.filter { it.moving }.mapTo(mutableSetOf()) { it.thing } }
-    observeOwnTracks(moving) { thing -> ports.tracks.observe(thing, OWN_TRACK_SPAN_NS, nowNs = ports.nowNs) }
+    database.whileOpen(observeOwnTracks(moving) { thing -> ports.tracks.observe(thing, OWN_TRACK_SPAN_NS, nowNs = ports.nowNs) })
         .onEach(controller::showOwnTracks)
         .launchIn(scope)
     // Each own Thing's newest reading, Live while a link is up, and whether a file of it went up (#273).
     val things = saved.map { places -> places.mapTo(mutableSetOf()) { it.thing } }
-    observeOwnStatus(ports.tiers, things, ports.linked, ports.uploaded, ports.metrics)
+    database.whileOpen(observeOwnStatus(ports.tiers, things, ports.linked, ports.uploaded, ports.metrics))
         .onEach(controller::showOwnStatus)
         .launchIn(scope)
 }

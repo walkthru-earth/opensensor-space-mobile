@@ -6,7 +6,7 @@ meaning and `../ui/AGENTS.md` for the design system, copy and permission rules.
 
 | Module | Screen |
 | --- | --- |
-| `shell/` | `AppShell` with the one bottom bar, `AppKey` and the per-tab back stacks of `TabNavigator` |
+| `shell/` | `AppShell` with the one bottom bar, `AppKey` and the per-tab back stacks of `TabNavigator`, and the message while the database cannot open |
 | `discover/` | The public H3 map and its cell sheet |
 | `devices/` | My devices, the device rows and Collect all |
 | `today/` | The Station page of one sensor (`TodayScreen`) |
@@ -25,7 +25,7 @@ meaning and `../ui/AGENTS.md` for the design system, copy and permission rules.
   `app/src/main/java/space/opensensor/ui/`, and iOS builds it in `ios/shared/src/iosMain`.
 - Transport, file and Room work stays out of composables. A recomposition never starts it. A
   composable renders state and dispatches intent.
-- Sensor semantics come from the metric registry and the thing's template. Read labels, units and
+- Sensor semantics come from the thing's board template and the metrics built from it. Read labels, units and
   bands from there, never from literals, and never fabricate a default. Capability checks come
   from `DeviceCapabilities`, never from schema strings. Distinguish stale, unavailable and
   unverified readings from zero.

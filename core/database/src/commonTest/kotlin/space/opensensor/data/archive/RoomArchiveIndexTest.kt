@@ -8,7 +8,12 @@ import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.FileIdentity
+import space.opensensor.data.history.Bucket
+import space.opensensor.data.history.DerivedDayRecord
 import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.MetricAgg
+import space.opensensor.data.history.Resolution
+import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.inMemoryAppDatabase
 import space.opensensor.data.local.database.newestTemplates
 import space.opensensor.model.BundledCatalog
@@ -53,6 +58,43 @@ class RoomArchiveIndexTest {
         assertEquals("device", index.get(engine.key)!!.sourceDevice)
         assertEquals(5L, index.get(engine.key)!!.syncedAtEpochMs)
         assertEquals("adopted", index.get(ArchiveKey(engine.thing, "year=2026/month=10/day=02/data.parquet"))!!.sourceDevice)
+    }
+
+    @Test
+    fun severalRecordsOfOneThingGoTogether() = runTest {
+        val thing = "11111111-2222-3333-4444-555555555555"
+        val other = "99999999-8888-7777-6666-555555555555"
+        fun record(thing: String, day: Int) = ArchiveRecord(thing, "year=2026/month=10/day=0$day/data.parquet", 10L, 1L, "ab", 5L, "device")
+        for (day in 1..3) index.put(record(thing, day))
+        index.put(record(other, 1))
+        val index = RoomArchiveIndex(object : ArchivedFileDao by db.archivedFileDao() {
+            override suspend fun delete(thing: String, name: String) = error("one transaction for all")
+        })
+
+        assertEquals(2, index.removeAll(thing, listOf(record(thing, 1).name, record(thing, 2).name, "absent.parquet")))
+        assertEquals(setOf(record(thing, 3).key, record(other, 1).key), index.observeAll().first().map { it.key }.toSet())
+    }
+
+    @Test
+    fun aDayThatWaitsKeepsItsTiersAndItsNames() = runTest {
+        val days = RoomDerivedDays(db.metricBucketDao(), db.derivedDayDao())
+        val bucket = Bucket("t", Resolution.DAY, 20_713L * 86_400L, 4, 0, mapOf("pm25" to MetricAgg(4, 9f, 1f, 20f, 0)), 0L)
+        days.replace(DerivedDayRecord("t", 20_713L, "signature", 2, 4, 1L, "day.parquet"), listOf(bucket))
+        assertEquals(emptySet(), days.get("t", 20_713L)!!.waitsFor)
+
+        days.putRecords(days.forThing("t").map { it.keptFor(setOf("b", "a")) })
+
+        assertEquals(setOf("a", "b"), days.get("t", 20_713L)!!.waitsFor)
+        assertEquals(1, days.forThing("t").size)
+
+        // The sensor lost one of them. A pass that built the day meanwhile would keep its own signature.
+        val kept = days.get("t", 20_713L)!!
+        days.replaceSignature(kept.copy(sourceSignature = "other"), kept.keptFor(emptySet()))
+        assertEquals(kept, days.get("t", 20_713L))
+        days.replaceSignature(kept, kept.keptFor(emptySet()))
+        assertEquals(emptySet(), days.get("t", 20_713L)!!.waitsFor)
+        assertTrue(days.get("t", 20_713L)!!.isKept)
+        assertEquals(1, db.metricBucketDao().observeDayCount("t").first())
     }
 
     @Test

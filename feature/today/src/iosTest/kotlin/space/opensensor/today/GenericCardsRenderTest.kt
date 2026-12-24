@@ -9,7 +9,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.family.air.AirFamily
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.LocalizedText
 import space.opensensor.model.Scale
@@ -62,7 +61,7 @@ class GenericCardsRenderTest {
 
     @Test
     fun theCrowPanelMetricsCardShowsItsCo2AndPm4() = runComposeUiTest {
-        AirFamily.install()
+        installAir()
         val template = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" }
         val live = LiveSample.parse("""{"st":4,"pm1":3.1,"pm25":7.2,"pm4":7.9,"pm10":null,"t":23.5,"rh":41.0,"co2":612}""")
         val state = TodayUiState(TodaySnapshot(info = DeviceInfo(proto = 3, schema = template.id, dict = template.dict), live = live), DetailLevel.DETAILED)

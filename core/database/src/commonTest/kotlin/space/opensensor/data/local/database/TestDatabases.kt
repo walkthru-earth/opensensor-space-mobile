@@ -9,5 +9,11 @@ expect fun fileAppDatabase(path: String): AppDatabase
 /** A new empty directory for one test. */
 expect fun newTempDir(): String
 
+/** The bytes of the file at [path]. */
+expect fun fileBytes(path: String): ByteArray
+
 /** Removes [dir] and everything below it. */
 expect fun deleteTempDir(dir: String)
+
+/** Replaces the file at [path] with [bytes]. */
+expect fun writeFile(path: String, bytes: ByteArray)

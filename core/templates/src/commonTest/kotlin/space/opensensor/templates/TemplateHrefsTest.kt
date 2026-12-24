@@ -44,7 +44,7 @@ import space.opensensor.net.HttpRangeEngine
 import space.opensensor.net.HttpRangeException
 import space.opensensor.net.HttpRangeResponse
 import space.opensensor.net.HttpTransportException
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -59,6 +59,10 @@ import kotlin.time.Duration.Companion.seconds
  * Runs on the JVM and the iOS simulator.
  */
 class TemplateHrefsTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val thing = "thing-a"
     private val dict = "5011" + "ab".repeat(30)
     private val json = soilTemplateJson(dict)

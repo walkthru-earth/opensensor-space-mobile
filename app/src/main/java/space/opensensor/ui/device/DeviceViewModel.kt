@@ -11,6 +11,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import space.opensensor.app.R
 import space.opensensor.data.DeviceConnectionManager
 import space.opensensor.data.DeviceEvent
@@ -58,7 +60,12 @@ import space.opensensor.device.DeviceConfigSource
 import space.opensensor.device.SensorRecord
 import space.opensensor.device.UploadLink
 import space.opensensor.device.boundUploadLink
+import space.opensensor.storage.DatabaseGate
+import space.opensensor.strings.UiText
+import space.opensensor.strings.load
+import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.ui.components.ScreenMessage
+import space.opensensor.strings.resources.Res as SharedRes
 
 data class DeviceUiState(
     val address: String? = null,
@@ -136,6 +143,7 @@ class DeviceViewModel @AssistedInject constructor(
     settings: AppSettings,
     knownDeviceDao: KnownDeviceDao,
     private val sensorInstallationDao: SensorInstallationDao,
+    private val database: DatabaseGate,
 ) : ViewModel() {
     private val repository = manager.controller(deviceAddress)
     private val enrolledDevice = knownDeviceDao.observeAll().map { devices -> devices.firstOrNull { it.address == deviceAddress } }
@@ -300,7 +308,7 @@ class DeviceViewModel @AssistedInject constructor(
     fun setAutoSync(enabled: Boolean) {
         val addr = uiState.value.address ?: return
         viewModelScope.launch {
-            repository.setAutoSync(addr, enabled)
+            if (!database.attempt { repository.setAutoSync(addr, enabled) }) return@launch sayNotSaved()
             localEvents.tryEmit(
                 ScreenMessage.Text(
                     if (enabled) {
@@ -355,13 +363,17 @@ class DeviceViewModel @AssistedInject constructor(
                 finishCompanion(addr, context.getString(R.string.msg_wake_cancelled))
                 return@launch
             }
-            val id = companionPresence.onAssociated(addr)
+            val id = companionPresence.associationFor(addr)
             if (id == null) {
                 finishCompanion(addr, context.getString(R.string.msg_wake_no_link))
                 return@launch
             }
-            repository.setCompanionAssociation(addr, id)
-            finishCompanion(addr, context.getString(R.string.msg_wake_on), ok = true)
+            val saved = startWatching(
+                save = { database.attempt { repository.setCompanionAssociation(addr, id) } },
+                observe = { companionPresence.observe(addr, id) },
+                disassociate = { companionPresence.disassociate(addr, id) },
+            )
+            finishCompanion(addr, if (saved) context.getString(R.string.msg_wake_on) else notSaved(), ok = saved)
         }
     }
 
@@ -370,11 +382,22 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         val addr = s.address ?: return
         viewModelScope.launch {
-            companionPresence.disassociate(addr, s.known?.companionAssociationId)
-            repository.setCompanionAssociation(addr, null)
+            // The row first. While it cannot be saved the switch shows on, and the phone keeps watching.
+            val saved = stopWatching(
+                save = { database.attempt { repository.setCompanionAssociation(addr, null) } },
+                disassociate = { companionPresence.disassociate(addr, s.known?.companionAssociationId) },
+            )
+            if (!saved) return@launch sayNotSaved()
             localEvents.tryEmit(ScreenMessage.Text(context.getString(R.string.msg_wake_off)))
         }
     }
+
+    /** The switches read the saved row, so after a failed save they show its value again. */
+    private suspend fun sayNotSaved() {
+        localEvents.tryEmit(ScreenMessage.Text(notSaved(), isError = true))
+    }
+
+    private suspend fun notSaved(): String = UiText.of(SharedRes.string.setting_not_saved).load()
 
     private fun finishCompanion(addr: String, message: String, ok: Boolean = false) {
         companionBusy.value = false
@@ -403,6 +426,24 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         repository.connect(deviceAddress, s.name, preference = TransportPreference.LAN_ONLY)
     }
+}
+
+/**
+ * Turns wake when nearby on, the saved row first. A sensor already beside the phone is reported as soon
+ * as the system watches it, and only a saved row lets that report start a sync. Once begun every step
+ * finishes, also when the screen closes. False when the row could not be saved, and then the
+ * association goes and nothing is watched.
+ */
+internal suspend fun startWatching(save: suspend () -> Boolean, observe: () -> Unit, disassociate: () -> Unit): Boolean = withContext(NonCancellable) {
+    save().also { if (it) observe() else disassociate() }
+}
+
+/**
+ * Turns wake when nearby off, the saved row first and then the system's side. Once begun both steps
+ * finish, also when the screen closes. False when the row could not be saved, and then nothing changed.
+ */
+internal suspend fun stopWatching(save: suspend () -> Boolean, disassociate: () -> Unit): Boolean = withContext(NonCancellable) {
+    save().also { if (it) disassociate() }
 }
 
 /** What the link is doing for the Device page: a command in flight, a transfer, the pipe and the owner. */

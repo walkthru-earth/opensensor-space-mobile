@@ -4,15 +4,13 @@ import space.opensensor.units.UcumDisplay
 
 /**
  * How the app shows the columns of one board template, keyed by [dict]. [derive] builds it from the
- * template's display hints, the thing Collection and the bundled property and scale registries. A
- * bundled profile JSON is only an overlay of [hero] and [hidden], which [select] lays on top.
+ * template's display hints, the thing Collection and the bundled property and scale registries, so
+ * the app ships no profile of its own.
  */
 data class AppProfile(
     val dict: String,
     /** The column a screen opens on, see [derive], or null when the template measures nothing. */
     val primary: String? = null,
-    /** Optional hero card id that a family plugin renders. */
-    val hero: String? = null,
     /** Column labels by language. */
     val labels: Map<String, LocalizedText> = emptyMap(),
     /** Decimals each column shows with. See [decimalsOf]. */
@@ -21,8 +19,6 @@ data class AppProfile(
     val displayUnit: Map<String, String> = emptyMap(),
     /** The scale each column is judged on. A column without one is neutral. */
     val scales: Map<String, Scale> = emptyMap(),
-    /** Columns the board writes but never fills, such as the CoreS3 ambient columns. Never shown, not even in LIVE. */
-    val hidden: Set<String> = emptySet(),
     /** The sensor each column comes from, only where the board has several for one quantity, see [SensorNames.byColumn]. */
     val sensors: Map<String, String> = emptyMap(),
 ) {
@@ -41,17 +37,6 @@ data class AppProfile(
 
     companion object {
         /**
-         * Parses a bundled profile overlay, `dict`, `hero` and `hidden`. Unknown fields are ignored.
-         *
-         * @throws IllegalArgumentException when the JSON is not a valid app profile.
-         */
-        fun parse(json: String): AppProfile = ModelJson.parseProfile(json)
-
-        /** [derive] of [template] with [overlay]'s hero and hidden columns when it is for [template]'s dictionary. */
-        fun select(template: BoardTemplate, overlay: AppProfile?, collection: ThingCollection? = null): AppProfile =
-            derive(template, collection, overlay?.takeIf { it.dict == template.dict })
-
-        /**
          * The profile of [template], so any template renders with no app change. First hit wins.
          *
          * - Label. Column `title_i18n` in the language, then the Collection's column title, then the
@@ -65,34 +50,27 @@ data class AppProfile(
          *   A scale in another unit than the column's is never applied.
          * - Primary. The Collection `opensensor:primary`, then the template's, then the first
          *   `physicalMeasurement` column with a scale, then the first `physicalMeasurement` column.
-         *
-         * [overlay] adds its hero and hides its hidden columns, which never become primary.
          */
         fun derive(
             template: BoardTemplate,
             collection: ThingCollection? = null,
-            overlay: AppProfile? = null,
             properties: PropertyRegistry = BundledCatalog.properties,
             registryScales: ScaleRegistry = BundledCatalog.scales,
         ): AppProfile {
-            val hidden = overlay?.hidden.orEmpty()
             val columns = template.datastreams
             val scales = columns.mapNotNull { ds -> scaleOf(ds, template, collection, properties, registryScales)?.let { ds.name to it } }.toMap()
-            val shown = columns.filter { it.name !in hidden }
-            val sensors = SensorNames.byColumn(shown, template.title)
-            val measured = shown.filter { it.role == Role.PHYSICAL_MEASUREMENT }
-            val primary = listOfNotNull(collection?.primary, template.primary).firstOrNull { name -> shown.any { it.name == name } }
+            val sensors = SensorNames.byColumn(columns, template.title)
+            val measured = columns.filter { it.role == Role.PHYSICAL_MEASUREMENT }
+            val primary = listOfNotNull(collection?.primary, template.primary).firstOrNull { name -> columns.any { it.name == name } }
                 ?: measured.firstOrNull { it.name in scales }?.name
                 ?: measured.firstOrNull()?.name
             return AppProfile(
                 dict = template.dict,
                 primary = primary,
-                hero = overlay?.hero,
                 labels = columns.associate { it.name to SensorNames.label(labelOf(it, collection, properties), sensors[it.name]) },
                 decimals = columns.associate { it.name to (it.decimals ?: properties.of(it.property)?.decimals ?: defaultDecimals(it)) },
                 displayUnit = columns.mapNotNull { ds -> ds.unit?.let { ds.name to displayUnitOf(it, ds.unitLabel) } }.toMap(),
                 scales = scales,
-                hidden = hidden,
                 sensors = sensors,
             )
         }

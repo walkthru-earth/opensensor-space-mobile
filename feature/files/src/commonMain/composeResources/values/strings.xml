@@ -125,6 +125,15 @@
     <string name="fm_col_nulls">nulls</string>
     <string name="fm_col_min">min</string>
     <string name="fm_col_max">max</string>
+    <!-- A set bit of a status column that the board template does not name, by its position from 0. -->
+    <string name="fm_col_bit">bit %1$d</string>
+    <!-- A status column with no bit set in any row of the file. -->
+    <string name="fm_col_no_flags">no flags set</string>
+    <!-- The last line of a status column that holds more than the lines shown. The value is how many are left out. -->
+    <plurals name="fm_col_more_items">
+        <item quantity="one">%1$d more item</item>
+        <item quantity="other">%1$d more items</item>
+    </plurals>
     <string name="fm_col_timestamp">timestamp %1$s UTC</string>
     <string name="fm_col_first_last">first %1$s · last %2$s</string>
     <string name="fm_col_footer_agrees">footer agrees</string>
@@ -147,9 +156,7 @@
     <string name="fm_rows_previous">Previous rows</string>
     <string name="fm_rows_next">Next rows</string>
     <string name="fm_rows_unavailable">Rows could not be read</string>
-    <string name="fm_rows_retry">Try again</string>
     <!-- Files screen, the button on the failed file list that asks the sensor again. -->
-    <string name="files_retry">Try again</string>
     <!-- Files screen, shown when the phone keeps no files yet. -->
     <string name="files_empty_title">No files yet</string>
     <string name="files_empty_body">Connect a sensor and sync to keep its files here.</string>

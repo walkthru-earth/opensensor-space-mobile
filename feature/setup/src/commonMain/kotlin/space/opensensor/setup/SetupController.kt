@@ -1,5 +1,6 @@
 package space.opensensor.setup
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -99,6 +100,8 @@ data class SetupUiState(
     val saving: Boolean = false,
     /** The sensor did not confirm this page's step bit, the page says so and offers Retry. */
     val ackFailed: Boolean = false,
+    /** The phone could not save the name, the page says so and stays. */
+    val notSaved: Boolean = false,
     val askClose: Boolean = false,
     val closed: Boolean = false,
 ) {
@@ -288,7 +291,15 @@ class SetupController(
             is SetupPage.Step -> busy(page, forms) {
                 if (page.id == StepId.NAME) {
                     val id = s.selected?.id ?: return@busy false
-                    port.saveNickname(id, s.nickname.trim().ifEmpty { null })
+                    try {
+                        port.saveNickname(id, s.nickname.trim().ifEmpty { null })
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // After Back the line would stand under another page.
+                        _state.update { if (it.page == page) it.copy(notSaved = true) else it }
+                        return@busy false
+                    }
                 }
                 (save == null || save()) && acked(page, ack)
             }
@@ -341,7 +352,7 @@ class SetupController(
      * keeps the page. Skip passes no forms, as nothing on the page holds it.
      */
     private fun busy(from: SetupPage, moveOn: (() -> SetupForms)?, work: suspend () -> Boolean) {
-        _state.update { it.copy(saving = true, ackFailed = false) }
+        _state.update { it.copy(saving = true, ackFailed = false, notSaved = false) }
         scope.launch {
             val ok = try {
                 work()
@@ -371,7 +382,7 @@ class SetupController(
             SetupPage.Done -> finish()
             is SetupPage.Step -> {
                 val at = s.order.indexOf(page.id)
-                if (at <= 0) requestClose() else _state.update { it.copy(page = SetupPage.Step(s.order[at - 1]), ackFailed = false) }
+                if (at <= 0) requestClose() else _state.update { it.copy(page = SetupPage.Step(s.order[at - 1]), ackFailed = false, notSaved = false) }
             }
             SetupPage.Find, SetupPage.Loading -> requestClose()
         }

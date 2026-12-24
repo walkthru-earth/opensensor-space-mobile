@@ -19,13 +19,13 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -39,10 +39,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardGap
 import space.opensensor.designsystem.Eyebrow
@@ -92,6 +96,7 @@ import space.opensensor.settings.resources.storage_clear_named
 import space.opensensor.settings.resources.storage_history_cache
 import space.opensensor.settings.resources.storage_map_cache
 import space.opensensor.settings.resources.storage_megabytes
+import space.opensensor.settings.resources.storage_not_cleared
 import space.opensensor.settings.resources.storage_old_files
 import space.opensensor.settings.resources.storage_old_files_all_dates
 import space.opensensor.settings.resources.storage_old_files_confirm_body
@@ -107,6 +112,7 @@ import space.opensensor.settings.resources.storage_old_files_info1
 import space.opensensor.settings.resources.storage_old_files_info2
 import space.opensensor.settings.resources.storage_old_files_info3
 import space.opensensor.settings.resources.storage_old_files_kept
+import space.opensensor.settings.resources.storage_old_files_may_return
 import space.opensensor.settings.resources.storage_old_files_none
 import space.opensensor.settings.resources.storage_old_files_not_removed
 import space.opensensor.settings.resources.storage_old_files_pick_dates
@@ -127,6 +133,7 @@ import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
 import space.opensensor.strings.resources.info_privacy
+import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.units.UnitSystem
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -157,6 +164,7 @@ fun SettingsScreen(
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
 ) {
     val stored by controller.prefs.collectAsState()
+    val notSaved by controller.notSaved.collectAsState()
     val colors = MaterialTheme.colorScheme
     val title = settingsTitle()
     val infoBody = listOfNotNull(
@@ -166,7 +174,7 @@ fun SettingsScreen(
     Column(modifier.fillMaxSize().background(colors.background)) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
-            title = { Text(title, Modifier.semantics { heading() }) },
+            title = { FitText(title, Modifier.semantics { heading() }) },
             actions = { infoButton(title, infoBody, Modifier) },
         )
         // Nothing until the store is read once, so no control shows a default it might not hold.
@@ -187,6 +195,7 @@ fun SettingsScreen(
                     optionLabel = { stringResource(levelLabel(it)) },
                     onSelect = controller::setDetailLevel,
                 )
+                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
                 Caption(stringResource(levelCaption(prefs.detailLevel)))
             }
             BrandCard {
@@ -197,12 +206,14 @@ fun SettingsScreen(
                     optionLabel = { stringResource(unitLabel(it)) },
                     onSelect = controller::setUnitSystem,
                 )
+                if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
                     Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
                 }
             }
             BrandCard {
                 PublicSensorsRow(prefs.showPublicSensors, controller::setShowPublicSensors)
+                if (notSaved == SettingChoice.PUBLIC_SENSORS) NotSaved()
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
@@ -240,7 +251,7 @@ private fun PublicSensorsRow(on: Boolean, onChange: (Boolean) -> Unit) {
             .toggleable(value = on, onValueChange = onChange, role = Role.Switch),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(Res.string.settings_public_sensors), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        FitText(stringResource(Res.string.settings_public_sensors), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         Switch(
             checked = on,
             onCheckedChange = null,
@@ -261,17 +272,24 @@ private fun PublicSensorsRow(on: Boolean, onChange: (Boolean) -> Unit) {
 private fun StorageCard(controller: SettingsController, infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit) {
     val usage by controller.storageUsage.collectAsState()
     val clearing by controller.clearing.collectAsState()
+    val notCleared by controller.notCleared.collectAsState()
     // Measured each time the card shows, so a sync or a clear elsewhere is reflected.
-    LaunchedEffect(controller) { controller.refreshStorage() }
+    val savedSensors by controller.savedSensorsOpen.collectAsState()
+    LaunchedEffect(controller, savedSensors) { controller.refreshStorage() }
     BrandCard {
         Eyebrow(stringResource(Res.string.settings_storage), heading = true)
         val sizes = usage ?: return@BrandCard
         StorageRow(stringResource(Res.string.storage_sensor_files), sizes.sensorFilesBytes)
         StorageRow(stringResource(Res.string.storage_history_cache), sizes.historyCacheBytes, !clearing, controller::clearHistoryCache)
+        if (notCleared == StorageClear.HISTORY_CACHE) Problem(stringResource(Res.string.storage_not_cleared))
         StorageRow(stringResource(Res.string.storage_map_cache), sizes.mapCacheBytes, !clearing, controller::clearMapCache)
+        if (notCleared == StorageClear.MAP_CACHE) Problem(stringResource(Res.string.storage_not_cleared))
         StorageRow(stringResource(Res.string.storage_temporary), sizes.temporaryBytes)
-        OldFilesRow(controller, !clearing, infoButton)
-        RemovedFilesRow(controller, !clearing)
+        if (savedSensors) {
+            OldFilesRow(controller, !clearing, infoButton)
+            RemovedFilesRow(controller, !clearing)
+            if (notCleared == StorageClear.REMOVED_FILES) NotSaved()
+        }
         Caption(stringResource(Res.string.settings_storage_body), top = 4.dp)
     }
 }
@@ -302,26 +320,26 @@ private fun OldFilesRow(
     val dates = chosen?.text()
     val findLabel = stringResource(Res.string.storage_old_files_find_named)
     val removeLabel = stringResource(Res.string.storage_old_files_remove_named)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    ActionRow { text ->
         // The name and its status lines read as one sentence, a target of at least MinTouchTarget. The
         // info button keeps its own focus stop.
-        Column(Modifier.weight(1f).heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
+        Column(text.heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+                FitText(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge)
                 infoButton(label, info, Modifier)
             }
             for (line in oldFilesStatus(state)) {
-                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BodyText(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (found != null) {
             TextButton(onClick = { confirm = true }, enabled = enabled, modifier = Modifier.semantics { contentDescription = removeLabel }) {
-                Text(stringResource(Res.string.storage_old_files_remove))
+                FitText(stringResource(Res.string.storage_old_files_remove))
             }
         } else {
             // Without chosen dates Find asks for them first.
             TextButton(onClick = { if (chosen == null) pickDates = true else controller.findOldFiles() }, enabled = enabled && !state.busy, modifier = Modifier.semantics { contentDescription = findLabel }) {
-                Text(stringResource(Res.string.storage_old_files_find))
+                FitText(stringResource(Res.string.storage_old_files_find))
             }
         }
     }
@@ -333,26 +351,26 @@ private fun OldFilesRow(
         enabled = enabled && !state.busy,
         modifier = Modifier.semantics { contentDescription = datesName },
     ) {
-        Text(dates ?: pickDatesLabel)
+        FitText(dates ?: pickDatesLabel)
     }
     if (confirm && found != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(Res.string.storage_old_files_confirm_title)) },
+            title = { BodyText(stringResource(Res.string.storage_old_files_confirm_title), heading = true) },
             // The dates of the count itself, so the question names what goes.
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(found.dates.text(), fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(Res.string.storage_old_files_confirm_body, fileCount(found.files), megabytes(found.bytes)))
+                    BodyText(found.dates.text(), style = LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold))
+                    BodyText(stringResource(Res.string.storage_old_files_confirm_body, fileCount(found.files), megabytes(found.bytes)))
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     controller.removeOldFiles()
-                }) { Text(stringResource(Res.string.storage_old_files_remove)) }
+                }) { FitText(stringResource(Res.string.storage_old_files_remove)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.storage_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { FitText(stringResource(Res.string.storage_cancel)) } },
         )
     }
     if (pickDates) {
@@ -373,30 +391,30 @@ private fun RemovedFilesRow(controller: SettingsController, enabled: Boolean) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     if (removed <= 0) return
     val title = stringResource(Res.string.storage_removed_files)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(fileCount(removed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ActionRow { text ->
+        Column(text.heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
+            FitText(title, style = MaterialTheme.typography.bodyLarge)
+            FitText(fileCount(removed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // The visible words first, then what they act on.
         val againLabel = stringResource(Res.string.storage_removed_files_again)
         val again = spokenList(listOf(againLabel, title), listSeparator())
         TextButton(onClick = { confirm = true }, enabled = enabled, modifier = Modifier.semantics { contentDescription = again }) {
-            Text(againLabel)
+            FitText(againLabel)
         }
     }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text(stringResource(Res.string.storage_removed_files_confirm_title)) },
-            text = { Text(stringResource(Res.string.storage_removed_files_confirm_body, fileCount(removed))) },
+            title = { BodyText(stringResource(Res.string.storage_removed_files_confirm_title), heading = true) },
+            text = { BodyText(stringResource(Res.string.storage_removed_files_confirm_body, fileCount(removed))) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     controller.downloadRemovedAgain()
-                }) { Text(stringResource(Res.string.storage_removed_files_again)) }
+                }) { FitText(stringResource(Res.string.storage_removed_files_again)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(Res.string.storage_cancel)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { FitText(stringResource(Res.string.storage_cancel)) } },
         )
     }
 }
@@ -427,16 +445,22 @@ private fun removedStatus(result: OldFilesResult): List<String> = removedLines(r
         RemovedLine.NoneRemoved -> stringResource(Res.string.storage_old_files_removed_none)
         RemovedLine.NotRemoved -> stringResource(Res.string.storage_old_files_not_removed, fileCount(result.failed))
         RemovedLine.Kept -> stringResource(Res.string.storage_old_files_kept, fileCount(result.kept))
+        RemovedLine.MayReturn -> pluralStringResource(Res.plurals.storage_old_files_may_return, result.mayReturn, result.mayReturn)
         RemovedLine.HistoryLater -> stringResource(Res.string.storage_old_files_history_later)
     }
 }
 
 /** The status lines after a removal, in order. */
-internal enum class RemovedLine { Removed, NoneRemoved, NotRemoved, Kept, HistoryLater }
+internal enum class RemovedLine { Removed, NoneRemoved, NotRemoved, Kept, MayReturn, HistoryLater }
 
 /** What went, what stayed and why. */
 internal fun removedLines(result: OldFilesResult): List<RemovedLine> = buildList {
-    add(if (result.removed > 0) RemovedLine.Removed else RemovedLine.NoneRemoved)
+    if (result.removed > 0) {
+        add(RemovedLine.Removed)
+    } else if (result.mayReturn == 0) {
+        add(RemovedLine.NoneRemoved)
+    }
+    if (result.mayReturn > 0) add(RemovedLine.MayReturn)
     if (result.failed > 0) add(RemovedLine.NotRemoved)
     if (result.kept > 0) add(RemovedLine.Kept)
     if (result.rebuildFailed) add(RemovedLine.HistoryLater)
@@ -490,7 +514,7 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
         )
     }
     val formatter = remember { latinDatePickerFormatter() }
-    val title = @Composable { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) }
+    val title = @Composable { FitText(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) }
     val typing = state.displayMode == DisplayMode.Input
     val format = TypedDateFormat.of(localDatePattern())
     val draft = rememberDateRangeDraft(state, format, typing)
@@ -498,11 +522,11 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { Text(stringResource(Res.string.storage_apply)) }
+            TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { FitText(stringResource(Res.string.storage_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { Text(stringResource(Res.string.storage_old_files_all_dates)) }
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.storage_cancel)) }
+            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
+            TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
         },
     ) {
         if (typing) {
@@ -515,13 +539,26 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
 
 internal const val DAY_MS = 86_400_000L
 
+/** A text beside its button, or above it at large text, where the button would leave the text too little width. */
+@Composable
+private fun ActionRow(content: @Composable (text: Modifier) -> Unit) {
+    if (LocalDensity.current.fontScale >= STACKED_FONT_SCALE) {
+        Column(Modifier.fillMaxWidth()) { content(Modifier.fillMaxWidth()) }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { content(Modifier.weight(1f)) }
+    }
+}
+
+/** From this font scale a row stacks. */
+private const val STACKED_FONT_SCALE = 1.5f
+
 @Composable
 private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onClear: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    ActionRow { text ->
         // "Sensor files, 12.3 MB" as one focus stop of at least MinTouchTarget. The clear button stays its own.
-        Column(Modifier.weight(1f).heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(
+        Column(text.heightIn(min = MinTouchTarget).cardSemantics(), verticalArrangement = Arrangement.Center) {
+            FitText(label, style = MaterialTheme.typography.bodyLarge)
+            FitText(
                 stringResource(Res.string.storage_megabytes, megabytes(bytes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -530,7 +567,7 @@ private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onCl
         if (onClear != null) {
             val description = stringResource(Res.string.storage_clear_named, label)
             TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) {
-                Text(stringResource(Res.string.storage_clear))
+                FitText(stringResource(Res.string.storage_clear))
             }
         }
     }
@@ -541,7 +578,7 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val about = stringResource(Res.string.settings_about)
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
+        FitText(
             about.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = muted,
@@ -551,9 +588,9 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
                 heading()
             },
         )
-        Text(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
-        Text(stringResource(SharedRes.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
-        Text(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(SharedRes.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
         val uriHandler = LocalUriHandler.current
         var policy by rememberSaveable { mutableStateOf(false) }
         TextButton(
@@ -565,20 +602,35 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
             },
             modifier = Modifier.heightIn(min = MinTouchTarget),
         ) {
-            Text(stringResource(Res.string.settings_privacy_policy))
+            FitText(stringResource(Res.string.settings_privacy_policy))
         }
         if (policy) PrivacyPolicySheet(published = privacyPolicy is PrivacyPolicy.Published, onDismiss = { policy = false })
         var notices by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
-            Text(stringResource(Res.string.settings_notices))
+            FitText(stringResource(Res.string.settings_notices))
         }
         if (notices) NoticesSheet(libraryList, onDismiss = { notices = false })
     }
 }
 
+/** Under a control that shows its stored value again after a failed save. */
+@Composable
+private fun NotSaved() = Problem(stringResource(SharedRes.string.setting_not_saved))
+
+/** One line under what failed, read out when it appears. */
+@Composable
+private fun Problem(text: String) {
+    BodyText(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
 @Composable
 private fun Caption(text: String, top: Dp = 8.dp) {
-    Text(
+    BodyText(
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
