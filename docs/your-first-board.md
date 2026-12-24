@@ -181,13 +181,19 @@ host other than the firmware repository is never fetched.
 
 ## 8. Check it on your machine
 
-Copy your template into a test the way `AcmeSoilProbe.kt` holds the soil probe, then run the steps of
-`YourFirstBoardTest` against it. The test parses the exact bytes, plans setup, builds the Device settings
-cards, resolves the metrics with their labels, decimals and primary, and summarises a small Parquet file
-whose footer names the template by its SHA-256.
+Two files hold the copy, both test code that never ships.
+
+1. Put the template beside `core/model/src/acmeFixture/kotlin/space/opensensor/model/AcmeSoilProbe.kt`, as an
+   object of your own in the same package. The tests of `:core:model` and `:feature:device` both read that folder.
+2. Copy `feature/device/src/commonTest/kotlin/space/opensensor/device/YourFirstBoardTest.kt` in its own folder,
+   rename the class, for example to `MyBoardTest`, and let it read your object and expect your values.
+
+The test parses the exact bytes, plans setup, builds the Device settings cards, resolves the metrics with their
+labels, decimals and primary, and summarises a small Parquet file whose footer names the template by its SHA-256.
+Name your class in the filter.
 
 ```sh
-./gradlew :feature:device:testAndroidHostTest --tests '*YourFirstBoardTest*'
+./gradlew :feature:device:testAndroidHostTest --tests '*MyBoardTest*'
 ```
 
 Run `./gradlew --no-daemon verify` before you open a pull request, as [CONTRIBUTING.md](../CONTRIBUTING.md) sets up.
