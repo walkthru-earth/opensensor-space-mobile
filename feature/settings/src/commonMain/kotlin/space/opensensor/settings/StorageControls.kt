@@ -20,7 +20,17 @@ data class OldFilesRange(val fromEpochDay: Long, val toEpochDay: Long) {
 }
 
 /**
- * The dry run of an old format cleanup. [skipped] counts files whose footer could not be read, which
+ * The dates an old format cleanup covers, as the person chose them. A missing choice is null and covers
+ * nothing. [EveryDate] is only ever the answer to the All dates button, never a fallback.
+ */
+sealed interface OldFilesChoice {
+    data object EveryDate : OldFilesChoice
+
+    data class Days(val range: OldFilesRange) : OldFilesChoice
+}
+
+/**
+ * The dry run of an old format cleanup of [dates]. [skipped] counts files whose footer could not be read, which
  * are kept. [handle] is the host's own plan, given back to [StorageControls.removeOldFiles] so only the
  * files counted here can be removed.
  */
@@ -28,7 +38,7 @@ data class OldFilesPlan(
     val files: Int,
     val bytes: Long,
     val things: Int,
-    val range: OldFilesRange?,
+    val dates: OldFilesChoice,
     val skipped: Int = 0,
     val handle: Any? = null,
 )
@@ -62,8 +72,8 @@ interface StorageControls {
     /** The UTC days the phone archive spans, or null when it holds no dated file. Changes nothing. */
     suspend fun archiveDays(): OldFilesRange?
 
-    /** The old format files in [range], or in the whole phone archive when null. Changes nothing. */
-    suspend fun findOldFiles(range: OldFilesRange?): OldFilesPlan
+    /** The old format files of [dates]. Changes nothing. */
+    suspend fun findOldFiles(dates: OldFilesChoice): OldFilesPlan
 
     /** Removes the files of [plan] from this phone, then rebuilds the History days they fed. */
     suspend fun removeOldFiles(plan: OldFilesPlan): OldFilesResult

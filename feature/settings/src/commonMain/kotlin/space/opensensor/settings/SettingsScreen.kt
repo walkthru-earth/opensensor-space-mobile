@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
@@ -285,7 +287,7 @@ private fun OldFilesRow(
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit,
 ) {
     val state by controller.oldFiles.collectAsState()
-    val range by controller.oldFilesRange.collectAsState()
+    val chosen by controller.oldFilesDates.collectAsState()
     val archiveDays by controller.archiveDays.collectAsState()
     var confirm by rememberSaveable { mutableStateOf(false) }
     var pickDates by rememberSaveable { mutableStateOf(false) }
@@ -296,8 +298,8 @@ private fun OldFilesRow(
         stringResource(Res.string.storage_old_files_info3),
     )
     val found = (state as? OldFilesState.Found)?.plan?.takeIf { it.files > 0 }
-    val dates = range?.let { stringResource(Res.string.storage_old_files_dates, isoDate(it.fromEpochDay), isoDate(it.toEpochDay)) } ?: stringResource(Res.string.storage_old_files_all_dates)
     val pickDatesLabel = stringResource(Res.string.storage_old_files_pick_dates)
+    val dates = chosen?.text()
     val findLabel = stringResource(Res.string.storage_old_files_find_named)
     val removeLabel = stringResource(Res.string.storage_old_files_remove_named)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -317,26 +319,33 @@ private fun OldFilesRow(
                 Text(stringResource(Res.string.storage_old_files_remove))
             }
         } else {
-            TextButton(onClick = controller::findOldFiles, enabled = enabled && !state.busy, modifier = Modifier.semantics { contentDescription = findLabel }) {
+            // Without chosen dates Find asks for them first.
+            TextButton(onClick = { if (chosen == null) pickDates = true else controller.findOldFiles() }, enabled = enabled && !state.busy, modifier = Modifier.semantics { contentDescription = findLabel }) {
                 Text(stringResource(Res.string.storage_old_files_find))
             }
         }
     }
     // Read as the dates it shows, then what it does. The visible words come first, so Voice Control
     // and Voice Access find it by them.
-    val datesName = spokenList(listOf(dates, pickDatesLabel), listSeparator())
+    val datesName = spokenList(listOfNotNull(dates, pickDatesLabel), listSeparator())
     TextButton(
         onClick = { pickDates = true },
         enabled = enabled && !state.busy,
         modifier = Modifier.semantics { contentDescription = datesName },
     ) {
-        Text(dates)
+        Text(dates ?: pickDatesLabel)
     }
     if (confirm && found != null) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(Res.string.storage_old_files_confirm_title)) },
-            text = { Text(stringResource(Res.string.storage_old_files_confirm_body, fileCount(found.files), megabytes(found.bytes))) },
+            // The dates of the count itself, so the question names what goes.
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(found.dates.text(), fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.storage_old_files_confirm_body, fileCount(found.files), megabytes(found.bytes)))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
@@ -347,9 +356,9 @@ private fun OldFilesRow(
         )
     }
     if (pickDates) {
-        OldFilesDates(range, pickableDays(archiveDays), onDismiss = { pickDates = false }, onPick = {
+        OldFilesDates((chosen as? OldFilesChoice.Days)?.range, pickableDays(archiveDays), onDismiss = { pickDates = false }, onChoose = {
             pickDates = false
-            controller.setOldFilesRange(it)
+            controller.setOldFilesDates(it)
         })
     }
 }
@@ -436,10 +445,27 @@ internal fun removedLines(result: OldFilesResult): List<RemovedLine> = buildList
 @Composable
 private fun fileCount(n: Int): String = pluralStringResource(Res.plurals.storage_old_files_count, n, n)
 
-/** A UTC date range picker over [days], or every date when null. Apply with no dates chosen means every date. */
+/** The whole range the calendar has selected, null while an end is missing. */
+private fun DateRangePickerState.range(): OldFilesRange? {
+    val from = selectedStartDateMillis?.floorDiv(DAY_MS) ?: return null
+    val to = selectedEndDateMillis?.floorDiv(DAY_MS) ?: return null
+    return if (from <= to) OldFilesRange(from, to) else null
+}
+
+/** The chosen dates in words, the range or all dates. */
+@Composable
+private fun OldFilesChoice.text(): String = when (this) {
+    OldFilesChoice.EveryDate -> stringResource(Res.string.storage_old_files_all_dates)
+    is OldFilesChoice.Days -> stringResource(Res.string.storage_old_files_dates, isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
+}
+
+/**
+ * A UTC date range picker over [days], or over any day when null. Apply gives a whole valid range and
+ * is off without one. Only All dates gives [OldFilesChoice.EveryDate], and leaving gives nothing.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: () -> Unit, onPick: (OldFilesRange?) -> Unit) {
+internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: () -> Unit, onChoose: (OldFilesChoice) -> Unit) {
     val shown = range?.takeIf { days == null || (it.fromEpochDay in days && it.toEpochDay in days) }
     val selectable = days?.let {
         val years = yearOf(it.first)..yearOf(it.last)
@@ -466,23 +492,21 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
     val formatter = remember { latinDatePickerFormatter() }
     val title = @Composable { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) }
     val typing = state.displayMode == DisplayMode.Input
-    // Apply with no dates means every date, so half a typed date must not reach it.
-    var typedComplete by rememberSaveable(typing) { mutableStateOf(true) }
+    val format = TypedDateFormat.of(localDatePattern())
+    val draft = rememberDateRangeDraft(state, format, typing)
+    val chosen = if (typing) typedDates(format, draft.start, draft.end, state::offers).range else state.range()
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(enabled = !typing || typedComplete, onClick = {
-                val from = state.selectedStartDateMillis?.floorDiv(DAY_MS)
-                val to = state.selectedEndDateMillis?.floorDiv(DAY_MS) ?: from
-                onPick(if (from != null && to != null && from <= to) OldFilesRange(from, to) else null)
-            }) { Text(stringResource(Res.string.storage_apply)) }
+            TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { Text(stringResource(Res.string.storage_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = { onPick(null) }) { Text(stringResource(Res.string.storage_old_files_all_dates)) }
+            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { Text(stringResource(Res.string.storage_old_files_all_dates)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.storage_cancel)) }
         },
     ) {
         if (typing) {
-            DateRangeEntry(state, formatter, title, onComplete = { typedComplete = it })
+            DateRangeEntry(state, draft, format, formatter, title)
         } else {
             DateRangePicker(state, dateFormatter = formatter, title = title)
         }

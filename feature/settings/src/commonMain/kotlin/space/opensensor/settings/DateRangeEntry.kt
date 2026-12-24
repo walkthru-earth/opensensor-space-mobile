@@ -11,19 +11,21 @@ import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.DateRangePickerDefaults
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.DisplayMode
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -33,6 +35,8 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.spokenList
 import space.opensensor.settings.resources.Res
 import space.opensensor.settings.resources.storage_date_calendar
 import space.opensensor.settings.resources.storage_date_end
@@ -95,83 +99,99 @@ internal class TypedDateFormat private constructor(val pattern: String) {
     }
 }
 
-/** Why the typed dates are not a range. */
+/** Why a typed date is not part of a range. */
 internal enum class TypedDateProblem { WRONG, NOT_ALLOWED, ORDER }
 
-/** The two typed dates as they stand. [complete] says that they are a range, or that both are empty. */
-internal class TypedDates(val startDay: Long?, val endDay: Long?, val complete: Boolean, val problem: TypedDateProblem?)
+/** The two typed dates as they stand. [range] is null until both are full, valid and in order. */
+internal class TypedDates(val range: OldFilesRange?, val startProblem: TypedDateProblem?, val endProblem: TypedDateProblem?)
 
-/** Reads the digits of both fields. A problem shows only for a date typed in full. */
+/** Reads the digits of both fields. A problem shows only for a date typed in full, on the field that has it. */
 internal fun typedDates(format: TypedDateFormat, start: String, end: String, allowed: (Long) -> Boolean): TypedDates {
-    val startDay = format.epochDay(start)
-    val endDay = format.epochDay(end)
-    val days = listOfNotNull(startDay, endDay)
-    val problem = when {
-        (format.isFull(start) && startDay == null) || (format.isFull(end) && endDay == null) -> TypedDateProblem.WRONG
-        !days.all(allowed) -> TypedDateProblem.NOT_ALLOWED
-        startDay != null && endDay != null && startDay > endDay -> TypedDateProblem.ORDER
-        else -> null
+    fun problem(typed: String): TypedDateProblem? {
+        if (!format.isFull(typed)) return null
+        val day = format.epochDay(typed) ?: return TypedDateProblem.WRONG
+        return if (allowed(day)) null else TypedDateProblem.NOT_ALLOWED
     }
-    val complete = problem == null && if (startDay == null) start.isEmpty() && end.isEmpty() else end.isEmpty() || endDay != null
-    return TypedDates(startDay.takeIf { complete }, endDay.takeIf { complete }, complete, problem)
+    val startProblem = problem(start)
+    val endProblem = problem(end)
+    val from = format.epochDay(start).takeIf { startProblem == null }
+    val to = format.epochDay(end).takeIf { endProblem == null }
+    if (from == null || to == null) return TypedDates(null, startProblem, endProblem)
+    if (from > to) return TypedDates(null, null, TypedDateProblem.ORDER)
+    return TypedDates(OldFilesRange(from, to), null, null)
 }
+
+/** The digits of the two typed dates. They start as the selection of the picker when its typed mode opens. */
+@Stable
+internal class DateRangeDraft(start: String, end: String) {
+    var start by mutableStateOf(start)
+    var end by mutableStateOf(end)
+
+    companion object {
+        /** Keeps the digits with their order. After a change of language a whole date moves to the order of [format], and half a date goes. */
+        fun saver(format: TypedDateFormat) = listSaver<DateRangeDraft, String>(
+            save = { listOf(format.pattern, it.start, it.end) },
+            restore = { (pattern, start, end) ->
+                fun read(typed: String) = if (pattern == format.pattern) typed else TypedDateFormat.of(pattern).epochDay(typed)?.let(format::typed).orEmpty()
+                DateRangeDraft(read(start), read(end))
+            },
+        )
+    }
+}
+
+/** The draft of [state], new each time [typing] starts. */
+@Composable
+internal fun rememberDateRangeDraft(state: DateRangePickerState, format: TypedDateFormat, typing: Boolean): DateRangeDraft =
+    rememberSaveable(typing, format.pattern, saver = DateRangeDraft.saver(format)) {
+        fun typed(millis: Long?) = millis?.let { format.typed(it.floorDiv(DAY_MS)) }.orEmpty()
+        DateRangeDraft(typed(state.selectedStartDateMillis), typed(state.selectedEndDateMillis))
+    }
+
+/** Whether the picker of this state offers [epochDay]. */
+internal fun DateRangePickerState.offers(epochDay: Long): Boolean = yearOf(epochDay) in yearRange && selectableDates.isSelectableDate(epochDay * DAY_MS)
 
 /**
  * The typed dates of a range picker. Material's own fields read only the digits of the locale they
- * run in, so these read Latin, Arabic-Indic and Persian digits alike and put the result in [state].
- * [onComplete] says whether the fields hold a range or nothing at all.
+ * run in, so these read Latin, Arabic-Indic and Persian digits alike. [state] keeps the range set
+ * before while the person types. A whole valid range reaches it on the way back to the calendar.
  */
 @Composable
-internal fun DateRangeEntry(state: DateRangePickerState, formatter: DatePickerFormatter, title: @Composable () -> Unit, onComplete: (Boolean) -> Unit) {
-    val format = TypedDateFormat.of(localDatePattern())
-    var start by rememberSaveable { mutableStateOf(state.selectedStartDateMillis?.let { format.typed(it.floorDiv(DAY_MS)) }.orEmpty()) }
-    var end by rememberSaveable { mutableStateOf(state.selectedEndDateMillis?.let { format.typed(it.floorDiv(DAY_MS)) }.orEmpty()) }
-
-    fun read() = typedDates(format, start, end) { yearOf(it) in state.yearRange && state.selectableDates.isSelectableDate(it * DAY_MS) }
-
-    fun apply() {
-        val dates = read()
-        state.setSelection(dates.startDay?.times(DAY_MS), dates.endDay?.times(DAY_MS))
-        onComplete(dates.complete)
-    }
+internal fun DateRangeEntry(state: DateRangePickerState, draft: DateRangeDraft, format: TypedDateFormat, formatter: DatePickerFormatter, title: @Composable () -> Unit) {
+    val dates = typedDates(format, draft.start, draft.end, state::offers)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title()
         DateRangePickerDefaults.DateRangePickerHeadline(
-            selectedStartDateMillis = state.selectedStartDateMillis,
-            selectedEndDateMillis = state.selectedEndDateMillis,
+            selectedStartDateMillis = dates.range?.let { it.fromEpochDay * DAY_MS },
+            selectedEndDateMillis = dates.range?.let { it.toEpochDay * DAY_MS },
             displayMode = DisplayMode.Input,
             dateFormatter = formatter,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
-        DateField(stringResource(Res.string.storage_date_start), start, format) {
-            start = it
-            apply()
-        }
-        DateField(stringResource(Res.string.storage_date_end), end, format) {
-            end = it
-            apply()
-        }
-        read().problem?.let { problem ->
-            Text(
-                when (problem) {
-                    TypedDateProblem.WRONG -> stringResource(Res.string.storage_date_wrong, format.pattern.uppercase())
-                    TypedDateProblem.NOT_ALLOWED -> stringResource(Res.string.storage_date_not_allowed)
-                    TypedDateProblem.ORDER -> stringResource(Res.string.storage_date_order)
-                },
-                modifier = Modifier.padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        TextButton(onClick = { state.displayMode = DisplayMode.Picker }, modifier = Modifier.padding(horizontal = 12.dp)) {
+        DateField(stringResource(Res.string.storage_date_start), draft.start, format, dates.startProblem) { draft.start = it }
+        DateField(stringResource(Res.string.storage_date_end), draft.end, format, dates.endProblem) { draft.end = it }
+        TextButton(
+            onClick = {
+                dates.range?.let { state.setSelection(it.fromEpochDay * DAY_MS, it.toEpochDay * DAY_MS) }
+                state.displayMode = DisplayMode.Picker
+            },
+            modifier = Modifier.padding(horizontal = 12.dp),
+        ) {
             Text(stringResource(Res.string.storage_date_calendar))
         }
     }
 }
 
+/** One typed date. A [problem] marks the field as an error and says why below it, for a screen reader with the field's name. */
 @Composable
-private fun DateField(label: String, typed: String, format: TypedDateFormat, onTyped: (String) -> Unit) {
+private fun DateField(label: String, typed: String, format: TypedDateFormat, problem: TypedDateProblem?, onTyped: (String) -> Unit) {
     val pattern = format.pattern.uppercase()
+    val reason = when (problem) {
+        null -> null
+        TypedDateProblem.WRONG -> stringResource(Res.string.storage_date_wrong, pattern)
+        TypedDateProblem.NOT_ALLOWED -> stringResource(Res.string.storage_date_not_allowed)
+        TypedDateProblem.ORDER -> stringResource(Res.string.storage_date_order)
+    }
+    val spoken = reason?.let { spokenList(listOf(label, it), listSeparator()) }
     OutlinedTextField(
         value = typed,
         onValueChange = { onTyped(format.digitsOf(it)) },
@@ -179,8 +199,20 @@ private fun DateField(label: String, typed: String, format: TypedDateFormat, onT
         label = { Text(label, Modifier.semantics { contentDescription = "$label, $pattern" }) },
         placeholder = { Text(pattern, Modifier.clearAndSetSemantics {}) },
         singleLine = true,
+        isError = reason != null,
+        supportingText = reason?.let {
+            {
+                Text(
+                    it,
+                    Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = spoken.orEmpty()
+                    },
+                )
+            }
+        },
         visualTransformation = format.separated,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { if (reason != null) error(reason) },
     )
 }

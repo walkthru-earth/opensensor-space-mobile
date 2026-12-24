@@ -82,32 +82,32 @@ class SettingsController(
     /** The UTC days the phone archive spans, measured with [storageUsage]. Null offers every date. */
     val archiveDays: StateFlow<OldFilesRange?> = _archiveDays.asStateFlow()
 
-    private val _oldFilesRange = MutableStateFlow<OldFilesRange?>(null)
+    private val _oldFilesDates = MutableStateFlow<OldFilesChoice?>(null)
 
-    /** The UTC days the old format cleanup looks at. Null means every date. */
-    val oldFilesRange: StateFlow<OldFilesRange?> = _oldFilesRange.asStateFlow()
+    /** The dates the old format cleanup looks at. Null until the person chose some, and then nothing is counted. */
+    val oldFilesDates: StateFlow<OldFilesChoice?> = _oldFilesDates.asStateFlow()
 
     private val _oldFiles = MutableStateFlow<OldFilesState>(OldFilesState.Idle)
 
     /** The old format cleanup, a dry run first, then a confirmed removal. */
     val oldFiles: StateFlow<OldFilesState> = _oldFiles.asStateFlow()
 
-    /** A new range drops the last count, so a removal always matches what the user saw. */
-    fun setOldFilesRange(range: OldFilesRange?) {
+    /** A new choice drops the last count, so a removal always matches what the user saw. */
+    fun setOldFilesDates(dates: OldFilesChoice) {
         if (_oldFiles.value.busy) return
-        _oldFilesRange.value = range
+        _oldFilesDates.value = dates
         _oldFiles.value = OldFilesState.Idle
     }
 
-    /** The dry run. Counts the old format files in [oldFilesRange] and changes nothing. */
+    /** The dry run. Counts the old format files of [oldFilesDates] and changes nothing. Without a choice it does nothing. */
     fun findOldFiles() {
         val controls = storage ?: return
         if (_oldFiles.value.busy || _clearing.value) return
-        val range = _oldFilesRange.value
+        val dates = _oldFilesDates.value ?: return
         _oldFiles.value = OldFilesState.Finding
         scope.launch {
             _oldFiles.value = try {
-                OldFilesState.Found(controls.findOldFiles(range))
+                OldFilesState.Found(controls.findOldFiles(dates))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

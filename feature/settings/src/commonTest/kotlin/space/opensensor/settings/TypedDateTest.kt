@@ -3,7 +3,6 @@ package space.opensensor.settings
 import androidx.compose.ui.text.AnnotatedString
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -49,20 +48,30 @@ class TypedDateTest {
     }
 
     @Test
-    fun onlyARangeOrNothingIsComplete() {
+    fun onlyTwoWholeValidDatesInOrderAreARange() {
         fun read(start: String, end: String, allowed: (Long) -> Boolean = anyDay) = typedDates(egypt, start, end, allowed)
-        assertTrue(read("", "").complete)
-        assertTrue(read("24122026", "").complete)
-        assertTrue(read("24122026", "24122026").complete)
-        for ((start, end) in listOf("2412" to "", "" to "24122026", "24122026" to "25")) {
+        val day = epochDayOf(2026, 12, 24)!!
+        assertEquals(OldFilesRange(day, day), read("24122026", "24122026").range)
+        assertEquals(OldFilesRange(day, day + 1), read("24122026", "25122026").range)
+        for ((start, end) in listOf("" to "", "2412" to "", "" to "24122026", "24122026" to "", "24122026" to "25", "24" to "24122026")) {
             val half = read(start, end)
-            assertFalse(half.complete, "$start $end")
-            assertNull(half.problem, "$start $end")
-            assertNull(half.startDay)
+            assertNull(half.range, "$start $end")
+            assertEquals(listOf(null, null), listOf(half.startProblem, half.endProblem), "$start $end")
         }
-        assertEquals(TypedDateProblem.WRONG, read("31022026", "").problem)
-        assertEquals(TypedDateProblem.ORDER, read("25122026", "24122026").problem)
-        assertEquals(TypedDateProblem.NOT_ALLOWED, read("24122026", "") { false }.problem)
-        assertFalse(read("25122026", "24122026").complete)
+    }
+
+    @Test
+    fun aProblemIsOnTheFieldThatHasIt() {
+        fun problems(start: String, end: String, allowed: (Long) -> Boolean = anyDay) = typedDates(egypt, start, end, allowed).let {
+            assertNull(it.range)
+            it.startProblem to it.endProblem
+        }
+        assertEquals(TypedDateProblem.WRONG to null, problems("31022026", "24122026"))
+        assertEquals(null to TypedDateProblem.WRONG, problems("24122026", "31022026"))
+        assertEquals(TypedDateProblem.WRONG to TypedDateProblem.WRONG, problems("31022026", "31022026"))
+        val first = epochDayOf(2026, 12, 24)!!
+        assertEquals(TypedDateProblem.NOT_ALLOWED to null, problems("23122026", "24122026") { it >= first })
+        assertEquals(null to TypedDateProblem.NOT_ALLOWED, problems("24122026", "26122026") { it <= first })
+        assertEquals(null to TypedDateProblem.ORDER, problems("25122026", "24122026"))
     }
 }

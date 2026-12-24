@@ -10,8 +10,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -56,7 +58,7 @@ class SettingsRowSemanticsTest {
 
         override suspend fun archiveDays(): OldFilesRange? = null
 
-        override suspend fun findOldFiles(range: OldFilesRange?) = OldFilesPlan(files = 3, bytes = 15 * MB, things = 1, range = range, handle = "plan")
+        override suspend fun findOldFiles(dates: OldFilesChoice) = OldFilesPlan(files = 3, bytes = 15 * MB, things = 1, dates = dates, handle = "plan")
 
         override suspend fun removeOldFiles(plan: OldFilesPlan) = OldFilesResult(plan.files, plan.bytes, kept = 0)
 
@@ -82,12 +84,40 @@ class SettingsRowSemanticsTest {
         onAllNodes(readsAs("Old format files")).assertCountEquals(1)
         // The buttons name what they act on. The dates button starts with the dates it shows, so voice
         // control finds it by its visible words.
+        onAllNodes(hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Choose dates"))).assertCountEquals(1)
+        controller.setOldFilesDates(OldFilesChoice.EveryDate)
+        waitForIdle()
         onNodeWithContentDescription("Find old format files").performSemanticsAction(SemanticsActions.OnClick)
         onAllNodes(readsAs("Old format files", "3 files, 15.0 MB")).assertCountEquals(1)
         onAllNodesWithContentDescription("Remove old format files").assertCountEquals(1)
         onAllNodes(hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("All dates, Choose dates"))).assertCountEquals(1)
         // The info button keeps its own focus stop beside the merged text.
         onAllNodesWithContentDescription("More about Old format files").assertCountEquals(1)
+    }
+
+    /** Find with no chosen dates asks for them, and the question before the removal names what was counted. */
+    @Test
+    fun theRemovalQuestionNamesTheDatesThatGo() {
+        for ((choice, words) in listOf(OldFilesChoice.EveryDate to "All dates", OldFilesChoice.Days(OldFilesRange(20_446, 20_450)) to "2025-12-24 to 2025-12-28")) {
+            runComposeUiTest {
+                setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
+                controller.setOldFilesDates(choice)
+                waitForIdle()
+                onNodeWithContentDescription("Find old format files").performSemanticsAction(SemanticsActions.OnClick)
+                onNodeWithContentDescription("Remove old format files").performSemanticsAction(SemanticsActions.OnClick)
+                waitForIdle()
+                onAllNodes(hasText(words) and hasAnyAncestor(isDialog())).assertCountEquals(1)
+            }
+        }
+    }
+
+    @Test
+    fun findWithoutChosenDatesAsksForThem() = runComposeUiTest {
+        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
+        onNodeWithContentDescription("Find old format files").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onAllNodes(hasText("All dates") and hasAnyAncestor(isDialog())).assertCountEquals(1)
+        assertEquals(OldFilesState.Idle, controller.oldFiles.value)
     }
 
     @Test
