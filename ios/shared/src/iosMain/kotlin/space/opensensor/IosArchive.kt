@@ -25,6 +25,7 @@ import space.opensensor.archive.PrunedFiles
 import space.opensensor.archive.directoryEntries
 import space.opensensor.data.archive.IosArchiveDatabase
 import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.DerivedDayReader
 import space.opensensor.data.history.DerivedStore
 import space.opensensor.data.history.HistoryDeriver
@@ -111,8 +112,11 @@ internal object IosArchive {
     /** The History tiers, Room's `metric_bucket`, which [deriver] keeps in step with the archive. */
     val tiers: HistoryTiers get() = database.tiers
     val reader: HistorySeriesReader by lazy {
-        HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derivedStore, database.derivedDays))
+        HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derivedStore, database.derivedDays), gate = gate)
     }
+
+    /** The rows' own cells, for the track of a History window. */
+    val tracks by lazy { CellTrackReader(store, index, Dispatchers.Default, gate) }
 
     /**
      * The archive's one coordinator, shared by sync, the janitor, the index repair and [oldFiles]. It

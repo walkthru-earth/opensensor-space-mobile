@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import platform.Foundation.NSFileManager
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
@@ -15,17 +16,16 @@ import space.opensensor.archive.IosArchiveStore
 import space.opensensor.archive.LegacyReceiptImport
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
-import space.opensensor.data.history.DaySpan
 import space.opensensor.data.history.DerivedDays
 import space.opensensor.data.history.HistoryTiers
-import space.opensensor.data.history.Resolution
-import space.opensensor.data.history.TierBucket
 import space.opensensor.data.local.database.AppDatabase
+import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.local.database.buildAppDatabase
 import space.opensensor.data.local.database.checkpointDurably
 import space.opensensor.data.local.database.databaseGate
+import space.opensensor.data.local.database.isEmptyFile
 import space.opensensor.data.local.database.prepareDatabaseDirectory
 import space.opensensor.data.local.database.volumeFreeBytes
 import space.opensensor.data.sync.ListCursorState
@@ -35,7 +35,6 @@ import space.opensensor.data.sync.ThingPlaces
 import space.opensensor.data.sync.ThingSource
 import space.opensensor.data.sync.ThingSources
 import space.opensensor.storage.DatabaseGate
-import space.opensensor.storage.DatabaseState
 
 /**
  * The iOS [index], [pruned] marks, list [cursors], Thing [sources] and derived [tiers], the shared Room tables in `<dir>/opensensor.db`. The database opens
@@ -43,17 +42,27 @@ import space.opensensor.storage.DatabaseState
  * reader sees the index before the older receipts are in. Only the first pass checkpoints the database,
  * before it writes [IMPORT_MARKER]. Once [IMPORT_SETTLED] exists no launch walks the archive or
  * checkpoints. A failed import throws to that caller and runs again on the next call. A flow does not
- * throw it, it closes the [gate] and goes on after the next open.
+ * throw it, it goes on after the next open. Every failure closes the [gate].
  */
-class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
+class IosArchiveDatabase(store: IosArchiveStore, private val dir: String) {
     private val path = "$dir/${AppDatabase.FILE_NAME}"
     private val database: AppDatabase by lazy { buildAppDatabase(path) }
 
     /** Opens the database for every reader. Each flow here waits for it, and a suspend call throws when it cannot open. */
     val gate: DatabaseGate by lazy {
-        databaseGate(database, path, freeBytes = { volumeFreeBytes(path) }, log = ::println, prepare = { prepareDatabaseDirectory(path) }, alsoFails = { it is ReceiptImportFailed })
+        databaseGate(
+            database,
+            path,
+            freeBytes = { volumeFreeBytes(path) },
+            log = ::println,
+            prepare = { prepareDatabaseDirectory(path) },
+            // The marker follows a finished checkpoint, so the file had its rows by then.
+            emptied = { isEmptyFile(path) && NSFileManager.defaultManager.fileExistsAtPath("$dir/$IMPORT_MARKER") },
+            alsoFails = { it is ReceiptImportFailed },
+        )
     }
-    private val rooms by lazy { RoomArchiveIndex(database.archivedFileDao()) to RoomPrunedFiles(database.prunedFileDao()) }
+    private val daos by lazy { GatedDaos(database, gate) }
+    private val rooms by lazy { RoomArchiveIndex(daos.archivedFiles) to RoomPrunedFiles(daos.prunedFiles) }
     private val import = LegacyReceiptImport(store, "$dir/$IMPORT_MARKER", "$dir/$IMPORT_SETTLED")
     private val imported = MutableStateFlow(false)
     private val importLock = Mutex()
@@ -62,9 +71,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
 
     private suspend fun roomPruned(): PrunedFiles = ready().second
 
-    private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> {
-        // The first open also makes the directory. Room's own error reaches the caller when it failed.
-        if (gate.state.value == DatabaseState.Opening) gate.tryOpen()
+    private suspend fun ready(): Pair<RoomArchiveIndex, RoomPrunedFiles> = gate.run {
         if (!imported.value) {
             importLock.withLock {
                 if (!imported.value) {
@@ -79,7 +86,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
                 }
             }
         }
-        return rooms
+        rooms
     }
 
     private fun <T> after(select: (ArchiveIndex) -> Flow<T>): Flow<T> = gate.whileOpen(flow { emitAll(select(room())) })
@@ -113,14 +120,14 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
         override suspend fun clear(): Int = roomPruned().clear()
     }
 
-    private val roomCursors by lazy { RoomListCursors(database.listCursorDao()) }
+    private val roomCursors by lazy { RoomListCursors(daos.listCursors) }
 
     val cursors: ListCursors = object : ListCursors {
         override suspend fun get(thing: String): ListCursorState? = ready().let { roomCursors.get(thing) }
         override suspend fun put(state: ListCursorState) = ready().let { roomCursors.put(state) }
     }
 
-    private val roomSources by lazy { RoomThingSources(database.thingSourceDao()) }
+    private val roomSources by lazy { RoomThingSources(daos.thingSources) }
 
     /** Where each Thing's data comes from, by Thing UUID (#223). */
     val sources: ThingSources = object : ThingSources {
@@ -129,7 +136,7 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
         override suspend fun recordIfAbsent(source: ThingSource): Boolean = ready().let { roomSources.recordIfAbsent(source) }
     }
 
-    private val roomPlaces by lazy { RoomThingPlaces(database.thingPlaceDao()) }
+    private val roomPlaces by lazy { RoomThingPlaces(daos.thingPlaces) }
 
     /** Each own fixed Thing's saved cell, for its pin on Discover (#226). */
     val places: ThingPlaces = object : ThingPlaces {
@@ -143,27 +150,19 @@ class IosArchiveDatabase(store: IosArchiveStore, dir: String) {
      * empty, the token stays in the Keychain. Read without waiting for the receipt import, so the
      * bridge that starts the app never blocks on it. Its reader waits for [gate] first.
      */
-    val knownDevices: KnownDeviceDao get() = database.knownDeviceDao()
+    val knownDevices: KnownDeviceDao get() = daos.knownDevices
 
     /** Each known sensor's thing generations, beside [knownDevices]. */
-    val thingEpochs: ThingEpochDao get() = database.thingEpochDao()
+    val thingEpochs: ThingEpochDao get() = daos.thingEpochs
 
     /**
      * The derived day bookkeeping and tiers, caches that [space.opensensor.data.history.HistoryDeriver]
      * rebuilds from the archive. They do not wait for the receipt import, the derive reads [index] first.
      */
-    val derivedDays: DerivedDays by lazy { RoomDerivedDays(database.metricBucketDao(), database.derivedDayDao()) }
+    val derivedDays: DerivedDays by lazy { RoomDerivedDays(daos.metricBuckets, daos.derivedDays) }
 
     /** The History tiers over `metric_bucket`, the same table Android reads. */
-    val tiers: HistoryTiers by lazy {
-        val room = RoomHistoryTiers(database.metricBucketDao())
-        object : HistoryTiers {
-            override fun observe(thing: String, metricId: String, tier: Resolution, fromS: Long, toS: Long): Flow<List<TierBucket>> =
-                gate.whileOpen(room.observe(thing, metricId, tier, fromS, toS))
-            override fun observeDays(thing: String): Flow<DaySpan> = gate.whileOpen(room.observeDays(thing))
-            override fun observeMetricsWithData(thing: String): Flow<Set<String>> = gate.whileOpen(room.observeMetricsWithData(thing))
-        }
-    }
+    val tiers: HistoryTiers by lazy { RoomHistoryTiers(daos.metricBuckets) }
 
     /** Closes the database, for tests. The app keeps it open for the life of the process. */
     fun close() {

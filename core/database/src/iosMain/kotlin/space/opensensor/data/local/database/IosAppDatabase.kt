@@ -7,6 +7,7 @@ import androidx.room.useWriterConnection
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey
+import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
@@ -39,6 +40,10 @@ internal fun prepareDatabaseDirectory(path: String) {
         NSURL.fileURLWithPath(dir, isDirectory = true).setResourceValue(true, NSURLIsExcludedFromBackupKey, null)
     }
 }
+
+/** Whether the file at [path] exists and has no bytes. */
+internal fun isEmptyFile(path: String): Boolean =
+    (NSFileManager.defaultManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue == 0L
 
 /** Bytes the volume that holds [path] has left, or plenty when iOS does not say. */
 internal fun volumeFreeBytes(path: String): Long {

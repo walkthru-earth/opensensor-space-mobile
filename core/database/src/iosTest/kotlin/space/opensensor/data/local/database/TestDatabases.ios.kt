@@ -35,6 +35,6 @@ actual fun deleteTempDir(dir: String) {
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 actual fun writeFile(path: String, bytes: ByteArray) {
-    val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+    val data = if (bytes.isEmpty()) NSData() else bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
     check(data.writeToFile(path, atomically = false))
 }

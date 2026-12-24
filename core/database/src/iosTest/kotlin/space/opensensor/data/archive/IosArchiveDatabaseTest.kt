@@ -186,4 +186,24 @@ class IosArchiveDatabaseTest {
             close()
         }
     }
+
+    @Test
+    fun anEmptiedFileIsReportedOnlyWhenThisPhoneHadADatabase() = runTest {
+        val path = "$dir/${AppDatabase.FILE_NAME}"
+        write(path, ByteArray(1))
+        fm.createFileAtPath(path, NSData(), null)
+        IosArchiveDatabase(store, dir).apply {
+            assertTrue(gate.tryOpen(), "a first start that was cut short opens as new")
+            index.things()
+            close()
+        }
+        assertTrue(fm.fileExistsAtPath("$dir/${IosArchiveDatabase.IMPORT_MARKER}"))
+        listOf("-wal", "-shm").forEach { fm.removeItemAtPath(path + it, null) }
+        fm.createFileAtPath(path, NSData(), null)
+        IosArchiveDatabase(store, dir).apply {
+            assertFalse(gate.tryOpen())
+            assertEquals<DatabaseState>(DatabaseState.Failed(DatabaseProblem.OTHER), gate.state.value)
+            close()
+        }
+    }
 }

@@ -344,4 +344,27 @@ class SettingsControllerTest {
         assertEquals(2023, yearOf(19_722))
         assertEquals(1969, yearOf(-1))
     }
+
+    @Test
+    fun theOldAndRemovedFilesWaitForTheSavedSensors() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val storage = FakeStorage().apply {
+            pruned = 2
+            archive = OldFilesRange(1, 2)
+        }
+        val open = MutableStateFlow(false)
+        val controller = SettingsController(scope, SettingsRepository(MemoryStore()), storage, open)
+        controller.refreshStorage()
+        controller.setShowPublicSensors(false)
+        assertEquals(storage.usage, controller.storageUsage.value)
+        assertEquals(false, controller.prefs.value?.showPublicSensors)
+        assertFalse(controller.savedSensorsOpen.value)
+        assertEquals(0, controller.removedFiles.value)
+        assertNull(controller.archiveDays.value)
+
+        open.value = true
+        controller.refreshStorage()
+        assertEquals(2, controller.removedFiles.value)
+        assertEquals(OldFilesRange(1, 2), controller.archiveDays.value)
+    }
 }

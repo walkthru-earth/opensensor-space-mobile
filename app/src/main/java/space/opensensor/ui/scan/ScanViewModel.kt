@@ -94,7 +94,7 @@ class ScanViewModel @Inject constructor(
     settings: AppSettings,
     setupWatch: ThingSetupWatch,
     demoDevices: DemoDevices,
-    database: DatabaseGate,
+    private val database: DatabaseGate,
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
@@ -126,7 +126,7 @@ class ScanViewModel @Inject constructor(
 
     /** Room behind the shared known-device port. The token ciphertext never leaves this class. */
     private val knownStore = object : KnownDeviceStore {
-        override val devices: Flow<List<KnownSensor>> = database.whileOpen(knownDeviceDao.observeAll()).map { rows ->
+        override val devices: Flow<List<KnownSensor>> = knownDeviceDao.observeAll().map { rows ->
             rows.map { KnownSensor(it.address, it.name, it.thing, it.lastSeenEpochMs, hasWifiAccess = it.hasLanToken) }
         }
     }
@@ -150,7 +150,7 @@ class ScanViewModel @Inject constructor(
         }
     }
 
-    private val controller = DevicesController(viewModelScope, knownStore, radio, database.whileOpen(summaries), collect, setupWatch)
+    private val controller = DevicesController(viewModelScope, knownStore, radio, summaries, collect, setupWatch)
     val state: StateFlow<DevicesUiState> get() = controller.state
 
     /** The controller's one shot automatic setup opens (#272), collected by My devices while it shows. */
@@ -246,10 +246,12 @@ class ScanViewModel @Inject constructor(
         stopScan()
         if (!LanPermission.isGranted(context)) return
         viewModelScope.launch {
-            val known = knownDeviceDao.get(address) ?: return@launch
-            val thing = known.thing ?: return@launch
-            if (!known.hasLanToken || thing !in manager.lanDevices.value) return@launch
-            connectIfIdle(address, name, demo = false, preference = TransportPreference.LAN_ONLY)
+            database.attempt {
+                val known = knownDeviceDao.get(address) ?: return@attempt
+                val thing = known.thing ?: return@attempt
+                if (!known.hasLanToken || thing !in manager.lanDevices.value) return@attempt
+                connectIfIdle(address, name, demo = false, preference = TransportPreference.LAN_ONLY)
+            }
         }
     }
 

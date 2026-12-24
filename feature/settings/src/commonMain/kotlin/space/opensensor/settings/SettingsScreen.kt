@@ -254,7 +254,8 @@ private fun StorageCard(controller: SettingsController, infoButton: @Composable 
     val usage by controller.storageUsage.collectAsState()
     val clearing by controller.clearing.collectAsState()
     // Measured each time the card shows, so a sync or a clear elsewhere is reflected.
-    LaunchedEffect(controller) { controller.refreshStorage() }
+    val savedSensors by controller.savedSensorsOpen.collectAsState()
+    LaunchedEffect(controller, savedSensors) { controller.refreshStorage() }
     BrandCard {
         Eyebrow(stringResource(Res.string.settings_storage), heading = true)
         val sizes = usage ?: return@BrandCard
@@ -262,8 +263,10 @@ private fun StorageCard(controller: SettingsController, infoButton: @Composable 
         StorageRow(stringResource(Res.string.storage_history_cache), sizes.historyCacheBytes, !clearing, controller::clearHistoryCache)
         StorageRow(stringResource(Res.string.storage_map_cache), sizes.mapCacheBytes, !clearing, controller::clearMapCache)
         StorageRow(stringResource(Res.string.storage_temporary), sizes.temporaryBytes)
-        OldFilesRow(controller, !clearing, infoButton)
-        RemovedFilesRow(controller, !clearing)
+        if (savedSensors) {
+            OldFilesRow(controller, !clearing, infoButton)
+            RemovedFilesRow(controller, !clearing)
+        }
         Caption(stringResource(Res.string.settings_storage_body), top = 4.dp)
     }
 }

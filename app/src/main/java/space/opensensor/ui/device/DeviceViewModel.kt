@@ -58,6 +58,7 @@ import space.opensensor.device.DeviceConfigSource
 import space.opensensor.device.SensorRecord
 import space.opensensor.device.UploadLink
 import space.opensensor.device.boundUploadLink
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.components.ScreenMessage
 
 data class DeviceUiState(
@@ -136,6 +137,7 @@ class DeviceViewModel @AssistedInject constructor(
     settings: AppSettings,
     knownDeviceDao: KnownDeviceDao,
     private val sensorInstallationDao: SensorInstallationDao,
+    private val database: DatabaseGate,
 ) : ViewModel() {
     private val repository = manager.controller(deviceAddress)
     private val enrolledDevice = knownDeviceDao.observeAll().map { devices -> devices.firstOrNull { it.address == deviceAddress } }
@@ -300,7 +302,7 @@ class DeviceViewModel @AssistedInject constructor(
     fun setAutoSync(enabled: Boolean) {
         val addr = uiState.value.address ?: return
         viewModelScope.launch {
-            repository.setAutoSync(addr, enabled)
+            if (!database.attempt { repository.setAutoSync(addr, enabled) }) return@launch
             localEvents.tryEmit(
                 ScreenMessage.Text(
                     if (enabled) {
@@ -360,8 +362,8 @@ class DeviceViewModel @AssistedInject constructor(
                 finishCompanion(addr, context.getString(R.string.msg_wake_no_link))
                 return@launch
             }
-            repository.setCompanionAssociation(addr, id)
-            finishCompanion(addr, context.getString(R.string.msg_wake_on), ok = true)
+            val saved = database.attempt { repository.setCompanionAssociation(addr, id) }
+            finishCompanion(addr, context.getString(if (saved) R.string.msg_wake_on else R.string.msg_wake_failed), ok = saved)
         }
     }
 
@@ -371,7 +373,7 @@ class DeviceViewModel @AssistedInject constructor(
         val addr = s.address ?: return
         viewModelScope.launch {
             companionPresence.disassociate(addr, s.known?.companionAssociationId)
-            repository.setCompanionAssociation(addr, null)
+            if (!database.attempt { repository.setCompanionAssociation(addr, null) }) return@launch
             localEvents.tryEmit(ScreenMessage.Text(context.getString(R.string.msg_wake_off)))
         }
     }

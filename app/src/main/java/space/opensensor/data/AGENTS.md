@@ -65,4 +65,5 @@ The shared `ArchiveCollector` plans and the shared `SyncEngine` downloads throug
   `ThingSourceMigrationTest`, `ThingPlaceMigrationTest` and `Migration7To8Test` cover the steps. There is no
   destructive fallback, `sensor_installation` cannot be made again.
 - Work that no screen started asks `DatabaseGate` before it reads Room (`tryOpen` in a worker, receiver or
-  service, `awaitOpen` at app start), and a flow collected in a ViewModel at launch goes through `whileOpen`.
+  service, `awaitOpen` at app start). Every DAO comes from `GatedDaos`, so a failed read brings the message by
+  itself. A ViewModel wraps a suspend DAO call in `DatabaseGate.attempt`.

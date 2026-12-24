@@ -46,7 +46,8 @@ import space.opensensor.strings.resources.tab_my_devices
  * `NavigationBackHandler`, which wins because handlers run last in, first out.
  *
  * While [database] cannot open, one message covers the app ([DatabaseProblemScreen]). From there the
- * person can go to Discover, which works without it. Every other page shows the message until it opens.
+ * person can go to Discover and Settings, which work without it. Every other page shows the message until
+ * it opens.
  *
  * [entries] supplies each platform's screens until they move to common. [bottomBar] defaults to
  * [ShellBottomBar].
@@ -82,8 +83,8 @@ fun AppShell(
             NavEntry(key, contentKey = built.contentKey, metadata = built.metadata) { current ->
                 val failed = notice.failed
                 when {
-                    current is DiscoverKey || notice.open -> entryProvider<NavKey> { latestEntries(nav) }(current).Content()
-                    failed != null -> DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain, onMap = null)
+                    current is DiscoverKey || current is SettingsKey || notice.open -> entryProvider<NavKey> { latestEntries(nav) }(current).Content()
+                    failed != null -> DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain)
                 }
             }
         }
@@ -102,7 +103,10 @@ fun AppShell(
 
     val failed = notice.failed
     if (failed != null && notice.coversApp) {
-        DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain, onMap = notice::showMap, modifier = modifier)
+        DatabaseProblemScreen(failed.problem, failed.retrying, notice.stillFailed, notice::tryAgain, modifier, onOpen = {
+            nav.select(it)
+            notice.uncover()
+        })
         return
     }
 

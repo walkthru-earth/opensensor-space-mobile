@@ -261,12 +261,22 @@ with it over Wi-Fi, and Bluetooth sync keeps working.
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It
 never deletes, renames or resets the file. A failure is one of three problems, a full phone (SQLite code 13, or
-less than 10 MiB free), a file from a newer app (its stored version, read without changing it) or anything else.
-Room opens the same instance again on a later try. Flows a screen collects go through `whileOpen`, which waits for
-the open and turns a later failed read into the same message, since an uncaught one ends the app on both phones.
-The janitor, index and derive start wait for it too, so nothing in the archive changes while it is closed
-(`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`, `DiscoverWithoutDatabaseTest`). The message
-is in `docs/screens.md`.
+less than 10 MiB free when nothing found damage), a file from a newer app (its stored version, read without
+changing it) or anything else. Room opens the same instance again on a later try.
+
+SQLite opens a file of zero bytes as a new and empty database. The gate stops before that when the phone had one,
+which Android sees by sensor files in the archive and iOS by the `receipts-imported` marker. It then shows the
+message for anything else and leaves the file as it is. A missing file opens as a new database without a message,
+as on a first start.
+
+Both apps read and write only through `GatedDaos`. Its flows go through `whileOpen`, which waits for the open and
+starts again after a failed read. Its suspend calls go through `run`, which closes the gate when one fails, does
+not touch the file while the gate is closed, and throws to the caller. So a page damaged outside the small tables
+brings the same message when it is first read. `HistorySeriesReader` and `CellTrackReader` call the index inside a
+flow, so they take the gate too. A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in
+its scope ends the app on both phones. The janitor, index and derive start wait for the gate, so nothing in the
+archive changes while it is closed (`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`,
+`DiscoverWithoutDatabaseTest`, `HistoryWithDamagedPagesTest`). The message is in `docs/screens.md`.
 
 What a person would lose with the database file, and where it comes back from:
 

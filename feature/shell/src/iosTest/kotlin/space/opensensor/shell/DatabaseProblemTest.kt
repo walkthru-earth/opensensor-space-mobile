@@ -73,7 +73,7 @@ class DatabaseProblemTest {
     }
 
     @Test
-    fun thePublicMapWorksAndEveryOtherPageShowsTheMessage() = runComposeUiTest {
+    fun thePublicMapWorksAndTheSensorsPageShowsTheMessage() = runComposeUiTest {
         show(DatabaseProblem.OTHER)
         onNodeWithText("See the public map").performScrollTo().performClick()
         waitForIdle()
@@ -86,5 +86,21 @@ class DatabaseProblemTest {
         onNodeWithText("Try again").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("the sensors").assertExists()
+    }
+
+    @Test
+    fun settingsOpensFromTheMessageAndFromTheBar() = runComposeUiTest {
+        show(DatabaseProblem.OTHER)
+        onNodeWithText("Settings").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("the settings").assertExists()
+        // The map never showed, so nothing was fetched on the way.
+        onNodeWithText("the map").assertDoesNotExist()
+        onNodeWithText("My devices").performClick()
+        waitForIdle()
+        onNodeWithText("Your saved sensors did not open").assertExists()
+        onNodeWithText("Settings").performClick()
+        waitForIdle()
+        onNodeWithText("the settings").assertExists()
     }
 }

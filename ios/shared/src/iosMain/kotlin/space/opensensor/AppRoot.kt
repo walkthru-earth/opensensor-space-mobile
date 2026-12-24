@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -33,7 +32,6 @@ import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.archive.IosExportSpace
 import space.opensensor.data.ble.TransportKind
-import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.debug.DebugController
@@ -95,6 +93,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.ShellBottomBar
 import space.opensensor.shell.TodayKey
+import space.opensensor.storage.DatabaseState
 import space.opensensor.today.TodayAction
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
@@ -138,7 +137,7 @@ private class DiscoverHolder(known: Flow<List<KnownRecord>>, linked: Flow<Set<St
             linked = linked,
             tiers = IosArchive.tiers,
             uploaded = IosArchive.index.observeUploadedThings(),
-            tracks = CellTrackReader(IosArchive.store, IosArchive.index, Dispatchers.Default),
+            tracks = IosArchive.tracks,
             nowNs = { (NSDate().timeIntervalSince1970 * 1e9).toLong() },
             metrics = { thing -> MetricCatalog.shared.observe(thing, IosArchive.index) },
         )
@@ -213,7 +212,7 @@ internal fun AppRoot(
     autoSync: AutoSyncSettings,
 ) {
     val scope = rememberCoroutineScope()
-    val settings = remember { SettingsController(scope, settingsRepository, IosArchive.storageControls, log = ::println) }
+    val settings = remember { SettingsController(scope, settingsRepository, IosArchive.storageControls, IosArchive.gate.state.map { it == DatabaseState.Open }, log = ::println) }
     val prefs by settings.prefs.collectAsState()
     // Off until the saved switch is read, so no request leaves the phone before then.
     val showPublic = prefs?.showPublicSensors == true
@@ -509,7 +508,7 @@ private class HistoryHolder(address: String, devices: DevicesBridge) : ViewModel
         templates = FileTemplates.SERVED,
         currentThing = if (wholePhone) things.map { it.lastOrNull() } else devices.known.map { devices.thingFor(address) },
         things = things,
-        trackWindow = CellTrackReader(IosArchive.store, IosArchive.index, Dispatchers.Default)::observeWindow,
+        trackWindow = IosArchive.tracks::observeWindow,
     )
 }
 

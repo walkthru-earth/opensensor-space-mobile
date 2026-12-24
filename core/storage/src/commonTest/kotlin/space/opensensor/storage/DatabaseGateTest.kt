@@ -88,4 +88,56 @@ class DatabaseGateTest {
         job.cancelAndJoin()
         assertEquals(DatabaseState.Failed(DatabaseProblem.OTHER), slow.state.value)
     }
+
+    @Test
+    fun aCallOpensFirstAndNeverRunsWhileClosed() = runTest {
+        var ran = 0
+        assertFailsWith<DatabaseNotOpenException> { gate.run { ran++ } }
+        assertFalse(gate.attempt { ran++ })
+        assertEquals(0 to 1, ran to opens.size, "only the first call tries, the person tries again")
+        broken = false
+        gate.tryOpen()
+        assertTrue(gate.attempt { ran++ })
+        assertEquals(1, ran)
+    }
+
+    @Test
+    fun aCallThatFailsLaterClosesTheGateAndReachesTheCaller() = runTest {
+        broken = false
+        assertFailsWith<Unreadable> { gate.run { throw Unreadable() } }
+        assertEquals(failed, gate.state.value)
+        gate.tryOpen()
+        assertFalse(gate.attempt { throw Unreadable() })
+        assertEquals(failed, gate.state.value)
+        gate.tryOpen()
+        assertFailsWith<IllegalArgumentException> { gate.attempt { throw IllegalArgumentException() } }
+        assertEquals(DatabaseState.Open, gate.state.value)
+    }
+
+    @Test
+    fun aFailureFromBeforeTheLastOpenDoesNotCloseIt() = runTest {
+        broken = false
+        val hold = CompletableDeferred<Unit>()
+        val slow = launch { gate.attempt { hold.await(); throw Unreadable() } }
+        runCurrent()
+        gate.attempt { throw Unreadable() }
+        assertTrue(gate.tryOpen())
+        hold.complete(Unit)
+        slow.join()
+        assertEquals(DatabaseState.Open, gate.state.value)
+    }
+
+    @Test
+    fun aFlowWaitsWhenACallInsideItFindsTheGateClosed() = runTest {
+        broken = false
+        var damaged = true
+        var rows = emptyList<Int>()
+        launch { rows = gate.whileOpen(flow { emit(gate.run { if (damaged) throw Unreadable() else 1 }) }).toList() }
+        runCurrent()
+        assertEquals(failed, gate.state.value)
+        damaged = false
+        gate.tryOpen()
+        runCurrent()
+        assertEquals(listOf(1), rows)
+    }
 }

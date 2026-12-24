@@ -55,6 +55,7 @@ import space.opensensor.strings.resources.database_other_body
 import space.opensensor.strings.resources.database_other_title
 import space.opensensor.strings.resources.database_safe
 import space.opensensor.strings.resources.database_still
+import space.opensensor.strings.resources.nav_settings
 
 /** What the shell shows while the phone's database is not open, over one [DatabaseGate]. */
 @Stable
@@ -62,8 +63,8 @@ internal class DatabaseNotice(
     private val gate: DatabaseGate,
     private val scope: CoroutineScope,
     private val readState: () -> DatabaseState,
-    private val readMapOnly: () -> Boolean,
-    private val writeMapOnly: (Boolean) -> Unit,
+    private val readUncovered: () -> Boolean,
+    private val writeUncovered: (Boolean) -> Unit,
 ) {
     /** A tap on Try again ran, so another failure is said out loud. */
     private var tapped by mutableStateOf(false)
@@ -71,8 +72,8 @@ internal class DatabaseNotice(
     val open: Boolean get() = readState() == DatabaseState.Open
     val failed: DatabaseState.Failed? get() = readState() as? DatabaseState.Failed
 
-    /** The message covers the whole app until the person asks for the map. */
-    val coversApp: Boolean get() = failed != null && !readMapOnly()
+    /** The message covers the whole app until the person asks for a page that works without them. */
+    val coversApp: Boolean get() = failed != null && !readUncovered()
 
     /** The last try was the person's own and did not help. */
     val stillFailed: Boolean get() = tapped && failed?.retrying == false
@@ -87,20 +88,20 @@ internal class DatabaseNotice(
         if (failed != null) scope.launch { gate.tryOpen() }
     }
 
-    fun showMap() = writeMapOnly(true)
+    fun uncover() = writeUncovered(true)
 
     fun onOpen() {
         tapped = false
-        writeMapOnly(false)
+        writeUncovered(false)
     }
 }
 
 @Composable
 internal fun rememberDatabaseNotice(gate: DatabaseGate): DatabaseNotice {
     val state = gate.state.collectAsState()
-    val mapOnly = rememberSaveable { mutableStateOf(false) }
+    val uncovered = rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val notice = remember(gate) { DatabaseNotice(gate, scope, { state.value }, { mapOnly.value }, { mapOnly.value = it }) }
+    val notice = remember(gate) { DatabaseNotice(gate, scope, { state.value }, { uncovered.value }, { uncovered.value = it }) }
     LaunchedEffect(gate) { gate.awaitOpen() }
     LaunchedEffect(notice.open) { if (notice.open) notice.onOpen() }
     LifecycleResumeEffect(notice) {
@@ -112,8 +113,8 @@ internal fun rememberDatabaseNotice(gate: DatabaseGate): DatabaseNotice {
 
 /**
  * The one message for saved sensors that cannot be read, the same on both apps. It says what the person
- * can do and that nothing was lost, and it never offers to delete or reset anything. [onMap] leads to
- * Discover, the one page that works without them, and is null where the bottom bar already does.
+ * can do and that nothing was lost, and it never offers to delete or reset anything. [onOpen] leads to
+ * Discover and Settings, the pages that work without them, and is null where the bottom bar already does.
  */
 @Composable
 internal fun DatabaseProblemScreen(
@@ -121,8 +122,8 @@ internal fun DatabaseProblemScreen(
     retrying: Boolean,
     stillFailed: Boolean,
     onTryAgain: () -> Unit,
-    onMap: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpen: ((TopTab) -> Unit)? = null,
 ) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
@@ -139,7 +140,10 @@ internal fun DatabaseProblemScreen(
                     if (stillFailed) BodyText(stringResource(Res.string.database_still), style = MaterialTheme.typography.bodyMedium)
                 }
                 PillButton(stringResource(Res.string.action_try_again), onClick = onTryAgain, enabled = !retrying, arrow = false)
-                if (onMap != null) OutlinePillButton(stringResource(Res.string.database_map), onClick = onMap)
+                if (onOpen != null) {
+                    OutlinePillButton(stringResource(Res.string.database_map), onClick = { onOpen(TopTab.DISCOVER) })
+                    OutlinePillButton(stringResource(Res.string.nav_settings), onClick = { onOpen(TopTab.SETTINGS) })
+                }
             }
         }
     }

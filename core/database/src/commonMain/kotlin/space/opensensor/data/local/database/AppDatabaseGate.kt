@@ -14,7 +14,9 @@ import space.opensensor.storage.DatabaseProblem
 /**
  * The [DatabaseGate] of [database], whose file is at [path]. Room opens the same instance again after a
  * failure, so every DAO taken from it works once a later try succeeds. [prepare] runs before each try.
- * [freeBytes] is what the volume has left. [alsoFails] names other errors that mean the rows are not ready.
+ * [freeBytes] is what the volume has left. [emptied] is true when the file has no bytes although this
+ * phone had a database, which SQLite would silently open as a new one. [alsoFails] names other errors
+ * that mean the rows are not ready.
  */
 fun databaseGate(
     database: AppDatabase,
@@ -22,10 +24,14 @@ fun databaseGate(
     freeBytes: () -> Long,
     log: (String) -> Unit,
     prepare: () -> Unit = {},
+    emptied: () -> Boolean = { false },
     alsoFails: (Throwable) -> Boolean = { false },
 ): DatabaseGate = DatabaseGate(
     open = { wholeFile ->
-        withContext(Dispatchers.IO) { prepare() }
+        withContext(Dispatchers.IO) {
+            prepare()
+            if (emptied()) throw DatabaseDamagedException()
+        }
         database.readOnce(wholeFile)
     },
     problemOf = { e -> withContext(Dispatchers.IO) { problemOf(e, path, freeBytes) } },
@@ -33,24 +39,29 @@ fun databaseGate(
     log = log,
 )
 
+/** The app's own checks found damage, where SQLite gave no error code. */
+internal class DatabaseDamagedException : IllegalStateException("the database is damaged")
+
 /** Opens the database and reads the small tables nothing can rebuild. [wholeFile] also checks every page. */
 private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnection { connection ->
     for (table in listOf("known_device", "thing_epoch", "thing_place", "sensor_installation")) {
         connection.usePrepared("SELECT * FROM $table") { while (it.step()) Unit }
     }
     if (wholeFile) {
-        connection.usePrepared("PRAGMA quick_check(1)") { check(it.step() && it.getText(0) == "ok") { "database is damaged" } }
+        connection.usePrepared("PRAGMA quick_check(1)") { if (!it.step() || it.getText(0) != "ok") throw DatabaseDamagedException() }
     }
 }
 
 /**
- * A full disk by SQLite's own code, or by a volume with less than [NEARLY_FULL_BYTES] left. The code is
- * only in the message. A newer file is recognised by its stored version.
+ * A full disk by SQLite's own code, or by a volume with less than [NEARLY_FULL_BYTES] left when nothing
+ * found damage. The code is only in the message. A newer file is recognised by its stored version.
  */
 internal fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
-    val codes = generateSequence(e) { it.cause }.take(CAUSES).mapNotNull { SQLITE_CODE.find(it.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull() }
+    val causes = generateSequence(e) { it.cause }.take(CAUSES)
+    val codes = causes.mapNotNull { SQLITE_CODE.find(it.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull() }
     return when {
         (storedVersion(path) ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
+        causes.any { it is DatabaseDamagedException } -> DatabaseProblem.OTHER
         codes.any { it and PRIMARY_CODE == SQLITE_FULL } -> DatabaseProblem.STORAGE_FULL
         codes.none { it and PRIMARY_CODE in DAMAGED } && freeBytes() < NEARLY_FULL_BYTES -> DatabaseProblem.STORAGE_FULL
         else -> DatabaseProblem.OTHER

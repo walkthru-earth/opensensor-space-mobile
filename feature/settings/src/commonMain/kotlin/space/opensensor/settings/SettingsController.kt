@@ -2,10 +2,12 @@ package space.opensensor.settings
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import space.opensensor.settings.AppPrefs
@@ -25,6 +27,8 @@ class SettingsController(
     private val repository: SettingsRepository,
     /** Null hides the Storage card. */
     private val storage: StorageControls? = null,
+    /** Whether the saved sensors can be read. The old and removed files need them, nothing else here does. */
+    savedSensors: Flow<Boolean> = flowOf(true),
     /** The host logger. Gets the operation and the exception class name, never a path or an id. */
     private val log: (String) -> Unit = {},
 ) {
@@ -40,6 +44,9 @@ class SettingsController(
     val clearing: StateFlow<Boolean> = _clearing.asStateFlow()
 
     val hasStorage: Boolean get() = storage != null
+
+    /** Whether the card offers the old and removed files. */
+    val savedSensorsOpen: StateFlow<Boolean> = savedSensors.stateIn(scope, SharingStarted.Eagerly, false)
 
     private val _removedFiles = MutableStateFlow(0)
 
@@ -148,6 +155,7 @@ class SettingsController(
             // Keep the last measurement.
             log("settings: storage usage failed: ${e::class.simpleName}")
         }
+        if (!savedSensorsOpen.value) return
         try {
             _removedFiles.value = controls.removedFiles()
         } catch (e: CancellationException) {
