@@ -22,6 +22,8 @@ kotlin {
             implementation(project(":ui:map"))
             api(project(":core:history"))
             api(project(":core:settings"))
+            // Latin digits for a typed number.
+            implementation(project(":core:units"))
             // The Thing Collection preview of the Cloud upload card (#266), built from the owner site
             // and the upload target only.
             implementation(project(":core:stac"))

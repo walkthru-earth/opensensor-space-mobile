@@ -37,6 +37,7 @@ import space.opensensor.device.resources.board_save
 import space.opensensor.device.resources.board_saved
 import space.opensensor.device.resources.board_settings_title
 import space.opensensor.device.resources.site_retry
+import space.opensensor.units.latinDigits
 
 /** Whether a board form may send now. */
 val DeviceConfigUiState.canEditBoard: Boolean get() = canEdit && !snapshot.syncRunning && board.supported == true && !board.working
@@ -73,7 +74,7 @@ fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAct
                 }
                 is FieldType.IntBetween -> OutlinedTextField(
                     value = value,
-                    onValueChange = { typed -> edit(typed.filter { it.isDigit() || it == '-' }) },
+                    onValueChange = { typed -> edit(latinDigits(typed).filter { it.isDigit() || it == '-' }) },
                     label = { Text(label) },
                     supportingText = { Text(stringResource(Res.string.board_range, type.min, type.max)) },
                     isError = value.isNotEmpty() && value.toIntOrNull()?.let { it in type.min..type.max } != true,

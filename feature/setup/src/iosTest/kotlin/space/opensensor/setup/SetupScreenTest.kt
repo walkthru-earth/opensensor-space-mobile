@@ -15,9 +15,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
@@ -313,5 +315,18 @@ class SetupScreenTest {
         waitForIdle()
         assertFalse(c.state.value.ackFailed)
         assertEquals(SetupPage.Step(StepId.WIFI), c.state.value.page, "one Next moves on once the bit is kept")
+    }
+
+    @Test
+    fun theSensorNameKeepsTheDigitsItWasTypedWith() = runComposeUiTest {
+        val port = FakePort()
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        val run = show(port, source, manifest = Plans.manifest(Plans.step("name")))
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Step(StepId.NAME), c.state.value.page)
+        onNode(hasSetTextAction()).performTextInput("غرفة ٢ ۳")
+        waitForIdle()
+        assertEquals("غرفة ٢ ۳", c.state.value.nickname)
     }
 }

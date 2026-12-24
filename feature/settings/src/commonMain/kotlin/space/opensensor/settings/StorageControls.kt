@@ -96,6 +96,18 @@ internal fun isoDate(epochDay: Long): String {
     return "$year-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
 }
 
+/** The UTC epoch day of a proleptic Gregorian date, null when there is no such day. */
+internal fun epochDayOf(year: Int, month: Int, day: Int): Long? {
+    if (month !in 1..12) return null
+    // Civil date to days (Howard Hinnant), the inverse of [civil]. A day the month does not have comes back as another date.
+    val y = year - if (month <= 2) 1L else 0L
+    val era = y.floorDiv(400L)
+    val yoe = y - era * 400
+    val doy = (153 * (if (month > 2) month - 3 else month + 9) + 2) / 5 + day - 1
+    val epochDay = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+    return epochDay.takeIf { civil(it) == Triple(year.toLong(), month.toLong(), day.toLong()) }
+}
+
 /** Year, month and day of a UTC epoch day. */
 private fun civil(epochDay: Long): Triple<Long, Long, Long> {
     // Days to civil date (Howard Hinnant), valid for every Long day the picker can return.

@@ -131,6 +131,7 @@ import space.opensensor.strings.resources.fm_rows_count
 import space.opensensor.strings.resources.nav_debug
 import space.opensensor.strings.resources.scan_files
 import space.opensensor.strings.text
+import space.opensensor.units.latinDigits
 import kotlin.time.Instant
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -378,7 +379,7 @@ private fun RawCard(state: DebugUiState, ready: Boolean, onSend: (String) -> Uni
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = hex,
-                onValueChange = { hex = it },
+                onValueChange = { hex = latinDigits(it) },
                 label = { Text(stringResource(Res.string.debug_raw_hex)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),

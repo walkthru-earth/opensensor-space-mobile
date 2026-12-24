@@ -33,4 +33,12 @@ class LatinDatePickerAndroidTest {
             assertTrue(shown.all { it != null && "2026" in it && !it.localDigits() }, "$shown")
         }
     }
+
+    @Test
+    fun aDateIsTypedInTheOrderOfThePhone() {
+        for ((tag, typed) in listOf("ar-EG" to "٢٤١٢٢٠٢٦", "en-US" to "12242026", "fa-IR" to "۲۰۲۶۱۲۲۴", "de-DE" to "24122026")) {
+            val format = TypedDateFormat.of(shortDatePattern(Locale.forLanguageTag(tag)))
+            assertEquals("2026-12-24", format.epochDay(format.digitsOf(typed))?.let(::isoDate), "$tag reads ${format.pattern}")
+        }
+    }
 }

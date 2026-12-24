@@ -17,6 +17,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:sync"))
             api(project(":ui:designsystem"))
+            // Latin digits for a typed raw command.
+            implementation(project(":core:units"))
             // The shared "N ago" formatter and its words.
             implementation(project(":ui:strings"))
             // Pretty printing of the status and config JSON.

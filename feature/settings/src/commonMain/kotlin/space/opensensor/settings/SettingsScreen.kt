@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -462,10 +463,15 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
             endMillis = shown?.let { it.toEpochDay * DAY_MS },
         )
     }
+    val formatter = remember { latinDatePickerFormatter() }
+    val title = @Composable { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) }
+    val typing = state.displayMode == DisplayMode.Input
+    // Apply with no dates means every date, so half a typed date must not reach it.
+    var typedComplete by rememberSaveable(typing) { mutableStateOf(true) }
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = !typing || typedComplete, onClick = {
                 val from = state.selectedStartDateMillis?.floorDiv(DAY_MS)
                 val to = state.selectedEndDateMillis?.floorDiv(DAY_MS) ?: from
                 onPick(if (from != null && to != null && from <= to) OldFilesRange(from, to) else null)
@@ -475,11 +481,15 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
             TextButton(onClick = { onPick(null) }) { Text(stringResource(Res.string.storage_old_files_all_dates)) }
         },
     ) {
-        DateRangePicker(state, dateFormatter = remember { latinDatePickerFormatter() }, title = { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) })
+        if (typing) {
+            DateRangeEntry(state, formatter, title, onComplete = { typedComplete = it })
+        } else {
+            DateRangePicker(state, dateFormatter = formatter, title = title)
+        }
     }
 }
 
-private const val DAY_MS = 86_400_000L
+internal const val DAY_MS = 86_400_000L
 
 @Composable
 private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onClear: (() -> Unit)? = null) {

@@ -8,6 +8,9 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import space.opensensor.units.latinDigits
+import java.time.chrono.IsoChronology
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -26,3 +29,8 @@ internal actual fun latinDatePickerFormatter(): DatePickerFormatter = object : D
     override fun formatDate(dateMillis: Long?, locale: CalendarLocale, forContentDescription: Boolean): String? =
         material.formatDate(dateMillis, locale, forContentDescription)?.let(::latinDigits)
 }
+
+@Composable
+internal actual fun localDatePattern(): String = shortDatePattern(LocalConfiguration.current.locales[0])
+
+internal fun shortDatePattern(locale: Locale): String = DateTimeFormatterBuilder.getLocalizedDateTimePattern(FormatStyle.SHORT, null, IsoChronology.INSTANCE, locale)

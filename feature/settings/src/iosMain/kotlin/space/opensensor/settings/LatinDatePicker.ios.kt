@@ -6,6 +6,9 @@ import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.SelectableDates
 import androidx.compose.runtime.Composable
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDateFormatterNoStyle
+import platform.Foundation.NSDateFormatterShortStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.canonicalLocaleIdentifierFromString
 import platform.Foundation.preferredLanguages
@@ -31,3 +34,10 @@ internal actual fun latinDatePickerFormatter(): DatePickerFormatter = object : D
     override fun formatDate(dateMillis: Long?, locale: CalendarLocale, forContentDescription: Boolean): String? =
         material.formatDate(dateMillis, locale, forContentDescription)?.let(::latinDigits)
 }
+
+@Composable
+internal actual fun localDatePattern(): String = NSDateFormatter().apply {
+    locale = NSLocale(NSLocale.preferredLanguages.first() as String)
+    dateStyle = NSDateFormatterShortStyle
+    timeStyle = NSDateFormatterNoStyle
+}.dateFormat

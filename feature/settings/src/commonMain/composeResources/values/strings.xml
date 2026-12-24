@@ -61,6 +61,12 @@
     <string name="storage_old_files_all_dates">All dates</string>
     <string name="storage_old_files_dates">%1$s to %2$s</string>
     <string name="storage_old_files_pick_dates">Choose dates</string>
+    <string name="storage_date_start">Start date</string>
+    <string name="storage_date_end">End date</string>
+    <string name="storage_date_wrong">Type the date as %1$s</string>
+    <string name="storage_date_not_allowed">This date is outside the saved files</string>
+    <string name="storage_date_order">The end date is before the start date</string>
+    <string name="storage_date_calendar">Show calendar</string>
     <string name="storage_removed_files">Removed files</string>
     <string name="storage_removed_files_again">Download again</string>
     <string name="storage_removed_files_confirm_title">Download removed files again?</string>

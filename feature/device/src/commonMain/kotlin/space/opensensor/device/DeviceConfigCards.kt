@@ -193,6 +193,7 @@ import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_hide
 import space.opensensor.strings.resources.msg_secret_needs_bluetooth
 import space.opensensor.strings.resources.perm_lan_body
+import space.opensensor.units.latinDigits
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** Shown for a value the device did not report. Never a made up default. */
@@ -305,7 +306,7 @@ fun PairingCard(state: DeviceConfigUiState, onSave: (PairingChoice) -> Unit, onR
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = pin,
-                onValueChange = { v -> if (v.length <= 6 && v.all { it.isDigit() }) pin = v },
+                onValueChange = { typed -> latinDigits(typed).let { v -> if (v.length <= 6 && v.all { it.isDigit() }) pin = v } },
                 label = { Text(stringResource(if (current == PairMode.FIXED) Res.string.pairing_new_pin else Res.string.pairing_pin)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -782,7 +783,7 @@ fun SensorIdentityCard(
         OutlinedTextField(
             value = serial,
             onValueChange = {
-                serial = it
+                serial = latinDigits(it)
                 source = STICKER_SOURCE_MANUAL
             },
             label = { Text(stringResource(Res.string.sensor_sticker)) },

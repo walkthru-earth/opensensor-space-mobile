@@ -175,7 +175,9 @@ the bottom bar and sheets mirror because layouts use start and end. Back and pag
 through `autoMirror`. Canvas charts keep time running left to right in both directions. Digits
 are Latin (0 to 9) in every language on both phones, dates, times and notifications included. A number
 goes into an Android string as `%1$s`, never `%1$d`, a date from an iOS formatter goes through
-`latinDigits` in `:core:units`, and `LatinDigitsLintTest` fails on a new mix. Both points need a phone check. How to add a language is in
+`latinDigits` in `:core:units`, and `LatinDigitsLintTest` fails on a new mix. A number field reads Latin,
+Arabic-Indic and Persian digits, its change handler passes the text through `latinDigits`. The old files dates have
+their own fields (`DateRangeEntry`), Material's read one set only. A passphrase, a name and a key stay as typed. Both points need a phone check. How to add a language is in
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 
