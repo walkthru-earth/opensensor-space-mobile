@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -155,6 +156,25 @@ class OldFilesDatesTest {
             rotate()
             assertEquals(listOf("03/12/2025", "04/12/2025"), fields())
             applyGives(typed, "day first")
+        }
+    }
+
+    /** One tap in the calendar is a start without an end, also over a range set before. */
+    @Test
+    fun aStartDatePickedInTheCalendarIsNoRangeYet() {
+        for (before in listOf(null, set)) {
+            dialog(before, days = 20_440L..20_452L) {
+                tap(hasText("December 25, 2025", substring = true) and hasClickAction())
+                applyGives(null, "$before, start only")
+                rotate()
+                applyGives(null, "$before, start only, rotated")
+                type()
+                assertEquals(listOf("12/25/2025", ""), fields())
+                applyGives(null, "$before, start only, typing")
+                calendar()
+                tap(hasText("December 26, 2025", substring = true) and hasClickAction())
+                applyGives(OldFilesRange(20_447, 20_448), "$before, both")
+            }
         }
     }
 
