@@ -10,7 +10,7 @@
 > - Built differently. Only the file details name the set bits of a bitmask column, no LIVE card does. The family names no
 >   scales, a scale comes from the template, the Collection or the registry.
 > - Not shown. A column's description and its group.
-> - Not true on the map now. The live Discover Collection names no scale, see
+> - On the map, the live Discover Collection names no scale, so PM2.5 and PM10 take the ones the app ships, see
 >   [scales in the feed](../../../devices-and-discovery.md#scales-in-the-feed).
 
 Part of [Metadata-driven app](README.md). 2026-11-17. Proposal, so names such as `PmsStatus`, `displayStepOf` and `Metrics.all` are of that day. Field names and fallbacks follow stac-opensensor [#16](https://github.com/walkthru-earth/stac-opensensor/pull/16).

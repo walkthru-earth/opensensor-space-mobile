@@ -165,9 +165,8 @@ an info button.
   with no change. Screen readers get one button named Time window, its state is the full window
   name, a double tap opens or folds it, and its actions pick the others. The chip row holds metrics only.
 - **Legend (Detailed and Developer, #189).** Bottom left, just above the sheet, a floating card with the
-  label and unit. The legend follows the scale the feed publishes for the property
-  (`opensensor:scale` on its `__mean` column, see the discover Collection below), never the
-  property id. A step scale shows one discrete, equal swatch per step (not a gradient), in the
+  label and unit. The legend follows the scale of the property, the published one or the one the app
+  ships when the Collection does not list the column ([Scales in the feed](#scales-in-the-feed)). A step scale shows one discrete, equal swatch per step (not a gradient), in the
   scale's `color_hint` colours, with its edges under the borders and the guideline border marked
   with an ink tick. Steps without colours take an even viridis ramp. The PM2.5 and PM10 scales
   are the WHO 2021 Air Quality Guidelines (PM2.5 15, 25, 37.5, 50, 75, PM10 45, 50, 75, 100, 150,
@@ -177,12 +176,11 @@ an info button.
   WHO colours in every window). Its info button explains the steps and cites "WHO global air
   quality guidelines, 2021". Any other step scale is titled "Published scale", marks its
   guideline "Guideline" and names its steps from the scale's own labels in the app's language.
-  A property without a scale, PM2.5 included, keeps the neutral viridis ramp stretched from the
+  A property without a scale keeps the neutral viridis ramp stretched from the
   5th to the 95th percentile of the cells in view, as the website does, shows those two values
   and says "No health scale published". Practice followed, Mazama Science "Qualitative display
   of air quality data", the South Coast AQMD accessible AQI scale, and the EPA Fire and Smoke
-  map (`CellScale` and `StepScale` in `:core:publicfeed`). What the live feed names now is under
-  [Scales in the feed](#scales-in-the-feed).
+  map (`CellScale` and `StepScale` in `:core:publicfeed`).
 - **Legend size.** Both legends are at most 270 dp wide. They take all the width but the one
   48 dp column of zoom and Near me beside them, and the attribution sits on its own line below,
   so it never narrows them.
@@ -301,8 +299,8 @@ identical on Android and iOS, and every one carries a spoken summary of its valu
   cells.
 - **Step names.** Colour never carries a step alone. The cell headline, each row of the
   cell list and each range row with a step scale name the step in text, the scale's own label in
-  the app's language. Discover reads that label from the scale the Collection names
-  (`opensensor:scale`), then the bundled registry. History and My devices read it from the metric's
+  the app's language. Discover reads that label from the property's scale
+  ([Scales in the feed](#scales-in-the-feed)), then the bundled registry. History and My devices read it from the metric's
   `HealthScale`, WHO or not, with any number of steps. The app keeps no copy of it.
 - **Range rows.** One row per other metric the cell reports, in dictionary order, grouped by
   category past five rows. Label and unit, a track for that metric's axis (zero to an edge
@@ -666,7 +664,7 @@ The feed is the OpenAQ aggregates collection on source.coop. Its root is
   only some resolutions never shows an empty map. `item_assets.data.table:columns` name `<id>__n`,
   `__mean`, `__min` and `__max` per property. The `__mean` column's `title` names the property
   for an id the app does not know, and its `opensensor:scale` is a key of the Collection's
-  `opensensor:scales`, the legend's step scale. A column without one gets the neutral ramp, and so does one whose
+  `opensensor:scales`, the legend's step scale. A listed column without one gets the neutral ramp, and so does one whose
   scale does not parse or breaks a bound (more than 12 steps, or an edge or guideline that is not
   finite or is beyond 1e9), which is dropped alone while the rest of the Collection stands. Only the
   first 64 entries of `opensensor:scales` are read, later ones are dropped the same way. The
@@ -676,7 +674,7 @@ The feed is the OpenAQ aggregates collection on source.coop. Its root is
 - `manifest.json` is the fallback when the Collection answers 404 or 403. Any other failure
   throws. It carries `as_of` (`YYYY-MM-DD`, the newest complete PM2.5 day) and `generation`,
   plus fields the phone ignores. `latest()` answers `FeedPartition(as_of, 0, generation)`. A
-  manifest feed gets the PM2.5 and PM10 WHO scales the app ships
+  manifest feed has no Collection, so it gets the PM2.5 and PM10 WHO scales the app ships
   (`DiscoverCollection.BUNDLED` names the registry's `who-2021-pm25` and `who-2021-pm10`, the same
   edges and colours as `WhoGuidelines`, held by tests, with the registry's step names). Either answer is kept for 5 minutes. Each body that
   parses is also kept, in memory and in the `BlockCache` under an `index-` name for the root, with
@@ -720,12 +718,18 @@ The feed is the OpenAQ aggregates collection on source.coop. Its root is
 
 #### Scales in the feed
 
-A property gets a step scale only when the Collection's `__mean` column names one. On 2026-12-24 the
-live `collection.json` (`as_of` 2026-10-08) lists the cells assets but has no `item_assets` and no
-`opensensor:scales`. So every property on the map, PM2.5 and PM10 included, draws on the neutral ramp,
-and Simple shows no moods, no mood strip and no peacock on Discover. The WHO parts of this page show
-again as soon as the Collection names the scales, with no app change. A feed read through
-`manifest.json` has them now, from `DiscoverCollection.BUNDLED`.
+`DiscoverCollection.describe` decides the scale of each property in this order.
+
+1. The published Collection lists the property's `__mean` column. Its word stands, for the scale and for
+   `opensensor:property`. A column listed without a scale has none and gets the neutral ramp.
+2. The Collection does not list it. The label is the title or the dictionary's, and the property and scale come
+   from the Collection the app ships (`DiscoverCollection.BUNDLED`). Its scale is used only when the feed's unit is
+   the unit of the scale's edges.
+3. Neither has a scale. The property keeps the neutral ramp. The app ships scales for PM2.5 and PM10 only.
+
+On 2026-12-24 the live `collection.json` (`as_of` 2026-10-08) lists the cells assets but has no `item_assets` and no
+`opensensor:scales`. So PM2.5 and PM10 show the WHO steps and moods by rule 2, in the day and the 7 day view, and
+the other metrics are neutral.
 
 **What we do not copy from the website.** The EOX Sentinel-2 cloudless basemap, whose licence
 restricts commercial use, and the deck.gl globe view. Some current website datasets also still
