@@ -16,6 +16,12 @@ object OpenAqFixture {
     const val STAC_CELLS = "openaq-aggregates-stac/cells/h3_res=5/data.parquet"
     const val STAC_UPDATED = "2026-10-09T03:00:00Z"
 
+    /**
+     * A trimmed copy of the live Collection as published on 2026-10-08. It has no `table:columns` and
+     * no `opensensor:scales`. Its cells asset at resolution 5 has the layout of [CELLS].
+     */
+    const val LIVE_COLLECTION = "openaq-aggregates-live/collection.json"
+
     // Resolution 5 cells, in h3_index order.
     const val CAIRO = 600076239138455551L
     const val LAGOS = 600537624926486527L

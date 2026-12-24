@@ -14,3 +14,10 @@ kotlin {
         }
     }
 }
+
+// LiveDiscoverScalesTest reads the trimmed live Collection, a test fixture of :core:publicfeed.
+val liveCollection = rootProject.layout.projectDirectory.file("core/publicfeed/src/commonTest/fixtures/openaq-aggregates-live/collection.json").asFile
+tasks.withType<Test>().configureEach {
+    systemProperty("registry.live.collection", liveCollection.absolutePath)
+    inputs.file(liveCollection).withPropertyName("liveCollection").withPathSensitivity(PathSensitivity.RELATIVE)
+}

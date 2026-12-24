@@ -43,7 +43,7 @@ interface SensorFamily {
      */
     fun rowChecks(template: BoardTemplate): List<RowCheck> = emptyList()
 
-    /** The feed properties this family knows, for a feed that has no Collection of its own. */
+    /** The feed properties this family knows, for each column the feed's Collection does not list. */
     val discoverColumns: List<DiscoverColumn> get() = emptyList()
 }
 

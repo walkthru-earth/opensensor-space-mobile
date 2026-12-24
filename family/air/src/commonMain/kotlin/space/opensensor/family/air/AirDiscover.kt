@@ -6,8 +6,8 @@ import space.opensensor.publicfeed.DiscoverCollection
 import space.opensensor.publicfeed.StepScale
 
 /**
- * The columns the air family ships for a feed that has no Collection yet (the OpenAQ
- * manifest feed), part of [DiscoverCollection.BUNDLED] once installed. It ties
+ * The columns the air family ships for a feed that has no Collection (the OpenAQ manifest feed) and
+ * for each column a published one does not list, part of [DiscoverCollection.BUNDLED] once installed. It ties
  * each feed property id the air family knows to its `opensensor:property`, so Discover labels it
  * from the property registry, and names the registry's WHO 2021 scales for PM2.5 and PM10. Their
  * edges, colours and step names come from the bundled scale registry, never from a copy here.
