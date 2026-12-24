@@ -402,7 +402,9 @@ second bottom bar. Each bottom bar tab keeps its own back stack (`docs/screens.m
 The map never asks for location at launch. It opens on the first of these that exists.
 
 1. The last viewed area (saved camera). Nothing is saved while the first fit is still pending
-   (`CameraRest.fitPending`), so a rotation or the next launch fits the region instead.
+   (`CameraRest.fitPending`), so a rotation or the next launch fits the region instead. The fit counts
+   as done once its view is seen, or once the person panned first. That view is known at once, so a
+   rotation within the 400 ms before it is saved comes back to it.
 2. A region from the phone's IANA time zone, using a bundled zone to bounding box table
    (`TimeZoneRegions`). This
    lands on the right country or metro for most people, and on a continent overview otherwise,

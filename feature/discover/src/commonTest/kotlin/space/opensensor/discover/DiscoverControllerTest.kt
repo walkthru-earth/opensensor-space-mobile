@@ -654,6 +654,22 @@ class DiscoverControllerTest {
     }
 
     @Test
+    fun aRotationInsideTheSaveDelayComesBackToTheView() = runTest {
+        val c = DiscoverController(backgroundScope, FakeFeed(), FakeGrid, MemoryPrefs(), "UTC", now = { 1_000L }, io = StandardTestDispatcher(testScheduler), countryAt = { null })
+        c.onPublicSensors(true)
+        settle()
+        val early = CameraRest(GeoBounds(-122.01, 36.99, -121.99, 37.01), zoom = 3.0, lat = 36.0, lng = -121.0, fitPending = true)
+        c.onCamera(early)
+        assertTrue(c.resumeStart() is StartView.Region, "the view before the fit is not kept")
+        // The map is built again at once, long before the 400 ms are over.
+        c.onCamera(early.copy(zoom = 6.25, lat = 37.0, lng = -122.0, fitPending = false))
+        assertEquals(StartView.Camera(SavedCamera(37.0, -122.0, 6.25)), c.resumeStart())
+        // The person's own pan right after the fit wins over it.
+        c.onCamera(early.copy(zoom = 9.0, lat = 38.0, lng = -120.0, fitPending = false))
+        assertEquals(StartView.Camera(SavedCamera(38.0, -120.0, 9.0)), c.resumeStart())
+    }
+
+    @Test
     fun aRealDailyCellIsJudgedAgainstThePartitionDateNotTheClock() = runTest {
         // Rows that ran to 8 Oct end at midnight UTC on 9 Oct. The phone reads them 98 hours later.
         val endOfDay = LocalDate(2026, 10, 9).toEpochDays() * 86_400_000L

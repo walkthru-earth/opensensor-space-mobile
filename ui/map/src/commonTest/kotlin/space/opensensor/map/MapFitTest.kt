@@ -2,11 +2,13 @@ package space.opensensor.map
 
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.maplibre.compose.camera.CameraPosition
@@ -48,19 +50,27 @@ class MapFitTest {
     }
 
     /** A map of [height] dp under Discover's insets. No camera fits when they leave no room. */
-    private inner class FakeMap(scope: TestScope, height: Int, movable: Boolean = true) {
+    private inner class FakeMap(scope: TestScope, height: Int, movable: Boolean = true, private val engineLags: Boolean = false, private val asked: CompletableDeferred<Unit>? = null) {
         private val views = MutableStateFlow(MapFit.View(size(height), START, wider))
         val camera get() = views.value.camera
         var fitted = false
         var movedAway = 0
+        var byHand = false
+
+        /** The camera of a command the engine did not carry out yet, with [engineLags]. */
+        var sent: CameraPosition? = null
 
         init {
             scope.backgroundScope.launch {
                 MapFit.whenRoom(
                     views = views,
                     due = { MapFit.due(town, movable, fitted, if (fitted) town else null) },
-                    cameraFor = { FITTED.takeIf { views.value.size.height > INSETS.dp } },
-                    move = ::moveTo,
+                    cameraFor = {
+                        asked?.await()
+                        FITTED.takeIf { views.value.size.height > INSETS.dp }
+                    },
+                    move = { if (engineLags) sent = it else moveTo(it) },
+                    byHand = { byHand },
                     onFitted = { fitted = true },
                     onMovedAway = {
                         movedAway++
@@ -71,6 +81,11 @@ class MapFitTest {
         }
 
         fun moveTo(camera: CameraPosition) = views.update { it.copy(camera = camera) }
+
+        fun panTo(camera: CameraPosition) {
+            byHand = true
+            moveTo(camera)
+        }
 
         /** A new height, with the [camera] the engine reports for it in the same view. */
         fun resize(height: Int, camera: CameraPosition = this.camera) {
@@ -136,6 +151,70 @@ class MapFitTest {
         map.resize(800)
         runCurrent()
         assertEquals(FITTED, map.camera)
+    }
+
+    @Test
+    fun aFitCountsOnlyOnceItsViewIsSeen() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true)
+        runCurrent()
+        assertEquals(FITTED, map.sent)
+        assertFalse(map.fitted, "the command is only sent")
+        // The insets settle the view a little before the fit lands.
+        map.moveTo(START.copy(center = Position(longitude = 10.0, latitude = 19.5)))
+        runCurrent()
+        assertFalse(map.fitted, "another view is not the fitted one")
+        map.moveTo(FITTED)
+        runCurrent()
+        assertTrue(map.fitted)
+    }
+
+    @Test
+    fun aFitTheEngineRoundsStillCountsAfterAWhile() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true)
+        runCurrent()
+        map.moveTo(FITTED.copy(zoom = FITTED.zoom - 0.5))
+        runCurrent()
+        assertFalse(map.fitted)
+        advanceTimeBy(MapFit.SEEN_MS + 1)
+        assertTrue(map.fitted)
+    }
+
+    @Test
+    fun aMapThatNeverMovedIsNotFittedHoweverLongItTakes() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true)
+        advanceTimeBy(MapFit.SEEN_MS * 3)
+        assertFalse(map.fitted)
+        map.moveTo(FITTED)
+        runCurrent()
+        assertTrue(map.fitted)
+    }
+
+    @Test
+    fun aPersonsPanWhileTheFitIsWorkedOutWins() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        val map = FakeMap(this, height = 800, asked = asked)
+        runCurrent()
+        map.panTo(SEARCHED)
+        runCurrent()
+        asked.complete(Unit)
+        runCurrent()
+        assertEquals(SEARCHED, map.camera)
+        assertTrue(map.fitted, "the view is the person's")
+        map.resize(700)
+        runCurrent()
+        assertEquals(SEARCHED, map.camera)
+    }
+
+    @Test
+    fun aPersonsPanBeforeTheFittedViewIsSeenIsTheirView() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true)
+        runCurrent()
+        map.panTo(SEARCHED)
+        runCurrent()
+        assertTrue(map.fitted)
+        map.resize(700)
+        runCurrent()
+        assertEquals(SEARCHED, map.camera)
     }
 
     private companion object {

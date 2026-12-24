@@ -280,11 +280,11 @@ class DiscoverController(
     }
 
     /**
-     * Where a map built again should start, the last camera that rested, else [DiscoverUiState.start].
+     * Where a map built again should start, the last camera it showed, else [DiscoverUiState.start].
      * A rotation rebuilds the map, and it should not fit the region again over the user's view. While
      * the first fit is pending no camera is saved, so the map built again fits the region.
      */
-    fun resumeStart(): StartView? = saved.camera?.let { StartView.Camera(it) } ?: _state.value.start
+    fun resumeStart(): StartView? = (lastView ?: saved.camera)?.let { StartView.Camera(it) } ?: _state.value.start
 
     /**
      * The user's own fixed Things, on every change of the host's list (#226). Each stands at the
@@ -310,8 +310,21 @@ class DiscoverController(
         _state.update { if (it.ownStatus == status) it else it.copy(ownStatus = status) }
     }
 
-    /** Called on every camera move. The read starts once the camera has rested for 400 ms. */
+    /** The last view the map showed, known before it is saved. */
+    private var lastView: SavedCamera? = null
+
+    /**
+     * The camera to come back to. Null before the first fit, when it is no view of the person's. Saved, it
+     * would open the map there after a rotation and on the next launch, and the region would never be fitted.
+     */
+    private fun viewOf(rest: CameraRest): SavedCamera? = if (rest.fitPending) null else SavedCamera(rest.lat, rest.lng, rest.zoom)
+
+    /**
+     * Called on every camera move. The read and the write to storage start once the camera has rested
+     * for 400 ms. [resumeStart] knows the view at once, so a rotation inside that time keeps it.
+     */
     fun onCamera(rest: CameraRest) {
+        viewOf(rest)?.let { lastView = it }
         this.rest.value = rest
     }
 
@@ -432,10 +445,8 @@ class DiscoverController(
     }
 
     private suspend fun load(r: CameraRest) {
-        // Before the first fit the camera is no view of the person's. Saved, it would open the map there
-        // after a rotation and on the next launch, and the region would never be fitted.
-        if (!r.fitPending) {
-            saved = saved.copy(camera = SavedCamera(r.lat, r.lng, r.zoom))
+        viewOf(r)?.let {
+            saved = saved.copy(camera = it)
             persist()
         }
         val zoomRes = ViewportCover.resolutionForZoom(r.zoom)
