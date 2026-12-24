@@ -94,8 +94,7 @@ Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ra
 
 - Update of a real install to database version 8 with the archive kept. A LAN token still stored as plain
   text is cleared and read again over paired Bluetooth. Then Clear History cache, and note how long History takes to
-  rebuild ([#420](https://github.com/walkthru-earth/opensensor-space-mobile/pull/420),
-  [#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)).
+  rebuild ([#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)).
 - A file with the lean columns, written by a real board, in Files, History and Today
   ([#423](https://github.com/walkthru-earth/opensensor-space-mobile/pull/423)).
 - A sync over a weak Bluetooth link. Read the READ window lines of the logcat tag `SyncEngine`, and see that a sync
@@ -118,9 +117,8 @@ Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ra
 - The share dialogs of [#429](https://github.com/walkthru-earth/opensensor-space-mobile/pull/429) by eye. Its
   upload and Moving steps are in the list below.
 
-Not a phone check, but also unproven on 2026-12-24. No `v*` tag has run through `release.yml`, no scheduled run of the two
-nightly iOS workflows is recorded, and the retry of an unstarted iOS job has not been seen on a real run
-([build-and-release.md](build-and-release.md#releases)).
+Not a phone check, but also unproven on 2026-12-24. No `v*` tag has run through `release.yml`, and no scheduled run
+of the two nightly iOS workflows is recorded ([build-and-release.md](build-and-release.md#releases)).
 
 Other checks owed, with no open issue of their own.
 

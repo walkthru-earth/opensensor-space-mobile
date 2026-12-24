@@ -126,8 +126,7 @@ Kotlin is not scanned, because CodeQL extracts Kotlin only from a traced Gradle 
 
 A green run and the local gates are the acceptance evidence. CodeRabbit reviews pull requests, without the
 tests, fixtures and copied files that `.coderabbit.yaml` leaves out.
-Run `./ios/tests/verify-native.sh` for the native host checks. No host or simulator gate qualifies
-phone radio, screen-off collection or board behavior.
+Run `./ios/tests/verify-native.sh` for the native host checks.
 
 ## Build JDK
 
@@ -208,12 +207,8 @@ current feature scope and simulator versus phone qualification.
 
 ### GitHub Actions iOS validation
 
-Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks. The device
-Release build and the Swift simulator run have their own nightly workflows. The validation job runs on
-pushes, pull requests and manual dispatch, so its check is present if made required in a
-branch ruleset. Changes to `docs/` or Markdown alone start no run. The workflow
-uses read-only repository permissions and cancels an older run only on a pull request. Validation needs
-no Apple account, provisioning profile or signing secret.
+Keep one `iOS native validation` job in `verify.yml`, alongside the Linux checks. It needs no Apple account,
+provisioning profile or signing secret.
 
 The project's chosen validation toolchain is **Xcode 27.2 / iOS 27.2 SDK** for every
 run, including PRs. Pin the installed release explicitly, not the image default (27.1). The `xcode-27` image is
@@ -229,25 +224,18 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 | Explicit Xcode 27.2 through `DEVELOPER_DIR` | Avoids the runner's moving default and pre-release Xcode installations. |
 | Temurin, version read from `gradle/gradle-daemon-jvm.properties`, + repository Gradle wrapper | Uses the same Java major as Linux CI and local builds, and keeps the project's pinned Gradle distribution. |
 | `setup-gradle` with `cache-provider: external`, Gradle home through `actions/cache` | `setup-gradle` validates the wrapper and the job caches `~/.gradle/caches` and `~/.gradle/wrapper` itself, with a restore key, so a build file change starts from the previous entry (see CI caches). Do not also enable Gradle caching in `setup-java`. |
-| Separate `~/.konan` cache | Reuses the native compiler, its dependencies and the compiler caches of every linked library, keyed by architecture, Xcode, Kotlin and the version catalog (see CI caches). No DerivedData cache. |
 | Two Gradle workers | Limits simultaneous native compilation on the standard runner's 7 GB RAM. |
 | `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation, Bluetooth GATT queue and refused bond checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
-| `verifyIos` | Runs the simulator tests of every shared module (every `:core`, `:family`, `:ui` and `:feature` module and `:ios:shared`), compiles the `iosMain`, `appleMain` and `nativeMain` metadata, and links the Debug framework. |
 | Xcode Debug simulator build | Compiles Swift adapters, app entry point and the Compose framework through the existing direct-integration build phase. |
 | Xcode Release device build, signing disabled, own workflow, nightly, and as an archive on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. See [iOS archive](#ios-archive). |
 
-The shared Xcode scheme has one hostless Swift Testing target, `OpenSensorTests`, which runs the
-`verify-native.sh` checks on a simulator. `verify.yml` only compiles it, and `ios-swift-tests.yml` runs
-it nightly through the scheme of the same name. Do not substitute `xcodebuild test` for the Kotlin
-simulator tests or claim native UI test coverage. Give each test action an explicit installed
-simulator destination and preserve its result bundle. No simulator result qualifies device
-Bluetooth, Bonjour, permission prompts or background behavior.
+Do not substitute `xcodebuild test` for the Kotlin simulator tests or claim native UI test coverage. Give each
+test action an explicit installed simulator destination and preserve its result bundle.
 
-Successful validation uploads a zipped simulator `.app`; install it only on an
-ARM64 simulator. Completed and failed builds attempt to upload toolchain/build
+Successful validation uploads a zipped simulator `.app`. Install it only on an ARM64 simulator, and check that the
+run is of the commit you want. Completed and failed builds attempt to upload toolchain/build
 logs, zipped `.xcresult` bundles, and Kotlin HTML/XML test reports, retained for 14
 days. Zipping Apple bundles preserves their executable permissions and bundle layout.
-The unsigned device product is a compile check, not an iPhone download.
 
 Check the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
 and [Kotlin compatibility matrix](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
@@ -257,12 +245,6 @@ the pinned Xcode disappears from the hosted image. The Xcode pin, the Gradle pin
 `gradle/libs.versions.toml`) can sit above the range that matrix lists for the pinned Kotlin
 (`kotlin`). Passing project builds do not extend the vendor's published compatibility range, so
 reassess compatibility during each toolchain update.
-
-The workflow follows JetBrains' [KMP CI guidance](https://kotlinlang.org/docs/multiplatform/github-actions-for-kmp.html)
-and [direct Xcode integration](https://kotlinlang.org/docs/multiplatform/multiplatform-direct-integration.html).
-Its cache choice follows the [Gradle action documentation](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md).
-Local checks use the Xcode version actually installed on the developer's Mac;
-record hosted results separately against the run's exact commit.
 
 ### iOS archive
 
@@ -388,7 +370,8 @@ accounts and no analytics or crash reporting of its own. Google's sticker scanne
 | iOS files | none | none in the release. The dSYMs of an unsigned archive stay as a workflow artifact, see [iOS archive](#ios-archive) |
 | Release | the pre-release "Latest Android build (rolling)", replaced in place | permanent, marked as the latest release |
 
-Both also carry the gzipped R8 mapping, `SHA256SUMS.txt` and signed build provenance. The APK holds
+Both also carry the gzipped R8 mapping and `SHA256SUMS.txt`. The APK and the AAB have signed build provenance, the
+mapping has none. The APK holds
 `arm64-v8a` and `armeabi-v7a`. The `versionCode` is the number of the `release.yml` run, so it only grows
 across both kinds. On a tag one Gradle run builds the APK and the AAB, so they share the commit,
 `versionCode`, signing key and R8 mapping, and pass the same scans. A rolling APK does not wait for the
@@ -432,10 +415,6 @@ removes the APK and mapping of older builds. Never point `latest` at another com
 built from. GitHub refuses a tag on a commit whose workflow files differ from the default branch when the token has no
 workflow permission ([rules](https://docs.github.com/en/rest/releases/releases#create-a-release)).
 
-The release notes also describe the iOS scope and link to the simulator app of the `verify` workflow. Match
-the commit of that run before downloading it. A simulator ZIP is not a signed iPhone app, and an unsigned
-archive is not a TestFlight release. An Android release says nothing about the iOS validation of its commit.
-
 ### Check a downloaded release
 
 ```sh
@@ -458,10 +437,11 @@ The upload is by hand. A store cannot take a file back, so do it only in this or
    while publishing can leave a release with some files missing or old, although the AAB is there.
 
    ```sh
-   gh run list --repo walkthru-earth/opensensor-space-mobile --workflow release.yml --branch v1.2.0 --limit 1
+   gh run list --repo walkthru-earth/opensensor-space-mobile --workflow release.yml --branch v1.2.0 --limit 1 \
+     --json status,conclusion
    ```
 
-   It must say `completed` and `success`.
+   It must say `completed` and `success`. An empty list means that the tag has no run.
 2. Download that release into a new folder and run the [check above](#check-a-downloaded-release). Every file
    in `SHA256SUMS.txt` must be there and match, and the AAB must pass `gh attestation verify`.
 3. Upload that same `.aab` to internal testing in Play Console, and keep the folder with its mapping.
@@ -479,11 +459,8 @@ whose APK a store can take. `:app:assembleRelease`, the rolling APK, a Debug arc
 not run it. A set value that is not an https address on a public host name fails every build. The check reads
 only the form of the address, not whether the page is live.
 
-Before the first store release the owner still has to publish the policy, open the store accounts and decide on the
-publisher, the signing key and the sticker scanner. An R8 build also has to pass on a phone
-([above](#release-build-optimization-r8)). The full list, in order, is in
-[store-compliance.md](store-compliance.md#owner-steps-in-order). For iOS the signing and upload job does not
-exist yet.
+What else the owner has to do before a store release is in
+[store-compliance.md](store-compliance.md#owner-steps-in-order).
 
 ### Signing key
 
@@ -611,7 +588,7 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
 - **No bundled readings.** `:app:checkNoCellsFeedShipped` runs in `verify`. It fails when the merged
   release assets hold a Parquet file with an `h3_index` column, so no reading for the Discover map,
   real or made up, can ship. `tools/check_no_cells_feed.py` scans the debug and release APKs, the
-  Debug simulator app that CI offers for download and the iOS Release app the same way.
+  AAB of a tag, the Debug simulator app that CI offers for download and the iOS Release app the same way.
 
 ## Bundled places
 
