@@ -228,6 +228,7 @@ class ConcurrentArchiveTest {
             dao,
             ListCursors.None,
             sources,
+            { error("a listing alone derives nothing") },
             WallClock.System,
         )
 

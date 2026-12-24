@@ -223,7 +223,7 @@ a held file is never marked removed. On a full disk the file can go before its m
 right after that delete, the janitor drops the record of the missing file at the next start, and the next
 whole LIST downloads the file again when the sensor still has it. Cancellation is honoured between files only. Each file's steps, from the record check to the re-adopt check, run under
 `NonCancellable`. The derived days of the removed files are rebuilt after, also when the caller was
-cancelled (`HistoryDeriver.deriveStale` on both phones, which also visits a thing whose files all
+cancelled (`HistoryDeriver.deriveAfterRemoval` on both phones, which also visits a thing whose files all
 went, so its stale day files are removed). A rebuild that
 throws is logged and reported as `rebuildFailed`, the files stay removed. The report counts
 removed, kept (no longer old, changed, gone already or unreadable), failed and `mayReturn`, the files that

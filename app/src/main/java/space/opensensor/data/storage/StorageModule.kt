@@ -23,6 +23,7 @@ import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
+import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.net.BlockCache
 import space.opensensor.net.DiskBlockStore
@@ -180,6 +181,7 @@ object StorageModule {
         quota: DerivedQuota,
         coordinator: DeviceCoordinator,
         deriver: HistoryDeriver,
+        cursors: ListCursors,
         @IoDispatcher io: CoroutineDispatcher,
     ): StorageJanitor = StorageJanitor(
         roots = roots,
@@ -194,6 +196,7 @@ object StorageModule {
         coordinator = coordinator,
         log = { Log.i("StorageJanitor", it) },
         keepDays = deriver::keepDaysOf,
+        cursors = cursors,
     )
 
     /** The shared order of the History passes (#100). It logs class names only, never paths or thing ids. */

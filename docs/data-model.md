@@ -421,8 +421,8 @@ deleted, since opening a partial rewrites its meta. The 30 day sweep re-lists un
 starts during the sweep keeps its partial. A record whose file is missing from the same listing is dropped when opening
 the file says that nothing is there, and kept on any other error. The rows of one sensor go in batches of 500, each
 in one transaction. Before they go, their days are marked as waiting, so what History shows for them stays
-([history pipeline](history-pipeline.md)). The next whole LIST, which a sync asks for
-at least once a day, then downloads the file again when the sensor still has it. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
+([history pipeline](history-pipeline.md)). The saved list cursor
+of that sensor is set due, so its next sync takes a whole LIST and downloads the file again when the sensor still has it. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
 
 ### Quotas and memory pressure (#61)
 

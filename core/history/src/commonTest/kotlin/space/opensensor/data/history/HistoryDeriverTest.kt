@@ -115,6 +115,9 @@ class HistoryDeriverTest {
             upsert(day)
         }
         override suspend fun putRecords(days: List<DerivedDayRecord>) = days.forEach(::upsert)
+        override suspend fun replaceSignature(day: DerivedDayRecord, marked: DerivedDayRecord) {
+            if (get(day.thing, day.epochDay)?.sourceSignature == day.sourceSignature) upsert(marked)
+        }
         override suspend fun delete(thing: String, epochDay: Long) {
             dropBuckets(thing, epochDay)
             rows.removeAll { it.thing == thing && it.epochDay == epochDay }
@@ -797,20 +800,82 @@ class HistoryDeriverTest {
         }
     }
 
+    /** Files 0930 and 1000 of one day, the first gone from the phone and swept. */
+    private suspend fun Rig.lostOne(): List<Bucket> {
+        val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+        put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+        assertEquals(1, deriver.deriveStale().daysRebuilt)
+        store.files.remove(gone.key)
+        assertEquals(1, sweep().dropped)
+        return days.buckets.toList()
+    }
+
+    private fun Rig.names() = index.rows.value.mapTo(HashSet()) { it.name }
+
+    @Test
+    fun newReadingsBuildTheDayOnceTheSensorNoLongerHasItsMissingRecording() = runTest {
+        for (pass in listOf("pass", "export")) {
+            withRig(Rig()) {
+                val averages = lostOne()
+                put("thing=$thing/year=2026/month=09/day=17/data_1100.parquet", board, 3, syncedAt = Long.MAX_VALUE)
+                // The sensor still names it, so it is fetched again and the day waits.
+                deriver.releaseUnlisted(thing, names() + "thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+                assertEquals(pass, averages, days.buckets)
+
+                deriver.releaseUnlisted(thing, names())
+                assertEquals(pass, 1, if (pass == "pass") deriver.deriveStale().daysRebuilt else deriver.ensureDailyFiles())
+                assertEquals(pass, deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                assertEquals(pass, 2, days.rows.single().sourceFiles)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun aDayWithoutNewReadingsKeepsItsLastCopyWhenTheSensorLostTheRecording() = runTest {
+        withRig(Rig()) {
+            val averages = lostOne()
+            deriver.releaseUnlisted(thing, names())
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(averages, days.buckets)
+            assertEquals(2, days.rows.single().sourceFiles)
+        }
+    }
+
+    /** As before, a removal in Settings that leaves a day with no recording takes its averages too. */
+    @Test
+    fun aRemovalThatEmptiesAWaitingDayDropsIt() = runTest {
+        withRig(Rig()) {
+            val averages = lostOne()
+            val left = index.rows.value.single()
+            assertEquals(0, deriver.deriveAfterRemoval(mapOf(thing to setOf(SEP_17))).daysRebuilt)
+            assertEquals(averages, days.buckets)
+
+            index.remove(left.key)
+            store.files.remove(left.key)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(1, deriver.deriveAfterRemoval(mapOf(thing to setOf(SEP_17))).daysRebuilt)
+            assertTrue(days.rows.isEmpty())
+            assertTrue(days.buckets.isEmpty())
+            assertFalse(isDayFile(SEP_17))
+        }
+    }
+
     /** An app update can open a row for a new index pass, and then it no longer says which days it is on. */
     @Test
-    fun aMissingRecordingWithoutATimeKeepsTheDaysThatCountedMoreFiles() = runTest {
+    fun aMissingRecordingWithoutATimeHoldsNoDay() = runTest {
         withRig(Rig()) {
             val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
             put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
             assertEquals(1, deriver.deriveStale().daysRebuilt)
-            val averages = days.buckets.toList()
             index.put(gone.copy(indexedAtEpochMs = null, utcRows = null, firstUtcNs = null, lastUtcNs = null))
             store.files.remove(gone.key)
 
             assertEquals(1, sweep().dropped)
-            assertEquals(0, deriver.deriveStale().daysRebuilt)
-            assertEquals(averages, days.buckets)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertEquals(1, days.rows.single().sourceFiles)
         }
     }
 

@@ -71,6 +71,8 @@ class StorageJanitor(
      * passes `HistoryDeriver.keepDaysOf` of `:core:history`. When it throws, the records stay.
      */
     private val keepDays: suspend (List<ArchiveRecord>) -> Unit,
+    /** Where each station's incremental list left off. A station that lost a file lists in full next time. */
+    private val cursors: ListCursors = ListCursors.None,
 ) {
     private val pruned: PrunedFiles get() = coordinator.pruned
 
@@ -221,6 +223,8 @@ class StorageJanitor(
             val dropped = index.removeAll(thing, gone(thing, gone.toList(), count = false))
             report = report.copy(dropped = report.dropped + dropped)
         }
+        // The next sync takes a whole listing, which fetches the file again or says that the sensor lost it too.
+        cursors.get(thing)?.let { cursors.put(it.copy(wholeAtEpochMs = 0L)) }
     }
 
     /**

@@ -128,6 +128,7 @@ private class GatedDerivedDayDao(private val dao: DerivedDayDao, private val gat
     override suspend fun get(thing: String, epochDay: Long): DerivedDay? = gate.read { dao.get(thing, epochDay) }
     override suspend fun upsert(day: DerivedDay) = gate.write { dao.upsert(day) }
     override suspend fun upsertAll(days: List<DerivedDay>) = gate.write { dao.upsertAll(days) }
+    override suspend fun replaceSignature(thing: String, epochDay: Long, expected: String, signature: String) = gate.write { dao.replaceSignature(thing, epochDay, expected, signature) }
     override suspend fun delete(thing: String, epochDay: Long) = gate.write { dao.delete(thing, epochDay) }
     override fun observeCount(): Flow<Int> = gate.whileOpen(dao.observeCount())
     override suspend fun things(): List<String> = gate.read { dao.things() }

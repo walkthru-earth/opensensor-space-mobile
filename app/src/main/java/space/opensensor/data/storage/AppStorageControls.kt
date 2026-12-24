@@ -53,7 +53,7 @@ class AppStorageControls @Inject constructor(
         tree = tree,
         writers = coordinator,
         io = io,
-        afterRemoval = { days -> deriver.deriveStale(days.keys) },
+        afterRemoval = { days -> deriver.deriveAfterRemoval(days) },
         log = { Log.i(TAG, it) },
         isDiskFull = ::isDiskFull,
     )

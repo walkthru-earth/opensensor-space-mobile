@@ -139,7 +139,8 @@ The run sends the zero cursor, which asks for a whole listing and a first cursor
 - `ls` is 0 (no card) or differs from the saved cursor's mount epoch (a new or reformatted card)
 - this phone holds no file of the station, for example after the archive was cleared
 - the audit is due, 24 h after the last whole listing, on the tenth run since it, or when the
-  phone clock went back before it (`AUDIT_INTERVAL_MS`, `AUDIT_EVERY_SYNCS`)
+  phone clock went back before it (`AUDIT_INTERVAL_MS`, `AUDIT_EVERY_SYNCS`). `StorageJanitor` makes it due
+  for a sensor whose file is missing on the phone
 
 A reply flagged `full` counts as a whole listing too, since the board walked everything. `ERROR`
 11 is firmware without `LIST_SINCE`, and the run sends plain `LIST`. `ERROR` 1 on a saved cursor

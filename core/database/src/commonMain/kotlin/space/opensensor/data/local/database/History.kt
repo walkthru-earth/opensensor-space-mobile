@@ -122,6 +122,9 @@ interface DerivedDayDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(days: List<DerivedDay>)
 
+    @Query("UPDATE derived_day SET sourceSignature = :signature WHERE thing = :thing AND epochDay = :epochDay AND sourceSignature = :expected")
+    suspend fun replaceSignature(thing: String, epochDay: Long, expected: String, signature: String)
+
     @Query("DELETE FROM derived_day WHERE thing = :thing AND epochDay = :epochDay")
     suspend fun delete(thing: String, epochDay: Long)
 

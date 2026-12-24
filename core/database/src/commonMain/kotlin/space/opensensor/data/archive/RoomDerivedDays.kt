@@ -24,6 +24,9 @@ class RoomDerivedDays(private val bucketDao: MetricBucketDao, private val dayDao
 
     override suspend fun putRecords(days: List<DerivedDayRecord>) = dayDao.upsertAll(days.map { it.toEntity() })
 
+    override suspend fun replaceSignature(day: DerivedDayRecord, marked: DerivedDayRecord) =
+        dayDao.replaceSignature(day.thing, day.epochDay, day.sourceSignature, marked.sourceSignature)
+
     override suspend fun delete(thing: String, epochDay: Long) {
         bucketDao.replaceDay(thing, epochDay * SECONDS_PER_DAY, emptyList())
         dayDao.delete(thing, epochDay)

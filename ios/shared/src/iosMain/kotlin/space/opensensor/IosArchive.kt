@@ -272,7 +272,7 @@ internal object IosArchive {
             tree = IosStorageTree(),
             writers = coordinator,
             io = Dispatchers.IO,
-            afterRemoval = { deriver.deriveStale() },
+            afterRemoval = { deriver.deriveAfterRemoval(it) },
             log = ::println,
             isDiskFull = ::isDiskFull,
         )
@@ -282,7 +282,7 @@ internal object IosArchive {
     private val derivedAtomic by lazy { IosAtomicFiles("$base/${AtomicFiles.TEMP_DIR}") }
     private val derivedStore by lazy { DerivedStore.of(roots, derivedAtomic) }
     private val janitor by lazy {
-        StorageJanitor(roots, IosStorageTree(), store, index, Dispatchers.IO, log = ::println, quota = derivedQuota, coordinator = coordinator, keepDays = { deriver.keepDaysOf(it) })
+        StorageJanitor(roots, IosStorageTree(), store, index, Dispatchers.IO, log = ::println, quota = derivedQuota, coordinator = coordinator, keepDays = { deriver.keepDaysOf(it) }, cursors = cursors)
     }
 
     /**
@@ -299,6 +299,9 @@ internal object IosArchive {
     suspend fun recordClockAnchor(thing: String, boot: String, utcNs: Long, monotonicUs: Long) {
         deriver.persistClockAnchor(thing, boot, utcNs, monotonicUs)
     }
+
+    /** Tells History what a whole listing of [thing] named, see `HistoryDeriver.releaseUnlisted`. */
+    suspend fun releaseUnlisted(thing: String, listed: Set<String>) = deriver.releaseUnlisted(thing, listed)
 
     /**
      * The daily export's listing (#301), the same steps as Android. One derive pass builds every day
@@ -357,7 +360,7 @@ internal object IosArchive {
  */
 fun sharedSensorSync(): SensorSync {
     IosArchive.startIndexRepair()
-    return SensorSync(IosArchive.store, IosArchive.index, Dispatchers.Default, Dispatchers.Main, recordClockAnchor = IosArchive::recordClockAnchor, developer = { settingsRepository.current().detailLevel.developer }, budget = IosArchive.budget, coordinator = IosArchive.coordinator, cursors = IosArchive.cursors, sources = IosArchive.sources)
+    return SensorSync(IosArchive.store, IosArchive.index, Dispatchers.Default, Dispatchers.Main, recordClockAnchor = IosArchive::recordClockAnchor, developer = { settingsRepository.current().detailLevel.developer }, budget = IosArchive.budget, coordinator = IosArchive.coordinator, cursors = IosArchive.cursors, sources = IosArchive.sources, onWholeListing = IosArchive::releaseUnlisted)
 }
 
 /** `Library/Caches` of this app. */
