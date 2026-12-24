@@ -132,5 +132,7 @@ with no steps), up to attempt 3. It never reruns a job that ran a step. Two iOS 
 by hand only, the unsigned device Release build (`ios-device-release.yml`, also required by a `v*`
 tag release) and the Swift tests on a simulator (`ios-swift-tests.yml`). Pull requests and `main`
 compile the Swift tests and run the same checks on the Mac host.
-A change that only touches `docs/**` or Markdown starts no CI run (`paths-ignore`). Rerun the job, or run `./gradlew --no-daemon verify` and
+A change that only touches `docs/**` or Markdown starts no CI run and, after the first push of its branch,
+no pre-push `verify`. `docs/privacy-policy.md` and files under `composeResources/` do start both (`paths` in
+`verify.yml`). Rerun the job, or run `./gradlew --no-daemon verify` and
 `verifyIos` locally before calling a change broken.

@@ -1,6 +1,7 @@
 # Git hooks, versioned. One-time setup per clone:  tools/setup-hooks.sh   (needs `pre-commit`:
 # brew install pre-commit / pipx install pre-commit). Then every commit runs the fast checks below
-# and every push runs the full `./gradlew verify` gate that AGENTS.md requires before a commit.
+# and every push runs the full `./gradlew verify` gate that AGENTS.md requires before a commit, except a
+# later push of a branch that changes only documents without a test (tools/docs_only_push.py).
 #
 # pre-commit stage (seconds): whitespace/EOL hygiene, YAML/JSON/TOML syntax, no large or secret files,
 #   secret scan (gitleaks — the LAN token and Wi-Fi PSK must never land in the repo), ktlint format+lint
@@ -55,8 +56,8 @@ repos:
 
       - id: gradle-verify
         name: ./gradlew verify (lint + build + host tests, plus iOS tests on a Mac)
-        entry: ./gradlew --no-daemon -q verify
-        language: system
+        entry: tools/hooks/verify.sh
+        language: script
         pass_filenames: false
         always_run: true
         stages: [pre-push]

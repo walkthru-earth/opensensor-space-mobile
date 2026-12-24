@@ -37,6 +37,7 @@ tools/setup-hooks.sh
 ```
 
 The commit hook checks formatting, ktlint and secrets. The push hook runs the same `verify`.
+It skips it only for a later push of a branch that changes nothing but documents without a test.
 
 `verify` runs the iOS checks too when Xcode 27 is installed. Without Xcode it skips them and prints a
 notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` to skip them without it.
