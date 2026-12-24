@@ -51,7 +51,7 @@ Rules that hold across modules.
 - `ManifestPermissionsTest` (app) and `IosBundleGateTest` (ios/shared, simulator) fail on any
   manifest or bundle entry the enabled kinds do not declare in `PlatformNeedsTable`, and on any
   declared entry that is missing.
-- Change firmware's shared contract first for wire or measurement schema edits;
+- Change firmware's shared contract first for wire or measurement schema edits, and
   preserve old archived bytes. Tests here should exercise real fixtures and
   PyArrow/DuckDB oracles where the format is involved.
 - The core is sensor agnostic. Air quality is one device family, and new
@@ -84,16 +84,16 @@ Rules that hold across modules.
 - Public discover data carries H3 cells, never coordinates. The publisher owns aggregation and
   the privacy rules. The phone uses H3 (`publicfeed`, `H3Grid`) for geometry, viewport cover, descendant
   ranges and explicit private device provisioning. Provisioning converts a
-  one-shot foreground fix to a cell before passing it to UI/protocol state;
+  one-shot foreground fix to a cell before passing it to UI or protocol state, and
   neither exact coordinates nor uploading belong to that flow.
   `H3Cell` in `:core:model` is the pure Kotlin cell check (mode 1, reserved bits clear, base cell under 122,
   digits 0 to 6 down to the resolution and 7 below, no deleted K axis under a pentagon) and its
   hex parser. `H3Index.isCell` delegates to it, so `:core:protocol` and `:core:sync` check cells
-  without `publicfeed`. `LocationConfig.hasCell()` (in `DeviceLocation.kt`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
+  without `publicfeed`. `LocationConfig.hasCell()` (in `:feature:device`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
   cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM and iOS bindings keep their library call, and `H3IsCellTest` holds
   `isCell` to the H3 library.
 - Keep protocol and sensor-domain analysis pure and reusable by Android, iOS and
-  host tools. Android files/DAO integration belongs in `:app` adapters; Apple OS
+  host tools. Android files/DAO integration belongs in `:app` adapters, and Apple OS
   integration belongs in `ios/` adapters.
 - Every `:core` module is Kotlin Multiplatform with the standard layout.
   `src/commonMain` compiles for JVM and iOS, except in `:core:database`, which targets Android and
@@ -103,12 +103,10 @@ Rules that hold across modules.
   through `ByteReader` (blocking, `ParquetFile`) or `RangeSource` (suspending, `ParquetReader`)
   (docs/parquet.md), so a new source (a cache, another transport) implements `RangeSource`
   instead of touching the decoder. The decoder reads `ByteView`s in place and never copies them.
-- Module build files apply a convention plugin from `../build-logic/` (`opensensor.kmp.library`,
-  `opensensor.kmp.android-library` for `:core:database`, `opensensor.kmp.compose-feature`,
-  `opensensor.kmp.ios-framework`, `opensensor.jvm.library`, and `opensensor.android.application` for `:app`).
-  Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
+- Module build files apply a convention plugin from `../build-logic/`, `opensensor.kmp.library`, or
+  `opensensor.kmp.android-library` for `:core:database`. Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
   See `../build-logic/AGENTS.md` and `docs/architecture.md`.
-- Sync rules that both phones must share live in `protocol/commonMain`. `ParquetVerify` (size,
+- Sync rules that both phones must share live in `:core:protocol`. `ParquetVerify` (size,
   CRC-32, `PAR1` head and tail) decides when a file is synced, `Crc32` is the streaming checksum,
   and `SafeName` is the firmware name rule (charset, no `..` or `//`, 399-byte cap) plus the phone's
   241-byte segment cap, so every sibling of a segment fits a 255-byte file name. Platform code
@@ -150,7 +148,7 @@ Rules that hold across modules.
   See `docs/ios.md`.
 - Common code must compile for every declared target and cannot import Java, Android,
   Room, UIKit, or Apple framework APIs. Put platform behavior behind narrow interfaces
-  constructed at app entry points; use `expect`/`actual` only for small seams where it
+  constructed at app entry points, and use `expect`/`actual` only for small seams where it
   simplifies the boundary. Prefer existing source-set conventions over restructuring
   modules as part of an unrelated feature.
 - Keep the Kotlin API exported to Swift small and documented with KDoc. The current
