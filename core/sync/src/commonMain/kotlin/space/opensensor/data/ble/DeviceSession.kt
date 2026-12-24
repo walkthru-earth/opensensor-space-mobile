@@ -496,15 +496,18 @@ class DeviceSession(
 
     /**
      * The committed upload target, `GET_CONFIG` page 8 merged with pages 9, 10 and 12, or null when
-     * the board offers no upload. Page 8 answering `ERROR` 1 (`page`) or an unknown opcode, or a
-     * page 8 without an `up` object, means no upload, and pages 9 to 12 are not asked. Once page 8
-     * answered, an `ERROR` from pages 9, 10 or 12 is thrown.
+     * the board shows no upload. Page 8 answering `ERROR` 1 `page` or an unknown opcode, or a page 8
+     * without an `up` object, shows none, and pages 9 to 12 are not asked. `ERROR` 1 with any other detail
+     * is thrown, as `json` comes from a board that has the page and could not write it. Null hides the
+     * upload screen and is no proof that the board does not upload. A board answers `page` too while it
+     * starts, or when it had no memory for the upload settings. Once page 8 answered, an `ERROR` from
+     * pages 9, 10 or 12 is thrown.
      */
     suspend fun getUploadTarget(): UploadTarget? {
         val page8 = try {
             config(Request.GetConfigPage(Request.GetConfigPage.UPLOAD_TARGET), "GET_CONFIG upload target")
         } catch (e: DeviceErrorException) {
-            if (e.protocolError == ProtocolError.MALFORMED_REQUEST || e.protocolError == ProtocolError.UNKNOWN_OPCODE) return null
+            if ((e.protocolError == ProtocolError.MALFORMED_REQUEST && e.frame.detail == PAGE_DETAIL) || e.protocolError == ProtocolError.UNKNOWN_OPCODE) return null
             throw e
         }
         if (!UploadTarget.offered(page8.rawJson)) return null
@@ -698,6 +701,9 @@ class DeviceSession(
 
         /** The `ERROR` 7 detail of a link narrower than the 38-byte `DIAG` header. */
         private const val MTU_DETAIL = "mtu"
+
+        /** The detail of `ERROR` 1 for a page the firmware does not know. */
+        private const val PAGE_DETAIL = "page"
 
         /** The most a `LOG_TAIL` returns, the `max_bytes` u16 of the request. */
         const val LOG_RING_BYTES = 0xFFFF

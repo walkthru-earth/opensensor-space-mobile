@@ -7,16 +7,25 @@ plugins {
     id("opensensor.kmp.compose-feature")
 }
 
+// The privacy policy address of gradle.properties, one constant for both apps (PrivacyPolicy.kt).
+val generatePrivacyPolicyUrl = tasks.register<GeneratePrivacyPolicyUrl>("generatePrivacyPolicyUrl") {
+    url.set(privacyPolicyUrl)
+    output.set(layout.buildDirectory.dir("generated/privacyPolicy/commonMain/kotlin"))
+}
+
 kotlin {
     compilerOptions {
         optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
     }
 
     sourceSets {
+        commonMain { kotlin.srcDir(generatePrivacyPolicyUrl) }
         commonMain.dependencies {
             api(project(":core:settings"))
             api(project(":core:units"))
             api(project(":ui:designsystem"))
+            // The privacy note, shared with My devices.
+            implementation(project(":ui:strings"))
             // Reads the generated library list of Third-party notices (LibraryList.kt).
             implementation(libs.kotlinx.serialization.json)
         }

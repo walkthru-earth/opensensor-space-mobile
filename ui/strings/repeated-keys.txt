@@ -21,7 +21,6 @@ files_bytes_of app feature/files
 files_stop app feature/files
 fm_rows_count app feature/debug feature/files
 history_of feature/files feature/history
-info_privacy feature/devices feature/settings
 notif_device app ui/strings
 notif_failures app ui/strings
 notif_problems app ui/strings

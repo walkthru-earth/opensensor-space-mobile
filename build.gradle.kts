@@ -30,6 +30,8 @@ tasks.register("verify") {
     group = "verification"
     description = "lintDebug, assembleDebug, :app unit tests, the no-demo and no-cells-feed release checks, every shared module's host tests, and verifyIos on a Mac"
     dependsOn(":app:lintDebug", ":app:assembleDebug", ":app:testDebugUnitTest", ":app:checkNoDemoShipped", ":app:checkNoCellsFeedShipped")
+    // The conventions are an included build, so their tests join by hand.
+    dependsOn(gradle.includedBuild("build-logic").task(":test"))
     if (runIos) dependsOn(verifyIos)
 }
 

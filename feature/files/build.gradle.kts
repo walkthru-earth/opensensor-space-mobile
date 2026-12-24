@@ -27,6 +27,8 @@ kotlin {
             // Reads the time zone again on each resume (SystemTimeZone).
             implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
+        // A full `opensensor` footer, a test fixture of `:core:history`, for the question before a track leaves.
+        commonTest { kotlin.srcDir(rootProject.file("core/history/src/legacyFooterFixtures/kotlin")) }
         androidMain.dependencies {
             // The save picker (CreateDocument) and the share chooser.
             implementation(libs.androidx.activity.compose)
@@ -34,6 +36,10 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             // FileProvider.
             implementation(libs.androidx.core.ktx)
+        }
+        // Robolectric gives the Android host a real activity to recreate under an open export question.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
         }
     }
 }

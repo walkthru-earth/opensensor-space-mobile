@@ -1,73 +1,142 @@
 # opensensor.space app privacy policy (draft)
 
-Draft for hosting at a public URL and linking from Google Play, the App Store and the app. Have
-counsel review it before the first public release. Fill the placeholders in square brackets.
-Keep it in step with [store-compliance.md](store-compliance.md).
+Draft to host at a public URL and link from Google Play, the App Store and the app. Have counsel
+review it before the first public release. Fill the placeholders in square brackets. The app leaves
+out a paragraph that still holds one, and a section with nothing else. Keep it in
+step with [store-compliance.md](store-compliance.md). Until a URL is configured, both apps show the
+sections below under Settings, About, *Privacy policy*, from a byte copy that
+`BundledPrivacyPolicyTest` keeps equal to this file. The app shows plain text, so use only
+paragraphs, `-` lists and bold in the sections.
 
-Effective date [date]. Publisher [legal name], contact [privacy contact email].
+## Publisher
+
+- Effective date [date].
+- Publisher [legal name].
 
 ## Summary
 
-The opensensor.space app copies readings from your own air quality sensors to your phone. It has
-no account, no ads, no analytics and no tracking. It never asks for your precise location. The
-area you pick for a sensor is sent only to that sensor.
+The opensensor.space app copies readings from your own sensors to your phone. The phone uploads
+none of them. It has no account, no ads and no tracking, and we run no analytics. On Android,
+Google's barcode scanner library can send usage data to Google. The app never asks for your precise
+location. A sensor can upload its files to storage you own, only after you turn that on.
 
-## What the app does with data
+## Readings and files
 
-- **Sensor readings and files.** The app reads data files from sensors you connect over
-  Bluetooth or your local Wi-Fi network and stores them on your phone. They leave your phone only
-  when you choose to share or export them with your phone's share or save tools.
-- **Sensor settings.** Wi-Fi names and passphrases you enter are sent only to your sensor over the
-  encrypted Bluetooth link. The Wi-Fi sync token is stored encrypted on your phone. Neither is
-  sent anywhere else.
-- **Permissions.** Bluetooth (Nearby devices) to find and connect to your sensors, local network
-  to reach them on your Wi-Fi, and notifications to show sync progress. Each is asked only when you
-  use the feature. If you tap Near me on the public map, or Use phone location on a sensor's area
-  map, the app asks for your approximate location, uses it on your phone to move the map, and does
-  not send or store it. On the area map you then tap an area, and only that area is sent to your
-  sensor when you save. If you tap Scan on the sensor sticker card, the camera reads the barcode
-  on your sensor. On an iPhone the app asks for the camera first. On Android the scan runs in the
-  Google Play services code scanner, and the app itself has no camera permission. No picture is
-  kept on either phone.
+The app reads files from sensors you connect over Bluetooth or your local Wi-Fi network and stores
+them on your phone. They leave your phone only when you share or save them with your phone's own
+tools, or move the app to a new Android phone.
 
-## Public sensor map (when available)
+Each reading can carry the area the sensor was in. A sensor set to Fixed writes the area you chose. A
+sensor set to Moving writes the area from its own GPS for each reading, with the time. **Its files are
+then a dated track of areas of about 0.74 km², which can show where a person was and when.** This stays
+true for every copy you share, save or upload. The app asks before you share or save such files,
+and before files that do not say how the sensor was set.
 
-When the public map is on, the app downloads public map data anonymously. Like any internet
-request this reaches the hosts with your IP address. They are source.coop for the readings and
-the map, and protomaps.github.io for the map's lettering and symbols. We do not receive access logs
-and do not use it to identify you. You can turn the public map off in Settings.
+## What the app sends to your sensor
 
-With the same setting on, when a file synced from your sensor names a sensor description the app
-does not have, the app downloads that description anonymously from raw.githubusercontent.com,
-where the sensor software is published. It tries each description at most once each time the app
-runs. A later run may try again after a failed download, or download it again if the saved copy is
-gone. The request carries your IP address like any other, and its address names the sensor model,
-the published software version and the description's fingerprint, so the host can tell which kind
-of sensor it is for. It carries no device name, nothing about you and none of your readings. The
-app keeps the description only when it matches the fingerprint the file carries. With the public
-map off, nothing is downloaded.
+- **Wi-Fi names and passphrases.** The app sends a passphrase only to your sensor, over the
+  encrypted Bluetooth link, and does not store it.
+- **Wi-Fi sync token.** The sensor gives the phone a token for syncing over Wi-Fi. The phone stores
+  it encrypted and sends it only to that sensor.
+- **Settings you save.** These include the area of the sensor, its country, and the place and
+  owner details you type. They go only to your sensor. A nickname you give a
+  sensor stays in the app's settings and is not sent to it.
+- **Local Wi-Fi is not encrypted by the app.** When the app reaches your sensor over your Wi-Fi, the
+  token, files and settings travel on your local network without encryption. Passphrases and storage
+  keys never travel that way.
 
-## Sharing a sensor publicly (not available yet)
+## Permissions
 
-Sharing is not available in the app yet, and the app publishes nothing. When it becomes
-available it will be optional and off by default. You will be able to choose to share one sensor's
-readings on the public map from that sensor's settings. Only
-the readings, the sensor's public name and one area of a standard map grid, an H3 resolution 8
-cell, will be published. A typical cell covers about 0.74 km² with sides of about 530 m. Real cells vary
-a little in size and shape. Where few people live, an area this small can point to a single home. The sensor's exact location, identifiers, Wi-Fi details, PIN and token will never be
-published. Published data will be released under the Creative Commons Attribution 4.0 licence and
-cannot be withdrawn. You will be able to
-stop sharing at any time from the same place, and nothing will be published after the end of that
-day.
+Each permission is asked only when you use the feature.
 
-## Data retention and deletion
+- **Bluetooth and local network** find and reach your sensors.
+- **Notifications** show sync progress.
+- **Approximate location** is asked when you tap Near me on the public map or the location button
+  on a sensor's area map, and is used only while the app is open. It moves the map. On the area map it
+  can also suggest the area it falls in when none is chosen. The location itself is never stored
+  or sent. From your phone, the sensor gets only the area you choose, when you tap Save. A sensor set
+  to Moving uses its own GPS, never the phone's location.
+- **Camera.** On an iPhone the app asks for the camera when you tap Scan on the sensor sticker card. On
+  Android the scan runs in Google Play services, and the app has no camera permission. The app keeps
+  no picture.
 
-Forget removes a sensor's enrollment and access credentials from the app, such as its saved
-record, its Wi-Fi token, its Auto-sync setting and the map cell of its pin. Readings already collected from that sensor
-stay on your phone until you clear the app's storage or uninstall the app. Settings can also
-remove old format files and clear the History and map caches.
-There is no account to delete. Published data stays public under its licence. For a legal
-removal request, write to the contact below.
+The app remembers the last view of the public map. After Near me that view is the middle of a wide
+area of about 36 km², not your location.
+
+## Internet requests
+
+Show public sensors in Settings is on when you install the app. While it is on, the app makes these
+anonymous downloads.
+
+- Public readings for Discover and the background of the app's maps, from data.source.coop. The app opens
+  on Discover, so these start when you first open it.
+- The map's lettering and symbols from protomaps.github.io.
+- A sensor description from raw.githubusercontent.com, when a synced file names one the app does not
+  have. The address names the sensor model, the published software version and the description's
+  fingerprint.
+
+These hosts are run by others and see your IP address. The requests also show which part of the map is
+being loaded, such as the area around you after you tap Near me, or around your sensor. They carry no
+account, no name and none of your readings. The hosts may keep logs under their own policies. The app
+sends us no copy of these requests.
+
+For readings and sensor descriptions, the app contacts no other host, even when one of these points to
+another. The map is different. These hosts can send a request for a map piece on to another host. That host
+then also sees your IP address and which map pieces were asked for.
+
+Turn off Show public sensors and the app makes none of these
+downloads. Links you tap open in your browser, under the rules of the site they lead to.
+
+Your sensor makes its own requests once you put it on Wi-Fi. To set its clock it asks your router and any
+time server set on it, and if they do not answer, time.cloudflare.com. That host sees your network's IP
+address. Show public sensors does not control this.
+
+## Google's scanner on Android
+
+The sticker scan on Android uses the Google code scanner, part of ML Kit and Google Play services.
+Images are processed on the phone. Google says the library collects device details, the app's name and
+version, a device identifier, identifiers for the installation, performance figures, and event and
+error records, for diagnostics and usage analytics, and sends them encrypted. Google Play services also downloads the
+scanner itself. Show public sensors does not control this. You can type the sticker code instead of
+scanning it. The iPhone app does not include this library.
+
+## Uploads from your sensor
+
+A sensor that supports it can upload its files to online storage you own. The sensor uploads, not
+the phone. This is off until you turn it on for that sensor and confirm.
+
+- **What is uploaded.** Every reading in its files, its area on a standard map grid, its public
+  Thing ID, its device ID, the sensor serial number, and the owner title, provider, link and
+  description. The area is an H3 resolution 8 cell of about 0.74 km². Where few people live, an area this
+  small can point to a single home.
+- **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
+  reading, with the time. They can show where a person was and when, also in files made before you
+  turned the upload on.
+- **Licence.** The files are labelled Creative Commons Attribution 4.0.
+- **Who can see it.** That depends on your storage. Files in public storage cannot be taken back.
+- **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
+  paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
+- **Stopping.** Turn the upload off, or choose Forget storage to delete the settings and keys from the
+  sensor. Files already uploaded stay in your storage, where you manage them. Revoke the key at your
+  storage provider too.
+
+The provider you choose handles those files under its own terms. We do not receive them from the app.
+
+## Backups and moving to a new phone
+
+- **Android cloud backup** can hold the app's settings, with your sensor nicknames and the Bluetooth
+  addresses of the sensors you named, and the last map view, only on phones that can encrypt the backup. It leaves out your files, your sensor records and tokens.
+- **Moving to a new Android phone** with the system transfer also copies your files, sensor records and
+  history. The token arrives encrypted with a key that stays on the old phone.
+- **iPhone backup** can hold the app's settings, with your sensor nicknames, the last map view and the Bluetooth identifiers
+  and sync times of your sensors. It leaves out your files, the sensor database and tokens.
+
+## Retention and deletion
+
+Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app.
+Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
+Settings can also remove old format files and clear the History and map caches. There is no account to
+delete.
 
 ## Children
 
@@ -79,4 +148,4 @@ We will update this page and its effective date before the app behaves different
 
 ## Contact
 
-[privacy contact email]
+For questions and legal requests, write to [privacy contact email].
