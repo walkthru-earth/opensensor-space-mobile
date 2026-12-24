@@ -29,6 +29,7 @@ import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
 import platform.darwin.NSObject
 import space.opensensor.archive.StagedFile
+import space.opensensor.units.latinDigits
 
 /**
  * Shares with `UIActivityViewController` and saves with `UIDocumentPickerViewController(forExporting:
@@ -97,11 +98,13 @@ private object IosExportPresenter : ExportPresenter {
     }
 }
 
-actual fun formatLocalDay(date: LocalDate): String {
+actual fun formatLocalDay(date: LocalDate): String = formatLocalDay(date, NSLocale.currentLocale)
+
+internal fun formatLocalDay(date: LocalDate, locale: NSLocale): String {
     val formatter = NSDateFormatter()
-    formatter.locale = NSLocale.currentLocale
+    formatter.locale = locale
     formatter.timeZone = NSTimeZone.timeZoneForSecondsFromGMT(0)
     formatter.dateFormat = "EEE d MMM y"
     val seconds = date.atStartOfDayIn(TimeZone.UTC).epochSeconds
-    return formatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(seconds.toDouble()))
+    return latinDigits(formatter.stringFromDate(NSDate.dateWithTimeIntervalSince1970(seconds.toDouble())))
 }

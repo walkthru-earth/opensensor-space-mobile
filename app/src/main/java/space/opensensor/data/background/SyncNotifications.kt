@@ -82,8 +82,8 @@ class SyncNotifications @Inject constructor(
         ensureChannels()
         val name = deviceName ?: context.getString(R.string.notif_device)
         val title = when {
-            reconnecting != null -> context.getString(R.string.notif_reconnecting, name, reconnecting.attempt, reconnecting.maxAttempts)
-            progress.filesTotal > 0 -> context.resources.getQuantityString(R.plurals.notif_progress, progress.filesTotal, name, progress.filesDone, progress.filesTotal, formatBytes(progress.bytesDone, context.resources))
+            reconnecting != null -> context.getString(R.string.notif_reconnecting, name, reconnecting.attempt.toString(), reconnecting.maxAttempts.toString())
+            progress.filesTotal > 0 -> context.resources.getQuantityString(R.plurals.notif_progress, progress.filesTotal, name, progress.filesDone.toString(), progress.filesTotal.toString(), formatBytes(progress.bytesDone, context.resources))
             else -> context.getString(R.string.notif_preparing, name)
         }
         val current = progress.current
@@ -123,8 +123,8 @@ class SyncNotifications @Inject constructor(
         ensureChannels()
         val name = deviceName ?: context.getString(R.string.notif_device)
         val res = context.resources
-        val title = if (newFiles > 0) res.getQuantityString(R.plurals.notif_synced, newFiles, newFiles, name, formatBytes(newBytes, context.resources)) else context.getString(R.string.notif_problems, name)
-        val text = if (failures > 0) res.getQuantityString(R.plurals.notif_failures, failures, failures) else context.getString(R.string.notif_verified)
+        val title = if (newFiles > 0) res.getQuantityString(R.plurals.notif_synced, newFiles, newFiles.toString(), name, formatBytes(newBytes, context.resources)) else context.getString(R.string.notif_problems, name)
+        val text = if (failures > 0) res.getQuantityString(R.plurals.notif_failures, failures, failures.toString()) else context.getString(R.string.notif_verified)
         val n = NotificationCompat.Builder(context, CHANNEL_SUMMARY)
             .setSmallIcon(R.drawable.ic_stat_peacock)
             .setLargeIcon(peacockIcons.icon(if (failures > 0) PeacockExpression.CONCERNED else PeacockExpression.HAPPY))

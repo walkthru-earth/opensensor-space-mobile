@@ -173,8 +173,9 @@ English and Arabic. Android lists both in the system per-app language picker
 (`knownRegions`, `CFBundleLocalizations`). Arabic lays every screen out right to left. Rows, cards,
 the bottom bar and sheets mirror because layouts use start and end. Back and paging arrows mirror
 through `autoMirror`. Canvas charts keep time running left to right in both directions. Digits
-follow each platform's number formatting, so Arabic-Indic digits may appear in Android resource
-strings. Both points need a phone check. How to add a language is in
+are Latin (0 to 9) in every language on both phones, dates, times and notifications included. A number
+goes into an Android string as `%1$s`, never `%1$d`, a date from an iOS formatter goes through
+`latinDigits` in `:core:units`, and `LatinDigitsLintTest` fails on a new mix. Both points need a phone check. How to add a language is in
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 
@@ -219,8 +220,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   every phone. Wallpaper dynamic colour stays off (identity first). Air-quality colours
   are the six WHO 2021 steps (`WhoStep.color`, mapped once by `WhoStep.color()` /
   `AirMood.color()`), a scientific scale, never brand colours, and Signal blue never judges a
-  value. Ink on a step uses `onColor()`, step-coloured text uses `textColorOnSurface()` and falls
-  back to the text colour where a step cannot reach 3:1 (yellow on light paper, maroon on dark paper).
+  value. Ink on a step uses `onColor()`.
 - **Type.** Quicksand (OFL variable TTF from google/fonts) for text, Cairo (OFL variable TTF
   version 3.130 from google/fonts `ofl/cairo`, the website's file with its `slnt` axis pinned to 0) for Arabic-script
   locales, right-to-left layouts and display numbers, because Quicksand has

@@ -27,12 +27,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -438,7 +438,7 @@ private fun fileCount(n: Int): String = pluralStringResource(Res.plurals.storage
 /** A UTC date range picker over [days], or every date when null. Apply with no dates chosen means every date. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: () -> Unit, onPick: (OldFilesRange?) -> Unit) {
+internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: () -> Unit, onPick: (OldFilesRange?) -> Unit) {
     val shown = range?.takeIf { days == null || (it.fromEpochDay in days && it.toEpochDay in days) }
     val selectable = days?.let {
         val years = yearOf(it.first)..yearOf(it.last)
@@ -449,17 +449,17 @@ private fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: ()
         }
     }
     val state = if (days != null && selectable != null) {
-        rememberDateRangePickerState(
-            initialSelectedStartDateMillis = shown?.let { it.fromEpochDay * DAY_MS },
-            initialSelectedEndDateMillis = shown?.let { it.toEpochDay * DAY_MS },
-            initialDisplayedMonthMillis = (shown?.fromEpochDay ?: days.last) * DAY_MS,
+        rememberLatinDateRangePickerState(
+            startMillis = shown?.let { it.fromEpochDay * DAY_MS },
+            endMillis = shown?.let { it.toEpochDay * DAY_MS },
+            displayedMonthMillis = (shown?.fromEpochDay ?: days.last) * DAY_MS,
             yearRange = yearOf(days.first)..yearOf(days.last),
             selectableDates = selectable,
         )
     } else {
-        rememberDateRangePickerState(
-            initialSelectedStartDateMillis = shown?.let { it.fromEpochDay * DAY_MS },
-            initialSelectedEndDateMillis = shown?.let { it.toEpochDay * DAY_MS },
+        rememberLatinDateRangePickerState(
+            startMillis = shown?.let { it.fromEpochDay * DAY_MS },
+            endMillis = shown?.let { it.toEpochDay * DAY_MS },
         )
     }
     DatePickerDialog(
@@ -475,7 +475,7 @@ private fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: ()
             TextButton(onClick = { onPick(null) }) { Text(stringResource(Res.string.storage_old_files_all_dates)) }
         },
     ) {
-        DateRangePicker(state, title = { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) })
+        DateRangePicker(state, dateFormatter = remember { latinDatePickerFormatter() }, title = { Text(stringResource(Res.string.storage_old_files_pick_dates), Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }
 

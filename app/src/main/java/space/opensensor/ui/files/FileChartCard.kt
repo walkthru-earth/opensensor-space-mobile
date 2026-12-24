@@ -81,7 +81,7 @@ fun FileChartCard(
                 }
                 if (state != null) {
                     Text(
-                        pluralStringResource(R.plurals.chart_by_file_summary, state.total, state.total, metricLabel(state.metric)),
+                        pluralStringResource(R.plurals.chart_by_file_summary, state.total, state.total.toString(), metricLabel(state.metric)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -151,7 +151,7 @@ fun FileChartCard(
             IconButton(onClick = { onPage(-1) }, enabled = state.canPageBack) { Icon(AppIcons.ArrowBack, contentDescription = stringResource(R.string.chart_older)) }
             Spacer(Modifier.weight(1f))
             Text(
-                stringResource(R.string.chart_page, state.offset + 1, state.offset + state.page.size, state.total),
+                stringResource(R.string.chart_page, (state.offset + 1).toString(), (state.offset + state.page.size).toString(), state.total.toString()),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -104,21 +104,21 @@
     <string name="msg_rejected_get_token">رفض المستشعر مشاركة رمز الوصول عبر Wi-Fi.</string>
     <string name="notif_device">مستشعر</string>
     <plurals name="notif_synced">
-        <item quantity="zero">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="one">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="two">تمت مزامنة %1$d ملفين جديدين من %2$s · %3$s</item>
-        <item quantity="few">تمت مزامنة %1$d ملفات جديدة من %2$s · %3$s</item>
-        <item quantity="many">تمت مزامنة %1$d ملفًا جديدًا من %2$s · %3$s</item>
-        <item quantity="other">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
+        <item quantity="zero">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="one">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="two">تمت مزامنة %1$s ملفين جديدين من %2$s · %3$s</item>
+        <item quantity="few">تمت مزامنة %1$s ملفات جديدة من %2$s · %3$s</item>
+        <item quantity="many">تمت مزامنة %1$s ملفًا جديدًا من %2$s · %3$s</item>
+        <item quantity="other">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
     </plurals>
     <string name="notif_problems">واجهت المزامنة من %1$s مشكلات</string>
     <plurals name="notif_failures">
-        <item quantity="zero">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="one">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="two">تعذّر التحقق من %1$d ملفين. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="few">تعذّر التحقق من %1$d ملفات. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="many">تعذّر التحقق من %1$d ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="other">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="zero">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="one">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="two">تعذّر التحقق من %1$s ملفين. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="few">تعذّر التحقق من %1$s ملفات. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="many">تعذّر التحقق من %1$s ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="other">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
     </plurals>
     <string name="notif_verified">تم التحقق منها وحفظها في الأرشيف على هذا الهاتف.</string>
     <string name="autosync_progress_title">جارٍ الجمع من المستشعرات</string>

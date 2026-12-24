@@ -304,7 +304,7 @@ class DeviceViewModel @AssistedInject constructor(
             localEvents.tryEmit(
                 ScreenMessage.Text(
                     if (enabled) {
-                        context.getString(R.string.files_autosync_event_on, AutoSyncScheduler.PERIOD_MINUTES.toInt())
+                        context.getString(R.string.files_autosync_event_on, AutoSyncScheduler.PERIOD_MINUTES.toString())
                     } else {
                         context.getString(R.string.files_autosync_event_off)
                     }

@@ -59,22 +59,22 @@
     <!-- These two are for the sync notification. ui/strings/repeated-keys.txt says why they repeat. -->
     <string name="files_stop">إيقاف</string>
     <string name="files_bytes_of">%1$s من %2$s</string>
-    <string name="files_autosync_event_on">المزامنة التلقائية مفعّلة، كل %1$d دقيقة تقريبًا.</string>
+    <string name="files_autosync_event_on">المزامنة التلقائية مفعّلة، كل %1$s دقيقة تقريبًا.</string>
     <string name="files_autosync_event_off">المزامنة التلقائية متوقفة لهذا المستشعر.</string>
     <string name="chart_by_file">رسم بياني حسب الملف</string>
     <plurals name="chart_by_file_summary">
-        <item quantity="zero">%1$d ملف، %2$s</item>
-        <item quantity="one">ملف واحد (%1$d)، %2$s</item>
-        <item quantity="two">ملفان (%1$d)، %2$s</item>
-        <item quantity="few">%1$d ملفات، %2$s</item>
-        <item quantity="many">%1$d ملفًا، %2$s</item>
-        <item quantity="other">%1$d ملف، %2$s</item>
+        <item quantity="zero">%1$s ملف، %2$s</item>
+        <item quantity="one">ملف واحد (%1$s)، %2$s</item>
+        <item quantity="two">ملفان (%1$s)، %2$s</item>
+        <item quantity="few">%1$s ملفات، %2$s</item>
+        <item quantity="many">%1$s ملفًا، %2$s</item>
+        <item quantity="other">%1$s ملف، %2$s</item>
     </plurals>
     <string name="chart_reading_files">جارٍ قراءة الملفات…</string>
     <string name="chart_no_files">لا توجد ملفات على هذا الهاتف بعد.</string>
     <string name="chart_older">ملفات أقدم</string>
     <string name="chart_newer">ملفات أحدث</string>
-    <string name="chart_page">الملفات من %1$d إلى %2$d من أصل %3$d</string>
+    <string name="chart_page">الملفات من %1$s إلى %2$s من أصل %3$s</string>
     <string name="chart_no_time">بلا وقت</string>
 
     <!-- History -->
@@ -107,34 +107,34 @@
     <string name="notif_channel_summary">نتائج المزامنة</string>
     <string name="notif_channel_summary_desc">إشعار واحد عندما تنسخ مزامنة تلقائية ملفات جديدة.</string>
     <string name="notif_device">مستشعر</string>
-    <string name="notif_reconnecting">%1$s · جارٍ إعادة الاتصال، %2$d من %3$d…</string>
+    <string name="notif_reconnecting">%1$s · جارٍ إعادة الاتصال، %2$s من %3$s…</string>
     <plurals name="notif_progress">
-        <item quantity="zero">%1$s · %2$d/%3$d ملف · %4$s</item>
-        <item quantity="one">%1$s · %2$d/%3$d ملف · %4$s</item>
-        <item quantity="two">%1$s · %2$d/%3$d ملفان · %4$s</item>
-        <item quantity="few">%1$s · %2$d/%3$d ملفات · %4$s</item>
-        <item quantity="many">%1$s · %2$d/%3$d ملفًا · %4$s</item>
-        <item quantity="other">%1$s · %2$d/%3$d ملف · %4$s</item>
+        <item quantity="zero">%1$s · %2$s/%3$s ملف · %4$s</item>
+        <item quantity="one">%1$s · %2$s/%3$s ملف · %4$s</item>
+        <item quantity="two">%1$s · %2$s/%3$s ملفان · %4$s</item>
+        <item quantity="few">%1$s · %2$s/%3$s ملفات · %4$s</item>
+        <item quantity="many">%1$s · %2$s/%3$s ملفًا · %4$s</item>
+        <item quantity="other">%1$s · %2$s/%3$s ملف · %4$s</item>
     </plurals>
     <string name="notif_preparing">%1$s · جارٍ التحضير للمزامنة…</string>
     <string name="notif_link_lost">انقطع الاتصال. تُستأنف المزامنة عند عودة المستشعر.</string>
     <string name="notif_listing">جارٍ عرض الملفات على المستشعر…</string>
     <plurals name="notif_synced">
-        <item quantity="zero">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="one">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
-        <item quantity="two">تمت مزامنة %1$d ملفين جديدين من %2$s · %3$s</item>
-        <item quantity="few">تمت مزامنة %1$d ملفات جديدة من %2$s · %3$s</item>
-        <item quantity="many">تمت مزامنة %1$d ملفًا جديدًا من %2$s · %3$s</item>
-        <item quantity="other">تمت مزامنة %1$d ملف جديد من %2$s · %3$s</item>
+        <item quantity="zero">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="one">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
+        <item quantity="two">تمت مزامنة %1$s ملفين جديدين من %2$s · %3$s</item>
+        <item quantity="few">تمت مزامنة %1$s ملفات جديدة من %2$s · %3$s</item>
+        <item quantity="many">تمت مزامنة %1$s ملفًا جديدًا من %2$s · %3$s</item>
+        <item quantity="other">تمت مزامنة %1$s ملف جديد من %2$s · %3$s</item>
     </plurals>
     <string name="notif_problems">واجهت المزامنة من %1$s مشكلات</string>
     <plurals name="notif_failures">
-        <item quantity="zero">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="one">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="two">تعذّر التحقق من %1$d ملفين. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="few">تعذّر التحقق من %1$d ملفات. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="many">تعذّر التحقق من %1$d ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
-        <item quantity="other">تعذّر التحقق من %1$d ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="zero">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="one">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="two">تعذّر التحقق من %1$s ملفين. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="few">تعذّر التحقق من %1$s ملفات. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="many">تعذّر التحقق من %1$s ملفًا. ستُعاد المحاولة في المرة القادمة.</item>
+        <item quantity="other">تعذّر التحقق من %1$s ملف. ستُعاد المحاولة في المرة القادمة.</item>
     </plurals>
     <string name="notif_verified">تم التحقق منها وحفظها في الأرشيف على هذا الهاتف.</string>
 
