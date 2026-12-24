@@ -1,0 +1,299 @@
+package space.opensensor.discover
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.datetime.LocalDate
+import platform.Foundation.NSArgumentDomain
+import platform.Foundation.NSUserDefaults
+import space.opensensor.designsystem.BottomBarTab
+import space.opensensor.designsystem.BrandBottomBar
+import space.opensensor.designsystem.FloatingIconButton
+import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.designsystem.rememberBrandTypography
+import space.opensensor.family.air.AirFamily
+import space.opensensor.map.LocalMapNetwork
+import space.opensensor.map.ZoomPair
+import space.opensensor.publicfeed.CellScale
+import space.opensensor.publicfeed.DiscoverCollection
+import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.publicfeed.FeedWindow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The floating controls over the map on the smallest phone, 320 by 568 dp, in portrait and on its
+ * side, at 100, 200 and 310 percent text, in English and in Arabic right to left (#114). No control
+ * covers another, none leaves the map, and a part of the map stays free to pan. Rendered headless
+ * on the iOS simulator (verifyIos), where the map itself cannot run.
+ */
+@OptIn(ExperimentalTestApi::class)
+class MapOverlayLayoutTest {
+    private data class Setup(
+        val width: Int,
+        val height: Int,
+        val fontScale: Float,
+        val arabic: Boolean = false,
+        val simple: Boolean = false,
+        val credit: Boolean = false,
+        val cached: Boolean = false,
+        val property: String = "pm25",
+    )
+
+    private val smallest = listOf(320 to 568, 568 to 320).flatMap { (w, h) ->
+        listOf(1f, 2f, 3.1f).flatMap { scale ->
+            listOf(false, true).flatMap { arabic ->
+                listOf(
+                    Setup(w, h, scale, arabic),
+                    Setup(w, h, scale, arabic, credit = true),
+                    Setup(w, h, scale, arabic, simple = true),
+                    Setup(w, h, scale, arabic, cached = true),
+                    Setup(w, h, scale, arabic, property = "humidity"),
+                )
+            }
+        }
+    }
+
+    private val properties: List<FeedProperty> = run {
+        AirFamily.install()
+        DiscoverCollection.BUNDLED.describe(
+            listOf(
+                FeedProperty("pm25", "PM2.5", "µg/m³", "Air"),
+                FeedProperty("pm10", "PM10", "µg/m³", "Air"),
+                FeedProperty("humidity", "Humidity", "%", "Weather"),
+                FeedProperty("co2", "CO2", "ppm", "Air"),
+            ),
+        )
+    }
+
+    private fun state(setup: Setup): DiscoverUiState {
+        val property = properties.single { it.id == setup.property }
+        return DiscoverUiState(
+            loading = false,
+            publicSensors = true,
+            dictionary = properties,
+            chips = properties.take(3),
+            property = property,
+            scale = CellScale.of(property, listOf(12.0, 40.0, 61.0)),
+            windows = listOf(FeedWindow.DAY, FeedWindow.WEEK),
+            daily = true,
+            dataDate = LocalDate(2026, 10, 8),
+            cachedAtEpochMs = if (setup.cached) 0L else null,
+        )
+    }
+
+    private var overlay by mutableStateOf(IntSize.Zero)
+    private var peek = 0.dp
+
+    @Composable
+    private fun Scene(setup: Setup) {
+        val portrait = setup.height > setup.width
+        CompositionLocalProvider(
+            LocalDensity provides Density(1f, setup.fontScale),
+            LocalLayoutDirection provides if (setup.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            LocalMapNetwork provides true,
+        ) {
+            OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = setup.arabic), reduceMotion = true) {
+                Column(Modifier.requiredSize(setup.width.dp, setup.height.dp)) {
+                    // A status bar in portrait, none on the side.
+                    Box(Modifier.weight(1f).padding(top = if (portrait) 24.dp else 0.dp).onSizeChanged { overlay = it }) {
+                        peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + if (portrait) 24.dp else 0.dp, setup.fontScale)
+                        MapOverlay(
+                            state = state(setup), strings = discoverStrings(thisYear = 2026), now = 7_200_000L, simple = setup.simple, attributionOpen = setup.credit,
+                            infoButton = { info, m -> DefaultInfoButton(info, m) }, sources = emptyList(),
+                            onAddSensor = {}, onPlace = {}, onProperty = {}, onMore = {}, onWindow = {},
+                            zoom = { ZoomPair({}, {}) },
+                            nearMe = { FloatingIconButton(onClick = {}, contentDescription = NEAR_ME) { Icon(DiscoverIcons.Sensors, contentDescription = null) } },
+                            peek = peek,
+                        )
+                    }
+                    BrandBottomBar(listOf("Discover", "My devices", "Settings").map { BottomBarTab(it, it, DiscoverIcons.Sensors) }, "Discover", {}, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+
+    /** Runs [block] with the app language set to Arabic for this process only, nothing is saved. */
+    private fun inLanguage(arabic: Boolean, block: () -> Unit) {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val before = defaults.volatileDomainForName(NSArgumentDomain)
+        if (arabic) defaults.setVolatileDomain(before + ("AppleLanguages" to listOf("ar")), NSArgumentDomain)
+        try {
+            block()
+        } finally {
+            defaults.setVolatileDomain(before, NSArgumentDomain)
+        }
+    }
+
+    private val SemanticsNode.name: String
+        get() = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+
+    /** Every control and label over the map, as a screen reader finds them, the bottom bar left out. */
+    private fun ComposeUiTest.controls(): List<SemanticsNode> =
+        onAllNodes(SemanticsMatcher("has a name") { it.name.isNotEmpty() }).fetchSemanticsNodes()
+            .filter { SemanticsProperties.Selected !in it.config || it.name !in setOf("Discover", "My devices", "Settings") }
+
+    private fun ComposeUiTest.show(setup: Setup) {
+        setContent { Scene(setup) }
+        waitForIdle()
+    }
+
+    /** The map above the sheet, in px, one per dp here. */
+    private fun mapArea(setup: Setup): Rect {
+        val top = if (setup.height > setup.width) 24f else 0f
+        return Rect(0f, top, overlay.width.toFloat(), top + overlay.height - peek.value)
+    }
+
+    private fun problems(setup: Setup): List<String> {
+        val out = mutableListOf<String>()
+        inLanguage(setup.arabic) {
+            runComposeUiTest {
+                show(setup)
+                val area = mapArea(setup)
+                val nodes = controls()
+                for ((i, a) in nodes.withIndex()) {
+                    val r = a.boundsInRoot
+                    // A chip scrolled out at the side.
+                    if (r.width <= 0f) continue
+                    if (r.top < area.top || r.bottom > area.bottom || r.left < area.left || r.right > area.right) out += "${a.name.take(24)} $r leaves the map $area"
+                    for (b in nodes.drop(i + 1)) if (r.deflate(0.5f).overlaps(b.boundsInRoot)) out += "${a.name.take(24)} $r covers ${b.name.take(24)} ${b.boundsInRoot}"
+                    val button = SemanticsActions.OnClick in a.config
+                    val touch = a.touchBoundsInRoot
+                    if (button && touch.height < 48f) out += "${a.name.take(24)} is ${touch.height} high to touch"
+                    // A chip cut by the side of the screen scrolls in.
+                    if (button && touch.width < 48f && r.left > area.left && r.right < area.right && !chip(a)) out += "${a.name.take(24)} is ${touch.width} wide to touch"
+                }
+                val free = freeShare(area, nodes.map { it.boundsInRoot })
+                if (free < 0.35f) out += "only ${(free * 100).toInt()} percent of the map is free"
+            }
+        }
+        return out
+    }
+
+    private fun chip(node: SemanticsNode) = SemanticsProperties.Selected in node.config
+
+    /** How much of [area] no control covers, sampled every 4 dp. */
+    private fun freeShare(area: Rect, controls: List<Rect>): Float {
+        val points = (area.top.toInt() until area.bottom.toInt() step 4).flatMap { y -> (0 until area.right.toInt() step 4).map { x -> Offset(x.toFloat(), y.toFloat()) } }
+        return points.count { p -> controls.none { it.contains(p) } } / points.size.toFloat()
+    }
+
+    @Test
+    fun noControlCoversAnotherOnTheSmallestPhone() {
+        val failed = smallest.associateWith { problems(it) }.filterValues { it.isNotEmpty() }
+        for ((setup, lines) in failed) println("$setup\n  ${lines.joinToString("\n  ")}")
+        assertTrue(failed.isEmpty(), "${failed.size} of ${smallest.size} fail, first ${failed.entries.firstOrNull()}")
+    }
+
+    @Test
+    fun aScreenReaderFindsEveryControlInOneOrder() {
+        for ((w, h) in listOf(320 to 568, 568 to 320, 390 to 760)) {
+            runComposeUiTest {
+                show(Setup(w, h, 2f))
+                // Each control in the group that sets its place in the order.
+                fun SemanticsNode.place(): Float = generateSequence(this) { it.parent }.firstNotNullOf { it.config.getOrNull(SemanticsProperties.TraversalIndex) }
+                val spoken = controls().sortedBy { it.place() }.map { it.name }
+                val first = listOf("Search places", "Add your sensor", "PM2.5", "OpenAQ, data to 8 Oct", "Time window", "PM2.5", "Zoom in", NEAR_ME, "Data OpenAQ")
+                var from = 0
+                for (name in first) {
+                    val at = spoken.drop(from).indexOfFirst { it.startsWith(name) }
+                    assertTrue(at >= 0, "$name is not after ${spoken.take(from)} in $spoken")
+                    from += at + 1
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aFoldedLegendIsAButtonThatOpensTheWholeLegend() = runComposeUiTest {
+        show(Setup(320, 568, 2f))
+        val legend = onNode(SemanticsMatcher("legend") { it.name.contains(WHOLE_LEGEND) })
+        assertEquals(Role.Button, legend.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
+        legend.performClick()
+        waitForIdle()
+        // The sheet draws the edges and the caption under its heading.
+        val sheet = onAllNodes(SemanticsMatcher("legend") { it.name.contains(WHOLE_LEGEND) }).fetchSemanticsNodes()
+        assertEquals(2, sheet.size, "the sheet shows the legend too")
+    }
+
+    @Test
+    fun withRoomNothingOverlapsEither() {
+        for (scale in listOf(1f, 2f)) {
+            for (arabic in listOf(false, true)) {
+                for (cached in listOf(false, true)) {
+                    assertEquals(emptyList(), problems(Setup(390, 760, scale, arabic, cached = cached)))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun withRoomTheLegendIsWholeAndTheControlsKeepTheirColumn() = runComposeUiTest {
+        show(Setup(390, 760, 1f))
+        val nodes = controls()
+        fun bounds(name: String) = nodes.first { it.name.startsWith(name) }.boundsInRoot
+        val legend = nodes.single { it.name.contains(WHOLE_LEGEND) }
+        assertTrue(SemanticsActions.OnClick !in legend.config, "the whole legend is no button")
+        assertTrue(legend.boundsInRoot.height > 60f, "the legend is whole")
+        assertEquals(bounds("Zoom in").left, bounds(NEAR_ME).left)
+        assertTrue(bounds("Zoom out").bottom < bounds(NEAR_ME).top)
+        assertTrue(bounds("OpenAQ, data").top > bounds("PM10").bottom, "the feed label has its own line")
+        assertEquals(PEEK_HEIGHT, peek)
+    }
+
+    @Test
+    fun anOpenTimeWindowCoversNoButton() {
+        for ((w, h) in listOf(320 to 568, 568 to 320)) {
+            for (scale in listOf(1f, 2f)) {
+                runComposeUiTest {
+                    show(Setup(w, h, scale))
+                    onNodeWithContentDescription("Time window").performClick()
+                    waitForIdle()
+                    val nodes = controls()
+                    val pill = nodes.single { it.name == "Time window" }.boundsInRoot
+                    assertTrue(pill.height >= 96f, "the pill is open")
+                    // The legend steps aside, so its node may still be listed without a place.
+                    val covered = nodes.filter { it.name != "Time window" && it.layoutInfo.isPlaced && it.boundsInRoot.width > 0f && pill.deflate(0.5f).overlaps(it.boundsInRoot) }
+                    assertEquals(emptyList(), covered.map { it.name }, "$w x $h at $scale")
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val NEAR_ME = "Near me"
+
+        /** Only the legend speaks its caption, the info button names its topic. */
+        const val WHOLE_LEGEND = "WHO 24-hour guideline. "
+    }
+}

@@ -242,6 +242,15 @@ an info button.
   each a 48 dp target with its own spoken name, so the map never needs a pinch. One step per tap.
   The map holds pinch and the buttons to the same zoom 1 to 16. With Reduce Motion on, zoom, place search and Near me move the camera
   without an animation.
+- **Short windows and large text.** `MapOverlay` measures every control over the map and places each
+  where nothing else is, so none covers another at any text size, in portrait or on its side. When
+  height runs out, in this order, the feed label moves up beside the search, the zoom pair lies beside
+  Near me, the legend folds to its title and colours, and the time pill moves down beside the
+  attribution. The folded legend is one button that opens its info sheet with the whole legend on top, and
+  screen readers hear the whole legend either way. On its side a phone has one row on top and one
+  below. While the time pill is open and needs the legend's place, the legend steps aside.
+  `MapOverlayLayoutTest` checks 320 by 568 dp both ways at 100, 200 and 310 percent text, in English
+  and Arabic.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
   also shows "Data OpenAQ", which stays while the map is on screen and opens
@@ -259,8 +268,11 @@ Sheet heights.
 
 | Height | Nothing selected | Cell selected |
 | --- | --- | --- |
-| Peek (`PEEK_HEIGHT`, 200 dp) | The spread chart of the chosen metric first, so it stays in sight while the map is explored, then "12 sensor areas in view" and the freshness, or the first-run card | The spread chart with this cell marked, then the headline value, sensor count and freshness |
+| Peek (`peekHeight`, 200 dp, less in a short window) | The spread chart of the chosen metric first, so it stays in sight while the map is explored, then "12 sensor areas in view" and the freshness, or the first-run card | The spread chart with this cell marked, then the headline value, sensor count and freshness |
 | Expanded | The cells in view by value, filtered by the chart's touched or pinned bar, then "Your sensors" | A range row per other metric the cell reports |
+
+The peek is 200 dp (`PEEK_HEIGHT`) unless that leaves the map less than 240 dp plus 20 dp per 100
+percent of text size. A phone on its side then shows only the sheet's handle, which still opens it.
 
 Tapping a cell expands the sheet. Tapping the map outside a cell returns to peek.
 The sheet header is a 48 dp button with a chevron, named Show more or Show less, so one tap opens

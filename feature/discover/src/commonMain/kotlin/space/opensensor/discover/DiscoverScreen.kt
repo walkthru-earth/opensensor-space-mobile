@@ -3,10 +3,11 @@ package space.opensensor.discover
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,10 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +33,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -55,9 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,7 +61,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -76,12 +70,10 @@ import kotlinx.coroutines.launch
 import org.maplibre.spatialk.geojson.Position
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
-import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.FloatingSurface
 import space.opensensor.designsystem.LocalReduceMotion
 import space.opensensor.designsystem.MinTouchSpacing
 import space.opensensor.designsystem.MinTouchTarget
-import space.opensensor.designsystem.MoodLegend
 import space.opensensor.designsystem.MoodStrip
 import space.opensensor.designsystem.Peacock
 import space.opensensor.designsystem.PeacockExpression
@@ -97,15 +89,12 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.swatchBorderColor
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.family.air.PublicSummary
-import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
 import space.opensensor.map.BaseMap
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.map.MapZoom
 import space.opensensor.map.NearMeButton
-import space.opensensor.map.Place
-import space.opensensor.map.PlaceSearchField
 import space.opensensor.map.ZoomControls
 import space.opensensor.map.countryName
 import space.opensensor.map.moveCamera
@@ -115,7 +104,6 @@ import space.opensensor.model.HealthScale
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellScale
 import space.opensensor.publicfeed.FeedProperty
-import space.opensensor.publicfeed.FeedWindow
 import space.opensensor.publicfeed.H3Index
 import space.opensensor.publicfeed.SequentialRamp
 import space.opensensor.publicfeed.StepScale
@@ -125,6 +113,11 @@ import space.opensensor.units.UnitSystem
 
 // Tall enough for the chart, so it stays in sight while the sheet is down and the map is explored.
 internal val PEEK_HEIGHT = 200.dp
+
+// What the controls take at the top of the map, so a fit frames its area under them. A short window
+// keeps less, or nothing would be left to fit into.
+private val TALL_TOP = 120.dp
+private val SHORT_TOP = 60.dp
 
 // A city and its surroundings, after a place search.
 private const val PLACE_ZOOM = 9.0
@@ -191,7 +184,6 @@ private fun DiscoverContent(
     val state by controller.state.collectAsState()
     // Every info sheet of the feed label and the legend ends with where the map's data comes from (#273).
     val sources = sourceLines(state, strings, now)
-    val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.copy(body = info.body + sources), m) }
     val paper = MaterialTheme.colorScheme.surfaceContainerLow
     val ink = MaterialTheme.colorScheme.onSurface
     val styleJson = rememberMapStyle(paper)
@@ -230,143 +222,116 @@ private fun DiscoverContent(
     )
     val reduceMotion = LocalReduceMotion.current
 
-    BottomSheetScaffold(
-        modifier = modifier,
-        scaffoldState = sheet,
-        sheetPeekHeight = PEEK_HEIGHT,
-        sheetDragHandle = {
-            SheetHandle(open = sheetOpen, strings = strings, onToggle = { if (sheetOpen) peek() else expand() })
-        },
-        sheetContent = {
-            SheetContent(
-                state = state,
-                strings = strings,
-                simple = simple,
-                showAll = showAll,
-                infoButton = infoButton,
-                onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
-                onExplore = { controller.dismissFirstRun() },
-                onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
-                onShowProperty = controller::selectProperty,
-                onRetry = controller::retryWindows,
-                onRetryLoad = controller::retry,
-                onTurnOn = controller::turnOnPublicSensors,
-                onPickCell = { hex -> controller.selectCell(hex) },
-                onPickOwn = { pin ->
-                    ownMove = Position(longitude = pin.lng, latitude = pin.lat) to OWN_ZOOM
-                    peek()
-                },
-                highlight = highlight,
-                clearSignal = clearSignal,
-                onHighlight = { highlight = it },
-                now = now,
-            )
-        },
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            val start = state.start
-            val style = styleJson
-            if (start != null && style != null) {
-                val selectedHex = state.selected?.let { H3Index.toHex(it.h3) }
-                val nearMe = rememberNearMe()
-                // A rotation rebuilds the map. It resumes at the last camera, not the region fit.
-                val mapStart = remember(start) { controller.resumeStart() ?: start }
-                val mapState = rememberDiscoverMapState(
-                    mapStart,
-                    style,
-                    state.geoJson,
-                    selectedHex,
-                    ink,
-                    nearMe,
-                    highlight,
-                    ownGeoJson = ownGeoJsonWithAges(state.own, state.ownGeoJson, now, strings),
-                    ownTrackGeoJson = state.ownTrackGeoJson,
-                    paper = paper,
-                    onOwnCluster = { centre -> ownMove = centre to null },
-                ) { hex ->
-                    controller.selectCell(hex)
-                    controller.dismissFirstRun()
-                    showAll = false
-                    if (hex != null) expand() else peek()
-                }
-                LaunchedEffect(ownMove) {
-                    val (centre, zoom) = ownMove ?: return@LaunchedEffect
-                    catchingNonCancel { mapState.moveCamera(centre, zoom ?: MapZoom.stepped(mapState.cameraPosition.zoom, OWN_CLUSTER_STEP), reduceMotion) }
-                    ownMove = null
-                }
-                var attributionOpen by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) {
-                    delay(5_000)
-                    attributionOpen = false
-                }
-                val shownAt = remember { nowEpochMillis() }
-                // Screen readers name the map, the measurement it colours and the day its data runs to. Its gestures stay as
-                // they are, the sheet's list reads each area.
-                val mapLabel = mapName(state, strings)
-                BaseMap(
-                    modifier = Modifier.semantics { contentDescription = mapLabel },
-                    state = mapState,
-                    viewportInsets = PaddingValues(top = 120.dp, bottom = PEEK_HEIGHT),
-                    fitOnce = (mapStart as? StartView.Region)?.bounds,
-                    onCameraRest = controller::onCamera,
-                    onMapClick = {
-                        controller.selectCell(null)
-                        clearSignal++
-                        highlight = null
-                        showAll = false
-                        peek()
-                    },
-                    // The fit to the start region also moves the camera, so a move only counts
-                    // as the first pan once the map has settled.
-                    onMoved = { if (nowEpochMillis() - shownAt > 2_000) attributionOpen = false },
-                )
-                TopControls(
+    BoxWithConstraints(modifier) {
+        val restHeight = peekHeight(maxHeight, LocalDensity.current.fontScale)
+        BottomSheetScaffold(
+            scaffoldState = sheet,
+            sheetPeekHeight = restHeight,
+            sheetDragHandle = {
+                SheetHandle(open = sheetOpen, strings = strings, onToggle = { if (sheetOpen) peek() else expand() })
+            },
+            sheetContent = {
+                SheetContent(
                     state = state,
                     strings = strings,
-                    now = now,
-                    infoButton = sourcedInfo,
+                    simple = simple,
+                    showAll = showAll,
+                    infoButton = infoButton,
                     onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
-                    onPlace = { place ->
-                        scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
+                    onExplore = { controller.dismissFirstRun() },
+                    onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
+                    onShowProperty = controller::selectProperty,
+                    onRetry = controller::retryWindows,
+                    onRetryLoad = controller::retry,
+                    onTurnOn = controller::turnOnPublicSensors,
+                    onPickCell = { hex -> controller.selectCell(hex) },
+                    onPickOwn = { pin ->
+                        ownMove = Position(longitude = pin.lng, latitude = pin.lat) to OWN_ZOOM
+                        peek()
                     },
-                    onProperty = controller::selectProperty,
-                    onMore = { showAll = true; expand() },
-                    modifier = Modifier.align(Alignment.TopStart),
+                    highlight = highlight,
+                    clearSignal = clearSignal,
+                    onHighlight = { highlight = it },
+                    now = now,
                 )
-                // Off, there is no reading to pick a window for.
-                if (state.publicSensors != false) {
-                    WindowSlider(
-                        window = state.window,
-                        windows = state.windows,
-                        strings = strings,
-                        onWindow = controller::selectWindow,
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = FloatingControl.Margin),
-                        daily = state.daily,
-                    )
-                }
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = PEEK_HEIGHT + 8.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(MinTouchSpacing),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                        val property = state.property
-                        val scale = state.scale
-                        // The legend takes all but the one control wide column, so a large font never
-                        // pushes the controls off and the attribution never narrows the legend.
-                        Box(Modifier.weight(1f)) {
-                            if (property != null && scale != null) {
-                                // Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient.
-                                if (simple && scale.who != null) SimpleLegend(property, strings, sourcedInfo) else Legend(property, scale, state.window, strings, sourcedInfo, state.daily)
-                            }
-                        }
-                        Column(Modifier.padding(end = 8.dp).width(FloatingControl.Size), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
-                            ZoomControls(mapState)
-                            NearMeButton(nearMe, mapState, controller::nearMeTarget)
-                        }
+            },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                val start = state.start
+                val style = styleJson
+                if (start != null && style != null) {
+                    val selectedHex = state.selected?.let { H3Index.toHex(it.h3) }
+                    val nearMe = rememberNearMe()
+                    // A rotation rebuilds the map. It resumes at the last camera, not the region fit.
+                    val mapStart = remember(start) { controller.resumeStart() ?: start }
+                    val mapState = rememberDiscoverMapState(
+                        mapStart,
+                        style,
+                        state.geoJson,
+                        selectedHex,
+                        ink,
+                        nearMe,
+                        highlight,
+                        ownGeoJson = ownGeoJsonWithAges(state.own, state.ownGeoJson, now, strings),
+                        ownTrackGeoJson = state.ownTrackGeoJson,
+                        paper = paper,
+                        onOwnCluster = { centre -> ownMove = centre to null },
+                    ) { hex ->
+                        controller.selectCell(hex)
+                        controller.dismissFirstRun()
+                        showAll = false
+                        if (hex != null) expand() else peek()
                     }
-                    // Under the legend and the controls, on its own line, at the end.
-                    if (LocalMapNetwork.current) Attribution(strings, attributionOpen, infoButton)
+                    LaunchedEffect(ownMove) {
+                        val (centre, zoom) = ownMove ?: return@LaunchedEffect
+                        catchingNonCancel { mapState.moveCamera(centre, zoom ?: MapZoom.stepped(mapState.cameraPosition.zoom, OWN_CLUSTER_STEP), reduceMotion) }
+                        ownMove = null
+                    }
+                    var attributionOpen by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        delay(5_000)
+                        attributionOpen = false
+                    }
+                    val shownAt = remember { nowEpochMillis() }
+                    // Screen readers name the map, the measurement it colours and the day its data runs to. Its gestures stay as
+                    // they are, the sheet's list reads each area.
+                    val mapLabel = mapName(state, strings)
+                    BaseMap(
+                        modifier = Modifier.semantics { contentDescription = mapLabel },
+                        state = mapState,
+                        viewportInsets = PaddingValues(top = if (restHeight < PEEK_HEIGHT) SHORT_TOP else TALL_TOP, bottom = restHeight),
+                        fitOnce = (mapStart as? StartView.Region)?.bounds,
+                        onCameraRest = controller::onCamera,
+                        onMapClick = {
+                            controller.selectCell(null)
+                            clearSignal++
+                            highlight = null
+                            showAll = false
+                            peek()
+                        },
+                        // The fit to the start region also moves the camera, so a move only counts
+                        // as the first pan once the map has settled.
+                        onMoved = { if (nowEpochMillis() - shownAt > 2_000) attributionOpen = false },
+                    )
+                    MapOverlay(
+                        state = state,
+                        strings = strings,
+                        now = now,
+                        simple = simple,
+                        attributionOpen = attributionOpen,
+                        infoButton = infoButton,
+                        sources = sources,
+                        onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
+                        onPlace = { place ->
+                            scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
+                        },
+                        onProperty = controller::selectProperty,
+                        onMore = { showAll = true; expand() },
+                        onWindow = controller::selectWindow,
+                        zoom = { ZoomControls(mapState) },
+                        nearMe = { NearMeButton(nearMe, mapState, controller::nearMeTarget) },
+                        peek = restHeight,
+                    )
                 }
             }
         }
@@ -387,63 +352,6 @@ internal fun SheetHandle(open: Boolean, strings: DiscoverStrings, onToggle: () -
         contentAlignment = Alignment.Center,
     ) {
         Icon(if (open) DiscoverIcons.ExpandMore else DiscoverIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun TopControls(
-    state: DiscoverUiState,
-    strings: DiscoverStrings,
-    now: Long,
-    infoButton: @Composable (InfoText, Modifier) -> Unit,
-    onAddSensor: () -> Unit,
-    onPlace: (Place) -> Unit,
-    onProperty: (String) -> Unit,
-    onMore: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // The search folds to one button at rest and opens into a field over the other top controls.
-    var searching by rememberSaveable { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().statusBarsPadding().padding(top = FloatingControl.Inset)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = FloatingControl.Margin), verticalAlignment = Alignment.Top) {
-            PlaceSearchField(
-                open = searching,
-                onOpenChange = { searching = it },
-                onPlace = onPlace,
-                modifier = if (searching) Modifier.weight(1f) else Modifier,
-                noMatches = { text -> DiscoverStateMessage(text, PeacockExpression.CONFUSED, Modifier.padding(16.dp)) },
-            )
-            if (!searching) {
-                Spacer(Modifier.weight(1f))
-                FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
-                    Icon(DiscoverIcons.Sensors, contentDescription = null)
-                }
-            }
-        }
-        if (searching) return@Column
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = FloatingControl.Margin, vertical = FloatingControl.Inset),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val chipColors = FloatingControl.chipColors(overContent = true)
-            state.chips.forEach { p ->
-                FilterChip(
-                    selected = p.id == state.property?.id,
-                    onClick = { onProperty(p.id) },
-                    label = { FitText(p.shownLabel()) },
-                    colors = chipColors,
-                    shape = FloatingControl.SmallShape,
-                )
-            }
-            if (state.dictionary.size > state.chips.size) {
-                FilterChip(selected = false, onClick = onMore, label = { Text(strings.more) }, colors = chipColors, shape = FloatingControl.SmallShape)
-            }
-        }
-        if (state.available && state.publicSensors == true) {
-            Row(Modifier.align(Alignment.End).padding(end = FloatingControl.Margin)) { FeedLabel(state, strings, now, infoButton) }
-        }
     }
 }
 
@@ -475,96 +383,6 @@ internal fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Lo
     }
 }
 
-/**
- * The map legend. For a property with a published scale, its fixed step swatches with their edges,
- * the guideline marked and a caption. The WHO scale names the averaging. For the rest, the viridis
- * gradient with the 5th and 95th percentile in view and a note that no health scale is published.
- */
-@Composable
-private fun Legend(
-    property: FeedProperty,
-    scale: CellScale,
-    window: FeedWindow,
-    strings: DiscoverStrings,
-    infoButton: @Composable (InfoText, Modifier) -> Unit,
-    daily: Boolean,
-) {
-    val units = LocalDiscoverUnits.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val unit = unitLabel(property, units)
-    FloatingSurface {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = LEGEND_MAX).padding(start = 10.dp)) {
-            when (scale) {
-                is CellScale.Steps -> {
-                    val steps = scale.scale
-                    val who = steps.who != null
-                    val caption = when {
-                        !who -> strings.stepsTitle
-                        window == FeedWindow.DAY -> strings.whoCaptionDay
-                        else -> strings.whoCaptionCompared
-                    }
-                    val spoken = buildString {
-                        append("${property.shownLabel()} $unit. $caption. ")
-                        for (i in 0 until steps.size) {
-                            val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
-                            append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
-                        }
-                    }
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = spoken }) {
-                        FitText("${property.shownLabel()}  $unit", style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.height(2.dp))
-                        StepBar(steps, property, strings)
-                        Spacer(Modifier.height(2.dp))
-                        Text(caption, style = MaterialTheme.typography.labelSmall, color = muted)
-                    }
-                    val info = when {
-                        who && daily -> strings.whoInfoReal
-                        who -> strings.whoInfo
-                        daily -> strings.stepsInfoReal
-                        else -> strings.stepsInfo
-                    }
-                    infoButton(info, Modifier.touchTarget())
-                }
-                is CellScale.Relative -> {
-                    val low = scale.percentile.low
-                    val high = scale.percentile.high
-                    // Read as one item, label and unit, low, high and the note. The gradient is decorative.
-                    Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
-                        FitText("${property.shownLabel()}  $unit", style = MaterialTheme.typography.labelMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-                                .background(Brush.horizontalGradient(SequentialRamp.stops.map { Color(it) })),
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(formatValue(low, property, units), style = MaterialTheme.typography.labelSmall, color = muted)
-                            Spacer(Modifier.weight(1f))
-                            Text(formatValue(high, property, units), style = MaterialTheme.typography.labelSmall, color = muted)
-                        }
-                        Text(strings.noHealthScale, style = MaterialTheme.typography.labelSmall, color = muted)
-                    }
-                    infoButton(if (daily) strings.scaleInfoReal else strings.scaleInfo, Modifier.touchTarget())
-                }
-            }
-        }
-    }
-}
-
-// A 212 dp scale, its start inset and the info button. Narrower when the map controls need the room.
-private val LEGEND_MAX = 270.dp
-
-/** The Simple legend. The six moods with their colours, the property as title, no numbers. */
-@Composable
-private fun SimpleLegend(property: FeedProperty, strings: DiscoverStrings, infoButton: @Composable (InfoText, Modifier) -> Unit) {
-    FloatingSurface {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(max = LEGEND_MAX).padding(start = 10.dp)) {
-            MoodLegend(Modifier.weight(1f).padding(vertical = 8.dp), title = property.shownLabel())
-            infoButton(strings.moodInfo, Modifier.touchTarget())
-        }
-    }
-}
-
 /** A small swatch in step [i]'s colour and its name, so the step never rests on colour alone. */
 @Composable
 private fun StepLabel(scale: StepScale, i: Int, strings: DiscoverStrings, modifier: Modifier = Modifier) {
@@ -577,33 +395,6 @@ private fun StepLabel(scale: StepScale, i: Int, strings: DiscoverStrings, modifi
         Text(strings.stepName(scale, i), style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-@Composable
-private fun Attribution(strings: DiscoverStrings, open: Boolean, infoButton: @Composable (InfoText, Modifier) -> Unit) {
-    val uri = LocalUriHandler.current
-    FloatingSurface(shape = FloatingControl.SmallShape) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp)) {
-            if (open) {
-                Text(strings.osm, style = MaterialTheme.typography.labelSmall)
-                Spacer(Modifier.width(8.dp))
-            }
-            // The data stays credited while the map is on screen, and opens the OpenAQ licenses.
-            Text(
-                strings.dataOpenAq,
-                style = MaterialTheme.typography.labelSmall,
-                textDecoration = TextDecoration.Underline,
-                // A 48 dp touch target around the small label.
-                modifier = Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(OPENAQ_LICENSES) } }
-                    .minimumInteractiveComponentSize()
-                    .wrapContentSize(),
-            )
-            infoButton(strings.mapInfo, Modifier.touchTarget())
-        }
-    }
-}
-
-/** Where the data attribution leads, the licenses of the OpenAQ data. */
-private const val OPENAQ_LICENSES = "https://docs.openaq.org/resources/licenses"
 
 @Composable
 internal fun SheetContent(
@@ -734,9 +525,10 @@ internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAd
         }
     }
     Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onAddSensor) { Text(strings.addSensor) }
-        OutlinedButton(onClick = onExplore) { Text(strings.explore) }
+    // At a large font the second action takes its own line, so neither splits a word.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
+        Button(onClick = onAddSensor) { FitText(strings.addSensor) }
+        OutlinedButton(onClick = onExplore) { FitText(strings.explore) }
     }
 }
 
@@ -922,7 +714,7 @@ private fun SimpleSpread(values: List<Double>, health: HealthScale, strings: Dis
 }
 
 @Composable
-private fun DiscoverStateMessage(text: String, expression: PeacockExpression, modifier: Modifier = Modifier) {
+internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PeacockIcon(expression, Modifier.size(48.dp))
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
