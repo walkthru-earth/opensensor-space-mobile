@@ -9,8 +9,8 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `hooks/ktlint.sh` | The pre-commit ktlint run on the staged Kotlin files, with a pinned binary |
 | `setup-signing.sh` | Creates the release keystore under `secrets/` and sets the GitHub Actions signing secrets. It never prints a password |
 | `check_apk_abis.py` | Fails when an APK or AAB ships native code for an ABI the app does not support. `verify.yml` and `release.yml` run it |
-| `check_page_size.py` | Fails when a 64-bit native library of an APK or AAB cannot load with 16 KB memory pages. `verify.yml` and `release.yml` run it |
-| `check_required_features.py` | Fails when an APK requires a device feature outside its list, declared or implied, since Play hides the app from devices without it. Reads `aapt2 dump badging`. `verify.yml` and `release.yml` run it |
+| `check_page_size.py` | Fails when a 64-bit native library of an APK or AAB cannot load with 16 KB memory pages, or an AAB has no `BundleConfig.pb`. `verify.yml` runs it with `--self-test` and on the debug APK, `release.yml` on the release APK and AAB |
+| `check_required_features.py` | Fails when an APK requires a device feature outside its list, declared or implied, since Play hides the app from devices without it. Reads `aapt2 dump badging`. `verify.yml` runs it with `--self-test` and on the debug APK, `release.yml` on the release APK |
 | `check_no_demo.py` | Fails when a release APK or AAB, its R8 mapping or an iOS Release `.app` carries the debug demo sensor of `:core:demo`. `release.yml` runs it on the release APK and AAB. `verify.yml` runs it with `--expect-present` on the debug APK and the Debug simulator app. `ios-device-release.yml` runs it on the device Release app |
 | `check_no_cells_feed.py` | Fails when a built APK, AAB or iOS `.app` bundles a cells file of the public feed. `verify.yml` runs it on the debug APK and the Debug simulator app, `ios-device-release.yml` on the device Release app, `release.yml` on the release APK and AAB |
 | `check_live_key_drift.py` | Fails when the firmware has a LIVE dictionary digest the app fixtures do not know. `live-key-drift.yml` runs it |

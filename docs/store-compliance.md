@@ -139,8 +139,9 @@ collected" fits again.
 
 ## Huawei AppGallery
 
-Huawei's pages load only in a browser with scripts, so these facts come from the text its site gives to
-search, read 2026-12-24. Check them in AppGallery Connect before the first upload.
+**Not confirmed from Huawei's own pages, as of 2026-12-24.** They load only in a browser with scripts, so
+every Huawei rule here and in the owner steps comes from search result text. The links are the pages to
+read. The owner checks each rule there and in AppGallery Connect once the account exists.
 
 | Item | Answer today | Evidence |
 | --- | --- | --- |
@@ -293,7 +294,7 @@ an issue or a chat.
 4. Create an Apple Distribution certificate, an App Store provisioning profile and an App Store Connect
    API key. Then ask for the signing job, which does not exist yet.
 
-**Huawei AppGallery**
+**Huawei AppGallery**, rules [not confirmed yet](#huawei-appgallery) as of 2026-12-24
 
 1. Open a HUAWEI Developer account and [verify it](https://developer.huawei.com/consumer/en/doc/help/identityverfication-0000001053292680).
    A person needs an identity document and a bank document, an organisation a business licence or a D-U-N-S number.

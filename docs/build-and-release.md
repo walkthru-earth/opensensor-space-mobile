@@ -332,6 +332,11 @@ and release workflows when the APK or AAB holds any other ABI or one ABI lacks M
 Play requires. It reads the alignment of the LOAD and RELRO segments, the offsets in the APK, and the
 alignment the AAB asks Play for.
 
+A pull request runs these checks and `tools/check_required_features.py` on the debug APK, on purpose.
+A release build would slow every pull request, and the debug APK packs the same native libraries and
+merges the same library manifests, plus the debug ones. The release workflow reads the release APK and
+AAB before it publishes. So a problem that only R8 or the release source set causes shows up there.
+
 **R8 runtime behavior is not yet qualified on a phone.** Before the first tagged release
 with R8, install the minified APK on a phone and check BLE and LAN sync,
 History charts, background sync, error messages and back stack restore after process death.
@@ -371,7 +376,7 @@ Signing is **fail-closed**. Release tasks require all four `OPENSENSOR_*` signin
 existing keystore. Gradle substitutes the debug signing config only for the explicit local
 `-Popensensor.localRelease=true` check, which is refused on CI. The release job requires the
 four keystore secrets plus `RELEASE_CERT_SHA256`, validates that the alias/private-key entry opens,
-compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner`, and the AAB signer with `jarsigner` and `keytool`, before publishing. A missing,
+compares its certificate fingerprint to the configured value, builds the APK, and checks the APK signer with `apksigner`, and the AAB signer with `jarsigner` and `keytool`, which also refuses an AAB entry that nobody signed, before publishing. A missing,
 partial, wrong, or debug configuration fails before release creation. A push to `main` runs only
 `:app:checkNoDemoShipped` and `:app:assembleRelease`, because `verify.yml` tests the same commit at the
 same time. It does not wait for that result, so check the `verify` run of the commit before relying on a

@@ -239,8 +239,15 @@ jobs:
           EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
         run: |
           set -euo pipefail
-          jarsigner -verify "$AAB" | tee "${RUNNER_TEMP}/jarsigner.txt"
-          grep -qx 'jar verified.' "${RUNNER_TEMP}/jarsigner.txt"
+          # With -strict the exit code is a sum of flags. 4 is the self-signed certificate, which every
+          # Android key has. Any other flag stops the release, such as 16 for an entry nobody signed.
+          status=0
+          jarsigner -verify -strict "$AAB" > "${RUNNER_TEMP}/jarsigner.txt" || status=$?
+          cat "${RUNNER_TEMP}/jarsigner.txt"
+          if [ $((status & ~4)) -ne 0 ] || ! grep -q '^jar verified' "${RUNNER_TEMP}/jarsigner.txt"; then
+            echo "::error::Built AAB is not fully signed, jarsigner exit code $status"
+            exit 1
+          fi
           actual=$(keytool -printcert -jarfile "$AAB" | sed -nE 's/^[[:space:]]*SHA256: ([[:xdigit:]:]+)$/\1/p' | tr -d ':' | sort -u)
           if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
             echo "::error::Built AAB signer does not match the validated release certificate"
