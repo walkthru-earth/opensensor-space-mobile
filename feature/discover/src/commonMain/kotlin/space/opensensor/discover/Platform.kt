@@ -1,5 +1,7 @@
 package space.opensensor.discover
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.units.UnitConversion
 import space.opensensor.units.UnitFormatter
@@ -8,6 +10,10 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 internal expect fun nowEpochMillis(): Long
+
+/** Calls [onEscape] for an Escape key that a focused text field inside keeps from the key events. Nothing where it keeps none. */
+@Composable
+internal expect fun textFieldEscape(onEscape: () -> Unit): Modifier
 
 /**
  * An axis end, a bar border or an edge at the property's precision from the dictionary (1 → "14", 0.5 → "21.5"). Without a

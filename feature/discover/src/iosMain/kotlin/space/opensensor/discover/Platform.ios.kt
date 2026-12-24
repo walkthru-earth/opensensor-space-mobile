@@ -1,5 +1,13 @@
 package space.opensensor.discover
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.timeIntervalSince1970
@@ -38,4 +46,28 @@ class UserDefaultsDiscoverPrefs(private val defaults: NSUserDefaults = NSUserDef
         const val KEY_WINDOW = "discover.window"
         const val KEY_FIRST_RUN_DONE = "discover.firstRunDone"
     }
+}
+
+/**
+ * On iOS Compose keeps the Escape key, and the VoiceOver escape gesture, of a focused text field to
+ * itself and releases the focus by force (`TextInputConnection.handleEscape`). Every other way out
+ * of the field, a tab or a request elsewhere, passes `onExit` first, so a loss without it is the key.
+ */
+@Composable
+internal actual fun textFieldEscape(onEscape: () -> Unit): Modifier {
+    val escape by rememberUpdatedState(onEscape)
+    val focus = remember { FieldFocus() }
+    return Modifier
+        .onFocusChanged {
+            if (focus.held && !it.hasFocus && !focus.leaving) escape()
+            focus.held = it.hasFocus
+            focus.leaving = false
+        }
+        .focusProperties { onExit = { focus.leaving = true } }
+        .focusGroup()
+}
+
+private class FieldFocus {
+    var held = false
+    var leaving = false
 }

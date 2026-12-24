@@ -126,6 +126,13 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
+    fun theArabicTimeWindowNamesAreTheTextTheStopTestRenders() {
+        // MapOverlayLayoutTest renders these in the time pill.
+        val names = listOf("short_hour", "short_day", "short_week", "short_latest_day").map { ar.getValue("discover_window_$it") }
+        assertEquals(listOf("1 س", "24 س", "7 أيام", "يوم"), names)
+    }
+
+    @Test
     fun anUnknownIdFallsBackToTheFeedLabelInEveryLanguage() {
         assertEquals("Radon", label(unknown, en))
         assertEquals("Radon", label(unknown, ar))

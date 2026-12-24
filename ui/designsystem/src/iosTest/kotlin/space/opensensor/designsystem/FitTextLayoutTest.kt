@@ -106,6 +106,8 @@ class FitTextLayoutTest {
                     assertFalse(layout.hasVisualOverflow, "$label overflows at $setup")
                     assertTrue(layout.fontPx() >= oneScalePx - 0.5f, "$label ${layout.fontPx()} px >= 1.0 size $oneScalePx px at $setup")
                 }
+                val sizes = labels.map { layoutOf(it).fontPx() }
+                assertTrue(sizes.max() - sizes.min() < 1f, "one size for every tab, not $sizes at $setup")
             }
         }
     }
