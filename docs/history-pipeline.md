@@ -460,6 +460,15 @@ phones agree. A day that lost every source while a record holds it keeps what wa
 in Room, until the record indexes again. Healthy log
 line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)` (debug level).
 
+A recording that is missing on the phone is not a removed one. After a phone transfer that brought the
+database without the files, the averages can be the last copy. So `HistoryDeriver.keepDaysOf` marks the days
+of each row the janitor drops, in `derived_day.sourceSignature`, with the names they wait for. A pass that is
+about to build a day whose recording is missing marks it too. The derive pass and the daily export leave a
+waiting day as it is, also when another recording of that day arrives or goes. Once every named recording is back
+and indexed, the day is built again from all its files. A sensor that no longer has the recording leaves the day
+as it was. A removal in Settings marks nothing, so its days are rebuilt or dropped at once. When the phone stops
+on a full disk before that removal is recorded, the file counts as missing.
+
 ## Time since boot and settling
 
 The footer `clock` gives the time since boot of a row (`FileClock`, see [time-reconciliation.md](time-reconciliation.md)).

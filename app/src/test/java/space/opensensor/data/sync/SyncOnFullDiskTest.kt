@@ -149,7 +149,7 @@ class SyncOnFullDiskTest {
         assertTrue(gate.tryOpen())
         val index = RoomArchiveIndex(daos.archivedFiles)
         val roots = StorageRoots(mapOf(StorageRole.Archive to archive.root.path))
-        assertEquals(1, StorageJanitor(roots, JvmStorageTree(), FileArchiveStore(archive, Dispatchers.IO), index, Dispatchers.IO).run().adopted)
+        assertEquals(1, StorageJanitor(roots, JvmStorageTree(), FileArchiveStore(archive, Dispatchers.IO), index, Dispatchers.IO, keepDays = {}).run().adopted)
         assertEquals(listOf(name to StorageJanitor.ADOPTED_SOURCE), index.observeAll().first().map { it.name to it.sourceDevice })
         assertTrue(daos.knownDevices.allByLastConnected().isEmpty())
     }

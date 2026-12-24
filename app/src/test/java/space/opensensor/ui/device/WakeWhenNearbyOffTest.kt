@@ -13,11 +13,12 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import space.opensensor.data.background.syncsWhenNear
 import space.opensensor.data.local.database.KnownDevice
 
-/** Turning wake when nearby off, when the screen closes or the process ends between its two steps. */
+/** Turning wake when nearby on beside a sensor, and off, when the screen closes or the process ends between its two steps. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WakeWhenNearbyOffTest {
     @Test
@@ -52,6 +53,44 @@ class WakeWhenNearbyOffTest {
         var associated = true
         assertFalse(stopWatching(save = { false }, disassociate = { associated = false }))
         assertTrue(associated)
+    }
+
+    /** The system reports a sensor beside the phone as soon as it watches it, and only once. */
+    @Test
+    fun `a sensor already beside the phone syncs when wake goes on`() = runTest {
+        var row: Int? = null
+        val syncs = mutableListOf<Int?>()
+        assertTrue(startWatching(save = { row = 7; true }, observe = { syncs += row }, disassociate = { fail("it stays") }))
+        assertEquals(listOf<Int?>(7), syncs)
+    }
+
+    @Test
+    fun `a save that failed never starts to watch`() = runTest {
+        var associated = true
+        assertFalse(startWatching(save = { false }, observe = { fail("no row") }, disassociate = { associated = false }))
+        assertFalse(associated)
+    }
+
+    @Test
+    fun `leaving the screen while the save returns still starts to watch`() = runTest {
+        val commit = CompletableDeferred<Unit>()
+        var watching = false
+        val screen = launch(Job()) {
+            startWatching(
+                save = {
+                    withContext(StandardTestDispatcher(testScheduler, "io")) { commit.await() }
+                    true
+                },
+                observe = { watching = true },
+                disassociate = { fail("it stays") },
+            )
+        }
+        runCurrent()
+        val left = async { screen.cancelAndJoin() }
+        runCurrent()
+        commit.complete(Unit)
+        left.await()
+        assertTrue(watching)
     }
 
     @Test

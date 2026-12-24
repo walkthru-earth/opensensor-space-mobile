@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
@@ -81,11 +82,12 @@ class StorageJanitorTest {
     private fun janitor(
         tree: FakeTree,
         store: MemoryArchiveStore,
-        index: MemoryArchiveIndex,
+        index: ArchiveIndex,
         scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
         coordinator: DeviceCoordinator? = null,
         quota: DerivedQuota? = null,
         pruned: PrunedFiles = PrunedFiles.None,
+        keepDays: suspend (List<ArchiveRecord>) -> Unit = {},
     ) =
         StorageJanitor(
             roots = roots,
@@ -97,6 +99,7 @@ class StorageJanitorTest {
             clock = { now },
             coordinator = coordinator ?: DeviceCoordinator(pruned),
             quota = quota,
+            keepDays = keepDays,
         )
 
     @Test
@@ -364,7 +367,7 @@ class StorageJanitorTest {
         val holds = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         launch {
-            coordinator.withWriter(record.key) {
+            coordinator.withThing(known) {
                 holds.complete(Unit)
                 release.await()
                 store.files[ArchiveLayout.finalPath(record.key)] = parquet
@@ -373,11 +376,66 @@ class StorageJanitorTest {
         holds.await()
         val sweep = async { janitor(FakeTree(), store, index, testScheduler, coordinator).run() }
         testScheduler.advanceUntilIdle()
-        assertFalse(sweep.isCompleted, "it waits for the writer of that file")
+        assertFalse(sweep.isCompleted, "it waits for the archive write in flight")
         release.complete(Unit)
 
         assertEquals(0, sweep.await().dropped)
         assertEquals(listOf(record), index.records)
+    }
+
+    @Test
+    fun theDaysOfAMissingFileAreKeptBeforeItsRecordGoes() = runTest {
+        val index = MemoryArchiveIndex()
+        val (lost, removed) = held(1) to held(2)
+        index.put(lost)
+        index.put(removed)
+        // The user removed the second file, and only its record was left behind.
+        val mark = PrunedFile(removed.thing, removed.name, removed.bytes, removed.crc32, 1L)
+        val pruned = object : PrunedFiles by PrunedFiles.None {
+            override suspend fun forThing(thing: String) = listOf(mark)
+        }
+        val kept = mutableListOf<ArchiveRecord>()
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler, pruned = pruned, keepDays = {
+            assertEquals(2, index.records.size, "the records are still there")
+            kept += it
+        }).run()
+
+        assertEquals(2, report.dropped)
+        assertEquals(listOf(lost), kept)
+        assertTrue(index.records.isEmpty())
+    }
+
+    @Test
+    fun aRecordStaysWhenItsDaysCannotBeKept() = runTest {
+        val index = MemoryArchiveIndex()
+        index.put(held(1))
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler, keepDays = { error("disk") }).run()
+
+        assertEquals(0, report.dropped)
+        assertEquals(1, report.failures)
+        assertEquals(listOf(held(1)), index.records)
+    }
+
+    @Test
+    fun manyMissingFilesGoInBoundedBatches() = runTest {
+        val memory = MemoryArchiveIndex()
+        repeat(2 * StorageJanitor.DROP_BATCH + 1) { memory.put(held(1).copy(name = "year=2026/month=10/day=01/data_$it.parquet")) }
+        val batches = mutableListOf<Int>()
+        val index = object : ArchiveIndex by memory {
+            override suspend fun remove(key: ArchiveKey) = error("one at a time")
+            override suspend fun removeAll(thing: String, names: List<String>): Int {
+                batches += names.size
+                return memory.removeAll(thing, names)
+            }
+        }
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler).run()
+
+        assertEquals(listOf(StorageJanitor.DROP_BATCH, StorageJanitor.DROP_BATCH, 1), batches)
+        assertEquals(batches.sum(), report.dropped)
+        assertTrue(memory.records.isEmpty())
     }
 
     @Test
@@ -411,6 +469,7 @@ class StorageJanitorTest {
             StandardTestDispatcher(testScheduler),
             indexer = { record -> index.put(engine); record },
             clock = { now },
+            keepDays = {},
         )
 
         val report = janitor.run()
@@ -430,7 +489,7 @@ class StorageJanitorTest {
         )
         val tree = FakeTree()
         tree.dir("$base/archive/$known/run-1", 0L)
-        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now })
+        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now }, keepDays = {})
 
         val report = janitor.run()
 
@@ -459,7 +518,7 @@ class StorageJanitorTest {
         )
         val tree = FakeTree()
         tree.file("$base/archive/storage-tmp/.ostmp-old.tmp", 0L)
-        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now })
+        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now }, keepDays = {})
 
         val report = janitor.run()
 

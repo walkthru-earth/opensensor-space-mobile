@@ -130,6 +130,16 @@ interface ArchiveIndex {
 
     suspend fun remove(key: ArchiveKey)
 
+    /**
+     * Removes the records of [names] of [thing] and returns how many there were. The caller bounds the
+     * list. The default removes one at a time. Every real adapter must override it with one transaction,
+     * so an open list reads again once and not once per record.
+     */
+    suspend fun removeAll(thing: String, names: List<String>): Int = names.count { name ->
+        val key = ArchiveKey(thing, name)
+        (get(key) != null).also { if (it) remove(key) }
+    }
+
     /** Records never indexed, then those whose last attempt failed, by name. */
     suspend fun unindexed(limit: Int): List<ArchiveRecord>
 

@@ -434,7 +434,7 @@ private fun removedStatus(result: OldFilesResult): List<String> = removedLines(r
         RemovedLine.NoneRemoved -> stringResource(Res.string.storage_old_files_removed_none)
         RemovedLine.NotRemoved -> stringResource(Res.string.storage_old_files_not_removed, fileCount(result.failed))
         RemovedLine.Kept -> stringResource(Res.string.storage_old_files_kept, fileCount(result.kept))
-        RemovedLine.MayReturn -> stringResource(Res.string.storage_old_files_may_return, fileCount(result.mayReturn))
+        RemovedLine.MayReturn -> pluralStringResource(Res.plurals.storage_old_files_may_return, result.mayReturn, result.mayReturn)
         RemovedLine.HistoryLater -> stringResource(Res.string.storage_old_files_history_later)
     }
 }

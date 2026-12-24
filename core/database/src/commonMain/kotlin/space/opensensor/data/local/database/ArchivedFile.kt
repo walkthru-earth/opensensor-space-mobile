@@ -256,6 +256,10 @@ interface ArchivedFileDao {
     @Query("DELETE FROM archived_file WHERE thing = :thing AND name = :name")
     suspend fun delete(thing: String, name: String)
 
+    /** One statement, so one transaction and one change for every open list. Returns the rows deleted. */
+    @Query("DELETE FROM archived_file WHERE thing = :thing AND name IN (:names)")
+    suspend fun deleteAll(thing: String, names: List<String>): Int
+
     /** One thing's files with these bytes, under any name, on the `(thing, sha256)` index. */
     @Query("SELECT * FROM archived_file WHERE thing = :thing AND sha256 = :sha256 AND $READ ORDER BY name")
     suspend fun withSha256(thing: String, sha256: String): List<ArchivedFile>

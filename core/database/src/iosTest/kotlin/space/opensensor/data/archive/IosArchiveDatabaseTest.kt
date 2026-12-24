@@ -216,7 +216,7 @@ class IosArchiveDatabaseTest {
     }
 
     /** Adopting needs the store and the database only, as in the app's start before the first derive. */
-    private fun janitor(database: IosArchiveDatabase) = StorageJanitor(StorageRoots(mapOf(StorageRole.Archive to finals)), IosStorageTree(), store, database.index, Dispatchers.Default)
+    private fun janitor(database: IosArchiveDatabase) = StorageJanitor(StorageRoots(mapOf(StorageRole.Archive to finals)), IosStorageTree(), store, database.index, Dispatchers.Default, keepDays = {})
 
     @Test
     fun theRecordingsAreListedAgainAfterTheDatabaseFileWasEmptied() = runTest {

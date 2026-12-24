@@ -82,6 +82,7 @@ private class GatedArchivedFileDao(private val dao: ArchivedFileDao, private val
     override suspend fun anyIndexedNames(descs: List<String>, dicts: List<String>, pinned: List<String>): Boolean = gate.read { dao.anyIndexedNames(descs, dicts, pinned) }
     override suspend fun things(): List<String> = gate.read { dao.things() }
     override suspend fun delete(thing: String, name: String) = gate.write { dao.delete(thing, name) }
+    override suspend fun deleteAll(thing: String, names: List<String>): Int = gate.write { dao.deleteAll(thing, names) }
     override suspend fun withSha256(thing: String, sha256: String): List<ArchivedFile> = gate.read { dao.withSha256(thing, sha256) }
     override suspend fun markUploaded(thing: String, name: String, sha256: String, atEpochMs: Long): Int = gate.write { dao.markUploaded(thing, name, sha256, atEpochMs) }
 }
@@ -126,6 +127,7 @@ private class GatedDerivedDayDao(private val dao: DerivedDayDao, private val gat
     override suspend fun forThing(thing: String): List<DerivedDay> = gate.read { dao.forThing(thing) }
     override suspend fun get(thing: String, epochDay: Long): DerivedDay? = gate.read { dao.get(thing, epochDay) }
     override suspend fun upsert(day: DerivedDay) = gate.write { dao.upsert(day) }
+    override suspend fun upsertAll(days: List<DerivedDay>) = gate.write { dao.upsertAll(days) }
     override suspend fun delete(thing: String, epochDay: Long) = gate.write { dao.delete(thing, epochDay) }
     override fun observeCount(): Flow<Int> = gate.whileOpen(dao.observeCount())
     override suspend fun things(): List<String> = gate.read { dao.things() }

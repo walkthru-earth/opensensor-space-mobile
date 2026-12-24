@@ -16,6 +16,7 @@ import space.opensensor.archive.ArchiveStore
 import space.opensensor.data.archive.asRecordIndexer
 import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.coroutines.WallClock
+import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.HistoryIndexer
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistoryStartup
@@ -178,6 +179,7 @@ object StorageModule {
         clock: WallClock,
         quota: DerivedQuota,
         coordinator: DeviceCoordinator,
+        deriver: HistoryDeriver,
         @IoDispatcher io: CoroutineDispatcher,
     ): StorageJanitor = StorageJanitor(
         roots = roots,
@@ -191,6 +193,7 @@ object StorageModule {
         quota = quota,
         coordinator = coordinator,
         log = { Log.i("StorageJanitor", it) },
+        keepDays = deriver::keepDaysOf,
     )
 
     /** The shared order of the History passes (#100). It logs class names only, never paths or thing ids. */

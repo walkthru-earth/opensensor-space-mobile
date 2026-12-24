@@ -40,7 +40,8 @@ import space.opensensor.sync.nowEpochMs
  * 5. Index records whose file is gone, left when the phone stopped after the old file cleanup deleted a
  *    file it could not mark on a full disk. Without the record the next whole listing fetches the file
  *    again when the sensor still has it. Found in the listing of step 4, so nothing else is walked, and
- *    dropped only when opening the file says that nothing is there.
+ *    dropped only when opening the file says that nothing is there. What History derived from it stays,
+ *    through [keepDays].
  * 6. The derived day files over the quota, through [quota] (#61).
  *
  * It never deletes anything under a [StorageClass.Durable] root: [sweep] refuses any path not under
@@ -65,6 +66,11 @@ class StorageJanitor(
      * adopted file is on the phone again, so its tombstone goes.
      */
     private val coordinator: DeviceCoordinator = DeviceCoordinator(),
+    /**
+     * Keeps the averages of the days these missing recordings are in, before their records go. Each platform
+     * passes `HistoryDeriver.keepDaysOf` of `:core:history`. When it throws, the records stay.
+     */
+    private val keepDays: suspend (List<ArchiveRecord>) -> Unit,
 ) {
     private val pruned: PrunedFiles get() = coordinator.pruned
 
@@ -197,28 +203,46 @@ class StorageJanitor(
             if (key.name in indexed) continue
             step { coordinator.withWriter(key) { adopt(key) } }
         }
-        for (name in indexed - finals.mapTo(HashSet()) { it.name }) {
-            val key = ArchiveKey(thing, name)
-            step { coordinator.withWriter(key) { dropIfGone(key) } }
+        for (batch in (indexed - finals.mapTo(HashSet()) { it.name }).chunked(DROP_BATCH)) step { dropGone(thing, batch) }
+    }
+
+    /**
+     * Drops the records of [names] whose file is gone, in one transaction. [keepDays] runs before, outside
+     * the gate, since a History pass takes the gate itself. The files are asked again under the gate, where a
+     * download writes its record after its file, so one that ends meanwhile keeps or writes its record. A
+     * file the user removed keeps no days, its mark says so.
+     */
+    private suspend fun dropGone(thing: String, names: List<String>) {
+        val gone = gone(thing, names).toSet()
+        if (gone.isEmpty()) return
+        val removed = pruned.forThing(thing).mapTo(HashSet()) { it.name to it.bytes }
+        keepDays(index.observeThing(thing).first().filter { it.name in gone && (it.name to it.bytes) !in removed })
+        coordinator.withThing(thing) {
+            val dropped = index.removeAll(thing, gone(thing, gone.toList(), count = false))
+            report = report.copy(dropped = report.dropped + dropped)
         }
     }
 
     /**
-     * Under the lease of [key] and the thing's gate, so no commit or removal runs beside it. An empty
-     * listing proves nothing, so the file itself is asked. Any error but a missing file keeps the record.
+     * The [names] with nothing at their path. An empty listing proves nothing, so each file itself is
+     * asked. Any error but a missing file keeps the record, and counts as a failure when [count].
      */
-    private suspend fun dropIfGone(key: ArchiveKey) = coordinator.withThing(key.thing) {
-        val gone = withContext(io) {
+    private suspend fun gone(thing: String, names: List<String>, count: Boolean = true): List<String> = withContext(io) {
+        names.filter { name ->
             try {
-                store.reader(key).close()
+                store.reader(ArchiveKey(thing, name)).close()
                 false
             } catch (_: ArchiveFileMissingException) {
                 true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (count) {
+                    report = report.copy(failures = report.failures + 1)
+                    log("storage janitor file check failed: ${e::class.simpleName}")
+                }
+                false
             }
-        }
-        if (gone && index.get(key) != null) {
-            index.remove(key)
-            report = report.copy(dropped = report.dropped + 1)
         }
     }
 
@@ -307,6 +331,9 @@ class StorageJanitor(
     }
 
     companion object {
+        /** The records dropped in one transaction. Each names a bound value, far below the limit of SQLite. */
+        const val DROP_BATCH: Int = 500
+
         /** A temp file this old belongs to no live write. Derived builds stream into theirs for minutes. */
         const val TEMP_AGE_MS: Long = 60L * 60_000L
 

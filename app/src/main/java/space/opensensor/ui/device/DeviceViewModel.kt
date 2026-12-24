@@ -363,14 +363,16 @@ class DeviceViewModel @AssistedInject constructor(
                 finishCompanion(addr, context.getString(R.string.msg_wake_cancelled))
                 return@launch
             }
-            val id = companionPresence.onAssociated(addr)
+            val id = companionPresence.associationFor(addr)
             if (id == null) {
                 finishCompanion(addr, context.getString(R.string.msg_wake_no_link))
                 return@launch
             }
-            val saved = database.attempt { repository.setCompanionAssociation(addr, id) }
-            // Without its row the switch shows off, so the phone stops watching too.
-            if (!saved) companionPresence.disassociate(addr, id)
+            val saved = startWatching(
+                save = { database.attempt { repository.setCompanionAssociation(addr, id) } },
+                observe = { companionPresence.observe(addr, id) },
+                disassociate = { companionPresence.disassociate(addr, id) },
+            )
             finishCompanion(addr, if (saved) context.getString(R.string.msg_wake_on) else notSaved(), ok = saved)
         }
     }
@@ -424,6 +426,16 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         repository.connect(deviceAddress, s.name, preference = TransportPreference.LAN_ONLY)
     }
+}
+
+/**
+ * Turns wake when nearby on, the saved row first. A sensor already beside the phone is reported as soon
+ * as the system watches it, and only a saved row lets that report start a sync. Once begun every step
+ * finishes, also when the screen closes. False when the row could not be saved, and then the
+ * association goes and nothing is watched.
+ */
+internal suspend fun startWatching(save: suspend () -> Boolean, observe: () -> Unit, disassociate: () -> Unit): Boolean = withContext(NonCancellable) {
+    save().also { if (it) observe() else disassociate() }
 }
 
 /**

@@ -118,6 +118,10 @@ interface DerivedDayDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(day: DerivedDay)
 
+    /** [upsert] of every day in one transaction. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(days: List<DerivedDay>)
+
     @Query("DELETE FROM derived_day WHERE thing = :thing AND epochDay = :epochDay")
     suspend fun delete(thing: String, epochDay: Long)
 

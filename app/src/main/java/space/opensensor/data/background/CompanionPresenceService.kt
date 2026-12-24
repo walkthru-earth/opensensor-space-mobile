@@ -117,8 +117,7 @@ class CompanionPresenceService : CompanionDeviceService() {
 
 /**
  * Whether an appearance of [known] may start a sync. The system can still watch a sensor whose switch is
- * off, when the process ended between the saved row and the system call. The association stays, since the
- * same event also comes just before the row of a new one is saved.
+ * off, when the process ended between the saved row and the system call.
  */
 internal fun syncsWhenNear(known: KnownDevice): Boolean = known.autoSync && known.companionAssociationId != null
 

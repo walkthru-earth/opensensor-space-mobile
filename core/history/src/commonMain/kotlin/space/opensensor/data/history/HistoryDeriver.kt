@@ -83,6 +83,68 @@ class HistoryDeriver(
     override suspend fun deriveStale(): Result = deriveStale(null)
 
     /**
+     * Keeps what was derived from [missing], recordings that are gone from the phone although nobody
+     * removed them. Their averages may be the last copy, as after a phone transfer without the files. Each
+     * day they are in waits until all of them are back, and only then it is built again. Call it before
+     * their records are dropped and without holding a gate, since it waits for the History pass in flight.
+     */
+    suspend fun keepDaysOf(missing: List<ArchiveRecord>) {
+        if (missing.isEmpty()) return
+        orchestrator.derivePass {
+            withContext(io) {
+                for ((thing, gone) in missing.groupBy { it.thing }) {
+                    val names = gone.mapTo(HashSet()) { it.name }
+                    val left = sourcesByDay(index.observeThing(thing).first().filter { it.name !in names })
+                    days.putRecords(
+                        days.forThing(thing).mapNotNull { day ->
+                            val waits = gone.filter { it.mayBeIn(day, left[day.epochDay].orEmpty().size) }
+                            if (waits.isEmpty()) null else day.waitingFor(waits.map { it.name })
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether [day] may have been built from this missing record. One that awaits its index may have no
+     * span, and then it may be in any day that counted more files than the [left] ones. One whose index
+     * failed is in no day.
+     */
+    private fun ArchiveRecord.mayBeIn(day: DerivedDayRecord, left: Int): Boolean {
+        if (!isTelemetry || (!isIndexed && !awaitsIndex)) return false
+        val first = timelineFirstNs
+        val last = timelineLastNs
+        if (first == null || last == null) return awaitsIndex && day.sourceFiles > left
+        return day.epochDay in ThingDays.dayOf(first)..ThingDays.dayOf(last)
+    }
+
+    /** The days of [known] with a missing recording that is not back yet, on the phone and indexed. */
+    private suspend fun waitingDays(known: Collection<DerivedDayRecord>, files: List<ArchiveRecord>): Set<Long> {
+        val waiting = known.filter { it.waitsFor.isNotEmpty() }
+        if (waiting.isEmpty()) return emptySet()
+        val byName = files.associateBy { it.name }
+        return waiting.filter { day ->
+            day.waitsFor.any { name ->
+                val record = byName[name]
+                record == null || !record.isIndexed || !store.exists(record.key)
+            }
+        }.mapTo(HashSet()) { it.epochDay }
+    }
+
+    /**
+     * True when [day], about to be built from [sources], stays as it is because one of them is missing on
+     * the phone while its record is still there. The day then waits for it, as after [keepDaysOf].
+     */
+    private suspend fun keptForMissing(day: DerivedDayRecord?, sources: List<ArchiveRecord>): Boolean {
+        if (day == null) return false
+        val missing = sources.filter { !store.exists(it.key) }
+        if (missing.isEmpty()) return false
+        days.putRecords(listOf(day.waitingFor(missing.map { it.name })))
+        return true
+    }
+
+    /**
      * Rebuilds the days that files synced since [sinceEpochMs] touch, so a sync never pays for a
      * backfill. Any other stale day of those things goes to [backfill].
      */
@@ -137,6 +199,7 @@ class HistoryDeriver(
                 val known = days.forThing(thing).associateBy { it.epochDay }
                 // One listing for every day of the thing, not a time query per day (#63).
                 val sourcesByDay = sourcesByDay(files)
+                val waiting = waitingDays(known.values, files)
                 for (day in thingDays.sorted()) {
                     if (thing to day in seen) continue
                     if (built >= batchDays) {
@@ -145,6 +208,7 @@ class HistoryDeriver(
                     }
                     seen += thing to day
                     checked++
+                    if (day in waiting) continue
                     val sources = sourcesByDay[day].orEmpty()
                     val cached = known[day]
                     // A missing day file with a current signature was evicted by the quota or the OS. It is a
@@ -154,14 +218,16 @@ class HistoryDeriver(
                         deferred++
                         continue
                     }
+                    if (keptForMissing(cached, sources)) continue
                     rows += buildDay(thing, day, sources)
                     rebuilt++
                     built++
                 }
                 // Days that no longer have any source (files deleted) lose their tiers too. A day a file
-                // still waiting for its index holds stays in History, the shared rule of ThingDays.kept.
+                // still waiting for its index holds stays in History, the shared rule of ThingDays.kept, and so
+                // does a day whose recording is missing.
                 val kept = ThingDays.kept(known.keys, thingDays, ThingDays.held(files))
-                for (stale in known.keys - thingDays - kept) {
+                for (stale in known.keys - thingDays - kept - waiting) {
                     if (dropDay(thing, stale)) rebuilt++
                 }
             }
@@ -177,6 +243,7 @@ class HistoryDeriver(
      * tiers, so the export never misses a day indexed after the last pass (#395). A day whose file the
      * quota or the OS evicted under a current signature gets its daily file back. A day with no source
      * left loses its files and record, by the derive pass's rule ([dropDay]), so it is not listed. The
+     * A day whose recording is missing stays as it is ([keepDaysOf]). The
      * quota is not enforced here, so the export sees every day, the next derive pass or janitor run
      * trims it again. Returns how many daily files it wrote.
      */
@@ -189,8 +256,9 @@ class HistoryDeriver(
                 val sourcesByDay = sourcesByDay(files)
                 val known = days.forThing(s).associateBy { it.epochDay }
                 val kept = ThingDays.kept(known.keys, sourcesByDay.keys, ThingDays.held(files))
-                for (stale in known.keys - sourcesByDay.keys - kept) dropDay(s, stale)
-                val work = sourcesByDay.keys.sorted().mapNotNull { epochDay ->
+                val waiting = waitingDays(known.values, files)
+                for (stale in known.keys - sourcesByDay.keys - kept - waiting) dropDay(s, stale)
+                val work = (sourcesByDay.keys - waiting).sorted().mapNotNull { epochDay ->
                     val sources = sourcesByDay.getValue(epochDay)
                     val sig = signature(sources)
                     val day = known[epochDay]
@@ -204,6 +272,7 @@ class HistoryDeriver(
                 for (w in work) {
                     try {
                         if (w.stale) {
+                            if (keptForMissing(known[w.epochDay], w.sources)) continue
                             buildDay(s, w.epochDay, w.sources)
                             if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
                         } else {
