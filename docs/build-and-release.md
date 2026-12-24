@@ -386,9 +386,12 @@ device Release build in its own job, and publishes only when both pass. The expe
 `CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
 A **store** build also needs the public privacy policy address, `opensensor.privacyPolicyUrl` in
-`gradle.properties`. `checkStorePrivacyPolicy` fails `:app:bundleRelease` and an Xcode archive
-(`ACTION=install`) without it, and `release.yml` runs it before the APK of a `v*` tag, which a store can
-take. `:app:assembleRelease`, the rolling APK and plain Xcode builds do not run it. A set value that is not a real https address fails every build.
+`gradle.properties`. `checkStorePrivacyPolicy` fails `:app:bundleRelease` and a non-Debug Xcode archive
+(`ACTION=install` with a `CONFIGURATION` other than `Debug`) without it, and `release.yml` runs it before
+the APK of a `v*` tag, which a store can take. `:app:assembleRelease`, the rolling APK, a Debug archive and
+plain Xcode builds do not run it. A set value that is not an https address on a public host name fails
+every build. The check reads only the form of the address, not whether the page is live, which is a step
+of the release checklist in [store-compliance.md](store-compliance.md).
 
 `tools/setup-signing.sh` generates `secrets/release.jks` (PKCS12, RSA 4096, 30 y) and
 `secrets/.env` with the `OPENSENSOR_*` variables `app/build.gradle.kts` reads
@@ -453,7 +456,9 @@ Three pins live outside the files Dependabot reads, and `:tools:pins` checks the
 
 `H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`
 (Stack, Native). `PolicyHostsTest` there compares the hosts written in shipped code with the privacy
-policy. A new host fails until the policy names it or the test lists why the app does not request it.
+policy. A new host fails until the policy names it or the test lists why the app does not request it. The
+storage addresses offered for the sensor's own upload are listed exactly as written, so another host of
+the same provider fails too.
 `verify` also runs the tests of `build-logic` itself, such as `PrivacyPolicyUrlTest`.
 
 ### CI caches

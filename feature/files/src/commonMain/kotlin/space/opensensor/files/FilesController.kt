@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveExport
 import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ExportEntry
@@ -38,6 +39,7 @@ import space.opensensor.archive.ExportSink
 import space.opensensor.archive.ExportSpace
 import space.opensensor.archive.HivePartition
 import space.opensensor.archive.StagedFile
+import space.opensensor.data.history.DerivedStore
 import space.opensensor.data.history.OpenSensorFooter
 import space.opensensor.data.history.footer
 import space.opensensor.data.history.parquet.ParquetFile
@@ -196,9 +198,11 @@ class FilesController(
      * of areas, so the user is asked first. The footer says the mode (a change of mobility starts a new
      * file). Only a footer that says fixed goes without a question.
      */
-    private suspend fun mayLeave(records: List<ArchiveRecord>): Boolean {
-        val question = trackQuestion(records) ?: return true
-        val open = OpenQuestion(question)
+    private suspend fun mayLeave(records: List<ArchiveRecord>): Boolean = agreed(trackQuestion(records.map { it.key }, gone = null))
+
+    /** Asks [question] and waits for the answer. Without a question the files may leave. */
+    private suspend fun agreed(question: TrackQuestion?): Boolean {
+        val open = OpenQuestion(question ?: return true)
         trackAnswer.value = open
         return try {
             open.answer.await()
@@ -207,21 +211,25 @@ class FilesController(
         }
     }
 
-    private suspend fun trackQuestion(records: List<ArchiveRecord>): TrackQuestion? {
+    /** The strongest question any of [keys] raises. [gone] is the one for a file that is no longer there. */
+    private suspend fun trackQuestion(keys: Collection<ArchiveKey>, gone: TrackQuestion?): TrackQuestion? {
         val check = cancelCheck()
         return withContext(io) {
-            var question: TrackQuestion? = null
-            for (record in records) {
+            var strongest: TrackQuestion? = null
+            for (key in keys) {
                 check()
-                question = trackQuestion(record) ?: continue
-                if (question == TrackQuestion.HOLDS) break
+                when (trackQuestion(key, gone)) {
+                    TrackQuestion.HOLDS -> return@withContext TrackQuestion.HOLDS
+                    TrackQuestion.MAY_HOLD -> strongest = TrackQuestion.MAY_HOLD
+                    null -> Unit
+                }
             }
-            question
+            strongest
         }
     }
 
-    private fun trackQuestion(record: ArchiveRecord): TrackQuestion? = try {
-        when (ParquetFile.open(store.reader(record.key), record.name).use { it.metadata.footer?.mobility }) {
+    private fun trackQuestion(key: ArchiveKey, gone: TrackQuestion?): TrackQuestion? = try {
+        when (ParquetFile.open(store.reader(key), key.name).use { it.metadata.footer?.mobility }) {
             OpenSensorFooter.Mobility.FIXED -> null
             OpenSensorFooter.Mobility.MOVING -> TrackQuestion.HOLDS
             null -> TrackQuestion.MAY_HOLD
@@ -229,8 +237,7 @@ class FilesController(
     } catch (e: CancellationException) {
         throw e
     } catch (_: ArchiveFileMissingException) {
-        // Gone since the listing, so it cannot leave.
-        null
+        gone
     } catch (_: Exception) {
         TrackQuestion.MAY_HOLD
     }
@@ -274,18 +281,23 @@ class FilesController(
 
     fun shareDaily(presenter: ExportPresenter) = run(presenter) {
         val list = daily ?: return@run null
-        // A day file is built from the listed files, so they tell whether it holds a track.
+        // A day file is built from the listed files, so they tell whether it holds a track. It keeps the
+        // rows of a file that is gone, and then nothing says how they were recorded.
         val checked = state.value.shown
-        if (!mayLeave(checked)) return@run null
+        if (!agreed(trackQuestion(checked.map { it.key }, gone = TrackQuestion.MAY_HOLD))) return@run null
         // The things the archive zip covers, the owner's alone when there is one (#156).
         val things = checked.mapTo(HashSet()) { it.thing }
         var zip: StagedFile? = null
+        var sources: Set<ArchiveKey>? = null
         try {
             holdDaily {
                 val entries = withContext(io) { ArchiveExport.dailyEntries(list(), things) }
                 if (entries != null) {
                     val check = cancelCheck()
+                    val before = withContext(io) { DerivedStore.sourcesOf(entries) }
                     zip = stage { listOf(ArchiveExport.stageZip(space, entries, ArchiveExport.dailyZipName(now()), check)) }.single()
+                    // A day built again while the zip was written leaves its sources unknown.
+                    sources = before?.takeIf { it == withContext(io) { DerivedStore.sourcesOf(entries) } }
                 }
             }
         } catch (e: Throwable) {
@@ -297,10 +309,11 @@ class FilesController(
             _messages.tryEmit(FilesMessage.NoDaily)
             return@run null
         }
-        // The days may have been built from files that arrived after the check. The index lists a file
-        // before a day can hold it, so what it adds now covers every day in the zip.
+        // The manifests in the zip name every file its days were built from. Those can be newer than the
+        // check, or files the list no longer holds, whichever sensor is on screen by now.
         val go = try {
-            mayLeave(listed.first().second.filter { it.thing in things } - checked.toSet())
+            val late = sources?.let { it - checked.mapTo(HashSet()) { r -> r.key } }
+            agreed(if (late == null) TrackQuestion.MAY_HOLD else trackQuestion(late, gone = TrackQuestion.MAY_HOLD))
         } catch (e: Throwable) {
             discard(staged.run)
             throw e

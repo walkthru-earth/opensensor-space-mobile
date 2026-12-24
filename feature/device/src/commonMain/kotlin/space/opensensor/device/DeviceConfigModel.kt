@@ -14,6 +14,7 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.PairMode
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadStatus
@@ -128,6 +129,9 @@ data class DeviceConfigUiState(
         val owner = DeviceSection.Location.takeIf { upload.shown && upload.stored?.hasTarget == true && site.supported != false && it !in declared }
         return declared + listOfNotNull(owner, DeviceSection.Upload.takeIf { upload.shown })
     }
+
+    /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
+    val mayUploadATrack: Boolean get() = location.mobility == ThingMobility.MOVING && upload.mayBeOn
 
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)

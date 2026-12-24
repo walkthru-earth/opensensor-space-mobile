@@ -188,7 +188,7 @@ data class DeviceUploadState(
     /** The time the form's checks use, taken at refresh, open and Save. Shown ages tick on their own. */
     val nowEpochS: Long? = null,
     /**
-     * An action reached the board but its read back failed, so [stored] may not be the board's state.
+     * A refresh failed, or the read back after an action did, so [stored] may not be the board's state.
      * The card asks for a refresh and keeps the switch off limits until one succeeds.
      */
     val stale: Boolean = false,

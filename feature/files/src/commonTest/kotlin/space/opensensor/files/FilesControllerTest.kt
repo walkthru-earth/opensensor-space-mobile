@@ -28,6 +28,7 @@ import space.opensensor.archive.ExportSpace
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.archive.StagedFile
+import space.opensensor.data.history.DailyManifest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import kotlin.test.Test
@@ -234,9 +235,15 @@ class FilesControllerTest {
         "daily" to { c, p -> c.shareDaily(p) },
     )
 
-    private val oneDay: suspend () -> List<ExportEntry> = {
-        listOf(ExportEntry("derived/v1/s/day=2026-09-17.parquet", bytesA.size.toLong()) { ByteArrayReader(bytesA) })
-    }
+    /** A daily file and its manifest, which names the archive files in [sources]. */
+    private fun day(thing: String, vararg sources: String, day: String = "2026-09-17", parquet: () -> ByteReader = { ByteArrayReader(bytesA) }) =
+        listOf(ExportEntry("derived/v1/$thing/day=$day.parquet", 0, parquet), ExportEntry("derived/v1/$thing/day=$day.manifest.json", 0) { manifest(thing, day, sources.toList()) })
+
+    private fun manifest(thing: String, day: String, sources: List<String>): ByteReader = ByteArrayReader(
+        DailyManifest(thing, day, sources.map { DailyManifest.Source(it, 1, 1, "x", 1) }, 1, listOf("ts"), true, "b", "t", "sig").encode().encodeToByteArray(),
+    )
+
+    private val oneDay: suspend () -> List<ExportEntry> = { day("s", nameA, nameB) }
 
     @Test
     fun aMovingSensorsFilesLeaveOnlyAfterTheAnswer() = runTest {
@@ -314,6 +321,101 @@ class FilesControllerTest {
         f.controller.shareZip(Presenter())
         advanceUntilIdle()
         assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion)
+    }
+
+    /** The strongest answer of the batch stands, whatever comes after it. */
+    @Test
+    fun aFixedFileDoesNotClearAnUnknownOneBeforeIt() = runTest {
+        val broken = "PAR1-x-PAR1".encodeToByteArray()
+        for ((name, export) in exports - "file") {
+            val a = record("s", nameA, broken)
+            val b = record("s", nameB, bytesB)
+            val f = Fixture(this, Store(mapOf(a.key to broken, b.key to bytesB)), Index(listOf(a, b)), "s", oneDay)
+            advanceUntilIdle()
+            val p = Presenter()
+            export(f.controller, p)
+            advanceUntilIdle()
+            assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, name)
+            assertTrue(p.shared.isEmpty() && p.saved.isEmpty(), "$name left before the answer")
+        }
+    }
+
+    /** The zip holds two sensors when INFO then names one of them. The other one's late file still counts. */
+    @Test
+    fun aDailyZipIsJudgedByTheSensorsInItNotByTheOneOnScreen() = runTest {
+        val moving = recorded("moving")
+        val s = record("s", nameA, bytesA)
+        val t = record("t", nameA, bytesA)
+        val late = record("t", nameB, moving)
+        lateinit var f: Fixture
+        f = Fixture(this, Store(mapOf(s.key to bytesA, t.key to bytesA, late.key to moving)), Index(listOf(s, t)), null, daily = {
+            f.index.rows.value = listOf(s, t, late)
+            f.owner.value = "s"
+            day("s", nameA) + day("t", nameA, nameB)
+        })
+        advanceUntilIdle()
+        val p = Presenter()
+        f.controller.shareDaily(p)
+        advanceUntilIdle()
+        assertEquals(listOf("s"), f.controller.state.value.shown.map { it.thing })
+        assertEquals(TrackQuestion.HOLDS, f.controller.state.value.trackQuestion)
+        assertTrue(p.shared.isEmpty())
+    }
+
+    /** A daily file keeps the rows of a source after its raw file is removed, and then nothing says how it was recorded. */
+    @Test
+    fun aDailyFileWhoseSourceIsGoneAsks() = runTest {
+        for (indexed in listOf(false, true)) {
+            val a = record("s", nameA, bytesA)
+            val b = record("s", nameB, bytesB)
+            val f = Fixture(this, Store(mapOf(a.key to bytesA, b.key to bytesB)), Index(if (indexed) listOf(a, b) else listOf(a)), "s", oneDay)
+            f.store.gone += b.key
+            advanceUntilIdle()
+            val p = Presenter()
+            f.controller.shareDaily(p)
+            advanceUntilIdle()
+            assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, "indexed $indexed")
+            assertTrue(p.shared.isEmpty())
+            // One yes is enough.
+            f.controller.answerTrack(true)
+            advanceUntilIdle()
+            assertEquals(1, p.shared.size, "indexed $indexed")
+        }
+    }
+
+    @Test
+    fun aDailyFileWithoutAReadableManifestAsks() = runTest {
+        val (parquet, manifest) = day("s", nameA)
+        val days = mapOf(
+            "no manifest" to listOf(parquet),
+            "not a manifest" to listOf(parquet, ExportEntry(manifest.path, 0) { ByteArrayReader(bytesA) }),
+            "manifest gone" to listOf(parquet, ExportEntry(manifest.path, 0) { throw ArchiveFileMissingException("gone") }),
+        )
+        for ((why, entries) in days) {
+            val f = trackFixture("fixed") { entries }
+            advanceUntilIdle()
+            val p = Presenter()
+            f.controller.shareDaily(p)
+            advanceUntilIdle()
+            assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion, why)
+            assertTrue(p.shared.isEmpty(), why)
+        }
+    }
+
+    /** A derive pass can replace a day while the zip is written, so what the zip holds is not known. */
+    @Test
+    fun aDayBuiltAgainWhileTheZipIsWrittenAsks() = runTest {
+        val sources = mutableListOf(nameA)
+        val (parquet, manifest) = day("s", nameA)
+        val entries = listOf(parquet, ExportEntry(manifest.path, 0) { manifest("s", "2026-09-17", sources.toList()) })
+        val f = trackFixture("fixed") { entries }
+        f.space.onNewRun = { sources += nameB }
+        advanceUntilIdle()
+        val p = Presenter()
+        f.controller.shareDaily(p)
+        advanceUntilIdle()
+        assertEquals(TrackQuestion.MAY_HOLD, f.controller.state.value.trackQuestion)
+        assertTrue(p.shared.isEmpty())
     }
 
     /** A moving file that finishes syncing during the check is not in the checked list, so it stays out. */
@@ -547,10 +649,7 @@ class FilesControllerTest {
     fun aDailyZipThatSkipsAGoneDayFileSaysSo() = runTest {
         val f = fixture(
             daily = {
-                listOf(
-                    ExportEntry("derived/v1/s/day=2026-09-16.parquet", 0) { throw ArchiveFileMissingException("evicted") },
-                    ExportEntry("derived/v1/s/day=2026-09-17.parquet", 0) { ByteArrayReader(bytesA) },
-                )
+                day("s", nameA, day = "2026-09-16") { throw ArchiveFileMissingException("evicted") } + day("s", nameA)
             },
         )
         val messages = mutableListOf<FilesMessage>()
@@ -558,7 +657,10 @@ class FilesControllerTest {
         advanceUntilIdle()
         f.controller.shareDaily(Presenter())
         advanceUntilIdle()
-        assertEquals(listOf("derived/v1/s/day=2026-09-17.parquet"), zipNames(f.space.runs.single().files.values.single()))
+        assertEquals(
+            listOf("derived/v1/s/day=2026-09-16.manifest.json", "derived/v1/s/day=2026-09-17.manifest.json", "derived/v1/s/day=2026-09-17.parquet"),
+            zipNames(f.space.runs.single().files.values.single()),
+        )
         assertEquals(listOf<FilesMessage>(FilesMessage.Skipped(1)), messages)
     }
 
@@ -670,7 +772,7 @@ class FilesControllerTest {
         f = fixture(
             daily = {
                 steps += "list"
-                listOf(ExportEntry("derived/v1/s/2026-10-01.parquet", bytesA.size.toLong()) { ByteArrayReader(bytesA) })
+                day("s", nameA)
             },
             holdDaily = { block ->
                 steps += "hold"
@@ -788,16 +890,10 @@ class FilesControllerTest {
 
     @Test
     fun aThingDailyZipHoldsOnlyThatThingsDayFiles() = runTest {
-        fun day(path: String) = ExportEntry(path, 0) { ByteArrayReader(bytesA) }
         val f = fixture(
             owner = "s",
             daily = {
-                listOf(
-                    day("derived/v1/s/day=2026-09-17.parquet"),
-                    day("derived/v1/s/day=2026-09-17.manifest.json"),
-                    day("derived/v1/t/day=2026-09-17.parquet"),
-                    day("derived/v1/t/day=2026-09-17.manifest.json"),
-                )
+                day("s", nameA) + day("t", nameA)
             },
         )
         advanceUntilIdle()

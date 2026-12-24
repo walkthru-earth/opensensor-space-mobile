@@ -392,6 +392,55 @@ class DeviceUploadControllerTest {
         }
     }
 
+    /** Another link may have turned the upload on since the last good read, so a failed one says nothing. */
+    @Test
+    fun aFailedRefreshMakesTheUploadUnknownUntilTheNextGoodOne() = runTest {
+        for (page11 in listOf(false, true)) {
+            val source = UploadSource().apply {
+                target = generic(keys = true)
+                mobility = ThingMobility.FIXED
+            }
+            val c = controller(source)
+            assertFalse(c.state.value.upload.mayBeOn)
+            assertFalse(c.state.value.mayUploadATrack)
+            if (page11) source.statusFails = true else source.readsBeforeFailure = 0
+            c.onAction(DeviceConfigAction.UploadRetryRead)
+            // Past the tries of a busy board.
+            advanceTimeBy(60_000)
+            assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result)
+            assertTrue(c.state.value.upload.stale)
+            c.saveMobility(ThingMobility.MOVING)
+            assertEquals(DeviceConfigDialog.MovingWhileUploading, c.dialog.value, "page 11 $page11")
+            assertEquals(emptyList(), source.mobilitySent)
+            c.confirm()
+            assertTrue(c.state.value.mayUploadATrack, "the card says so while nobody knows")
+            c.saveMobility(ThingMobility.FIXED)
+            source.statusFails = false
+            source.readsBeforeFailure = null
+            c.onAction(DeviceConfigAction.UploadRetryRead)
+            assertFalse(c.state.value.upload.stale)
+            c.saveMobility(ThingMobility.MOVING)
+            assertEquals(null, c.dialog.value)
+            assertEquals(ThingMobility.MOVING, c.state.value.location.mobility)
+            assertFalse(c.state.value.mayUploadATrack)
+        }
+    }
+
+    /** The answer of a read that is under way is not known yet. */
+    @Test
+    fun movingAsksWhileTheUploadPagesAreBeingRead() = runTest {
+        val source = UploadSource().apply {
+            target = generic(keys = true)
+            mobility = ThingMobility.FIXED
+        }
+        val c = controller(source)
+        source.statusGate = kotlinx.coroutines.CompletableDeferred()
+        c.onAction(DeviceConfigAction.UploadRetryRead)
+        c.saveMobility(ThingMobility.MOVING)
+        assertEquals(DeviceConfigDialog.MovingWhileUploading, c.dialog.value)
+        assertEquals(emptyList(), source.mobilitySent)
+    }
+
     @Test
     fun aLostLinkClosesTheMovingQuestion() = runTest {
         val source = UploadSource().apply {

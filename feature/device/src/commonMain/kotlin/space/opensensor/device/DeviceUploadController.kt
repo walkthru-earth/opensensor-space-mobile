@@ -112,7 +112,8 @@ internal class DeviceUploadController(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            update(gen) { it.copy(working = false, result = DeviceUploadResult.READ_FAILED) }
+            // What an earlier read said may no longer hold, another link can have changed it.
+            update(gen) { it.copy(working = false, stale = it.stored != null, result = DeviceUploadResult.READ_FAILED) }
         }
     }
 

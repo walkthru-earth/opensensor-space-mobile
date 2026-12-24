@@ -659,7 +659,8 @@ class DeviceConfigController(
      */
     fun saveMobility(mobility: ThingMobility) {
         if (!canSendMobility(mobility)) return
-        if (mobility == ThingMobility.MOVING && upload.state.value.mayBeOn) {
+        // A read or a change of the upload pages under way can still end with upload on.
+        if (mobility == ThingMobility.MOVING && upload.state.value.let { it.mayBeOn || (it.working && it.supported != false) }) {
             _dialog.value = DeviceConfigDialog.MovingWhileUploading
         } else {
             sendMobility(mobility)

@@ -666,9 +666,9 @@ internal fun TrackDialog(question: TrackQuestion, onAnswer: (Boolean) -> Unit) {
     val known = question == TrackQuestion.HOLDS
     AlertDialog(
         onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(if (known) Res.string.files_track_title else Res.string.files_maybe_track_title), Modifier.headingSemantics()) },
-        text = { Text(stringResource(if (known) Res.string.files_track_body else Res.string.files_maybe_track_body)) },
-        confirmButton = { TextButton(onClick = { onAnswer(true) }) { Text(stringResource(SharedRes.string.perm_continue)) } },
-        dismissButton = { TextButton(onClick = { onAnswer(false) }) { Text(stringResource(SharedRes.string.action_cancel)) } },
+        title = { BodyText(stringResource(if (known) Res.string.files_track_title else Res.string.files_maybe_track_title), Modifier.headingSemantics()) },
+        text = { BodyText(stringResource(if (known) Res.string.files_track_body else Res.string.files_maybe_track_body)) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { FitText(stringResource(SharedRes.string.perm_continue)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { FitText(stringResource(SharedRes.string.action_cancel)) } },
     )
 }

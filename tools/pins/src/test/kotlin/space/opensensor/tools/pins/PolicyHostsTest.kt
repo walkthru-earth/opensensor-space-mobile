@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
  * does not request it. A new host fails until someone puts it in one place or the other.
  */
 class PolicyHostsTest {
-    private val host = Regex("""https?://([A-Za-z0-9{}.-]+)""")
+    private val host = Regex("""https?://([A-Za-z0-9_{}.$-]+)""")
 
     private fun hosts(text: String): Set<String> = host.findAll(text.replace("\\\\.", ".")).map { it.groupValues[1].trimEnd('.') }.filter { '.' in it }.toSet()
 
@@ -39,8 +39,8 @@ class PolicyHostsTest {
         val sources = SOURCE_ROOTS.flatMap { root -> Repo.files(root) { it.extension in setOf("kt", "swift") && SHIPPED.containsMatchIn(it.path) } }
         assertTrue(sources.size > 300, "only ${sources.size} source files found")
         val code = sources.map { file -> file.readLines().filterNot { COMMENT.containsMatchIn(it) }.joinToString("\n") }
-        val unknown = (code + basemaps).flatMap(::hosts).toSet() - REQUESTED - OPENED_IN_BROWSER - NAMES_ONLY
-        assertEquals(emptySet(), unknown.filterNot { h -> SENSOR_UPLOADS_TO.any(h::endsWith) || h.endsWith(".invalid") }.toSet())
+        val unknown = (code + basemaps).flatMap(::hosts).toSet() - REQUESTED - OPENED_IN_BROWSER - NAMES_ONLY - SENSOR_UPLOADS_TO
+        assertEquals(emptySet(), unknown)
     }
 
     private companion object {
@@ -60,16 +60,26 @@ class PolicyHostsTest {
             "walkthru-earth.github.io",
         )
 
-        /** Endings of the storage hosts offered for the sensor's own upload. The phone never contacts them. */
-        val SENSOR_UPLOADS_TO = listOf(
-            ".amazonaws.com",
-            ".backblazeb2.com",
-            ".blob.core.windows.net",
-            ".digitaloceanspaces.com",
-            ".example.org",
-            ".r2.cloudflarestorage.com",
-            ".wasabisys.com",
-            ".your-objectstorage.com",
+        /**
+         * The address forms offered for the sensor's own upload, exactly as written in the code. The phone
+         * never contacts them. Any other host of the same providers fails.
+         */
+        val SENSOR_UPLOADS_TO = setOf(
+            "ACCOUNT.r2.cloudflarestorage.com",
+            "LOCATION.your-objectstorage.com",
+            "REGION.digitaloceanspaces.com",
+            "garage.example.org",
+            "minio.example.org",
+            "rgw.example.org",
+            "rustfs.example.org",
+            "s3.REGION.backblazeb2.com",
+            "s3.REGION.wasabisys.com",
+            "s3.example.org",
+            "seaweedfs.example.org",
+            // Stands for a bucket that is not known yet in the preview.
+            "stand-in.invalid",
+            "{account}.blob.core.windows.net",
+            "{bucket}.s3.{region}.amazonaws.com",
         )
 
         val SOURCE_ROOTS = listOf("app/src/main", "core", "family", "feature", "ios", "ui")

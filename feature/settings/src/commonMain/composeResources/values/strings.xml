@@ -76,6 +76,7 @@
     <!-- Opens the published policy, or the bundled draft while no address is configured. -->
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_privacy_draft">A draft, not published yet. Details that are not set yet are left out. Tap a heading to read it. The text is in English.</string>
+    <string name="settings_privacy_copy">The web page did not open, so this is the copy in the app. Tap a heading to read it. The text is in English.</string>
     <string name="settings_fonts">Quicksand and Cairo fonts under the SIL Open Font License 1.1. Peacock mascot from opensensor.space.</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">Third-party notices</string>

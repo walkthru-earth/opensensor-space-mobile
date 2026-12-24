@@ -135,10 +135,21 @@ class SettingsRowSemanticsTest {
         onAllNodes(hasText("Uploads from your sensor")).assertCountEquals(0)
     }
 
+    /** A phone without a browser still shows the policy, and does not call it a draft. */
+    @Test
+    fun privacyPolicyShowsTheBundledTextWhenNoAppOpensTheAddress() = runComposeUiTest {
+        setContent { PolicyScreen(PrivacyPolicy.Published("https://host.example/privacy"), mutableListOf(), opens = false) }
+        onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Uploads from your sensor")).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasText("The web page did not open", substring = true)).assertCountEquals(1)
+        onAllNodes(hasText("A draft", substring = true)).assertCountEquals(0)
+    }
+
     @Composable
-    private fun PolicyScreen(policy: PrivacyPolicy, opened: MutableList<String>) {
+    private fun PolicyScreen(policy: PrivacyPolicy, opened: MutableList<String>, opens: Boolean = true) {
         val uri = object : UriHandler {
             override fun openUri(uri: String) {
+                require(opens) { "no app opens it" }
                 opened += uri
             }
         }

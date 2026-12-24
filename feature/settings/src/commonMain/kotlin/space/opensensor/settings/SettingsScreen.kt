@@ -526,14 +526,14 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
             onClick = {
                 when (privacyPolicy) {
                     PrivacyPolicy.Bundled -> policy = true
-                    is PrivacyPolicy.Published -> runCatching { uriHandler.openUri(privacyPolicy.url) }
+                    is PrivacyPolicy.Published -> runCatching { uriHandler.openUri(privacyPolicy.url) }.onFailure { policy = true }
                 }
             },
             modifier = Modifier.heightIn(min = MinTouchTarget),
         ) {
             Text(stringResource(Res.string.settings_privacy_policy))
         }
-        if (policy) PrivacyPolicySheet(onDismiss = { policy = false })
+        if (policy) PrivacyPolicySheet(published = privacyPolicy is PrivacyPolicy.Published, onDismiss = { policy = false })
         var notices by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
             Text(stringResource(Res.string.settings_notices))

@@ -23,7 +23,8 @@ checkLibraryNotices(
 )
 
 // Google Play takes an app bundle, so building one needs the published privacy policy address. The
-// APK of the rolling and tagged GitHub releases does not (docs/store-compliance.md).
+// rolling APK does not. release.yml runs the check itself for a `v*` tag, whose APK a store can take
+// (docs/store-compliance.md).
 val checkStorePrivacyPolicy = registerStorePrivacyPolicyCheck()
 tasks.matching { it.name == "packageReleaseBundle" }.configureEach { dependsOn(checkStorePrivacyPolicy) }
 

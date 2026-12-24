@@ -80,6 +80,7 @@
     <!-- Opens the published policy, or the bundled draft while no address is configured. -->
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
     <string name="settings_privacy_draft">مسودة لم تُنشر بعد. لا تظهر التفاصيل التي لم تُحدّد بعد. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
+    <string name="settings_privacy_copy">لم تُفتح صفحة الويب، لذا هذه هي النسخة الموجودة في التطبيق. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
     <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>

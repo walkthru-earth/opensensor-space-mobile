@@ -361,7 +361,7 @@
     <string name="upload_result_saved">حُفظ التخزين. أجرِ اختبارًا قبل تشغيل الرفع.</string>
     <string name="upload_result_not_confirmed">لم يؤكد المستشعر التخزين. حدّث وتحقّق.</string>
     <string name="upload_result_failed">تعذّر الإرسال إلى المستشعر. بقي التخزين الذي كان لديه.</string>
-    <string name="upload_stale">قبل المستشعر التغيير لكنه لم يجب عن التحقق. حدّث لترى ما لديه.</string>
+    <string name="upload_stale">تعذّر على التطبيق التحقق مما لدى المستشعر الآن. حدّث لتراه.</string>
     <string name="upload_problem_hidden">%1$s. %2$s. اختر مستوى أعلى في الإعدادات لتغييره.</string>
     <string name="upload_result_rejected_field">رفض المستشعر %1$s. لم يتغيّر شيء.</string>
     <string name="upload_result_draft_held">هاتف آخر يغيّر التخزين الآن. حاول بعد دقائق.</string>

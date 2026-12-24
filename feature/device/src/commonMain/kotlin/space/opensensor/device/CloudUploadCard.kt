@@ -49,7 +49,6 @@ import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.CreateOnlyOutcome
 import space.opensensor.data.protocol.OverwriteOutcome
 import space.opensensor.data.protocol.S3Style
-import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadProblem
@@ -214,6 +213,12 @@ import space.opensensor.strings.resources.msg_config_rejected_upload
 import space.opensensor.strings.resources.upload_title
 import space.opensensor.strings.resources.Res as SharedRes
 
+/** Said for as long as it may upload, since the sensor does not record which consent text the owner read. */
+@Composable
+private fun MovingNote(state: DeviceConfigUiState) {
+    if (state.mayUploadATrack) WarningNote(stringResource(Res.string.upload_moving_note))
+}
+
 /**
  * Cloud upload for this sensor (firmware pages 8 to 12). Status, the per device switch, the target
  * form with its provider presets, test, retry and forget. Keys are typed here and kept in this
@@ -235,6 +240,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         )
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
+            MovingNote(state)
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
             return@BrandCard
@@ -252,8 +258,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             Spacer(Modifier.height(8.dp))
             OutlinePillButton(stringResource(Res.string.site_retry), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
         }
-        // Said for as long as it uploads, since the sensor does not record which consent text the owner read.
-        if (stored?.on == true && state.location.mobility == ThingMobility.MOVING) WarningNote(stringResource(Res.string.upload_moving_note))
+        MovingNote(state)
         val gap = upload.gapWhileOn
         gap?.let {
             CollectionGapNote(it, canFix = state.ready) { onAction(DeviceConfigAction.FixCollection(it)) }

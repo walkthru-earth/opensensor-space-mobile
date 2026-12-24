@@ -9,6 +9,7 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.DocumentSection
 import space.opensensor.designsystem.DocumentSheet
 import space.opensensor.settings.resources.Res
+import space.opensensor.settings.resources.settings_privacy_copy
 import space.opensensor.settings.resources.settings_privacy_draft
 import space.opensensor.settings.resources.settings_privacy_policy
 
@@ -17,7 +18,7 @@ sealed interface PrivacyPolicy {
     /** Not published yet. The app shows the bundled draft, `files/privacy/privacy-policy.md`. */
     data object Bundled : PrivacyPolicy
 
-    /** Published at [url], which opens in the browser. */
+    /** Published at [url], which opens in the browser, or as the bundled text when no app opens it. */
     data class Published(val url: String) : PrivacyPolicy
 
     companion object {
@@ -46,15 +47,18 @@ internal fun policySections(markdown: String): List<DocumentSection> =
 
 private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 
-/** The bundled policy, shown once its text is read off the main thread. */
+/**
+ * The bundled policy, shown once its text is read off the main thread. It is the draft while nothing is
+ * [published], and then stands in for a page that no app on the phone opens.
+ */
 @Composable
-internal fun PrivacyPolicySheet(onDismiss: () -> Unit) {
+internal fun PrivacyPolicySheet(published: Boolean, onDismiss: () -> Unit) {
     val sections by produceState<List<DocumentSection>?>(null) {
         value = withContext(Dispatchers.Default) { policySections(Res.readBytes("files/privacy/privacy-policy.md").decodeToString()) }
     }
     DocumentSheet(
         title = stringResource(Res.string.settings_privacy_policy),
-        intro = stringResource(Res.string.settings_privacy_draft),
+        intro = stringResource(if (published) Res.string.settings_privacy_copy else Res.string.settings_privacy_draft),
         sections = sections ?: return,
         onDismiss = onDismiss,
     )
