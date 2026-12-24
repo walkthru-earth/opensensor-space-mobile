@@ -47,6 +47,9 @@ class RowKeys internal constructor(private val hasher: (Long, Long) -> Long) {
     private var used = BooleanArray(INITIAL)
     private var mask = INITIAL - 1
 
+    /** Keys the arrays have room for. */
+    internal val capacity: Int get() = hashes.size
+
     /** Distinct keys held. */
     var size: Int = 0
         private set
@@ -72,6 +75,16 @@ class RowKeys internal constructor(private val hasher: (Long, Long) -> Long) {
         used[i] = true
         if (++size * 4 > hashes.size * 3) grow()
         return true
+    }
+
+    /** Forgets every key and frees their arrays. */
+    fun clear() {
+        hashes = LongArray(INITIAL)
+        boots = LongArray(INITIAL)
+        sequences = LongArray(INITIAL)
+        used = BooleanArray(INITIAL)
+        mask = INITIAL - 1
+        size = 0
     }
 
     private fun slot(h: Long): Int = (h xor (h ushr 32)).toInt() and mask

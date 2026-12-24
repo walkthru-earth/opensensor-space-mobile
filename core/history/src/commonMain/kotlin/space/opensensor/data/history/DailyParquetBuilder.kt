@@ -39,10 +39,10 @@ class DayPassResult(
     /** Rows of the sources that opened, read or not, what the Android derive reports as aggregated. */
     val rowsRead: Long,
     /**
-     * Sources that failed to open, decode or close. A failure before accumulation leaves no tiers for
-     * that source. A later close failure, or a failure to reopen or decode it for the daily file, can
-     * retain contributions already added to the tiers. The daily file is not written, and these partial
-     * tiers must not be cached as current.
+     * Sources that failed to open, decode or close. The tiers hold none of their rows, and a copy of a row
+     * in a source that read well counts instead. A source that failed only when it was opened again for the
+     * daily file was read whole before, so its rows stay in the tiers. The daily file is not written, and
+     * these tiers must not be cached as current.
      */
     val failedSources: List<ArchiveRecord>,
     /** Why the daily file was not written although the sink was given, logged by the caller. */
@@ -56,8 +56,9 @@ class DayPassResult(
  * columns are never all held at once (#98). Rows with a time are kept when they fall in the UTC day, and
  * de-duplicated once with [RowKeys], so the tiers and the daily file count the same rows.
  *
- * A source that fails to open or decode is left out of the tiers, like before, and stops the daily
- * file, which is retried on the next pass. Sources open one at a time (#61).
+ * A source that fails to open, decode or close is left out of the tiers and stops the daily file, which
+ * is retried on the next pass. When some of its rows were already in the tiers, the other sources are read
+ * once more without it. Sources open one at a time (#61).
  */
 object DayPass {
     fun run(
@@ -75,7 +76,7 @@ object DayPass {
         sources,
         sink,
         nowEpochS,
-        if (tiers) Aggregator(thing, templates = templates) else null,
+        if (tiers) ({ Aggregator(thing, templates = templates) }) else null,
         strict = false,
         templates = templates,
         checks = checks,
@@ -99,7 +100,7 @@ object DailyParquetBuilder {
         nowEpochS: Long,
         templates: FileTemplates = FileTemplates.SERVED,
         checks: RowChecks = RowChecks.INSTALLED,
-    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, nowEpochS, aggregator = null, strict = true, templates, checks).daily
+    ): DailyParquetResult? = pass(thing, epochDay, sources, sink, nowEpochS, tiers = null, strict = true, templates, checks).daily
 
     /**
      * The type a day file stores a column in when its sources store it as [a] and as [b], one that holds
@@ -133,8 +134,10 @@ object DailyParquetBuilder {
     /**
      * The shared pass. [strict] throws the first source or schema failure, as the daily builder always
      * did. Otherwise a failing source is skipped for the tiers and recorded, and the daily file is dropped.
+     * [tiers] makes the empty aggregator, once per read of the sources, null for no tiers.
      * [checks] picks the [RowChecks] of each source by its template under [templates]. Their flags go to
      * the [RowChecks.flagsColumn] of each check in the daily file and to the tier companions, never into a value.
+     * [seen] is the duplicate row set, empty at the start and cleared once every source was read.
      */
     internal fun pass(
         thing: String,
@@ -142,14 +145,45 @@ object DailyParquetBuilder {
         sources: List<DailyParquetSource>,
         sink: ParquetSink?,
         nowEpochS: Long,
-        aggregator: Aggregator?,
+        tiers: (() -> Aggregator)?,
         strict: Boolean,
         templates: FileTemplates,
         checks: RowChecks,
+        seen: RowKeys = RowKeys(),
     ): DayPassResult {
         require(ArchiveLayout.isSafeThing(thing)) { "unsafe thing id" }
+        val first = read(thing, epochDay, sources, sink, nowEpochS, tiers, strict, templates, checks, seen)
+        if (!first.spoiled) return first.result
+        // The tiers cannot give rows back, and the keys of the failed source hid their copies in the later
+        // ones. So the rest is read again as if the failed sources were not there. Each round leaves out at
+        // least one source, so this ends. It is a loop, so the tiers and rows of the read before are free (#98).
+        val failed = ArrayList(first.result.failedSources)
+        while (true) {
+            val next = read(thing, epochDay, sources.filterNot { it.record in failed }, null, nowEpochS, tiers, strict, templates, checks, seen)
+            failed += next.result.failedSources
+            if (!next.spoiled) return DayPassResult(next.result.buckets, null, first.result.rowsRead, failed, first.result.dailyError)
+        }
+    }
+
+    /** One [read]. When [spoiled], rows of a failed source were counted, so [result] has no tiers and the rest must be read again. */
+    private class Read(val result: DayPassResult, val spoiled: Boolean = false)
+
+    /** One read of [sources] for [pass], and the daily file when no source failed. */
+    private fun read(
+        thing: String,
+        epochDay: Long,
+        sources: List<DailyParquetSource>,
+        sink: ParquetSink?,
+        nowEpochS: Long,
+        tiers: (() -> Aggregator)?,
+        strict: Boolean,
+        templates: FileTemplates,
+        checks: RowChecks,
+        seen: RowKeys,
+    ): Read {
         val dayStartNs = epochDay * ThingDays.DAY_NS
         val dayEndNs = dayStartNs + ThingDays.DAY_NS
+        val aggregator = tiers?.invoke()
         var writing = sink != null
         var dailyError: Exception? = null
         val failed = ArrayList<ArchiveRecord>()
@@ -165,7 +199,6 @@ object DailyParquetBuilder {
         // are dropped.
         val fieldIds = HashMap<String, Int>()
         val conflictingIds = HashSet<String>()
-        val seen = RowKeys()
         // Every kept row in source order: its timeline ns and its row inside its source. starts[s] is
         // the first kept row of opened source s.
         var keptUtc = LongArray(256)
@@ -173,9 +206,12 @@ object DailyParquetBuilder {
         var kept = 0
         val starts = ArrayList<Int>()
         val qc = RowCheckPass(aggregator)
+        // True once a source failed after one of its rows went into [seen] and the tiers.
+        var spoiled = false
         for (source in sources.sortedWith(compareBy(SOURCE_ORDER) { it.record })) {
             val src = source.record
             val first = kept
+            var taken = false
             val one = try {
                 require(src.thing == thing) { "source belongs to another thing" }
                 source.open().use { pf ->
@@ -196,6 +232,7 @@ object DailyParquetBuilder {
                         val ns = utc.values[i]
                         if (ns < dayStartNs || ns >= dayEndNs) continue
                         if (!seen.firstSight(boot, seq, i)) continue
+                        taken = true
                         if (tierColumns != null) aggregator.accumulate(tierColumns, i, ns)
                         if (kept == keptUtc.size) {
                             keptUtc = keptUtc.copyOf(kept * 2)
@@ -236,8 +273,8 @@ object DailyParquetBuilder {
                 throw e
             } catch (e: Exception) {
                 if (strict) throw e
-                // Rows already given to the tiers stay. Decoding fails before the row loop in practice.
                 failed += src
+                if (taken) spoiled = true
                 if (writing) {
                     dailyError = e
                     writing = false
@@ -253,10 +290,14 @@ object DailyParquetBuilder {
             starts += first
             opened += one
         }
+        // Every row is kept or dropped by now. The keys of a 1 s day take 3 MB, and a local that is no longer
+        // read may stay reachable until this function returns, so they are dropped here (#98).
+        seen.clear()
+        if (spoiled && tiers != null) return Read(DayPassResult(emptyList(), null, rowsRead, failed, dailyError), spoiled = true)
         // The checks run on the kept rows in timeline order, and flag them in the tiers before these roll up.
         val rowFlags = qc.flags(keptUtc, kept)
         val buckets = aggregator?.buckets().orEmpty()
-        if (!writing || opened.isEmpty() || kept == 0) return DayPassResult(buckets, null, rowsRead, failed, dailyError)
+        if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError))
         starts += kept
 
         // 2. Sort the kept rows by timeline, keeping source order for ties.
@@ -344,11 +385,11 @@ object DailyParquetBuilder {
         } catch (e: SourceFailure) {
             if (strict) throw e.cause
             failed += e.record
-            return DayPassResult(buckets, null, rowsRead, failed, e.cause)
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e.cause))
         } catch (e: Exception) {
             if (strict) throw e
             // The daily output is rebuildable. A failed sink must not discard the already decoded tiers.
-            return DayPassResult(buckets, null, rowsRead, failed, e)
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e))
         }
         val daily = DailyParquetResult(
             kept,
@@ -357,7 +398,7 @@ object DailyParquetBuilder {
             complete,
             opened.map { s -> DailyParquetContribution(s.row, s.keepCount) },
         )
-        return DayPassResult(buckets, daily, rowsRead, failed, null)
+        return Read(DayPassResult(buckets, daily, rowsRead, failed, null))
     }
 
     /**
