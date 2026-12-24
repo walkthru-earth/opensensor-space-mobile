@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -325,18 +326,7 @@ internal fun SpreadChart(
                 marker(Offset(x, axisTop + axisH / 2), hereColor, ink, 7.dp.toPx())
             }
             Spacer(Modifier.height(2.dp))
-            // The bars and the axis run low to high left to right in every language, so the edge labels and
-            // the off-scale note under the end arrow stay left to right too. Their text still shapes as Arabic.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(Modifier.fillMaxWidth()) {
-                    FitText(low, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.weight(1f))
-                    FitText(high, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                }
-                if (offScale != null) {
-                    FitText(offScale, style = MaterialTheme.typography.labelSmall, color = muted, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
-                }
-            }
+            AxisEnds(low, high, offScale, muted)
         }
         // A pinned bar keeps the map and the list filtered, so letting go is a visible button too.
         if (pinned != null) {
@@ -346,6 +336,24 @@ internal fun SpreadChart(
                 modifier = Modifier.touchTarget(),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) { Text(clearLabel) }
+        }
+    }
+}
+
+/**
+ * The values at the two ends of a chart's axis, each under its own end, and the [offScale] note under
+ * the end arrow. The bars and the axis run low to high left to right in every language, so these stay
+ * left to right too. Their text still shapes as Arabic.
+ */
+@Composable
+internal fun AxisEnds(low: String, high: String, offScale: String?, color: Color) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            FitText(low, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            FitText(high, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        }
+        if (offScale != null) {
+            FitText(offScale, style = MaterialTheme.typography.labelSmall, color = color, textAlign = TextAlign.Right, modifier = Modifier.fillMaxWidth())
         }
     }
 }
