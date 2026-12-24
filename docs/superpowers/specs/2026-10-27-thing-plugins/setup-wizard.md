@@ -1,22 +1,30 @@
 # Setup wizard and config forms
 
-Part of [Thing plugins](README.md). 2026-10-27, updated 2026-11-09 for #272. Sections 1 to 3 match the code.
+> **Status, checked 2026-12-24.** Built in #225, then replaced by the
+> [setup manifest](../2026-11-17-metadata-driven-app/setup-manifest.md). No kind declares a step list in
+> the app. The board template lists its steps, [`SetupPlan`](../../../../core/sync/src/commonMain/kotlin/space/opensensor/data/sync/SetupPlan.kt) adds the app floors, and the device keeps which steps are done.
+> The wizard as it works now is in [screens.md](../../../screens.md) and
+> [sync-engine.md](../../../sync-engine.md#thing-setup), its location page in
+> [device-location.md](../../../device-location.md).
+>
+> - Still true. The closed set of field types, the `ConfigField` table with its gates and secrets, the
+>   confirmation table, and that sharing is never a setup step.
+> - Gone. `SetupFlows`, the sealed `SetupStep` list and the Site probe.
+> - Open. The phone and health flows of section 4 ([#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228),
+>   [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229)).
 
-## 1. Today
+Part of [Thing plugins](README.md). 2026-10-27, updated 2026-11-09 for #272.
 
-- `:feature:setup` holds the wizard (`FIND → NAME → LOCATION → SITE → WIFI → DONE`). `SetupFlows.BOARD` is the `opensensor-board` step list, and `SetupController` walks it over a `SetupPort` on each platform. Add sensor on Discover opens it full screen over My devices (`SetupKey`). A new sensor tapped under Nearby on My devices opens it too, with that sensor picked (`SetupKey.pick`), so pairing leads to Name and never straight to Today. My devices also opens it by itself, at most once per foreground session, when `ThingSetupWatch` says exactly one sensor needs setup (advert bit 6, or page 1 for firmware without the flag, see [sync-engine.md](../../../sync-engine.md#thing-setup)). That open lands on Find with the sensor offered first (`SetupKey.offer`), and nothing connects until the user taps it. A tap on "Finish setup" resumes an added sensor at Location (`SetupKey.resume`). Backing out leaves a "Finish setup" chip or a "needs setup" tag on its row instead of opening again. With two or more sensors asking, one count chip opens Find and the wizard never opens by itself. Pairing happens in the OS dialog when a sensor is picked on Find. The known row is written only after INFO passed the identity check, so a failed pairing leaves no entry. INFO with a `proto` below 3 closes the link before that check on both platforms, and Find shows the firmware update message.
-- The nickname may be blank, which shows the advertised name, and is at most 32 characters after trimming. It lives in the phone settings store (`SettingsRepository`), not in `KnownDevice`, so they never reach the sensor or the public feed. Stations cards do not show them yet.
-- Location, Site and Wi-Fi pages reuse `DeviceLocationForm`, `DeviceSiteForm` and `WifiCard` over the same `DeviceConfigController` as Device settings. The Wi-Fi page only joins a network (`wifi.on`, `wifi.ssid`, `wifi.psk`). Wi-Fi sync and its token follow by themselves on the next Bluetooth connection, so setup never asks for local network and shows no token.
-- Location is required (`SetupStep.Location(required = true)`), since a Thing cannot be set up without a fixed or moving location. It has no Skip, and Next stays off until the board confirms a valid `location.cell`. The cell is tapped on the `CellPicker` area map of `:ui:map`, which phone location and place search only move. Country stays optional. Done needs every required page, so a cell lost after Location keeps Done closed. A resumed run opens at Location. Wi-Fi can be skipped.
-- Site (`SetupStep.Site`) follows Location and is optional, so it has Skip. It asks for the owner name, organisation, link, description and deployment ID ([device-location.md](../../../device-location.md#site)). Skip moves on and sends nothing. Next with no change moves on too. Next with changes is the explicit save. It is off while a value breaks a firmware rule, sends only the changed values in their own `SET_CONFIG`, and moves on only once pages 5 and 6 read back the same (`SetupController.saveSiteThenNext` over `DeviceConfigController.saveSiteAndWait`). Skip is off while that save runs. A refusal or a different readback stays on the page with its reason. A board whose page 5 answers `ERROR` 1, or has no `owner`, has no site keys. `SetupController.onSiteSupport(false)` then leaves Site out of Next and Back, and moves on if Site is showing. While page 5 has not answered, Site shows with its fields off. A read that still fails after its tries offers Try again, which reads pages 5 and 6 only, and Skip stays on. Setup does not send `thing.mobility`. The board firmware defaults to fixed, and a moving kind will need its own way to satisfy Location.
-- Back goes one page back. On Name after pairing it asks "Leave setup?" instead, and system back (the Android gesture or the iOS edge swipe) asks on every page after pairing, like the toolbar close. Leaving keeps the sensor added. While the sensor still reports setup needed (advert bit 6, page 1 `thing.setup`) its card offers Finish setup, and picking it again on Find runs setup again.
-- Board-specific parts. Find uses the BLE service UUID scan. Pairing has random, fixed and none modes. Wi-Fi join and the automatic LAN token go over Bluetooth only. The sensor sticker is Plantower only.
-- Device settings are a fixed list of cards in `DeviceConfigSection.kt`. The sensor card is gated by one column name.
-- `SET_CONFIG` keys are rows of `ConfigFields` in `core/protocol/.../ConfigField.kt`, each with its secret flag and gate. `SECRET_KEYS` is built from it, and `ConfigFields.merge` lets a schema only tighten a known key. `ConfigPatch.Builder` keeps one typed method per key with firmware limits and the closed `ConfigProblem` enum. `DeviceConfigController.confirm()` sends every confirmed write, and its `DeviceConfigDialog.FIELDS` table maps each gated key to its dialog, checked by a test.
+## 1. Where it started
+
+- The wizard had fixed pages (`FIND → NAME → LOCATION → SITE → WIFI → DONE`) and Device settings a fixed list of cards. The sensor card was gated by one column name.
+- Location was required and had no Skip, because a Thing cannot be set up without a fixed or moving location. Site and Wi-Fi could be skipped.
+- The nickname stays in the phone settings store (`SettingsRepository`), so it never reaches the sensor or the public feed.
+- `SET_CONFIG` keys are rows of `ConfigFields`, each with its secret flag and gate. `SECRET_KEYS` is built from it.
 
 ## 2. Step graph per kind
 
-Each `ThingKind` declares an ordered list of steps in `SetupFlows`. Each step is a shared Compose page in `:feature:setup`, and first setup and later settings reuse the same forms.
+The design was that each `ThingKind` declares an ordered list of steps in `SetupFlows`. Each step is a shared Compose page in `:feature:setup`, and first setup and later settings reuse the same forms.
 
 ```kotlin
 sealed interface SetupStep { val id: String; val skippable: Boolean; val required: Boolean; val isPage: Boolean }
@@ -61,8 +69,8 @@ data class ConfigField(
 
 - Secrets are marked in the table. A secret field is never logged, drafted, sent over LAN or used as a default. `SECRET_KEYS` is built from it. The redaction tests stay.
 - Labels stay in the app.
-- App floor rules win over any schema. `ConfigFields.merge` lets a schema make a known key stricter, never looser, and drops any key the app does not know.
-- Next, an optional `config` block on the firmware #117 module and board manifests, copied into the template, so firmware owns limits and gates and the app stops duplicating them. The typed builders stay as tested shortcuts.
+- App floor rules win over any schema. `ConfigFields.merge` lets a schema make a known key stricter, never looser. It keeps an unknown key only outside the app's reserved prefixes.
+- The template's `config_keys` block carries the board's own keys, limits and labels. The typed builders stay for the app's keys.
 
 ## 4. Phone and health flows
 
@@ -83,7 +91,7 @@ Health. Pick read types, the system permission sheet, then a "stays on this phon
 
 ## 6. First step
 
-1. Done. Slice 3 with steps as a `SetupStep` list and one `opensensor-board` kind.
+1. Done, then replaced by the manifest. Slice 3 with steps as a `SetupStep` list and one `opensensor-board` kind.
 2. Done. The `ConfigField` table drives `confirm()` and `SECRET_KEYS`.
-3. Done. `ble.pin_set` replaces the echoed PIN. Mobility is not wired, setup sends no `thing.mobility`.
-4. Propose the `config` block on firmware #117.
+3. Done. `ble.pin_set` replaces the echoed PIN. The Location page sends `thing.mobility` from the Fixed or Moving tap.
+4. Done as `config_keys` in the template `firmware` block.

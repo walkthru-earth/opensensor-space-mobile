@@ -4,10 +4,11 @@
 what the app reads from the board, what each part drives on screen, and what still needs app code.
 **Code.** `core/model/` (`BoardTemplate`, `SetupManifest`, `AppProfile`, `BundledCatalog`),
 `core/protocol/` (`ConfigFields`, `BoardSettings`, `SetupAck`), `core/sync/` (`SetupPlan`),
-`core/history/` (`Metrics`, `OpenSensorFooter`, `FileTemplates`, `BoardDescriptors`, `TemplateHrefs`),
+`core/history/` (`Metrics`, `OpenSensorFooter`, `FileTemplates`, `ServedTemplates`),
+`core/templates/` (`BoardDescriptors`, `TemplateHrefs`),
 `feature/setup/`, `feature/device/` (`DeviceSection`).
-**Proof.** `feature/device/src/commonTest/.../YourFirstBoardTest.kt` runs this whole guide on a soil probe
-no app code names, `core/model/src/acmeFixture/.../AcmeSoilProbe.kt`.
+**Proof.** [`YourFirstBoardTest`](../feature/device/src/commonTest/kotlin/space/opensensor/device/YourFirstBoardTest.kt) runs this whole guide on a soil probe
+no app code names, [`AcmeSoilProbe`](../core/model/src/acmeFixture/kotlin/space/opensensor/model/AcmeSoilProbe.kt).
 **Related.** [devices-and-discovery.md](devices-and-discovery.md), [screens.md](screens.md),
 [history-pipeline.md](history-pipeline.md), [protocol-quickref.md](protocol-quickref.md).
 
@@ -44,12 +45,12 @@ Columns live in `item_assets.data.table:columns`.
 | Column field | What it drives in the app |
 | --- | --- |
 | `name`, `type`, `unit` (UCUM) | The Parquet column read, and the unit shown, such as `Cel` as °C |
-| `roles` | A `physicalMeasurement` or `modelResult` column is a History metric. Other roles stay out of the metric list |
+| `roles` | A `physicalMeasurement` or `modelResult` column is a History metric. A numeric `auxiliaryInformation` column whose unit shows a symbol is one too, listed last. Other columns stay out of the metric list |
 | `opensensor:valid_when` | Rows that fail it are left out of every mean, as the soil test shows with its probe status |
 | `opensensor:aggregate` | How a column rolls up into 15 minute, hourly and daily buckets |
 | `opensensor:plausible_range`, `opensensor:settle_s` | Values outside the range are flagged as suspect, never masked. Rows in the warm up window after power on still count. The aggregator counts them as settling, and no screen shows that count yet |
-| `classification:classes`, `classification:bitfields` | Names for status codes and bits |
-| `firmware.live_keys` | Which LIVE JSON key carries each column |
+| `classification:classes`, `classification:bitfields` | Names of status codes on the live cards, and of the set bits in the file details |
+| `firmware.live_keys` | Which LIVE JSON key carries each column. A gated value shows in LIVE only when its gate column has a key too |
 
 ### Display hints
 
@@ -62,7 +63,7 @@ section gives.
 | `title` and `opensensor:title_i18n` | The metric label in the app language | Registry label of `opensensor:property`, then the name with spaces |
 | `opensensor:decimals` | Digits after the point | Registry decimals, then 0 for an integer column and 2 otherwise |
 | `opensensor:scale` with top level `opensensor:scales` | Coloured bands on the card and chart | Registry scale of the property, else a neutral metric |
-| `opensensor:primary` | The metric History opens on and the first card | First measured column with a scale, then the first measured column |
+| `opensensor:primary`, top level | The metric History opens on and the first card | First measured column with a scale, then the first measured column |
 
 A scale whose unit differs from the column unit is never applied. An owner's Thing Collection may add
 or replace column hints, and those win over the template's.
@@ -107,13 +108,14 @@ never a value. The device reports current values on `GET_CONFIG` page 7, nested 
 
 `ConfigFields.declared` and `ConfigFields.merge` keep a key only when every floor holds.
 
-- The name matches `[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+` and is at most 48 bytes.
-- It is not under a reserved prefix, `ble.`, `wifi.`, `lan.`, `location.`, `thing.`, `owner.`, `sensor.` or `ntp.`,
-  which only the app allowlist uses. So a template can never declare the PIN, the Wi-Fi password or the LAN token.
+- The name matches `[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+`, has at most 4 parts and is at most 48 bytes.
+- It is not under a reserved prefix, `ble.`, `wifi.`, `lan.`, `location.`, `thing.`, `owner.`, `sensor.`,
+  `ntp.` or `up.`, which only the app allowlist uses. So a template can never declare the PIN, the Wi-Fi password, the LAN token
+  or a cloud upload key.
 - It is not one of the app's secret keys.
 - `page` is 7.
-- `type` is `boolean`, `integer` with a `{"min","max"}` range, `enum` with its choices, or `text` with an
-  optional byte range of at most 64.
+- `type` is `boolean` without `values`, `integer` with a `{"min","max"}` range, `enum` with its choices,
+  each unique and at most 64 bytes, or `text` with an optional byte range of at most 64.
 - `applies` is `immediately`, `next sample`, `next boot` or `action`, and only a `boolean` is an `action`.
 
 A board `action` always asks for confirmation. The form checks a value against the declared range before
@@ -179,13 +181,19 @@ host other than the firmware repository is never fetched.
 
 ## 8. Check it on your machine
 
-Copy your template into a test the way `AcmeSoilProbe.kt` holds the soil probe, then run the steps of
-`YourFirstBoardTest` against it. The test parses the exact bytes, plans setup, builds the Device settings
-cards, resolves the metrics with their labels, decimals and primary, and summarises a small Parquet file
-whose footer names the template by its SHA-256.
+Two files hold the copy, both test code that never ships.
+
+1. Put the template beside `core/model/src/acmeFixture/kotlin/space/opensensor/model/AcmeSoilProbe.kt`, as an
+   object of your own in the same package. The tests of `:core:model` and `:feature:device` both read that folder.
+2. Copy `feature/device/src/commonTest/kotlin/space/opensensor/device/YourFirstBoardTest.kt` in its own folder,
+   rename the class, for example to `MyBoardTest`, and let it read your object and expect your values.
+
+The test parses the exact bytes, plans setup, builds the Device settings cards, resolves the metrics with their
+labels, decimals and primary, and summarises a small Parquet file whose footer names the template by its SHA-256.
+Name your class in the filter.
 
 ```sh
-./gradlew :feature:device:testAndroidHostTest --tests '*YourFirstBoardTest*'
+./gradlew :feature:device:testAndroidHostTest --tests '*MyBoardTest*'
 ```
 
 Run `./gradlew --no-daemon verify` before you open a pull request, as [CONTRIBUTING.md](../CONTRIBUTING.md) sets up.

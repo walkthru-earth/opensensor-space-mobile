@@ -1,8 +1,25 @@
 # Shared core, the ThingKind contract
 
+> **Status, checked 2026-12-24.** Partly built. The contract in code is
+> [`ThingKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/ThingKind.kt), smaller than section 2. It has `id`, `contractVersion`, `recognize` and
+> `source`, and no derived metrics, templates, config, setup or permission members. The template declares setup and
+> settings instead ([setup-manifest.md](../2026-11-17-metadata-driven-app/setup-manifest.md)), and
+> `PlatformNeedsTable` the permissions.
+>
+> - Built differently. `PullSync` holds only the publish policy. `PhoneLog` stands where `LocalSampling` was
+>   planned, and no kind declares it. `OptInCcBy` has an exact `publishedRes` in place of `maxRes`. `ThingId`,
+>   `thing_source` and the derived metrics (`SensorFamily`) are in `:core:model`, the table itself in `:core:database`.
+> - Not built. `SamplerPort`, `SampleSink`, the session writer, `CellFix` and the `:core:kind:*` modules. The one kind,
+>   [`OpenSensorBoardKind`](../../../../core/thing/src/commonMain/kotlin/space/opensensor/thing/OpenSensorBoardKind.kt), is in `:core:thing`. They wait for
+>   [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228) and
+>   [#229](https://github.com/walkthru-earth/opensensor-space-mobile/issues/229).
+> - The module map of today is in [devices-and-discovery.md](../../../devices-and-discovery.md#code-layout).
+
 Part of [Thing plugins](README.md). Proposal, 2026-10-27.
 
-## 1. What exists today
+## 1. What existed on 2026-10-27
+
+File and line references are of that day. The `Done` lines were added as the steps landed.
 
 Ready for plugins.
 - Open vocabulary. `Role`, `Aggregate` and `Family` are open value classes, so an unknown id still parses (`core/model/.../Vocabulary.kt:10,30,55`).
@@ -11,11 +28,11 @@ Ready for plugins.
 - `FileTemplates` and `OpenSensorFooter` resolve any file by its footer. `FileItems.build` is pure. `ParquetWriter` is common code, so a phone can write archive files.
 
 Tied to boards or air quality.
-- The family registry and capabilities named in `docs/devices-and-discovery.md` do not exist as types.
-- Done in #220. `Metrics.kt` takes scales from `WhoGuidelines.forProperty` and derived metrics from `DerivedMetricProvider`s (`:core:model`), with the air one in `:core:airquality`. A template without PM columns builds the catalog. `DeviceCapabilities` holds a `Capability` set.
-- Done in #188. `:family:air` holds all air science, the WHO scales, the EPA correction, the moods, `AirMetrics`, `PmsStatus`, the Plantower sticker and batch estimate, `PublicSummary` and `QcRules`. `AirFamily` is the family's `DerivedMetricProvider`, which also names its scales (`scales`) and its capabilities (`batch-estimate`, `particles`). Core keeps a generic `HealthScale` and the `live`, `config` and `sensor-identity` capabilities. Each app installs the family at launch with one call, `AirFamily.install(kinds.metricProviders)`, which runs `Metrics.install` and `DiscoverCollection.installBundled`. `CoreStaysAirFreeTest` pins it.
-- Done in #222 and #224. `:core:thing` holds `ThingKind`, `DataSource` (`PullSync`, `RemoteFeed`, `PrivateRead`, no `LocalSampling` until #228), `PublishPolicy`, `OpenSensorBoardKind`, the `ThingKinds` list each app builds and `PublishGate`, the only caller of `FileItems`. `PullSync` holds no `LinkProvider` yet, the board's links stay in `DeviceFacade` and `SensorCollections`. `Metrics.install` takes the kinds' providers. `MetricSpec.basis` is the generic `Basis` (`RAW`, `CORRECTED`) of `:core:model`, and only a `pm25` spec gets the PM2.5 label.
-- `TodayCards.kt` lists CF1 columns by name. `TodaySoFarFlow.kt` asks for PM2.5 directly. `LiveColumns` picks temperature and humidity by unit.
+- The family registry and capabilities named in `docs/devices-and-discovery.md` did not exist as types.
+- Done in #220. `Metrics.kt` takes derived metrics from `SensorFamily`s (`:core:model`). Scales come from the template and the registries. A template without PM columns builds the catalog. `DeviceCapabilities` holds a `Capability` set.
+- Done in #188. `:family:air` holds all air science, the WHO scales, the EPA correction, the moods, `AirMetrics`, the Plantower sticker and batch estimate, `PublicSummary` and `QcRules`. `AirFamily` is its `SensorFamily`, which also names its capabilities (`batch-estimate`, `particles`). Core keeps a generic `HealthScale` and the `live`, `config` and `sensor-identity` capabilities. Each app installs the families at launch with one call, `AppFamilies.launch()`, which runs `Metrics.install` and `DiscoverCollection.installBundled`. `CoreStaysAirFreeTest` pins it.
+- Done in #222 and #224. `:core:thing` holds `ThingKind`, `DataSource` (`PullSync`, `PhoneLog`, `RemoteFeed`, `PrivateRead`), `PublishPolicy`, `OpenSensorBoardKind`, the `ThingKinds` list that `AppFamilies.launch` gives each app and `PublishGate`, the only caller of `FileItems`. `PullSync` holds no `LinkProvider` yet, the board's links stay in `DeviceFacade` and `SensorCollections`. `Metrics.install` takes the families. `MetricSpec.basis` is the generic `Basis` (`RAW`, `CORRECTED`) of `:core:model`, and only a `pm25` spec gets the PM2.5 label.
+- `TodayCards.kt` listed CF1 columns by name and `TodaySoFarFlow.kt` asked for PM2.5 directly. Both now go by property.
 - `KnownDevice` is keyed by Bluetooth address. `TransportKind` is a closed enum (`BLE`, `LAN`, `FAKE`). `CollectionLink` wraps a wire `DeviceSession`, so `CollectionController` and `SyncEngine` only speak the firmware protocol.
 - `FileItems` assumes the `data_HHMM_` file name and one source.coop root.
 
@@ -89,10 +106,10 @@ The `SampleSink` is thread safe and never blocks. It hands rows to one session w
 ## 5. Data versus code
 
 Data only.
-- A new board on BLE or LAN is the firmware template JSON in the bundle plus an optional `AppProfile`.
+- A new board on BLE or LAN is its firmware template JSON, served by the board or in the bundle ([your-first-board.md](../../../your-first-board.md)).
 - The phone template is generated by the app build from a #117 style board manifest (`phone-ios`, `phone-android`). Waits on stac-opensensor#2 section A.
 - Recognition rules (advert service UUID, mDNS type, feed id) can be a small bundled JSON per kind.
-- Config fields, limits and confirmation gates, once firmware owns a `config` block (see [setup-wizard.md](setup-wizard.md)).
+- Config fields and limits, in the template's `config_keys` ([setup-manifest.md](../2026-11-17-metadata-driven-app/setup-manifest.md)).
 
 Code.
 - A new `DataSource`, `LinkDriver` or sampler.

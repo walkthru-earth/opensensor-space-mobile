@@ -1,6 +1,10 @@
 # ADR 0001. Shared shell and navigation
 
-- Status. Accepted. Both apps run on it
+- Status. Accepted and in force, checked 2026-12-24. Both apps run on it, in
+  [`AppShell`](../../feature/shell/src/commonMain/kotlin/space/opensensor/shell/AppShell.kt),
+  [`TabNavigator`](../../feature/shell/src/commonMain/kotlin/space/opensensor/shell/TabNavigator.kt) and
+  [`AppKey`](../../feature/shell/src/commonMain/kotlin/space/opensensor/shell/AppKey.kt). The screens each
+  key opens are in [screens.md](../screens.md). The phone checks of the last rule below are still open
 - Date. 2026-10-09
 - Issue. #12
 
