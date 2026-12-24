@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,10 +17,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -30,13 +36,22 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -52,6 +67,7 @@ import space.opensensor.designsystem.BottomBarTab
 import space.opensensor.designsystem.BrandBottomBar
 import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.designsystem.breaksInsideWord
 import space.opensensor.designsystem.rememberBrandTypography
 import space.opensensor.family.air.AirFamily
 import space.opensensor.map.LocalMapNetwork
@@ -132,6 +148,9 @@ class MapOverlayLayoutTest {
 
     private var overlay by mutableStateOf(IntSize.Zero)
     private var peek = 0.dp
+    private var adds = 0
+    private val places = mutableListOf<String>()
+    private var searching by mutableStateOf(false)
 
     @Composable
     private fun Scene(setup: Setup) {
@@ -144,11 +163,12 @@ class MapOverlayLayoutTest {
                 Column(Modifier.requiredSize(setup.width.dp, setup.height.dp).testTag(SCENE)) {
                     // A status bar, none on a phone on its side.
                     Box(Modifier.weight(1f).padding(top = setup.statusBar.dp).onSizeChanged { overlay = it }) {
-                        peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + setup.statusBar.dp, setup.fontScale)
+                        peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + setup.statusBar.dp, setup.fontScale, top = setup.statusBar.dp, searching = searching)
                         MapOverlay(
                             state = state(setup), strings = discoverStrings(thisYear = 2026), now = 7_200_000L, simple = setup.simple, attributionOpen = setup.credit,
+                            searching = searching, onSearching = { searching = it },
                             infoButton = { info, m -> DefaultInfoButton(info, m) }, sources = emptyList(),
-                            onAddSensor = {}, onPlace = {}, onProperty = {}, onMore = {}, onWindow = {},
+                            onAddSensor = { adds++ }, onPlace = { places += it.name }, onProperty = {}, onMore = {}, onWindow = {},
                             zoom = { ZoomPair({}, {}) },
                             nearMe = { FloatingIconButton(onClick = {}, contentDescription = NEAR_ME) { Icon(DiscoverIcons.Sensors, contentDescription = null) } },
                             peek = peek,
@@ -175,7 +195,7 @@ class MapOverlayLayoutTest {
     }
 
     private val SemanticsNode.name: String
-        get() = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+        get() = config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } ?: config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
     /** Every control and label over the map, as a screen reader finds them, the bottom bar left out. */
     private fun ComposeUiTest.controls(): List<SemanticsNode> =
@@ -242,6 +262,148 @@ class MapOverlayLayoutTest {
 
     @Test
     fun noControlCoversAnotherInAShortWindow() = assertNoProblems(short)
+
+    /** The place of the control that holds this node in the reading order, 0 the search, 8 the credit. */
+    private fun SemanticsNode.slot(): Int? = generateSequence(this) { it.parent }.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.TraversalIndex) }?.toInt()
+
+    /** The rules for any window. [searching] is true while the search field is open. */
+    private fun ComposeUiTest.brokenRules(setup: Setup, searching: Boolean): List<String> {
+        val out = mutableListOf<String>()
+        val area = mapArea(setup)
+        val nodes = controls().filter { it.slot() != null && it.boundsInRoot.width > 0f }
+        for ((i, a) in nodes.withIndex()) {
+            val r = a.boundsInRoot
+            if (r.top < area.top - 1 || r.bottom > area.bottom + 1 || r.left < area.left || r.right > area.right) out += "${a.name.take(20)} $r leaves the map $area"
+            for (b in nodes.drop(i + 1)) {
+                // The clear button is part of the open field.
+                if (a.slot() == SEARCH && b.slot() == SEARCH) continue
+                if (r.deflate(0.5f).overlaps(b.boundsInRoot)) out += "${a.name.take(20)} $r covers ${b.name.take(20)} ${b.boundsInRoot}"
+            }
+        }
+        val credit = onAllNodes(SemanticsMatcher("credit text") { SemanticsActions.GetTextLayoutResult in it.config && it.slot() == CREDIT }, useUnmergedTree = true).fetchSemanticsNodes()
+        if (credit.none { "OpenAQ" in it.name }) out += "no credit"
+        if (setup.credit && !searching && credit.none { "OpenStreetMap" in it.name }) out += "no map credit"
+        for (node in credit) {
+            val text = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+            if (text.hasVisualOverflow || breaksInsideWord(text) || (0 until text.lineCount).any { text.isLineEllipsized(it) }) out += "${node.name} is cut"
+        }
+        if (searching) {
+            val field = nodes.singleOrNull { SemanticsActions.SetText in it.config }?.boundsInRoot
+            if (field == null || field.height < 40f || field.width < 100f) out += "the open search is $field"
+        }
+        return out
+    }
+
+    @Test
+    fun theRulesHoldInEveryWindow() {
+        val broken = mutableListOf<String>()
+        var checked = 0
+        for (arabic in listOf(false, true)) {
+            inLanguage(arabic) {
+                runSkikoComposeUiTest(size = Size(920f, 1020f)) {
+                    var setup by mutableStateOf(Setup(412, 900, 1f, arabic))
+                    setContent { Scene(setup) }
+                    for (open in listOf(false, true)) {
+                        searching = open
+                        setup = Setup(412, 900, 1f, arabic)
+                        waitForIdle()
+                        for (w in listOf(280, 360, 480, 640, 900)) {
+                            for (h in listOf(180, 200, 240, 260, 320, 440, 640, 1000)) {
+                                for (scale in if (arabic) listOf(1f, 3.1f) else listOf(1f, 2f, 3.1f)) {
+                                    // The bottom bar alone leaves no 48 dp there at the largest text.
+                                    if (scale > 3f && h < 240) continue
+                                    setup = Setup(w, h, scale, arabic, credit = true)
+                                    waitForIdle()
+                                    checked++
+                                    broken += brokenRules(setup, open).map { "$w x $h at $scale arabic $arabic searching $open, $it" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        broken.forEach { println(it) }
+        assertTrue(broken.isEmpty(), "${broken.size} broken in $checked windows, first ${broken.firstOrNull()}")
+    }
+
+    @Test
+    fun aControlThatIsNotShownHasNoFocus() = runComposeUiTest {
+        var setup by mutableStateOf(Setup(412, 700, 1f))
+        lateinit var input: InputModeManager
+        setContent {
+            input = LocalInputModeManager.current
+            Scene(setup)
+        }
+        runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        for (name in listOf("Add your sensor", "Zoom in", "Search places")) {
+            setup = Setup(412, 700, 1f)
+            waitForIdle()
+            onNodeWithContentDescription(name).requestFocus()
+            onNodeWithContentDescription(name).assertIsFocused()
+            setup = Setup(360, 240, 1f)
+            waitForIdle()
+            assertTrue(controls().none { it.name == name }, "$name has no place here")
+            val focused = onNode(isFocused())
+            focused.assertExists("focus stayed on the hidden $name")
+            // Once round, only shown controls and the tabs take the focus.
+            repeat(12) {
+                onNode(isFocused()).performKeyInput { pressKey(Key.Tab) }
+                waitForIdle()
+                onNode(isFocused()).assertExists("a hidden control took the focus after $it more tabs from $name")
+            }
+        }
+        assertEquals(0, adds)
+    }
+
+    @Test
+    fun anOpenSearchFindsAPlaceInTheShortestWindow() {
+        val match = SemanticsMatcher("a match") { it.name.startsWith("Accra") && SemanticsActions.OnClick in it.config && SemanticsActions.SetText !in it.config }
+        // A match fits under the field at 240, and at 180 the keyboard's search key picks the first.
+        for (height in listOf(240, 180)) {
+            runComposeUiTest {
+                searching = true
+                show(Setup(360, height, 1f, credit = true))
+                val field = onNode(SemanticsMatcher("search field") { SemanticsActions.SetText in it.config })
+                field.assertIsFocused()
+                field.performTextInput("Accra")
+                if (height == 240) {
+                    waitUntil(timeoutMillis = 10_000) { onAllNodes(match).fetchSemanticsNodes().isNotEmpty() }
+                    assertEquals(emptyList(), brokenRules(Setup(360, height, 1f, credit = true), searching = true))
+                    onAllNodes(match).onFirst().performClick()
+                } else {
+                    waitUntil(timeoutMillis = 10_000) {
+                        if (searching) field.performImeAction()
+                        !searching
+                    }
+                }
+                waitForIdle()
+                assertFalse(searching)
+                assertEquals("Accra", places.removeLast())
+            }
+        }
+    }
+
+    @Test
+    fun longNumbersOfTheRelativeLegendStayWhole() {
+        for (scale in listOf(1f, 2f, 3.1f)) {
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(2f, scale)) {
+                        OpenSensorTheme(darkTheme = false, reduceMotion = true) {
+                            Box(Modifier.width(212.dp)) { RampScale(SequentialRamp.stops.map { Color(it) }, "1,013.2", "1,021.7") }
+                        }
+                    }
+                }
+                for (text in listOf("1,013.2", "1,021.7")) {
+                    val out = mutableListOf<TextLayoutResult>()
+                    onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+                    assertEquals(1, out.single().lineCount, "$text at $scale")
+                    assertFalse(out.single().hasVisualOverflow, "$text at $scale")
+                }
+            }
+        }
+    }
 
     @Test
     fun controlsGiveWayInOneOrderAndTheCreditNever() {
@@ -434,6 +596,8 @@ class MapOverlayLayoutTest {
 
     private companion object {
         const val NEAR_ME = "Near me"
+        const val SEARCH = 0
+        const val CREDIT = 8
         const val RAMP = "ramp"
         const val SCENE = "scene"
         val TABS = listOf("Discover", "My devices", "Settings")

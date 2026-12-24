@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -223,7 +226,13 @@ private fun DiscoverContent(
     val reduceMotion = LocalReduceMotion.current
 
     BoxWithConstraints(modifier) {
-        val restHeight = peekHeight(maxHeight, LocalDensity.current.fontScale)
+        val fontScale = LocalDensity.current.fontScale
+        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // The search folds to one button at rest and opens into a field over the other top controls.
+        var searching by rememberSaveable { mutableStateOf(false) }
+        // The map keeps its padding while the sheet makes room for an open search, so it stays where it is.
+        val mapPeek = peekHeight(maxHeight, fontScale, statusBar, searching = false)
+        val restHeight = peekHeight(maxHeight, fontScale, statusBar, searching)
         BottomSheetScaffold(
             scaffoldState = sheet,
             sheetPeekHeight = restHeight,
@@ -299,7 +308,7 @@ private fun DiscoverContent(
                     BaseMap(
                         modifier = Modifier.semantics { contentDescription = mapLabel },
                         state = mapState,
-                        viewportInsets = PaddingValues(top = if (restHeight < PEEK_HEIGHT) SHORT_TOP else TALL_TOP, bottom = restHeight),
+                        viewportInsets = PaddingValues(top = if (mapPeek < PEEK_HEIGHT) SHORT_TOP else TALL_TOP, bottom = mapPeek),
                         fitOnce = (mapStart as? StartView.Region)?.bounds,
                         onCameraRest = controller::onCamera,
                         onMapClick = {
@@ -319,6 +328,8 @@ private fun DiscoverContent(
                         now = now,
                         simple = simple,
                         attributionOpen = attributionOpen,
+                        searching = searching,
+                        onSearching = { searching = it },
                         infoButton = infoButton,
                         sources = sources,
                         onAddSensor = { controller.dismissFirstRun(); onAddSensor() },

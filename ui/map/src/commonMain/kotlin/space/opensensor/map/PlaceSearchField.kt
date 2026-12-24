@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.FloatingSurface
@@ -39,7 +46,8 @@ import space.opensensor.map.resources.map_search_places
 
 /**
  * Place search over the bundled list ([PlaceSearch]), a compact floating search button that opens
- * into a full width field with its matches below. Picking a place calls [onPlace] and folds the field again.
+ * into a full width field with its matches below, which scroll where they do not all fit. Where not
+ * even one fits, the keyboard's search key still picks the first. Picking a place calls [onPlace] and folds the field again.
  * The caller only moves the map with it. Nothing typed leaves the phone.
  */
 @Composable
@@ -75,6 +83,12 @@ fun PlaceSearchField(
     val focus = LocalFocusManager.current
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    fun pick(place: Place) {
+        query = ""
+        onOpenChange(false)
+        focus.clearFocus()
+        onPlace(place)
+    }
     val locale = appLocale()
     val arabic = locale.language == "ar"
     Column(modifier.fillMaxWidth()) {
@@ -82,7 +96,7 @@ fun PlaceSearchField(
             TextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(label) },
+                placeholder = { FitText(label, maxLines = 1) },
                 leadingIcon = { Icon(MapIcons.Search, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = {
@@ -92,6 +106,8 @@ fun PlaceSearchField(
                     }) { Icon(MapIcons.Close, contentDescription = stringResource(Res.string.map_search_clear)) }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { results.firstOrNull()?.let(::pick) }),
                 shape = FloatingControl.Shape,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
@@ -103,8 +119,8 @@ fun PlaceSearchField(
             )
         }
         if (query.isNotBlank() && index != null) {
-            FloatingSurface(Modifier.padding(top = FloatingControl.Inset).fillMaxWidth()) {
-                Column(Modifier.padding(vertical = 4.dp)) {
+            FloatingSurface(Modifier.whereOneFits().padding(top = FloatingControl.Inset).fillMaxWidth()) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                     if (results.isEmpty()) {
                         noMatches(stringResource(Res.string.map_no_places))
                     }
@@ -112,12 +128,7 @@ fun PlaceSearchField(
                         Column(
                             Modifier.fillMaxWidth()
                                 .heightIn(min = FloatingControl.Size)
-                                .clickable(role = Role.Button) {
-                                    query = ""
-                                    onOpenChange(false)
-                                    focus.clearFocus()
-                                    onPlace(place)
-                                }
+                                .clickable(role = Role.Button) { pick(place) }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Text(place.label(arabic), style = MaterialTheme.typography.bodyLarge)
@@ -132,4 +143,10 @@ fun PlaceSearchField(
             }
         }
     }
+}
+
+/** Drops the matches where not even one touch target of them fits under the field. */
+private fun Modifier.whereOneFits(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    if (constraints.maxHeight < FloatingControl.Size.roundToPx()) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }

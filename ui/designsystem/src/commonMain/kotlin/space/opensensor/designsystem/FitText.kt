@@ -279,6 +279,26 @@ internal fun fitTogether(labels: List<String>, style: TextStyle, width: Dp): Tex
 }
 
 /**
+ * How wide [label] is on one line at the floor of [FitText], the least width that shows it there in
+ * full, whatever the text size. For a layout that must keep a label whole.
+ */
+@Composable
+fun labelFloorWidth(label: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val merged = LocalTextStyle.current.merge(style)
+    val oneScale = MaterialTheme.typography.oneScaleSize(merged)
+    return remember(measurer, density, direction, label, merged, oneScale) {
+        with(density) {
+            val floor = minOf(oneScale.value.dp.toPx(), merged.fontSize.toPx()) * FitTextLimits.FloorFraction
+            // Two px more, as a row may round a share of its width down.
+            (measurer.measure(label, merged.wordSafe(heading = true).copy(fontSize = floor.toSp()), maxLines = 1).size.width + 2).toDp()
+        }
+    }
+}
+
+/**
  * Body text (a sentence, an info sheet paragraph) at the user's full size, wrapping only between
  * words. It shrinks only when a single word is wider than the line, down to
  * [FitTextLimits.MinFraction], so Arabic and long English words are never split. Pass [heading] =

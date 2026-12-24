@@ -251,10 +251,16 @@ an info button.
   below. While the time pill is open and needs the place of the legend or a top control, that steps aside.
 - **Split screens.** A window too short even for that drops whole controls, always in this order. First
   the feed label, and the chips take its place in the first row. Then the legend and the zoom pair, a
-  pinch still zooms. Last the first row with the search, the add button and the chips. The time pill,
-  Near me and the attribution always stay. What is dropped is hidden from screen readers too.
-  `MapOverlayLayoutTest` checks 320 by 568 dp both ways and split screens from 320 by 280 to 800 by
-  300 dp, at 100 to 310 percent text, in English and Arabic.
+  pinch still zooms. Then the first row with the search, the add button and the chips. Last the time
+  pill and Near me, only where the attribution cannot be read in full beside them. The attribution
+  always stays and is never cut. What is dropped takes no touch, key or focus and is hidden from
+  screen readers. If it held the keyboard focus, Near me or the attribution takes it.
+  `MapOverlayLayoutTest` sweeps windows from 280 by 180 to 900 by 1000 dp, at 100 to 310 percent
+  text, in English and Arabic, with the search closed and open.
+- **Open search.** An open search wins over every control but the attribution. The sheet sinks to make
+  room for the field and one match, and what the field or its matches would cover steps aside until
+  the search closes. In the shortest windows only the field and the attribution are left, side by
+  side. The matches scroll, and the keyboard's search key picks the first one.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
   also shows "Data OpenAQ", which stays while the map is on screen and opens
@@ -277,6 +283,7 @@ Sheet heights.
 
 The peek is 200 dp (`PEEK_HEIGHT`) unless that leaves the map less than 240 dp plus 20 dp per 100
 percent of text size. A phone on its side then shows only the sheet's handle, which still opens it.
+In a shorter window the handle too gives way to the attribution, and to an open search.
 
 Tapping a cell expands the sheet. Tapping the map outside a cell returns to peek.
 The sheet header is a 48 dp button with a chevron, named Show more or Show less, so one tap opens
