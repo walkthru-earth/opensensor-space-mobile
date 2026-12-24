@@ -83,7 +83,7 @@ include(":feature:history")
 include(":feature:today")
 // The Device section of one sensor, its configuration cards and confirmations, shared Compose for Android and iOS.
 include(":feature:device")
-// The setup wizard, one step list per Thing kind, shared Compose for Android and iOS (docs/screens.md, Add sensor).
+// The setup wizard, with the steps the board template declares, shared Compose for Android and iOS (docs/screens.md, Add sensor).
 include(":feature:setup")
 // The Debug screen, shared Compose for Android and iOS, Developer level only (docs/screens.md, Debug).
 include(":feature:debug")

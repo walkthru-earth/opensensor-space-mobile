@@ -12,7 +12,7 @@ typealias DetailLevel = space.opensensor.settings.DetailLevel
 
 /**
  * Android's view of the shared app preferences ([SettingsRepository], `:core:settings`). The store,
- * file, keys, defaults and the legacy `advanced_mode` rule live there, once for Android and iOS.
+ * file, keys and defaults live there, once for Android and iOS.
  * This keeps the flows Android screens already collect.
  */
 @Singleton
@@ -33,7 +33,7 @@ class AppSettings @Inject constructor(private val repository: SettingsRepository
     /** Detailed or Developer. */
     val detailed: Flow<Boolean> = detailLevel.map { it.detailed }
 
-    /** Developer only, what the old Advanced switch meant. The Debug destination, raw views. */
+    /** Developer only. The Debug destination, raw views. */
     val advancedMode: Flow<Boolean> = detailLevel.map { it.developer }
 
     suspend fun setDetailLevel(level: DetailLevel) = repository.setDetailLevel(level)

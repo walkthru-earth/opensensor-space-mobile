@@ -26,6 +26,7 @@ import space.opensensor.data.protocol.FrameCodec
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.data.sync.SmartSyncPolicy
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.DataFileName
@@ -327,7 +328,7 @@ class DemoSensor(
             Opcode.SET_TIME -> {
                 if (body.remaining < 8) return error(op, ProtocolError.MALFORMED_REQUEST)
                 val epoch = body.i64()
-                if (epoch < 1_577_836_800L || epoch > 4_102_444_800L) return error(op, ProtocolError.INVALID_EPOCH)
+                if (epoch < SmartSyncPolicy.PHONE_CLOCK_FLOOR_MILLIS / 1000 || epoch > 4_102_444_800L) return error(op, ProtocolError.INVALID_EPOCH)
                 utcAnchorNs = (epoch - upSeconds) * 1_000_000_000L
                 clockGen++
                 send(Frame.TimeSet(epoch, upSeconds * 1_000_000L))

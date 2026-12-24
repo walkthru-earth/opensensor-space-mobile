@@ -122,7 +122,7 @@ could not be cleared says so under its row, with the size that is there.
 | --- | --- | --- |
 | **Simple** (default) | The reading now (hero card), today so far, sync state in words with one primary action, the automatically synchronized clock, History and Files one tap away. Device settings as state in words and their actions | Designed first. No identifiers, hex, byte offsets, CRC, MTU, RSSI numbers, schema or firmware build strings, log tails or diagnostics |
 | **Detailed** | + other particle sizes, particle counts, other measured columns, other sensors that measure the same quantity, board temperature and battery, storage counters, device card (firmware, protocol), **Finalize buffered rows**, Files chart and **Metrics** inspector (rows, time span, columns), transfer rate, the sensor, pairing and paired phones cards, token replacement | `AppSettings.detailed` |
-| **Developer** | + identifiers and internals everywhere (thing, device and boot IDs, schema, dictionary, max_read, payload, endpoint, MAC, dBm, file names, partial counts, CF=1 raw values, codec, heap, uptime, footer, row groups, metadata) and the **Debug** destination | `AppSettings.advancedMode`. An old `advanced_mode = true` with no `detail_level` reads as Developer |
+| **Developer** | + identifiers and internals everywhere (thing, device and boot IDs, schema, dictionary, max_read, payload, endpoint, MAC, dBm, file names, partial counts, CF=1 raw values, codec, heap, uptime, footer, row groups, metadata) and the **Debug** destination | `AppSettings.advancedMode` |
 
 Only presentation changes. Every level reads the same data, and nothing the Simple experience
 needs may depend on Developer. A new field states its level in code (`level.detailed`,

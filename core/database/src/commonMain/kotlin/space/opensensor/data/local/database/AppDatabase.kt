@@ -11,9 +11,8 @@ import kotlinx.coroutines.IO
 
 /**
  * The one database of both phones, `opensensor.db`, opened through [configured] with the bundled SQLite
- * driver. Android uses every table. iOS uses `archived_file`, `pruned_file`, `list_cursor`, `thing_source`,
- * `thing_place`, `known_device` and `thing_epoch`. The other tables stay empty there, so one schema and one
- * version serve both (#100, #303).
+ * driver. Android uses every table. iOS uses all but `sensor_installation`, which stays empty there, so
+ * one schema and one version serve both (#100, #303).
  *
  * The schema is exported to `core/database/schemas/`. Version 2 adds `list_cursor` (#95) through an
  * automatic migration, since a new table needs no hand written step. Version 3 adds `thing_source`
