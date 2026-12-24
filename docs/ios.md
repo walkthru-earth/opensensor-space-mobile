@@ -13,12 +13,10 @@ platform adapters in `jvmMain` and `iosMain`. `:core:database` is the exception,
 and iOS because Room ships separate artifacts for each. On iOS, `core:parquet` reads with positional `pread`
 and inflates GZIP with the system zlib, and H3 is the vendored C library through cinterop.
 
-The UI is Compose Multiplatform. `ios/shared` (iOS only) holds `AppRoot.kt`, the bridges and the
-iOS sync runner, and builds the static `OpenSensorShared` framework that Xcode links directly. The
-screens are the same shared `feature/*` modules Android draws, Discover, My devices, Today, History,
-Files, Device settings, the setup wizard, Debug and Settings. `AppRoot` has one bottom bar with Discover, My devices
-and Settings, and always starts on Discover. Swift in `ios/App` keeps Core Bluetooth, Network
-framework sockets, the Keychain, background tasks and the sticker scanner. The share sheet, the
+The UI is Compose Multiplatform. `ios/shared` (iOS only) holds `AppRoot.kt`, the bridges and `SensorSync`, and builds the static `OpenSensorShared` framework that Xcode links directly. The
+screens are the same shared `feature/*` modules Android draws, in the shared `AppShell`, which always
+starts on Discover. Swift in `ios/App` keeps Core Bluetooth, Network
+framework sockets and Bonjour, the Keychain, background tasks and the sticker scanner. The share sheet, the
 document picker and location are Kotlin `iosMain` actuals of the shared modules.
 
 ## Bluetooth
@@ -51,7 +49,7 @@ A LAN `AUTH_FAILED` drops the saved token. Each `LanSession` is an actor on its 
 keeps one receive of up to 64 KiB outstanding, splits `len` u16 frames and forbids cellular
 interfaces. Frames cross into Kotlin as `NSData` (`SyncWireData.kt`). Once the shared link
 exists, Swift reads only a reply's type byte (`SyncWire.frameKind`). `LanFrameBuffer` lends each
-body in place, so a file frame is copied once, into Kotlin, and decoded once, by `LinkSession`. STATUS and LIVE pushes are still decoded in Swift.
+body in place, so a file frame is copied once, into Kotlin, and decoded once, by `LinkSession`. Swift itself decodes only STATUS and LIVE pushes.
 
 ## Sync and archive
 
@@ -141,10 +139,10 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 ## Build and run
 
-Use an Apple Silicon Mac with Xcode. The app needs iOS 18.5 or later.
+Use an Apple Silicon Mac with Xcode. CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
 
 ```sh
-./gradlew --no-daemon verify            # includes verifyIos on a Mac
+./gradlew --no-daemon verify            # includes verifyIos on a Mac with Xcode
 xcodebuild -project ios/OpenSensor.xcodeproj -scheme OpenSensor \
   -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath ios/build/DerivedDataSim build
@@ -153,8 +151,8 @@ sh ios/tests/verify-native.sh
 
 `verifyIos` runs every shared module's iOS simulator tests, including `ios/shared`, and links the
 framework. Skip it with `-Popensensor.skipIos=true`. The Xcode build compiles Swift 6 with complete
-concurrency checking and no warnings. `verify-native.sh` runs the Swift checks for LAN claims,
-framing, keepalive, policy, cancellation and the GATT queue on the Mac host, and the hostless
+concurrency checking. `verify-native.sh` runs the Swift checks for LAN claims,
+framing, keepalive, policy, cancellation, bond failures and the GATT queue on the Mac host, and the hostless
 `OpenSensorTests` target runs them on a simulator. CI details are in
 [build-and-release.md](build-and-release.md#github-actions-ios-validation).
 

@@ -7,7 +7,7 @@ ViewModel, `CollectEvents`, launchers, permissions and dialogs and hands state t
 stateless `XScreen(state, onAction)`. BLE, file, Room and long-running work belong in the data
 layer. `components/` keeps only what still needs app types or `R.string`.
 
-- Known devices are devices the owner connected to; a nearby advertisement is
+- Known devices are devices the owner connected to. A nearby advertisement is
   only a scan result. Forget must stay forgotten until explicit reconnection.
   A confirmed Forget runs in `@ApplicationScope` through `forgetWhenFree`, which waits until the
   link is not busy and tries the forget `FORGET_ATTEMPTS` times in total. Every try but the last
@@ -21,11 +21,11 @@ layer. `components/` keeps only what still needs app types or `R.string`.
 - One bottom bar (Discover, My devices, Settings) lives in the shared `AppShell` (`:feature:shell`),
   which `Navigation.kt` hosts with the Android entries, and Discover is always the start tab.
   Keys (`AppKey`) and per-tab back stack rules (`TabNavigator`) live in `:feature:shell`.
-- Navigation 3 entries own screen ViewModels. Load once when an entry opens;
+- Navigation 3 entries own screen ViewModels. Load once when an entry opens, and
   collect observable Room/repository state with lifecycle awareness. Refresh
   only for explicit user action, reconnection, or changed request keys. A
   composable recomposition must never start transport/file work. Cancel screen
-  jobs on pop; process-owned controllers and WorkManager may outlive the screen.
+  jobs on pop. Process-owned controllers and WorkManager may outlive the screen.
 - Never request a permission at launch or from composition. Use `rememberBluetoothAccess()`,
   `rememberLocalNetworkAccess()` or `rememberNotificationPermission()` and call them from the tap
   that needs them, with `AccessDialogs` beside the screen. The decisions and the trigger table

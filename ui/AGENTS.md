@@ -36,7 +36,7 @@ copy, permission timing and floating control rules in full.
   Compose resources, with no Internet asset fetch.
 - Fonts are OFL (Quicksand, Cairo). Keep
   `designsystem/src/commonMain/composeResources/files/licenses/` with them.
-- A field that takes a PIN or a Wi-Fi passphrase sits under `rememberCredentialCaptureGuard`, so
+- A field that takes a PIN, a Wi-Fi passphrase or an upload key sits under `rememberCredentialCaptureGuard`, so
   the secret stays out of screen captures.
 
 ## Copy
