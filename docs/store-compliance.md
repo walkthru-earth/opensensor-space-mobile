@@ -163,14 +163,14 @@ declared yet.
 
 - `ManifestPermissionsTest` (`:app` host test) reads the variant's merged manifest, so a permission a
   library or plugin module manifest brings in counts too. It checks the `uses-permission` set and every
-  service's `foregroundServiceType` against the kinds of `ThingModule.KINDS`. The one extra name it
+  service's `foregroundServiceType` against `AppFamilies.KINDS`. The one extra name it
   allows, by exact name, is androidx.core's `space.opensensor.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
   a signature permission the app declares for its own not exported receivers.
 - `IosBundleGateTest` (`:ios:shared`, iOS simulator in `verifyIos`) checks the gated Info.plist keys
   (every usage string plus `NSLocationDefaultAccuracyReduced` and `NSSupportsLiveActivities`),
   `NSBonjourServices`, `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers`, the privacy
   manifest API reasons and collected data types, and the keys of every `CODE_SIGN_ENTITLEMENTS` file
-  against the kinds of `IOS_THING_KINDS`. Tracking must stay off with no tracking domains. There is no
+  against `AppFamilies.KINDS`. Tracking must stay off with no tracking domains. There is no
   entitlements file today, and a loose `.entitlements` file in `ios/App` fails the test.
 - Both fail when a file has an entry no enabled kind declares, when a declared entry is missing, and
   when an enabled kind has no row.

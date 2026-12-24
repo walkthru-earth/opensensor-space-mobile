@@ -37,13 +37,19 @@ object DeriveSignature {
     }
 
     /**
-     * One source of a day signature, `name:crc32:t<template>[:q<checks>]`. The
+     * One source of a day signature, `name:crc32:t<template>[:q<checks>][:d<derived>]`. The
      * template is [FileTemplates.digestOf], `-` when none resolves, so a template served after the
      * file was indexed rebuilds the file's days. The checks are the [RowCheck.id]s [checks] runs on the
      * file's rows, joined by `+`, so new rules of a sensor rebuild exactly the days they read (#91).
+     * The derived part is [Metrics.derivedMarks], so a family that is new, changed or gone does the same.
      */
     fun sourceLine(file: ArchiveRecord, templates: FileTemplates, checks: RowChecks = RowChecks.INSTALLED): String =
-        "${file.name}:${file.crc32}:t${templates.digestOf(file) ?: "-"}" + checkSuffix(file, templates, checks)
+        "${file.name}:${file.crc32}:t${templates.digestOf(file) ?: "-"}" + checkSuffix(file, templates, checks) + derivedSuffix(file, templates)
+
+    /** The `:d<derived>` of [sourceLine], empty when no family with a version derives from [file]. */
+    private fun derivedSuffix(file: ArchiveRecord, templates: FileTemplates): String =
+        templates.template(file.dictionarySha256, file.templateSha256)?.let { Metrics.derivedMarks(it) }.orEmpty()
+            .takeIf { it.isNotEmpty() }?.joinToString("+", prefix = ":d").orEmpty()
 
     /** The `:q<checks>` of [sourceLine], empty when no check reads [file]. */
     fun checkSuffix(file: ArchiveRecord, templates: FileTemplates, checks: RowChecks = RowChecks.INSTALLED): String =

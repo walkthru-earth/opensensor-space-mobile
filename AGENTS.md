@@ -81,7 +81,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   Platform adapters stay in `jvmMain` and `iosMain` (streams, positional file reads, zlib,
   H3). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
   are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through
-  `DerivedMetricProvider`. No `:core` source names PM, WHO, EPA, Plantower or the moods, and
+  `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
   `:ios:shared` is iOS only. Common code cannot import `java.*`. Platform
   source sets may depend on common code, never the reverse.

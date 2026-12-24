@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.family.air.AirFamily
 import space.opensensor.settings.DetailLevel
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -37,7 +36,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class LargeTextFitTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private val waveshare = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")

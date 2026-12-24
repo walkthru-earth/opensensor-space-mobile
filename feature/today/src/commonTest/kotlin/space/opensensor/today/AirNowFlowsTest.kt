@@ -43,7 +43,7 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class AirNowFlowsTest {
     init {
-        AirFamily.install()
+        installAir()
     }
 
     private val hour = 1_767_225_600L // a whole UTC hour

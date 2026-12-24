@@ -340,13 +340,3 @@ internal val CORES3_COLLECTION = """
   ]
 }
 """
-
-/** A bundled app profile overlay for the CoreS3 dictionary. */
-internal val CORES3_PROFILE = """
-{
-  "dict": "$CORES3_DICT",
-  "hero": "mood",
-  "hidden": ["accel_z_g"],
-  "unknown_field": true
-}
-"""

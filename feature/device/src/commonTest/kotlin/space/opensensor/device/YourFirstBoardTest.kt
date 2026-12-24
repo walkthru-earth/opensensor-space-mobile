@@ -97,7 +97,7 @@ class YourFirstBoardTest {
 
     @Test
     fun metricsTakeTheirLabelsDecimalsAndPrimaryFromTheTemplate() {
-        val metrics = Metrics.of(acme, providers = emptyList())
+        val metrics = Metrics.of(acme, families = emptyList())
         assertEquals(listOf("soil_moisture_pct", "soil_temperature_c", "battery_mv"), metrics.map { it.id })
         val moisture = metrics.first()
         assertTrue(moisture.primary)
@@ -118,7 +118,7 @@ class YourFirstBoardTest {
     fun aFileSummaryResolvesTheTemplateByItsDigestAndGatesItsRows() {
         val served = ServedTemplates().apply { add(acme) }
         val templates = FileTemplates.over(served)
-        val metrics = Metrics.of(acme, providers = emptyList())
+        val metrics = Metrics.of(acme, families = emptyList())
         val summary = FileSummary.of("acme.parquet", ParquetFile.wrap(soilFile(desc)), metrics = metrics, templates = templates)
         assertEquals(6, summary.rows)
         assertEquals(6, summary.timedRows)

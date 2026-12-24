@@ -29,6 +29,7 @@ import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.EpaPm25Correction
+import space.opensensor.model.BundledCatalog
 import space.opensensor.model.TemplateKey
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
@@ -342,6 +343,27 @@ class HistorySourcesTest {
         assertEquals(expected, DeriveSignature.of(listOf(b, a), FileTemplates.BUNDLED))
         assertEquals(expected, DeriveSignature.of(listOf(a, b), FileTemplates.BUNDLED))
         assertEquals(64, expected.length)
+    }
+
+    /**
+     * Literal hashes, so an app update rebuilds no day of a bundled board unawares. Only the board with a corrected
+     * PM2.5 names a family version, the others are signed as before families had one.
+     */
+    @Test
+    fun theBundledBoardsKeepTheirSignatures() {
+        val signed = BundledCatalog.templates.associate { t ->
+            val file = ArchiveRecord("thing", "a.parquet", 10, 1, "sha", 7, "device", dictionarySha256 = t.dict, templateSha256 = t.key.desc)
+            t.id to DeriveSignature.of(listOf(file), FileTemplates.BUNDLED)
+        }
+        assertEquals(
+            mapOf(
+                "waveshare-epaper-397-telemetry-v2" to "0433163be982d5fc009f3c31ec06ed0d5fa84304c7eea4cb2951f01b615da9b4",
+                "crowpanel-epaper-telemetry-v2" to "ed6a757e690370c3670041e33d7fef3bc4fe5f1812b51276199e09a6b5337654",
+                "cores3-telemetry-v7" to "cb75ae3f5fb585790f2cad8e4aa81771af4c3b5a974ffe663125d2b2f7ea0882",
+                "waveshare-sim7670g-telemetry-v8" to "e0f5d7be29490bb882a0ce847d4ac17aa2017bc50baaf5cbed267cb5adb1439d",
+            ),
+            signed,
+        )
     }
 
     private val unbundledDict = "ab".repeat(32)

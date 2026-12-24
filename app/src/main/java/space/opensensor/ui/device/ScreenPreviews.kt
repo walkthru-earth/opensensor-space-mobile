@@ -12,6 +12,7 @@ import space.opensensor.data.settings.DetailLevel
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.device.DeviceConfigUiState
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.family.registry.AppFamilies
 import space.opensensor.today.TodayArchive
 import space.opensensor.today.TodayContent
 import space.opensensor.today.TodaySnapshot
@@ -21,6 +22,10 @@ import space.opensensor.units.UnitFormatter
 
 /** Fake state for previews only. No transport, no Room, no ViewModel. */
 internal object PreviewFakes {
+    init {
+        AppFamilies.launch()
+    }
+
     val info = DeviceInfo(
         proto = 3,
         fw = "idf-waveshare-parquet-v2.9",

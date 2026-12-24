@@ -371,8 +371,8 @@ class HistorySeriesReader(
                 val utcLeaf = reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_US } ?: reader.leaves.firstOrNull { it.name == UtcColumns.EVENT_NS } ?: return@use null
                 // The scale comes from the TIMESTAMP unit, so a file in another unit is read right or refused.
                 val utcScale = UtcColumns.nanosPerUnit(utcLeaf)
-                // The stored flags of each row (#91) from the check of the metric's own sensor.
-                val flagsName = metric.check?.key?.takeIf { metric.cleanable && RowChecks.judges(keyValues, it, metric.column) }?.let(RowChecks::flagsColumn)
+                // The stored flags of each row (#91) from the check of the metric's own sensor, by the column this file gives it.
+                val flagsName = metric.check?.key?.takeIf { metric.cleanable && spec != null && RowChecks.judges(keyValues, it, spec.column) }?.let(RowChecks::flagsColumn)
                 val wanted = listOfNotNull(utcLeaf.name, BOOT_ID_COLUMN, ParquetIndexer.SEQ, spec?.gate?.column, spec?.column, spec?.auxColumn, flagsName).filter { it in names }
                 val range = UtcColumns.nsToUnit(fromNs, utcScale) until UtcColumns.nsToUnitCeil(toNs, utcScale)
                 val batch = reader.scan(ScanRequest(wanted, filterColumn = utcLeaf.name, filterRanges = listOf(range)))

@@ -10,6 +10,7 @@ import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
+import space.opensensor.data.history.Metrics
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
@@ -25,6 +26,10 @@ import kotlin.test.assertTrue
 /** #98. The inspector formats a page of rows at a time, never every row of the file. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FileInspectorTest {
+    init {
+        Metrics.install(emptyList())
+    }
+
     private val name = "thing=s/year=2026/month=09/day=17/data_0900.parquet"
 
     /** Three row groups of 50 rows. `row` is the row index, `pm` is null on every 7th row. */

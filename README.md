@@ -86,8 +86,8 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 ## Layout
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
-Kotlin Multiplatform. `:core` and `:family:air` target the JVM and iOS, and `:core:database`, `:ui`
-and `:feature` target Android and iOS.
+Kotlin Multiplatform. `:core` and `:family:air` target the JVM and iOS, and `:core:database`,
+`:family:registry`, `:ui` and `:feature` target Android and iOS.
 
 ```
 app/              Android app · data/{ble,lan,background,history,archive,sync,storage,settings,local,coroutines,demo,di} · ui/ screen hosts (Routes, ViewModels)
@@ -95,7 +95,7 @@ ios/App/          Xcode app · Swift adapters for Core Bluetooth, sockets, Bonjo
 ios/shared/       iOS only Kotlin · AppRoot hosts the shared screens, bridges to the Swift adapters
 build-logic/      convention plugins and the verify gates
 
-core/model/       BoardTemplate, Datastream, AppProfile, Thing, H3Cell, bundled templates and profiles
+core/model/       BoardTemplate, Datastream, AppProfile, Thing, H3Cell, bundled templates and registries
 core/protocol/    contract mirror · UUIDs, frames, CONFIG, LAN framing, JSON, PAR1 and CRC-32 verify
 core/parquet/     own Parquet reader and writer (GeoParquet 2.0, codec SPI) · test fixtures
 core/net/         HTTP range reads and the disk block cache

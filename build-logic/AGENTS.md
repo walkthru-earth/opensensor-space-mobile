@@ -8,7 +8,7 @@ membership here, once, never in a module build file. See `../docs/build-and-rele
 | --- | --- | --- |
 | `opensensor.kmp.library` | `KmpLibraryConventionPlugin` | A module for the JVM and iOS. Every `:core` module except `:core:database`, and `:family:air` |
 | `opensensor.kmp.android-library` | `KmpAndroidLibraryConventionPlugin` | A module for Android and iOS with no Compose and no JVM target. `:core:database` (Room) |
-| `opensensor.kmp.compose-feature` | `ComposeFeatureConventionPlugin` | A shared Compose module for Android and iOS. Every `:feature` and `:ui` module |
+| `opensensor.kmp.compose-feature` | `ComposeFeatureConventionPlugin` | A shared Compose module for Android and iOS. Every `:feature` and `:ui` module, and `:family:registry` |
 | `opensensor.kmp.ios-framework` | `IosFrameworkConventionPlugin` | The iOS only module that builds the static `OpenSensorShared` framework. `:ios:shared` |
 | `opensensor.jvm.library` | `JvmLibraryConventionPlugin` | A plain Kotlin JVM module. `:tools:history-benchmark` and `:tools:pins` |
 | `opensensor.android.application` | `AndroidApplicationConventionPlugin` | The Android app, `:app` |

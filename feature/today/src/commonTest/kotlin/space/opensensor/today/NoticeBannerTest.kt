@@ -10,6 +10,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class NoticeBannerTest {
+    init {
+        installAir()
+    }
+
     private fun state(nt: Int?, connection: ConnectionState = ConnectionState.Ready(247), level: DetailLevel = DetailLevel.SIMPLE) = TodayUiState(
         snapshot = TodaySnapshot(connection = connection, status = DeviceStatus(noticeBits = nt)),
         level = level,

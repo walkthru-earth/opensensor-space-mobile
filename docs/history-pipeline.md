@@ -224,16 +224,40 @@ and no two sensors merge. Where sensors of a board share a property, `SensorName
 sensor in the label of every column of those sensors, spelled as the template title spells it. The names come
 from the template, so a board with one sensor per quantity shows none and no code names a board.
 `pickerOrder` and `MetricCatalog.observe` show each metric of the union as the Thing's own template names it.
+They also judge it by the property, unit and health scale of that template, on Today, History, Stations and Files.
+A metric its template gives no scale, or stores in another unit than the tiers hold, shows without a health
+colour or word. Where the boards of the union disagree, the union itself has no scale. The tiers keep the
+clean mean of a metric when any board judges it (`MetricSpec.keepsClean`).
 
-**Derived metrics come from providers.** A `DerivedMetricProvider` (`:core:model`) reads a template
-and returns `DerivedMetric`s, each a derived `Datastream` with a label, a `RowFormula` over its
-`derived.from` columns and an optional stored column it is a view of. `Metrics.providers` lists them.
-Each app installs its sensor families and its Thing kinds' providers at launch with one call,
-`AirFamily.install(kinds.metricProviders)`. That call runs `Metrics.install` itself, which rebuilds `MetricCatalog.shared`. Nothing is
-installed by default, so every column stays neutral until then. Today the one family is `AirFamily`
+**Derived metrics come from sensor families.** A `SensorFamily` (`:core:model`) reads a template
+and returns `DerivedMetric`s, each a derived `Datastream` with a label in each language, a `RowFormula` over its
+`derived.from` columns and an optional stored column it is a view of. `Metrics.families` lists them.
+Each app installs its sensor families at launch with one call, `AppFamilies.launch` in
+`:family:registry`. That call runs `Metrics.install`, which rebuilds `MetricCatalog.shared` and fails when
+two families declare one metric id (`SensorFamily.derivedUnits`), or claim one corrected view, one
+judged column or one check key on a bundled board.
+
+A served or linked template never fails, and what it shows never depends on the boards seen before it.
+A derived id means one quantity in one unit, a mean of its one family. Each file is computed as that
+family derives it on the file's own template (`MetricSpec.inTemplate`). A stored column with a declared
+id gets no metric, and neither does a derived metric that differs from its declaration. Of two corrected
+views of one column, the view of the first family in the list stays. Of two row
+checks with one key or one judged column, the first in the list of families runs. `Metrics.leftOut` names
+what a board does not get. It is logged once per template and shown on the device card at Developer. A
+column whose check did not run has no flags and no quality line, so it never reads as checked.
+
+**Family code that throws costs only its own values.** Each call into a family goes through `familyCall`. A
+formula that throws gives that row no value. A `derive`, `rowChecks` or `capabilitiesOf` that throws gives the
+board nothing of that family. A row check that throws, or that does not give one flag per row, counts as not
+run. The day file then has no flag column and no check id for it and the tiers have no companion of it, as for a sensor without
+rules, and every average keeps all rows. The day is signed and stored as usual, so it is not built again until
+the family raises its `derivedVersion` or the id of the check. `FamilyFaults` logs each fault once per process,
+with ids of the app's own code and the kind of error, never its message.
+
+Nothing is installed by default. A read before the launch
+fails in tests and debug builds (`LaunchCheck`), and in a release build every column stays neutral. Today the one family is `AirFamily`
 in `:family:air`, which derives `pm25_epa` when the template stores `pm25_cf1_ug_m3` and
-`relative_humidity_percent`. A provider also names its health scales (`DerivedMetricProvider.scales`,
-keyed by the profile's scale id) and the capabilities it adds to a Thing (`capabilitiesOf`). A
+`relative_humidity_percent`. A family also names its row checks (`rowChecks`) and the capabilities it adds to a Thing (`capabilitiesOf`). A
 template without PM columns builds its metrics and the catalog (`Metrics.catalogOf`) with no air
 metric. The named air specs (`AirMetrics.PM25` and the rest in `:family:air`) resolve from the
 catalog on every read, never while it is built.
@@ -340,14 +364,14 @@ Means over a span are weighted by valid rows, never averages of averages.
 
 ### Stored row checks (#91)
 
-A family names one `RowCheck` per sensor model of a template through `DerivedMetricProvider.rowChecks`.
+A family names one `RowCheck` per sensor model of a template through `SensorFamily.rowChecks`.
 A check is a pure `commonMain` function of one thing-day of rows that returns a flag bitmask per row and
 never changes a value. The air family picks the rules by the sensor's `opensensor:procedure`, never by the
 board. `AirQc` holds the Plantower rules (`QcRules`) and `SensirionQc` those of the SEN63C and SPS30. The
 rules, their reasons and sources are in [air-quality-checks.md](air-quality-checks.md). A flag speaks only
 for the stored columns of its own sensor (`RowCheck.judged`). A sensor whose model has no check keeps every
 row, has no flag column and shows no quality line. A flag of 0 means the rules that had their inputs found
-nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the providers, and
+nothing. It never means that a value passed. `RowChecks.INSTALLED` collects the checks of the families, and
 `:core` names no check itself.
 
 `RowCheck.key` keeps the sensors apart. The Plantower check has the empty key, so its names are those below
@@ -439,7 +463,9 @@ picker of the old format cleanup offers the same span plus one day (`StorageCont
 the full desc (or `dict:<dict>` for a bundled one without) that `FileTemplates.digestOf` resolves now,
 `-` for none, then `q<check id>` when a row check reads the file, with several ids joined by `+`. A rule
 change bumps `QcRules.VERSION` or `SensirionQc.VERSION`, so the check id changes and only the days with that
-sensor rebuild, with no `DeriveSignature.VERSION` change.
+sensor rebuild, with no `DeriveSignature.VERSION` change. A sensor family signs its days the same way, with
+`d<metric id>@<version>` from `SensorFamily.derivedVersion`, so a new family or a raised version rebuilds only
+the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`.
 
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of

@@ -1,6 +1,5 @@
 package space.opensensor.family.air
 
-import space.opensensor.model.AppProfile
 import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.Thing
@@ -35,12 +34,10 @@ class AirFamilyTest {
         assertTrue(AirFamily.derive(noCf1).isEmpty())
     }
 
-    private val overlay = assertNotNull(BundledCatalog.profile(waveshare.dict))
+    private fun particles(template: BoardTemplate = waveshare): Boolean =
+        AirFamily.PARTICLES in AirFamily.capabilitiesOf(Thing.join("t", template))
 
-    private fun particles(template: BoardTemplate = waveshare, profile: AppProfile = overlay): Boolean =
-        AirFamily.PARTICLES in AirFamily.capabilitiesOf(Thing.join("t", template, profile))
-
-    private val pm25Columns = Thing.join("t", waveshare, overlay).datastreams.filter { it.scale?.id == WhoGuidelines.PM25.id }.map { it.name }.toSet()
+    private val pm25Columns = Thing.join("t", waveshare).datastreams.filter { it.scale?.id == WhoGuidelines.PM25.id }.map { it.name }.toSet()
 
     @Test
     fun `an air profile whose LIVE shows PM2_5 has the particle cards`() {
@@ -51,7 +48,7 @@ class AirFamilyTest {
     private val crowpanel = BundledCatalog.templates.single { it.id == "crowpanel-epaper-telemetry-v2" }
 
     @Test
-    fun `the CrowPanel is air by its properties with no bundled profile`() {
+    fun `the CrowPanel is air by its properties`() {
         val thing = Thing.join("c", crowpanel)
         assertTrue(AirFamily.PARTICLES in AirFamily.capabilitiesOf(thing))
         assertEquals("pm25_ug_m3", thing.air?.pm25?.name)
@@ -74,7 +71,7 @@ class AirFamilyTest {
         val panel = Thing.join("c", crowpanel)
         assertEquals("pm25_ug_m3", AirMetrics.pm25(panel)?.column)
         assertEquals(null, AirMetrics.pm25Corrected(panel), "a Sensirion PM2.5 has no EPA view")
-        val board = Thing.join("w", waveshare, overlay)
+        val board = Thing.join("w", waveshare)
         assertEquals(AirFamily.PM25, AirMetrics.pm25(board)?.column)
         assertEquals(AirFamily.PM25_CORRECTED_ID, AirMetrics.pm25Corrected(board)?.id)
     }
@@ -110,7 +107,7 @@ class AirFamilyTest {
 
     @Test
     fun `an air profile without a PM2_5 in LIVE has no particle cards`() {
-        assertFalse(particles(profile = overlay.copy(hidden = overlay.hidden + pm25Columns)), "hidden PM2.5 columns are not in LIVE")
+        assertFalse(particles(template = waveshare.copy(datastreams = waveshare.datastreams.map { if (it.name in pm25Columns) it.copy(liveKey = null) else it })), "no PM2.5 in LIVE")
         val unscaled = waveshare.copy(datastreams = waveshare.datastreams.map { if (it.name in pm25Columns) it.copy(property = null, scale = null) else it })
         assertFalse(particles(template = unscaled), "no column on the PM2.5 scale")
     }

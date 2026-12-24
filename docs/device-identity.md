@@ -74,8 +74,7 @@ served over `GET_DESCRIPTOR`, from a file's footer href when its SHA-256 is the 
 (`TemplateHrefs`), or from the bundled copy (`TemplateIndex`). CoreS3 sends `imu_t`, shown as board
 temperature. The other three boards send `t`, ambient temperature, and `rh`. Any board with a verified
 template has a LIVE view, with labels, units and decimals from the template and the registry
-(`DeviceCapabilities.from`). An app profile is optional and only two boards have one. A dict with no
-template has no LIVE view, and nothing shows guessed labels or units
-([protocol-quickref.md](protocol-quickref.md#json-jsonmodels)). History availability comes from the file's columns and validity gates,
+(`DeviceCapabilities.from`). A dict with no template has no LIVE view, and nothing shows guessed
+labels or units ([protocol-quickref.md](protocol-quickref.md#json-jsonmodels)). History availability comes from the file's columns and validity gates,
 not from a dictionary entry. Only PM values get health bands. The metric model is in
 [devices-and-discovery.md](devices-and-discovery.md).

@@ -110,9 +110,9 @@ Air quality is one family among many. Follow "Adding a device family" in
 [devices-and-discovery.md](devices-and-discovery.md). In short, the firmware contract names the
 properties, the metric registry gets a dictionary entry with `commonTest` coverage, and screens
 pick it up through capabilities. Never a schema string check in a screen. `:core:model` holds the
-board template, app profile and datastream model with the bundled templates and profiles, and
+board template, app profile and datastream model with the bundled templates, and
 `Metrics` and `DeviceCapabilities` in `:core:history` build the metric specs and a device's `Thing`
-from them. The Today screen picks its hero by the profile `hero` through `HeroRegistry`, else the
+from them. The Today screen picks its hero by the Thing's capabilities through `HeroRegistry`, else the
 generic `GenericMetricHero`
 ([devices-and-discovery.md](devices-and-discovery.md)).
 

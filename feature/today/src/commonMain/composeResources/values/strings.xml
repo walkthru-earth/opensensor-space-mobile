@@ -158,6 +158,8 @@
     <string name="device_id">device id</string>
     <string name="device_boot">boot</string>
     <string name="device_dictionary">dictionary</string>
+    <string name="device_metrics_left_out">metrics left out</string>
+    <string name="device_checks_not_run">quality checks not run</string>
     <string name="device_max_read">max_read</string>
     <string name="device_default">default</string>
     <string name="device_link">link</string>

@@ -8,9 +8,11 @@ import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -28,6 +30,7 @@ class StoredQcTest {
     /** Flags with bit 4 every row whose atmospheric PM2.5 is above 100. */
     private object Above100 : RowCheck {
         override val id = "test-above-100-v1"
+        override val key = ""
         override val columns = listOf(AirMetrics.PM25.column)
         override val judged = setOf(AirMetrics.PM25.column, AirMetrics.PM25_CORRECTED.column)
         override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) { if (values[0][it] > 100.0) 4 else 0 }
@@ -35,9 +38,9 @@ class StoredQcTest {
 
     private val above100 = RowChecks { listOf(Above100) }
 
-    private fun record(bytes: ByteArray, name: String = "humid.parquet"): ArchiveRecord {
+    private fun record(bytes: ByteArray, name: String = "humid.parquet", templates: FileTemplates = FileTemplates.BUNDLED): ArchiveRecord {
         val file = ParquetFile.wrap(bytes)
-        val index = ParquetIndexer.index(file, templates = FileTemplates.BUNDLED)
+        val index = ParquetIndexer.index(file, templates = templates)
         return ArchiveRecord(
             file.metadata.footer?.thingId ?: "thing-a", name, bytes.size.toLong(), 123, "hash", 1, "device",
             indexedAtEpochMs = 1, rows = index.rows, bootId = index.bootId, utcRows = index.utcRows,
@@ -50,11 +53,11 @@ class StoredQcTest {
         fun hour(id: String): MetricAgg? = pass.buckets.single { it.resolution == Resolution.HOUR }.metrics[id]
     }
 
-    private fun build(bytes: ByteArray, checks: RowChecks): Day {
-        val record = record(bytes)
+    private fun build(bytes: ByteArray, checks: RowChecks, templates: FileTemplates = FileTemplates.BUNDLED): Day {
+        val record = record(bytes, templates = templates)
         val day = record.firstUtcNs!! / 86_400_000_000_000L
         val sink = MemorySink()
-        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = FileTemplates.BUNDLED, checks = checks)
+        val pass = DayPass.run(record.thing, day, listOf(DailyParquetSource(record) { ParquetFile.wrap(bytes) }), sink, nowEpochS = 0, templates = templates, checks = checks)
         assertNotNull(pass.daily)
         return Day(pass, ParquetFile.wrap(sink.toByteArray()))
     }
@@ -93,6 +96,20 @@ class StoredQcTest {
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.HUMIDITY.id)))
     }
 
+    /** A flag takes its row out of the corrected PM2.5 whatever the board names the column it is made from. */
+    @Test
+    fun aBoardWithOtherColumnNamesGetsTheSameCleanCompanions() {
+        val source = Metrics.of(renamedTemplate).single { it.id == AirMetrics.PM25_CORRECTED.id }.column
+        assertTrue(source != AirMetrics.PM25_CORRECTED.column)
+        val check = object : RowCheck by Above100 { override val judged = setOf(AirMetrics.PM25.column, source) }
+        val bundled = build(humidPm25Parquet(), above100)
+        val served = build(humidPm25Parquet(renamed = true), RowChecks { listOf(check) }, renamedFiles)
+        for (metric in listOf(AirMetrics.PM25, AirMetrics.PM25_CORRECTED)) {
+            assertNotNull(bundled.hour(RowChecks.cleanId(metric.id)))
+            for (id in listOf(metric.id, RowChecks.cleanId(metric.id))) assertEquals(bundled.hour(id), served.hour(id), id)
+        }
+    }
+
     @Test
     fun noCheckWritesNoColumnNoKeyAndNoCompanion() {
         val day = build(humidPm25Parquet(), RowChecks.NONE)
@@ -107,6 +124,34 @@ class StoredQcTest {
         assertContentEquals(IntArray(5), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
         assertNull(day.hour(RowChecks.FLAGS_ID))
         assertNull(day.hour(RowChecks.cleanId(AirMetrics.PM25.id)))
+    }
+
+    @Test
+    fun ofTwoChecksWithOneKeyOnlyTheOneThatRanIsNamed() {
+        val broken = object : RowCheck by Above100 {
+            override val id = "test-broken-v1"
+            override val judged = setOf("relative_humidity_percent")
+            override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray = error("broken")
+        }
+        val alone = build(humidPm25Parquet(), above100)
+        for (list in listOf(listOf(Above100, broken), listOf(broken, Above100))) {
+            val day = build(humidPm25Parquet(), RowChecks { list })
+            assertContentEquals(intArrayOf(0, 4, 0, 0, 0), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
+            assertEquals(alone.file.metadata.keyValueMetadata, day.file.metadata.keyValueMetadata)
+            assertEquals(alone.pass.buckets, day.pass.buckets)
+        }
+    }
+
+    @Test
+    fun aCancellationInAFamilyIsNoFault() {
+        val stopped = object : RowCheck by Above100 {
+            override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray = throw CancellationException("stop")
+        }
+        assertFailsWith<CancellationException> { build(humidPm25Parquet(), RowChecks { listOf(stopped) }) }
+        val spec = AirMetrics.PM25_CORRECTED.copy(formula = { _, _ -> throw CancellationException("stop") })
+        assertFailsWith<CancellationException> { spec.valueOf(1.0, 50.0) }
+        val wrapped = AirMetrics.PM25_CORRECTED.copy(formula = { _, _ -> throw IllegalStateException("wrapped", CancellationException("stop")) })
+        assertFailsWith<CancellationException> { wrapped.valueOf(1.0, 50.0) }
     }
 
     @Test

@@ -239,8 +239,10 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:parquet"))
     implementation(project(":core:history"))
-    // The air family the app installs at launch (ThingModule), and its WHO scales and moods.
+    // The WHO scales and moods of the air family.
     implementation(project(":family:air"))
+    // The sensor families and Thing kinds the app installs at launch (data/di/ThingModule).
+    implementation(project(":family:registry"))
     // Request session, sync policies, planner and progress maths, shared with iOS.
     implementation(project(":core:sync"))
     // Board templates the device serves or a file footer links to (BoardDescriptors, TemplateHrefs).
@@ -250,7 +252,7 @@ dependencies {
     debugImplementation(project(":core:demo"))
     testImplementation(project(":core:demo"))
     implementation(project(":core:storage"))
-    // The Thing kinds the app lists (data/di/ThingModule) and the PublishGate in front of FileItems.
+    // The ThingKinds registry and the PublishGate in front of FileItems.
     implementation(project(":core:thing"))
     // The Discover map (shared Compose with iOS) and the public feed port behind it.
     implementation(project(":feature:discover"))

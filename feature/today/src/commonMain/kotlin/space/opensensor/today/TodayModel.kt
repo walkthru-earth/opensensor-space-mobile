@@ -118,7 +118,7 @@ data class TodayUiState(
     val liveFlags: Int = QcFlags.NONE,
 ) {
 
-    /** The live sample read through the template and reviewed profile, null before both exist. */
+    /** The live sample read through the template, null before both exist. */
     val reading: LiveReading? = capabilities.reading(snapshot.live)
 
     /** What the air hero shows, the NowCast when there is one, else the live sample, with its flags. */
@@ -135,8 +135,8 @@ data class TodayUiState(
     /** The particle reading (mood and PM2.5) applies to this device and sample. */
     val showsAirCards: Boolean get() = capabilities.showsAirCards(snapshot.live)
 
-    /** The family presenter the app profile's `hero` or the Thing's capabilities pick, see [HeroRegistry]. */
-    val presenter: FamilyPresenter = HeroRegistry.presenterFor(capabilities.thing?.profile?.hero, capabilities.capabilities)
+    /** The family presenter the Thing's capabilities pick, see [HeroRegistry]. */
+    val presenter: FamilyPresenter = HeroRegistry.presenterFor(capabilities.capabilities)
 
     /** The board's power columns, found by observed property. */
     val power: BoardPower = BoardPower.of(capabilities.thing)
@@ -156,7 +156,7 @@ data class TodayUiState(
 
 /**
  * Whether Today can read LIVE. [PENDING] while `INFO` has not arrived, a quiet wait. [UNSUPPORTED]
- * only once `INFO` arrived with a dictionary the app has no reviewed profile for. [READY] otherwise.
+ * only once `INFO` arrived with a dictionary the app has no template for. [READY] otherwise.
  */
 enum class LiveSupport { PENDING, UNSUPPORTED, READY }
 

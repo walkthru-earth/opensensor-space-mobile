@@ -254,9 +254,8 @@ the template does not declare is ignored, so a newer board adding a key breaks n
 `LiveReading` reads a sample through the `Thing` of the template the board served for `info.desc`,
 else the bundled one for the `info.dict` digest, so a newer schema string over the same dictionary
 keeps its view. A column's value comes from its LIVE key, its unit
-from the column and its label from the app profile. The thing joins the bundled board template
-under `core/model/bundled/templates/` with the app profile under `core/model/bundled/profiles/`
-(`BundledCatalog.thing`). The templates are opensensor-space-firmware `docs/shared/templates` copied byte for
+from the column and its label from the app profile derived from that template. The bundled templates
+are under `core/model/bundled/templates/` (`BundledCatalog.thing`). The templates are opensensor-space-firmware `docs/shared/templates` copied byte for
 byte, `<board>/<dict>.json` and `index.json`, and their `live_keys` list the keys in board LIVE order.
 Only the current digest of each board is bundled, the lean columns of firmware decision 0008. Every board sends
 `utc`, `seq`, `st`, `pm1`, `pm25` and `pm10`, the state and the values of its main particle sensor. `st` is 0
