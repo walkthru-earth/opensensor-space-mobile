@@ -11,6 +11,7 @@ import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
+import space.opensensor.family.air.AirFamily
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -165,6 +166,97 @@ class DailyParquetBuilderTest {
             DailyParquetBuilder.build(source.record.thing, day, listOf(source), DailyBuffer(), 0)
         }
     }
+
+    /** [bytes] in a file whose close fails after every row was read. */
+    private fun failingClose(bytes: ByteArray): ParquetFile = ParquetFile.open(
+        object : ByteReader by ByteArrayReader(bytes) {
+            override fun close(): Unit = throw ParquetFormatException("lost")
+        },
+        "raw.parquet",
+    )
+
+    /** A file of the hard day whose rows raise check flags, and the same rows again in a later file. */
+    private fun flaggedAndItsCopy(open: (ByteArray) -> ParquetFile): Pair<DailyParquetSource, DailyParquetSource> {
+        AirFamily.install()
+        val (record, bytes) = hardDay().first()
+        return DailyParquetSource(record.copy(name = "hard/a.parquet")) { open(bytes) } to DailyParquetSource(record.copy(name = "hard/b.parquet")) { ParquetFile.wrap(bytes) }
+    }
+
+    private fun hardTiers(sources: List<DailyParquetSource>, sink: ParquetSink? = null) = DayPass.run("thing-a", HARD_DAY, sources, sink, 0, templates = CoreS3Files)
+
+    @Test
+    fun aSourceThatFailsOnCloseLeavesNoRowAndNoDuplicateKeyBehind() {
+        val (bad, copy) = flaggedAndItsCopy(::failingClose)
+        val expected = hardTiers(listOf(copy)).buckets
+        assertTrue(expected.any { b -> RowChecks.flagsId("") in b.metrics }, "the rows raise flags")
+        for (sources in listOf(listOf(bad, copy), listOf(copy, bad))) {
+            for (sink in listOf(DailyBuffer(), null)) {
+                val pass = hardTiers(sources, sink)
+                assertEquals(expected, pass.buckets)
+                assertEquals(listOf(bad.record), pass.failedSources)
+                assertNull(pass.daily)
+                assertEquals(if (sink == null) null else "lost", pass.dailyError?.message)
+            }
+        }
+        // Alone it leaves nothing, and a second failing file is found too.
+        assertEquals(emptyList(), hardTiers(listOf(bad)).buckets)
+        val bad2 = bad.copy(record = bad.record.copy(name = "hard/a2.parquet"))
+        val two = hardTiers(listOf(bad, bad2, copy), DailyBuffer())
+        assertEquals(expected, two.buckets)
+        assertEquals(listOf(bad.record, bad2.record), two.failedSources)
+        assertFailsWith<ParquetFormatException> { DailyParquetBuilder.build("thing-a", HARD_DAY, listOf(bad, copy), DailyBuffer(), 0, templates = CoreS3Files) }
+    }
+
+    @Test
+    fun aSourceThatFailsPartWayThroughItsRowsLeavesNoRowAndNoDuplicateKeyBehind() {
+        val (bad, copy) = flaggedAndItsCopy { ParquetFile.wrap(it) }
+        val expected = hardTiers(listOf(copy)).buckets
+        // The row loop breaks once, after 400 rows of the first file went into the tiers.
+        var rows = 0
+        val seen = RowKeys { boot, sequence -> if (++rows == 401) error("broken row") else RowKey.hash(boot, sequence) }
+        val tiers = { Aggregator("thing-a", templates = CoreS3Files) }
+        val pass = DailyParquetBuilder.pass("thing-a", HARD_DAY, listOf(bad, copy), DailyBuffer(), 0, tiers, strict = false, CoreS3Files, RowChecks.INSTALLED, seen)
+        assertTrue(rows > 401, "the later file was read")
+        assertEquals(expected, pass.buckets)
+        assertEquals(listOf(bad.record), pass.failedSources)
+        assertNull(pass.daily)
+        assertEquals("broken row", pass.dailyError?.message)
+    }
+
+    /**
+     * Three files with the same rows. The first fails on close, the second reads well once and then opens
+     * with [secondRead], the last is good. The day must be that of the good file after [opens] opens.
+     */
+    private fun checkFailureInTheSecondRead(opens: Int, secondRead: (ByteArray) -> ParquetFile) {
+        AirFamily.install()
+        val (record, bytes) = hardDay().first()
+        var opened = 0
+        fun source(name: String, open: () -> ParquetFile) = DailyParquetSource(record.copy(name = name)) {
+            // An Error passes the catch of a failed source, so a day that is read forever ends here.
+            if (++opened > 20) throw AssertionError("the day is read without end")
+            open()
+        }
+        var reads = 0
+        val first = source("hard/a.parquet") { failingClose(bytes) }
+        val second = source("hard/b.parquet") { if (++reads == 1) ParquetFile.wrap(bytes) else secondRead(bytes) }
+        val good = source("hard/c.parquet") { ParquetFile.wrap(bytes) }
+        val expected = hardTiers(listOf(good)).buckets
+        assertTrue(expected.any { b -> RowChecks.flagsId("") in b.metrics }, "the rows raise flags")
+        opened = 0
+        val pass = hardTiers(listOf(first, second, good), DailyBuffer())
+        assertEquals(expected, pass.buckets, "the tiers and check flags of the good file")
+        assertEquals(listOf(first.record, second.record), pass.failedSources)
+        assertNull(pass.daily)
+        assertEquals("lost", pass.dailyError?.message, "the first failure is reported")
+        assertEquals(opens, opened)
+    }
+
+    @Test
+    fun aSourceThatFirstFailsOnCloseInTheSecondReadMakesAThirdRead() = checkFailureInTheSecondRead(opens = 3 + 2 + 1, ::failingClose)
+
+    @Test
+    fun aSourceThatNoLongerOpensInTheSecondReadIsListedAndNeedsNoThirdRead() =
+        checkFailureInTheSecondRead(opens = 3 + 2) { throw ParquetFormatException("gone") }
 
     @Test
     fun aSourceThatChangedBetweenThePassesFailsTheFile() {

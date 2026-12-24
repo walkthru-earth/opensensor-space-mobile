@@ -115,15 +115,21 @@ class SyncEngineTest {
     }
 
     @Test
-    fun aFileThatCannotBeStoredIsLoggedWithoutTheThingOrThePath() = runTest {
+    fun aFileThatCannotBeStoredIsLoggedByItsFileNameAloneWithoutTheThing() = runTest {
         val d = device(backgroundScope)
         val fake = d.first
-        val name = fake.files[0].name
         store.failWrite = { key -> IllegalStateException("/data/${key.thing}/${key.name}") }
-
-        assertIs<FileOutcome.Failed>(engine().pull(d, 0))
-        assertTrue(name.startsWith("thing=${fake.thing}/"), name)
-        assertEquals(listOf("${name.substringAfter('/')} not saved, storage IllegalStateException"), engineLog)
+        val cases = listOf(
+            "thing=${fake.thing}/year=2026/month=09/day=15/data_1030.parquet" to "data_1030.parquet",
+            "legacy-parquet/thing=sample.parquet" to "thing=[redacted]",
+            "legacy-parquet/copy_${fake.thing}_01.parquet" to "copy_[redacted]_01.parquet",
+        )
+        for ((name, logged) in cases) {
+            fake.files += FakeArchiveDevice.FakeFile(name, fake.files[0].bytes)
+            engineLog.clear()
+            assertIs<FileOutcome.Failed>(engine().pull(d, fake.files.lastIndex), name)
+            assertEquals(listOf("$logged not saved, storage IllegalStateException"), engineLog, name)
+        }
     }
 
     @Test
