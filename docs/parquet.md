@@ -70,10 +70,9 @@ Bytes reach the decoder through two narrow seams, a blocking `ByteReader` and a 
   each write so it stays under its quota, and writes nothing while the quota is 0 or unknown. It adds
   no request and no endpoint of its own.
 - `ParquetFileMetadata.longStatistics(column)` returns the footer min, max and null count of an INT32
-  or INT64 column per row group without reading a page. `rowGroupsOverlapping(column, ranges)` keeps the
-  row groups whose `[min, max]` meets any inclusive `LongRange` (the H3 descendant ranges of the Discover feed). A chunk
-  without statistics is kept, an all-null one dropped. `ParquetReader.scan` applies the same rule before
-  page pruning.
+  or INT64 column per row group without reading a page. `ParquetReader.scan` uses it before page pruning
+  and keeps the row groups whose `[min, max]` meets any inclusive `LongRange` (the H3 descendant ranges
+  of the Discover feed). A chunk without statistics is kept, an all-null one dropped.
 - `ColumnValues.longValues()` and `doubleValues()` hand out primitive arrays without boxing, the stored
   array when the type already matches.
 - GZIP is an `expect` function, `java.util.zip` on the JVM and `inflateInit2` from `platform.zlib` on

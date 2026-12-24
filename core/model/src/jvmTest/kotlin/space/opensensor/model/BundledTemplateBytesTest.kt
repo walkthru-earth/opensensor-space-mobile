@@ -83,7 +83,7 @@ class BundledTemplateBytesTest {
     fun eachTemplateResolvesByItsDescAloneAndWithItsDict() {
         for (desc in expected.values) {
             val template = BundledCatalog.templates.single { it.key.desc == desc }
-            assertSame(template, BundledCatalog.templateByDesc(desc))
+            assertSame(template, BundledCatalog.resolve(null, desc))
             assertSame(template, BundledCatalog.template(template.dict, desc))
         }
     }

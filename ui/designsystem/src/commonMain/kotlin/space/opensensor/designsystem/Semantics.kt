@@ -5,7 +5,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -44,35 +43,6 @@ fun Modifier.cardSemantics(
 ): Modifier = this.semantics(mergeDescendants = mergeDescendants) {
     if (contentDescription != null) this.contentDescription = contentDescription
     if (stateDescription != null) this.stateDescription = stateDescription
-}
-
-/**
- * Formats a labelled reading with its optional [unit] and [state] (such as a mood word) in spoken
- * order (`"PM2.5, 12 µg/m³, Fair"`).
- */
-fun formatValueDescription(
-    label: String,
-    value: String,
-    unit: String? = null,
-    state: String? = null,
-    separator: String = ",",
-): String {
-    val reading = if (unit.isNullOrBlank()) value else "$value $unit"
-    return spokenList(listOfNotNull(label.takeIf { it.isNotBlank() }, reading, state?.takeIf { it.isNotBlank() }), separator)
-}
-
-/**
- * Replaces descendant text nodes with a single spoken [formatValueDescription] for TalkBack and
- * VoiceOver so the value is not read twice.
- */
-internal fun Modifier.valueSemantics(
-    label: String,
-    value: String,
-    unit: String? = null,
-    state: String? = null,
-    separator: String = ",",
-): Modifier = this.clearAndSetSemantics {
-    contentDescription = formatValueDescription(label, value, unit, state, separator)
 }
 
 /**

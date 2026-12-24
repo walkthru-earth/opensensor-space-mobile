@@ -138,20 +138,4 @@ class ComponentsTest {
         assertEquals(2, TypographyLimits.StatValueMaxLines)
         assertEquals(2, TypographyLimits.TickingMaxLines)
     }
-
-    @Test
-    fun valueDescriptionJoinsLabelReadingAndStateWithLocalisedSeparator() {
-        assertEquals(
-            "PM2.5, 12 µg/m³, Fair",
-            formatValueDescription(label = "PM2.5", value = "12", unit = "µg/m³", state = "Fair"),
-        )
-        assertEquals(
-            "Battery, 80 %",
-            formatValueDescription(label = "Battery", value = "80", unit = "%"),
-        )
-        assertEquals(
-            "PM2.5، 12 µg/m³، مقبول",
-            formatValueDescription(label = "PM2.5", value = "12", unit = "µg/m³", state = "مقبول", separator = "،"),
-        )
-    }
 }

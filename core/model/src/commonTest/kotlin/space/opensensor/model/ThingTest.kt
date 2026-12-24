@@ -63,8 +63,6 @@ class ThingTest {
         assertEquals("who-2021-pm10", thing.datastream("pm10_ug_m3")!!.scale?.id)
         // The CF=1 column has a registry entry without a scale, so it stays neutral.
         assertNull(thing.datastream("pm25_cf1_ug_m3")!!.scale)
-        assertEquals("pm25_ug_m3", thing.datastreamForLiveKey("pm25")?.name)
-        assertNull(thing.datastreamForLiveKey("zzz"))
     }
 
     @Test

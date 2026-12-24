@@ -1,10 +1,10 @@
 # Metadata-driven app, any board without an app change
 
-Design, 2026-11-17. Status is proposal. Nothing here is built. Checked against `main` at ff9ae37d.
+Design, 2026-11-17. The metric catalog, the property and scale registries and the setup and settings a board declares are built. [Devices and discovery](../../../devices-and-discovery.md) says how the app works now. This page keeps the design as checked against `main` at ff9ae37d.
 
 Goal. A new board, sensor or Thing shows its readings, its LIVE view, its setup and its settings from published metadata alone, the way STAC Browser renders any catalog it has never seen. The app keeps code only for safety rules, OS services and family science.
 
-This continues [Thing plugins](../2026-10-27-thing-plugins/README.md) (epic [#219](https://github.com/walkthru-earth/opensensor-space-mobile/issues/219)) and [the sensor-agnostic STAC contract](../2026-10-25-sensor-agnostic-stac-contract.md). Those made the data layer and the Thing kinds generic. This one does the same for labels, scales, LIVE, status, setup and settings.
+This continues [Thing plugins](../2026-10-27-thing-plugins/README.md) (epic [#219](https://github.com/walkthru-earth/opensensor-space-mobile/issues/219)) and the sensor-agnostic STAC contract. Those made the data layer and the Thing kinds generic. This one does the same for labels, scales, LIVE, status, setup and settings.
 
 | File | Concern |
 | --- | --- |

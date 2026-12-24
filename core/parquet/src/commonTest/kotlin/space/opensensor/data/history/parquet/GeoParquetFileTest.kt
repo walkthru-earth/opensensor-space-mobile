@@ -34,7 +34,7 @@ class GeoParquetFileTest {
     private fun allFixtures(): List<JsonObject> = expected["files"]!!.jsonArray.map { it.jsonObject }
 
     /** The fixtures this platform can decode: all of them on the JVM, all but ZSTD on iOS. */
-    private fun fixtures(): List<JsonObject> = allFixtures().filter { codecs.supports(ParquetCodec.ZSTD) || !label(it).contains("zstd") }
+    private fun fixtures(): List<JsonObject> = allFixtures().filter { ParquetCodec.ZSTD in codecs.supported || !label(it).contains("zstd") }
 
     private fun label(f: JsonObject) = f["label"]!!.jsonPrimitive.content
 
@@ -181,7 +181,7 @@ class GeoParquetFileTest {
                 val geo = checkNotNull(pf.metadata.geo)
                 assertEquals("$label primary_column", "geometry", geo.primaryColumn)
                 assertEquals("$label encoding", "WKB", geo.columns["geometry"]!!.encoding)
-                assertEquals("$label major", if (label == "duckdb-v1") 1 else 2, geo.majorVersion)
+                assertEquals("$label major", if (label == "duckdb-v1") 1 else 2, geo.version.substringBefore('.').toInt())
                 assertNotNull("$label geometry_types", col.geometryTypes)
                 assertNotNull("$label geo bbox", col.geoBbox)
             } else {
@@ -197,8 +197,8 @@ class GeoParquetFileTest {
                 // The decoded geometries' own bbox equals the footer's.
                 val decoded = pf.readGeometry(col)
                 val union = decoded.mapNotNull { it?.bbox() }.reduce { a, b -> a.union(b) }
-                assertEquals("$label bbox", col.statisticsBbox, union)
-                assertEquals("$label types", col.statisticsTypes, decoded.mapNotNull { it?.wkbCode }.distinct().sorted())
+                assertEquals("$label bbox", col.statistics.unionBbox(), union)
+                assertEquals("$label types", col.statistics.unionTypes(), decoded.mapNotNull { it?.wkbCode }.distinct().sorted())
             }
         }
     }
@@ -271,14 +271,14 @@ class GeoParquetFileTest {
         expectedWkt.forEachIndexed { i, w -> assertEquals("row $i", if (w is JsonNull) null else w.jsonPrimitive.content, decoded[i]?.toWkt()) }
         // Same file-level statistics as PyArrow computed for the single-group original.
         val oracle = f["row_groups"]!!.jsonArray[0].jsonObject["chunks"]!!.jsonObject["geometry"]!!.jsonObject["geo"]!!.jsonObject
-        val union = checkNotNull(col.statisticsBbox)
+        val union = checkNotNull(col.statistics.unionBbox())
         assertEquals(oracle["xmin"]!!.jsonPrimitive.double, union.xmin, 0.0)
         assertEquals(oracle["xmax"]!!.jsonPrimitive.double, union.xmax, 0.0)
         assertEquals(oracle["ymin"]!!.jsonPrimitive.double, union.ymin, 0.0)
         assertEquals(oracle["ymax"]!!.jsonPrimitive.double, union.ymax, 0.0)
         assertEquals(oracle["zmin"]!!.doubleOrNullish(), union.zmin)
         assertEquals(oracle["mmax"]!!.doubleOrNullish(), union.mmax)
-        assertEquals(oracle["types"]!!.jsonArray.map { it.jsonPrimitive.int }, col.statisticsTypes)
+        assertEquals(oracle["types"]!!.jsonArray.map { it.jsonPrimitive.int }, col.statistics.unionTypes())
         assertEquals(geo.columns["geometry"]!!.geometryTypes, col.geometryTypes)
         assertEquals(listOf(union.xmin, union.ymin, union.zmin, union.mmin, union.xmax, union.ymax, union.zmax, union.mmax), col.bbox)
         // Strings and doubles survive too; the string chunk has byte-order min/max, the geometry chunk none.
@@ -289,6 +289,10 @@ class GeoParquetFileTest {
         assertNull(pf.metadata.rowGroups[0].columns[3].statistics!!.minValue)
         saveSample("geoparquet-samples", "round-trip-lz4.parquet", out.toByteArray())
     }
+
+    private fun List<GeospatialStatistics>.unionBbox(): BoundingBox? = mapNotNull { it.bbox }.reduceOrNull { a, b -> a.union(b) }
+
+    private fun List<GeospatialStatistics>.unionTypes(): List<Int> = flatMap { it.geospatialTypes }.distinct().sorted()
 
     private fun slice(v: ColumnValues, from: Int, to: Int): ColumnValues {
         val valid = v.valid?.copyOfRange(from, to)
@@ -340,7 +344,7 @@ class GeoParquetFileTest {
         assertEquals(Crs.Unknown(null), Crs.fromGeoJson(JsonNull))
         // GeoParquet-level parse of a geo key with unknown fields and a null crs.
         val geo = GeoParquetMetadata.parse("""{"version":"2.0.0","primary_column":"g","columns":{"g":{"encoding":"WKB","geometry_types":[],"crs":null,"future_field":1}},"vendor":"x"}""")!!
-        assertEquals(2, geo.majorVersion)
+        assertEquals("2.0.0", geo.version)
         assertEquals(JsonNull, geo.columns["g"]!!.crs)
         assertNull(GeoParquetMetadata.parse("nonsense"))
         assertNull(geo.columns["g"]!!.bbox)

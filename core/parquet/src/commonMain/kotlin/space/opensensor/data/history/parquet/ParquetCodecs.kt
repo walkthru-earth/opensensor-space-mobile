@@ -23,8 +23,6 @@ class ParquetCodecs private constructor(private val table: Map<ParquetCodec, Pag
 
     operator fun get(codec: ParquetCodec): PageDecompressor? = table[codec]
 
-    fun supports(codec: ParquetCodec): Boolean = codec in table
-
     /** A registry with [decompressor] added for [codec] (replacing any previous one). */
     fun with(codec: ParquetCodec, decompressor: PageDecompressor): ParquetCodecs = ParquetCodecs(table + (codec to decompressor))
 

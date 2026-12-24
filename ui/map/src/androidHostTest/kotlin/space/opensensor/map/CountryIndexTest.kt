@@ -66,6 +66,13 @@ class CountryIndexTest {
     }
 
     @Test
+    fun aPointGetsTheCountryThatContainsIt() {
+        assertEquals("GH", index.countryFor(5.6037, -0.1870), "Accra")
+        assertEquals("FR", index.countryFor(48.5734, 7.7521), "Strasbourg")
+        assertNull(index.countryFor(0.0, 0.0), "Gulf of Guinea")
+    }
+
+    @Test
     fun seaAndBorderCellsGetNoCountry() {
         assertNull(index.countryForCell(h3, cellAt(0.0, 0.0)), "Gulf of Guinea")
         // The Rhine bridge between Strasbourg and Kehl, where the river is the border.

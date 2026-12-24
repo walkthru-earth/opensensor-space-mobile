@@ -101,7 +101,7 @@ class SyncPlannerTest {
         val plan = SyncPlanner.plan(thing, manifest, archived)
 
         assertEquals(4, plan.entries.size)
-        assertEquals(1, plan.syncedCount)
+        assertEquals(1, plan.entries.count { it.state == FileSyncState.SYNCED })
         assertEquals(3, plan.missingCount)
         assertEquals(14_080L + 18_745L + 9_427L, plan.missingBytes)
         assertEquals(dated, plan.toDownload.first().name)

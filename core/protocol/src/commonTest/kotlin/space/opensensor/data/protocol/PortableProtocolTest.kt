@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /** Fixed wire vectors, not just encoder/decoder round trips. Executed on JVM and iOS. */
@@ -96,6 +95,5 @@ class PortableProtocolTest {
 
     @Test fun missingReadingsAndUnknownProfileStayUnavailable() {
         assertNull(LiveSample.parse("{}")["pm25"])
-        assertFalse(BleConfig(pinSet = 0).hasPin)
     }
 }

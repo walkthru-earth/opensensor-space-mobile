@@ -72,9 +72,9 @@ class BoardTemplateTest {
 
     @Test
     fun mapsLiveKeysToColumns() {
-        assertEquals("pm25_ug_m3", cores3.columnForLiveKey("pm25"))
-        assertEquals("battery_percent", cores3.columnForLiveKey("pct"))
-        assertNull(cores3.columnForLiveKey("t"))
+        assertEquals("pm25", cores3.datastream("pm25_ug_m3")?.liveKey)
+        assertEquals("pct", cores3.datastream("battery_percent")?.liveKey)
+        assertTrue(cores3.datastreams.none { it.liveKey == "t" })
     }
 
     @Test
@@ -208,9 +208,8 @@ class BoardTemplateTest {
         val column = """{"name": "imu_temperature_c", "type": "float", "unit": "Cel", "roles": ["auxiliaryInformation"]}"""
         val first = BoardTemplate.parse(template(column, liveKeys = """{"imu_temperature_c": "t"}"""), desc = DESC_B)
         val second = BoardTemplate.parse(template(column, liveKeys = """{"imu_temperature_c": "imu_t"}"""), desc = DESC_A)
-        assertEquals("imu_temperature_c", first.columnForLiveKey("t"))
-        assertNull(first.columnForLiveKey("imu_t"))
-        assertEquals("imu_temperature_c", second.columnForLiveKey("imu_t"))
+        assertEquals("t", first.datastream("imu_temperature_c")?.liveKey)
+        assertEquals("imu_t", second.datastream("imu_temperature_c")?.liveKey)
         // One dictionary, two templates told apart by desc.
         assertEquals(first.key.dict, second.key.dict)
         assertTrue(first.key != second.key)

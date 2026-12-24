@@ -170,6 +170,10 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$CHANNEL" = rolling ]; then
             tasks=(:app:checkNoDemoShipped :app:assembleRelease)
           fi
+          # A tagged APK can go to a store, so it needs the public privacy policy address. Rolling never does.
+          if [ "$CHANNEL" = tag ]; then
+            tasks=(:app:checkStorePrivacyPolicy "${tasks[@]}")
+          fi
           # Maven may redirect a Kotlin compiler artifact to a GitHub release asset.
           # Gradle itself retries dependency downloads on 408, 429 and 5xx (gradle.properties). This loop
           # is the outer net for downloads outside that retry, such as the Kotlin toolchain fetch. It

@@ -21,7 +21,7 @@ import javax.inject.Singleton
 /**
  * Android's entry to the shared [ArchiveIndexRepair] over Room's `archived_file` and the files in
  * `filesDir`. The sync engine calls [indexed] right after a file is verified and committed, so a
- * fresh file is indexed in the same upsert. [backfill] walks records that predate the index or whose
+ * fresh file is indexed in the same upsert. [repair] walks records that predate the index or whose
  * last attempt failed. A file the reader refuses gets `indexError` and stays archived untouched.
  */
 @Singleton
@@ -61,12 +61,6 @@ class HistoryIndexer internal constructor(
     /** [row] with the index columns filled from [file] (already verified). Never throws. */
     suspend fun indexed(row: ArchivedFile, file: File, nowEpochMs: Long = System.currentTimeMillis()): ArchivedFile =
         repair.indexed(row.toRecord(), { LocalFileReader(file) }, nowEpochMs).toEntity()
-
-    /** Indexes up to [limit] rows that need it. Returns how many rows were updated (0 means nothing is left). */
-    suspend fun backfill(limit: Int = 100): Int = repair.backfill(limit)
-
-    /** Runs [backfill] until nothing is left, bounded, then clears old time estimates. */
-    suspend fun backfillAll(maxBatches: Int = 50) = repair.backfillAll(maxBatches)
 
     private companion object {
         const val TAG = "HistoryIndexer"

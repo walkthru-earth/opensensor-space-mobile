@@ -106,9 +106,6 @@ class Thing private constructor(
     /** What LIVE shows for this thing. */
     val live: LiveColumns = LiveColumns.of(template, profile)
 
-    /** The datastream a LIVE [key] carries, or null for a key the template does not map. */
-    fun datastreamForLiveKey(key: String): ThingDatastream? = template.columnForLiveKey(key)?.let { byName[it] }
-
     companion object {
         private const val MS_PER_S = 1000.0
 

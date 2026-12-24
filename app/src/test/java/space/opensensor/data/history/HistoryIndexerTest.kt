@@ -33,7 +33,7 @@ class HistoryIndexerTest {
         dao.rows += ArchivedFile(thing = thing, name = bogus, bytes = 27, crc32 = 2, sha256 = "y", syncedAtEpochMs = 1, sourceDevice = "fake")
         dao.rows += ArchivedFile(thing = thing, name = "thing=$thing/unsynced/boot=0/missing.parquet", bytes = 0, crc32 = 3, sha256 = "z", syncedAtEpochMs = 1, sourceDevice = "fake")
 
-        assertEquals(3, indexer.backfill())
+        assertEquals(3, indexer.repair.backfill())
         val g = dao.rows.first { it.name == good }
         assertTrue(g.isIndexed)
         assertEquals(4L, g.rows)
@@ -44,7 +44,7 @@ class HistoryIndexerTest {
         assertTrue(b.indexError!!.contains("footer") || b.indexError!!.contains("PAR1") || b.indexError!!.contains("small"))
         assertEquals("file missing from archive", dao.rows.first { it.name.endsWith("missing.parquet") }.indexError)
         // A second pass retries the failures, finds nothing new and stops the loop.
-        assertEquals(0, indexer.backfill())
+        assertEquals(0, indexer.repair.backfill())
         // The time-range query sees only the indexed telemetry file.
         val hit = dao.withUtcBetween(thing, g.firstUtcNs!!, g.lastUtcNs!! + 1)
         assertEquals(listOf(good), hit.map { it.name })
@@ -85,7 +85,7 @@ class HistoryIndexerTest {
             )
             val before = dao.rows.single()
 
-            HistoryIndexer(archive, dao, DeviceCoordinator()).backfillAll()
+            HistoryIndexer(archive, dao, DeviceCoordinator()).repair.backfillAll()
 
             assertEquals(before.copy(estFirstUtcNs = null, estLastUtcNs = null, estAnchorFile = null), dao.rows.single())
         } finally {
