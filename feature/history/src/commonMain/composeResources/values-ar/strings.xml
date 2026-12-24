@@ -118,4 +118,62 @@
         <item quantity="many">%1$d منطقة</item>
         <item quantity="other">%1$d منطقة</item>
     </plurals>
+    <!-- A published scale that is not WHO. The scale's own first step name, then its averaging period in words. -->
+    <string name="chart_scale_limit">%1$s، الحد الأعلى</string>
+    <string name="chart_scale_line">الخط المتقطع هو الحد الأعلى لدرجة %1$s.</string>
+    <string name="chart_scale_limit_plain">الحد الأعلى</string>
+    <string name="chart_scale_line_plain">الخط المتقطع هو الحد الأعلى للدرجة الأولى.</string>
+    <string name="chart_scale_guideline">القيمة الإرشادية</string>
+    <string name="chart_scale_guideline_line">الخط المتقطع هو القيمة الإرشادية.</string>
+    <string name="chart_scale_period">وُضع هذا المقياس لمتوسطات على مدى %1$s.</string>
+    <!-- The metrics on the scale, then the address it is published at. -->
+    <string name="info_history_scale_source">تتبع ألوان %1$s المقياس المنشور على %2$s.</string>
+    <plurals name="period_minutes">
+        <item quantity="zero">%1$d دقيقة</item>
+        <item quantity="one">دقيقة</item>
+        <item quantity="two">دقيقتين</item>
+        <item quantity="few">%1$d دقائق</item>
+        <item quantity="many">%1$d دقيقة</item>
+        <item quantity="other">%1$d دقيقة</item>
+    </plurals>
+    <plurals name="period_hours">
+        <item quantity="zero">%1$d ساعة</item>
+        <item quantity="one">ساعة</item>
+        <item quantity="two">ساعتين</item>
+        <item quantity="few">%1$d ساعات</item>
+        <item quantity="many">%1$d ساعة</item>
+        <item quantity="other">%1$d ساعة</item>
+    </plurals>
+    <plurals name="period_days">
+        <item quantity="zero">%1$d يوم</item>
+        <item quantity="one">يوم</item>
+        <item quantity="two">يومين</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يومًا</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
+    <plurals name="period_weeks">
+        <item quantity="zero">%1$d أسبوع</item>
+        <item quantity="one">أسبوع</item>
+        <item quantity="two">أسبوعين</item>
+        <item quantity="few">%1$d أسابيع</item>
+        <item quantity="many">%1$d أسبوعًا</item>
+        <item quantity="other">%1$d أسبوع</item>
+    </plurals>
+    <plurals name="period_months">
+        <item quantity="zero">%1$d شهر</item>
+        <item quantity="one">شهر</item>
+        <item quantity="two">شهرين</item>
+        <item quantity="few">%1$d أشهر</item>
+        <item quantity="many">%1$d شهرًا</item>
+        <item quantity="other">%1$d شهر</item>
+    </plurals>
+    <plurals name="period_years">
+        <item quantity="zero">%1$d سنة</item>
+        <item quantity="one">سنة</item>
+        <item quantity="two">سنتين</item>
+        <item quantity="few">%1$d سنوات</item>
+        <item quantity="many">%1$d سنة</item>
+        <item quantity="other">%1$d سنة</item>
+    </plurals>
 </resources>

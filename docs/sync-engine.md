@@ -292,7 +292,8 @@ file on a weak link starts small. The window changes only the `READ` length, the
 the contract's. The engine logs one line per real change with the old length, the new length and the
 reason, `READ window 16384 to 8112 bytes, lost window` for one. A window that stays at the cap or the
 floor logs nothing. The lines go to logcat under the tag `SyncEngine` on Android and to the device log
-through `syncLog` on iOS. A file that could not be stored is named there without its `thing=` folder.
+through `syncLog` on iOS. A file that could not be stored is named there by its file name alone, never by its
+folders, and a sensor id inside that name is redacted.
 
 ## Requests over the link (#55)
 

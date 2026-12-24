@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,7 +64,6 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.resources.Res
-import space.opensensor.settings.resources.info_privacy
 import space.opensensor.settings.resources.info_settings_body1
 import space.opensensor.settings.resources.info_settings_body2
 import space.opensensor.settings.resources.level_detailed
@@ -77,6 +77,7 @@ import space.opensensor.settings.resources.settings_level_detailed
 import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_level_simple
 import space.opensensor.settings.resources.settings_notices
+import space.opensensor.settings.resources.settings_privacy_policy
 import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
@@ -126,6 +127,7 @@ import space.opensensor.settings.resources.storage_temporary
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
+import space.opensensor.strings.resources.info_privacy
 import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.units.UnitSystem
 import space.opensensor.strings.resources.Res as SharedRes
@@ -142,7 +144,8 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  * [appVersion] is the host's version name. [automaticUnits] is what Automatic resolves to on this
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
  * [libraryList] returns the library list the host app's build generated, shown under About,
- * *Third-party notices* (build-logic LibraryNotices.kt). [infoButton] lets the host reuse its own
+ * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
+ * under About leads. Both hosts keep the default, the configured value. [infoButton] lets the host reuse its own
  * info affordance.
  */
 @Composable
@@ -152,6 +155,7 @@ fun SettingsScreen(
     automaticUnits: UnitSystem,
     libraryList: suspend () -> String,
     modifier: Modifier = Modifier,
+    privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
 ) {
     val stored by controller.prefs.collectAsState()
@@ -208,7 +212,7 @@ fun SettingsScreen(
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
-            About(appVersion, libraryList)
+            About(appVersion, libraryList, privacyPolicy)
         }
     }
 }
@@ -528,7 +532,7 @@ private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onCl
 }
 
 @Composable
-private fun About(appVersion: String, libraryList: suspend () -> String) {
+private fun About(appVersion: String, libraryList: suspend () -> String, privacyPolicy: PrivacyPolicy) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val about = stringResource(Res.string.settings_about)
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -543,8 +547,22 @@ private fun About(appVersion: String, libraryList: suspend () -> String) {
             },
         )
         BodyText(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
-        BodyText(stringResource(Res.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(SharedRes.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
         BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
+        val uriHandler = LocalUriHandler.current
+        var policy by rememberSaveable { mutableStateOf(false) }
+        TextButton(
+            onClick = {
+                when (privacyPolicy) {
+                    PrivacyPolicy.Bundled -> policy = true
+                    is PrivacyPolicy.Published -> runCatching { uriHandler.openUri(privacyPolicy.url) }.onFailure { policy = true }
+                }
+            },
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
+            FitText(stringResource(Res.string.settings_privacy_policy))
+        }
+        if (policy) PrivacyPolicySheet(published = privacyPolicy is PrivacyPolicy.Published, onDismiss = { policy = false })
         var notices by rememberSaveable { mutableStateOf(false) }
         TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
             FitText(stringResource(Res.string.settings_notices))

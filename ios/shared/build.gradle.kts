@@ -42,6 +42,14 @@ val iosDemo: Boolean = providers.environmentVariable("CONFIGURATION").map { it =
     .zip(providers.gradleProperty("opensensor.iosDemo").map(String::toBoolean).orElse(true)) { xcode, wanted -> xcode && wanted }
     .get()
 
+// An App Store build is an Xcode archive, which runs the build phase with ACTION=install. It needs the
+// published privacy policy address. A plain build, Debug or Release, runs with ACTION=build and does
+// not (docs/store-compliance.md).
+val checkStorePrivacyPolicy = registerStorePrivacyPolicyCheck()
+if (providers.environmentVariable("ACTION").orNull == "install" && providers.environmentVariable("CONFIGURATION").orNull != "Debug") {
+    tasks.matching { it.name == "embedAndSignAppleFrameworkForXcode" }.configureEach { dependsOn(checkStorePrivacyPolicy) }
+}
+
 kotlin {
     sourceSets {
         commonMain.dependencies {

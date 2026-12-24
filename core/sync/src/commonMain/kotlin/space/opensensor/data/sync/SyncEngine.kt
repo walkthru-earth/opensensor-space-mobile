@@ -167,7 +167,7 @@ class SyncEngine(
                 // to be free of paths and thing ids, so any other cause reports its class alone.
                 val cause = e.cause ?: e
                 val reason = if (cause is StorageException) "storage ${cause::class.simpleName}: ${cause.message}" else "storage ${cause::class.simpleName}"
-                log("${logName(name)} not saved, $reason")
+                log("${logName(key)} not saved, $reason")
                 FileOutcome.Failed(name, reason, storage = true)
             } catch (e: DeviceErrorException) {
                 if (e.endsSession) throw e
@@ -372,8 +372,14 @@ class SyncEngine(
         return null
     }
 
-    /** [name] for the log, without the `thing=` folder that carries the sensor's full id. */
-    private fun logName(name: String): String = name.split('/').filterNot { it.startsWith("thing=") }.joinToString("/")
+    /**
+     * The file name of [key] for the log, never its folders, since the sensor chose the path and a folder
+     * carries its full id. A file name that starts with `thing=` or holds the id has that part redacted.
+     */
+    private fun logName(key: ArchiveKey): String {
+        val file = key.name.substringAfterLast('/')
+        return if (file.startsWith("thing=")) "thing=$REDACTED" else file.replace(key.thing, REDACTED)
+    }
 
     /** Runs [step] on this window and logs its length when it changed. A step at the cap or the floor is silent. */
     private inline fun AdaptiveReadWindow.change(reason: String, step: AdaptiveReadWindow.() -> Unit) {
@@ -458,5 +464,8 @@ class SyncEngine(
 
         /** Base of the linear backoff between re-reads ([WindowRetryPolicy.BACKOFF_MS]). */
         const val WINDOW_RETRY_BACKOFF_MS = WindowRetryPolicy.BACKOFF_MS
+
+        /** Stands in the log for a sensor id. */
+        private const val REDACTED = "[redacted]"
     }
 }

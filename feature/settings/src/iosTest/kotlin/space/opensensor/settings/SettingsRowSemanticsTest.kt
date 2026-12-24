@@ -1,12 +1,17 @@
 package space.opensensor.settings
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +32,7 @@ import space.opensensor.settings.SettingsRepository
 import space.opensensor.units.UnitSystem
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -120,6 +126,50 @@ class SettingsRowSemanticsTest {
         for (row in rows) {
             val node = onAllNodes(row).fetchSemanticsNodes().single()
             assertTrue(node.size.height >= minPx - 0.5f, "${node.config} is ${node.size.height} px, less than $minPx px")
+        }
+    }
+
+    /** With no address configured the entry shows the bundled text and opens no link. */
+    @Test
+    fun privacyPolicyShowsTheBundledTextWithoutAnAddress() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        setContent { PolicyScreen(PrivacyPolicy.Bundled, opened) }
+        onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Uploads from your sensor")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(emptyList(), opened)
+    }
+
+    @Test
+    fun privacyPolicyOpensTheConfiguredAddress() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        setContent { PolicyScreen(PrivacyPolicy.Published("https://host.example/privacy"), opened) }
+        onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("https://host.example/privacy"), opened)
+        onAllNodes(hasText("Uploads from your sensor")).assertCountEquals(0)
+    }
+
+    /** A phone without a browser still shows the policy, and does not call it a draft. */
+    @Test
+    fun privacyPolicyShowsTheBundledTextWhenNoAppOpensTheAddress() = runComposeUiTest {
+        setContent { PolicyScreen(PrivacyPolicy.Published("https://host.example/privacy"), mutableListOf(), opens = false) }
+        onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Uploads from your sensor")).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasText("The web page did not open", substring = true)).assertCountEquals(1)
+        onAllNodes(hasText("A draft", substring = true)).assertCountEquals(0)
+    }
+
+    @Composable
+    private fun PolicyScreen(policy: PrivacyPolicy, opened: MutableList<String>, opens: Boolean = true) {
+        val uri = object : UriHandler {
+            override fun openUri(uri: String) {
+                require(opens) { "no app opens it" }
+                opened += uri
+            }
+        }
+        CompositionLocalProvider(LocalUriHandler provides uri) {
+            MaterialTheme {
+                SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }, privacyPolicy = policy)
+            }
         }
     }
 

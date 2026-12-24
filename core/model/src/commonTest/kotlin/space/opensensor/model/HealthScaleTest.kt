@@ -29,4 +29,16 @@ class HealthScaleTest {
         val edges = listOf(10.0, 20.0)
         assertFailsWith<IllegalArgumentException> { HealthScale("p", "u", edges, "s", steps(edges, "low", "high")) }
     }
+
+    @Test
+    fun theDeclaredGuidelineIsKeptAndTheFirstEdgeStandsInWithoutOne() {
+        val edges = listOf(10.0, 20.0, 30.0)
+        fun scale(guideline: Double?) = HealthScale.of(Scale("p", "s", steps(edges, "low", "mid", "high", "top"), guideline = guideline))!!
+        assertEquals(20.0, scale(20.0).guideline)
+        assertEquals(20.0, scale(20.0).line)
+        assertEquals(30.0, scale(30.0).axisFloor)
+        assertNull(scale(null).guideline)
+        assertEquals(10.0, scale(null).line)
+        assertEquals(20.0, scale(null).axisFloor)
+    }
 }

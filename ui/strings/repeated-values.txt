@@ -49,7 +49,6 @@ feature/device/device_back feature/setup/setup_back ui/strings/action_back
 feature/device/site_title feature/setup/setup_site_title
 feature/device/v1_title feature/settings/settings_title ui/strings/nav_settings
 feature/device/wifi_off ui/strings/msg_wifi_off
-feature/devices/info_privacy feature/settings/info_privacy
 feature/discover/discover_area_count/one feature/history/history_track_areas/one
 feature/discover/discover_area_count/other feature/history/history_track_areas/other
 feature/discover/discover_max feature/files/fm_col_max

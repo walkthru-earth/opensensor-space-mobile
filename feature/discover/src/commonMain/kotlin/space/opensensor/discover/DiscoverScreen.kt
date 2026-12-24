@@ -93,10 +93,14 @@ import space.opensensor.designsystem.moodLine
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.peacockExpressionFor
+import space.opensensor.designsystem.spokenAs
 import space.opensensor.designsystem.spokenList
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.swatchBorderColor
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.family.air.PublicSummary
+import space.opensensor.family.air.citesWho
+import space.opensensor.family.air.hasWhoLine
 import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.stepOf
 import space.opensensor.family.air.who
@@ -122,6 +126,7 @@ import space.opensensor.publicfeed.StepScale
 import space.opensensor.settings.DetailLevel
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.UnitSystem
+import space.opensensor.units.decimal
 
 // Tall enough for the chart, so it stays in sight while the sheet is down and the map is explored.
 internal val PEEK_HEIGHT = 200.dp
@@ -356,8 +361,7 @@ private fun DiscoverContent(
                         // pushes the controls off and the attribution never narrows the legend.
                         Box(Modifier.weight(1f)) {
                             if (property != null && scale != null) {
-                                // Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient.
-                                if (simple && scale.who != null) SimpleLegend(property, strings, sourcedInfo) else Legend(property, scale, state.window, strings, sourcedInfo, state.daily)
+                                MapLegend(property, scale, state.window, strings, sourcedInfo, state.daily, simple)
                             }
                         }
                         Column(Modifier.padding(end = 8.dp).width(FloatingControl.Size), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
@@ -475,9 +479,23 @@ internal fun FeedLabel(state: DiscoverUiState, strings: DiscoverStrings, now: Lo
     }
 }
 
+/** The legend of the map. Simple shows mood words for the WHO scale. Any other property keeps its steps or gradient. */
+@Composable
+internal fun MapLegend(
+    property: FeedProperty,
+    scale: CellScale,
+    window: FeedWindow,
+    strings: DiscoverStrings,
+    infoButton: @Composable (InfoText, Modifier) -> Unit,
+    daily: Boolean,
+    simple: Boolean,
+) {
+    if (simple && scale.who != null) SimpleLegend(property, strings, infoButton) else Legend(property, scale, window, strings, infoButton, daily, simple)
+}
+
 /**
- * The map legend. For a property with a published scale, its fixed step swatches with their edges,
- * the guideline marked and a caption. The WHO scale names the averaging. For the rest, the viridis
+ * The full legend. For a property with a published scale, its fixed step swatches with their edges,
+ * the guideline marked and a caption. The WHO guideline names the averaging. [simple] never names WHO. For the rest, the viridis
  * gradient with the 5th and 95th percentile in view and a note that no health scale is published.
  */
 @Composable
@@ -488,6 +506,7 @@ private fun Legend(
     strings: DiscoverStrings,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     daily: Boolean,
+    simple: Boolean,
 ) {
     val units = LocalDiscoverUnits.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -497,17 +516,22 @@ private fun Legend(
             when (scale) {
                 is CellScale.Steps -> {
                     val steps = scale.scale
-                    val who = steps.who != null
+                    val who = steps.hasWhoLine
                     val caption = when {
                         !who -> strings.stepsTitle
                         window == FeedWindow.DAY -> strings.whoCaptionDay
                         else -> strings.whoCaptionCompared
                     }
+                    val separator = listSeparator()
                     val spoken = buildString {
                         append("${property.shownLabel()} $unit. $caption. ")
-                        for (i in 0 until steps.size) {
-                            val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
-                            append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                        if (steps.namesSteps(simple)) {
+                            for (i in 0 until steps.size) {
+                                val upTo = steps.rangeOf(i).second?.let { edgeLabel(steps, it, property, units) }
+                                append(strings.whoStepSpoken(strings.stepName(steps, i), upTo, unit)).append(". ")
+                            }
+                        } else {
+                            append("${spokenList(steps.edges.map { edgeLabel(steps, it, property, units) }, separator)} $unit.")
                         }
                     }
                     Column(Modifier.weight(1f).padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = spoken }) {
@@ -802,6 +826,7 @@ private fun InView(
     val sorted = state.rows
         .filter { r -> r.mean(property.id)?.let { highlight == null || it in highlight } == true }
         .sortedByDescending { it.mean(property.id) }
+    val say = spokenValues()
     LazyColumn(Modifier.heightIn(max = 360.dp)) {
         items(sorted, key = { it.h3 }) { row ->
             Row(
@@ -815,8 +840,9 @@ private fun InView(
                 Box(Modifier.size(14.dp).clip(CircleShape).background(Color(state.scale?.color(value) ?: SequentialRamp.stops.first())))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${formatValue(value, property, units)} ${unitLabel(property, units)}", style = MaterialTheme.typography.bodyLarge)
-                    val stepText = if (mood != null) moodWord(mood) else step?.let { strings.stepName(steps, it) }
+                    val shown = "${formatMean(value, property, units)} ${unitLabel(property, units)}"
+                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
+                    val stepText = if (mood != null) moodWord(mood) else step?.takeIf { steps.namesSteps(simple) }?.let { strings.stepName(steps, it) }
                     if (stepText != null) Text(stepText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(strings.sensors(row.devices), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -838,6 +864,7 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val units = LocalDiscoverUnits.current
+    val say = spokenValues()
     Spacer(Modifier.height(16.dp))
     Text(strings.ownHeading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     own.forEach { pin ->
@@ -845,10 +872,12 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
         val label = strings.ownShow(name)
         val thingStatus = status[pin.thing.key]
         val latest = thingStatus?.reading
-        val reading = latest?.let { r ->
-            val mean = (if (simple) r.passedMean else r.mean) ?: return@let null
-            "${metricLabel(r.metric)} ${units.format(mean.toDouble(), r.metric.unit, r.metric.decimals)} ${units.unit(r.metric.unit)}".trimEnd()
-        }
+        val mean = latest?.let { if (simple) it.passedMean else it.mean }
+        val value = if (latest == null || mean == null) null else units.formatAverage(mean.decimal(), latest.metric.unit, latest.metric.decimals, latest.metric.healthScale?.edges.orEmpty())
+        val metric = latest?.metric
+        val metricName = metric?.let { metricLabel(it) }
+
+        fun line(value: String) = "$metricName $value ${units.unit(metric?.unit.orEmpty())}".trimEnd()
         val flags = if (simple) 0 else latest?.flags ?: 0
         val freshness = ownFreshness(thingStatus, now)
         Row(
@@ -863,7 +892,7 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
-                if (reading != null) Text(reading, style = MaterialTheme.typography.bodyMedium, color = muted)
+                if (value != null) Text(line(value), style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(line(value), line(say(value))))
                 if (flags != 0) QcFlagLine(flags, color = muted)
             }
             when (freshness) {
@@ -931,7 +960,7 @@ private fun DiscoverStateMessage(text: String, expression: PeacockExpression, mo
 
 /** Label, unit and window over a chart, with an optional [trailing] note. */
 @Composable
-internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null) {
+internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
     // One heading for the chart below, read as label, unit, window and the trailing note.
     Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom) {
         FitText("${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}", style = MaterialTheme.typography.titleSmall)
@@ -942,7 +971,14 @@ internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state:
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (trailing != null) {
+            Text(
+                trailing,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing),
+            )
+        }
     }
 }
 
@@ -963,13 +999,15 @@ private fun CellDetail(
         val units = LocalDiscoverUnits.current
         val stat = property?.let { row.stats[it.id] }
         val headline = stat?.mean
+        val say = spokenValues()
         val headlineSteps = (state.scale as? CellScale.Steps)?.scale
         val headlineStep = headline?.let { headlineSteps?.stepOf(it) }
         if (property != null && headline != null) {
             val min = stat.min
             val max = stat.max
-            val span = if (min != null && max != null) "${strings.min} ${formatValue(min, property, units)}  ${strings.max} ${formatValue(max, property, units)}" else null
-            ChartTitle(property, strings, state, span)
+            fun span(value: (String) -> String) =
+                if (min != null && max != null) "${strings.min} ${value(formatMean(min, property, units))}  ${strings.max} ${value(formatMean(max, property, units))}" else null
+            ChartTitle(property, strings, state, span { it }, span(say))
             Spacer(Modifier.height(8.dp))
             SpreadChart(
                 state.rows.mapNotNull { it.mean(property.id) },
@@ -989,11 +1027,11 @@ private fun CellDetail(
             val label = property.shownLabel()
             Row(
                 Modifier.clearAndSetSemantics {
-                    contentDescription = "$label ${formatValue(headline, property, units)} $unit"
+                    contentDescription = "$label ${say(formatMean(headline, property, units))} $unit"
                     heading()
                 },
             ) {
-                Text(formatValue(headline, property, units), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+                Text(formatMean(headline, property, units), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(6.dp))
                 Text(unit, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(10.dp))
@@ -1053,10 +1091,11 @@ private fun SimpleCellDetail(
         val separator = listSeparator()
         if (headline == SimpleHeadline.SHOWN && property != null && summary != null) {
             val unit = unitLabel(property, units)
-            val value = summary.value?.let { formatValue(it, property, units) }
+            val value = summary.value?.let { formatMean(it, property, units) }
+            val say = spokenValues()
             val shown = value ?: notAvailableText()
             val word = if (summary.scaled) moodWord(summary.step) else null
-            val spoken = spokenList(listOfNotNull(word, property.shownLabel(), if (value != null) "$value $unit" else shown), separator)
+            val spoken = spokenList(listOfNotNull(word, property.shownLabel(), if (value != null) "${say(value)} $unit" else shown), separator)
             Row(
                 Modifier.clearAndSetSemantics {
                     contentDescription = spoken
@@ -1124,13 +1163,15 @@ private fun SimpleCellDetail(
         if (others.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             HorizontalDivider()
+            val say = spokenValues()
             others.forEach { (p, mean) ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onShowProperty(p.id) }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(p.shownLabel(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(mean?.let { "${formatValue(it, p, units)} ${unitLabel(p, units)}" } ?: notAvailableText(), style = MaterialTheme.typography.bodyLarge)
+                    val shown = mean?.let { "${formatMean(it, p, units)} ${unitLabel(p, units)}" } ?: notAvailableText()
+                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
                 }
             }
         }

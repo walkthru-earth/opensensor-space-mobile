@@ -41,10 +41,12 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.SignalBars
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
+import space.opensensor.designsystem.hintColor
+import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
-import space.opensensor.designsystem.pm25Label
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
 import space.opensensor.devices.resources.devices_on_wifi
@@ -78,7 +80,10 @@ import space.opensensor.devices.resources.scan_tag_paired
 import space.opensensor.devices.resources.scan_tag_setup
 import space.opensensor.devices.resources.scan_unnamed
 import space.opensensor.family.air.WhoStep
+import space.opensensor.family.air.citesWho
+import space.opensensor.family.air.hasMoods
 import space.opensensor.family.air.stepOf
+import space.opensensor.model.ScaleStep
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.conn_connecting
@@ -87,6 +92,7 @@ import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.units.UnitFormatter
+import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** A link open now, its phase and, while a sync runs, the file count. */
@@ -252,18 +258,29 @@ private fun wifiTagText(tag: WifiTag, level: DetailLevel): String =
 internal val LocalArchiveUnits = staticCompositionLocalOf { UnitFormatter.Metric }
 
 /**
- * How the archive line shows [day]. The mean shows with the metric's decimals in [units], and a
- * unit [units] converts keeps its own decimals. The card shows the unit through [wholeUnit]. [step]
- * is the WHO step of a metric with a health scale. Null when such a metric's mean has no step, so
- * the line never shows a banded value unjudged.
+ * How the archive line shows a day, its mean by the average rule of [UnitFormatter.formatAverage]. The
+ * card shows the unit through [wholeUnit]. [step] is the step on a scale with moods and speaks as one.
+ * [scaleStep] is the step on any other published scale, with its own name and colour.
  */
-internal data class DayLine(val value: String, val unit: String, val step: WhoStep?)
+internal data class DayLine(val value: String, val unit: String, val step: WhoStep?, val scaleStep: ScaleStep? = null) {
+    /** The step's colour, or null for a metric without a scale or a step without a colour hint. */
+    val color: Color?
+        get() = step?.let { Color(it.color) } ?: hintColor(scaleStep?.colorHint)
+}
 
-internal fun dayLine(day: LatestDay, units: UnitFormatter): DayLine? {
+/**
+ * The line of [day], or null when the metric has a scale and its mean has no step, so a banded value
+ * never shows unjudged. Simple ([detailed] false) never names WHO, so a scale cited to WHO without moods
+ * has no step there, and no colour that would stand alone.
+ */
+internal fun dayLine(day: LatestDay, units: UnitFormatter, detailed: Boolean = true): DayLine? {
     val metric = day.metric
-    val mean = day.mean.toDouble()
-    val step = if (metric.banded) metric.stepOf(mean) ?: return null else null
-    return DayLine(units.format(mean, metric.unit, metric.decimals), units.unit(metric.unit), step)
+    val mean = day.mean.decimal()
+    val scale = metric.healthScale
+    val index = if (scale != null) scale.stepIndexOf(mean) ?: return null else null
+    val who = scale?.takeIf { it.hasMoods }?.stepOf(mean)
+    val other = if (who == null && index != null && (detailed || scale?.citesWho != true)) scale?.steps?.getOrNull(index) else null
+    return DayLine(units.formatAverage(mean, metric.unit, metric.decimals, scale?.edges.orEmpty()), units.unit(metric.unit), who, other)
 }
 
 /**
@@ -276,7 +293,7 @@ private const val WORD_JOINER = '\u2060'
 
 /**
  * From the archive on this phone, never from a live link. The last UTC day with valid readings,
- * with its WHO mood when the metric has a health scale and a neutral dot otherwise, or the file
+ * with its mood on a WHO scale, its step name on any other scale and a neutral dot without one, or the file
  * count and the last sync when the platform has no day mean. The "synced N ago" part is a leaf
  * that owns the 1 Hz clock.
  */
@@ -284,31 +301,32 @@ private const val WORD_JOINER = '\u2060'
 private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
     glance ?: return
     val day = glance.lastDay
-    val line = day?.let { dayLine(it, LocalArchiveUnits.current) }
+    val line = day?.let { dayLine(it, LocalArchiveUnits.current, level.detailed) }
     val files = pluralStringResource(Res.plurals.scan_files, glance.files, glance.files)
     val syncedTemplate = stringResource(Res.string.scan_synced)
     val ago = rememberAgoFormatter()
     if (day != null && line != null) {
         val metric = day.metric
-        val step = line.step
+        val language = preferredLanguage()
+        val judged = line.step?.let { moodWord(it) } ?: line.scaleStep?.label?.get(language)
         val (dayOfMonth, month) = DeviceText.utcDayMonth(day.startEpochS)
-        val label = metric.basis?.let { pm25Label(it, metric.sensorName) } ?: metric.label(preferredLanguage())
+        val label = metricLabel(metric)
         val date = "$dayOfMonth ${stringResource(MONTHS[month - 1])}"
-        // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit.
-        val template = stringResource(if (step != null) Res.string.scan_archive_day else Res.string.scan_archive_day_plain)
-        val mood = step?.let { moodWord(it) }
-        fun sentence(unit: String) = if (mood != null) {
-            DeviceText.fill(template, mood, label, line.value, unit, date)
+        // The shown line keeps the unit whole on a wrap. A screen reader gets the plain unit
+        // and a word for a sign beside a bound.
+        val template = stringResource(if (judged != null) Res.string.scan_archive_day else Res.string.scan_archive_day_plain)
+        fun sentence(value: String, unit: String) = if (judged != null) {
+            DeviceText.fill(template, judged, label, value, unit, date)
         } else {
-            DeviceText.fill(template, label, line.value, unit, date)
+            DeviceText.fill(template, label, value, unit, date)
         }
         val coverage = day.coverage?.takeIf { level.detailed }
             ?.let { ", " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
         val fileCount = if (level.detailed) ", $files" else ""
-        val shown = sentence(wholeUnit(line.unit)) + coverage + fileCount
-        val spoken = sentence(line.unit) + coverage + fileCount
+        val shown = sentence(line.value, wholeUnit(line.unit)) + coverage + fileCount
+        val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-            StatusDot(step?.let { Color(it.color) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
+            StatusDot(line.color ?: MaterialTheme.colorScheme.onSurfaceVariant)
             val synced = glance.lastSyncedMs
             if (synced != null) {
                 TickingText(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,7 +28,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -114,6 +117,8 @@ import space.opensensor.files.resources.files_list_failed_detail
 import space.opensensor.files.resources.files_list_failed_simple
 import space.opensensor.files.resources.files_listed
 import space.opensensor.files.resources.files_listing
+import space.opensensor.files.resources.files_maybe_track_body
+import space.opensensor.files.resources.files_maybe_track_title
 import space.opensensor.files.resources.files_more
 import space.opensensor.files.resources.files_no_daily
 import space.opensensor.files.resources.files_none_detailed
@@ -134,11 +139,15 @@ import space.opensensor.files.resources.files_stop
 import space.opensensor.files.resources.files_sync_all
 import space.opensensor.files.resources.files_syncing
 import space.opensensor.files.resources.files_title
+import space.opensensor.files.resources.files_track_body
+import space.opensensor.files.resources.files_track_title
 import space.opensensor.files.resources.scan_files
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.perm_continue
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -199,7 +208,7 @@ fun FilesScreen(
     progress: StateFlow<SyncProgress>? = null,
 ) {
     val state by controller.state.collectAsState()
-    val presenter = rememberExportPresenter()
+    val presenter = rememberScreenPresenter(controller)
     val zone = rememberSystemTimeZone()
 
     LaunchedEffect(controller) {
@@ -230,6 +239,8 @@ fun FilesScreen(
         }
     }
     var menu by remember { mutableStateOf(false) }
+
+    state.trackQuestion?.let { TrackDialog(it, controller::answerTrack) }
 
     Scaffold(
         topBar = {
@@ -637,3 +648,27 @@ private fun groupDetail(detail: GroupDetail): String? = listOfNotNull(
     detail.boot?.let { stringResource(Res.string.files_group_boot, it) },
     stringResource(Res.string.files_group_unrecognised).takeIf { detail.unrecognised },
 ).joinToString(" · ").ifEmpty { null }
+
+/** The presenter the exports of [controller] go through, with this screen's sheet and picker attached. */
+@Composable
+internal fun rememberScreenPresenter(controller: FilesController): ExportPresenter {
+    val platform = rememberExportPresenter()
+    DisposableEffect(controller, platform) {
+        controller.presenter.attach(platform)
+        onDispose { controller.presenter.detach(platform) }
+    }
+    return controller.presenter
+}
+
+/** Asked before files that hold, or may hold, the track of a moving sensor leave the phone. Cancel and a tap outside stage nothing. */
+@Composable
+internal fun TrackDialog(question: TrackQuestion, onAnswer: (Boolean) -> Unit) {
+    val known = question == TrackQuestion.HOLDS
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        title = { BodyText(stringResource(if (known) Res.string.files_track_title else Res.string.files_maybe_track_title), Modifier.headingSemantics()) },
+        text = { BodyText(stringResource(if (known) Res.string.files_track_body else Res.string.files_maybe_track_body)) },
+        confirmButton = { TextButton(onClick = { onAnswer(true) }) { FitText(stringResource(SharedRes.string.perm_continue)) } },
+        dismissButton = { TextButton(onClick = { onAnswer(false) }) { FitText(stringResource(SharedRes.string.action_cancel)) } },
+    )
+}

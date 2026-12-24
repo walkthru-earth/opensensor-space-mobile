@@ -8,6 +8,10 @@ internal object Repo {
 
     fun text(path: String): String = File(root, path).readText()
 
+    /** The files under [path] that [match], build output left out. */
+    fun files(path: String, match: (File) -> Boolean): List<File> =
+        File(root, path).walk().onEnter { it.name != "build" }.filter { it.isFile && match(it) }.toList()
+
     /** The value of `name = "..."` in the `[versions]` table of `gradle/libs.versions.toml`. */
     fun catalogVersion(name: String): String {
         val versions = text("gradle/libs.versions.toml").substringAfter("[versions]").substringBefore("\n[")
