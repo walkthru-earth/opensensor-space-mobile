@@ -109,7 +109,7 @@ import space.opensensor.link.LinkInfo
 import space.opensensor.link.LinkState
 import space.opensensor.link.UnavailableKind
 import space.opensensor.link.retryable
-import space.opensensor.net.MemoryBlockStore
+import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.testkit.FakeStorageBudget
 import space.opensensor.templates.BoardDescriptors

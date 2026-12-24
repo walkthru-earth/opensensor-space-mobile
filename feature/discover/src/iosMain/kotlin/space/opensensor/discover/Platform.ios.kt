@@ -1,13 +1,9 @@
 package space.opensensor.discover
 
 import platform.Foundation.NSDate
-import platform.Foundation.NSTimeZone
 import platform.Foundation.NSUserDefaults
-import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.publicfeed.FeedWindow
-
-internal actual fun currentTimeZoneId(): String = NSTimeZone.localTimeZone.name
 
 internal actual fun nowEpochMillis(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
