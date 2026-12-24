@@ -2,9 +2,9 @@
 """Decide whether a push changes only files that verify.yml skips, so the pre-push gate can skip too.
 
 The one list is `paths` in .github/workflows/verify.yml, read from the pushed commit. Exits 0 to skip and
-1 to run the gate, with the reason. Every doubt runs it, such as a merge, a force push, a tag, a missing
-origin/main or a range git cannot read. tools/hooks/verify.sh runs it with the PRE_COMMIT_* variables of the
-push. The self test builds small repositories and also fails when a test reads a skipped document.
+1 to run the gate, with the reason. Every doubt runs it, such as a missing origin/main or a commit that is
+not checked out. tools/hooks/verify.sh runs it in the pre-push hook. The self test builds small
+repositories and also fails when a test reads a skipped document.
 
 Usage: docs_only_push.py
        docs_only_push.py --self-test
@@ -27,7 +27,7 @@ class RunGate(Exception):
 
 
 def git(root, *args):
-    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.rstrip("\n")
 
 
 def matcher(pattern):
@@ -35,7 +35,8 @@ def matcher(pattern):
     if not re.fullmatch(r"[\w./*-]+", pattern):
         raise RunGate(f"the path filter {pattern} is not understood")
     parts = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
-    return re.compile("".join(parts.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*)", pattern)))
+    regex = "".join(parts.get(part) or re.escape(part) for part in re.split(r"(\*\*/|\*\*|\*)", pattern))
+    return re.compile(regex, re.DOTALL)
 
 
 def read_filters(workflow):
@@ -53,27 +54,16 @@ def needs_gate(path, filters):
 
 def skip_reason(root, env):
     """Why this push needs no gate. Raises RunGate, or whatever went wrong, when it does."""
-    start, end = env.get("PRE_COMMIT_FROM_REF"), env.get("PRE_COMMIT_TO_REF")
-    if not start or not end:
-        raise RunGate("this is no push of one range")
-    remote, target = env["PRE_COMMIT_REMOTE_NAME"], env["PRE_COMMIT_REMOTE_BRANCH"]
-    if not target.startswith("refs/heads/"):
-        raise RunGate(f"{target} is not a branch")
-    # Gradle would test the checkout, so only its own commit can be judged. pre-commit also names just
-    # the first ref of a push of several.
+    end = env.get("PRE_COMMIT_TO_REF")
+    # Gradle would test the checkout, so only its own commit can be judged. pre-commit names no commit
+    # when it does not know the range, and just the first one of a push of several.
     if git(root, "rev-parse", "HEAD") != end:
         raise RunGate("the pushed commit is not the one checked out")
-    # A new branch has no remote copy here. All of its files since origin/main are judged below, and an
-    # outdated origin/main only adds files.
-    known = git(root, "for-each-ref", "--format=%(objectname)", f"refs/remotes/{remote}/{target[len('refs/heads/'):]}")
-    if known and known != start:
-        raise RunGate("the remote branch has commits this clone does not know")
-    if git(root, "merge-base", start, end) != start:
-        raise RunGate("the push replaces commits")
+    # What main has is tested, so only the difference counts, not how the branch got there. An outdated
+    # origin/main only adds files.
     base = git(root, "merge-base", MAIN, end)
-    if git(root, "rev-list", "--merges", f"{base}..{end}"):
-        raise RunGate("the range has a merge")
-    files = [path for path in git(root, "diff", "--name-only", "--no-renames", "-z", base, end).split("\0") if path]
+    changed = git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", base, end)
+    files = [path for path in changed.split("\0") if path]
     if not files:
         raise RunGate("there is no changed file to judge")
     filters = read_filters(git(root, "show", f"{end}:{WORKFLOW}"))
@@ -134,8 +124,8 @@ def self_test():
     os.environ.clear()
     os.environ.update(clean)
 
-    def push(change, remote_ref="refs/heads/work", **changed_env):
-        """The answer for a branch that was pushed once with a document, after `change`."""
+    def push(change, changed_env=None):
+        """The answer for a branch with one document since origin/main, after `change`."""
         with tempfile.TemporaryDirectory() as folder:
             repo = pathlib.Path(folder)
 
@@ -144,40 +134,27 @@ def self_test():
                     (repo / path).parent.mkdir(parents=True, exist_ok=True)
                     (repo / path).write_text(text, encoding="utf-8")
                 git(repo, "add", "-A")
-                git(repo, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "x", "--allow-empty")
+                git(repo, "commit", "-qm", "x", "--allow-empty")
                 return git(repo, "rev-parse", "HEAD")
 
             git(repo, "init", "-q", "-b", "work")
-            git(repo, "config", "core.hooksPath", "/dev/null")
+            for key, value in [("core.hooksPath", "/dev/null"), ("user.name", "t"), ("user.email", "t@localhost")]:
+                git(repo, "config", key, value)
             commit(WORKFLOW, text=workflow)
             git(repo, "update-ref", MAIN, commit("App.kt", "docs/a.md", text="old\n" * 9))
-            pushed = commit("docs/b.md")
-            git(repo, "update-ref", "refs/remotes/origin/work", pushed)
+            commit("docs/b.md")
             change(repo, commit)
-            tracking = git(repo, "for-each-ref", "--format=%(objectname)", remote_ref.replace("refs/heads/", "refs/remotes/origin/"))
-            env = {
-                "PRE_COMMIT_FROM_REF": tracking or pushed,
-                "PRE_COMMIT_TO_REF": git(repo, "rev-parse", "work"),
-                "PRE_COMMIT_REMOTE_NAME": "origin",
-                "PRE_COMMIT_REMOTE_BRANCH": remote_ref,
-            }
-            env.update(changed_env)
-            skip, reason = may_skip(repo, {key: value for key, value in env.items() if value})
+            skip, reason = may_skip(repo, {"PRE_COMMIT_TO_REF": git(repo, "rev-parse", "work"), **(changed_env or {})})
             return "skip" if skip else reason
-
-    def merge(repo, commit):
-        git(repo, "checkout", "-qb", "side", "HEAD^")
-        commit("docs/side.md")
-        git(repo, "checkout", "-q", "work")
-        git(repo, "-c", "user.name=t", "-c", "user.email=t@localhost", "merge", "-q", "--no-edit", "side")
 
     def move_code(repo, commit):
         git(repo, "mv", "App.kt", "docs/App.md")
         commit()
 
-    def force(repo, commit):
-        git(repo, "reset", "-q", "--hard", MAIN)
-        commit("docs/c.md")
+    def submodule(repo, commit):
+        git(repo, "config", "diff.ignoreSubmodules", "all")
+        git(repo, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},library")
+        git(repo, "commit", "-qm", "x")
 
     def documents(repo, commit):
         commit("docs/a.md", "README.md", "docs/ü n.md")
@@ -189,32 +166,29 @@ def self_test():
 
     def code_before(repo, commit):
         commit("App.kt")
-        git(repo, "update-ref", "refs/remotes/origin/work", "HEAD")
         commit("docs/c.md")
 
     def other_checkout(repo, commit):
         documents(repo, commit)
         git(repo, "checkout", "-q", "--detach", "HEAD^")
 
-    def with_ref(ref, *more):
-        def change(repo, commit):
-            documents(repo, commit)
-            git(repo, "update-ref", *more, ref)
-
-        return change
-
-    def new_branch(change):
-        def changed(repo, commit):
-            change(repo, commit)
-            git(repo, "update-ref", "-d", "refs/remotes/origin/work")
-
-        return changed
+    def no_main(repo, commit):
+        documents(repo, commit)
+        git(repo, "update-ref", "-d", MAIN)
 
     def main_moved_on(repo, commit):
         documents(repo, commit)
         git(repo, "checkout", "-q", "--detach", MAIN)
         git(repo, "update-ref", MAIN, commit("App.kt"))
         git(repo, "checkout", "-q", "work")
+
+    def merged_main(*solution):
+        def change(repo, commit):
+            main_moved_on(repo, commit)
+            git(repo, "merge", "-q", "--no-commit", MAIN)
+            commit(*solution, text="solved")
+
+        return change
 
     def outdated_main(repo, commit):
         # The branch starts at a newer main with code that this clone has not fetched as origin/main.
@@ -237,34 +211,31 @@ def self_test():
         git(repo, "update-ref", MAIN, "HEAD")
         commit("docs/c.md")
 
-    # The name, the answer or a part of the reason, the change since the last push and what else differs.
+    # The name, the answer or a part of the reason, and the change since origin/main.
     cases = [
-        ("only documents", "skip", documents, {}),
-        ("documents pushed to main", "skip", documents_on_main, {"remote_ref": "refs/heads/main"}),
-        ("code", "App.kt", lambda repo, commit: commit("docs/a.md", "App.kt"), {}),
-        ("a document with a test", "docs/privacy-policy.md", lambda repo, commit: commit("docs/privacy-policy.md"), {}),
-        ("code moved into a document", "App.kt", move_code, {}),
-        ("code in the push before", "App.kt", code_before, {}),
-        ("a merge", "merge", merge, {}),
-        ("a force push", "replaces", force, {}),
-        ("a new branch with documents", "skip", new_branch(documents), {}),
-        ("a new branch with one code file", "App.kt", new_branch(lambda repo, commit: commit("docs/c.md", "App.kt")), {}),
-        ("a new branch behind origin/main", "skip", new_branch(main_moved_on), {}),
-        ("a new branch, outdated origin/main before code", "App.kt", new_branch(outdated_main), {}),
-        ("a new branch without origin/main", "could not be read", new_branch(with_ref(MAIN, "-d")), {}),
-        ("a new branch without a merge base", "could not be read", new_branch(unrelated_main), {}),
-        ("a remote branch this clone has not fetched", "does not know", documents, {"PRE_COMMIT_FROM_REF": MAIN}),
-        ("a tag", "not a branch", documents, {"remote_ref": "refs/tags/v1.2.0"}),
-        ("no origin/main", "could not be read", with_ref(MAIN, "-d"), {}),
-        ("another commit than the checkout", "checked out", other_checkout, {}),
-        ("a commit git does not have", "checked out", documents, {"PRE_COMMIT_TO_REF": "1" * 40}),
-        ("no push at all", "no push", documents, {"PRE_COMMIT_FROM_REF": "", "PRE_COMMIT_TO_REF": ""}),
-        ("nothing changed", "no changed file", lambda repo, commit: git(repo, "update-ref", MAIN, "HEAD"), {}),
-        ("no list in the workflow", "path filters", broken_list, {}),
-        ("a filter this script does not know", "not understood", unknown_filter, {}),
+        ("only documents", "skip", documents),
+        ("documents pushed to main", "skip", documents_on_main),
+        ("a branch behind origin/main", "skip", main_moved_on),
+        ("documents and merged main", "skip", merged_main()),
+        ("a merge with code in its solution", "App.kt", merged_main("App.kt")),
+        ("code", "App.kt", lambda repo, commit: commit("docs/a.md", "App.kt")),
+        ("a document with a test", "docs/privacy-policy.md", lambda repo, commit: commit("docs/privacy-policy.md")),
+        ("code moved into a document", "App.kt", move_code),
+        ("code in an earlier commit", "App.kt", code_before),
+        ("code with a line break in its name", "needs it", lambda repo, commit: commit("App\n.kt")),
+        ("code in a folder that starts with a space", "needs it", lambda repo, commit: commit(" docs/App.kt")),
+        ("a submodule that the Git config ignores", "library", submodule),
+        ("an outdated origin/main before code", "App.kt", outdated_main),
+        ("no origin/main", "could not be read", no_main),
+        ("no merge base", "could not be read", unrelated_main),
+        ("another commit than the checkout", "checked out", other_checkout),
+        ("no pushed commit", "checked out", lambda repo, commit: None, {"PRE_COMMIT_TO_REF": ""}),
+        ("nothing changed", "no changed file", lambda repo, commit: git(repo, "update-ref", MAIN, "HEAD")),
+        ("no list in the workflow", "path filters", broken_list),
+        ("a filter this script does not know", "not understood", unknown_filter),
     ]
-    for name, want, change, more in cases:
-        answer = push(change, **more)
+    for name, want, change, *env in cases:
+        answer = push(change, *env)
         check(f"{name}, {answer}", answer == want if want == "skip" else want in answer)
     for name in failed:
         print(f"self test case failed: {name}", file=sys.stderr)
