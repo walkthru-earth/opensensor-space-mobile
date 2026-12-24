@@ -15,6 +15,7 @@ Host scripts and one Gradle module. None of them ships in an app. See
 | `check_no_cells_feed.py` | Fails when a built APK, AAB or iOS `.app` bundles a cells file of the public feed. `verify.yml` runs it on the debug APK and the Debug simulator app, `ios-device-release.yml` on the device Release app, `release.yml` on the release APK and AAB |
 | `check_live_key_drift.py` | Fails when the firmware has a LIVE dictionary digest the app fixtures do not know. `live-key-drift.yml` runs it |
 | `check_discover_collection.py` | Fails when the live Discover Collection lists no cells file the app can draw. `live-key-drift.yml` runs it |
+| `boot_simulator.py` | Boots an iOS simulator with a time limit and one retry on a fresh device. `ios-swift-tests.yml` runs it, and the hooks job of `verify.yml` runs its `--self-test` |
 | `retry_unstarted_ios.py` | Decides whether a failed run only lacked a macOS runner. `retry-ios-runner.yml` runs it, and the hooks job of `verify.yml` runs its `--self-test` on the recorded runs in `fixtures/ios_retry.json` |
 | `make_parquet_fixtures.py` | Builds the Parquet reader fixtures of `:core:parquet` with PyArrow as the oracle |
 | `make_encoding_fixtures.py` | Builds the `DELTA_BINARY_PACKED` and `BYTE_STREAM_SPLIT` fixtures |

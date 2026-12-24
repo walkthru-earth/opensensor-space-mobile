@@ -60,7 +60,11 @@ Two iOS checks run every night and by hand, not on pull requests or `main` pushe
   caches, so it never saves over the ones the validation job writes.
 - `ios-swift-tests.yml`, job "iOS Swift tests on simulator" (30 minutes). `verify.yml` runs the same
   checks on the Mac host and compiles the target on every run. The scheme `OpenSensorTests` builds only
-  the hostless target, so this job needs no JDK, Gradle or cache.
+  the hostless target, so this job needs no JDK, Gradle or cache. `tools/boot_simulator.py` boots the
+  simulator first, with 4 minutes per attempt and one more attempt on a fresh device. When both fail,
+  the step "Boot the simulator" names the simulator and calls it a runner fault. Rerun that job by hand,
+  because `retry-ios-runner.yml` never reruns a job that ran a step. The Kotlin tests of `verifyIos` need
+  no such step. Gradle runs them with `simctl spawn --standalone`, which boots no simulator.
 
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
