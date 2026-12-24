@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
@@ -637,6 +638,39 @@ class MapOverlayLayoutTest {
         // The sheet draws the edges and the caption under its heading.
         val sheet = onAllNodes(SemanticsMatcher("legend") { it.name.contains(WHOLE_LEGEND) }).fetchSemanticsNodes()
         assertEquals(2, sheet.size, "the sheet shows the legend too")
+    }
+
+    @Test
+    fun aFoldedLegendDrawsAllOfItselfInTheHeightItIsGiven() {
+        val steps = (CellScale.of(properties.first(), emptyList()) as CellScale.Steps).scale.colors.map { Color(it) }
+        for (arabic in listOf(false, true)) {
+            for (scale in listOf(1f, 2f, 3.1f)) {
+                for ((width, height) in listOf(140 to 48, 270 to 48, 270 to 56, 270 to 64, 270 to 78)) {
+                    val case = "$width x $height at $scale, arabic $arabic"
+                    runComposeUiTest {
+                        setContent {
+                            CompositionLocalProvider(LocalDensity provides Density(1f, scale), LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = arabic), reduceMotion = true) {
+                                    val state = state(Setup(width, height, scale, arabic))
+                                    Box(Modifier.width(width.dp).heightIn(max = height.dp)) {
+                                        MapLegend(state.property!!, state.scale!!, state.window, discoverStrings(thisYear = 2026), { info, m -> DefaultInfoButton(info, m) }, daily = true, simple = false)
+                                    }
+                                }
+                            }
+                        }
+                        waitForIdle()
+                        val pixels = onNode(SemanticsMatcher("folded legend") { it.name.contains(WHOLE_LEGEND) && SemanticsActions.OnClick in it.config }).captureToImage().toPixelMap()
+                        assertTrue(pixels.height in 48..height, "the legend is ${pixels.height} high, $case")
+                        val bar = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels[x, y] == steps.first() } }
+                        assertEquals(8, bar.size, "rows of the colours, $case")
+                        assertTrue(bar.last() < pixels.height - 2, "the colours end at ${bar.last()} of ${pixels.height}, $case")
+                        // The label is the only dark ink over the colours, away from the border of the card.
+                        val ink = (1 until bar.first()).filter { y -> (20 until pixels.width - 20).any { x -> pixels[x, y].run { red + green + blue } < 1f } }
+                        assertTrue(ink.isNotEmpty() && ink.first() >= 3, "the label starts at ${ink.firstOrNull()}, $case")
+                    }
+                }
+            }
+        }
     }
 
     @Test

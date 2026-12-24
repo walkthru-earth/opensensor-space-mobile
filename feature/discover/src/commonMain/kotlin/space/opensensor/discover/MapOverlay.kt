@@ -106,6 +106,7 @@ import space.opensensor.family.air.rangeOf
 import space.opensensor.family.air.who
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.map.Place
+import space.opensensor.map.PlaceMatchHeight
 import space.opensensor.map.PlaceSearchField
 import space.opensensor.publicfeed.CellScale
 import space.opensensor.publicfeed.FeedProperty
@@ -124,9 +125,8 @@ private val LEGEND_MAX = 270.dp
 // What the credit always leaves for a folded legend beside it on a phone on its side.
 private val LEGEND_MIN = 96.dp
 
-// The credit on its own row, and one matching place under the search field with its gap.
+// The credit on its own row.
 private val CREDIT_ROW = FloatingControl.Size + FloatingControl.MinSpacing
-private val MATCH_ROW = FloatingControl.Size + FloatingControl.Inset
 
 // The insets of the overlay, above its controls and between them and the sheet.
 private val OVERLAY_INSETS = FloatingControl.Inset + FloatingControl.MinSpacing
@@ -146,7 +146,7 @@ private fun searchField(line: Dp): Dp = (line + 32.dp).coerceAtLeast(56.dp)
  */
 internal fun peekHeight(height: Dp, fontScale: Float, top: Dp, searching: Boolean): Dp {
     val rest = (height - 240.dp - 20.dp * fontScale).coerceIn(MinTouchTarget, PEEK_HEIGHT)
-    val search = if (searching) searchField(24.dp * fontScale) + MATCH_ROW + FloatingControl.MinSpacing else 0.dp
+    val search = if (searching) searchField(24.dp * fontScale) + PlaceMatchHeight + FloatingControl.MinSpacing else 0.dp
     return minOf(rest, height - top - OVERLAY_INSETS - FloatingControl.Size - search).coerceAtLeast(0.dp)
 }
 
@@ -364,7 +364,7 @@ private class OverlayPolicy(
         // The search and the credit end above the keyboard, the rest stays where it is, behind it.
         val free = if (field == null) height else (height + peek.roundToPx() - keyboard()).coerceIn(minOf(size, height), height)
         val raised = free < height
-        val beside = field != null && field.roundToPx() + MATCH_ROW.roundToPx() + creditRow > free
+        val beside = field != null && field.roundToPx() + PlaceMatchHeight.roundToPx() + creditRow > free
         // The map's own credit folds only where the row cannot hold it.
         val creditSpace = if (beside) room - gap - SEARCH_LEAST.roundToPx() else room
         val folds = foldedLeast != null && creditLeast.roundToPx() > creditSpace
@@ -710,9 +710,10 @@ private fun LegendCard(
                 val fold = whole > constraints.maxHeight
                 folded = fold
                 if (fold) {
-                    val name = labelText.measure(inner)
                     val bar = colors.measure(inner)
                     val inset = FloatingControl.Inset.roundToPx()
+                    // The label shrinks to what the height leaves it, so large text is never cut.
+                    val name = labelText.measure(inner.copy(maxHeight = (constraints.maxHeight - bar.height - 3 * inset).coerceAtLeast(0)))
                     val content = name.height + inset + bar.height
                     val height = maxOf(FloatingControl.Size.roundToPx(), content + 2 * inset)
                     layout(constraints.maxWidth, height) {

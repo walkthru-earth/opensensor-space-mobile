@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,7 +121,7 @@ fun PlaceSearchField(
         }
         if (query.isNotBlank() && index != null) {
             FloatingSurface(Modifier.whereOneFits().padding(top = FloatingControl.Inset).fillMaxWidth()) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = FloatingControl.Inset)) {
                     if (results.isEmpty()) {
                         noMatches(stringResource(Res.string.map_no_places))
                     }
@@ -145,8 +146,14 @@ fun PlaceSearchField(
     }
 }
 
+/**
+ * How high one match under the open field is, a whole touch target with the gap over the matches and
+ * the inset of their list. With less left, [PlaceSearchField] shows no match.
+ */
+val PlaceMatchHeight: Dp = FloatingControl.Size + FloatingControl.Inset * 2
+
 /** Drops the matches where not even one touch target of them fits under the field. */
 private fun Modifier.whereOneFits(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    if (constraints.maxHeight < FloatingControl.Size.roundToPx()) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    if (constraints.maxHeight < PlaceMatchHeight.roundToPx()) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
