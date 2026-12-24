@@ -11,13 +11,15 @@ name: verify
 
 # Pull requests run on `pull_request` only. Pushing a PR branch used to start a second, identical
 # run, and macOS runners are the scarce ones. Branches without a PR can run it by hand.
-# Changes that only touch docs or Markdown skip the gate.
+# Changes that only touch docs or Markdown skip the gate, except the files at the end of `paths`. The last
+# filter that matches decides. Tests read the privacy policy, and composeResources ships in the apps.
+# Both lists stay the same. The pre-push hook reads them too (tools/docs_only_push.py).
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
   workflow_dispatch:
 
 permissions:
@@ -61,6 +63,8 @@ jobs:
       - run: pre-commit run --all-files --show-diff-on-failure
       - name: Self test the iOS runner retry rule
         run: python3 -I tools/retry_unstarted_ios.py --self-test
+      - name: Self test the pre-push rule for documents
+        run: python3 -I tools/docs_only_push.py --self-test
       - name: Self test the simulator boot
         run: python3 -I tools/boot_simulator.py --self-test
       - name: Self test the APK and AAB checks

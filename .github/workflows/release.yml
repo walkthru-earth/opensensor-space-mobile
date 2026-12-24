@@ -25,7 +25,8 @@
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: release
 
-# A push to main that only touches docs or Markdown builds nothing, as in verify.yml. GitHub does not
+# A push to main that only touches docs or Markdown builds nothing. verify.yml still tests the few of them
+# that ship in the app, which then reach `latest` with the next build. GitHub does not
 # apply path filters to tag pushes, so every `v*` tag still publishes. The rolling tag guard below
 # still publishes a code build when main is ahead of it by such skipped commits only.
 on:
