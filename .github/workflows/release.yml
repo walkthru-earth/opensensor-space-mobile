@@ -2,7 +2,9 @@
 #
 # - Every push to `main` refreshes ONE rolling pre-release tagged `latest` (tag moved to the commit,
 #   assets replaced after upload), so the newest build is at .../releases/tag/latest.
-# - A `v*` tag (e.g. `v1.2.0`) publishes a proper, permanent release with the same assets.
+# - A `v*` tag (e.g. `v1.2.0`) publishes a proper, permanent release with the same assets plus the app
+#   bundle (AAB) for Google Play, built from the same commit with the same key. The tag is three whole
+#   numbers, since the App Store takes no other version.
 #
 # verify.yml tests every main push that builds here, so a push build runs only what the APK needs. A run
 # by hand may be on a commit without a verify run (a docs push), so it runs the full `verify`. A `v*` tag
@@ -18,7 +20,7 @@
 #
 # Least privilege. The `build` job builds and signs with a read-only token and a read-only Gradle
 # cache, then hands dist/ to the `publish` job, the only one allowed to write tags and releases. That
-# job also signs the build provenance of the APK (gh attestation verify).
+# job also signs the build provenance of the APK and the AAB (gh attestation verify).
 # The release APK is minified by R8, so mapping.txt is required and published gzipped for retrace.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: release
@@ -50,6 +52,13 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
       tag: ${{ steps.meta.outputs.tag }}
       version_name: ${{ steps.meta.outputs.version_name }}
+    env:
+      APK: app/build/outputs/apk/release/app-release.apk
+      AAB: app/build/outputs/bundle/release/app-release.aab
+      # What the scans below read. Only a tag builds the AAB.
+      BUILDS: >-
+        app/build/outputs/apk/release/app-release.apk
+        ${{ startsWith(github.ref, 'refs/tags/v') && 'app/build/outputs/bundle/release/app-release.aab' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,6 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::A release tag is v and three whole numbers, such as v1.2.0"
+              exit 1
+            fi
             {
               echo "channel=tag"
               echo "tag=${GITHUB_REF_NAME}"
@@ -153,7 +166,7 @@ jobs:
           echo "file=$keystore" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=$actual" >> "$GITHUB_OUTPUT"
 
-      - name: Build the release APK, after the full verification suite unless main was pushed
+      - name: Build the release APK, and the AAB on a tag, after the full verification suite unless main was pushed
         shell: bash
         env:
           CHANNEL: ${{ steps.meta.outputs.channel }}
@@ -170,9 +183,10 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$CHANNEL" = rolling ]; then
             tasks=(:app:checkNoDemoShipped :app:assembleRelease)
           fi
-          # A tagged APK can go to a store, so it needs the public privacy policy address. Rolling never does.
+          # A tagged build can go to a store, so it needs the public privacy policy address and also makes
+          # the AAB. Rolling never does. One Gradle run shares R8, so the APK and AAB have one mapping.
           if [ "$CHANNEL" = tag ]; then
-            tasks=(:app:checkStorePrivacyPolicy "${tasks[@]}")
+            tasks=(:app:checkStorePrivacyPolicy "${tasks[@]}" :app:bundleRelease)
           fi
           # Maven may redirect a Kotlin compiler artifact to a GitHub release asset.
           # Gradle itself retries dependency downloads on 408, 429 and 5xx (gradle.properties). This loop
@@ -206,7 +220,7 @@ jobs:
           set -euo pipefail
           build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           test -n "$build_tools"
-          "$build_tools/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk | tee "${RUNNER_TEMP}/apksigner.txt"
+          "$build_tools/apksigner" verify --verbose --print-certs "$APK" | tee "${RUNNER_TEMP}/apksigner.txt"
           # New build-tools label scheme-specific certificates as "V2 Signer:";
           # earlier versions use "Signer #1". Accept only explicit certificate digests,
           # exactly one signer, and one unique SHA-256 fingerprint across schemes.
@@ -217,26 +231,73 @@ jobs:
             exit 1
           fi
 
-      - name: Check the APK native ABIs
+      # An AAB is a signed jar, which apksigner does not read.
+      - name: Verify the built AAB signer
+        if: steps.meta.outputs.channel == 'tag'
         shell: bash
-        run: python3 tools/check_apk_abis.py app/build/outputs/apk/release/app-release.apk
+        env:
+          EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
+        run: |
+          set -euo pipefail
+          # With -strict the exit code is a sum of flags. 4 is the self-signed certificate, which every
+          # Android key has. It also covers a certificate out of its dates, so those are checked below.
+          # Any other flag stops the release, such as 16 for an entry nobody signed.
+          status=0
+          jarsigner -verify -strict "$AAB" > "${RUNNER_TEMP}/jarsigner.txt" || status=$?
+          cat "${RUNNER_TEMP}/jarsigner.txt"
+          if [ $((status & ~4)) -ne 0 ] || ! grep -q '^jar verified' "${RUNNER_TEMP}/jarsigner.txt"; then
+            echo "::error::Built AAB is not fully signed, jarsigner exit code $status"
+            exit 1
+          fi
+          actual=$(keytool -printcert -jarfile "$AAB" | sed -nE 's/^[[:space:]]*SHA256: ([[:xdigit:]:]+)$/\1/p' | tr -d ':' | sort -u)
+          if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Built AAB signer does not match the validated release certificate"
+            exit 1
+          fi
+          # The certificate is its own trust anchor here, so this checks its start and end dates.
+          keytool -printcert -rfc -jarfile "$AAB" | openssl x509 -out "${RUNNER_TEMP}/aab-signer.pem"
+          if ! openssl verify -partial_chain -CAfile "${RUNNER_TEMP}/aab-signer.pem" "${RUNNER_TEMP}/aab-signer.pem"; then
+            echo "::error::The signing certificate of the AAB is expired or not yet valid, $(openssl x509 -in "${RUNNER_TEMP}/aab-signer.pem" -noout -startdate -enddate | paste -sd ' ' -)"
+            exit 1
+          fi
+
+      - name: Check the native ABIs and 16 KB page alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -ra builds <<< "$BUILDS"
+          python3 tools/check_apk_abis.py "${builds[@]}"
+          python3 tools/check_page_size.py "${builds[@]}"
+
+      # The AAB has the same merged manifest.
+      - name: Check the release APK requires no new device feature
+        shell: bash
+        run: python3 tools/check_required_features.py "$APK"
 
       # The demo sensor is debug only (#310). Its classes and addresses must be in neither the dex nor the R8 mapping.
-      - name: Check the release APK has no demo sensor
+      - name: Check the release build has no demo sensor and no public readings
         shell: bash
-        run: python3 tools/check_no_demo.py app/build/outputs/apk/release/app-release.apk --mapping app/build/outputs/mapping/release/mapping.txt
-
-      - name: Check the release APK bundles no public readings
-        shell: bash
-        run: python3 tools/check_no_cells_feed.py app/build/outputs/apk/release/app-release.apk
+        run: |
+          set -euo pipefail
+          read -ra builds <<< "$BUILDS"
+          for build in "${builds[@]}"; do
+            python3 tools/check_no_demo.py "$build" --mapping app/build/outputs/mapping/release/mapping.txt
+            python3 tools/check_no_cells_feed.py "$build"
+          done
 
       - name: Name and checksum the artifacts
         id: files
         shell: bash
+        env:
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/opensensor-space-${{ steps.meta.outputs.version_name }}-universal.apk"
+          cp "$APK" "dist/opensensor-space-$VERSION_NAME-universal.apk"
+          if [ "$CHANNEL" = tag ]; then
+            cp "$AAB" "dist/opensensor-space-$VERSION_NAME.aab"
+          fi
           # R8 is on for release, so a missing mapping means the build is not what we expect.
           # gzip -n leaves out the name and time, so the same mapping gives the same bytes.
           mapping=app/build/outputs/mapping/release/mapping.txt
@@ -244,7 +305,7 @@ jobs:
             echo "::error::R8 mapping $mapping is missing or empty"
             exit 1
           fi
-          gzip -9 -n -c "$mapping" > "dist/mapping-${{ steps.meta.outputs.version_name }}.txt.gz"
+          gzip -9 -n -c "$mapping" > "dist/mapping-$VERSION_NAME.txt.gz"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           ls -l dist
 
@@ -262,20 +323,23 @@ jobs:
             if [ "${{ steps.meta.outputs.channel }}" = "rolling" ]; then
               echo "_Rolling build: this release is replaced on every push to \`main\`._"
               echo
+            else
+              echo "The \`.aab\` is the same build for Google Play. A phone cannot install it, so take the APK."
+              echo
             fi
             echo "### iOS"
             echo "The iOS app shares the protocol and sensor rules with Android. It shows Bluetooth live readings, finds sensors with Bonjour, collects verified archives from several sensors over authenticated Wi-Fi, and exports Parquet files through the Files app."
             echo "Host, simulator and build checks cover these features. Qualification on a real iPhone (Wi-Fi collection, background recovery and export) is still pending, so treat iOS as a preview."
             echo "Xcode 27 validation builds an unsigned ARM64 simulator app. The device Release build is checked every night and before a versioned release."
             echo "Download the simulator app ZIP from a successful [verify workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/verify.yml) for this commit. It runs in Xcode's iOS Simulator; it cannot be installed on an iPhone."
-            echo "Signed iPhone/TestFlight distribution is not available yet. See the [iOS build and release guide](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/build-and-release.md#later-ios-release-start-with-testflight)."
+            echo "Signed iPhone/TestFlight distribution is not available yet. See the [iOS build and release guide](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/build-and-release.md#ios-archive)."
             echo
             echo "### Changes"
             prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
             if [ -n "$prev" ]; then git log --format='- %s (%h)' "$prev..HEAD" | head -50; else git log --format='- %s (%h)' -n 20; fi
           } > dist/NOTES.md
 
-      - name: Keep the APK as a workflow artifact too
+      - name: Keep the build as a workflow artifact too
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opensensor-space-${{ steps.meta.outputs.version_name }}
@@ -283,8 +347,12 @@ jobs:
           retention-days: 14   # the organisation maximum
 
   ios-device-release:
+    needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ios-device-release.yml
+    with:
+      version: ${{ needs.build.outputs.version_name }}
+      build_number: ${{ github.run_number }}
 
   publish:
     needs: [build, ios-device-release]
@@ -334,13 +402,15 @@ jobs:
             }
             core.setOutput('publish', 'true');
 
-      # Only an APK that publishes is attested, and before anything public moves, so a signing failure
+      # Only a build that publishes is attested, and before anything public moves, so a signing failure
       # leaves the tag and the release as they were.
-      - name: Attest the APK build provenance
+      - name: Attest the build provenance
         if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*.apk
+          subject-path: |
+            dist/*.apk
+            dist/*.aab
 
       - name: Move the rolling tag to the checked commit
         if: steps.rolling.outputs.publish == 'true'
@@ -377,6 +447,7 @@ jobs:
           body_path: dist/NOTES.md
           files: |
             dist/*.apk
+            dist/*.aab
             dist/SHA256SUMS.txt
             dist/mapping-*.txt.gz
           fail_on_unmatched_files: false

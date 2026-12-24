@@ -3,6 +3,7 @@ package space.opensensor.map
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,12 @@ internal actual fun rememberApproximateLocationAccess(): RuntimeAccess {
         ),
     )
     return access
+}
+
+@Composable
+internal actual fun hasLocationService(): Boolean {
+    val context = LocalContext.current
+    return remember(context) { context.getSystemService(LocationManager::class.java) != null }
 }
 
 private const val COARSE = Manifest.permission.ACCESS_COARSE_LOCATION

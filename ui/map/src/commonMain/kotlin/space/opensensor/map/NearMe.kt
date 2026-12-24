@@ -68,6 +68,10 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 internal expect fun rememberApproximateLocationAccess(): RuntimeAccess
 
+/** False on a device without a location service. The library's provider would crash there. */
+@Composable
+internal expect fun hasLocationService(): Boolean
+
 /**
  * "Near me" for one map session, from [rememberNearMe]. Its location stays null until the user taps
  * and grants, so no location provider exists before that. The fix only draws the puck
@@ -98,7 +102,7 @@ fun rememberNearMe(): NearMe {
     val access = rememberApproximateLocationAccess()
     var active by remember { mutableStateOf(false) }
     var recenter by remember { mutableIntStateOf(0) }
-    val location = if (active) rememberLocationState(provider = rememberDefaultLocationProvider(), request = NEAR_ME_REQUEST) else null
+    val location = if (active && hasLocationService()) rememberLocationState(provider = rememberDefaultLocationProvider(), request = NEAR_ME_REQUEST) else null
     return NearMe(location, recenter, access) {
         if (active) {
             recenter++
@@ -157,8 +161,9 @@ fun NearMeButton(
     val latestTarget by rememberUpdatedState(target)
     LaunchedEffect(nearMe.recenter, location) {
         missed = false
-        if (nearMe.recenter == 0 || location == null) return@LaunchedEffect
-        val fix = withTimeoutOrNull(NEAR_ME_WAIT) { snapshotFlow { location.lastLocation }.filterNotNull().first() }
+        if (nearMe.recenter == 0) return@LaunchedEffect
+        // A granted tap has no location only without a location service, which is a miss at once.
+        val fix = location?.let { withTimeoutOrNull(NEAR_ME_WAIT) { snapshotFlow { it.lastLocation }.filterNotNull().first() } }
         if (fix == null) {
             missed = true
             return@LaunchedEffect
