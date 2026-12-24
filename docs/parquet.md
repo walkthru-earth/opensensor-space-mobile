@@ -11,13 +11,12 @@
 Kotlin DataFrame cannot read Parquet on Android (`dataframe-arrow` needs Arrow's native Dataset
 JNI, no Android build) and boxes values; DuckDB for Android is an experimental self-build (Swift is
 official). Settled, do not re-research (evaluation §1). No Parquet library exists for Kotlin/Native
-either, so the same reader serves iOS. Only the requested column chunks are read (3 of 77 for a PM2.5
-chart), one positional range read per chunk. Pages decode in one pass straight into
+either, so the same reader serves iOS. Only the requested column chunks are read, one positional range read per chunk. Pages decode in one pass straight into
 their final slot of an `IntArray`/`LongArray`/`FloatArray`/`DoubleArray`/binary column with a validity
 mask (`PrimitiveColumn`, or `ColumnValues` through `ParquetFile`), no per-row objects and no
 intermediate per-page arrays. Thrift field and list headers are packed value classes, so parsing a
-footer or page header allocates no header objects. All 881 columns of the device/v3 fixtures decode
-byte-identically to PyArrow, on the JVM and on the iOS simulator. `RealArchiveTest` reads every real
+footer or page header allocates no header objects. Every column of the device/v3 fixtures decodes
+to the same values as PyArrow, on the JVM and on the iOS simulator. `RealArchiveTest` reads every real
 archive file when the firmware repo is a sibling.
 
 ## Portability and storage
@@ -264,7 +263,7 @@ files are unchanged; import UI and map are separate decisions (D4/D5).
 
 | Set | Files | Made by | Oracle |
 | --- | --- | --- | --- |
-| `parquet/device/` | 11 real `AQ-6b40` files: v1 (73 col) and v2 (77 col), UNCOMPRESSED and LZ4, dated and unsynced, 1–90 rows; plus the board's first two **firmware-v6** files (`v3-board-2rg-105rows` 2026-09-17 09:42–09:59Z, 90+15 rows, SHA-256 `1a06e93b…f3cf`; `v3-board-2rg-180rows`, full 1800 s window, 2×90, SHA-256 `a8ceaebe…`) | copied by `make_parquet_fixtures.py`; board files fetched over serial by the firmware-side session | `expected.json` from PyArrow: footer facts, per-row-group statistics decoded from raw bytes, per-column null count / first / last / min / max / sum |
+| `parquet/device/` | 11 real `AQ-6b40` files. Nine are v1 (73 col) and v2 (77 col), UNCOMPRESSED and LZ4, dated and unsynced, 1–90 rows. Two are the board's first **firmware-v6** files (`v3-board-2rg-105rows` 2026-09-17 09:42–09:59Z, 90+15 rows, SHA-256 `1a06e93b…f3cf`; `v3-board-2rg-180rows`, full 1800 s window, 2×90, SHA-256 `a8ceaebe…`) | copied by `make_parquet_fixtures.py`; board files fetched over serial by the firmware-side session | `expected.json` from PyArrow: footer facts, per-row-group statistics decoded from raw bytes, per-column null count / first / last / min / max / sum |
 | `parquet/v3/` | 12 firmware writer fixtures (up to 8 row groups, statistics, `TIMESTAMP(NANOS, UTC)`) | the firmware's own fixture writers, compiled by the script | same `expected.json` |
 | `geoparquet/pyarrow/` + `duckdb/` | 20 files: PyArrow 25 `{none,snappy,gzip,zstd} × {plain,dict} × {page v1,v2}` + native-only + multipage; DuckDB 1.5.5 `GEOPARQUET_VERSION 'V1'` and `'V2'` | `make_geoparquet_fixtures.py` (PyArrow + DuckDB) | `expected.json`; decoded cell-for-cell |
 | `parquet/discover/` | `cells-24h-res7-pageindex.parquet`, one file of the hourly cells layout (190 rows, one row group sorted by `h3_index`, 16-row pages, page index) | `tools/discover-fixture/make_hourly_fixture.py` (PyArrow 25.0.1) | per-page `h3_index` bounds and null counts from PyArrow in `PageIndexTest` |
