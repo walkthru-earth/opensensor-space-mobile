@@ -1,15 +1,18 @@
 package space.opensensor.data.archive
 
 import androidx.room.useWriterConnection
+import androidx.sqlite.SQLiteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.archive.PrunedFile
+import space.opensensor.archive.PrunedFiles
 import space.opensensor.data.history.LegacyFileCleanup
 import space.opensensor.data.history.UtcColumns
 import space.opensensor.data.history.parquet.ByteArrayReader
@@ -24,10 +27,12 @@ import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.data.local.database.deleteTempDir
 import space.opensensor.data.local.database.fileAppDatabase
+import space.opensensor.data.local.database.isDiskFull
 import space.opensensor.data.local.database.newTempDir
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.storage.DatabaseState
 import space.opensensor.storage.StorageEntry
+import space.opensensor.storage.StorageException
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.StorageTree
@@ -91,6 +96,54 @@ class RemovalOnFullDiskTest {
         }
     }
 
+    /** An error as the bundled driver throws it. The outer message survives the Android stub of host tests. */
+    private fun sqliteError(code: Int, cause: Throwable = SQLiteException("x")) = IllegalStateException("Error code: $code, message: x", cause)
+
+    @Test
+    fun onlyAClearSignOfAFullDiskDeletesTheFileBeforeItsMark() = runTest {
+        val file = oldFile()
+        val unclear = (listOf(1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26) + listOf(778, 4874, 2067, 1032)).associate { "code $it" to sqliteError(it) } +
+            mapOf(
+                "no code" to IllegalStateException("x", SQLiteException("x")),
+                "damage under a full disk" to sqliteError(13, sqliteError(11)),
+                "another storage error" to StorageException("cannot write"),
+                "no database error" to IllegalStateException("closed"),
+            )
+        val clear = mapOf(
+            "code 13" to sqliteError(13),
+            "code 13 below another error" to IllegalStateException("wrapped", sqliteError(13)),
+            "the system's own error" to IllegalStateException("write failed: ENOSPC (No space left on device)"),
+        )
+        for (free in listOf(0L, Long.MAX_VALUE)) {
+            val gate = databaseGate(db, path, { free }, {})
+            val index = RoomArchiveIndex(GatedDaos(db, gate).archivedFiles)
+            for ((kind, error) in unclear + clear) {
+                val disk = Disk(key, file)
+                index.put(ArchiveRecord(thing, key.name, file.size.toLong(), 1, "s", 1, "dev"))
+                val marks = ArrayList<PrunedFile>()
+                val pruned = object : PrunedFiles by RoomPrunedFiles(GatedDaos(db, gate).prunedFiles) {
+                    override suspend fun put(file: PrunedFile) = gate.write { if (disk.full) throw error else marks += file }
+                }
+                val report = cleanup(disk, index, pruned).let { it.remove(it.plan()) }
+                val case = "$kind with $free bytes free"
+                assertEquals(kind in clear, report.removed == 1, case)
+                assertEquals(kind !in clear, disk.full, case)
+                assertEquals(kind !in clear, index.get(key) != null, case)
+                assertEquals(kind in clear, marks.isNotEmpty(), case)
+            }
+        }
+    }
+
+    private fun cleanup(disk: Disk, index: ArchiveIndex, pruned: PrunedFiles) = LegacyFileCleanup(
+        disk,
+        index,
+        StorageRoots(mapOf(StorageRole.Archive to "/archive")),
+        disk,
+        DeviceCoordinator(pruned),
+        Dispatchers.Default,
+        isDiskFull = ::isDiskFull,
+    )
+
     @Test
     fun removingARecordingFreesTheSpaceItsOwnMarkNeeds() = runTest {
         val file = oldFile()
@@ -113,21 +166,18 @@ class RemovalOnFullDiskTest {
         }
         assertFails { room.put(PrunedFile(thing, key.name, file.size.toLong(), 1, 1)) }
         // Deleting the file is what gives the database its pages back.
-        val pruned = object : space.opensensor.archive.PrunedFiles by room {
+        val pruned = object : PrunedFiles by room {
             override suspend fun put(file: PrunedFile) {
                 if (!disk.full) limitPages(1L shl 30)
-                room.put(file)
+                try {
+                    room.put(file)
+                } catch (e: Exception) {
+                    // The Android stub of host tests drops SQLite's message. iOS runs with the real one.
+                    throw if (e.message == null) sqliteError(13) else e
+                }
             }
         }
-        val cleanup = LegacyFileCleanup(
-            disk,
-            index,
-            StorageRoots(mapOf(StorageRole.Archive to "/archive")),
-            disk,
-            DeviceCoordinator(pruned),
-            Dispatchers.Default,
-            isFull = gate::isFull,
-        )
+        val cleanup = cleanup(disk, index, pruned)
 
         val report = cleanup.remove(cleanup.plan())
         assertEquals(1, report.removed, "$report after $marks marks")

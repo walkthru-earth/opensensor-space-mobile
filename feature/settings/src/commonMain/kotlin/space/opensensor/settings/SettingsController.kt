@@ -43,6 +43,11 @@ class SettingsController(
     private val _clearing = MutableStateFlow(false)
     val clearing: StateFlow<Boolean> = _clearing.asStateFlow()
 
+    private val _notCleared = MutableStateFlow<StorageClear?>(null)
+
+    /** The clear that failed last. Its row says so beside the size that is really there. */
+    val notCleared: StateFlow<StorageClear?> = _notCleared.asStateFlow()
+
     val hasStorage: Boolean get() = storage != null
 
     /** Whether the card offers the old and removed files. */
@@ -58,25 +63,26 @@ class SettingsController(
         scope.launch { measure(controls) }
     }
 
-    fun clearHistoryCache() = clear { it.clearHistoryCache() }
+    fun clearHistoryCache() = clear(StorageClear.HISTORY_CACHE) { it.clearHistoryCache() }
 
-    fun clearMapCache() = clear { it.clearMapCache() }
+    fun clearMapCache() = clear(StorageClear.MAP_CACHE) { it.clearMapCache() }
 
     /** Lets the next sync download the removed files again, after the user confirmed. */
-    fun downloadRemovedAgain() = clear { it.downloadRemovedAgain() }
+    fun downloadRemovedAgain() = clear(StorageClear.REMOVED_FILES) { it.downloadRemovedAgain() }
 
-    private fun clear(action: suspend (StorageControls) -> Unit) {
+    private fun clear(what: StorageClear, action: suspend (StorageControls) -> Unit) {
         val controls = storage ?: return
         if (_clearing.value) return
         _clearing.value = true
         scope.launch {
             try {
                 action(controls)
+                _notCleared.value = null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // A cache that could not be cleared keeps its size, the card shows it as it is.
                 log("settings: clear failed: ${e::class.simpleName}")
+                _notCleared.value = what
             } finally {
                 _clearing.value = false
                 measure(controls)
@@ -204,6 +210,9 @@ class SettingsController(
         save(SettingChoice.UNITS) { repository.setUnitSystem(system) }
     }
 }
+
+/** What the Storage card clears. */
+enum class StorageClear { HISTORY_CACHE, MAP_CACHE, REMOVED_FILES }
 
 /** The choices [SettingsController] saves. */
 enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS }

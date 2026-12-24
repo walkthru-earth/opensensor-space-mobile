@@ -453,7 +453,8 @@ synced" receipt is the `archived_file` record (`ArchiveRecord` behind the `Archi
 ports have no file delete. A verified copy is removed only when the user removes old format files in
 Settings (`LegacyFileCleanup`, [parquet](parquet.md#removing-old-files-from-the-phone)), never by sync or the janitor (audit C, B6).
 Each removal leaves a `PrunedFiles` record, so sync does not download the file again while the
-device lists it at the same size. The record comes first. On a full phone where it does not fit, the file goes
+device lists it at the same size. The record comes first. Only when that write itself says the disk
+is full (`isDiskFull`, SQLite code 13 or the system's no space error, never little free space alone), the file goes
 first and the record follows into the space it left, at once or at the end of the run. When it still does not fit,
 the sensor offers the file again (`RemovalOnFullDiskTest`). A whole LIST that no longer names the file drops the record, and
 so does Download again.

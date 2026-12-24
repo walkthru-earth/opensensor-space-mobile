@@ -113,7 +113,8 @@ old format files and the removed files (`SettingsController.savedSensorsOpen`). 
 until the database opens (`DatabaseProblemTest`). A save that fails for space, or a busy
 database, never shows this message (`docs/data-model.md`). A choice in
 Settings, Auto-sync or wake when nearby that cannot be saved shows its stored value again, with the one line
-`setting_not_saved`. The name in Add sensor shows the same line and stays on its page.
+`setting_not_saved`. The name in Add sensor shows the same line and stays on its page. A cache that
+could not be cleared says so under its row, with the size that is there.
 
 ## Detail levels (`DetailLevel`, DataStore)
 

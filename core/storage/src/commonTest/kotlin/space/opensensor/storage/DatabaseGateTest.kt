@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -248,5 +249,22 @@ class DatabaseGateTest {
         assertTrue(gate.tryOpen(), "a person does not wait for the pause")
         runCurrent()
         assertEquals(0, coroutineContext.job.children.count { it.isActive })
+    }
+
+    @Test
+    fun aReaderThatArrivesAsTheOpenFailsStartsNoOther() = runTest(dispatcher) {
+        val hold = CompletableDeferred<Unit>()
+        opening = { hold.await() }
+        launch { gate.tryOpen() }
+        runCurrent()
+        // The open fails first in the queue. The reader saw it running, and gets its turn right after.
+        hold.complete(Unit)
+        var refused = false
+        launch(UnconfinedTestDispatcher(testScheduler)) { refused = !gate.attemptRead {} }
+        assertEquals(DatabaseState.Opening, gate.state.value)
+        runCurrent()
+        assertTrue(refused)
+        assertEquals(listOf(false), opens)
+        assertEquals(failed, gate.state.value)
     }
 }

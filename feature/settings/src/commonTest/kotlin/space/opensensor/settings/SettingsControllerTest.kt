@@ -151,6 +151,23 @@ class SettingsControllerTest {
     }
 
     @Test
+    fun aClearThatFailsSaysSoWithTheSizeThatIsReallyThere() = runTest(UnconfinedTestDispatcher()) {
+        val storage = FakeStorage()
+        val controller = SettingsController(backgroundScope, SettingsRepository(MemoryStore()), storage)
+        storage.failClear = true
+        storage.usage = storage.usage.copy(mapCacheBytes = 17)
+        controller.clearMapCache()
+        assertEquals(StorageClear.MAP_CACHE, controller.notCleared.value)
+        assertEquals(17, controller.storageUsage.value?.mapCacheBytes)
+        controller.clearHistoryCache()
+        assertEquals(StorageClear.HISTORY_CACHE, controller.notCleared.value)
+        storage.failClear = false
+        controller.clearMapCache()
+        assertNull(controller.notCleared.value)
+        assertEquals(0, controller.storageUsage.value?.mapCacheBytes)
+    }
+
+    @Test
     fun noStorageControlsHidesTheCard() = runTest {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val controller = SettingsController(scope, SettingsRepository(MemoryStore()))

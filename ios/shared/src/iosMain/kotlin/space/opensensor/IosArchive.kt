@@ -38,6 +38,7 @@ import space.opensensor.data.history.TemplateRederive
 import space.opensensor.data.history.UtcDayRange
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpochDao
+import space.opensensor.data.local.database.isDiskFull
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.ListCursors
 import space.opensensor.data.sync.StorageJanitor
@@ -273,7 +274,7 @@ internal object IosArchive {
             io = Dispatchers.IO,
             afterRemoval = { deriver.deriveStale() },
             log = ::println,
-            isFull = gate::isFull,
+            isDiskFull = ::isDiskFull,
         )
     }
 

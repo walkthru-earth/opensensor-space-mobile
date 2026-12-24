@@ -91,6 +91,7 @@ import space.opensensor.settings.resources.storage_clear_named
 import space.opensensor.settings.resources.storage_history_cache
 import space.opensensor.settings.resources.storage_map_cache
 import space.opensensor.settings.resources.storage_megabytes
+import space.opensensor.settings.resources.storage_not_cleared
 import space.opensensor.settings.resources.storage_old_files
 import space.opensensor.settings.resources.storage_old_files_all_dates
 import space.opensensor.settings.resources.storage_old_files_confirm_body
@@ -262,6 +263,7 @@ private fun PublicSensorsRow(on: Boolean, onChange: (Boolean) -> Unit) {
 private fun StorageCard(controller: SettingsController, infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit) {
     val usage by controller.storageUsage.collectAsState()
     val clearing by controller.clearing.collectAsState()
+    val notCleared by controller.notCleared.collectAsState()
     // Measured each time the card shows, so a sync or a clear elsewhere is reflected.
     val savedSensors by controller.savedSensorsOpen.collectAsState()
     LaunchedEffect(controller, savedSensors) { controller.refreshStorage() }
@@ -270,11 +272,14 @@ private fun StorageCard(controller: SettingsController, infoButton: @Composable 
         val sizes = usage ?: return@BrandCard
         StorageRow(stringResource(Res.string.storage_sensor_files), sizes.sensorFilesBytes)
         StorageRow(stringResource(Res.string.storage_history_cache), sizes.historyCacheBytes, !clearing, controller::clearHistoryCache)
+        if (notCleared == StorageClear.HISTORY_CACHE) Problem(stringResource(Res.string.storage_not_cleared))
         StorageRow(stringResource(Res.string.storage_map_cache), sizes.mapCacheBytes, !clearing, controller::clearMapCache)
+        if (notCleared == StorageClear.MAP_CACHE) Problem(stringResource(Res.string.storage_not_cleared))
         StorageRow(stringResource(Res.string.storage_temporary), sizes.temporaryBytes)
         if (savedSensors) {
             OldFilesRow(controller, !clearing, infoButton)
             RemovedFilesRow(controller, !clearing)
+            if (notCleared == StorageClear.REMOVED_FILES) NotSaved()
         }
         Caption(stringResource(Res.string.settings_storage_body), top = 4.dp)
     }
@@ -535,14 +540,18 @@ private fun About(appVersion: String, libraryList: suspend () -> String) {
     }
 }
 
-/** Under a control that shows its stored value again after a failed save. Read out when it appears. */
+/** Under a control that shows its stored value again after a failed save. */
 @Composable
-private fun NotSaved() {
+private fun NotSaved() = Problem(stringResource(SharedRes.string.setting_not_saved))
+
+/** One line under what failed, read out when it appears. */
+@Composable
+private fun Problem(text: String) {
     BodyText(
-        stringResource(SharedRes.string.setting_not_saved),
+        text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

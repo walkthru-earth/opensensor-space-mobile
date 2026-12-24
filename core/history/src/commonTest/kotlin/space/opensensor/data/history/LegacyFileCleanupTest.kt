@@ -215,7 +215,7 @@ class LegacyFileCleanupTest {
             Dispatchers.Unconfined,
             afterRemoval = afterRemoval ?: { rebuilt += it },
             nowEpochMs = { 42 },
-            isFull = { it is NoSpace },
+            isDiskFull = { it is NoSpace },
         )
         return Setup(store, index, tree, cleanup, rebuilt, coordinator, pruned)
     }

@@ -72,7 +72,7 @@ data class UtcDayRange(val fromEpochDay: Long, val toEpochDay: Long) {
  * archive never holds a record for a missing file. A delete that fails puts the record back and
  * drops the [PrunedFile].
  *
- * On a phone with no space left the mark may not fit ([isFull]). Then the file goes first and its
+ * On a phone with no space left the mark may not fit ([isDiskFull]). Then the file goes first and its
  * mark follows into the space it left, at once or at the end of the run. The same checks pass before,
  * so only a file the person chose is ever deleted.
  *
@@ -94,8 +94,8 @@ class LegacyFileCleanup(
     private val afterRemoval: suspend (Map<String, Set<Long>>) -> Unit = {},
     private val log: (String) -> Unit = {},
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    /** Whether an error of the index or of the marks means the phone has no space left. */
-    private val isFull: suspend (Throwable) -> Boolean = { false },
+    /** Whether a failed write of the index or of a mark says itself that the disk is full. In doubt false, which keeps the file. */
+    private val isDiskFull: (Throwable) -> Boolean = { false },
 ) {
     private val pruned: PrunedFiles get() = writers.pruned
 
@@ -252,7 +252,7 @@ class LegacyFileCleanup(
             throw e
         } catch (e: Exception) {
             log("old file cleanup: removed mark failed: ${e::class.simpleName}")
-            if (!isFull(e)) {
+            if (!isDiskFull(e)) {
                 restore(record)
                 return Outcome.Failed
             }

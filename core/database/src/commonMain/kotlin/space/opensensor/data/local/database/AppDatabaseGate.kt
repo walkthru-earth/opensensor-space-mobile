@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import space.opensensor.data.history.LegacyFileCleanup
 import space.opensensor.storage.DatabaseFailure
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
@@ -74,6 +75,17 @@ internal fun failureOf(e: Throwable, alsoFails: (Throwable) -> Boolean = { false
         causes(e).any { it is SQLiteException || alsoFails(it) } -> DatabaseFailure.OTHER
         else -> null
     }
+}
+
+/**
+ * True only when the failed write itself says the disk is full, by SQLite's code 13 and no other code, or
+ * by the system's no space error. [LegacyFileCleanup] deletes a file before its mark on this sign, so
+ * little free space, an unknown error or a mix of codes is never enough.
+ */
+fun isDiskFull(e: Throwable): Boolean {
+    val codes = sqliteCodes(e)
+    if (codes.isNotEmpty()) return codes.all { it == SQLITE_FULL }
+    return causes(e).any { "ENOSPC" in it.message.orEmpty() || "No space left on device" in it.message.orEmpty() }
 }
 
 private fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it.cause }.take(CAUSES)

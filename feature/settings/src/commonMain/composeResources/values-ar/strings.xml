@@ -35,6 +35,7 @@
     <string name="storage_megabytes">%1$s ميغابايت</string>
     <string name="storage_clear">مسح</string>
     <string name="storage_clear_named">مسح %1$s</string>
+    <string name="storage_not_cleared">لم يُمسح. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
     <string name="settings_storage_body">تُبنى الذاكرة المؤقتة من جديد تلقائيًا عند الحاجة. تبقى ملفات المستشعر ما لم تحذف الملفات ذات التنسيق القديم.</string>
     <string name="storage_old_files">ملفات بالتنسيق القديم</string>
     <string name="storage_old_files_find">بحث</string>

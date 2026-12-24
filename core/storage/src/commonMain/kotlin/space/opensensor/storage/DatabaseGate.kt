@@ -205,9 +205,6 @@ class DatabaseGate(
         false
     }
 
-    /** Whether [e] is a database error for want of space on the phone. */
-    suspend fun isFull(e: Throwable): Boolean = failureOf(e) == DatabaseFailure.OTHER && problemOf(e) == DatabaseProblem.STORAGE_FULL
-
     private suspend fun <T> guarded(block: suspend () -> T, onFailure: suspend (Exception, DatabaseFailure, seen: Int) -> Unit): T {
         if (_state.value == DatabaseState.Opening) tryOpen(first = true)
         if (_state.value != DatabaseState.Open) throw DatabaseNotOpenException()
