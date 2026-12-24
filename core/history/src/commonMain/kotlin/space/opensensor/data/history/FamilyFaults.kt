@@ -27,12 +27,13 @@ internal object FamilyFaults {
     }
 }
 
-/** [block], a call into a family's code, or [fallback] when it throws. A cancellation always passes. */
+/** [block], a call into a family's code, or [fallback] when it throws. A cancellation always passes, also a wrapped one, and so does an [Error]. */
 internal inline fun <T> familyCall(call: () -> String, fallback: T, block: () -> T): T = try {
     block()
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
+    (e.cause as? CancellationException)?.let { throw it }
     FamilyFaults.report(call(), e)
     fallback
 }

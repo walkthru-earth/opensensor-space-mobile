@@ -136,6 +136,8 @@ class StoredQcTest {
         assertFailsWith<CancellationException> { build(humidPm25Parquet(), RowChecks { listOf(stopped) }) }
         val spec = AirMetrics.PM25_CORRECTED.copy(formula = { _, _ -> throw CancellationException("stop") })
         assertFailsWith<CancellationException> { spec.valueOf(1.0, 50.0) }
+        val wrapped = AirMetrics.PM25_CORRECTED.copy(formula = { _, _ -> throw IllegalStateException("wrapped", CancellationException("stop")) })
+        assertFailsWith<CancellationException> { wrapped.valueOf(1.0, 50.0) }
     }
 
     @Test

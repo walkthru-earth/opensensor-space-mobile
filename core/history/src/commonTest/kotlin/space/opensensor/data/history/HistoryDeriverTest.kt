@@ -46,6 +46,7 @@ import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
  * The one deriver of both phones over an in-memory archive and the platform's real derived files.
@@ -339,6 +340,37 @@ class HistoryDeriverTest {
             assertEquals(plain, days.without("faulty_one"))
             val light = days.buckets.single { it.resolution == Resolution.DAY }.metrics
             assertEquals(light.getValue(LIGHT).n - 1, light.getValue("faulty_one").n)
+        }
+    }
+
+    /** An [Error], such as a full memory, is no fault of the family. The day stays open and the next pass builds it whole. */
+    @Test
+    fun anErrorInAFamilyPassesOnAndTheNextPassBuildsTheDay() = runTest {
+        val lines = mutableListOf<String>()
+        val before = FamilyFaults.log
+        FamilyFaults.log = { lines += it }
+        try {
+            for (inCheck in listOf(false, true)) {
+                var full = true
+                fun use() = if (full) throw Error("out of memory") else Unit
+                val family = if (inCheck) Faulty("full_check", flags = { use(); IntArray(it) }) else Faulty("full_formula", formula = { use(); it })
+                Metrics.install(listOf(AirFamily, family))
+                withRig(Rig()) {
+                    put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                    assertEquals("out of memory", assertFailsWith<Error> { deriver.deriveStale() }.message)
+                    assertTrue(days.rows.isEmpty())
+                    full = false
+                    assertEquals(1, deriver.deriveStale().daysRebuilt)
+                    val day = days.buckets.single { it.resolution == Resolution.DAY }.metrics
+                    assertEquals(day.getValue(LIGHT).n, day.getValue(family.derivedUnits.keys.single()).n)
+                    assertEquals(inCheck, dayFile(days.rows.single().epochDay).leaves.any { it.name == RowChecks.flagsColumn("full_check") })
+                    assertEquals(0, deriver.deriveStale().daysRebuilt)
+                }
+            }
+            assertEquals(emptyList<String>(), lines)
+        } finally {
+            FamilyFaults.log = before
+            AirFamily.install()
         }
     }
 
