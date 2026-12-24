@@ -248,9 +248,13 @@ an info button.
   Near me, the legend folds to its title and colours, and the time pill moves down beside the
   attribution. The folded legend is one button that opens its info sheet with the whole legend on top, and
   screen readers hear the whole legend either way. On its side a phone has one row on top and one
-  below. While the time pill is open and needs the legend's place, the legend steps aside.
-  `MapOverlayLayoutTest` checks 320 by 568 dp both ways at 100, 200 and 310 percent text, in English
-  and Arabic.
+  below. While the time pill is open and needs the place of the legend or a top control, that steps aside.
+- **Split screens.** A window too short even for that drops whole controls, always in this order. First
+  the feed label, and the chips take its place in the first row. Then the legend and the zoom pair, a
+  pinch still zooms. Last the first row with the search, the add button and the chips. The time pill,
+  Near me and the attribution always stay. What is dropped is hidden from screen readers too.
+  `MapOverlayLayoutTest` checks 320 by 568 dp both ways and split screens from 320 by 280 to 800 by
+  300 dp, at 100 to 310 percent text, in English and Arabic.
 - **Attribution.** "© OpenStreetMap" bottom right under the map controls, visible at launch. It collapses to an info
   button after the first pan or after 5 seconds, as the OSMF guidelines allow. It
   also shows "Data OpenAQ", which stays while the map is on screen and opens

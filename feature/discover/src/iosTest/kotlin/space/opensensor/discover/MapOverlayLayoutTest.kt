@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -32,6 +33,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import kotlinx.datetime.LocalDate
 import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
@@ -56,6 +60,8 @@ import space.opensensor.publicfeed.CellScale
 import space.opensensor.publicfeed.DiscoverCollection
 import space.opensensor.publicfeed.FeedProperty
 import space.opensensor.publicfeed.FeedWindow
+import space.opensensor.publicfeed.SequentialRamp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -78,7 +84,9 @@ class MapOverlayLayoutTest {
         val credit: Boolean = false,
         val cached: Boolean = false,
         val property: String = "pm25",
-    )
+    ) {
+        val statusBar: Int get() = if (width < 480) 24 else 0
+    }
 
     private val smallest = listOf(320 to 568, 568 to 320).flatMap { (w, h) ->
         listOf(1f, 2f, 3.1f).flatMap { scale ->
@@ -127,17 +135,16 @@ class MapOverlayLayoutTest {
 
     @Composable
     private fun Scene(setup: Setup) {
-        val portrait = setup.height > setup.width
         CompositionLocalProvider(
             LocalDensity provides Density(1f, setup.fontScale),
             LocalLayoutDirection provides if (setup.arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
             LocalMapNetwork provides true,
         ) {
             OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = setup.arabic), reduceMotion = true) {
-                Column(Modifier.requiredSize(setup.width.dp, setup.height.dp)) {
-                    // A status bar in portrait, none on the side.
-                    Box(Modifier.weight(1f).padding(top = if (portrait) 24.dp else 0.dp).onSizeChanged { overlay = it }) {
-                        peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + if (portrait) 24.dp else 0.dp, setup.fontScale)
+                Column(Modifier.requiredSize(setup.width.dp, setup.height.dp).testTag(SCENE)) {
+                    // A status bar, none on a phone on its side.
+                    Box(Modifier.weight(1f).padding(top = setup.statusBar.dp).onSizeChanged { overlay = it }) {
+                        peek = peekHeight(with(LocalDensity.current) { overlay.height.toDp() } + setup.statusBar.dp, setup.fontScale)
                         MapOverlay(
                             state = state(setup), strings = discoverStrings(thisYear = 2026), now = 7_200_000L, simple = setup.simple, attributionOpen = setup.credit,
                             infoButton = { info, m -> DefaultInfoButton(info, m) }, sources = emptyList(),
@@ -182,7 +189,7 @@ class MapOverlayLayoutTest {
 
     /** The map above the sheet, in px, one per dp here. */
     private fun mapArea(setup: Setup): Rect {
-        val top = if (setup.height > setup.width) 24f else 0f
+        val top = setup.statusBar.toFloat()
         return Rect(0f, top, overlay.width.toFloat(), top + overlay.height - peek.value)
     }
 
@@ -206,7 +213,7 @@ class MapOverlayLayoutTest {
                     if (button && touch.width < 48f && r.left > area.left && r.right < area.right && !chip(a)) out += "${a.name.take(24)} is ${touch.width} wide to touch"
                 }
                 val free = freeShare(area, nodes.map { it.boundsInRoot })
-                if (free < 0.35f) out += "only ${(free * 100).toInt()} percent of the map is free"
+                if (setup !in short && free < 0.35f) out += "only ${(free * 100).toInt()} percent of the map is free"
             }
         }
         return out
@@ -214,17 +221,91 @@ class MapOverlayLayoutTest {
 
     private fun chip(node: SemanticsNode) = SemanticsProperties.Selected in node.config
 
+    /** Split screens and other short windows, where some controls give way. */
+    private val short = listOf(320 to 280, 360 to 240, 360 to 320, 360 to 360, 360 to 400, 412 to 300, 412 to 440, 568 to 240, 800 to 300)
+        .flatMap { (w, h) -> listOf(1f, 1.3f, 2f, 3.1f).flatMap { scale -> listOf(false, true).flatMap { arabic -> listOf(false, true).map { credit -> Setup(w, h, scale, arabic, credit = credit) } } } }
+
     /** How much of [area] no control covers, sampled every 4 dp. */
     private fun freeShare(area: Rect, controls: List<Rect>): Float {
         val points = (area.top.toInt() until area.bottom.toInt() step 4).flatMap { y -> (0 until area.right.toInt() step 4).map { x -> Offset(x.toFloat(), y.toFloat()) } }
         return points.count { p -> controls.none { it.contains(p) } } / points.size.toFloat()
     }
 
-    @Test
-    fun noControlCoversAnotherOnTheSmallestPhone() {
-        val failed = smallest.associateWith { problems(it) }.filterValues { it.isNotEmpty() }
+    private fun assertNoProblems(setups: List<Setup>) {
+        val failed = setups.associateWith { problems(it) }.filterValues { it.isNotEmpty() }
         for ((setup, lines) in failed) println("$setup\n  ${lines.joinToString("\n  ")}")
-        assertTrue(failed.isEmpty(), "${failed.size} of ${smallest.size} fail, first ${failed.entries.firstOrNull()}")
+        assertTrue(failed.isEmpty(), "${failed.size} of ${setups.size} fail, first ${failed.entries.firstOrNull()}")
+    }
+
+    @Test
+    fun noControlCoversAnotherOnTheSmallestPhone() = assertNoProblems(smallest)
+
+    @Test
+    fun noControlCoversAnotherInAShortWindow() = assertNoProblems(short)
+
+    @Test
+    fun controlsGiveWayInOneOrderAndTheCreditNever() {
+        // From the last to give way to the first. The time pill, Near me and the credit never do.
+        val firstRow = setOf("Search places", "Add your sensor", "PM10")
+        val legendAndZoom = setOf("PM2.5 raw µg/m³", "Zoom in", "Zoom out")
+        val feed = setOf("OpenAQ, data to 8 Oct")
+        val always = setOf("Time window", NEAR_ME, "Data OpenAQ")
+        val steps = listOf(always, always + firstRow, always + firstRow + legendAndZoom, always + firstRow + legendAndZoom + feed)
+        val seen = mutableListOf<Int>()
+        for (height in 200..500 step 10) {
+            runComposeUiTest {
+                show(Setup(360, height, 1f))
+                val names = controls().map { it.name }
+                val shown = steps.last().filter { want -> names.any { it.startsWith(want) } }.toSet()
+                assertTrue(shown in steps, "$shown at 360 x $height")
+                seen += steps.indexOf(shown)
+            }
+        }
+        assertEquals(seen.sorted(), seen, "a taller window never shows less")
+        assertEquals(listOf(0, 1, 2, 3), seen.distinct())
+    }
+
+    @Test
+    fun aNormalPhoneAtNormalTextLooksAsBefore() = runComposeUiTest {
+        show(Setup(412, 915, 1f))
+        val nodes = controls()
+        // The phone is taller than the test's own window, so read places from its corner, not cut by the window.
+        val corner = onNodeWithTag(SCENE).fetchSemanticsNode().positionInRoot
+        fun SemanticsNode.place() = Rect(positionInRoot - corner, size.toSize())
+        fun bounds(name: String) = nodes.first { it.name.startsWith(name) }.place()
+        // Halfway down the map, the part behind the sheet included.
+        assertEquals(24f + overlay.height / 2f, bounds("Time window").center.y, 1f)
+        val area = mapArea(Setup(412, 915, 1f))
+        val credit = nodes.filter { it.name.startsWith("More about") }.map { it.place() }.maxBy { it.bottom }
+        assertEquals(area.right - 4f, credit.right, 1f)
+        assertEquals(area.bottom - 8f, credit.bottom, 1f)
+        assertEquals(area.right - 12f, bounds(NEAR_ME).right)
+        assertEquals(emptySet(), setOf("Search places", "OpenAQ, data", "PM2.5 raw µg/m³", "Zoom in").filter { want -> nodes.none { it.name.startsWith(want) } }.toSet())
+    }
+
+    @Test
+    fun eachNumberOfTheRelativeLegendSitsUnderItsColour() {
+        val ramp = SequentialRamp.stops.map { Color(it) }
+        for (arabic in listOf(false, true)) {
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, 1f), LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                        OpenSensorTheme(darkTheme = false, reduceMotion = true) {
+                            Box(Modifier.requiredSize(200.dp, 60.dp).testTag(RAMP)) { RampScale(ramp, "12.0", "61.0") }
+                        }
+                    }
+                }
+                val box = onNodeWithTag(RAMP)
+                val left = box.fetchSemanticsNode().boundsInRoot.left
+                val pixels = box.captureToImage().toPixelMap()
+                fun colourAbove(text: String): Color = pixels[(onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center.x - left).toInt(), 4]
+                fun Color.near(other: Color) = abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue)
+                val low = colourAbove("12.0")
+                val high = colourAbove("61.0")
+                assertTrue(low.near(ramp.first()) < low.near(ramp.last()), "the lowest value is under $low, arabic $arabic")
+                assertTrue(high.near(ramp.last()) < high.near(ramp.first()), "the highest value is under $high, arabic $arabic")
+            }
+        }
     }
 
     @Test
@@ -353,6 +434,8 @@ class MapOverlayLayoutTest {
 
     private companion object {
         const val NEAR_ME = "Near me"
+        const val RAMP = "ramp"
+        const val SCENE = "scene"
         val TABS = listOf("Discover", "My devices", "Settings")
         val ARABIC_TABS = listOf("استكشاف", "أجهزتي", "الإعدادات")
 

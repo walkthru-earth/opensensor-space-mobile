@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,9 +41,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +60,10 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
@@ -109,6 +120,11 @@ internal fun peekHeight(height: Dp, fontScale: Float): Dp =
  * zoom pair lies beside Near me, the legend folds to its title and colours, and the pill moves down
  * beside the credit. On a phone on its side the controls make one row on top and one below.
  *
+ * A split screen can be too short even for that. Then controls give way, whole and in this order.
+ * First the feed label, and the chips take its place in the first row. Then the legend and the zoom
+ * pair, a pinch still zooms. Last the first row, the search, the add button and the chips. The time
+ * pill, Near me and the credit always stay. What gave way is hidden from screen readers too.
+ *
  * Screen readers go through them in the order they are written here, whatever the arrangement.
  */
 @Composable
@@ -135,6 +151,14 @@ internal fun MapOverlay(
     val property = state.property
     val scale = state.scale
     val sourcedInfo: @Composable (InfoText, Modifier) -> Unit = { info, m -> infoButton(info.from(sources), m) }
+    // What has no place now. Written while measuring and read only for semantics, which change no size.
+    var hidden by remember { mutableStateOf(emptySet<Slot>()) }
+    // A chip is one line of its label, at least a touch target, with an inset above and below.
+    val chipRow = with(LocalDensity.current) { MaterialTheme.typography.labelLarge.lineHeight.toDp() }.coerceAtLeast(FloatingControl.Size) + FloatingControl.Inset * 2
+    val policy = remember(peek, chipRow) { OverlayPolicy(peek, chipRow, onHidden = { hidden = it }) }
+
+    @Composable
+    fun Control(slot: Slot, content: @Composable () -> Unit) = Control(slot, slot in hidden, content)
     Layout(
         content = {
             Control(Slot.SEARCH) {
@@ -175,11 +199,16 @@ internal fun MapOverlay(
             if (LocalMapNetwork.current) Control(Slot.CREDIT) { Attribution(strings, attributionOpen, infoButton) }
         },
         modifier = modifier.fillMaxSize()
+            .layout { measurable, constraints ->
+                policy.mapHeight = constraints.maxHeight
+                val inner = measurable.measure(constraints)
+                layout(inner.width, inner.height) { inner.place(0, 0) }
+            }
             // The cutout of a phone on its side.
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .statusBarsPadding()
             .padding(top = FloatingControl.Inset, bottom = peek + FloatingControl.MinSpacing),
-        measurePolicy = OverlayPolicy,
+        measurePolicy = policy,
     )
 }
 
@@ -187,109 +216,165 @@ internal fun MapOverlay(
 private enum class Slot { SEARCH, ADD, CHIPS, FEED, WINDOW, LEGEND, ZOOM, NEAR_ME, CREDIT }
 
 @Composable
-private fun Control(slot: Slot, content: @Composable () -> Unit) {
-    Box(
-        Modifier.layoutId(slot).semantics {
+private fun Control(slot: Slot, hidden: Boolean, content: @Composable () -> Unit) {
+    val semantics = if (hidden) {
+        Modifier.clearAndSetSemantics {}
+    } else {
+        Modifier.semantics {
             isTraversalGroup = true
             traversalIndex = slot.ordinal.toFloat()
-        },
-    ) { content() }
+        }
+    }
+    Box(Modifier.layoutId(slot).then(semantics)) { content() }
 }
 
-/** Places every [Slot] of [MapOverlay] where nothing else is, by the sizes measured. */
-private val OverlayPolicy = MeasurePolicy { measurables, constraints ->
-    val width = constraints.maxWidth
-    val height = constraints.maxHeight
-    val gap = FloatingControl.MinSpacing.roundToPx()
-    val margin = FloatingControl.Margin.roundToPx()
-    val size = FloatingControl.Size.roundToPx()
-    val room = (width - 2 * margin).coerceAtLeast(0)
-    fun measure(slot: Slot, maxWidth: Int = room, maxHeight: Int = height): Placeable? =
-        measurables.firstOrNull { it.layoutId == slot }
-            ?.measure(Constraints(maxWidth = maxWidth.coerceAtLeast(0), maxHeight = maxHeight.coerceAtLeast(0)))
+/**
+ * Places every [Slot] of [MapOverlay] where nothing else is, by the sizes measured. [chipRow] is how
+ * high the chips are, needed before they can be measured. [onHidden] hears which slots got no place.
+ */
+private class OverlayPolicy(private val peek: Dp, private val chipRow: Dp, private val onHidden: (Set<Slot>) -> Unit) : MeasurePolicy {
+    /** The whole map in px, with the parts behind the status bar and the sheet. Set before each measure. */
+    var mapHeight: Int = 0
 
-    // On its side there is height for one row on top and one below.
-    val wide = width >= WIDE_MIN.roundToPx() && height < WIDE_MAX_HEIGHT.roundToPx()
-    val zoomLong = 2 * size + 1.dp.roundToPx()
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val gap = FloatingControl.MinSpacing.roundToPx()
+        val margin = FloatingControl.Margin.roundToPx()
+        val size = FloatingControl.Size.roundToPx()
+        val room = (width - 2 * margin).coerceAtLeast(0)
+        fun measure(slot: Slot, maxWidth: Int = room, maxHeight: Int = height): Placeable? =
+            measurables.firstOrNull { it.layoutId == slot }
+                ?.measure(Constraints(maxWidth = maxWidth.coerceAtLeast(0), maxHeight = maxHeight.coerceAtLeast(0)))
 
-    val search = measure(Slot.SEARCH)
-    val add = measure(Slot.ADD)
-    val near = measure(Slot.NEAR_ME)
-    val pill = measure(Slot.WINDOW)
-    val pillWidth = pill?.width ?: 0
-    // The time pill may sit beside the credit, so its width always stays free there.
-    val creditRoom = room - pillWidth - gap - if (wide) 3 * size + 3 * gap + LEGEND_MIN.roundToPx() else 0
-    val credit = measure(Slot.CREDIT, creditRoom)
-    val nearHeight = near?.height ?: 0
-    val creditHeight = credit?.let { it.height + gap } ?: 0
+        val hidden = mutableSetOf<Slot>()
+        // On its side there is height for one row on top and one below.
+        val wide = width >= WIDE_MIN.roundToPx() && height < WIDE_MAX_HEIGHT.roundToPx()
+        val zoomLong = 2 * size + 1.dp.roundToPx()
+        val creditRow = if (measurables.any { it.layoutId == Slot.CREDIT }) size + gap else 0
 
-    // The top. The feed label has its own line at the end while the zoom pair can stand under it.
-    val between = room - (search?.width ?: 0) - (add?.width ?: 0) - 2 * gap
-    val sideFeed = if (wide) measure(Slot.FEED, between / 2) else null
-    val chips = measure(Slot.CHIPS, if (wide) between - (sideFeed?.width ?: 0) else width)
-    // Open, the search is taller, and its matches go over the rest without moving it.
-    val firstRow = maxOf(size, add?.height ?: 0)
-    val chipsHeight = chips?.height ?: 0
-    val stackedNeeds = firstRow + chipsHeight + size + gap + zoomLong + gap + nearHeight + creditHeight
-    val feedBeside = wide || stackedNeeds > height
-    val feed = if (wide) sideFeed else measure(Slot.FEED, if (feedBeside) between else room)
-    val rowHeight = maxOf(firstRow, if (feedBeside) feed?.height ?: 0 else 0, if (wide) chipsHeight else 0)
-    val topStart = if (wide) rowHeight else rowHeight + chipsHeight
-    val topEnd = if (feedBeside) topStart else topStart + (feed?.height ?: 0)
+        val search = measure(Slot.SEARCH)
+        val add = measure(Slot.ADD)
+        val near = measure(Slot.NEAR_ME)
+        val pill = measure(Slot.WINDOW)
+        val nearWidth = near?.width ?: 0
+        val nearHeight = near?.height ?: 0
+        val pillRoom = pill?.let { it.width + gap } ?: 0
 
-    // The end column. The zoom pair stands on Near me, or lies beside it.
-    val mainBottom = if (wide) height else height - creditHeight
-    val zoom = measure(Slot.ZOOM, maxHeight = maxOf(size, mainBottom - nearHeight - gap - topEnd - gap))
-    val zoomStands = zoom != null && zoom.height > zoom.width
-    val nearWidth = near?.width ?: 0
-    val controlsWidth = if (zoomStands || zoom == null) nearWidth else nearWidth + gap + zoom.width
+        // The top. The feed label has its own line at the end while the zoom pair can stand under it.
+        // Open, the search is taller, and its matches go over the rest without moving it.
+        val firstRow = maxOf(size, add?.height ?: 0)
+        val between = room - (search?.width ?: 0) - (add?.width ?: 0) - 2 * gap
+        val stacked = firstRow + chipRow.roundToPx() + gap + size + creditRow
+        val chipsBeside = wide || stacked > height
+        if (chipsBeside && !wide) hidden += Slot.FEED
+        val feedBeside = wide || stacked + zoomLong + gap + size > height
+        val feed = if (Slot.FEED in hidden) {
+            null
+        } else {
+            measure(
+                Slot.FEED,
+                if (wide) {
+                    between / 2
+                } else if (feedBeside) {
+                    between
+                } else {
+                    room
+                }
+            )
+        }
+        val chips = measure(Slot.CHIPS, if (chipsBeside) between - (feed?.width ?: 0) else width)
+        val chipsHeight = chips?.height ?: 0
+        val rowHeight = maxOf(firstRow, if (feedBeside) feed?.height ?: 0 else 0, if (chipsBeside) chipsHeight else 0)
+        val topStart = if (chipsBeside) rowHeight else rowHeight + chipsHeight
+        val topEnd = if (feedBeside) topStart else topStart + (feed?.height ?: 0)
 
-    // The start. The pill keeps its folded place above the legend, or moves down to the last row.
-    // A feed label wide enough to reach over them pushes both down.
-    val startTop = if (width - margin - (feed?.width ?: 0) < margin + pillWidth + gap) topEnd else topStart
-    val legendRoom = mainBottom - startTop - gap
-    val pillLow = pill != null && (wide || (credit != null && legendRoom - size - gap < size))
-    val besideLegend = if (wide) (if (pill != null) pill.width + gap else 0) + (if (credit != null) credit.width + gap else 0) else 0
-    val legend = measure(
-        Slot.LEGEND,
-        maxWidth = room - controlsWidth - gap - besideLegend,
-        maxHeight = maxOf(size, if (pill == null || pillLow) legendRoom else legendRoom - size - gap),
-    )
+        // Too short for two rows below, the last one holds what always stays.
+        val oneRow = !wide && topStart + gap + size + creditRow > height
+        if (oneRow) hidden += setOf(Slot.LEGEND, Slot.ZOOM)
+        val oneRowOnly = (wide || oneRow) && topStart + gap + size > height
+        if (oneRowOnly) hidden += setOf(Slot.ADD, Slot.CHIPS, Slot.FEED)
+        // An open search is in use, it stays over the rest.
+        if (oneRowOnly && add != null) hidden += Slot.SEARCH
 
-    layout(width, height) {
+        // The credit. The pill may sit beside it, so the pill's width always stays free there.
+        val creditMargin = if (wide || oneRow) margin else FloatingControl.Inset.roundToPx()
+        val creditRoom = width - margin - creditMargin - pillRoom - when {
+            wide -> 3 * size + 3 * gap + LEGEND_MIN.roundToPx()
+            oneRow -> nearWidth + gap
+            else -> 0
+        }
+        val credit = measure(Slot.CREDIT, creditRoom)
+        val mainBottom = if (wide || oneRow || credit == null) height else height - credit.height - gap
+
+        // The end column. The zoom pair stands on Near me, or lies beside it.
+        val zoom = if (Slot.ZOOM in hidden) null else measure(Slot.ZOOM, maxHeight = maxOf(size, mainBottom - nearHeight - gap - topEnd - gap))
+        val zoomStands = zoom != null && zoom.height > zoom.width
+        val controlsWidth = if (zoomStands || zoom == null) nearWidth else nearWidth + gap + zoom.width
+
+        // The start. The pill keeps its folded place above the legend, or moves down to the last row.
+        // A feed label wide enough to reach over them pushes both down.
+        val startTop = if (width - margin - (feed?.width ?: 0) < margin + pillRoom) topEnd else topStart
+        val legendRoom = mainBottom - startTop - gap
+        val pillLow = pill != null && (wide || oneRow || (credit != null && legendRoom - size - gap < size))
+        val legend = if (Slot.LEGEND in hidden) {
+            null
+        } else {
+            measure(
+                Slot.LEGEND,
+                maxWidth = room - controlsWidth - gap - if (wide) pillRoom + (credit?.let { it.width + gap } ?: 0) else 0,
+                maxHeight = maxOf(size, if (pill == null || pillLow) legendRoom else legendRoom - size - gap),
+            )
+        }
+
         val end = width - margin
         val addX = end - (add?.width ?: 0)
-        if (wide) {
-            chips?.placeRelative(margin + (search?.width ?: 0), (rowHeight - chips.height) / 2)
-        } else {
-            chips?.placeRelative(0, rowHeight)
-        }
-        add?.placeRelative(addX, 0)
-        feed?.let { if (feedBeside) it.placeRelative(addX - gap - it.width, 0) else it.placeRelative(end - it.width, topStart) }
-
         val nearY = mainBottom - nearHeight
-        near?.placeRelative(end - near.width, nearY)
-        if (zoom != null) {
-            if (zoomStands) zoom.placeRelative(end - zoom.width, nearY - gap - zoom.height) else zoom.placeRelative(end - nearWidth - gap - zoom.width, mainBottom - zoom.height)
-        }
-        credit?.placeRelative(if (wide) end - controlsWidth - gap - credit.width else end - credit.width, height - credit.height)
-
-        val legendX = if (wide && pill != null) margin + pill.width + gap else margin
         val legendY = mainBottom - (legend?.height ?: 0)
-        val pillY = if (pill == null) {
-            0
-        } else if (pillLow) {
-            height - pill.height
-        } else {
-            val free = legendY - gap - (startTop + gap)
-            (startTop + gap + (free - pill.height) / 2).coerceAtLeast(startTop + gap)
+        val at = mutableMapOf<Slot, Pair<Placeable, IntOffset>>()
+        fun put(slot: Slot, placeable: Placeable?, x: Int, y: Int) {
+            if (placeable != null && slot !in hidden) at[slot] = placeable to IntOffset(x, y)
         }
-        // Open, the pill may need the legend's place. The legend steps aside until it folds.
-        val covered = pill != null && !wide && pillY < legendY + (legend?.height ?: 0) && pillY + pill.height > legendY
-        if (!covered) legend?.placeRelative(legendX, legendY)
-        pill?.placeRelative(margin, pillY)
-        // The open search shows its matches over the rest.
-        search?.placeRelative(margin, 0, zIndex = 1f)
+        put(Slot.SEARCH, search, margin, 0)
+        put(Slot.ADD, add, addX, 0)
+        if (chipsBeside) {
+            put(Slot.CHIPS, chips, margin + (search?.width ?: 0), (rowHeight - chipsHeight) / 2)
+        } else {
+            put(Slot.CHIPS, chips, 0, rowHeight)
+        }
+        if (feed != null) put(Slot.FEED, feed, if (feedBeside) addX - gap - feed.width else end - feed.width, if (feedBeside) 0 else topStart)
+        put(Slot.NEAR_ME, near, end - nearWidth, nearY)
+        if (zoom != null) {
+            put(Slot.ZOOM, zoom, if (zoomStands) end - zoom.width else end - nearWidth - gap - zoom.width, if (zoomStands) nearY - gap - zoom.height else mainBottom - zoom.height)
+        }
+        if (credit != null) put(Slot.CREDIT, credit, if (wide || oneRow) end - controlsWidth - gap - credit.width else width - creditMargin - credit.width, height - credit.height)
+        put(Slot.LEGEND, legend, if (wide) margin + pillRoom else margin, legendY)
+        if (pill != null) {
+            val pillY = if (pillLow) {
+                (height - pill.height).coerceAtLeast(0)
+            } else {
+                // Halfway down the whole map, or as near to it as the free part allows.
+                val padding = mapHeight - height - peek.roundToPx() - gap
+                val first = startTop + gap
+                (mapHeight / 2 - padding - pill.height / 2).coerceIn(first, maxOf(first, legendY - gap - pill.height))
+            }
+            put(Slot.WINDOW, pill, margin, pillY)
+            // Open, the pill may need the place of others. They step aside until it folds.
+            val open = IntRect(IntOffset(margin, pillY), IntSize(pill.width, pill.height))
+            val covered = STEP_ASIDE.filter { slot -> at[slot]?.let { (p, xy) -> open.overlaps(IntRect(xy, IntSize(p.width, p.height))) } == true }
+            hidden += covered
+            at -= covered.toSet()
+        }
+        onHidden(hidden)
+
+        return layout(width, height) {
+            // The open search shows its matches over the rest.
+            for ((slot, placed) in at) placed.first.placeRelative(placed.second, zIndex = if (slot == Slot.SEARCH) 1f else 0f)
+        }
+    }
+
+    private companion object {
+        val STEP_ASIDE = listOf(Slot.SEARCH, Slot.CHIPS, Slot.FEED, Slot.LEGEND)
     }
 }
 
@@ -362,6 +447,7 @@ private fun Legend(
                 else -> strings.stepsInfo
             }
             LegendCard(property.shownLabel(), title, { StepStrip(steps) }, spoken, info.from(sources), infoButton) {
+                Spacer(Modifier.height(2.dp))
                 StepBar(steps, property, strings)
                 Spacer(Modifier.height(2.dp))
                 BodyText(caption, style = MaterialTheme.typography.labelSmall, color = muted)
@@ -374,14 +460,8 @@ private fun Legend(
             // Read as one item, label and unit, low, high and the note. The gradient is decorative.
             val spoken = spokenList(listOf("${property.shownLabel()} $unit", low, high, strings.noHealthScale), listSeparator())
             LegendCard(property.shownLabel(), title, { RampStrip(ramp) }, spoken, (if (daily) strings.scaleInfoReal else strings.scaleInfo).from(sources), infoButton) {
-                Spacer(Modifier.height(2.dp))
-                RampStrip(ramp)
-                Spacer(Modifier.height(2.dp))
-                Row(Modifier.fillMaxWidth()) {
-                    Text(low, style = MaterialTheme.typography.labelSmall, color = muted)
-                    Spacer(Modifier.weight(1f))
-                    Text(high, style = MaterialTheme.typography.labelSmall, color = muted)
-                }
+                Spacer(Modifier.height(4.dp))
+                RampScale(ramp, low, high)
                 BodyText(strings.noHealthScale, style = MaterialTheme.typography.labelSmall, color = muted)
             }
         }
@@ -399,7 +479,7 @@ private fun SimpleLegend(
 ) {
     val title = property.shownLabel()
     LegendCard(title, title, { StepStrip(scale) }, moodLegendText(title), strings.moodInfo.from(sources), infoButton) {
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         MoodLegend()
     }
 }
@@ -469,6 +549,24 @@ private fun LegendCard(
             Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }) {
                 FitText(title, style = MaterialTheme.typography.labelMedium)
                 details()
+            }
+        }
+    }
+}
+
+/** The gradient of a property without a health scale with its lowest and highest value under their own colours. */
+@Composable
+internal fun RampScale(colors: List<Color>, low: String, high: String) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column {
+        RampStrip(colors)
+        Spacer(Modifier.height(2.dp))
+        // The colours run left to right in every language, so the numbers do too.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.fillMaxWidth()) {
+                Text(low, style = MaterialTheme.typography.labelSmall, color = muted)
+                Spacer(Modifier.weight(1f))
+                Text(high, style = MaterialTheme.typography.labelSmall, color = muted)
             }
         }
     }
