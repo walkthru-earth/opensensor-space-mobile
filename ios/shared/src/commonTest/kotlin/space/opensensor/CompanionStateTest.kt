@@ -29,15 +29,15 @@ class CompanionStateTest {
     private val dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c"
 
     private fun lanConnected(state: CompanionState, name: String, thing: String = "thing-$name") {
-        state.lanSessionChanged(name, true, false, "connected", 0, 0, 0)
+        state.lanSessionNoticed(name, true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
         state.lanInfoReceived(name, "{\"proto\":3,\"thing\":\"$thing\",\"dev\":\"112233445566\",\"dict\":\"$dict\"}")
     }
 
     @Test fun pausedCollectionRetainsProgressWithoutShowingAStaleTransferRate() {
         val state = CompanionState()
-        state.lanSessionChanged("a", true, true, "syncing", 2, 4, 16384, 2048.0)
+        state.lanSessionNoticed("a", true, true, CompanionNotice.LAN_SYNCING, 2, 4, 16384, 2048.0)
         state.lanCollectionPaused("a", true)
-        state.lanSessionChanged("a", false, false, "Paused until you return", 2, 4, 16384, 2048.0)
+        state.lanSessionNoticed("a", false, false, CompanionNotice.LAN_PAUSED, 2, 4, 16384, 2048.0)
         val session = state.lanSessions.getValue("a")
         assertEquals(2, session.filesDone)
         assertEquals(4, session.filesTotal)
@@ -55,17 +55,17 @@ class CompanionStateTest {
 
     @Test fun lanTransferRatesAreIndependentAndClearWhenCollectionStops() {
         val state = CompanionState()
-        state.lanSessionChanged("a", true, true, "syncing", 0, 4, 100, 2048.0)
-        state.lanSessionChanged("b", true, true, "syncing", 0, 2, 10, 1024.0)
+        state.lanSessionNoticed("a", true, true, CompanionNotice.LAN_SYNCING, 0, 4, 100, 2048.0)
+        state.lanSessionNoticed("b", true, true, CompanionNotice.LAN_SYNCING, 0, 2, 10, 1024.0)
         assertEquals(2048.0, state.lanSessions.getValue("a").bytesPerSecond)
         assertEquals(1024.0, state.lanSessions.getValue("b").bytesPerSecond)
-        state.lanSessionChanged("a", false, false, "disconnected", 0, 0, 0, 2048.0)
+        state.lanSessionNoticed("a", false, false, CompanionNotice.LAN_DISCONNECTED, 0, 0, 0, 2048.0)
         assertEquals(0.0, state.lanSessions.getValue("a").bytesPerSecond)
         for (invalid in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0)) {
-            state.lanSessionChanged("b", true, true, "syncing", 0, 2, 10, invalid)
+            state.lanSessionNoticed("b", true, true, CompanionNotice.LAN_SYNCING, 0, 2, 10, invalid)
             assertEquals(0.0, state.lanSessions.getValue("b").bytesPerSecond)
         }
-        state.lanSessionChanged("b", true, false, "complete", 2, 2, 0, 1024.0)
+        state.lanSessionNoticed("b", true, false, CompanionNotice.LAN_CONNECTED, 2, 2, 0, 1024.0)
         assertEquals(0.0, state.lanSessions.getValue("b").bytesPerSecond)
     }
 
@@ -119,8 +119,8 @@ class CompanionStateTest {
         val state = CompanionState()
         lanConnected(state, "a")
         lanConnected(state, "b")
-        state.lanSessionChanged("a", true, true, "syncing", 1, 4, 100)
-        state.lanSessionChanged("b", true, false, "ready", 0, 0, 0)
+        state.lanSessionNoticed("a", true, true, CompanionNotice.LAN_SYNCING, 1, 4, 100, 0.0)
+        state.lanSessionNoticed("b", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
         state.lanReadingReceived("a", "{\"st\":4,\"pm25\":12.0}")
         state.lanReadingReceived("b", "{\"st\":4,\"pm25\":22.0}")
         assertTrue(state.lanSessions.getValue("a").busy)
@@ -143,11 +143,11 @@ class CompanionStateTest {
         lanConnected(state, "a")
         state.lanReadingReceived("a", "{\"st\":4,\"pm25\":12.0}")
         assertIs<NowReading.Reading>(state.lanReadings["a"])
-        state.lanSessionChanged("a", false, false, "disconnected", 0, 0, 0)
+        state.lanSessionNoticed("a", false, false, CompanionNotice.LAN_DISCONNECTED, 0, 0, 0, 0.0)
         assertFalse("a" in state.lanReadings)
         state.lanReadingReceived("a", "{\"st\":4,\"pm25\":99.0}")
         assertFalse("a" in state.lanReadings)
-        state.lanSessionChanged("a", true, false, "reconnected", 0, 0, 0)
+        state.lanSessionNoticed("a", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
         assertFalse("a" in state.lanReadings)
     }
 
@@ -158,7 +158,7 @@ class CompanionStateTest {
         assertTrue(state.receiveInfo("{\"proto\":3,\"thing\":\"thing-ble\",\"dev\":\"112233445566\",\"dict\":\"$dict\"}"))
         lanConnected(state, "kitchen", thing = "thing-a")
         assertEquals(setOf("thing-ble", "thing-a"), state.linkedThings())
-        state.lanSessionChanged("kitchen", false, false, "disconnected", 0, 0, 0)
+        state.lanSessionNoticed("kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 0, 0, 0, 0.0)
         state.bluetoothNoticed(false, CompanionNotice.BLUETOOTH_OFF)
         assertEquals(emptySet(), state.linkedThings())
     }
@@ -172,7 +172,7 @@ class CompanionStateTest {
         assertNull(state.connectedLanForThing("thing-b"))
         assertEquals("112233445566", state.lanInfo["kitchen"]?.dev)
         assertEquals(12.0, state.lanLive["kitchen"]?.get("pm25"))
-        state.lanSessionChanged("kitchen", false, false, "disconnected", 0, 0, 0)
+        state.lanSessionNoticed("kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 0, 0, 0, 0.0)
         assertNull(state.connectedLanForThing("thing-a"))
         assertFalse("kitchen" in state.lanInfo)
         assertFalse("kitchen" in state.lanStatus)
