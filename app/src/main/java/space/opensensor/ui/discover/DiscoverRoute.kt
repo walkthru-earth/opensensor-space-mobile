@@ -40,6 +40,7 @@ import space.opensensor.net.BlockCache
 import space.opensensor.net.OkHttpRangeEngine
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.components.LocalUnits
 import java.util.TimeZone
 import javax.inject.Inject
@@ -56,6 +57,7 @@ class DiscoverViewModel @Inject constructor(
     connections: DeviceConnectionManager,
     index: ArchiveIndex,
     archive: ArchiveStore,
+    database: DatabaseGate,
     @IoDispatcher io: CoroutineDispatcher,
 ) : ViewModel() {
     val controller = DiscoverController(
@@ -86,7 +88,7 @@ class DiscoverViewModel @Inject constructor(
             nowNs = { System.currentTimeMillis() * 1_000_000 },
             metrics = { thing -> MetricCatalog.shared.observe(thing, index) },
         )
-        followPhone(controller, viewModelScope, ports)
+        followPhone(controller, viewModelScope, ports, database)
     }
 
     /** Simple until the saved level is read, so nothing more technical flashes first. */

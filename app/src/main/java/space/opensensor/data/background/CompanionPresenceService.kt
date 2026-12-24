@@ -7,18 +7,22 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 
 /**
  * Bound by the system while an associated logger is in BLE range (see [CompanionPresence]). The
  * only thing it does on "appeared" is enqueue the same expedited [SyncWorker] run as "Sync now in
- * background" for that device, provided its Auto-sync switch is on. Every existing guard (interactive
+ * background" for that device, provided its Auto-sync and wake when nearby switches are on. Every existing guard (interactive
  * session wins, bonded-only Bluetooth, one link at a time, `dataSync` notification) applies unchanged.
  * "Disappeared" does nothing: a device that walked away mid-transfer is handled by the worker's own
  * connect and read timeouts, and cancelling here would race a transfer over LAN that does not care
@@ -36,7 +40,9 @@ class CompanionPresenceService : CompanionDeviceService() {
 
     @Inject lateinit var knownDeviceDao: KnownDeviceDao
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Inject lateinit var database: DatabaseGate
+
+    private val scope = presenceScope(Dispatchers.IO)
 
     override fun onDestroy() {
         scope.cancel()
@@ -88,10 +94,14 @@ class CompanionPresenceService : CompanionDeviceService() {
 
     private fun appeared(address: String) {
         scope.launch {
+            if (!database.tryOpen()) {
+                Log.w(TAG, "appeared, but the database is not open; ignoring")
+                return@launch
+            }
             val known = knownDeviceDao.get(address)
             when {
                 known == null -> Log.i(TAG, "$address appeared but is not a known device; ignoring")
-                !known.autoSync -> Log.i(TAG, "${known.name ?: address} appeared; Auto-sync is off, nothing to do")
+                !syncsWhenNear(known) -> Log.i(TAG, "${known.name ?: address} appeared; Auto-sync or wake when nearby is off, nothing to do")
                 else -> {
                     Log.i(TAG, "${known.name ?: address} appeared; enqueueing a background sync")
                     if (scheduler.syncNow(address, SyncTrigger.PRESENCE) == AutoSyncScheduler.Enqueue.ALREADY_QUEUED) Log.i(TAG, "${known.name ?: address}: a triggered run is already queued")
@@ -104,3 +114,14 @@ class CompanionPresenceService : CompanionDeviceService() {
         private const val TAG = "CompanionPresence"
     }
 }
+
+/**
+ * Whether an appearance of [known] may start a sync. The system can still watch a sensor whose switch is
+ * off, when the process ended between the saved row and the system call.
+ */
+internal fun syncsWhenNear(known: KnownDevice): Boolean = known.autoSync && known.companionAssociationId != null
+
+/** The service's scope. A failure is logged by class name, where it would otherwise end the process. */
+internal fun presenceScope(dispatcher: CoroutineDispatcher): CoroutineScope = CoroutineScope(
+    SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> Log.e("CompanionPresence", "presence work failed: ${e::class.simpleName}") },
+)

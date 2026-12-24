@@ -218,13 +218,16 @@ and keeps the file when the record is gone or its size or CRC-32 changed. Then i
 archive root. A failed delete puts the index record back, drops the `PrunedFile` and counts as
 failed. When the restore throws too, the file stays without a record and the startup janitor adopts
 it again. A crash between the steps leaves a final file without a record, which the janitor adopts
-again under the same gate and drops its `PrunedFile`, so the index never points at a missing file and
-a held file is never marked removed. Cancellation is honoured between files only. Each file's steps, from the record check to the re-adopt check, run under
+again under the same gate and drops its `PrunedFile`, so
+a held file is never marked removed. On a full disk the file can go before its mark. When the phone stops
+right after that delete, the janitor drops the record of the missing file at the next start, and the next
+whole LIST downloads the file again when the sensor still has it. Cancellation is honoured between files only. Each file's steps, from the record check to the re-adopt check, run under
 `NonCancellable`. The derived days of the removed files are rebuilt after, also when the caller was
-cancelled (`HistoryDeriver.deriveStale` on both phones, which also visits a thing whose files all
+cancelled (`HistoryDeriver.deriveAfterRemoval` on both phones, which also visits a thing whose files all
 went, so its stale day files are removed). A rebuild that
 throws is logged and reported as `rebuildFailed`, the files stay removed. The report counts
-removed, kept (no longer old, changed, gone already or unreadable) and failed. Logs carry counts and
+removed, kept (no longer old, changed, gone already or unreadable), failed and `mayReturn`, the files that
+went on a full disk without a mark. Logs carry counts and
 exception class names only. Nothing is sent to a device.
 
 `PrunedFiles` (`:core:archive`, Room `pruned_file` on both phones) keeps the thing, name, size and CRC-32 of each removed file. The FILE frame carries no CRC,

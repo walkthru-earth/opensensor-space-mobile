@@ -72,6 +72,12 @@ data class UtcDayRange(val fromEpochDay: Long, val toEpochDay: Long) {
  * archive never holds a record for a missing file. A delete that fails puts the record back and
  * drops the [PrunedFile].
  *
+ * On a phone with no space left the mark may not fit ([isDiskFull]). Then the file goes first and its
+ * mark follows into the space it left, at once or at the end of the run. The same checks pass before,
+ * so only a file the person chose is ever deleted. One that stays without its mark is counted apart
+ * ([Report.mayReturn]). When the phone stops in between, the startup janitor drops the record of the
+ * missing file, and a later sync downloads the file again when the sensor still has it.
+ *
  * Cancellation is honoured between files only. Each file's steps, from the record removal to the
  * re-adopt check, finish under [NonCancellable], and [afterRemoval] runs for the files already removed
  * even when the caller is cancelled.
@@ -90,6 +96,8 @@ class LegacyFileCleanup(
     private val afterRemoval: suspend (Map<String, Set<Long>>) -> Unit = {},
     private val log: (String) -> Unit = {},
     private val nowEpochMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** Whether a failed write of the index or of a mark says itself that the disk is full. In doubt false, which keeps the file. */
+    private val isDiskFull: (Throwable) -> Boolean = { false },
 ) {
     private val pruned: PrunedFiles get() = writers.pruned
 
@@ -107,6 +115,8 @@ class LegacyFileCleanup(
         val failed: Int = 0,
         /** True when [afterRemoval] threw. The files are gone, History catches up on its next rebuild. */
         val rebuildFailed: Boolean = false,
+        /** Files that went on a full phone without their mark, so a later sync may download them again. Not in [removed]. */
+        val mayReturn: Int = 0,
     )
 
     private sealed interface Outcome {
@@ -160,23 +170,31 @@ class LegacyFileCleanup(
     suspend fun remove(plan: Plan): Report {
         var report = Report()
         val removed = ArrayList<ArchiveRecord>()
+        val unsettled = ArrayList<ArchiveRecord>()
         val unreadable = UnreadableLog()
         try {
             for (key in plan.keys) {
                 currentCoroutineContext().ensureActive()
-                report = when (val outcome = writers.withWriter(key) { removeOne(key, unreadable, removed) }) {
+                report = when (val outcome = writers.withWriter(key) { removeOne(key, unreadable, removed, unsettled) }) {
                     is Outcome.Removed -> report.copy(removed = report.removed + 1, bytes = report.bytes + outcome.record.bytes)
                     Outcome.Kept -> report.copy(kept = report.kept + 1)
                     Outcome.Failed -> report.copy(failed = report.failed + 1)
                 }
             }
         } finally {
+            // The whole run may have left room for the marks that found none. A file a sync brought back meanwhile keeps its row.
+            withContext(NonCancellable) {
+                for (record in unsettled) {
+                    val settled = writers.withWriter(record.key) { writers.withThing(record.thing) { store.exists(record.key) || settle(record) } }
+                    if (!settled) report = report.copy(removed = report.removed - 1, bytes = report.bytes - record.bytes, mayReturn = report.mayReturn + 1)
+                }
+            }
             // The files already removed get their days rebuilt, also when the caller was cancelled.
             if (removed.isNotEmpty() && !withContext(NonCancellable) { rebuild(removed) }) report = report.copy(rebuildFailed = true)
         }
         log(
             "old file cleanup: removed ${report.removed}, kept ${report.kept}, failed ${report.failed}, " +
-                "rebuild failed ${report.rebuildFailed}",
+                "rebuild failed ${report.rebuildFailed}, without a mark ${report.mayReturn}",
         )
         return report
     }
@@ -202,15 +220,26 @@ class LegacyFileCleanup(
      * gate and adds the record to [removed] there, so a cancellation that discards the result still
      * rebuilds its days.
      */
-    private suspend fun removeOne(key: ArchiveKey, unreadable: UnreadableLog, removed: MutableList<ArchiveRecord>): Outcome {
+    private suspend fun removeOne(
+        key: ArchiveKey,
+        unreadable: UnreadableLog,
+        removed: MutableList<ArchiveRecord>,
+        unsettled: MutableList<ArchiveRecord>,
+    ): Outcome {
         val checked = index.get(key) ?: return Outcome.Kept
         if (isLegacy(key, unreadable) != true) return Outcome.Kept
         val path = finalPath(key) ?: return Outcome.Kept
-        return withContext(NonCancellable) { writers.withThing(key.thing) { drop(key, checked, path, removed) } }
+        return withContext(NonCancellable) { writers.withThing(key.thing) { drop(key, checked, path, removed, unsettled) } }
     }
 
     /** Under the gate. The live record must still be the [checked] file, else the file is kept. */
-    private suspend fun drop(key: ArchiveKey, checked: ArchiveRecord, path: String, removed: MutableList<ArchiveRecord>): Outcome {
+    private suspend fun drop(
+        key: ArchiveKey,
+        checked: ArchiveRecord,
+        path: String,
+        removed: MutableList<ArchiveRecord>,
+        unsettled: MutableList<ArchiveRecord>,
+    ): Outcome {
         val record = try {
             index.get(key)
         } catch (e: CancellationException) {
@@ -220,9 +249,21 @@ class LegacyFileCleanup(
             return Outcome.Failed
         }
         if (record == null || record.bytes != checked.bytes || record.crc32 != checked.crc32) return Outcome.Kept
+        var marked = true
         try {
-            pruned.put(PrunedFile(key.thing, key.name, record.bytes, record.crc32, nowEpochMs()))
+            pruned.put(mark(record))
             index.remove(key)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("old file cleanup: removed mark failed: ${e::class.simpleName}")
+            if (!isDiskFull(e)) {
+                restore(record)
+                return Outcome.Failed
+            }
+            marked = false
+        }
+        try {
             withContext(io) { tree.delete(path) }
         } catch (e: CancellationException) {
             throw e
@@ -231,6 +272,7 @@ class LegacyFileCleanup(
             restore(record)
             return Outcome.Failed
         }
+        if (!marked && !settle(record)) unsettled += record
         removed += record
         // The startup janitor may have adopted the file between the two steps. The file is gone, so its record goes too.
         try {
@@ -241,6 +283,24 @@ class LegacyFileCleanup(
             log("old file cleanup: re-adopt check failed: ${e::class.simpleName}")
         }
         return Outcome.Removed(record)
+    }
+
+    private fun mark(record: ArchiveRecord) = PrunedFile(record.thing, record.name, record.bytes, record.crc32, nowEpochMs())
+
+    /**
+     * Drops the row of a file that went before its mark could be written, then writes the mark, into the
+     * space the file left. The row goes first, since a row without a file would claim the phone still
+     * holds it. Without the mark the sensor only offers the file again. False when a step failed.
+     */
+    private suspend fun settle(record: ArchiveRecord): Boolean = try {
+        index.remove(record.key)
+        pruned.put(mark(record))
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("old file cleanup: removed mark failed after the delete: ${e::class.simpleName}")
+        false
     }
 
     /**

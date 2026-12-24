@@ -6,7 +6,7 @@ meaning and `../ui/AGENTS.md` for the design system, copy and permission rules.
 
 | Module | Screen |
 | --- | --- |
-| `shell/` | `AppShell` with the one bottom bar, `AppKey` and the per-tab back stacks of `TabNavigator` |
+| `shell/` | `AppShell` with the one bottom bar, `AppKey` and the per-tab back stacks of `TabNavigator`, and the message while the database cannot open |
 | `discover/` | The public H3 map and its cell sheet |
 | `devices/` | My devices, the device rows and Collect all |
 | `today/` | The Station page of one sensor (`TodayScreen`) |

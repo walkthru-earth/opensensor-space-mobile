@@ -26,6 +26,7 @@ import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.sync.FileSyncState
 import space.opensensor.data.sync.SyncPlanner
+import space.opensensor.storage.DatabaseGate
 
 /** The thing-scoped, projected and aggregate queries of [ArchivedFileDao] on an in-memory Room database (#63). */
 class ArchivedFileDaoTest {
@@ -33,7 +34,7 @@ class ArchivedFileDaoTest {
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
-    private val dao = db.archivedFileDao()
+    private val dao = GatedDaos(db, DatabaseGate(open = {})).archivedFiles
 
     @After
     fun close() = db.close()

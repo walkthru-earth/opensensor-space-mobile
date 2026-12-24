@@ -13,6 +13,7 @@ import space.opensensor.data.local.database.ArchivedFileDao
 import space.opensensor.data.local.database.MetricBucketDao
 import space.opensensor.data.sync.FileArchive
 import space.opensensor.model.BoardTemplate
+import space.opensensor.storage.DatabaseGate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,14 +33,18 @@ class HistoryRepository internal constructor(
     nowEpochS: () -> Long,
     /** Resolves each file's board template from its footer. Tests read old fixtures through their own. */
     private val templates: FileTemplates = FileTemplates.SERVED,
+    gate: DatabaseGate? = null,
 ) {
-    @Inject constructor(archive: FileArchive, archivedFileDao: ArchivedFileDao, bucketDao: MetricBucketDao, derived: DerivedDayFiles) :
-        this(archive, archivedFileDao, bucketDao, derived, { System.currentTimeMillis() / 1_000 })
+    @Inject constructor(archive: FileArchive, archivedFileDao: ArchivedFileDao, bucketDao: MetricBucketDao, derived: DerivedDayFiles, gate: DatabaseGate) :
+        this(archive, archivedFileDao, bucketDao, derived, { System.currentTimeMillis() / 1_000 }, gate = gate)
 
     val index = RoomArchiveIndex(archivedFileDao)
     val store = FileArchiveStore(archive, Dispatchers.IO)
     val tiers: HistoryTiers = RoomHistoryTiers(bucketDao)
-    val reader = HistorySeriesReader(store, index, tiers, Dispatchers.IO, derived, nowEpochS = nowEpochS, templates = templates)
+    val reader = HistorySeriesReader(store, index, tiers, Dispatchers.IO, derived, nowEpochS = nowEpochS, templates = templates, gate = gate)
+
+    /** The rows' own cells, for the track of a History window. */
+    val tracks = CellTrackReader(store, index, Dispatchers.IO, gate)
 
     fun observe(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): Flow<HistorySeries> =
         reader.observe(thing, metric, range, window)

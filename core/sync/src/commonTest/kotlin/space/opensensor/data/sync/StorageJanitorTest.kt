@@ -7,12 +7,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ExportRuns
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
+import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.storage.DerivedQuota
@@ -80,11 +82,12 @@ class StorageJanitorTest {
     private fun janitor(
         tree: FakeTree,
         store: MemoryArchiveStore,
-        index: MemoryArchiveIndex,
+        index: ArchiveIndex,
         scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
         coordinator: DeviceCoordinator? = null,
         quota: DerivedQuota? = null,
         pruned: PrunedFiles = PrunedFiles.None,
+        keepDays: suspend (List<ArchiveRecord>) -> Unit = {},
     ) =
         StorageJanitor(
             roots = roots,
@@ -96,6 +99,7 @@ class StorageJanitorTest {
             clock = { now },
             coordinator = coordinator ?: DeviceCoordinator(pruned),
             quota = quota,
+            keepDays = keepDays,
         )
 
     @Test
@@ -314,6 +318,126 @@ class StorageJanitorTest {
         assertTrue(ArchiveLayout.finalPath(old) in store.files)
     }
 
+    private fun held(n: Int) = ArchiveRecord(known, "year=2026/month=10/day=0$n/data.parquet", parquet.size.toLong(), 1L, "ab", 5L, "device")
+
+    @Test
+    fun aRecordWithoutItsFileNoLongerCountsAsSaved() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        // A removal on a full phone deleted the first file, and the phone stopped before the record went.
+        val (gone, here) = held(1) to held(2)
+        store.files[ArchiveLayout.finalPath(here.key)] = parquet
+        index.put(gone)
+        index.put(here)
+        val listed = listOf(gone, here).map { Frame.File(it.bytes, it.name) }
+        fun missing() = SyncPlanner.plan(known, listed, index.records.map { ArchivedIdentity(it.thing, it.name, it.bytes, it.crc32) }, emptyMap()).missingCount
+        assertEquals(0, missing())
+
+        val report = janitor(FakeTree(), store, index, testScheduler).run()
+
+        assertEquals(1, report.dropped)
+        assertEquals(0, report.failures)
+        assertEquals(listOf(here), index.records)
+        assertEquals(1, missing(), "the sensor's copy is fetched again")
+    }
+
+    @Test
+    fun aRecordStaysUnlessItsFileIsCertainlyGone() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        val record = held(1)
+        index.put(record)
+        // Nothing lists, as under a folder that cannot be read, and opening the file says so.
+        store.failRead = { IllegalStateException("cannot be read") }
+
+        val report = janitor(FakeTree(), store, index, testScheduler).run()
+
+        assertEquals(0, report.dropped)
+        assertEquals(1, report.failures)
+        assertEquals(listOf(record), index.records)
+    }
+
+    @Test
+    fun aFileSavedWhileTheJanitorWaitsKeepsItsRecord() = runTest {
+        val store = MemoryArchiveStore()
+        val index = MemoryArchiveIndex()
+        val record = held(1)
+        index.put(record)
+        val coordinator = DeviceCoordinator()
+        val holds = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        launch {
+            coordinator.withThing(known) {
+                holds.complete(Unit)
+                release.await()
+                store.files[ArchiveLayout.finalPath(record.key)] = parquet
+            }
+        }
+        holds.await()
+        val sweep = async { janitor(FakeTree(), store, index, testScheduler, coordinator).run() }
+        testScheduler.advanceUntilIdle()
+        assertFalse(sweep.isCompleted, "it waits for the archive write in flight")
+        release.complete(Unit)
+
+        assertEquals(0, sweep.await().dropped)
+        assertEquals(listOf(record), index.records)
+    }
+
+    @Test
+    fun theDaysOfAMissingFileAreKeptBeforeItsRecordGoes() = runTest {
+        val index = MemoryArchiveIndex()
+        val (lost, removed) = held(1) to held(2)
+        index.put(lost)
+        index.put(removed)
+        // The user removed the second file, and only its record was left behind.
+        val mark = PrunedFile(removed.thing, removed.name, removed.bytes, removed.crc32, 1L)
+        val pruned = object : PrunedFiles by PrunedFiles.None {
+            override suspend fun forThing(thing: String) = listOf(mark)
+        }
+        val kept = mutableListOf<ArchiveRecord>()
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler, pruned = pruned, keepDays = {
+            assertEquals(2, index.records.size, "the records are still there")
+            kept += it
+        }).run()
+
+        assertEquals(2, report.dropped)
+        assertEquals(listOf(lost), kept)
+        assertTrue(index.records.isEmpty())
+    }
+
+    @Test
+    fun aRecordStaysWhenItsDaysCannotBeKept() = runTest {
+        val index = MemoryArchiveIndex()
+        index.put(held(1))
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler, keepDays = { error("disk") }).run()
+
+        assertEquals(0, report.dropped)
+        assertEquals(1, report.failures)
+        assertEquals(listOf(held(1)), index.records)
+    }
+
+    @Test
+    fun manyMissingFilesGoInBoundedBatches() = runTest {
+        val memory = MemoryArchiveIndex()
+        repeat(2 * StorageJanitor.DROP_BATCH + 1) { memory.put(held(1).copy(name = "year=2026/month=10/day=01/data_$it.parquet")) }
+        val batches = mutableListOf<Int>()
+        val index = object : ArchiveIndex by memory {
+            override suspend fun remove(key: ArchiveKey) = error("one at a time")
+            override suspend fun removeAll(thing: String, names: List<String>): Int {
+                batches += names.size
+                return memory.removeAll(thing, names)
+            }
+        }
+
+        val report = janitor(FakeTree(), MemoryArchiveStore(), index, testScheduler).run()
+
+        assertEquals(listOf(StorageJanitor.DROP_BATCH, StorageJanitor.DROP_BATCH, 1), batches)
+        assertEquals(batches.sum(), report.dropped)
+        assertTrue(memory.records.isEmpty())
+    }
+
     @Test
     fun anIndexedFinalIsLeftAsItIs() = runTest {
         val store = MemoryArchiveStore()
@@ -345,6 +469,7 @@ class StorageJanitorTest {
             StandardTestDispatcher(testScheduler),
             indexer = { record -> index.put(engine); record },
             clock = { now },
+            keepDays = {},
         )
 
         val report = janitor.run()
@@ -364,7 +489,7 @@ class StorageJanitorTest {
         )
         val tree = FakeTree()
         tree.dir("$base/archive/$known/run-1", 0L)
-        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now })
+        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now }, keepDays = {})
 
         val report = janitor.run()
 
@@ -393,7 +518,7 @@ class StorageJanitorTest {
         )
         val tree = FakeTree()
         tree.file("$base/archive/storage-tmp/.ostmp-old.tmp", 0L)
-        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now })
+        val janitor = StorageJanitor(unsafe, tree, MemoryArchiveStore(), MemoryArchiveIndex(), StandardTestDispatcher(testScheduler), clock = { now }, keepDays = {})
 
         val report = janitor.run()
 

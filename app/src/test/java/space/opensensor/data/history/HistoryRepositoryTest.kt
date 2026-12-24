@@ -209,6 +209,7 @@ class HistoryRepositoryTest {
         override fun observeCount(): Flow<Int> = flowOf(rows.size)
         override suspend fun upsert(file: ArchivedFile) { rows.removeAll { it.thing == file.thing && it.name == file.name }; rows += file }
         override suspend fun insertIfAbsent(file: ArchivedFile): Long = if (rows.any { it.thing == file.thing && it.name == file.name }) -1L else { rows += file; rows.size.toLong() }
+        override suspend fun deleteAll(thing: String, names: List<String>): Int = names.onEach { delete(thing, it) }.size
         override suspend fun delete(thing: String, name: String) { rows.removeAll { it.thing == thing && it.name == name } }
         override suspend fun unindexed(limit: Int) = emptyList<ArchivedFile>()
         override suspend fun withUtcBetween(thing: String, fromNs: Long, toNs: Long) =

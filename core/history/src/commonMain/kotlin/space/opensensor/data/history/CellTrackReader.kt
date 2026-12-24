@@ -19,6 +19,7 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.data.history.parquet.ParquetFile
+import space.opensensor.storage.DatabaseGate
 
 /**
  * Reads a Thing's [CellTrack] from the verified files on this phone (#263). Each row gives its own
@@ -29,6 +30,8 @@ class CellTrackReader(
     private val store: ArchiveStore,
     private val index: ArchiveIndex,
     private val io: CoroutineDispatcher = Dispatchers.Default,
+    /** Reads inside a flow restart after a failed database opens again. Null reads without it. */
+    private val gate: DatabaseGate? = null,
 ) {
     /** The track of the rows in `[fromNs, toNs)`. A file that cannot be read costs only its own rows. */
     suspend fun read(thing: String, fromNs: Long, toNs: Long): CellTrack {
@@ -67,6 +70,7 @@ class CellTrackReader(
             }
             .distinctUntilChanged()
             .flowOn(io)
+            .guarded()
     }
 
     /**
@@ -79,6 +83,9 @@ class CellTrackReader(
             .mapLatest { read(thing, fromNs, toNs) }
             .distinctUntilChanged()
             .flowOn(io)
+            .guarded()
+
+    private fun Flow<CellTrack>.guarded(): Flow<CellTrack> = gate?.whileOpen(this) ?: this
 
     /** The Thing's indexed files by name, checksum and first time, so only a timeline change reads again. */
     private fun indexedFiles(thing: String): Flow<List<Triple<String, Long, Long?>>> = index.observeThing(thing)

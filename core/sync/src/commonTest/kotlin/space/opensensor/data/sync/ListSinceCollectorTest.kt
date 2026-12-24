@@ -16,6 +16,9 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ListCursor
 import space.opensensor.data.protocol.Opcode
 import space.opensensor.data.protocol.ProtocolError
+import space.opensensor.storage.StorageEntry
+import space.opensensor.storage.StorageRoots
+import space.opensensor.storage.StorageTree
 import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -47,7 +50,11 @@ class ListSinceCollectorTest {
         testTimeSource,
         cursors = cursors,
         clock = { now },
+        onWholeListing = { _, names -> whole += names },
     )
+
+    /** The names of each whole listing the collector reported. */
+    private val whole = mutableListOf<Set<String>>()
 
     private val links = HashMap<FakeArchiveDevice, DeviceSession>()
 
@@ -295,6 +302,41 @@ class ListSinceCollectorTest {
     }
 
     @Test
+    fun onlyACompleteWholeListingIsReportedAsWhole() = runTest {
+        val broken = FakeArchiveDevice(backgroundScope)
+        broken.beforeList = { broken.close() }
+        assertTrue(runCatching { collect(broken) }.isFailure)
+        assertEquals(emptyList(), whole)
+
+        val fake = newBoard()
+        collect(fake)
+        val names = fake.files.map { it.name }.toSet()
+        assertEquals(listOf(names), whole)
+
+        // A short list of the new files, and a run for one file, say nothing about the others.
+        val added = fake.addDay(16, 9)
+        collect(fake)
+        collect(fake, onlyName = added.name)
+        assertEquals(listOf(names), whole)
+    }
+
+    /** The start sweep found a file of this station gone, so the next sync fetches it or learns that it is gone there too. */
+    @Test
+    fun aStationThatLostAFileOnThePhoneListsInFullOnTheNextSync() = runTest {
+        val fake = newBoard()
+        collect(fake)
+        val lost = fake.files.first().name
+        store.files.remove(ArchiveLayout.finalPath(ArchiveKey(fake.thing, lost)))
+        val janitor = StorageJanitor(StorageRoots(emptyMap()), NoTree, store, index, StandardTestDispatcher(testScheduler), keepDays = {}, cursors = cursors)
+        assertEquals(1, janitor.run().dropped)
+
+        collect(fake)
+
+        assertEquals(listOf(ListCursor.ZERO, ListCursor.ZERO), fake.listSinceCursors)
+        assertTrue(finalBytes(fake.thing, lost) != null)
+    }
+
+    @Test
     fun anIncrementalListingKeepsRemovedMarksItDoesNotName() = runTest {
         val fake = newBoard()
         val gone = PrunedFile(fake.thing, "thing=${fake.thing}/year=2020/month=01/day=01/gone.parquet", 10, 0, 1)
@@ -319,6 +361,11 @@ class ListSinceCollectorTest {
         now += AUDIT_INTERVAL_MS
         collect(fake, collector(pruned))
         assertEquals(emptyList(), marks.value)
+    }
+
+    private object NoTree : StorageTree {
+        override fun list(dir: String): List<StorageEntry> = emptyList()
+        override fun delete(path: String) = Unit
     }
 
     private companion object {

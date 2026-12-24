@@ -487,6 +487,28 @@ phones agree. A day that lost every source while a record holds it keeps what wa
 in Room, until the record indexes again. Healthy log
 line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)` (debug level).
 
+A recording that is missing on the phone is not a removed one. After a phone transfer that brought the
+database without the files, the averages can be the last copy. So `HistoryDeriver.keepDaysOf` marks the days
+of each row the janitor drops, in `derived_day.sourceSignature`, with the names they wait for. A pass that is
+about to build a day whose recording is missing marks it too. The derive pass and the daily export leave a
+waiting day as it is, also when another recording of that day arrives or goes. Once every named recording is back
+and indexed, the day is built again from all its files.
+
+The start sweep also makes the next sync of that sensor take a whole listing, so the wait ends with that sync. It
+fetches the file again, or the listing leaves the file out. Then `HistoryDeriver.releaseUnlisted` takes the name off the day.
+A day that waits for nothing more is built from the files that are there once one of them was synced after
+`builtAtEpochMs`, and until then it keeps its averages. Only a complete whole listing counts. An aborted listing
+throws first, and an incremental one or a run for one file says nothing about other names. A file the sensor still names
+but that cannot be downloaded keeps the day waiting. A missing recording without a time holds no day. A changed
+signature alone never builds a kept day.
+
+Known limit. When two recordings of a day are missing and only one comes back while the sensor lost the other,
+the one that came back counts as new, so the day is built without the other and its average can get worse.
+
+A removal in Settings marks nothing, so its days are rebuilt or dropped at once. It also drops a waiting day
+that has no recording left (`HistoryDeriver.deriveAfterRemoval`). When the phone stops
+on a full disk before that removal is recorded, the file counts as missing.
+
 ## Time since boot and settling
 
 The footer `clock` gives the time since boot of a row (`FileClock`, see [time-reconciliation.md](time-reconciliation.md)).

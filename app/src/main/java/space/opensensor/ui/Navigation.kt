@@ -1,9 +1,11 @@
 package space.opensensor.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import space.opensensor.shell.AppShell
@@ -18,6 +20,7 @@ import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.SetupKey
 import space.opensensor.shell.TabNavigator
 import space.opensensor.shell.TodayKey
+import space.opensensor.storage.DatabaseState
 import space.opensensor.ui.debug.DebugScreen
 import space.opensensor.ui.device.DeviceRoute
 import space.opensensor.ui.device.TodayRoute
@@ -37,10 +40,12 @@ import space.opensensor.ui.setup.SetupRoute
  */
 @Composable
 fun MainNavigation(modifier: Modifier = Modifier, level: ShellLevelViewModel = hiltViewModel()) {
-    LanDiscoveryEffect()
+    // Matching a Wi-Fi sensor to a saved one reads the database.
+    val database by level.database.state.collectAsStateWithLifecycle()
+    if (database == DatabaseState.Open) LanDiscoveryEffect()
     // Read at tap time, so a level changed in Settings applies without recomposing the entries.
     val developer = { level.developer.value == true }
-    AppShell(entries = { nav -> androidEntries(nav, developer) }, modifier = modifier)
+    AppShell(database = level.database, entries = { nav -> androidEntries(nav, developer) }, modifier = modifier)
 }
 
 /** Every Android destination. Hilt stays at this edge, the shell never sees it. */

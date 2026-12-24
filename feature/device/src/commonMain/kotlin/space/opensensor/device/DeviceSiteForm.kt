@@ -34,12 +34,13 @@ import space.opensensor.device.resources.site_name
 import space.opensensor.device.resources.site_not_confirmed
 import space.opensensor.device.resources.site_provider
 import space.opensensor.device.resources.site_read_failed
-import space.opensensor.device.resources.site_retry
 import space.opensensor.device.resources.site_save
 import space.opensensor.device.resources.site_saved
 import space.opensensor.device.resources.site_url
 import space.opensensor.model.SiteField
 import space.opensensor.model.SiteProblem
+import space.opensensor.strings.resources.action_try_again
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** Whether the site form may send now. The wizard and the settings card both gate Save on this. */
 val DeviceConfigUiState.canSaveSite: Boolean get() = canEdit && !snapshot.syncRunning && site.canSave
@@ -92,7 +93,7 @@ fun DeviceSiteForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction) ->
 internal fun SiteReadFailed(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -> Unit) {
     Text(stringResource(Res.string.site_read_failed), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     TextButton(enabled = state.ready && state.isV2 && !state.site.working, onClick = { onAction(DeviceConfigAction.RetrySite) }) {
-        Text(stringResource(Res.string.site_retry))
+        Text(stringResource(SharedRes.string.action_try_again))
     }
 }
 

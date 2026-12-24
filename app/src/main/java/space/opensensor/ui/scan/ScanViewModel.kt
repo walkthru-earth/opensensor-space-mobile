@@ -64,6 +64,7 @@ import space.opensensor.devices.ScanProblem
 import space.opensensor.devices.SetupRequest
 import space.opensensor.devices.WifiSensor
 import space.opensensor.model.BoardTemplate
+import space.opensensor.storage.DatabaseGate
 import space.opensensor.ui.permissions.LanPermission
 import space.opensensor.ui.permissions.hasBluetoothPermissions
 import javax.inject.Inject
@@ -110,6 +111,7 @@ class ScanViewModel @Inject constructor(
     settings: AppSettings,
     setupWatch: ThingSetupWatch,
     demoDevices: DemoDevices,
+    private val database: DatabaseGate,
 ) : ViewModel() {
 
     /** Per-thing totals come from one grouped query, so the list never loads every archived row (#63). */
@@ -252,10 +254,12 @@ class ScanViewModel @Inject constructor(
         stopScan()
         if (!LanPermission.isGranted(context)) return
         viewModelScope.launch {
-            val known = knownDeviceDao.get(address) ?: return@launch
-            val thing = known.thing ?: return@launch
-            if (!known.hasLanToken || thing !in manager.lanDevices.value) return@launch
-            connectIfIdle(address, name, demo = false, preference = TransportPreference.LAN_ONLY)
+            database.attempt {
+                val known = knownDeviceDao.get(address) ?: return@attempt
+                val thing = known.thing ?: return@attempt
+                if (!known.hasLanToken || thing !in manager.lanDevices.value) return@attempt
+                connectIfIdle(address, name, demo = false, preference = TransportPreference.LAN_ONLY)
+            }
         }
     }
 

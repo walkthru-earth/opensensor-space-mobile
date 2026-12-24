@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.archive.ArchiveFileMissingException
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
@@ -28,6 +29,7 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
+import space.opensensor.data.sync.StorageJanitor
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.AirQc
@@ -70,7 +72,7 @@ class HistoryDeriverTest {
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
         override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
-            val bytes = ByteArrayReader(files.getValue(key))
+            val bytes = ByteArrayReader(files[key] ?: throw ArchiveFileMissingException("gone"))
             if (key.name != failsOnClose) return bytes
             return object : ByteReader by bytes {
                 override fun close(): Unit = throw IllegalStateException("lost")
@@ -118,6 +120,10 @@ class HistoryDeriverTest {
             dropBuckets(day.thing, day.epochDay)
             this.buckets += buckets
             upsert(day)
+        }
+        override suspend fun putRecords(days: List<DerivedDayRecord>) = days.forEach(::upsert)
+        override suspend fun replaceSignature(day: DerivedDayRecord, marked: DerivedDayRecord) {
+            if (get(day.thing, day.epochDay)?.sourceSignature == day.sourceSignature) upsert(marked)
         }
         override suspend fun delete(thing: String, epochDay: Long) {
             dropBuckets(thing, epochDay)
@@ -173,6 +179,9 @@ class HistoryDeriverTest {
             index.put(indexed)
             return indexed
         }
+
+        /** The start sweep over this archive, wired as both phones wire it. */
+        suspend fun sweep() = StorageJanitor(StorageRoots(emptyMap()), platformStorageTree(), store, index, Dispatchers.Default, keepDays = deriver::keepDaysOf).run()
 
         fun manifest(epochDay: Long): DailyManifest = DailyManifest.decode(text(derived.manifestFile(thing, epochDay))!!)
 
@@ -904,6 +913,190 @@ class HistoryDeriverTest {
             deriver.deriveStale()
             assertTrue(days.rows.isEmpty())
             assertFalse(isDayFile(SEP_17))
+        }
+    }
+
+    /** After a phone transfer that brought the database without the files, the averages can be the last copy. */
+    @Test
+    fun theAveragesOfADayStayWhileItsRecordingIsMissing() = runTest {
+        withRig(Rig()) {
+            val alone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            val averages = days.buckets.toList()
+            store.files.clear()
+
+            assertEquals(1, sweep().dropped)
+            assertTrue(index.rows.value.isEmpty())
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+            assertTrue(isDayFile(SEP_17))
+
+            // Another recording of that day arrives. A build without the missing one would lose its readings.
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+
+            // The sensor still had it. The day is built from both and is an ordinary day again.
+            put(alone.name, board, 1)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertEquals(2, days.rows.single().sourceFiles)
+            assertEquals(deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun aDayWithOneOfItsRecordingsMissingKeepsTheReadingsOfBoth() = runTest {
+        withRig(Rig()) {
+            val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            val averages = days.buckets.toList()
+            store.files.remove(gone.key)
+
+            assertEquals(1, sweep().dropped)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(averages, days.buckets)
+            assertEquals(2, days.rows.single().sourceFiles)
+        }
+    }
+
+    /** A sync can start a pass before the sweep saw the missing file, and an app update makes every day stale. */
+    @Test
+    fun aStaleDayIsNotBuiltWithoutARecordingThatIsMissing() = runTest {
+        for (pass in listOf("pass", "export")) {
+            withRig(Rig()) {
+                val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                val averages = days.buckets.toList()
+                days.upsert(days.rows.single().copy(sourceSignature = "old"))
+                val bytes = store.files.remove(gone.key)!!
+
+                if (pass == "pass") deriver.deriveStale() else deriver.ensureDailyFiles()
+                assertEquals(pass, averages, days.buckets)
+                assertTrue(pass, isDayFile(SEP_17))
+
+                store.files[gone.key] = bytes
+                assertEquals(pass, 1, deriver.deriveStale().daysRebuilt)
+                assertEquals(pass, deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+            }
+        }
+    }
+
+    /** Files 0930 and 1000 of one day, the first gone from the phone and swept. */
+    private suspend fun Rig.lostOne(): List<Bucket> {
+        val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+        put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+        assertEquals(1, deriver.deriveStale().daysRebuilt)
+        store.files.remove(gone.key)
+        assertEquals(1, sweep().dropped)
+        return days.buckets.toList()
+    }
+
+    private fun Rig.names() = index.rows.value.mapTo(HashSet()) { it.name }
+
+    @Test
+    fun newReadingsBuildTheDayOnceTheSensorNoLongerHasItsMissingRecording() = runTest {
+        for (pass in listOf("pass", "export")) {
+            withRig(Rig()) {
+                val averages = lostOne()
+                put("thing=$thing/year=2026/month=09/day=17/data_1100.parquet", board, 3, syncedAt = Long.MAX_VALUE)
+                // The sensor still names it, so it is fetched again and the day waits.
+                deriver.releaseUnlisted(thing, names() + "thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+                assertEquals(pass, averages, days.buckets)
+
+                deriver.releaseUnlisted(thing, names())
+                assertEquals(pass, 1, if (pass == "pass") deriver.deriveStale().daysRebuilt else deriver.ensureDailyFiles())
+                assertEquals(pass, deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                assertEquals(pass, 2, days.rows.single().sourceFiles)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun aDayWithoutNewReadingsKeepsItsLastCopyWhenTheSensorLostTheRecording() = runTest {
+        withRig(Rig()) {
+            val averages = lostOne()
+            deriver.releaseUnlisted(thing, names())
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(averages, days.buckets)
+            assertEquals(2, days.rows.single().sourceFiles)
+        }
+    }
+
+    /** A family raises its version, as the air family did. No signature may cost a day its last copy. */
+    @Test
+    fun aChangedSignatureAloneNeverBuildsADayWhoseRecordingIsMissing() = runTest {
+        fun install(version: Int) = Metrics.install(listOf(AirFamily, Doubled(LIGHT, derivedVersion = version)))
+        try {
+            install(1)
+            withRig(Rig()) {
+                val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+                val averages = lostOne()
+                val before = deriver.signature(index.rows.value)
+                suspend fun assertKept() {
+                    assertEquals(0, deriver.deriveStale().daysRebuilt)
+                    assertEquals(0, deriver.ensureDailyFiles())
+                    assertEquals(averages, days.buckets)
+                    assertEquals(2, days.rows.single().sourceFiles)
+                }
+
+                install(2)
+                assertFalse(before == deriver.signature(index.rows.value))
+                assertKept()
+                // Also once the sensor lost the recording, while nothing newer came.
+                deriver.releaseUnlisted(thing, names())
+                assertKept()
+
+                // Back on the phone, the day is built by the new version.
+                put(name, board, 1, syncedAt = Long.MAX_VALUE)
+                assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertEquals(deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+            }
+        } finally {
+            AirFamily.install()
+        }
+    }
+
+    /** As before, a removal in Settings that leaves a day with no recording takes its averages too. */
+    @Test
+    fun aRemovalThatEmptiesAWaitingDayDropsIt() = runTest {
+        withRig(Rig()) {
+            val averages = lostOne()
+            val left = index.rows.value.single()
+            assertEquals(0, deriver.deriveAfterRemoval(mapOf(thing to setOf(SEP_17))).daysRebuilt)
+            assertEquals(averages, days.buckets)
+
+            index.remove(left.key)
+            store.files.remove(left.key)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(1, deriver.deriveAfterRemoval(mapOf(thing to setOf(SEP_17))).daysRebuilt)
+            assertTrue(days.rows.isEmpty())
+            assertTrue(days.buckets.isEmpty())
+            assertFalse(isDayFile(SEP_17))
+        }
+    }
+
+    /** An app update can open a row for a new index pass, and then it no longer says which days it is on. */
+    @Test
+    fun aMissingRecordingWithoutATimeHoldsNoDay() = runTest {
+        withRig(Rig()) {
+            val gone = put("thing=$thing/year=2026/month=09/day=17/data_0930.parquet", board, 1)
+            put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            index.put(gone.copy(indexedAtEpochMs = null, utcRows = null, firstUtcNs = null, lastUtcNs = null))
+            store.files.remove(gone.key)
+
+            assertEquals(1, sweep().dropped)
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertEquals(1, days.rows.single().sourceFiles)
         }
     }
 

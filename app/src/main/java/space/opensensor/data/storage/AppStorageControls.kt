@@ -10,6 +10,7 @@ import space.opensensor.data.coroutines.IoDispatcher
 import space.opensensor.data.history.HistoryDeriver
 import space.opensensor.data.history.LegacyFileCleanup
 import space.opensensor.data.history.UtcDayRange
+import space.opensensor.data.local.database.isDiskFull
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.map.MapCache
 import space.opensensor.net.BlockCache
@@ -52,8 +53,9 @@ class AppStorageControls @Inject constructor(
         tree = tree,
         writers = coordinator,
         io = io,
-        afterRemoval = { days -> deriver.deriveStale(days.keys) },
+        afterRemoval = { days -> deriver.deriveAfterRemoval(days) },
         log = { Log.i(TAG, it) },
+        isDiskFull = ::isDiskFull,
     )
 
     override suspend fun usage(): StorageUsage {
@@ -83,7 +85,7 @@ class AppStorageControls @Inject constructor(
     override suspend fun removeOldFiles(plan: OldFilesPlan): OldFilesResult {
         val planned = plan.handle as? LegacyFileCleanup.Plan ?: return OldFilesResult(0, 0, plan.files)
         val report = cleanup.remove(planned)
-        return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed)
+        return OldFilesResult(report.removed, report.bytes, report.kept, report.failed, report.rebuildFailed, report.mayReturn)
     }
 
     override suspend fun removedFiles(): Int = pruned.observeAll().first().size

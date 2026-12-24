@@ -228,6 +228,7 @@ class ConcurrentArchiveTest {
             dao,
             ListCursors.None,
             sources,
+            { error("a listing alone derives nothing") },
             WallClock.System,
         )
 
@@ -263,6 +264,7 @@ class ConcurrentArchiveTest {
         }
         override suspend fun insertIfAbsent(file: ArchivedFile): Long =
             synchronized(rows) { if (rows.putIfAbsent(file.thing to file.name, file) == null) rows.size.toLong() else -1L }
+        override suspend fun deleteAll(thing: String, names: List<String>): Int = names.onEach { delete(thing, it) }.size
         override suspend fun delete(thing: String, name: String) { rows.remove(thing to name) }
     }
 }

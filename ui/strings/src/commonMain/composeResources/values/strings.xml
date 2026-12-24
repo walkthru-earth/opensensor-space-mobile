@@ -20,6 +20,17 @@
     <string name="conn_disconnected">Not connected</string>
     <string name="action_not_now">Not now</string>
     <string name="action_back">Back</string>
+    <string name="action_try_again">Try again</string>
+    <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
+    <string name="database_full_title">This phone is full</string>
+    <string name="database_full_body">Remove some photos, videos or apps, then try again.</string>
+    <string name="database_newer_title">Update the app</string>
+    <string name="database_newer_body">Your saved sensors come from a newer version of this app. Install the latest version, then open the app again.</string>
+    <string name="database_other_title">Your saved sensors did not open</string>
+    <string name="database_other_body">Try again. If that does not help, restart your phone.</string>
+    <string name="database_safe">Nothing was deleted. Your recordings on this phone and on the sensor did not change. Keep the app installed, because removing it also removes what it saved on this phone.</string>
+    <string name="database_still">It still did not open.</string>
+    <string name="database_map">See the public map</string>
     <!-- Opens or closes a hidden value or a section of text. -->
     <string name="action_show">Show</string>
     <string name="action_hide">Hide</string>
@@ -228,6 +239,7 @@
     <string name="ago_days">%1$d d ago</string>
     <string name="msg_config_rejected_upload">The sensor refused the upload settings. Nothing was changed.</string>
     <string name="upload_title">Cloud upload</string>
+    <string name="setting_not_saved">Not saved. Check free space on this phone and try again.</string>
     <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
     <string name="info_privacy">Your files stay on this phone unless you share them or move them to a new phone. The phone uploads none of them. A sensor uploads its files to storage you own only after you turn that on. Approximate location only moves the map or suggests an area, and your sensor gets only the area you save. Public readings, maps and sensor descriptions download only while Show public sensors is on. Maps can also load from other hosts, which then see your network address and the map pieces asked for. No account and no ads.</string>
 </resources>

@@ -20,6 +20,7 @@ import space.opensensor.data.history.parquet.ParquetReader
 import space.opensensor.data.history.parquet.PrimitiveColumn
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.data.history.parquet.ScanRequest
+import space.opensensor.storage.DatabaseGate
 import kotlin.time.Clock
 
 /**
@@ -61,6 +62,8 @@ class HistorySeriesReader(
     private val footers: FooterCache = FooterCache(DERIVED_FOOTERS),
     private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
     private val templates: FileTemplates = FileTemplates.SERVED,
+    /** Reads inside a flow restart after a failed database opens again. Null reads without it. */
+    private val gate: DatabaseGate? = null,
 ) {
     /**
      * Rows a logger writing every [sampleIntervalMs] could have written in `[fromS, toS)` by now, 0 when
@@ -73,7 +76,7 @@ class HistorySeriesReader(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): Flow<HistorySeries> {
         val tier = range.tier
-        return if (tier != null) {
+        val series = if (tier != null) {
             observeTier(thing, metric, range, window, tier)
         } else {
             // Re-read the rows only when the thing's timeline changed (a synced or indexed
@@ -83,11 +86,14 @@ class HistorySeriesReader(
                 .distinctUntilChanged()
                 .flatMapLatest { flow { emit(fromRows(thing, metric, range, window.fromS, window.toS)) }.flowOn(io) }
         }
+        return series.guarded()
     }
 
     /** Today card, the same exact local-day bounds from hourly tiers plus raw boundary rows. */
     fun observeHourlyDay(thing: String, metric: MetricSpec, window: HistoryWindow): Flow<HistorySeries> =
-        observeTier(thing, metric, HistoryRange.DAY, window, Resolution.HOUR)
+        observeTier(thing, metric, HistoryRange.DAY, window, Resolution.HOUR).guarded()
+
+    private fun Flow<HistorySeries>.guarded(): Flow<HistorySeries> = gate?.whileOpen(this) ?: this
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeTier(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow, tier: Resolution): Flow<HistorySeries> =

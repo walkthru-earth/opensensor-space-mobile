@@ -271,13 +271,53 @@ with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (
 The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
 with it over Wi-Fi, and Bluetooth sync keeps working.
 
+One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
+phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It
+never deletes, renames or resets the file. A failure is one of three problems, a full phone (SQLite code 13, or
+less than 10 MiB free when nothing found damage), a file from a newer app (its stored version, read without
+changing it) or anything else. Room opens the same instance again on a later try.
+
+Only one open runs at a time, and everyone who asks meanwhile takes its result. A reader that comes after a failure
+starts none. One caller waits at most 8 seconds and then goes on without the database, while the open runs to its end.
+
+Both apps read and write only through `GatedDaos`. The DAO getters of `AppDatabase` are internal to `:core:database`,
+so no other module can go around the gate. Its flows go through `whileOpen`, which waits for the open and
+starts again after a failed read. Its suspend reads go through `read`, which closes the gate when one fails, does
+not touch the file while the gate is closed, and throws to the caller. So a page damaged outside the small tables
+brings the same message when it is first read. `HistorySeriesReader` and `CellTrackReader` call the index inside a
+flow, so they take the gate too.
+
+Its suspend writes go through `write`. A failed write throws to its caller and leaves the gate open, so with a full
+phone a sync ends with its own storage text while History, Files and sharing keep working. Only a write that found
+damage (SQLite code 11 or 26) makes the gate check every page, once per open, and the gate closes when that check
+fails. On iOS the first use of the archive tables also runs the one time import of old receipts. The saved sensors
+read without it. A failed import counts as a failed read, because without it the files are not listed, and the gate
+then opens again only once the import worked.
+
+A busy or locked database (codes 5 and 6, or a checkpoint that another reader held up) never brings the message.
+`awaitOpen` and flows try again after 1 second, then after pauses that double up to 30 seconds, with one waiter
+asking for all. A return to the app asks at once. `tryOpen` keeps the state it had, and a suspend call throws to
+its caller.
+
+A ViewModel that calls a DAO on a tap uses `attempt`, since an uncaught error in its scope ends the app on both
+phones. The janitor, index and derive wait for the gate before they start. One that already runs when the gate closes
+is not stopped, its next database call fails
+(`DatabaseGateTest`, `AppDatabaseGateTest`, `IosArchiveDatabaseTest`, `DiscoverWithoutDatabaseTest`,
+`HistoryWithDamagedPagesTest`, `SyncOnFullDiskTest`, `SensorSyncTest`). The message is in `docs/screens.md`.
+
+A missing file, or one of zero bytes, opens as a new database without a message. The next start of
+`HistoryStartup` lists the recordings again on both phones. `StorageJanitor` finds every archive file without a
+row, checks it, and adds it with the source `adopted` and the current time as its sync time. The index and derive
+passes after it rebuild History.
+
 What a person would lose with the database file, and where it comes back from:
 
 | Lost | Comes back |
 | --- | --- |
+| The list of recordings, History and daily files | By itself at the next app start, from the files on the phone |
 | Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
-| Known sensors, names and last seen times | Connect to each sensor again |
-| Auto-sync and wake when nearby | Set them again |
+| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain. On Android the recordings of a sensor have no page until then |
+| Auto-sync and wake when nearby on Android | Set them again. iOS keeps Auto-sync in its settings |
 | LAN tokens on Android | The next bonded Bluetooth session |
 | Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
 | Earlier Thing IDs of a sensor, sync times and the source of each file | Never. Files keep their own Thing ID in their path |
@@ -378,7 +418,11 @@ phones), so a record the engine writes meanwhile is never replaced. A final that
 fails `PAR1` stays in place, counted as unverifiable. A stale partial is re-listed before it is
 deleted, since opening a partial rewrites its meta. The 30 day sweep re-lists under the thing's
 `DeviceCoordinator` writer lease, the one the sync engine holds while it writes that file, so a resume that
-starts during the sweep keeps its partial. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
+starts during the sweep keeps its partial. A record whose file is missing from the same listing is dropped when opening
+the file says that nothing is there, and kept on any other error. The rows of one sensor go in batches of 500, each
+in one transaction. Before they go, their days are marked as waiting, so what History shows for them stays
+([history pipeline](history-pipeline.md)). The saved list cursor
+of that sensor is set due, so its next sync takes a whole LIST and downloads the file again when the sensor still has it. The log line has counts only. `StorageBudget` reports free bytes per class for the free-space gate of #55.
 
 ### Quotas and memory pressure (#61)
 
@@ -433,7 +477,11 @@ synced" receipt is the `archived_file` record (`ArchiveRecord` behind the `Archi
 ports have no file delete. A verified copy is removed only when the user removes old format files in
 Settings (`LegacyFileCleanup`, [parquet](parquet.md#removing-old-files-from-the-phone)), never by sync or the janitor (audit C, B6).
 Each removal leaves a `PrunedFiles` record, so sync does not download the file again while the
-device lists it at the same size. A whole LIST that no longer names the file drops the record, and
+device lists it at the same size. The record comes first. Only when that write itself says the disk
+is full (`isDiskFull`, SQLite code 13 or the system's no space error, never little free space alone), the file goes
+first and the record follows into the space it left, at once or at the end of the run. When it still does not fit,
+the sensor offers the file again (`RemovalOnFullDiskTest`), and Settings says so. When the phone stops after the
+delete and before the row is settled, `StorageJanitor` drops the row at the next start (`StorageJanitorTest`). A whole LIST that no longer names the file drops the record, and
 so does Download again.
 
 ## Backup

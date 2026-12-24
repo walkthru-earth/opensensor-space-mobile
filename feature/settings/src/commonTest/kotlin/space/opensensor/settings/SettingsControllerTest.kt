@@ -22,10 +22,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private class MemoryStore : DataStore<Preferences> {
+    var full = false
     val state = MutableStateFlow(emptyPreferences())
     override val data: Flow<Preferences> = state
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
-        transform(state.value).also { state.value = it }
+        transform(state.value).also { if (full) throw IllegalStateException("no space left") else state.value = it }
 }
 
 /** Storage that shrinks what each clear names, and can hold a clear open or make it fail. */
@@ -147,6 +148,23 @@ class SettingsControllerTest {
         storage.gate!!.complete(Unit)
         assertFalse(controller.clearing.value)
         assertEquals(30, controller.storageUsage.value?.historyCacheBytes)
+    }
+
+    @Test
+    fun aClearThatFailsSaysSoWithTheSizeThatIsReallyThere() = runTest(UnconfinedTestDispatcher()) {
+        val storage = FakeStorage()
+        val controller = SettingsController(backgroundScope, SettingsRepository(MemoryStore()), storage)
+        storage.failClear = true
+        storage.usage = storage.usage.copy(mapCacheBytes = 17)
+        controller.clearMapCache()
+        assertEquals(StorageClear.MAP_CACHE, controller.notCleared.value)
+        assertEquals(17, controller.storageUsage.value?.mapCacheBytes)
+        controller.clearHistoryCache()
+        assertEquals(StorageClear.HISTORY_CACHE, controller.notCleared.value)
+        storage.failClear = false
+        controller.clearMapCache()
+        assertNull(controller.notCleared.value)
+        assertEquals(0, controller.storageUsage.value?.mapCacheBytes)
     }
 
     @Test
@@ -307,6 +325,9 @@ class SettingsControllerTest {
         // Nothing removed is its own line, a rebuild that failed adds its own.
         assertEquals(listOf(RemovedLine.NoneRemoved, RemovedLine.Kept), removedLines(OldFilesResult(0, 0, 3)))
         assertEquals(listOf(RemovedLine.Removed, RemovedLine.HistoryLater), removedLines(OldFilesResult(2, 9, 0, rebuildFailed = true)))
+        // A file that went without its mark is not "none removed", and says that it may come back.
+        assertEquals(listOf(RemovedLine.MayReturn), removedLines(OldFilesResult(0, 0, 0, mayReturn = 1)))
+        assertEquals(listOf(RemovedLine.Removed, RemovedLine.MayReturn), removedLines(OldFilesResult(2, 9, 0, mayReturn = 1)))
     }
 
     @Test
@@ -343,5 +364,48 @@ class SettingsControllerTest {
         assertEquals(2024, yearOf(19_723))
         assertEquals(2023, yearOf(19_722))
         assertEquals(1969, yearOf(-1))
+    }
+
+    @Test
+    fun theOldAndRemovedFilesWaitForTheSavedSensors() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val storage = FakeStorage().apply {
+            pruned = 2
+            archive = OldFilesRange(1, 2)
+        }
+        val open = MutableStateFlow(false)
+        val controller = SettingsController(scope, SettingsRepository(MemoryStore()), storage, open)
+        controller.refreshStorage()
+        controller.setShowPublicSensors(false)
+        assertEquals(storage.usage, controller.storageUsage.value)
+        assertEquals(false, controller.prefs.value?.showPublicSensors)
+        assertFalse(controller.savedSensorsOpen.value)
+        assertEquals(0, controller.removedFiles.value)
+        assertNull(controller.archiveDays.value)
+
+        open.value = true
+        controller.refreshStorage()
+        assertEquals(2, controller.removedFiles.value)
+        assertEquals(OldFilesRange(1, 2), controller.archiveDays.value)
+    }
+
+    @Test
+    fun aChoiceThatCannotBeSavedKeepsTheStoredValueAndSaysSo() = runTest(UnconfinedTestDispatcher()) {
+        val store = MemoryStore()
+        val controller = SettingsController(backgroundScope, SettingsRepository(store))
+        val before = controller.prefs.value
+        store.full = true
+        controller.setDetailLevel(DetailLevel.DEVELOPER)
+        assertEquals(SettingChoice.DETAIL_LEVEL, controller.notSaved.value)
+        controller.setUnitSystem(UnitSystem.IMPERIAL)
+        assertEquals(SettingChoice.UNITS, controller.notSaved.value)
+        controller.setShowPublicSensors(before?.showPublicSensors == false)
+        assertEquals(SettingChoice.PUBLIC_SENSORS, controller.notSaved.value)
+        assertEquals(before, controller.prefs.value, "the controls show what is stored")
+
+        store.full = false
+        controller.setUnitSystem(UnitSystem.IMPERIAL)
+        assertNull(controller.notSaved.value)
+        assertEquals(UnitSystem.IMPERIAL, controller.prefs.value?.unitSystem)
     }
 }

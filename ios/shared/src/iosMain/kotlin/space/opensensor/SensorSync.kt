@@ -95,6 +95,8 @@ class SensorSync internal constructor(
      * default, so the app cannot build a runner that forgets the database's sources.
      */
     sources: ThingSources,
+    /** Told the names of each whole listing, see [ArchiveCollector]. */
+    onWholeListing: suspend (String, Set<String>) -> Unit = { _, _ -> },
 ) {
     internal val collector = ArchiveCollector(
         store,
@@ -103,6 +105,7 @@ class SensorSync internal constructor(
         budget,
         cursors = cursors,
         recordSource = { thing -> sources.recordIfAbsent(OpenSensorBoardKind.sourceFor(thing)) },
+        onWholeListing = onWholeListing,
     )
     private val scope = CoroutineScope(SupervisorJob())
     private val lock = NSLock()
