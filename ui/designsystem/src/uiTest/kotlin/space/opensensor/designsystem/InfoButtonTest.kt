@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 
 /** The explanation is hidden by default and opens from the "i" named after its topic. */
@@ -24,9 +25,10 @@ class InfoButtonTest {
                 CardHeader("Bluetooth pairing", info = InfoContent("Bluetooth pairing", body))
             }
         }
+        awaitContent()
         onNodeWithText(body).assertDoesNotExist()
         onNodeWithContentDescription("More about Bluetooth pairing").assertIsDisplayed().performClick()
-        waitForIdle()
+        awaitContent()
         onNodeWithText(body).assertExists()
     }
 
@@ -39,13 +41,14 @@ class InfoButtonTest {
                 DocumentSheet("Notices", "Read below.", listOf(DocumentSection("MIT License", body)), onDismiss = {})
             }
         }
+        awaitContent()
         val heading = onNodeWithText("MIT License", substring = true, useUnmergedTree = false)
         heading.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
         onNodeWithText(body).assertDoesNotExist()
         heading.performSemanticsAction(SemanticsActions.Expand)
-        waitForIdle()
+        awaitContent()
         onNodeWithText(body).assertExists()
         heading.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
             .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))

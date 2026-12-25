@@ -209,7 +209,7 @@ An in-app rationale appears only when Android reports one is due. Android offers
 system settings page after a denial with no rationale due, but only when a rationale was due
 before that prompt or the permission was already asked in this session. Closing a first-ever
 prompt with Back or a tap outside is quiet, since Android 11 and later do not count it. The page
-opens through `rememberOpenAppSettings` (the app details intent on Android,
+opens through `rememberOpenAppSettings` of each phone (the app details intent on Android,
 `UIApplication.openSettingsURLString` on iOS). iOS shows each prompt once and never
 explains first. A fresh "no" is quiet. The next tap, or the Bluetooth and Local Network messages
 on the iOS screen, offer Settings. Restricted access gets no link, since the user cannot change it.

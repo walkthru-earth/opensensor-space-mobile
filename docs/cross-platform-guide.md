@@ -305,10 +305,10 @@ The rules for a new screen or component.
    the control's own state, `stateDescription` or the merged text. The `Eyebrow` capitals are visual
    only, its semantics carry the text as written.
 8. **Reduce motion and live regions.** Compose honours Android "Remove animations", and `Motion.kt`
-   reads the system setting on both platforms through `rememberSystemReduceMotion()` (Android
+   reads the system setting on every platform through `rememberSystemReduceMotion()` (Android
    `Settings.Global.ANIMATOR_DURATION_SCALE` and `ValueAnimator.areAnimatorsEnabled()` observed via
    `ContentObserver`, iOS `UIAccessibility.isReduceMotionEnabled` observed via
-   `UIAccessibilityReduceMotionStatusDidChangeNotification`). `OpenSensorTheme` is the one place
+   `UIAccessibilityReduceMotionStatusDidChangeNotification`, the browser's `prefers-reduced-motion`). `OpenSensorTheme` is the one place
    that reads it and provides `LocalReduceMotion`. Components such as `Peacock` read
    `LocalReduceMotion`, and `Peacock` skips its entrance animation when it is true. `orSnap` turns
    a spring or tween into a jump when it is true, as the Discover time window pill, spread chart and
@@ -343,12 +343,13 @@ threshold-pinned luminance math, touch target tokens, the display cap under each
 scale converter, spoken tick quantisation and reduce-motion helpers. `DisplayFontScaleTest` in
 `androidHostTest` runs on Robolectric and compares display numerals with the framework's
 `FontScaleConverter` table at every Android font size step. `SemanticsTest` in `:ui:designsystem`
-`iosTest` renders the shared components on the iOS simulator and checks 48 dp touch bounds, 8 dp bottom
+`uiTest` renders the shared components on the iOS simulator and in a browser and checks 48 dp touch bounds, 8 dp bottom
 bar spacing, headings, merged rows, 200 percent font scale fitting without split words, the 55 percent
 `StatLine` value cap, `TickingText` speaking in 10 second steps,
-`InfoSheet` close action, switch rows, tab roles and live iOS reduce-motion notifications. `FitTextTest` in
+`InfoSheet` close action, switch rows and tab roles. `ReduceMotionIosTest` and `ReduceMotionWebTest` check that a
+change of the system setting arrives. `FitTextTest` in
 `:ui:designsystem` `commonTest` pins the size search and the mid-word check, and `FitTextLayoutTest`
-in `iosTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
+in `uiTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
 3.1, 280 and 360 dp, in English and in Arabic right to left. Bottom bar labels stay on one line at no
 less than their 1.0 size, all in one size, the one that fits the longest, and body text breaks only between words. It also sweeps a label from 24 to
 360 dp and checks that no line ends inside a word, and that a display numeral wraps at its token floor
@@ -362,8 +363,8 @@ reads the full thing id, and `WhoCueTest` in `commonTest` pins the WHO step fill
 mark border. `FileRowSemanticsTest` in `:feature:files` `iosTest` checks that a file row has no tap of
 its own and offers Share, Sync and Metrics as 48 dp buttons that name the file, `ListFailedCardTest`
 checks that Try again asks the sensor to list again, and `SettingsRowSemanticsTest` in
-`:feature:settings` `iosTest` checks the merged Storage rows, their 48 dp height and the button
-names (`verifyIos`). Host tests cannot render
+`:feature:settings` `uiTest` checks the merged Storage rows, their 48 dp height and the button
+names (`verifyIos` and `verifyWeb`). Host tests cannot render
 Compose without Robolectric, so the Android check is the phone walk below.
 
 #### Phone walk (TalkBack and VoiceOver)

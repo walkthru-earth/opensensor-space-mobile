@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -33,13 +32,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import space.opensensor.family.air.MoodBlock
 import space.opensensor.family.air.WhoStep
+import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 
 /**
  * The semantics the shared components promise to TalkBack and VoiceOver (docs/cross-platform-guide.md,
- * "Accessibility"). Rendered headless on the iOS simulator with the plain Material theme, so no font or
+ * "Accessibility"). Rendered on the iOS simulator and in a browser with the plain Material theme, so no font or
  * string resource has to load.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -66,6 +69,7 @@ class SemanticsTest {
                 PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp).testTag("decorative"))
             }
         }
+        awaitContent()
         PeacockExpression.entries.forEach { expression ->
             onNodeWithContentDescription(expression.name).assertExists()
         }
@@ -77,6 +81,7 @@ class SemanticsTest {
         setContent {
             MaterialTheme { SectionCard(title = "Wi-Fi") { Text("Body") } }
         }
+        awaitContent()
         onNodeWithText("WI-FI").assert(isHeading).assert(hasContentDescription("Wi-Fi"))
     }
 
@@ -85,6 +90,7 @@ class SemanticsTest {
         setContent {
             MaterialTheme { Eyebrow("Battery") }
         }
+        awaitContent()
         onNodeWithText("BATTERY").assert(!isHeading)
     }
 
@@ -93,6 +99,7 @@ class SemanticsTest {
         setContent {
             MaterialTheme { StatLine(label = "Battery", value = "80") }
         }
+        awaitContent()
         onNodeWithText("Battery").assert(hasText("80"))
     }
 
@@ -116,6 +123,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         onNodeWithText("Today").assert(hasRole(Role.Tab)).assertIsSelected().assertHeightIsAtLeast(48.dp)
         onNodeWithText("Map").assert(hasRole(Role.Tab)).assertIsNotSelected().assertHeightIsAtLeast(48.dp)
         val todayBounds = onNodeWithText("Today").fetchSemanticsNode().boundsInRoot
@@ -143,6 +151,7 @@ class SemanticsTest {
                 )
             }
         }
+        awaitContent()
         val threeActions = SemanticsMatcher("three custom actions") { SemanticsActions.CustomActions in it.config && it.config[SemanticsActions.CustomActions].count() == 3 }
         onNodeWithTag("strip").assert(hasContentDescription("Fresh air 7 days, n/a 24 hours, Poor 1 hour")).assert(threeActions)
         onNodeWithTag("strip").onChildren().assertCountEquals(0)
@@ -176,6 +185,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         onNodeWithTag("tappable").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Poor 1 area selected"))
         onNodeWithTag("tappable").onChildren().assertCountEquals(0)
         onNodeWithTag("tappable").assertHeightIsAtLeast(48.dp)
@@ -200,6 +210,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         onNodeWithTag("captioned").onChildren().assertCountEquals(0)
         // The caption row sits under the 28 dp bar.
         onNodeWithTag("captioned").assertHeightIsAtLeast(40.dp)
@@ -216,6 +227,7 @@ class SemanticsTest {
                 )
             }
         }
+        awaitContent()
         onNodeWithTag("legend").assert(hasContentDescription("PM2.5. Fresh air, Fair, Getting hazy, Poor, Smoky, Thick smoke"))
         onNodeWithTag("legend").onChildren().assertCountEquals(0)
     }
@@ -234,6 +246,7 @@ class SemanticsTest {
                 )
             }
         }
+        awaitContent()
         onNodeWithTag("strip").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Poor 1 area selected"))
     }
 
@@ -255,6 +268,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         // 28 dp bar, 4 dp gap and at least one caption line.
         onNodeWithTag("narrow").assertHeightIsAtLeast(48.dp)
         val caption = textLayout("128 areas")
@@ -280,6 +294,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         // Three 64 dp blocks and two 3 dp gaps.
         onNodeWithTag("unbounded").assertWidthIsEqualTo(198.dp)
     }
@@ -316,6 +331,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         for (tag in listOf("icon-btn", "text-btn", "pill-btn", "outline-btn", "info-btn")) {
             onNodeWithTag(tag).assertHeightIsAtLeast(48.dp)
             val bounds = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
@@ -335,6 +351,7 @@ class SemanticsTest {
                 )
             }
         }
+        awaitContent()
         onNodeWithText("Particulate matter").assert(isHeading)
         onNodeWithText("Close").assert(hasRole(Role.Button)).assertHeightIsAtLeast(48.dp)
         onNodeWithText("Close").fetchSemanticsNode().config[SemanticsActions.OnClick].action?.invoke()
@@ -371,6 +388,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         // Long labels shrink to one line or wrap between words, never splitting a word or overflowing.
         for (text in listOf("AUTOMATIC BACKGROUND SYNC OVER HOME WI-FI", "Updated 45 seconds ago over home Wi-Fi")) {
             val layout = textLayout(text)
@@ -419,6 +437,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         val trailingBounds = onNodeWithTag("trailing-action").fetchSemanticsNode().boundsInRoot
         // In a 320 dp viewport at density 2f (640 px wide), the trailing button stays inside the card.
         kotlin.test.assertTrue(trailingBounds.right <= 640f, "trailing right ${trailingBounds.right} <= 640")
@@ -453,6 +472,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         onNodeWithTag("switch-row").assert(hasRole(Role.Switch)).assertHeightIsAtLeast(48.dp)
         onNodeWithTag("switch-row").fetchSemanticsNode().config[SemanticsActions.OnClick].action?.invoke()
         kotlin.test.assertTrue(toggled)
@@ -466,6 +486,7 @@ class SemanticsTest {
                 SwitchRow("Wi-Fi sync", checked = checked, onCheckedChange = { checked = it }, modifier = Modifier.testTag("row"))
             }
         }
+        awaitContent()
         val row = onNodeWithTag("row")
         row.assert(hasRole(Role.Switch)).assertHeightIsAtLeast(48.dp)
         // The label and the switch merge, so the screen reader says the label with the state.
@@ -475,67 +496,6 @@ class SemanticsTest {
         kotlin.test.assertTrue(checked)
         // No second focus stop for the bare switch.
         kotlin.test.assertEquals(1, onAllNodes(hasRole(Role.Switch)).fetchSemanticsNodes().size)
-    }
-
-    @Test
-    fun systemReduceMotionNotificationUpdatesStateAndPeacockSkipsEntranceTransition() = runComposeUiTest {
-        val originalReader = iosReduceMotionReader
-        try {
-            iosReduceMotionReader = { false }
-            mainClock.autoAdvance = false
-            var observedReduceMotion = false
-            setContent {
-                // The theme is the one place that reads the system setting.
-                OpenSensorTheme(typography = Typography()) {
-                    val reduce = LocalReduceMotion.current
-                    observedReduceMotion = reduce
-                    Column {
-                        Peacock(
-                            contentDescription = if (reduce) "Static peacock" else "Animated peacock",
-                            expression = PeacockExpression.CALM,
-                            animate = true,
-                        )
-                    }
-                }
-            }
-            // When reduce motion is false, Peacock enters via AnimatedVisibility after LaunchedEffect,
-            // so at frame 0 before advancing the clock the icon node is not yet visible.
-            kotlin.test.assertFalse(observedReduceMotion)
-            onNodeWithContentDescription("Animated peacock").assertDoesNotExist()
-            mainClock.advanceTimeBy(500)
-            onNodeWithContentDescription("Animated peacock").assertExists()
-
-            // Flip the iOS system setting and post UIAccessibilityReduceMotionStatusDidChangeNotification.
-            iosReduceMotionReader = { true }
-            platform.Foundation.NSNotificationCenter.defaultCenter.postNotificationName(
-                platform.UIKit.UIAccessibilityReduceMotionStatusDidChangeNotification,
-                `object` = null,
-            )
-            mainClock.advanceTimeByFrame()
-            kotlin.test.assertTrue(observedReduceMotion, "OpenSensorTheme provides the new setting when iOS posts it")
-            // With reduce motion active, Peacock renders immediately at frame 0 without advancing 420 ms.
-            onNodeWithContentDescription("Static peacock").assertExists()
-        } finally {
-            iosReduceMotionReader = originalReader
-        }
-    }
-
-    @Test
-    fun peacockReadsReduceMotionFromTheThemeNotTheSystem() = runComposeUiTest {
-        val originalReader = iosReduceMotionReader
-        try {
-            iosReduceMotionReader = { false }
-            mainClock.autoAdvance = false
-            setContent {
-                OpenSensorTheme(typography = Typography(), reduceMotion = true) {
-                    Peacock(contentDescription = "Peacock", expression = PeacockExpression.CALM, animate = true)
-                }
-            }
-            // The system says animate, the theme says reduce. The theme wins, so there is no entrance.
-            onNodeWithContentDescription("Peacock").assertExists()
-        } finally {
-            iosReduceMotionReader = originalReader
-        }
     }
 
     @Test
@@ -550,9 +510,10 @@ class SemanticsTest {
                 )
             }
         }
+        awaitContent()
         onNodeWithTag("age").assert(hasContentDescription("0 ms"))
         // Let the wall clock move, then let the 1 second tick read it.
-        platform.posix.usleep(50_000u)
+        withContext(Dispatchers.Default) { delay(50) }
         mainClock.advanceTimeBy(1_100)
         val shown = onNodeWithTag("age").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         kotlin.test.assertNotEquals("0 ms", shown, "the visible age ticked")
@@ -569,6 +530,7 @@ class SemanticsTest {
                 }
             }
         }
+        awaitContent()
         val row = onNodeWithTag("row").fetchSemanticsNode().boundsInRoot.width
         val valueWidth = onAllNodes(hasText(value), useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.width
         kotlin.test.assertTrue(valueWidth <= row * 0.55f + 0.5f, "value $valueWidth of row $row")

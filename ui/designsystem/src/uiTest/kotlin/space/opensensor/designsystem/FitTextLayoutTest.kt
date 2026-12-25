@@ -30,6 +30,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import space.opensensor.uitest.awaitContent
+import space.opensensor.uitest.render
+import space.opensensor.uitest.renderTests
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -37,7 +41,7 @@ import kotlin.test.assertTrue
 
 /**
  * Labels fit to one line and no text splits a word (docs/cross-platform-guide.md, "Text scaling and
- * wrapping", #142, #143, #144). Rendered on the iOS simulator with the bundled Quicksand and Cairo
+ * wrapping", #142, #143, #144). Rendered on the iOS simulator and in a browser with the bundled Quicksand and Cairo
  * faces, at font scale 1.0, 2.0 and 3.1, on 280 and 360 dp, in English and in Arabic right to left.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -75,23 +79,26 @@ class FitTextLayoutTest {
 
     /**
      * The size the text was drawn at, in px. The layout input keeps the style's own size under
-     * autoSize, so the first line's width is compared with the same words measured at 100 px.
+     * autoSize, so the first line's width is compared with the same words measured at 100 px. A browser
+     * rounds the width of each letter, so there it is the largest size near that which draws this width.
      */
     @Suppress("DEPRECATION") // The process locale, as the constructor without a LocaleList used.
     private fun TextLayoutResult.fontPx(): Float {
         val measurer = TextMeasurer(createFontFamilyResolver(), LocaleList.current, layoutInput.density, layoutInput.layoutDirection)
         val firstLine = layoutInput.text.subSequence(0, getLineEnd(0, visibleEnd = true))
-        val ref = with(layoutInput.density) {
-            measurer.measure(firstLine, layoutInput.style.copy(fontSize = 100f.toSp()), softWrap = false)
+        fun widthAt(px: Float) = with(layoutInput.density) {
+            measurer.measure(firstLine, layoutInput.style.copy(fontSize = px.toSp()), softWrap = false).let { it.getLineRight(0) - it.getLineLeft(0) }
         }
-        return 100f * (getLineRight(0) - getLineLeft(0)) / (ref.getLineRight(0) - ref.getLineLeft(0))
+        val drawn = getLineRight(0) - getLineLeft(0)
+        val linear = 100f * drawn / widthAt(100f)
+        return (50 downTo -50).map { linear * (1 + it / 1000f) }.firstOrNull { abs(widthAt(it) - drawn) < 0.02f } ?: linear
     }
 
     @Test
-    fun bottomBarLabelsStayOnOneLineAtNoLessThanTheirOneScaleSize() {
+    fun bottomBarLabelsStayOnOneLineAtNoLessThanTheirOneScaleSize() = renderTests {
         for (setup in setups) {
             val labels = if (setup.arabic) arabic else english
-            runComposeUiTest {
+            render {
                 lateinit var style: TextStyle
                 setContent {
                     Scene(setup) {
@@ -99,6 +106,7 @@ class FitTextLayoutTest {
                         BrandBottomBar(labels.map { BottomBarTab(it, it, AppIcons.Outlined.Map) }, selected = labels[1], onSelect = {})
                     }
                 }
+                awaitContent()
                 val oneScalePx = style.fontSize.value * 2f
                 for (label in labels) {
                     val layout = layoutOf(label)
@@ -115,17 +123,19 @@ class FitTextLayoutTest {
     @Test
     fun aLabelThatFitsKeepsTheUsersFullSize() = runComposeUiTest {
         setContent { Scene(Setup(2f, 360.dp, arabic = false)) { FitText("Map", style = TextStyle(fontSize = 12.sp)) } }
+        awaitContent()
         val layout = layoutOf("Map")
         assertEquals(48f, layout.fontPx(), 0.5f, "12 sp at scale 2.0 and density 2")
     }
 
     @Test
-    fun aThingTitleOrAScreenTitleNeverSplitsAWord() {
+    fun aThingTitleOrAScreenTitleNeverSplitsAWord() = renderTests {
         // The thing name beside the header actions (#143) and the Arabic My devices title (#144).
         for (setup in setups) {
             val title = if (setup.arabic) "أجهزتي" else "OS-7500"
-            runComposeUiTest {
+            render {
                 setContent { Scene(setup) { Box(Modifier.width(110.dp)) { FitText(title, style = MaterialTheme.typography.headlineMedium) } } }
+                awaitContent()
                 val layout = layoutOf(title)
                 assertEquals(1, layout.lineCount, "$title lines at $setup")
                 assertFalse(layout.hasVisualOverflow, "$title cut at $setup")
@@ -134,12 +144,12 @@ class FitTextLayoutTest {
     }
 
     @Test
-    fun bodyTextAtLargeScaleBreaksOnlyBetweenWords() {
+    fun bodyTextAtLargeScaleBreaksOnlyBetweenWords() = renderTests {
         val en = "Notifications appear when synchronisation of every archive completes successfully overnight"
         val ar = "تظهر الإشعارات عندما تكتمل مزامنة جميع الأرشيفات بنجاح أثناء الليل"
         for (setup in setups.filter { it.fontScale == 3.1f }) {
             val text = if (setup.arabic) ar else en
-            runComposeUiTest {
+            render {
                 lateinit var style: TextStyle
                 setContent {
                     Scene(setup) {
@@ -147,6 +157,7 @@ class FitTextLayoutTest {
                         BodyText(text, style = style)
                     }
                 }
+                awaitContent()
                 val layout = layoutOf(text)
                 assertTrue(layout.lineCount > 1, "wraps at $setup")
                 assertFalse(breaksInsideWord(layout), "line ends ${(0 until layout.lineCount).map { layout.getLineEnd(it) }} at $setup")
@@ -157,10 +168,10 @@ class FitTextLayoutTest {
     }
 
     @Test
-    fun aWordWiderThanTheLineShrinksInsteadOfSplitting() {
+    fun aWordWiderThanTheLineShrinksInsteadOfSplitting() = renderTests {
         for (setup in setups.filter { it.fontScale == 3.1f && it.width == 280.dp }) {
             val text = if (setup.arabic) "تتم المزامنة والمسؤوليات" else "Archive synchronisation"
-            runComposeUiTest {
+            render {
                 lateinit var style: TextStyle
                 setContent {
                     Scene(setup) {
@@ -168,6 +179,7 @@ class FitTextLayoutTest {
                         Box(Modifier.width(150.dp)) { BodyText(text, style = style) }
                     }
                 }
+                awaitContent()
                 val layout = layoutOf(text)
                 assertFalse(breaksInsideWord(layout), "line ends ${(0 until layout.lineCount).map { layout.getLineEnd(it) }} at $setup")
                 assertTrue(layout.fontPx() < style.fontSize.value * 2f * setup.fontScale, "shrinks below the user's size at $setup")
@@ -183,6 +195,7 @@ class FitTextLayoutTest {
                 MaterialTheme { Column(Modifier.width(90.dp)) { FitText(text, style = TextStyle(fontSize = 14.sp)) } }
             }
         }
+        awaitContent()
         val layout = layoutOf(text)
         assertEquals(2, layout.lineCount)
         assertFalse(breaksInsideWord(layout))
@@ -197,18 +210,19 @@ class FitTextLayoutTest {
                 MaterialTheme { Box(Modifier.width(60.dp)) { FitText(text, style = TextStyle(fontSize = 14.sp), maxLines = 1) } }
             }
         }
+        awaitContent()
         onNode(hasText(text), useUnmergedTree = true).assert(hasText(text))
     }
 
     @Test
-    fun aDisplayNumeralWrapsAtItsTokenFloorNotAtItsClampedSize() {
+    fun aDisplayNumeralWrapsAtItsTokenFloorNotAtItsClampedSize() = renderTests {
         // brandTypography clamps displaySmall to 21.6 sp at scale 2.0 and 13.9 sp at 3.1. Its 1.0 size
         // is still 32 dp, so a line too narrow for both numbers at 27.2 dp wraps there instead of
         // shrinking toward 85 percent of the clamped size.
         val text = "1234 5678"
         val floorPx = 32f * 2f * 0.85f
         for (scale in listOf(2f, 3.1f)) {
-            runComposeUiTest {
+            render {
                 setContent {
                     Scene(Setup(scale, 360.dp, arabic = false)) {
                         val style = MaterialTheme.typography.displaySmall
@@ -219,6 +233,7 @@ class FitTextLayoutTest {
                         Box(Modifier.width(oneLineAtFloor * 0.9f)) { FitText(text, style = style) }
                     }
                 }
+                awaitContent()
                 val layout = layoutOf(text)
                 assertEquals(2, layout.lineCount, "wraps between the numbers at scale $scale")
                 assertFalse(breaksInsideWord(layout), "scale $scale")
@@ -228,22 +243,23 @@ class FitTextLayoutTest {
     }
 
     @Test
-    fun noLineEverEndsInsideAWordAtAnyWidth() {
+    fun noLineEverEndsInsideAWordAtAnyWidth() = renderTests {
         val texts = listOf("Synchronisation", "Archive synchronisation", "OS-7500 thing", "المزامنة والمسؤوليات")
         val widths = (24..360 step 8).map { it.dp }
         for (scale in listOf(1f, 2f)) {
             for (text in texts) {
-                runComposeUiTest {
+                render {
                     var width by mutableStateOf(widths.first())
                     setContent {
                         Scene(Setup(scale, 360.dp, arabic = text.first() !in 'A'..'z')) {
                             Box(Modifier.width(width)) { FitText(text, style = TextStyle(fontSize = 14.sp)) }
                         }
                     }
+                    awaitContent()
                     // Wider then narrower, so a label cut at one width is fitted again at the next.
                     for (w in widths + widths.reversed()) {
                         width = w
-                        waitForIdle()
+                        awaitContent()
                         val layout = layoutOf(text)
                         val ends = (0 until layout.lineCount).map { layout.getLineEnd(it) }
                         assertFalse(breaksInsideWord(layout), "$text line ends $ends at $w scale $scale")
@@ -263,6 +279,7 @@ class FitTextLayoutTest {
                 MaterialTheme { Box(Modifier.width(60.dp)) { FitText("Synchronisation", style = TextStyle(fontSize = 14.sp)) } }
             }
         }
+        awaitContent()
         val layout = layoutOf("Synchronisation")
         assertEquals(1, layout.lineCount)
         assertFalse(layout.hasVisualOverflow, "whole, no ellipsis")
@@ -276,6 +293,7 @@ class FitTextLayoutTest {
                 MaterialTheme { Box(Modifier.width(24.dp)) { FitText("Synchronisation", style = TextStyle(fontSize = 14.sp)) } }
             }
         }
+        awaitContent()
         val layout = layoutOf("Synchronisation")
         assertEquals(1, layout.lineCount, "one line, never split across two")
         assertTrue(layout.hasVisualOverflow, "cut, so it ends in an ellipsis")

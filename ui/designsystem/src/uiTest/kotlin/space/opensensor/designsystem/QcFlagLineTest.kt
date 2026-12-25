@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import space.opensensor.family.air.QcFlags
+import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 
 /** A suspect reading and a humidity note have lines of their own, and a reading with neither has none. */
@@ -14,7 +15,10 @@ import kotlin.test.Test
 class QcFlagLineTest {
     private val note = "Humidity above the recommended range"
 
-    private fun ComposeUiTest.show(flags: Int) = setContent { OpenSensorTheme { QcFlagLine(flags) } }
+    private suspend fun ComposeUiTest.show(flags: Int) {
+        setContent { OpenSensorTheme { QcFlagLine(flags) } }
+        awaitContent()
+    }
 
     @Test
     fun aNoteTellsWhatTheMakerRecommendsAndNeverSaysSuspect() = runComposeUiTest {
@@ -22,7 +26,7 @@ class QcFlagLineTest {
         onNodeWithText("Flagged as suspect").assertDoesNotExist()
         onNodeWithText(note).assertExists()
         onNodeWithContentDescription("More about $note").performClick()
-        waitForIdle()
+        awaitContent()
         onNodeWithText("The maker recommends 20 to 80 percent humidity for this sensor. Readings above that are kept and count in every average.").assertExists()
     }
 
@@ -31,7 +35,7 @@ class QcFlagLineTest {
         show(QcFlags.FAN_SPEED)
         onNodeWithText(note).assertDoesNotExist()
         onNodeWithContentDescription("More about Flagged as suspect").performClick()
-        waitForIdle()
+        awaitContent()
         onNodeWithText("The sensor reports that its fan runs too fast or too slow", substring = true).assertExists()
     }
 

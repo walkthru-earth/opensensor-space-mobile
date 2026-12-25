@@ -12,4 +12,4 @@ fun openAppSettings() {
 }
 
 @Composable
-actual fun rememberOpenAppSettings(): () -> Unit = ::openAppSettings
+fun rememberOpenAppSettings(): () -> Unit = ::openAppSettings

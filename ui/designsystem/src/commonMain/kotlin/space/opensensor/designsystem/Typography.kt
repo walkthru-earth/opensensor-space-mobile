@@ -97,7 +97,7 @@ internal val CairoWeights = listOf(400, 500, 600, 700, 800)
  * One bundled variable TTF per face, pinned to each weight through the `wght` axis. Compose
  * resources pass [FontVariation.Settings] to Android's `Typeface` builder and to Skia's
  * `Typeface.makeClone` on iOS, and the font cache key includes the weight and the settings, so
- * every weight is its own instance on both platforms.
+ * every weight is its own instance on every platform.
  */
 @Composable
 private fun variableFamily(resource: FontResource, weights: List<Int>): FontFamily = FontFamily(
