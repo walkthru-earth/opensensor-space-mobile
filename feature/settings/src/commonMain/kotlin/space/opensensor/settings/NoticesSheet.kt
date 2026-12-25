@@ -41,7 +41,7 @@ internal fun noticeSections(
     add(DocumentSection("Apache License 2.0", files.getValue("Apache-2.0.txt")))
     list.licences.filter { it.spdxId != "Apache-2.0" }.forEach { add(DocumentSection(it.name, it.document())) }
     index.filter { list.has(it.id) }.forEach { notice ->
-        notice.files.forEach { path -> add(DocumentSection("${notice.id} ${notice.version}, ${path.substringAfterLast('/')}", noticeText(path))) }
+        notice.files.forEach { path -> add(DocumentSection("${notice.id} ${notice.version}, ${path.substringAfter('/')}", noticeText(path))) }
     }
     listOf("Cairo", "Quicksand").forEach { add(DocumentSection(fontHeading(it), files.getValue("$it-OFL.txt"))) }
 }

@@ -30,12 +30,14 @@ object LibraryNotices {
     val ALLOWED: List<String> = listOf("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause")
 
     /**
-     * Licences that are not open source, each allowed only for the groups that use it today, the
-     * Google Play services code scanner and its ML Kit parts.
+     * Licences allowed only for the groups that use them today. The two Google ones are not open source
+     * and serve the Play services code scanner and its ML Kit parts. ISC is as permissive as MIT and
+     * covers one small library that MapLibre Compose brings.
      */
     val ALLOWED_FOR: Map<String, List<String>> = mapOf(
         "ASDKL" to listOf("com.google.android.gms", "com.google.android.odml"),
         "ML Kit Terms of Service" to listOf("com.google.android.gms", "com.google.mlkit"),
+        "ISC" to listOf("dev.sargunv.regional-preferences"),
     )
 
     /**
@@ -43,12 +45,12 @@ object LibraryNotices {
      * binary must carry the project's own notice. Each library under one of them needs a line in
      * `files/notices/libraries/index.txt` of `:feature:settings`.
      */
-    val NEEDS_OWN_NOTICE: Set<String> = setOf("MIT", "BSD-2-Clause", "BSD-3-Clause")
+    val NEEDS_OWN_NOTICE: Set<String> = setOf("MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC")
 
     /**
      * Groups or library ids that need an `index.txt` line whatever licence the list names, because
-     * their binaries carry code under other licences: MapLibre Native FFI links MapLibre Native, ICU,
-     * the C++ runtime and the Rust standard library, Skiko links Skia and its third-party libraries
+     * their binaries carry code under other licences: MapLibre Native FFI links MapLibre Native, its
+     * Rust crates and the Rust standard library, Skiko links Skia and its third-party libraries
      * into the iOS app, and OkHttp's Android artifact ships the Public Suffix List (MPL-2.0) as an
      * asset. The list names that artifact by its root id, `com.squareup.okhttp3:okhttp`.
      */
@@ -123,7 +125,8 @@ fun Project.checkLibraryNotices(lists: Any, archives: FileCollection, ios: Boole
  * [LibraryNotices.ALWAYS_NEEDS_NOTICE], also needs an `index.txt` line for its group or id, and any
  * line that matches a listed library must be at the version it resolves to, with files that exist.
  * A line with `from=` folders must ship every file the library's archives hold directly in them,
- * byte for byte, so a notice the library adds or changes fails the check. Every file in the folder
+ * byte for byte, so a notice the library adds or changes fails the check. Two archives may each hold
+ * their own file of one name, shipped in two folders. Every file in the folder
  * must be listed.
  */
 @CacheableTask
@@ -209,7 +212,7 @@ abstract class CheckLibraryNotices : DefaultTask() {
     private fun checkArchives(id: String, entry: NoticeIndex.Entry, dir: java.io.File): List<String> {
         if (entry.from.isEmpty()) return emptyList()
         val problems = mutableListOf<String>()
-        val shipped = entry.files.associateBy { it.substringAfterLast('/') }
+        val shipped = entry.files.groupBy { it.substringAfterLast('/') }
         var found = 0
         for (archive in archives.files.filter { it.isFile }.sortedBy { it.name }) {
             java.util.zip.ZipFile(archive).use { zip ->
@@ -217,11 +220,12 @@ abstract class CheckLibraryNotices : DefaultTask() {
                     val folder = entry.from.firstOrNull { zipEntry.name.startsWith(it) && '/' !in zipEntry.name.removePrefix(it) } ?: continue
                     found++
                     val name = zipEntry.name.removePrefix(folder)
-                    val path = shipped[name]
+                    val paths = shipped[name]
+                    val bytes = zip.getInputStream(zipEntry).use { it.readBytes() }
                     when {
-                        path == null -> problems += "$id: ${archive.name} has $folder$name, which index.txt does not ship"
-                        !zip.getInputStream(zipEntry).use { it.readBytes() }.contentEquals(java.io.File(dir, path).readBytes()) ->
-                            problems += "$id: $path differs from $folder$name of ${archive.name}"
+                        paths == null -> problems += "$id: ${archive.name} has $folder$name, which index.txt does not ship"
+                        paths.none { bytes.contentEquals(java.io.File(dir, it).readBytes()) } ->
+                            problems += "$id: ${paths.joinToString(" or ")} differs from $folder$name of ${archive.name}"
                     }
                 }
             }
