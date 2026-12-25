@@ -21,9 +21,7 @@ import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
@@ -63,13 +61,12 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.ScreenPadding
+import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.resources.Res
-import space.opensensor.settings.resources.info_settings_body1
-import space.opensensor.settings.resources.info_settings_body2
 import space.opensensor.settings.resources.level_detailed
 import space.opensensor.settings.resources.level_developer
 import space.opensensor.settings.resources.level_simple
@@ -77,9 +74,7 @@ import space.opensensor.settings.resources.settings_about
 import space.opensensor.settings.resources.settings_about_body
 import space.opensensor.settings.resources.settings_detail_level
 import space.opensensor.settings.resources.settings_fonts
-import space.opensensor.settings.resources.settings_level_detailed
 import space.opensensor.settings.resources.settings_level_developer
-import space.opensensor.settings.resources.settings_level_simple
 import space.opensensor.settings.resources.settings_notices
 import space.opensensor.settings.resources.settings_privacy_policy
 import space.opensensor.settings.resources.settings_public_sensors
@@ -88,7 +83,6 @@ import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
 import space.opensensor.settings.resources.settings_title
 import space.opensensor.settings.resources.settings_units
-import space.opensensor.settings.resources.settings_units_auto
 import space.opensensor.settings.resources.storage_apply
 import space.opensensor.settings.resources.storage_cancel
 import space.opensensor.settings.resources.storage_clear
@@ -132,10 +126,7 @@ import space.opensensor.settings.resources.storage_temporary
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
-import space.opensensor.strings.resources.info_privacy
-import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.units.UnitSystem
-import space.opensensor.strings.resources.Res as SharedRes
 
 /** The Settings title, also the tab label on iOS. */
 @Composable
@@ -150,7 +141,8 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
  * [libraryList] returns the library list the host app's build generated, shown under About,
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
- * under About leads. Both hosts keep the default, the configured value. [infoButton] lets the host reuse its own
+ * under About leads. Both hosts keep the default, the configured value. [detailLevels] are the levels
+ * to choose from. A host without the Debug screen leaves out Developer. [infoButton] lets the host reuse its own
  * info affordance.
  */
 @Composable
@@ -161,16 +153,14 @@ fun SettingsScreen(
     libraryList: suspend () -> String,
     modifier: Modifier = Modifier,
     privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
+    detailLevels: List<DetailLevel> = DetailLevel.entries,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
 ) {
     val stored by controller.prefs.collectAsState()
     val notSaved by controller.notSaved.collectAsState()
     val colors = MaterialTheme.colorScheme
     val title = settingsTitle()
-    val infoBody = listOfNotNull(
-        stringResource(Res.string.info_settings_body1),
-        stringResource(Res.string.info_settings_body2),
-    )
+    val infoBody = settingsCopy.info.map { stringResource(it) }
     Column(modifier.fillMaxSize().background(colors.background)) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
@@ -190,7 +180,7 @@ fun SettingsScreen(
             BrandCard {
                 Choice(
                     label = stringResource(Res.string.settings_detail_level),
-                    options = DetailLevel.entries,
+                    options = detailLevels,
                     selected = prefs.detailLevel,
                     optionLabel = { stringResource(levelLabel(it)) },
                     onSelect = controller::setDetailLevel,
@@ -208,7 +198,7 @@ fun SettingsScreen(
                 )
                 if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
-                    Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
+                    Caption(stringResource(settingsCopy.unitsAuto, stringResource(unitLabel(automaticUnits))))
                 }
             }
             BrandCard {
@@ -222,22 +212,12 @@ fun SettingsScreen(
     }
 }
 
-/** A titled single choice row. Signal blue marks only the selected segment. */
+/** A titled single choice row. */
 @Composable
 private fun <T> Choice(label: String, options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onSelect: (T) -> Unit) {
     Eyebrow(label, heading = true)
     Spacer(Modifier.height(8.dp))
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, option ->
-            SegmentedButton(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                shape = FloatingControl.segmentShape(i, options.size),
-                colors = FloatingControl.segmentedColors(),
-                label = { FitText(optionLabel(option)) },
-            )
-        }
-    }
+    SegmentedChoice(options, selected, onSelect, label = optionLabel)
 }
 
 /** The whole row toggles and reads as one switch with its state, with a touch target of at least [MinTouchTarget]. */
@@ -589,7 +569,7 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
             },
         )
         BodyText(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
-        BodyText(stringResource(SharedRes.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(settingsCopy.privacy), style = MaterialTheme.typography.bodySmall, color = muted)
         BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
         val uriHandler = LocalUriHandler.current
         var policy by rememberSaveable { mutableStateOf(false) }
@@ -615,7 +595,7 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
 
 /** Under a control that shows its stored value again after a failed save. */
 @Composable
-private fun NotSaved() = Problem(stringResource(SharedRes.string.setting_not_saved))
+private fun NotSaved() = Problem(stringResource(settingsCopy.notSaved))
 
 /** One line under what failed, read out when it appears. */
 @Composable
@@ -645,8 +625,8 @@ internal fun levelLabel(level: DetailLevel): StringResource = when (level) {
 }
 
 internal fun levelCaption(level: DetailLevel): StringResource = when (level) {
-    DetailLevel.SIMPLE -> Res.string.settings_level_simple
-    DetailLevel.DETAILED -> Res.string.settings_level_detailed
+    DetailLevel.SIMPLE -> settingsCopy.simpleLevel
+    DetailLevel.DETAILED -> settingsCopy.detailedLevel
     DetailLevel.DEVELOPER -> Res.string.settings_level_developer
 }
 

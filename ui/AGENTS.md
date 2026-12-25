@@ -7,7 +7,7 @@ copy, permission timing and floating control rules in full.
 
 | Module | Owns |
 | --- | --- |
-| `designsystem/` | `BrandTokens`, `brandColorScheme`, `BrandShapes`, the shape tokens (`CardShape`, `CardInsetShape` for a map or picture inside a card, `SwatchShape` for a legend key), `ReportedLocationColors` (the location sources of the History track), `rememberBrandTypography`, the components (`BrandCard`, `PillButton`, `CardHeader`, `StatLine`, `InfoButton`, `SignalBars`, `ConnectionBanner`, the bottom bar), `AppIcons`, `FitText`, `FloatingControl`, the peacock art, `ColorContrast`, the credential capture guard and, in the browser, `BrowserRoot` |
+| `designsystem/` | `BrandTokens`, `brandColorScheme`, `BrandShapes`, the shape tokens (`CardShape`, `CardInsetShape` for a map or picture inside a card, `SwatchShape` for a legend key), `ReportedLocationColors` (the location sources of the History track), `rememberBrandTypography`, the components (`BrandCard`, `PillButton`, `CardHeader`, `StatLine`, `InfoButton`, `SignalBars`, `ConnectionBanner`, the bottom bar, `SegmentedChoice`), `AppIcons`, `FitText`, `FloatingControl`, the peacock art, `ColorContrast`, the credential capture guard and, in the browser, `BrowserRoot` |
 | `strings/` | `UiText`, the shared string catalogue and the copy gates (`CopyLintTest`, `SemanticsLintTest`, `PresentationLiteralsTest`, `SimpleCopyTest`, `TranslationsTest`) |
 | `permissions/` | `RuntimeAccess`, `PermissionFlow`, the trigger table in `PermissionTriggers` and `AccessDialogs` |
 | `map/` | `BaseMap`, `CellPicker`, `NearMe`, the place search, the map cache and the bundled basemap styles and place list |
@@ -26,7 +26,7 @@ copy, permission timing and floating control rules in full.
   touch targets of at least `FloatingControl.Size`.
 - A label stays on one line and shrinks to fit through `FitText`, with a floor at its size at font
   scale 1.0. Body text wraps between words only. A word is never split across lines, in English or
-  Arabic.
+  Arabic. A row of segments is always `SegmentedChoice`, since Material's own cuts off a selected label.
 - Use the reference peacock for live and archived air moods and for welcome, guide, empty,
   progress, unavailable and success states, through `PeacockIcon`, `AirQualityPeacock` and
   `MascotGuide`. Keep the full artwork for welcome and static compact portraits elsewhere, at
@@ -52,6 +52,8 @@ copy, permission timing and floating control rules in full.
   Words that more than one module shows, the device messages included, live once in `:ui:strings`,
   and `:app` screens read them from there. `app/src/main/res/values/strings.xml` keeps the copy only
   Android shows, and notification and byte unit copy that Android builds outside composition.
+- Where the words of a phone screen are wrong in a browser, the module keeps the web app's own in
+  `src/wasmJsMain/composeResources`, under `web_` keys, and picks them through a small seam (`SettingsCopy`).
 - A key lives in one catalogue. `CopyLintTest` fails on a repeat unless `ui/strings/repeated-keys.txt`
   lists it, which holds only the words of Android's sync notification, and it fails when the listed
   copies differ in any language. English text repeated under another key is listed in
