@@ -13,6 +13,8 @@ import space.opensensor.storage.RetentionPolicy
 import space.opensensor.units.UnitSystem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** An in-memory DataStore, so the repository logic runs the same on the JVM and the iOS simulator. */
@@ -37,10 +39,23 @@ class SettingsRepositoryTest {
                 "unit_system",
                 "derived_quota_bytes",
                 "map_cache_bytes",
+                "language",
             ),
             SettingsKeys.ALL.map { it.name },
         )
         assertEquals("datastore/settings.preferences_pb", SettingsKeys.RELATIVE_PATH)
+    }
+
+    @Test
+    fun theChosenLanguageIsKeptAndAutomaticRemovesIt() = runTest {
+        val store = MemoryStore()
+        val repository = SettingsRepository(store)
+        assertNull(repository.current().language, "Automatic")
+        repository.setLanguage("ar")
+        assertEquals("ar", SettingsRepository(store).current().language)
+        repository.setLanguage(null)
+        assertNull(repository.current().language)
+        assertFalse(SettingsKeys.LANGUAGE in store.data.first())
     }
 
     @Test

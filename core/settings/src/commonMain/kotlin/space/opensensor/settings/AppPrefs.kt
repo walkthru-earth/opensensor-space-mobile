@@ -39,6 +39,8 @@ data class AppPrefs(
     val showPublicSensors: Boolean = true,
     /** Display units, Automatic (the phone's region) by default. Display only, stored data stays SI. */
     val unitSystem: UnitSystem = UnitSystem.AUTO,
+    /** The stored language tag, null for Automatic (the default). See [SettingsKeys.LANGUAGE]. */
+    val language: String? = null,
     /** Byte caps of the rebuildable caches (#61). No screen edits them yet, the stored value wins at start. */
     val retention: RetentionPolicy = RetentionPolicy(),
 )

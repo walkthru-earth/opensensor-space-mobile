@@ -43,6 +43,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[SettingsKeys.UNIT_SYSTEM] = system.name }
     }
 
+    /** Null is Automatic. */
+    suspend fun setLanguage(tag: String?) {
+        store.edit { if (tag == null) it.remove(SettingsKeys.LANGUAGE) else it[SettingsKeys.LANGUAGE] = tag }
+    }
+
     suspend fun setRetention(policy: RetentionPolicy) {
         store.edit {
             it[SettingsKeys.DERIVED_QUOTA_BYTES] = policy.derivedQuotaBytes
@@ -83,6 +88,7 @@ fun Preferences.toAppPrefs(): AppPrefs {
         detailLevel = level,
         showPublicSensors = this[SettingsKeys.SHOW_PUBLIC_SENSORS] ?: defaults.showPublicSensors,
         unitSystem = UnitSystem.parse(this[SettingsKeys.UNIT_SYSTEM]),
+        language = this[SettingsKeys.LANGUAGE],
         retention = RetentionPolicy(
             derivedQuotaBytes = this[SettingsKeys.DERIVED_QUOTA_BYTES]?.takeIf { it >= 0 } ?: defaults.retention.derivedQuotaBytes,
             mapCacheBytes = this[SettingsKeys.MAP_CACHE_BYTES]?.takeIf { it >= 0 } ?: defaults.retention.mapCacheBytes,
