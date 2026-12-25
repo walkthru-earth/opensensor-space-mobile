@@ -115,7 +115,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "androidxDatastore" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidxWork" }
 androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "androidxHilt" }
-# ZSTD for Parquet pages of the PyArrow fixtures, in :core:parquet JVM tests only.
+# libzstd as the reference for the Kotlin ZSTD decoder, in :core:parquet JVM tests only.
 zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }
 # H3 on Android and the JVM (JNI, native libraries inside the jar).
 h3 = { module = "com.uber:h3", version.ref = "h3" }

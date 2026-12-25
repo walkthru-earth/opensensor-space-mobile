@@ -23,9 +23,6 @@ internal val fixtureRoot: String
 
 actual fun fixtureBytes(path: String): ByteArray = LocalFileReader("$fixtureRoot/$path").use { reader -> reader.read(0, reader.size.toInt()) }
 
-/** iOS has no ZSTD (Apple's Compression framework lacks it; docs/parquet.md): ZSTD fixtures are skipped. */
-actual val testCodecs: ParquetCodecs = ParquetCodecs.builtIn
-
 actual fun saveSample(dir: String, name: String, bytes: ByteArray) = Unit
 
 /** The simulator's temporary directory, under a unique name so reruns never collide. */

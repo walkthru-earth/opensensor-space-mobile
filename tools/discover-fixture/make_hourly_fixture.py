@@ -16,7 +16,7 @@ The layout and schema follow docs/devices-and-discovery.md, "Public feed contrac
   `updated` TIMESTAMP(MILLIS, UTC). Flat metric columns `<property>__n` (INT32) and
   `__mean`, `__min`, `__max` (DOUBLE, null when the cell does not measure the property).
 - Hourly means only. Values are rounded to each property's precision.
-- SNAPPY compression (never ZSTD), PLAIN or RLE_DICTIONARY encodings, statistics on every
+- SNAPPY compression, PLAIN or RLE_DICTIONARY encodings, statistics on every
   column. One row group per file, sorted by `h3_index` (declared in `sorting_columns`), cut
   into small pages of about PAGE_ROWS rows with a page index, so a viewport reads only the
   pages whose `h3_index` range it covers, as the live feed will.

@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.minutes
  * huge allocation shows up as an [OutOfMemoryError], which is reported like any other throwable.
  *
  * [TruncatedFooterFuzzTest] covers cuts and the footer. This one reaches page headers, dictionary pages,
- * definition levels and the DELTA and BYTE_STREAM_SPLIT decoders. It runs about 10k cases on the JVM.
+ * definition levels and the DELTA and BYTE_STREAM_SPLIT decoders. It runs about 12k cases on the JVM.
  * The fuzz is a backstop that finds crashes nobody thought of. It is not proof of each guard, the unit
  * tests in [FooterHardeningTest] and its neighbours pin every guard one by one.
  */
@@ -66,6 +66,8 @@ class ParquetMutationFuzzTest {
         val random = Random(97)
         for (path in FIXTURES) {
             val f = Fixture(path)
+            // Unchanged, it must read. A fixture refused as a whole would pass every case below untested.
+            ParquetFile.wrap(f.bytes, f.path, testCodecs).let { pf -> for (leaf in pf.leaves) pf.readColumn(leaf) }
             val size = f.bytes.size
             repeat(CASES_PER_FIXTURE * fuzzScale / 15) { n ->
                 val bytes = f.bytes.copyOf()
@@ -119,7 +121,7 @@ class ParquetMutationFuzzTest {
             "OutOfMemoryError",
         )
 
-        /** On the JVM, about 10k in all. The iOS simulator runs a fifth of them, see [fuzzScale]. */
+        /** On the JVM, about 12k in all. The iOS simulator runs a fifth of them, see [fuzzScale]. */
         const val CASES_PER_FIXTURE = 1112
 
         val FIXTURES = listOf(
@@ -128,6 +130,8 @@ class ParquetMutationFuzzTest {
             "parquet/device/v3-board-2rg-105rows.parquet",
             "parquet/v3/v3-max-groups-none.parquet",
             "geoparquet/pyarrow/pa-snappy-dict-v1.parquet",
+            "geoparquet/pyarrow/pa-zstd-plain-v1.parquet",
+            "geoparquet/pyarrow/pa-zstd-dict-v2.parquet",
             "parquet/encodings/pyarrow-none-v1.parquet",
             "parquet/encodings/pyarrow-none-v2.parquet",
             "parquet/encodings/duckdb-uncompressed.parquet",

@@ -33,7 +33,7 @@ One row per country, sorted by code, with two columns
   `CountryIndex` fills no country for a cell whose centre or corners touch two countries, so most
   border cells get none. A cell near a border can still get the neighbour. The app only fills an
   empty country, and the owner can edit it before Save.
-- GZIP compression, because `:core:parquet` reads it on Android and iOS without ZSTD.
+- GZIP compression, which `:core:parquet` reads on Android and iOS.
 
 Natural Earth 5.1.1 writes 244 rows (238 codes) in about 1.36 MB. `CountryIndexTest` keeps the file
 under 1,500,000 bytes. Requires `duckdb` with the spatial extension on PATH.
