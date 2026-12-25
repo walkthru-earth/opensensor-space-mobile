@@ -23,6 +23,8 @@ import space.opensensor.family.air.Pm25NowCast
 import space.opensensor.family.air.QcFlags
 import space.opensensor.family.air.showsAirCards
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.UiText
+import space.opensensor.strings.cardText
 
 /** How the phone archive places this device's readings in time, for the Smart Sync card. */
 data class TodayArchive(
@@ -228,45 +230,8 @@ fun syncMood(sync: SyncProgress, archive: TodayArchive): SyncMood {
     }
 }
 
-/** The one line Today shows for a run that ended early. Each one says what to do next. */
-enum class SyncEndLine {
-    STOPPED,
-    INTERRUPTED,
-    BLUETOOTH_OFF,
-    PERMISSION_MISSING,
-    PAIRING_REPAIR,
-
-    /** Wording for both Wi-Fi token endings below Developer. The token renews on its own. */
-    WIFI_ACCESS,
-    TOKEN_ROTATED,
-    TOKEN_REJECTED,
-    DEVICE_BUSY,
-    OUT_OF_RANGE,
-    UPDATE_FIRMWARE,
-    NO_SPACE,
-    STORAGE_ERROR,
-    LINK_LOST,
-    OTHER,
-}
-
-/** The line for a [SyncMood.STOPPED] or [SyncMood.FAILED] ending, or null for any other mood. */
-fun syncEndLine(sync: SyncProgress, level: DetailLevel): SyncEndLine? {
-    if (sync.running) return null
-    return when (sync.endReason) {
-        null, SyncEndReason.COMPLETED -> null
-        SyncEndReason.STOPPED -> SyncEndLine.STOPPED
-        SyncEndReason.INTERRUPTED -> SyncEndLine.INTERRUPTED
-        SyncEndReason.BLUETOOTH_OFF -> SyncEndLine.BLUETOOTH_OFF
-        SyncEndReason.PERMISSION_MISSING -> SyncEndLine.PERMISSION_MISSING
-        SyncEndReason.PAIRING_REPAIR -> SyncEndLine.PAIRING_REPAIR
-        SyncEndReason.TOKEN_ROTATED -> if (level.developer) SyncEndLine.TOKEN_ROTATED else SyncEndLine.WIFI_ACCESS
-        SyncEndReason.TOKEN_REJECTED -> if (level.developer) SyncEndLine.TOKEN_REJECTED else SyncEndLine.WIFI_ACCESS
-        SyncEndReason.DEVICE_BUSY -> SyncEndLine.DEVICE_BUSY
-        SyncEndReason.OUT_OF_RANGE -> SyncEndLine.OUT_OF_RANGE
-        SyncEndReason.UPDATE_FIRMWARE -> SyncEndLine.UPDATE_FIRMWARE
-        SyncEndReason.NO_SPACE -> SyncEndLine.NO_SPACE
-        SyncEndReason.STORAGE_ERROR -> SyncEndLine.STORAGE_ERROR
-        SyncEndReason.LINK_LOST -> SyncEndLine.LINK_LOST
-        SyncEndReason.OTHER -> SyncEndLine.OTHER
-    }
+/** The line for a [SyncMood.STOPPED] or [SyncMood.FAILED] ending, or [UiText.None] for any other mood. */
+internal fun syncEndLine(sync: SyncProgress, level: DetailLevel): UiText {
+    val reason = sync.endReason
+    return if (sync.running || reason == null || reason == SyncEndReason.COMPLETED) UiText.None else reason.cardText(level.developer)
 }

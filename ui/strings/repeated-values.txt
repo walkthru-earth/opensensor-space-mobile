@@ -52,8 +52,6 @@ feature/settings/storage_old_files_find feature/setup/setup_find_title
 feature/setup/setup_close ui/designsystem/info_close
 feature/today/device_title ui/strings/device_screen_title
 feature/today/mood_smoky_advice ui/designsystem/mood_smoky_line
-feature/today/sync_end_bluetooth_off ui/strings/msg_sync_end_bluetooth_off
-feature/today/sync_end_wifi_access ui/strings/msg_sync_end_wifi_access
 feature/today/today_forget feature/today/today_forget_button
 ui/map/map_access_continue ui/strings/perm_continue
 ui/map/map_access_not_now ui/strings/action_not_now

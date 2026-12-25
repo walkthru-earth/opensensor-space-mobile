@@ -7,6 +7,9 @@ import space.opensensor.data.protocol.LiveSample
 import space.opensensor.data.sync.FileOutcome
 import space.opensensor.family.air.pmState
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.UiText
+import space.opensensor.strings.cardText
+import space.opensensor.strings.text
 import space.opensensor.today.TodayCard.BOARD
 import space.opensensor.today.TodayCard.CLOCK
 import space.opensensor.today.TodayCard.DEVICE_INFO
@@ -21,7 +24,6 @@ import space.opensensor.today.TodayCard.TODAY_SO_FAR
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -136,23 +138,19 @@ class TodayCardsTest {
     }
 
     @Test
-    fun everyEarlyEndHasItsOwnLineAndOnlyDeveloperNamesTheToken() {
-        val ended = SyncEndReason.entries.filter { it != SyncEndReason.COMPLETED }
-        ended.forEach { reason ->
-            assertNotNull(syncEndLine(SyncProgress(endReason = reason), DetailLevel.SIMPLE), reason.name)
-        }
-        assertNull(syncEndLine(SyncProgress(endReason = SyncEndReason.COMPLETED), DetailLevel.DETAILED))
-        assertNull(syncEndLine(SyncProgress(running = true, endReason = SyncEndReason.LINK_LOST), DetailLevel.DETAILED))
-        assertEquals(SyncEndLine.WIFI_ACCESS, syncEndLine(SyncProgress(endReason = SyncEndReason.TOKEN_ROTATED), DetailLevel.SIMPLE))
-        assertEquals(SyncEndLine.WIFI_ACCESS, syncEndLine(SyncProgress(endReason = SyncEndReason.TOKEN_REJECTED), DetailLevel.SIMPLE))
-        assertEquals(SyncEndLine.WIFI_ACCESS, syncEndLine(SyncProgress(endReason = SyncEndReason.TOKEN_ROTATED), DetailLevel.DETAILED))
-        assertEquals(SyncEndLine.TOKEN_ROTATED, syncEndLine(SyncProgress(endReason = SyncEndReason.TOKEN_ROTATED), DetailLevel.DEVELOPER))
-        assertEquals(SyncEndLine.TOKEN_REJECTED, syncEndLine(SyncProgress(endReason = SyncEndReason.TOKEN_REJECTED), DetailLevel.DEVELOPER))
-        assertEquals(SyncEndLine.BLUETOOTH_OFF, syncEndLine(SyncProgress(endReason = SyncEndReason.BLUETOOTH_OFF), DetailLevel.SIMPLE))
-        assertEquals(SyncEndLine.PAIRING_REPAIR, syncEndLine(SyncProgress(endReason = SyncEndReason.PAIRING_REPAIR), DetailLevel.SIMPLE))
-        // Every reason but the two token ones reads the same at each level.
-        ended.filter { it != SyncEndReason.TOKEN_ROTATED && it != SyncEndReason.TOKEN_REJECTED }.forEach { reason ->
-            assertEquals(syncEndLine(SyncProgress(endReason = reason), DetailLevel.SIMPLE), syncEndLine(SyncProgress(endReason = reason), DetailLevel.DEVELOPER))
+    fun everyEarlyEndHasALineAtEachLevelAndOnlyDeveloperNamesTheToken() {
+        val tokenEnds = setOf(SyncEndReason.TOKEN_ROTATED, SyncEndReason.TOKEN_REJECTED)
+        DetailLevel.entries.forEach { level ->
+            SyncEndReason.entries.filter { it != SyncEndReason.COMPLETED }.forEach { reason ->
+                val line = syncEndLine(SyncProgress(endReason = reason), level)
+                assertFalse(line.isEmpty, "$reason $level")
+                assertEquals(reason.cardText(developer = level == DetailLevel.DEVELOPER), line, "$reason $level")
+                // The card says what the message says. Pairing has a shorter line, and Developer names the token.
+                val ownLine = reason == SyncEndReason.PAIRING_REPAIR || (level == DetailLevel.DEVELOPER && reason in tokenEnds)
+                assertEquals(!ownLine, line == reason.text(), "$reason $level")
+            }
+            assertEquals(UiText.None, syncEndLine(SyncProgress(endReason = SyncEndReason.COMPLETED), level))
+            assertEquals(UiText.None, syncEndLine(SyncProgress(running = true, endReason = SyncEndReason.LINK_LOST), level))
         }
     }
 

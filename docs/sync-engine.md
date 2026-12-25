@@ -22,8 +22,8 @@ rename or rewrite one. Swift keeps LAN framing, keepalive, STATUS and LIVE pushe
 token request. The HELLO verdict and the LAN limits come from the shared `LanHandshake` through
 `SyncWire`.
 
-Outcomes cross to Swift as `SyncResult` with `keepsLink` and `resumable`, and the message is a
-`:ui:strings` key with the Android words. Link and Wi-Fi access events that happen outside a
+Outcomes cross to Swift as `SyncResult` with `keepsLink` and `resumable`. The Today card words
+its `endReason` through `:ui:strings`, as on Android. Link and Wi-Fi access events that happen outside a
 collection reach the shared state as a typed `CompanionNotice`, so iOS never builds its own
 sentence for them.
 
@@ -37,12 +37,12 @@ sentence for them.
 | Safe names | Shared check | Shared check. A name the plan rejects is reported and never downloaded |
 | Byte counter | Card shows bytes received | `receivedBytes` counts only this run, on both links |
 | List after a sync | Whole list only when it can change the screen | Whole list after every run while the Files page of that sensor is open ([below](#ui-progress-and-terminal-state)) |
-| One link per sensor | `DeviceIdentityClaims` refuses a second endpoint of the same board | `SensorCollections` refuses a second run for the same sensor with `msg_hardware_in_use` |
+| One link per sensor | `DeviceIdentityClaims` refuses a second endpoint of the same board | `SensorCollections` refuses a second run for the same sensor with `SyncEnd.IN_USE` |
 | LAN `AUTH_FAILED` | Renews the token over BLE and falls back to Bluetooth | Drops the saved Keychain token (`SyncResult.dropsLanToken`). A sensor open can fall back to an already permitted Bluetooth link, and the next Bluetooth link fetches a new token quietly (`tokenWanted`) |
-| LAN busy | Falls back to Bluetooth with no message | A sensor open can fall back to Bluetooth when permitted. An already running sync reports `msg_busy` without interrupting its link |
+| LAN busy | Falls back to Bluetooth with no message | A sensor open can fall back to Bluetooth when permitted. An already running sync reports `msg_sync_end_busy` without interrupting its link |
 | HELLO mismatch | `msg_identity_*` | Same keys. A different hardware ID and a different thing give different notices |
 | Today Smart Sync | Syncs over the link the router picked | Routes to Wi-Fi when an idle LAN session for the same sensor is open. The shared Today card shows its progress and result |
-| Phone storage fault | `msg_file_failed` for that file, the run goes on | The run goes on and ends with `companion_sync_storage_failed`. The link stays |
+| Phone storage fault | `msg_file_failed` for that file, the run goes on | The run goes on and ends with `msg_sync_end_storage`. The link stays |
 | Lost foreground sync | Shared `CollectionController` retries preparation and transfer while PROCESS remains held | The same controller and `RetryPolicy` through `SensorCollections`. A retry that finds no open link asks Swift to dial again. Stop and disconnect cancel pending attempts |
 | BLE writes | With response | `control` with response. The MTU comes from `maximumWriteValueLength(for: .withoutResponse)` capped at 512, plus the 3 byte header (`BlePhysicalLink.attMtu`) |
 | Background | `SyncWorker` on WorkManager | UIKit background-task leases for active BLE and LAN transfers. iOS 26 continued tasks support eligible collection, with bounded lease fallback |
@@ -100,7 +100,7 @@ or a transport refuses for now (`ResumeOutcome.WAITING`), it is tried again afte
 Leaving the screen holds the queue (`holdInterrupted`). Forget and a deliberate disconnect
 (`SensorCollections.stop`) drop it. A Bluetooth resume yields to a page reopened over Bluetooth
 for another sensor and is dropped (`ResumeOutcome.SKIPPED`). Today shows how a run ended
-(`SyncMood` STOPPED or FAILED with one `SyncEndLine`), and its Stop ends only this phone's running
+(`SyncMood` STOPPED or FAILED with one `syncEndLine`), and its Stop ends only this phone's running
 sync, never a worker's.
 
 ## Planner (`SyncPlanner`)
@@ -460,7 +460,7 @@ call in `SyncEngine` (exists, open, write, sync, verify read, discard, commit, r
 failure into `FileOutcome.Failed(storage = true)` for that file, `FileProblem.STORAGE` in the
 summary, and the next file runs. The engine logs the file name, the exception class and its
 message, never bytes or secrets. The bytes on disk stay as a partial for the next run. iOS ends such a
-run with `SyncEnd.STORAGE_FAILED` (`companion_sync_storage_failed`) and keeps the link. Android shows
+run with `SyncEnd.STORAGE_FAILED` (`msg_sync_end_storage`) and keeps the link. Android shows
 `msg_file_failed` for that file. A directory at a final path is a per-file storage failure too
 (`ArchiveCollectorTest`, `SensorSyncTest` on the simulator).
 

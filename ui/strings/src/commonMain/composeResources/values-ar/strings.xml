@@ -101,11 +101,10 @@
         <item quantity="many">لم تتم مزامنة %1$d ملفًا. حاول مرة أخرى.</item>
         <item quantity="other">لم تتم مزامنة %1$d ملف. حاول مرة أخرى.</item>
     </plurals>
-    <string name="msg_sync_stopped">توقفت المزامنة. تُستأنف الملفات الجزئية في المرة القادمة.</string>
-    <string name="msg_sync_aborted">توقفت المزامنة مبكرًا. تُستأنف في المزامنة التالية.</string>
+    <string name="msg_sync_stopped">توقفت المزامنة. الملفات المنسوخة حتى الآن محفوظة.</string>
+    <string name="msg_sync_aborted">توقفت المزامنة مبكرًا. حاول مرة أخرى.</string>
     <string name="msg_hardware_in_use">هذا المستشعر متصل بالفعل بطريقة أخرى.</string>
     <string name="msg_busy">انتظر حتى تنتهي مهمة المستشعر الحالية.</string>
-    <string name="companion_sync_storage_failed">تعذّر حفظ بعض الملفات على هذا الهاتف. تحقق من المساحة الفارغة وحاول مرة أخرى.</string>
     <string name="msg_busy_before_sync">انتظر حتى تنتهي مهمة المستشعر الحالية قبل المزامنة.</string>
     <string name="msg_verification_failed">تعذّر التحقق من المستشعر. حاول مرة أخرى.</string>
     <string name="msg_identity_thing_ble">تغيّر معرّف المستشعر. أعد الاتصال عبر Bluetooth للتحقق منه.</string>
@@ -228,15 +227,18 @@
     <string name="msg_secret_needs_bluetooth">تُرسل كلمات المرور والرموز عبر Bluetooth فقط.</string>
     <string name="msg_settings_saved">حُفظت الإعدادات</string>
     <string name="msg_sync_end_bluetooth_off">توقفت المزامنة. شغِّل Bluetooth ثم زامِن مرة أخرى.</string>
-    <string name="msg_sync_end_busy">المستشعر مشغول بهاتف آخر. حاول مرة أخرى بعد قليل.</string>
-    <string name="msg_sync_end_interrupted">أوقف أندرويد المزامنة مؤقتًا. تُستأنف عند فتح التطبيق.</string>
+    <string name="msg_sync_end_busy">المستشعر مشغول. حاول مرة أخرى بعد قليل.</string>
+    <string name="msg_sync_end_interrupted">توقفت المزامنة مؤقتًا أثناء إغلاق التطبيق. تُستأنف عند المزامنة مرة أخرى.</string>
     <string name="msg_sync_end_link_lost">انقطع الاتصال. تُستأنف المزامنة التالية من حيث توقفت.</string>
     <string name="msg_sync_end_no_space">لا توجد مساحة كافية على هذا الهاتف. حرِّر بعض المساحة ثم زامِن مرة أخرى.</string>
     <string name="msg_sync_end_out_of_range">المستشعر بعيد. اقترب منه ثم زامِن مرة أخرى.</string>
-    <string name="msg_sync_end_permission">توقفت المزامنة. اسمح لهذا التطبيق بالوصول إلى الأجهزة القريبة ثم زامِن مرة أخرى.</string>
+    <string name="msg_sync_end_pairing_card">توقفت المزامنة. أقرن المستشعر مرة أخرى من إعدادات Bluetooth.</string>
+    <string name="msg_sync_end_permission">توقفت المزامنة. اسمح لهذا التطبيق بالوصول إلى المستشعر من إعدادات الهاتف ثم زامِن مرة أخرى.</string>
     <string name="msg_sync_end_storage">تعذّر الحفظ على هذا الهاتف. زامِن مرة أخرى لإعادة المحاولة.</string>
+    <string name="msg_sync_end_token_rejected_developer">توقفت المزامنة. رفض المستشعر رمز Wi-Fi. اتصل عبر Bluetooth مرة واحدة لتجديده.</string>
+    <string name="msg_sync_end_token_rotated_developer">توقفت المزامنة. تغيّر رمز Wi-Fi. اتصل عبر Bluetooth مرة واحدة لجلب الرمز الجديد.</string>
     <string name="msg_sync_end_update_firmware">حدِّث البرنامج الثابت للمستشعر ثم زامِن مرة أخرى.</string>
-    <string name="msg_sync_end_wifi_access">توقفت المزامنة. اتصل عبر Bluetooth مرة واحدة ثم زامن مرة أخرى.</string>
+    <string name="msg_sync_end_wifi_access">توقفت المزامنة. اتصل عبر Bluetooth مرة واحدة ثم زامِن مرة أخرى.</string>
     <string name="msg_thing_changed">أُعيد ضبط المستشعر. يُحتفظ بالسجل السابق.</string>
     <string name="msg_token_needs_ble">يصل رمز الوصول عبر Bluetooth فقط. أعد الاتصال عبر Bluetooth أولًا.</string>
     <string name="msg_token_rotated_fetch">تغيّر رمز الوصول. استخدم جلب الرمز لحفظ الرمز الجديد.</string>
