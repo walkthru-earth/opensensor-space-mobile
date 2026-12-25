@@ -27,9 +27,9 @@ import space.opensensor.storage.StorageTree
 import space.opensensor.sync.nowEpochMs
 
 /**
- * The startup sweep of #60, run once per process on a background dispatcher (Android through a
- * one-time WorkManager job, iOS from `IosArchive.startIndexRepair`). Idempotent and cheap when there
- * is nothing to do.
+ * The startup sweep of #60, the first step of `HistoryStartup`, run once per process on a background
+ * dispatcher (Android from `OpenSensorApplication.onCreate`, iOS from `IosArchive.startIndexRepair`).
+ * Idempotent and cheap when there is nothing to do.
  *
  * 1. Temp files of [AtomicFiles] older than [TEMP_AGE_MS].
  * 2. Released export runs older than [ExportRuns.MAX_AGE_MS]. A run a live export still leases stays.

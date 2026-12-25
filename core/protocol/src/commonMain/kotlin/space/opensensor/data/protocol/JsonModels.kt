@@ -143,7 +143,7 @@ data class DeviceStatus(
  * the same value, the app keeps its own display rounding. When the board's buffer overflows it sends
  * one object with every key `null` ([overflow]), which clears the live values.
  *
- * [seq] and [mono] are typed header fields. Every other key lands in [values] by its key name, `utc`
+ * [seq] is the one typed header field. Every other key lands in [values] by its key name, `utc`
  * included, a number as a [Double] and `null` as null. A value that is not a number is skipped. Keys mean
  * nothing on their own, [LiveReading] maps them to template columns and ignores undeclared ones.
  */
@@ -163,7 +163,7 @@ data class LiveSample(
     companion object {
         const val SEQ = "seq"
 
-        /** The typed header fields, never read as values. */
+        /** The typed header field, never read as a value. */
         val HEADER: Set<String> = setOf(SEQ)
 
         /** @throws IllegalArgumentException when [text] is not a JSON object. */

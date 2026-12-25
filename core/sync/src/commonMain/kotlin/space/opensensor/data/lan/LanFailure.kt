@@ -7,7 +7,7 @@ enum class LanFailure(val label: String) {
     UNREACHABLE("device not reachable on this network"),
     TIMEOUT("device did not answer the handshake in time"),
     AUTH_FAILED("token rejected, fetch it again over Bluetooth"),
-    BUSY("another client is already connected"),
+    BUSY("the device takes no more Wi-Fi clients right now"),
     PROTOCOL("unexpected handshake answer"),
 }
 

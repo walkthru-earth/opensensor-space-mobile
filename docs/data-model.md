@@ -356,7 +356,6 @@ through `AppSettings`. `SettingsRepositoryTest` holds the golden key list.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `detail_level` | string (`SIMPLE` / `DETAILED` / `DEVELOPER`) | the detail level |
-| `advanced_mode` | boolean (legacy) | unset `detail_level` + `advanced_mode = true` → `DEVELOPER`. Still written with the level |
 | `show_public_sensors` | boolean | Discover network switch, missing = on |
 | `unit_system` | string (`AUTO` / `METRIC` / `IMPERIAL`) | display units, missing = `AUTO`. Display only, Room, Parquet and exports stay SI |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |

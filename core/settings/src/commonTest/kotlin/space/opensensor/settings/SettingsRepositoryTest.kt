@@ -33,7 +33,6 @@ class SettingsRepositoryTest {
         assertEquals(
             listOf(
                 "detail_level",
-                "advanced_mode",
                 "show_public_sensors",
                 "unit_system",
                 "derived_quota_bytes",
@@ -51,31 +50,14 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun legacyAdvancedModeReadsAsDeveloperUntilALevelIsStored() = runTest {
-        val legacy = SettingsRepository(MemoryStore(mutablePreferencesOf(SettingsKeys.ADVANCED_MODE to true)))
-        assertEquals(DetailLevel.DEVELOPER, legacy.current().detailLevel)
-        legacy.setDetailLevel(DetailLevel.DETAILED)
-        assertEquals(DetailLevel.DETAILED, legacy.current().detailLevel)
-    }
-
-    @Test
-    fun setterWritesTheLegacySwitchToo() = runTest {
-        val store = MemoryStore()
-        val repo = SettingsRepository(store)
-        repo.setDetailLevel(DetailLevel.DEVELOPER)
-        assertEquals(true, store.state.value[SettingsKeys.ADVANCED_MODE])
-        assertEquals("DEVELOPER", store.state.value[SettingsKeys.DETAIL_LEVEL])
-        repo.setDetailLevel(DetailLevel.SIMPLE)
-        assertEquals(false, store.state.value[SettingsKeys.ADVANCED_MODE])
-    }
-
-    @Test
     fun everySetterRoundTrips() = runTest {
         val store = MemoryStore()
         val repo = SettingsRepository(store)
+        repo.setDetailLevel(DetailLevel.DEVELOPER)
         repo.setShowPublicSensors(false)
         repo.setUnitSystem(UnitSystem.IMPERIAL)
-        assertEquals(AppPrefs(DetailLevel.SIMPLE, showPublicSensors = false, unitSystem = UnitSystem.IMPERIAL), repo.current())
+        assertEquals(AppPrefs(DetailLevel.DEVELOPER, showPublicSensors = false, unitSystem = UnitSystem.IMPERIAL), repo.current())
+        assertEquals("DEVELOPER", store.state.value[SettingsKeys.DETAIL_LEVEL])
         assertEquals("IMPERIAL", store.state.value[SettingsKeys.UNIT_SYSTEM])
     }
 

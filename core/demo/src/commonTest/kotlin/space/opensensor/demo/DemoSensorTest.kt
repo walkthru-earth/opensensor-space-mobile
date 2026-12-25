@@ -97,10 +97,22 @@ class DemoSensorTest {
         val session = open(demo, backgroundScope)
         val utcKey = assertNotNull(demo.template.liveKeys[LiveReading.EVENT_TIME_UTC_US])
         assertFalse(session.live.first().has(utcKey), "LIVE has $utcKey before SET_TIME")
-        val epoch = 1_790_000_000L
+        val epoch = 1_793_300_000L
         session.setTime(epoch)
         val utc = assertNotNull(session.live.first { it.has(utcKey) }[utcKey])
         assertTrue(utc >= epoch * 1_000_000.0 && utc < (epoch + 3_600) * 1_000_000.0, "$utcKey $utc is not microseconds after $epoch")
+    }
+
+    @Test
+    fun setTimeRefusesATimeBeforeTheFloorAndAfter2100() = runTest {
+        val floor = 1_793_232_000L // 2026-10-29T00:00Z
+        val end = 4_102_444_800L // 2100-01-01T00:00Z
+        val session = open(sensor(), backgroundScope)
+        for (epoch in listOf(floor - 1, end + 1)) {
+            val refused = assertFailsWith<DeviceErrorException>("$epoch") { session.setTime(epoch) }
+            assertEquals(ProtocolError.INVALID_EPOCH, refused.protocolError)
+        }
+        session.setTime(floor)
     }
 
     @Test
@@ -180,13 +192,13 @@ class DemoSensorTest {
     fun aFlushNamesItsFileByTheSlotAndTheNextOneGetsANumber() = runTest {
         val demo = sensor()
         val session = open(demo, backgroundScope)
-        session.setTime(1_792_847_100L) // 2026-10-24T13:05Z
+        session.setTime(1_793_279_100L) // 2026-10-29T13:05Z
         val before = demo.files.map { it.name }.toSet()
         repeat(2) {
             session.live.first()
             session.flush()
         }
-        val day = "thing=${demo.thing}/year=2026/month=10/day=24"
+        val day = "thing=${demo.thing}/year=2026/month=10/day=29"
         assertEquals(listOf("$day/data_1300.parquet", "$day/data_1300_02.parquet"), demo.files.map { it.name }.filter { it !in before })
     }
 }
