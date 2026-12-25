@@ -498,6 +498,10 @@ Three pins live outside the files Dependabot reads, and `:tools:pins` checks the
 | Firmware commit of the `opensensor-space-firmware` checkout in `verify.yml` and `release.yml` | `FirmwareRefPinTest`. Both workflows name the same full commit. The weekly `live-key-drift.yml` compares the templates with firmware `main` |
 | pre-commit in CI | `PreCommitPinTest`. The hooks job installs `tools/ci/requirements.txt`, one exact version, never a floating `pipx run pre-commit` |
 
+`dependency-review.yml` fails a pull request that adds an action or pip package with a known vulnerability
+of high severity or above. It needs the dependency graph of the repository settings and does not see
+Gradle dependencies.
+
 `H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`
 (Stack, Native). `PolicyHostsTest` there compares the hosts written in shipped code with the privacy
 policy. A new host fails until the policy names it or the test lists why the app does not request it. The
