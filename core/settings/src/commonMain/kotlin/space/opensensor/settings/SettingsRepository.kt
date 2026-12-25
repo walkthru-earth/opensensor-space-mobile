@@ -16,7 +16,7 @@ import space.opensensor.storage.RetentionPolicy
 import space.opensensor.units.UnitSystem
 
 /**
- * The app preferences on one Preferences DataStore, shared by Android and iOS. [prefs] emits the
+ * The app preferences on one Preferences DataStore, shared by Android, iOS and the browser. [prefs] emits the
  * current [AppPrefs], each setter writes only its own keys. Keep one instance per file per process
  * (DataStore's rule): Hilt provides a singleton on Android, `AppRoot` holds one on iOS.
  */
@@ -96,12 +96,17 @@ fun Preferences.toAppPrefs(): AppPrefs {
  * sensors stay off until the person turns them on, since the lost choice may have been off. A file of zero
  * bytes is not damaged, removing the last value leaves one, so it reads as the defaults.
  * [migrations] run once before the first read (iOS imports its old UserDefaults values this way).
+ * For Android and iOS only, the browser has `webSettingsRepository`.
  */
 fun createSettingsDataStore(
     absolutePath: String,
     migrations: List<DataMigration<Preferences>> = emptyList(),
 ): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(
-    corruptionHandler = ReplaceFileCorruptionHandler { mutablePreferencesOf(SettingsKeys.SHOW_PUBLIC_SENSORS to false) },
+    corruptionHandler = settingsCorruptionHandler(),
     migrations = migrations,
     produceFile = { absolutePath.toPath() },
 )
+
+/** Damaged settings are the defaults with public sensors off, see [createSettingsDataStore]. */
+internal fun settingsCorruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
+    ReplaceFileCorruptionHandler { mutablePreferencesOf(SettingsKeys.SHOW_PUBLIC_SENSORS to false) }

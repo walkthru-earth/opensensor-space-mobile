@@ -6,8 +6,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * [H3Grid.gridDisk] on the platform binding, `com.uber:h3` on the JVM and the vendored C library in the
- * iOS simulator. Vectors from Python `h3` 4.5.0.
+ * [H3Grid.gridDisk] on the platform binding, `com.uber:h3` on the JVM, the vendored C library in the
+ * iOS simulator and `h3-js` in the browser. Vectors from Python `h3` 4.5.0.
  */
 class H3GridDiskTest {
     private val grid = platformH3Grid()

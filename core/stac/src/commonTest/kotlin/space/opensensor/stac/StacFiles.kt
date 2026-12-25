@@ -6,7 +6,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The bytes of [path] under `src/commonTest/fixtures/stac-opensensor`, the files copied byte for byte
- * from stac-opensensor v0.1.0. The JVM and the iOS simulator both read them from the host file system.
+ * from stac-opensensor v0.1.0. The JVM and the iOS simulator read them from the host file system, the browser from Karma.
  */
 expect fun stacFile(path: String): ByteArray
 

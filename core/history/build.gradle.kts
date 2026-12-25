@@ -58,3 +58,4 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     environment("SIMCTL_CHILD_PARQUET_FIXTURES", parquetFixtures.asFile.absolutePath)
     inputs.dir(parquetFixtures).withPropertyName("parquetFixtures")
 }
+webTestFixtures(parquetFixtures)

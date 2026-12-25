@@ -27,7 +27,7 @@ import kotlin.test.assertNull
 /**
  * A phone Item rebuilt from each row fixture of stac-opensensor v0.1.0 equals the board's example Item
  * as JSON values, the canonical form of PROFILE.md. The files under [SPEC] are from the commit its
- * README names. It runs on the JVM and on iOS, so both H3 bindings and both ways of printing a double
+ * README names. It runs on every target, so each H3 binding and each way of printing a double
  * are checked against the examples. The JVM test also validates the rebuilt Items against the schemas.
  */
 class ProfileExampleTest {

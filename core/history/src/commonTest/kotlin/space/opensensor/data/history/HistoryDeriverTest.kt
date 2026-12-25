@@ -52,7 +52,7 @@ import kotlin.test.assertFailsWith
 
 /**
  * The one deriver of both phones over an in-memory archive and the platform's real derived files.
- * It runs on the JVM and on the iOS simulator, so a day is checked, signed and built the same way on both.
+ * It runs on every target, so a day is checked, signed and built the same way on each.
  */
 class HistoryDeriverTest {
     init {

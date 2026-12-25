@@ -7,7 +7,8 @@ data class LatLng(val lat: Double, val lng: Double)
 
 /**
  * The H3 operations the phone needs, because the public feed carries cell indexes and no geometry.
- * Android and the JVM bind `com.uber:h3`. iOS binds the H3 C library through cinterop.
+ * Android and the JVM bind `com.uber:h3`. iOS binds the H3 C library through cinterop. The browser
+ * binds the npm package `h3-js`.
  * Everything that is pure bit arithmetic on an index lives in [H3Index] instead.
  */
 interface H3Grid {

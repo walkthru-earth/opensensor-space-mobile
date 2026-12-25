@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  * #273 acceptance. A cloud file that is already in the archive, the same name and checksum, is
  * skipped and adds no rows. The archive keeps one record and one file, and the History tiers hold the
  * same buckets and rows before and after the catch up. The same name with other bytes is a conflict
- * that changes nothing. Runs on the JVM and the iOS simulator.
+ * that changes nothing. Runs on every target.
  */
 class CloudCatchUpHistoryTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
