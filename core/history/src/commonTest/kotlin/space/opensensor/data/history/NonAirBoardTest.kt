@@ -230,13 +230,15 @@ class NonAirBoardTest {
 
     @Test
     fun `a read before launch fails in tests and not in a release build`() {
+        val before = LaunchCheck.strict
         try {
             Metrics.installed = null
+            LaunchCheck.strict = true
             assertFailsWith<IllegalStateException> { Metrics.families }
             LaunchCheck.strict = false
             assertEquals(emptyList(), Metrics.families)
         } finally {
-            LaunchCheck.strict = true
+            LaunchCheck.strict = before
             AirFamily.install()
         }
     }

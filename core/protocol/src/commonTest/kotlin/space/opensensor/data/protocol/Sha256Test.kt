@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** FIPS 180-2 vectors, run on JVM (`MessageDigest`) and on the iOS simulator (CommonCrypto). */
+/** FIPS 180-2 vectors, run on the JVM (`MessageDigest`), the iOS simulator (CommonCrypto) and in the browser ([PortableSha256]). */
 class Sha256Test {
     private fun hex(text: String) = ParquetVerify.sha256Hex(text.encodeToByteArray())
 

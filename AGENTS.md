@@ -15,6 +15,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 | iOS app, simulator and iPhone builds | `docs/ios.md`, `ios/AGENTS.md` | `ios/`, `core/` |
 | Modules, layers and dependencies | `docs/architecture.md`, `core/AGENTS.md` | `core/`, `family/`, `app/` |
 | BLE, LAN, sync, pairing, background work | `docs/transports.md`, `docs/sync-engine.md`, `docs/background-sync.md`, `app/src/main/java/space/opensensor/data/AGENTS.md` | `core/sync/`, `data/`, `ios/` |
+| Files over the USB serial console | `docs/transports.md` | `core/usb/` |
 | Room, history, Parquet | `docs/data-model.md`, `docs/history-pipeline.md`, `docs/parquet.md` | `core/database/`, `core/history/`, `core/parquet/`, `data/history/` |
 | Air quality science and row checks | `docs/air-quality-checks.md` | `family/air/` |
 | Shared screens and controllers | `docs/screens.md`, `feature/AGENTS.md` | `feature/` |
@@ -75,11 +76,12 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 
 - `:core:*` stays reusable without Android or Hilt. Room lives only in `:core:database`, one Room KMP
   schema on the bundled SQLite driver, which targets Android and iOS. Every other `:core` module, the
-  testkits included, compiles for JVM and iOS from `commonMain`. `core/AGENTS.md` lists them.
+  testkits included, and `:family:air` compile for the JVM, iOS and the browser (Kotlin/Wasm) from
+  `commonMain`. `core/AGENTS.md` lists them.
   `:core:demo` is the debug demo sensor. Only Android's debug and test source sets and the iOS Debug source
   set link it. `:app:checkNoDemoShipped` and `tools/check_no_demo.py` keep it out of release builds.
-  Platform adapters stay in `jvmMain` and `iosMain` (streams, positional file reads, zlib,
-  H3). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
+  Platform adapters stay in `jvmMain`, `iosMain` and `wasmJsMain` (streams, positional file reads, zlib,
+  H3, `fetch`). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
   are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through
   `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
@@ -120,11 +122,14 @@ sets one up) and run `./gradlew --no-daemon verify` before a commit. It runs lin
 public readings. On a Mac with Xcode it also runs `verifyIos`, the iOS simulator tests, iOS metadata
 compiles and framework link. A new module joins through its convention plugin and needs no list edit.
 
+`./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome. `verify` leaves it out, so run
+it too when a change touches `:core` or `:family:air`. It needs Chrome, or `CHROME_BIN`.
+
 The app has no instrumented tests. The pre-commit hook checks hygiene, secrets and ktlint, and the
 pre-push hook runs `verify`. Phone behavior requires a phone run and dated evidence.
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
-"iOS native validation" job. A change that only touches `docs/**` or Markdown starts no run
+"iOS native validation" job and `verifyWeb` in the "./gradlew verifyWeb" job. A change that only touches `docs/**` or Markdown starts no run
 and no pre-push `verify`. `docs/privacy-policy.md` and files under `composeResources/` start both (`paths` in
 `verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator

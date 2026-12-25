@@ -86,7 +86,7 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 ## Layout
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
-Kotlin Multiplatform. `:core` and `:family:air` target the JVM and iOS, and `:core:database`,
+Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
 `:family:registry`, `:ui` and `:feature` target Android and iOS.
 
 ```
@@ -102,6 +102,7 @@ core/net/         HTTP range reads and the disk block cache
 core/storage/     storage classes, atomic files, budget, retention
 core/archive/     archive layout, verifier, ArchiveStore and ArchiveIndex ports
 core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, clock and token policy
+core/usb/         read only client for files over a sensor's USB serial console, no platform port yet
 core/history/     metrics from board templates, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
 core/database/    the Room KMP database of both phones

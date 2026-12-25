@@ -1,8 +1,6 @@
 package space.opensensor.storage
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -98,7 +96,7 @@ class QuotaEnforcer(
 class DerivedQuota(
     private val enforcer: QuotaEnforcer,
     /** Where the trim at the end of a hold runs, since a hold may end on the main thread. */
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
     private val quotaBytes: suspend () -> Long = { RetentionPolicy.DEFAULT_DERIVED_QUOTA_BYTES },
 ) {
     suspend fun bytes(): Long = quotaBytes()

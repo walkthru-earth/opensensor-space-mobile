@@ -45,6 +45,11 @@ googleCodeScanner = "16.1.0"
 # Discover map (docs/devices-and-discovery.md). maplibre-compose pins its own Kotlin, Compose Multiplatform and maplibre-native-ffi versions.
 maplibreCompose = "0.22.0"
 h3 = "4.5.1"
+# npm h3-js, H3 in the browser (:core:publicfeed wasmJsMain). It wraps the H3 C library of the same version.
+h3Js = "4.5.0"
+# npm @js-joda/timezone, the IANA zones of kotlinx-datetime in the browser (:core:archive wasmJsMain). From 2.24.0
+# on it asks for @js-joda/core 5.7.0, and kotlinx-datetime 0.8.0 brings 3.2.0.
+jsJodaTimezone = "2.23.0"
 # HTTP range reads on Android and the JVM (:core:net, issue #62). Latest stable 5.x on Maven Central.
 okhttp = "5.5.1"
 # Flow assertions in :app host tests (#63). Latest stable on Maven Central (maven-metadata.xml, 2025-06-11).

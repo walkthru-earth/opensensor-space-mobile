@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTes
 // cell summary, the EPA NowCast of the last 12 hours (PmNowCast, #93) and the pure quality checks
 // for suspect PM readings (QcRules over a rolling live window in LiveQc, #91).
 // Core reaches it only through the generic seams the app installs (SensorFamily,
-// DiscoverCollection.installBundled). Pure commonMain for JVM and iOS.
+// DiscoverCollection.installBundled). Pure commonMain.
 plugins {
     id("opensensor.kmp.library")
 }
@@ -45,6 +45,7 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     environment("SIMCTL_CHILD_PARQUET_FIXTURES", parquetFixtures.asFile.absolutePath)
     inputs.dir(parquetFixtures).withPropertyName("parquetFixtures")
 }
+webTestFixtures(parquetFixtures)
 
 // CoreStaysAirFreeTest reads every production source under core/ and fails on an air term there.
 val coreSources = rootProject.layout.projectDirectory.dir("core")

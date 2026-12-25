@@ -56,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * #260. A file footer whose desc nothing resolves gets its template from the footer href, once, only on
  * the firmware template host, only under the network switch, and only when the bytes hash to the desc.
- * Runs on the JVM and the iOS simulator.
+ * Runs on every target.
  */
 class TemplateHrefsTest {
     init {

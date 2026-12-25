@@ -2,7 +2,7 @@ package space.opensensor.net
 
 /**
  * One HTTP GET with the conditional and range headers a [HttpRangeSource] needs. Each platform
- * binds it once (OkHttp on Android and the JVM, NSURLSession on iOS). An engine sends exactly the
+ * binds it once (OkHttp on Android and the JVM, NSURLSession on iOS, `fetch` in the browser). An engine sends exactly the
  * headers it is given plus `Accept-Encoding: identity`, and never serves a response from a local HTTP
  * cache. It throws for transport failures and for a body over [limit], any other status is returned.
  */
