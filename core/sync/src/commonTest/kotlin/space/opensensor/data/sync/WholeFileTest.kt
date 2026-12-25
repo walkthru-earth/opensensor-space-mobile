@@ -11,6 +11,7 @@ import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
+import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.testkit.FakeStorageBudget
 import kotlin.test.Test
@@ -124,5 +125,28 @@ class WholeFileTest {
 
         collector.collectWhole("t", "usb", emptyList()) { _, _ -> error("nothing to read") }
         assertEquals(1, index.records.size)
+    }
+
+    @Test
+    fun aStorageFailureChecksRoomByTheSameRuleAsThePlan() = runTest {
+        val names = listOf("thing=t/data_1000.parquet", "thing=t/data_1015.parquet")
+        val listed = names.map { Frame.File(bytes.size.toLong(), it) }
+        for (listedName in names) {
+            store.openPartial(ArchiveKey("t", listedName), PartialMeta(bytes.size.toLong(), crc32)).use { it.writeAt(0, bytes.copyOf(1_000)) }
+        }
+        store.failWrite = { failing -> if (failing.name == names[0]) StorageException("write refused") else null }
+        // Room for what the files still add. The bytes of a partial are on the disk already and are
+        // written over in place.
+        val grows = listed.sumOf { it.bytes - 1_000 }
+        val budget = FakeStorageBudget(StorageClass.entries.associateWith { grows + ARCHIVE_HEADROOM_BYTES })
+        val progress = ArrayList<CollectionProgress>()
+
+        val summary = ArchiveCollector(store, index, engine(), budget, testTimeSource).collectWhole("t", "usb", listed, onProgress = progress::add) { _, _ -> whole }
+
+        assertEquals(listOf(FileNotSaved(names[0], FileProblem.STORAGE)), summary.notSaved)
+        assertEquals(1, summary.newFiles)
+        assertContentEquals(bytes, store.files[ArchiveLayout.finalPath(ArchiveKey("t", names[1]))])
+        assertEquals(List(2) { StorageClass.Durable to grows + ARCHIVE_HEADROOM_BYTES }, budget.reservations)
+        assertEquals(listed.sumOf { it.bytes }, progress.first().bytesTotal, "every byte arrives again")
     }
 }

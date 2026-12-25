@@ -324,7 +324,7 @@ class ArchiveCollector(
         maxRead: Int,
         onOutcome: (FileOutcome) -> Unit = {},
         onProgress: (CollectionProgress) -> Unit,
-    ): CollectionSummary = transferEach(planned, onOutcome, onProgress) { entry, onSettled, onFile ->
+    ): CollectionSummary = transferEach(planned, planned.plan.missingBytes, onOutcome, onProgress) { entry, onSettled, onFile ->
         engine.download(session, thing, sourceDevice, entry.name, entry.bytes, maxRead, onSettled, onFile)
     }
 
@@ -344,15 +344,18 @@ class ArchiveCollector(
     ): CollectionSummary {
         noteSource(thing)
         val planned = plan(thing, listed, whole = false)
-        // A partial of another link does not shorten this one, the link sends every byte again.
-        val fromZero = planned.plan.copy(toDownload = planned.plan.toDownload.map { it.copy(partialBytes = 0) })
-        return transferEach(PlannedCollection(fromZero, planned.notSaved, held = planned.held), onOutcome, onProgress) { entry, onSettled, onFile ->
+        // The link sends every byte again, whatever partial another link left. The plan keeps the partials
+        // for its room checks, since the new bytes take the place of a partial and not room beside it.
+        val bytesTotal = planned.plan.toDownload.sumOf { it.bytes }
+        return transferEach(planned, bytesTotal, onOutcome, onProgress) { entry, onSettled, onFile ->
             engine.storeWhole(thing, sourceDevice, entry.name, entry.bytes, onSettled, { report -> read(entry, report) }, onFile)
         }
     }
 
+    /** Runs [fetch] for each missing file. [bytesTotal] is what the link will send, for progress alone. */
     private suspend fun transferEach(
         planned: PlannedCollection,
+        bytesTotal: Long,
         onOutcome: (FileOutcome) -> Unit,
         onProgress: (CollectionProgress) -> Unit,
         fetch: suspend (ManifestEntry, onSettled: (FileOutcome) -> Unit, onFile: (FileProgress) -> Unit) -> FileOutcome,
@@ -361,7 +364,6 @@ class ArchiveCollector(
         if (planned.unlisted) return CollectionSummary(1, planned.notSaved)
         val notSaved = ArrayList(planned.notSaved)
         val total = plan.entries.size + planned.held
-        val bytesTotal = plan.missingBytes
         var done = total - plan.toDownload.size
         var received = 0L
         var fileBytes = 0L

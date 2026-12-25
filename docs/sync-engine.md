@@ -109,9 +109,10 @@ The USB serial console prints one whole file and gives its CRC-32 last, so it ha
 resume. `ArchiveCollector.collectWhole` runs the same plan, free space check, progress and summary for
 it, and `SyncEngine.storeWhole` the same name check, tombstone check, writer lease, commit and record.
 The bytes are checked in memory for size, CRC-32 and `PAR1` first. Bad bytes never touch a partial that
-Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. The
-listing never counts as whole, so it forgets no record. `:core:usb` is its only caller
-([transports](transports.md#usb-serial-console)).
+Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. They
+take the place of such a partial, so both free space checks count a file without its partial, while the
+progress total counts it whole. The listing never counts as whole, so it forgets no record. `:core:usb`
+is its only caller ([transports](transports.md#usb-serial-console)).
 
 ## Planner (`SyncPlanner`)
 
