@@ -324,6 +324,38 @@ class ArchiveCollector(
         maxRead: Int,
         onOutcome: (FileOutcome) -> Unit = {},
         onProgress: (CollectionProgress) -> Unit,
+    ): CollectionSummary = transferEach(planned, onOutcome, onProgress) { entry, onSettled, onFile ->
+        engine.download(session, thing, sourceDevice, entry.name, entry.bytes, maxRead, onSettled, onFile)
+    }
+
+    /**
+     * One collection over a link that lists names and reads one whole file at a time, such as the
+     * serial console. [listed] never counts as a whole listing, since such a link does not prove that
+     * every name arrived, so a name missing from it changes nothing here. [read] brings one listed
+     * file and runs under its writer lease ([SyncEngine.storeWhole]). A throw from it ends the run.
+     */
+    suspend fun collectWhole(
+        thing: String,
+        sourceDevice: String,
+        listed: List<Frame.File>,
+        onOutcome: (FileOutcome) -> Unit = {},
+        onProgress: (CollectionProgress) -> Unit = {},
+        read: suspend (entry: ManifestEntry, onFile: (FileProgress) -> Unit) -> WholeRead,
+    ): CollectionSummary {
+        noteSource(thing)
+        val planned = plan(thing, listed, whole = false)
+        // A partial of another link does not shorten this one, the link sends every byte again.
+        val fromZero = planned.plan.copy(toDownload = planned.plan.toDownload.map { it.copy(partialBytes = 0) })
+        return transferEach(PlannedCollection(fromZero, planned.notSaved, held = planned.held), onOutcome, onProgress) { entry, onSettled, onFile ->
+            engine.storeWhole(thing, sourceDevice, entry.name, entry.bytes, onSettled, { report -> read(entry, report) }, onFile)
+        }
+    }
+
+    private suspend fun transferEach(
+        planned: PlannedCollection,
+        onOutcome: (FileOutcome) -> Unit,
+        onProgress: (CollectionProgress) -> Unit,
+        fetch: suspend (ManifestEntry, onSettled: (FileOutcome) -> Unit, onFile: (FileProgress) -> Unit) -> FileOutcome,
     ): CollectionSummary {
         val plan = planned.plan
         if (planned.unlisted) return CollectionSummary(1, planned.notSaved)
@@ -338,14 +370,18 @@ class ArchiveCollector(
         onProgress(CollectionProgress(done, total, 0, 0, 0.0, bytesTotal))
         for ((at, entry) in plan.toDownload.withIndex()) {
             val before = received
-            val outcome = engine.download(session, thing, sourceDevice, entry.name, entry.bytes, maxRead, onSettled = { settled ->
-                outcomes += settled
-                onOutcome(settled)
-            }) { p ->
-                received = before + (p.bytesDone - p.resumedFrom).coerceAtLeast(0)
-                fileBytes = p.bytesDone
-                onProgress(CollectionProgress(done, total, fileBytes, received, meter.update(received), bytesTotal, current = p))
-            }
+            val outcome = fetch(
+                entry,
+                { settled ->
+                    outcomes += settled
+                    onOutcome(settled)
+                },
+                { p ->
+                    received = before + (p.bytesDone - p.resumedFrom).coerceAtLeast(0)
+                    fileBytes = p.bytesDone
+                    onProgress(CollectionProgress(done, total, fileBytes, received, meter.update(received), bytesTotal, current = p))
+                },
+            )
             val problem = FileProblem.of(outcome)
             problem?.let { notSaved += FileNotSaved(entry.name, it) }
             done++
