@@ -48,7 +48,7 @@ class FitPendingTest {
                     sent = it
                     if (!engineLags) view = view.copy(camera = it)
                 },
-                lastMoveByHand = { false },
+                hand = HandMoves(),
                 viewportInsets = PaddingValues(top = 120.dp, bottom = 200.dp),
                 fitOnce = area,
                 movable = true,
@@ -121,7 +121,7 @@ class FitPendingTest {
                 if (built) {
                     FitAndRestEffects(
                         map = this@FitPendingTest, shown = { view }, cameraOver = { fitted },
-                        moveMap = { sent = it }, lastMoveByHand = { false }, viewportInsets = PaddingValues(), fitOnce = region, movable = true,
+                        moveMap = { sent = it }, hand = HandMoves(), viewportInsets = PaddingValues(), fitOnce = region, movable = true,
                         onCameraRest = {
                             keptOrDue()
                             rests += it

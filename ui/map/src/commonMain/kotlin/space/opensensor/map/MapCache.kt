@@ -1,12 +1,9 @@
 package space.opensensor.map
 
-import kotlinx.coroutines.flow.first
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import org.maplibre.compose.location.LocationPuckPlugin
 import org.maplibre.compose.map.DefaultMapRuntime
-import org.maplibre.compose.offline.OfflineStorageState
-import org.maplibre.compose.offline.offlineStorage
-import org.maplibre.compose.util.ExperimentalMaplibreComposeApi
 
 /**
  * The basemap tile cache of the map renderer (#61). Rebuildable, so it lives in the OS cache
@@ -19,18 +16,17 @@ object MapCache {
     private var file: Path? = null
 
     /**
-     * Sets the cache file in [cacheDirectory] and its cap. Call once at process start, before the
+     * Sets the cache file in [cacheDirectory] and its cap, and the engine plugin that [NearMeLayer]
+     * draws with, since the engine takes all its settings at once. Call at process start, before the
      * first map. A runtime that already exists keeps its settings, so a late call only records the path.
      */
-    // cacheFile is experimental in maplibre-compose 0.20 because it exposes kotlinx-io Path.
-    @OptIn(ExperimentalMaplibreComposeApi::class)
     fun configure(cacheDirectory: String, maxBytes: Long) {
         val path = Path(cacheDirectory.trimEnd('/'), FILE_NAME)
         file = path
         try {
             DefaultMapRuntime.configure {
-                cacheFile = path
-                maximumCacheSizeBytes = maxBytes
+                plugins += LocationPuckPlugin
+                keepTiles(path, maxBytes)
             }
         } catch (e: IllegalStateException) {
             // The map already ran in this process. The cap applies from the next start.
@@ -46,10 +42,5 @@ object MapCache {
     }
 
     /** Drops every cached tile. The map downloads what it shows again, when public data is on. */
-    suspend fun clear() {
-        val offline = DefaultMapRuntime.instance.offlineStorage
-        val state = offline.state.first { it !is OfflineStorageState.Loading }
-        if (state is OfflineStorageState.Failed) throw state.cause
-        offline.clearAmbientCache()
-    }
+    suspend fun clear() = DefaultMapRuntime.instance.dropTiles()
 }

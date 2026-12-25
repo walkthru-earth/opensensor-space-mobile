@@ -78,8 +78,7 @@ internal class ZoomSteps {
 suspend fun MapState.moveCamera(center: Position? = null, zoom: Double? = null, reduceMotion: Boolean) {
     catchingNonCancel {
         if (reduceMotion) {
-            val now = cameraPosition
-            setCameraPosition(now.copy(center = center ?: now.center, zoom = zoom ?: now.zoom))
+            moveCamera(CameraUpdate(center = center, zoom = zoom))
         } else {
             animateCamera(CameraUpdate(center = center, zoom = zoom))
         }

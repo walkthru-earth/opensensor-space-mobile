@@ -33,14 +33,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import org.maplibre.compose.expressions.dsl.asBoolean
-import org.maplibre.compose.expressions.dsl.const
-import org.maplibre.compose.expressions.dsl.convertToColor
-import org.maplibre.compose.expressions.dsl.feature
-import org.maplibre.compose.layers.FillLayer
-import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.sources.GeoJsonData
-import org.maplibre.compose.sources.rememberGeoJsonSource
+import org.maplibre.compose.expression.dsl.asBoolean
+import org.maplibre.compose.expression.dsl.const
+import org.maplibre.compose.expression.dsl.convertToColor
+import org.maplibre.compose.expression.dsl.feature
+import org.maplibre.compose.layer.FillLayer
+import org.maplibre.compose.layer.LineLayer
+import org.maplibre.compose.source.GeoJsonData
+import org.maplibre.compose.source.rememberGeoJsonSource
 import space.opensensor.data.history.LocationSource
 import space.opensensor.designsystem.CardInsetShape
 import space.opensensor.designsystem.FitText
@@ -141,9 +141,19 @@ private fun TrackMap(track: HistoryTrack, colours: TrackColours, description: St
         key(track.thing, track.window, if (shape.bounds == null) shape.centre else null) {
             val state = rememberBaseMapState(style, shape.centre, OPEN_ZOOM) {
                 val cells = rememberGeoJsonSource(GeoJsonData.JsonString(shape.geoJson))
-                FillLayer(id = "history-track-fill", source = cells, color = feature["color"].convertToColor(), opacity = const(0.55f))
-                LineLayer(id = "history-track-outline", source = cells, color = feature["color"].convertToColor(), width = const(1.5.dp))
-                LineLayer(id = "history-track-last", source = cells, filter = feature["last"].asBoolean(), color = const(ink), width = const(3.dp))
+                FillLayer(id = "history-track-fill", source = cells) {
+                    color = feature["color"].convertToColor()
+                    opacity = const(0.55f)
+                }
+                LineLayer(id = "history-track-outline", source = cells) {
+                    color = feature["color"].convertToColor()
+                    width = const(1.5.dp)
+                }
+                LineLayer(id = "history-track-last", source = cells) {
+                    filter = feature["last"].asBoolean()
+                    color = const(ink)
+                    width = const(3.dp)
+                }
             }
             BaseMap(state, Modifier.fillMaxSize(), fitOnce = shape.bounds, movable = false)
         }

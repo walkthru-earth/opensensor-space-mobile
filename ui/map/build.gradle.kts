@@ -22,10 +22,10 @@ kotlin {
             implementation(project(":core:units"))
             // Callers draw their layers in the map's content slot and drive its MapState.
             api(libs.maplibre.compose)
+            // Near me, the location provider and the puck layer with its engine plugin.
+            implementation(libs.maplibre.compose.location)
         }
         androidMain.dependencies {
-            // One render backend for Android. OpenGL first, Vulkan after a phone check.
-            runtimeOnly(libs.maplibre.compose.runtime.opengl.android)
             // The "Near me" coarse location prompt (NearMe.android.kt).
             implementation(libs.androidx.activity.compose)
         }

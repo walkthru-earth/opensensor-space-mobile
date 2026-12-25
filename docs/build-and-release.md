@@ -184,7 +184,7 @@ commit the file. The root `build.gradle.kts` configures that task to write no do
 | --- | --- |
 | Language / UI | Kotlin (`kotlin`), Jetpack Compose through its BOM (`androidxComposeBom`, material3 included), the shared `:ui:designsystem` theme and vendored icons (no dynamic color, no `material-icons-extended`), Navigation 3 (`nav3Core` and `jetbrainsNavigation3`). Versions are the `gradle/libs.versions.toml` keys named here |
 | DI / data | Hilt (`hilt`), Room (`androidxRoom`, schema `AppDatabase.version`, exported under `core/database/schemas/`), DataStore Preferences (`androidxDatastore`), WorkManager (`androidxWork`) + `androidx.hilt:hilt-work` (`androidxHilt`), kotlinx.serialization (`kotlinxSerialization`), kotlinx-datetime (`kotlinxDatetime`, shared calendar math), coroutines (`coroutines`). Versions are the `gradle/libs.versions.toml` keys named here |
-| Native | Discover adds `maplibre-compose` (`maplibreCompose`) with its OpenGL Android runtime (MapLibre Native through `maplibre-native-ffi`) and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases. The browser target uses the npm package `h3-js` (`h3Js`), whose major and minor the same test holds to the C library and to the lockfile |
+| Native | Discover adds `maplibre-compose` (`maplibreCompose`, MapLibre Native's Rust engine through `maplibre-native-ffi`, on OpenGL ES on Android), its `location` library for the Near me puck, and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases. The browser target uses the npm package `h3-js` (`h3Js`), whose major and minor the same test holds to the C library and to the lockfile |
 | Build | Gradle as `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` names it (configuration cache on), with the daemon on JDK 25 through the Daemon JVM criteria (see Build JDK). AGP (`androidGradlePlugin`), KSP (`ksp`) and Compose Multiplatform (`composeMultiplatform`) as `gradle/libs.versions.toml` pins them. R8 for release. Every `:core` module and `:family:air` target JVM (Java 17), iOS and the browser (`wasmJs`), except `:core:database`, which targets Android and iOS (`opensensor.kmp.android-library`). Every `:ui` and `:feature` module uses `opensensor.kmp.compose-feature`, Compose Multiplatform for Android (`com.android.kotlin.multiplatform.library`) and iOS, with no JVM target. `:ios:shared` targets iOS only |
 | SDK | `compileSdk` **37.2** (the Android 17 QPR2 minor SDK, `release(37) { minorApiLevel = 2 }`), `targetSdk` **37**, `minSdk` **31** (modern Bluetooth permission model; no legacy branches). One place, `build-logic` `OpenSensorConventions`, for `:app` and every shared Android target. A minor SDK adds APIs only, and `targetSdk` takes a major level |
 | Style | ktlint `intellij_idea`, `max_line_length = off`, house rules off (`{ a; b }` one-liners, compact `when`, one-line enums, `_x` backing fields, `function-signature`) |
@@ -347,7 +347,7 @@ The flag is refused when `CI` is set, so it can not produce a published artifact
 release can not update an installed release build, so uninstall first when testing it on a phone.
 
 `ndk.abiFilters` keeps `arm64-v8a` and `armeabi-v7a`. `tools/check_apk_abis.py` fails the verify
-and release workflows when the APK or AAB holds any other ABI or one ABI lacks MapLibre or h3.
+and release workflows when the APK or AAB holds any other ABI or one ABI lacks MapLibre, its location puck plugin or h3.
 `tools/check_page_size.py` fails them when a 64-bit library cannot load with 16 KB memory pages, which
 Play requires. It reads the alignment of the LOAD and RELRO segments, the offsets in the APK, and the
 alignment the AAB asks Play for.
@@ -369,7 +369,7 @@ merged manifest to it ([store-compliance.md](store-compliance.md#per-kind-gates-
 | --- | --- | --- |
 | `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT` | the BLE pipe | yes |
 | `INTERNET` | LAN sockets to hosts from mDNS `_ossync._tcp` discovery, and anonymous read-only GETs that "Show public sensors" turns off. These are the OpenAQ aggregates feed and the Protomaps PMTiles basemap on `data.source.coop` (`OpenAqAggregatesFeed.DEFAULT_ROOT`, `ui/map` `files/basemap/*.json`), glyphs and sprites from `protomaps.github.io`, and a board template by its footer href on `raw.githubusercontent.com` (`TemplateHrefs`). No other endpoint | – |
-| `ACCESS_NETWORK_STATE` | merged from the maplibre-compose library manifest (not in our source manifest), a normal permission | – |
+| `ACCESS_NETWORK_STATE` | `SyncTriggers` hears when Wi-Fi arrives, and the map engine asks for its tiles through Android's `HttpEngine`, which needs it. A normal permission | – |
 | `ACCESS_LOCAL_NETWORK` | mDNS + LAN on API 37+; denial leaves BLE working | yes, API 37+ only |
 | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` + `FOREGROUND_SERVICE_CONNECTED_DEVICE` | `SyncForegroundService` (types `connectedDevice` and `dataSync`) and the worker's `setForeground` | – |
 | `POST_NOTIFICATIONS` | progress + summary notifications | yes, API 33+ |
@@ -637,7 +637,7 @@ excludes two files, this one and the Rust standard library notice of MapLibre Na
 
 Settings, About, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
 `:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
-that list names, the own notices of its MIT and BSD libraries and of the libraries whose binaries
+that list names, the own notices of its MIT, BSD and ISC libraries and of the libraries whose binaries
 carry code under other licences, and the two font licences. Each section opens on a tap, so the
 494 KB Android NDK notice and the Rust standard library notice (HTML in the AAR, shown as text) are
 laid out only when read. A heading row says whether it is expanded or collapsed.
@@ -656,10 +656,11 @@ framework links.
 
 Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
-ML Kit terms are allowed only for the Google groups that the code scanner brings (`ALLOWED_FOR`).
+ML Kit terms are allowed only for the Google groups that the code scanner brings, and ISC only for the
+`regional-preferences` library that MapLibre Compose brings (`ALLOWED_FOR`).
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
 iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
-licence has neither text nor address, or when an MIT or BSD library has no line at its resolved
+licence has neither text nor address, or when an MIT, BSD or ISC library has no line at its resolved
 version in `files/notices/libraries/index.txt` of `:feature:settings`. The Android SDK License and the
 ML Kit terms come with an address and no text, so the sheet shows their name and address. The check
 does not require their text.
@@ -667,7 +668,8 @@ MapLibre Native FFI, Skiko and OkHttp need a line whatever licence the list name
 their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and every line that matches a
 listed library must be at its resolved version. A line with `from=` folders names where the
 library's own archive keeps its notices, the MapLibre runtime AAR and iOS klib and the DataStore
-protobuf jar. The check opens the resolved archive and fails for a file in those folders that the
+protobuf jar. Where the AAR and the klib hold different files of one name, `rust.md`, the iOS one is
+shipped under `ios/`. The check opens the resolved archive and fails for a file in those folders that the
 line does not ship, or ships with other bytes. Git keeps the folder's bytes (`-text` in
 `.gitattributes`), and the end-of-file, whitespace and large-file hooks skip it. Skiko's klib carries
 no notices, so its line lists the licence files of Skia and the libraries it links at the commits
