@@ -1,6 +1,7 @@
 package space.opensensor.ui
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -13,13 +14,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import space.opensensor.AppLanguage
+import space.opensensor.OpenSensorApplication
 import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.map.LocalMapNetwork
+import space.opensensor.strings.Languages
 import space.opensensor.ui.components.LocalUnits
 import space.opensensor.ui.components.resolveUnits
 import space.opensensor.units.UnitFormatter
@@ -54,11 +60,24 @@ class MainActivity : ComponentActivity() {
             )
         )
         super.onCreate(savedInstanceState)
+        // Android 13 and later recreates the activity itself when the per-app language changes.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            lifecycleScope.launch {
+                settings.language.collect { stored ->
+                    val tag = Languages.of(stored)?.tag
+                    if (tag != AppLanguage.chosen) {
+                        (application as OpenSensorApplication).applyLanguage(tag)
+                        recreate()
+                    }
+                }
+            }
+        }
         setContent {
             // Display units for every screen, live from Settings. A locale change recreates the
             // activity, so Automatic re-resolves with it.
             val choice by settings.unitSystem.collectAsStateWithLifecycle(UnitSystem.AUTO)
-            val units = remember(choice) { UnitFormatter(resolveUnits(choice)) }
+            val context = LocalContext.current
+            val units = remember(choice) { UnitFormatter(resolveUnits(choice, context)) }
             // The Settings network switch, read by every map that may fetch a basemap.
             val network by settings.showPublicSensors.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalUnits provides units, LocalMapNetwork provides network) {

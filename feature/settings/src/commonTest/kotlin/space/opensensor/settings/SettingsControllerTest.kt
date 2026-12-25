@@ -115,6 +115,22 @@ class SettingsControllerTest {
     }
 
     @Test
+    fun theLanguageReachesTheStoreAndAutomaticClearsIt() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val store = MemoryStore()
+        val controller = SettingsController(scope, SettingsRepository(store))
+        controller.setLanguage("ar")
+        assertEquals("ar", controller.prefs.value?.language)
+        store.full = true
+        controller.setLanguage(null)
+        assertEquals("ar", controller.prefs.value?.language)
+        assertEquals(SettingChoice.LANGUAGE, controller.notSaved.value)
+        store.full = false
+        controller.setLanguage(null)
+        assertNull(controller.prefs.value?.language)
+    }
+
+    @Test
     fun storageIsMeasuredAndEachClearTouchesOnlyItsCache() = runTest {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val storage = FakeStorage()

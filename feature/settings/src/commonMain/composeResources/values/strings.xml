@@ -24,6 +24,9 @@
     <string name="units_imperial">Imperial</string>
     <string name="settings_units_auto">Follows your phone's region, now %1$s</string>
 
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">Opens the Settings app. This app restarts to apply it.</string>
+
     <string name="settings_public_sensors">Show public sensors</string>
     <string name="settings_public_sensors_body">When off, the map uses no internet and shows no public sensors.</string>
 

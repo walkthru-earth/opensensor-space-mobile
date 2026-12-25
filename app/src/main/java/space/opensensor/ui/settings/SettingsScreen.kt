@@ -1,7 +1,16 @@
 package space.opensensor.ui.settings
 
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +19,8 @@ import space.opensensor.app.BuildConfig
 import space.opensensor.app.R
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.settings.LanguageControl
+import space.opensensor.settings.SettingsController
 import space.opensensor.ui.components.resolveUnits
 import space.opensensor.units.UnitSystem
 import space.opensensor.settings.SettingsScreen as SharedSettingsScreen
@@ -26,11 +37,34 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val libraryList: suspend () -> String = remember(resources) {
         { withContext(Dispatchers.IO) { resources.openRawResource(R.raw.aboutlibraries).use { it.readBytes().decodeToString() } } }
     }
+    val language = rememberLanguageControl(viewModel.controller)
     SharedSettingsScreen(
         controller = viewModel.controller,
+        language = language,
         appVersion = BuildConfig.VERSION_NAME,
-        automaticUnits = resolveUnits(UnitSystem.AUTO),
+        automaticUnits = resolveUnits(UnitSystem.AUTO, LocalContext.current),
         libraryList = libraryList,
         infoButton = { title, body, modifier -> InfoButton(InfoContent(title, body), modifier) },
     )
+}
+
+/**
+ * From Android 13 the system keeps the per-app language, so the row reads and writes the same value
+ * as the system's App languages page, and the activity is recreated on a change. Android 12 has
+ * none, so the choice goes to the settings store and MainActivity applies it.
+ */
+@Composable
+private fun rememberLanguageControl(controller: SettingsController): LanguageControl {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val prefs by controller.prefs.collectAsState()
+        return LanguageControl.InApp(prefs?.language, controller::setLanguage)
+    }
+    val manager = LocalContext.current.getSystemService(LocaleManager::class.java)
+    // Read again after a configuration change. Picking the phone's own language changes none.
+    val configuration = LocalConfiguration.current
+    var current by remember(configuration) { mutableStateOf(manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()) }
+    return LanguageControl.InApp(current) { tag ->
+        current = tag
+        manager.applicationLocales = if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+    }
 }

@@ -133,6 +133,8 @@ android {
     testOptions {
         // Lets JVM tests exercise classes that call android.util.Log (TcpLinkDriver loopback test).
         unitTests.isReturnDefaultValues = true
+        // The app resources for AppLanguageChoiceTest.
+        unitTests.isIncludeAndroidResources = true
     }
 
     lint {
@@ -251,6 +253,8 @@ dependencies {
     // (checkNoDemoShipped, #310).
     debugImplementation(project(":core:demo"))
     testImplementation(project(":core:demo"))
+    // Android resources and LocaleList on the host (AppLanguageChoiceTest).
+    testImplementation(libs.robolectric)
     implementation(project(":core:storage"))
     // The ThingKinds registry and the PublishGate in front of FileItems.
     implementation(project(":core:thing"))

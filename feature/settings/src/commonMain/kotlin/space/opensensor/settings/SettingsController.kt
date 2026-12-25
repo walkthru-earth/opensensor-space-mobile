@@ -209,13 +209,18 @@ class SettingsController(
     fun setUnitSystem(system: UnitSystem) {
         save(SettingChoice.UNITS) { repository.setUnitSystem(system) }
     }
+
+    /** The language of Android 12, where the app keeps it. Null is Automatic. */
+    fun setLanguage(tag: String?) {
+        save(SettingChoice.LANGUAGE) { repository.setLanguage(tag) }
+    }
 }
 
 /** What the Storage card clears. */
 enum class StorageClear { HISTORY_CACHE, MAP_CACHE, REMOVED_FILES }
 
 /** The choices [SettingsController] saves. */
-enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS }
+enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS, LANGUAGE }
 
 /** The steps of the old format cleanup in the Storage card. */
 sealed interface OldFilesState {

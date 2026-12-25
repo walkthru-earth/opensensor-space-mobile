@@ -77,6 +77,7 @@ import space.opensensor.settings.resources.settings_about
 import space.opensensor.settings.resources.settings_about_body
 import space.opensensor.settings.resources.settings_detail_level
 import space.opensensor.settings.resources.settings_fonts
+import space.opensensor.settings.resources.settings_language_system
 import space.opensensor.settings.resources.settings_level_detailed
 import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_level_simple
@@ -151,7 +152,7 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  * [libraryList] returns the library list the host app's build generated, shown under About,
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
  * under About leads. Both hosts keep the default, the configured value. [infoButton] lets the host reuse its own
- * info affordance.
+ * info affordance. [language] is how this platform changes the app language, null hides the row.
  */
 @Composable
 fun SettingsScreen(
@@ -162,6 +163,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
+    language: LanguageControl? = null,
 ) {
     val stored by controller.prefs.collectAsState()
     val notSaved by controller.notSaved.collectAsState()
@@ -209,6 +211,13 @@ fun SettingsScreen(
                 if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
                     Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
+                }
+            }
+            if (language != null) {
+                BrandCard {
+                    LanguageRow(language)
+                    if (notSaved == SettingChoice.LANGUAGE) NotSaved()
+                    if (language is LanguageControl.SystemPage) Caption(stringResource(Res.string.settings_language_system), top = 0.dp)
                 }
             }
             BrandCard {

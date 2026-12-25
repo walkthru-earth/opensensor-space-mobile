@@ -1,6 +1,7 @@
 package space.opensensor.data.settings
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.units.UnitSystem
@@ -29,6 +30,9 @@ class AppSettings @Inject constructor(private val repository: SettingsRepository
     val unitSystem: Flow<UnitSystem> = repository.unitSystem
 
     suspend fun setUnitSystem(system: UnitSystem) = repository.setUnitSystem(system)
+
+    /** The stored language tag, null for Automatic. Android 12 only. */
+    val language: Flow<String?> = repository.prefs.map { it.language }.distinctUntilChanged()
 
     /** Detailed or Developer. */
     val detailed: Flow<Boolean> = detailLevel.map { it.detailed }

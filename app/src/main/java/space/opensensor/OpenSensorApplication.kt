@@ -1,7 +1,12 @@
 package space.opensensor
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.ComponentCallbacks2
+import android.content.res.Resources
+import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
@@ -10,9 +15,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import space.opensensor.app.BuildConfig
 import space.opensensor.data.background.AutoSyncScheduler
+import space.opensensor.data.background.SyncNotifications
 import space.opensensor.data.background.SyncTriggers
 import space.opensensor.data.coroutines.ApplicationScope
 import space.opensensor.data.coroutines.IoDispatcher
@@ -25,8 +32,10 @@ import space.opensensor.settings.SettingsRepository
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.MemoryPressure
 import space.opensensor.storage.RetentionPolicy
+import space.opensensor.strings.Languages
 import space.opensensor.thing.ThingKinds
 import javax.inject.Inject
+import javax.inject.Provider
 import android.content.res.Configuration as ResConfiguration
 
 /**
@@ -78,6 +87,27 @@ class OpenSensorApplication :
     @Inject @IoDispatcher
     lateinit var io: CoroutineDispatcher
 
+    @Inject
+    lateinit var syncNotifications: Provider<SyncNotifications>
+
+    /** Resources in the chosen language on Android 12, built on first use. */
+    private var localized: Resources? = null
+
+    /** `@ApplicationContext` strings (notifications, messages) follow the language chosen on Android 12. */
+    override fun getResources(): Resources {
+        val phone = super.getResources()
+        if (AppLanguage.chosen == null) return phone
+        return localized ?: AppLanguage.wrap(baseContext).resources.also { localized = it }
+    }
+
+    /** Applies the choice on Android 12. The caller recreates its activity. */
+    fun applyLanguage(tag: String?) {
+        AppLanguage.chosen = tag
+        localized = null
+        AppLanguage.alignDefault(baseContext)
+        syncNotifications.get().refreshChannels()
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
@@ -88,8 +118,16 @@ class OpenSensorApplication :
         // old indexes backfill and History derives, and again whenever a record waits for its index.
         // Screen navigation only observes Room; syncs derive after newly archived files arrive.
         historyStartup.start(appScope + io, deriveThings = { historyDeriver.deriveStale(it) }) { historyDeriver.deriveStale() }
-        // Shared Compose screens read the first default locale. Make it the language `res/` chose.
-        AppLanguage.alignDefault(this)
+        // Android 12 keeps the chosen language in the settings store. One small blocking read, so the
+        // first screen, service and notification already use it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val stored = runBlocking { suspendRunCatching { settings.current().language }.getOrNull() }
+            AppLanguage.chosen = Languages.of(stored)?.tag
+        } else {
+            appScope.launch { handStoredLanguageToSystem() }
+        }
+        // Shared Compose screens read the first default locale. Make it the app's language.
+        AppLanguage.alignDefault(baseContext)
         // The basemap tile cache stays in cacheDir under its cap, set before any map runs (#61).
         // The default cap is set at once, then the stored cap replaces it without blocking the main
         // thread. A map that already started keeps the default until the next start.
@@ -109,7 +147,23 @@ class OpenSensorApplication :
 
     override fun onConfigurationChanged(newConfig: ResConfiguration) {
         super.onConfigurationChanged(newConfig)
-        AppLanguage.alignDefault(this)
+        localized = null
+        AppLanguage.alignDefault(baseContext)
+        // Channel names in system settings follow a new phone or per-app language.
+        syncNotifications.get().refreshChannels()
+    }
+
+    /**
+     * A choice stored on Android 12 moves to the per-app language once, after an update or a restore on
+     * Android 13. A language already set there wins.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private suspend fun handStoredLanguageToSystem() {
+        val stored = suspendRunCatching { settings.current().language }.getOrNull() ?: return
+        val manager = getSystemService(LocaleManager::class.java)
+        val tag = Languages.of(stored)?.tag
+        if (tag != null && manager.applicationLocales.isEmpty) manager.applicationLocales = LocaleList.forLanguageTags(tag)
+        suspendRunCatching { settings.setLanguage(null) }
     }
 
     /** Rebuildable memory caches (the discover feed) shrink when the UI hides and clear before a kill (#61). */
