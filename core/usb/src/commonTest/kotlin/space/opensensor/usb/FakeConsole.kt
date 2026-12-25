@@ -1,8 +1,15 @@
 package space.opensensor.usb
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import space.opensensor.data.protocol.ParquetVerify
 import kotlin.random.Random
+import kotlin.time.Duration
 
 /**
  * A board's serial console. The replies copy the formats of `os_logger.cpp` and `os_logger_export.h`
@@ -36,33 +43,80 @@ class FakeConsole(
     /** What a command prints instead of its normal reply. Null prints the normal reply. The number counts from 1 per command. */
     var answer: (command: String, time: Int) -> String? = { _, _ -> null }
 
+    /** Commands but `parquet status`, which the client also sends to prove that an earlier one is done. */
+    val asked: List<String> get() = commands.filter { it != "parquet status" }
+
+    /** Sets [answer] for the commands that start with [prefix] alone. */
+    fun answerTo(prefix: String, reply: (command: String, time: Int) -> String?) {
+        answer = { command, time -> if (command.startsWith(prefix)) reply(command, time) else null }
+    }
+
     var failOpen: Boolean = false
     var failWrite: Boolean = false
+
+    /** The port calls that never return and ignore cancellation, such as "open" or "close". */
+    var stuck: Set<String> = emptySet()
+
+    /** How long [open] takes, whatever the caller does in the meantime. */
+    var lateOpen: Duration = Duration.ZERO
 
     /** Raised by [read] after the cable is out. Null ends the stream quietly. */
     var readFault: Exception? = null
 
     private val output = Channel<ByteArray>(Channel.UNLIMITED)
     private var input = ""
-    private val asked = HashMap<String, Int>()
+    private val times = HashMap<String, Int>()
+    private var queue: Channel<String>? = null
+
+    /**
+     * Answers from one task that takes the commands in order, as `storage_worker()` of the firmware does.
+     * [pause] runs before each line, so an answer can arrive long after the client gave up on it.
+     */
+    fun answerInOrder(scope: CoroutineScope, pause: suspend (command: String, time: Int, line: Int) -> Unit) {
+        val commands = Channel<String>(Channel.UNLIMITED).also { queue = it }
+        scope.launch {
+            for (command in commands) {
+                val time = count(command)
+                val lines = (answer(command, time) ?: reply(command)).split('\n').dropLast(1)
+                for ((at, line) in lines.withIndex()) {
+                    pause(command, time, at)
+                    print("$line\n")
+                }
+            }
+        }
+    }
+
+    private fun count(command: String): Int = ((times[command] ?: 0) + 1).also { times[command] = it }
+
+    private suspend fun hang(call: String) {
+        if (call in stuck) withContext(NonCancellable) { awaitCancellation() }
+    }
 
     override suspend fun open(settings: SerialSettings) {
+        hang("open")
+        if (lateOpen > Duration.ZERO) withContext(NonCancellable) { delay(lateOpen) }
         if (failOpen) throw IllegalStateException(SECRET)
         this.settings = settings
     }
 
-    override suspend fun read(): ByteArray? = output.receiveCatching().getOrNull() ?: readFault?.let { throw it }
+    override suspend fun read(): ByteArray? {
+        hang("read")
+        return output.receiveCatching().getOrNull() ?: readFault?.let { throw it }
+    }
 
     override suspend fun write(bytes: ByteArray) {
+        hang("write")
         if (failWrite) throw IllegalStateException(SECRET)
         written += bytes.decodeToString()
         input += bytes.decodeToString()
         while ('\n' in input) {
             val line = input.substringBefore('\n')
             input = input.substringAfter('\n')
-            val time = (asked[line] ?: 0) + 1
-            asked[line] = time
-            val reply = answer(line, time) ?: reply(line)
+            queue?.let {
+                it.trySend(line)
+                continue
+            }
+            val reply = answer(line, count(line)) ?: reply(line)
             print(if (UNPLUG in reply) reply.substringBefore(UNPLUG) else reply)
             if (UNPLUG in reply) unplug()
         }
@@ -71,6 +125,7 @@ class FakeConsole(
     override suspend fun close() {
         closes++
         output.close()
+        hang("close")
     }
 
     fun print(text: String) {

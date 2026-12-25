@@ -38,14 +38,6 @@ internal class SerialLines(private val maxBytes: Int) {
         return null
     }
 
-    /** Forgets everything buffered, before a new command. */
-    fun reset() {
-        length = 0
-        tooLong = false
-        chunk = ByteArray(0)
-        at = 0
-    }
-
     private companion object {
         const val NEWLINE = '\n'.code.toByte()
         const val RETURN = '\r'.code.toByte()

@@ -18,6 +18,9 @@ internal sealed interface SerialReply {
 
     data class Status(val thing: String, val schema: String) : SerialReply
 
+    /** A status line that is cut before its Thing or schema. The board has still answered. */
+    data object StatusCut : SerialReply
+
     data class SchemaBegin(val dictionarySha256: String?, val templateSha256: String?) : SerialReply
 
     data object SchemaEnd : SerialReply
@@ -98,8 +101,8 @@ internal sealed interface SerialReply {
         }
 
         private fun status(text: String): SerialReply {
-            val thing = field(text, "thing")?.takeIf(UUID::matches) ?: return Damaged
-            val schema = field(text, "schema")?.takeIf(SCHEMA_NAME::matches) ?: return Damaged
+            val thing = field(text, "thing")?.takeIf(UUID::matches) ?: return StatusCut
+            val schema = field(text, "schema")?.takeIf(SCHEMA_NAME::matches) ?: return StatusCut
             return Status(thing, schema)
         }
 

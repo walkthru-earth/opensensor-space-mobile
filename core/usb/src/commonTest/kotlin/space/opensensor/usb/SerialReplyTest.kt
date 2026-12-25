@@ -64,10 +64,11 @@ class SerialReplyTest {
             "PARQUET DATA offset=12345678901 hex=00",
             "PARQUET DATA offs",
             "PARQUET DATA END name=a.parquet bytes=12 crc32=123",
-            "PARQUET STATUS buffered=1 thing=0f3a6c1e-5b7d",
-            "PARQUET STATUS buffered=1 thing=${FakeConsole.THING} schema=air",
         )
         for (line in cut) assertEquals(SerialReply.Damaged, one(line), line)
+        for (status in listOf("thing=0f3a6c1e-5b7d", "thing=${FakeConsole.THING} schema=air")) {
+            assertEquals(SerialReply.StatusCut, one("PARQUET STATUS buffered=1 $status"))
+        }
         assertEquals(SerialReply.SchemaBegin(null, null), one("PARQUET SCHEMA BEGIN schema=x sha256=short desc=${FakeConsole.TEMPLATE}"))
     }
 }

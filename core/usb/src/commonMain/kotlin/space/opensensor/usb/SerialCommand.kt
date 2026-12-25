@@ -28,8 +28,9 @@ internal sealed class SerialCommand(private val text: String) {
 
     companion object {
         /**
-         * The board looks for these words anywhere in a line and treats such a line as a command that
-         * carries a secret, so no file name may hold one.
+         * Words no file name may hold, wherever they stand. The board handles a line with one of the
+         * first three as a command that carries a secret (`carries_secret` in the firmware), and the
+         * other two are commands that print one.
          */
         private val RESERVED = listOf("config-hex", "erase-archive", "factory-reset", "owner-pin", "wifi-profile")
 

@@ -141,6 +141,18 @@ class SerialCollectorTest {
     }
 
     @Test
+    fun anOddFileOfAnotherThingIsLeftOutAsOnBluetooth() = runTest {
+        val console = FakeConsole()
+        val other = "thing=11111111-2222-3333-4444-555555555555/year=2026/month=09/day=15/"
+        console.files += FakeConsole.BoardFile(other + "data_1000.parquet", ByteArray(5))
+        console.files += FakeConsole.BoardFile(other + "data_1015.parquet", FakeConsole.parquet(6, 400))
+        val run = collect(console)
+        assertTrue(run.summary.complete, run.summary.notSaved.toString())
+        assertEquals(2, run.summary.newFiles)
+        assertFalse(console.commands.any { other in it })
+    }
+
+    @Test
     fun aThingAnotherLinkCollectsIsBusy() = runTest {
         val console = FakeConsole()
         assertTrue(coordinator.tryAdmit(console.thing))

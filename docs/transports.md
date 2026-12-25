@@ -323,12 +323,19 @@ formats. No board, cable or browser has run this code, so it is not hardware pro
 
 | Part | Rule |
 | --- | --- |
-| `SerialPort` | Open, read, write and close of one byte stream. An adapter implements it and never logs what it carries |
+| `SerialPort` | Open, read, write and close of one byte stream. An adapter implements it and never logs what it carries. Every call must be cancellable. The client leaves a call behind that is not, but it cannot bound one that blocks the thread |
 | `SerialSettings.CONSOLE` | 115200 baud, 8N1, DTR and RTS both on |
-| `SerialCommand` | The closed list of lines the app can write, `status`, `schema`, `list` and `get`. A file name passes `ArchiveLayout.isArchiveName` and holds none of the words the board treats as a command with a secret |
+| `SerialCommand` | The closed list of lines the app can write, `status`, `schema`, `list` and `get`. A file name passes `ArchiveLayout.isArchiveName` and holds none of five reserved words. The board handles a line with `config-hex`, `erase-archive` or `factory-reset` as a command that carries a secret, and `owner-pin` and `wifi-profile` are commands that print one |
 | `SerialReply` | Finds a reply between and behind log lines, also when a line was cut and the next one follows it directly. Log text is never kept |
-| `SerialArchiveClient` | One command at a time, with a bound on each line, file, listing and wait (`SerialLimits`). It asks a damaged file or a busy board again, three tries in all |
+| `SerialArchiveClient` | One command at a time, with a bound on each line, file, listing and wait (`SerialLimits`). It asks a damaged file or a busy board again, three tries in all. A listing may take 15 minutes plus a second for every 20 files it named, so a long one that keeps coming is read to its end |
 | `SerialCollector` | Identity, admission in `DeviceCoordinator`, then `ArchiveCollector.collectWhole` ([sync engine](sync-engine.md#a-link-that-reads-whole-files)) |
+
+**Late answers.** One task of the board answers the commands in order, but an answer does not say which
+command it belongs to. The rest of a listing the client gave up on would read as a whole new one, and a
+late `PARQUET ERROR operation=get` as the refusal of the next file. So after a command whose end was not
+seen, and at the start of a session, the client sends `parquet status` first. Its answer proves that
+everything before it is done. Without that answer the run ends as a timeout and nothing is reported as
+complete (`LateReplyTest`).
 
 **The stream can hold secrets.** Another program or a person can type a PIN or a Wi-Fi password there,
 so no exception, outcome or log line quotes it. `SerialCommandTest` reads every byte written to the

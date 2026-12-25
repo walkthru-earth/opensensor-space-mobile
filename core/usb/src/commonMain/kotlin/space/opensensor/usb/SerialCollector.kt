@@ -1,11 +1,11 @@
 package space.opensensor.usb
 
+import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.CollectionProgress
 import space.opensensor.data.sync.CollectionSummary
-import space.opensensor.data.sync.FileNotSaved
 import space.opensensor.data.sync.FileOutcome
-import space.opensensor.data.sync.FileProblem
+import space.opensensor.data.sync.WholeRead
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.LinkClosedException
 
@@ -37,11 +37,15 @@ class SerialCollector(
         try {
             val listing = client.list()
             val summary = collector.collectWhole(identity.thing, sourceDevice, listing.files, onOutcome, onProgress) { entry, onFile ->
-                client.get(entry.name, onFile)
+                // Asked for here and not left out of the listing, so the plan drops the files of another
+                // Thing and the ones without a slot name first, whatever their size.
+                if (entry.bytes in SerialLimits.SERVED_BYTES) {
+                    client.get(entry.name, onFile)
+                } else {
+                    WholeRead.Refused("the file has a size the board cannot serve", ProtocolError.NOT_FINALIZED_PARQUET)
+                }
             }
-            val refused = listing.outOfBounds.map { FileNotSaved(it, FileProblem.REFUSED) }
-            val complete = summary.copy(files = summary.files + refused.size, notSaved = summary.notSaved + refused)
-            return SerialCollection(identity, complete, listing.damagedLines)
+            return SerialCollection(identity, summary, listing.damagedLines)
         } finally {
             coordinator.release(identity.thing)
         }

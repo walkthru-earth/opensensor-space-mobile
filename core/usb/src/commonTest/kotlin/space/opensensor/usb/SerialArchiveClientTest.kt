@@ -108,7 +108,7 @@ class SerialArchiveClientTest {
             val console = FakeConsole()
             console.answer = { command, time -> if (command.startsWith("parquet get") && time == 1) reply.joinToString("") { "$it\n" } else null }
             on(console) { assertWhole(file, it.get(file.name)) }
-            assertTrue(console.commands.size == 2, what)
+            assertEquals(2, console.asked.size, what)
         }
     }
 
@@ -126,17 +126,17 @@ class SerialArchiveClientTest {
             assertIs<WholeRead.Broken>(client.get(first.name))
             assertWhole(second, client.get(second.name))
         }
-        assertEquals(4, console.commands.size)
+        assertEquals(4, console.asked.size)
     }
 
     @Test
     fun aCopyWithTheWrongCrcReachesTheArchiveCheckWithTheCrcOfTheBoard() = runTest {
         val console = FakeConsole()
         val file = console.files.first()
-        console.answer = { _, _ -> FakeConsole.transfer(file.name, file.bytes, crc32 = 7).joinToString("") { "$it\n" } }
+        console.answerTo("parquet get") { _, _ -> FakeConsole.transfer(file.name, file.bytes, crc32 = 7).joinToString("") { "$it\n" } }
         val read = assertIs<WholeRead.Bytes>(on(console) { it.get(file.name) })
         assertEquals(7, read.crc32)
-        assertEquals(3, console.commands.size)
+        assertEquals(3, console.asked.size)
     }
 
     @Test
@@ -145,9 +145,9 @@ class SerialArchiveClientTest {
             val console = FakeConsole()
             val file = console.files.first()
             console.readFault = fault
-            console.answer = { command, _ -> console.reply(command).take(900) + FakeConsole.UNPLUG }
+            console.answerTo("parquet get") { command, _ -> console.reply(command).take(900) + FakeConsole.UNPLUG }
             assertIs<DisconnectCause.PeerClosed>(failure(console) { it.get(file.name) })
-            assertEquals(1, console.commands.size)
+            assertEquals(1, console.asked.size)
         }
     }
 
@@ -161,16 +161,16 @@ class SerialArchiveClientTest {
     fun aBusyBoardIsAskedAgainAndThenReportedBusy() = runTest {
         for (reason in listOf("operation=list reason=busy-list", "operation=command reason=too-long-or-busy")) {
             val busyOnce = FakeConsole()
-            busyOnce.answer = { _, time -> if (time == 1) "PARQUET ERROR $reason\n" else null }
+            busyOnce.answerTo("parquet list") { _, time -> if (time == 1) "PARQUET ERROR $reason\n" else null }
             assertEquals(2, on(busyOnce) { it.list() }.files.size)
 
             val busy = FakeConsole()
-            busy.answer = { _, _ -> "PARQUET ERROR $reason\n" }
+            busy.answerTo("parquet list") { _, _ -> "PARQUET ERROR $reason\n" }
             assertEquals(DisconnectCause.Busy, failure(busy) { it.list() })
-            assertEquals(3, busy.commands.size)
+            assertEquals(3, busy.asked.size)
         }
         val power = FakeConsole()
-        power.answer = { command, _ -> power.reply(command).lines().take(3).joinToString("\n") + "\nPARQUET ERROR operation=get reason=power-critical offset=512\n" }
+        power.answerTo("parquet get") { command, _ -> power.reply(command).lines().take(3).joinToString("\n") + "\nPARQUET ERROR operation=get reason=power-critical offset=512\n" }
         assertEquals(DisconnectCause.Busy, failure(power) { it.get(power.files.first().name) })
     }
 
@@ -183,18 +183,18 @@ class SerialArchiveClientTest {
         )
         for ((reason, error) in expected) {
             val console = FakeConsole()
-            console.answer = { _, _ -> "PARQUET ERROR operation=get $reason\n" }
+            console.answerTo("parquet get") { _, _ -> "PARQUET ERROR operation=get $reason\n" }
             assertEquals(error, assertIs<WholeRead.Refused>(on(console) { it.get("a.parquet") }).error)
-            assertEquals(1, console.commands.size)
+            assertEquals(1, console.asked.size)
         }
     }
 
     @Test
     fun aHalfTypedLineOfAnotherProgramCostsOneRetry() = runTest {
         val console = FakeConsole()
-        console.answer = { _, time -> if (time == 1) "PARQUET ERROR operation=command reason=unknown-command\n" else null }
+        console.answerTo("parquet list") { _, time -> if (time == 1) "PARQUET ERROR operation=command reason=unknown-command\n" else null }
         assertEquals(2, on(console) { it.list() }.files.size)
-        assertEquals(2, console.commands.size)
+        assertEquals(2, console.asked.size)
     }
 
     @Test
@@ -220,18 +220,12 @@ class SerialArchiveClientTest {
     @Test
     fun aTransferSlowerThanItsBoundIsGivenUp() = runTest {
         val limits = SerialLimits(attempts = 1)
-        val console = FakeConsole().also { it.answer = { _, _ -> "" } }
+        val console = FakeConsole()
         val file = console.files.first()
-        val lines = FakeConsole.transfer(file.name, ByteArray(100 * 256))
-        val board = backgroundScope.launch {
-            for (line in lines) {
-                console.print("$line\n")
-                delay(10_000)
-            }
-        }
+        console.answerTo("parquet get") { _, _ -> FakeConsole.transfer(file.name, ByteArray(100 * 256)).joinToString("") { "$it\n" } }
+        console.answerInOrder(backgroundScope) { command, _, _ -> if (command != "parquet status") delay(10_000) }
         assertIs<WholeRead.Broken>(on(console, limits) { it.get(file.name) })
         assertTrue(currentTime <= limits.wholeFile(100 * 256).inWholeMilliseconds, "each line came in time but the file did not")
-        board.cancel()
     }
 
     @Test
@@ -241,17 +235,17 @@ class SerialArchiveClientTest {
         assertEquals(2, on(hugeLine) { it.list() }.files.size)
 
         val hugeFile = FakeConsole()
-        hugeFile.answer = { command, _ -> "PARQUET DATA BEGIN name=${command.removePrefix("parquet get ")} bytes=4294967295\n" }
+        hugeFile.answerTo("parquet get") { command, _ -> "PARQUET DATA BEGIN name=${command.removePrefix("parquet get ")} bytes=4294967295\n" }
         assertIs<WholeRead.Refused>(on(hugeFile) { it.get("a.parquet") })
 
         val hugeList = FakeConsole()
-        hugeList.answer = { _, _ -> (1..11).joinToString("") { "PARQUET FILE name=a$it.parquet bytes=100\n" } }
+        hugeList.answerTo("parquet list") { _, _ -> (1..11).joinToString("") { "PARQUET FILE name=a$it.parquet bytes=100\n" } }
         assertIs<DisconnectCause.FramingViolation>(failure(hugeList, SerialLimits(listedFiles = 10)) { it.list() })
 
         val longer = FakeConsole()
         val file = longer.files.first()
         val extra = FakeConsole.transfer(file.name, file.bytes)
-        longer.answer = { _, _ -> (extra.dropLast(1) + listOf("PARQUET DATA offset=${file.bytes.size} hex=00", extra.last())).joinToString("") { "$it\n" } }
+        longer.answerTo("parquet get") { _, _ -> (extra.dropLast(1) + listOf("PARQUET DATA offset=${file.bytes.size} hex=00", extra.last())).joinToString("") { "$it\n" } }
         assertIs<WholeRead.Broken>(on(longer) { it.get(file.name) })
     }
 
@@ -269,13 +263,12 @@ class SerialArchiveClientTest {
     @Test
     fun aListingSaysWhatItCouldNotUse() = runTest {
         val console = FakeConsole()
-        console.answer = { command, _ ->
+        console.answerTo("parquet list") { command, _ ->
             "PARQUET FILE name=tiny.parquet bytes=11\nPARQUET FILE name=huge.parquet bytes=1048577\n" +
                 "PARQUET FILE name=../up.parquet bytes=500\nPARQUET FILE name=cut.par\n" + console.reply(command)
         }
         val listing = on(console) { it.list() }
-        assertEquals(console.files.map { it.name }, listing.files.map { it.name })
-        assertEquals(listOf("tiny.parquet", "huge.parquet"), listing.outOfBounds)
+        assertEquals(listOf("tiny.parquet", "huge.parquet") + console.files.map { it.name }, listing.files.map { it.name })
         assertEquals(2, listing.damagedLines)
     }
 

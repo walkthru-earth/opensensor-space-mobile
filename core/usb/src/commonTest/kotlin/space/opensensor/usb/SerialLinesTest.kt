@@ -23,12 +23,4 @@ class SerialLinesTest {
         for (chunk in listOf(1, 7, 2_000)) assertEquals(listOf("short"), SerialLines(16).read(text, chunk))
         assertEquals(listOf("x".repeat(16)), SerialLines(16).read(("x".repeat(16) + "\n").encodeToByteArray(), 5))
     }
-
-    @Test
-    fun aResetForgetsAHalfLine() {
-        val lines = SerialLines(16)
-        assertEquals(emptyList(), lines.read("old".encodeToByteArray(), 3))
-        lines.reset()
-        assertEquals(listOf("new"), lines.read("new\n".encodeToByteArray(), 4))
-    }
 }
