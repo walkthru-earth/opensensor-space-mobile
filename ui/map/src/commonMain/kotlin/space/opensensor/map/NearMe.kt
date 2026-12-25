@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,14 +27,15 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
-import org.maplibre.compose.layers.LocationIndicatorLayer
+import org.maplibre.compose.MaplibreComposable
 import org.maplibre.compose.location.LocationAccuracy
+import org.maplibre.compose.location.LocationPuckLayer
+import org.maplibre.compose.location.LocationPuckStyle
 import org.maplibre.compose.location.LocationRequest
 import org.maplibre.compose.location.LocationState
 import org.maplibre.compose.location.rememberDefaultLocationProvider
 import org.maplibre.compose.location.rememberLocationState
 import org.maplibre.compose.map.MapState
-import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Position
 import org.maplibre.spatialk.units.extensions.meters
 import space.opensensor.designsystem.FloatingControl
@@ -118,15 +120,28 @@ fun rememberNearMe(): NearMe {
 }
 
 /**
- * The library's standard blue puck and accuracy circle for [nearMe], nothing before the first
- * granted tap. Call it last in the map's content, so it draws above the caller's layers.
+ * A blue puck and accuracy circle for [nearMe], nothing before the first granted tap. Call it last in
+ * the map's content, so it draws above the caller's layers. [MapCache.configure] gives the engine the
+ * plugin it draws with.
  */
 @Composable
 @MaplibreComposable
 fun NearMeLayer(nearMe: NearMe) {
     val location = nearMe.location ?: return
-    LocationIndicatorLayer(id = "map-near-me", locationState = location)
+    LocationPuckLayer(id = "map-near-me", locationState = location) { style = PUCK }
 }
+
+private val PUCK = LocationPuckStyle(
+    color = Color.Blue,
+    shadowRadius = 13.dp,
+    shadowColor = Color.Black.copy(alpha = 0.4f),
+    bearingArrowColor = Color.Blue,
+    bearingAccuracyRadius = 48.dp,
+    bearingAccuracyColor = Color.Blue.copy(alpha = 0.35f),
+    accuracyColor = Color.Blue.copy(alpha = 0.15f),
+    accuracyBorderWidth = 0.5.dp,
+    accuracyBorderColor = Color.Blue,
+)
 
 /**
  * Where "Near me" points the camera. The centre of the resolution [NEAR_ME_RES] cell holding the
