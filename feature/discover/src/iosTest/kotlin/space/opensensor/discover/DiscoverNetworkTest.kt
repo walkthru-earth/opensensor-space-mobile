@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import space.opensensor.map.CameraRest
 import space.opensensor.map.LocalMapNetwork
@@ -39,10 +40,18 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DiscoverNetworkTest {
     private class FakeClient : HttpRangeEngine {
-        val urls = mutableListOf<String>()
+        // Requests can arrive on another thread while the test reads, so each read gets its own fixed list.
+        private val seen = MutableStateFlow(emptyList<String>())
+        val urls: List<String> get() = seen.value
+
+        fun record(url: String) = seen.update { it + url }
+
+        fun clear() {
+            seen.value = emptyList()
+        }
 
         override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse {
-            urls += url
+            record(url)
             throw HttpTransportException("offline")
         }
     }
@@ -54,7 +63,7 @@ class DiscoverNetworkTest {
 
     @Composable
     private fun FakeMap(style: String?, client: FakeClient) = LaunchedEffect(style) {
-        Regex("https?://[^\"{]+").findAll(style.orEmpty()).forEach { client.urls += it.value }
+        Regex("https?://[^\"{]+").findAll(style.orEmpty()).forEach { client.record(it.value) }
     }
 
     @Test
@@ -76,7 +85,7 @@ class DiscoverNetworkTest {
         waitForIdle()
         saved.value = false
         waitForIdle()
-        client.urls.clear()
+        client.clear()
         open = true
         waitForIdle()
         rest(6.5)
