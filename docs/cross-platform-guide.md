@@ -447,7 +447,8 @@ Arabic would show Arabic platform text, English shared screens and a mixed direc
 first moves the language its platform resolved to the front of the list for that run, saving
 nothing (`AppLanguage.kt` reads the `locale_tag` string in `res/`, `AppLanguage` in
 `AppDelegate.swift` reads `Bundle.main.preferredLocalizations`). An explicit per-app language
-already leads the list and is left alone. `preferredLanguage()` reads `Locale.current`, the value
+already leads the list and is left alone. A language chosen in Settings on Android 12 leads it
+instead ([screens.md](screens.md#languages)). `preferredLanguage()` reads `Locale.current`, the value
 Compose resources use, so the font follows the strings. Layouts mirror on their own because both apps
 use start and end, never left and right, and directional icons (`AppIcons.ArrowBack`,
 `ArrowForward`, `Send`, `ChevronLeft`, `ChevronRight`) set `autoMirror`. Cairo sets the text when
@@ -459,7 +460,8 @@ To add a language `xx`.
 1. Add `values-xx/strings.xml` beside every default catalogue, with every key and every plural
    form the language needs (Arabic needs zero, one, two, few, many and other). Keep placeholders.
 2. Add `<string name="locale_tag">xx</string>` to `app/src/main/res/values-xx/strings.xml`. Add `xx`
-   to `languages` (and its plural forms) in `TranslationsTest`, to
+   with its own name to `Languages.shipped` in `:ui:strings`, which the Settings list and
+   `TranslationsTest` read. Add its plural forms to `TranslationsTest`, and `xx` to
    `app/src/main/res/xml/locales_config.xml`, to `knownRegions` in the Xcode project, to
    `CFBundleLocalizations` in `ios/App/Info.plist`, and give each entry of
    `ios/App/InfoPlist.xcstrings` an `xx` value.
