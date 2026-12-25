@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class MemoryAtomicFilesTest : AtomicFilesContract() {
@@ -32,6 +33,23 @@ class MemoryAtomicFilesTest : AtomicFilesContract() {
         assertFailsWith<StorageException> { files.write("/a/b/c", ByteArray(1)) }
         assertNull(files.read("/a"))
         assertEquals(1L, files.size("/a/b"))
+    }
+
+    /** `/a` is a file, so nothing can go below it, however often the caller tries. */
+    @Test
+    fun aRefusedWriteOrMoveLeavesNoDirectoryBehind() {
+        files.write("/a", byteArrayOf(1))
+        files.write("/from", byteArrayOf(2))
+        repeat(2) {
+            assertFailsWith<StorageException> { files.write("/a/b/c", ByteArray(1)) }
+            assertFailsWith<StorageException> { files.move("/from", "/a/d/e") }
+            assertFailsWith<StorageException> { files.makeDirs("/a/f/g") }
+        }
+        for (path in listOf("/a", "/a/b", "/a/d", "/a/f", "/a/f/g")) assertFalse(files.isDirectory(path), path)
+        assertNull(files.read("/a/b/c"))
+        assertNull(files.read("/a/d/e"))
+        assertContentEquals(byteArrayOf(1), files.read("/a"))
+        assertContentEquals(byteArrayOf(2), files.read("/from"))
     }
 
     @Test

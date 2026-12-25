@@ -37,14 +37,11 @@ class MemoryFiles {
         put(path, bytes.copyOf())
     }
 
-    /** Creates [dir] and its parents. */
+    /** Creates [dir] and its parents, or none of them when a file is in the way. */
     fun makeDirs(dir: String) {
-        var at = dir
-        while (at.isNotEmpty() && at !in dirs) {
-            if (at in files) throw StorageException("a file is in the way")
-            dirs += at
-            at = parentOf(at)
-        }
+        val missing = generateSequence(dir, ::parentOf).takeWhile { it.isNotEmpty() && it !in dirs }.toList()
+        if (missing.any { it in files }) throw StorageException("a file is in the way")
+        dirs += missing
     }
 
     /** Moves the file at [from] over [to], creating the directories of [to]. */
