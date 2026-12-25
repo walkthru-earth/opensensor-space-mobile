@@ -310,7 +310,7 @@ part of the derived tier format, so a bit is never reused or renumbered. Bits 16
 - **A new analysis is a pure object in `:core:history`** with a test over the real fixtures, fed by `:app` from Room/files. Never a query inside a composable.
 - **A new transport is a `LinkDriver`** behind `TransportFactory` and one `LinkSession`. The session, engine and archive do not change ([transports.md](transports.md)).
 - **Transport work never lives in a composable or Activity**. Manager-owned controllers keep session/sync state through rotation and navigation. Opening another device selects another controller without closing existing connections.
-- **No native Parquet codec.** `:core:parquet` decodes UNCOMPRESSED, LZ4_RAW, SNAPPY and GZIP on both phones and refuses ZSTD by name. iOS inflates GZIP with the system zlib.
+- **No native Parquet codec.** `:core:parquet` decodes UNCOMPRESSED, LZ4_RAW, SNAPPY, GZIP and ZSTD on both phones. LZ4_RAW, SNAPPY and ZSTD are decoded in common Kotlin, ZSTD for reading only. iOS inflates GZIP with the system zlib.
 
 ## Concurrent collection and ownership
 

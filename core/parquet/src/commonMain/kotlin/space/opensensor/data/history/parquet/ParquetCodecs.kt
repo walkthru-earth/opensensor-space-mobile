@@ -2,7 +2,7 @@ package space.opensensor.data.history.parquet
 
 /**
  * Decompresses one Parquet page body. Implementations are thread-safe and may keep per-thread state
- * (an inflater, a ZSTD context) between calls.
+ * (an inflater) between calls.
  *
  * The compressed page is `src[srcOffset, srcOffset + srcLength)`, a window of the bytes the reader
  * fetched, which the decompressor must not modify or keep. It writes exactly [dstLength] bytes (the
@@ -16,8 +16,8 @@ fun interface PageDecompressor {
 /**
  * The codecs a [ParquetFile] can decode. [builtIn] needs nothing beyond the platform: UNCOMPRESSED, LZ4_RAW
  * (own block decoder, the firmware's codec), SNAPPY (own decoder, what PyArrow/DuckDB/GDAL emit by
- * default) and GZIP (`java.util.zip` on the JVM, the system zlib on iOS). ZSTD is not built in. A caller may
- * register a decoder with [with], as the JVM tests do with `zstd-jni` (docs/parquet.md).
+ * default), GZIP (`java.util.zip` on the JVM, the system zlib on iOS) and ZSTD (own decoder, reading only).
+ * [with] adds or replaces a decoder (docs/parquet.md).
  */
 class ParquetCodecs private constructor(private val table: Map<ParquetCodec, PageDecompressor>) {
 
@@ -39,6 +39,7 @@ class ParquetCodecs private constructor(private val table: Map<ParquetCodec, Pag
                 ParquetCodec.LZ4_RAW to PageDecompressor(Lz4Block::decompressInto),
                 ParquetCodec.SNAPPY to PageDecompressor(Snappy::decompressInto),
                 ParquetCodec.GZIP to PageDecompressor(::gunzipInto),
+                ParquetCodec.ZSTD to PageDecompressor(Zstd::decompressInto),
             ),
         )
     }

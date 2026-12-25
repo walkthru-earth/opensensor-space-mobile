@@ -8,8 +8,8 @@ package space.opensensor.data.history.parquet
  *   OPTIONAL (max definition level 1, no repetition levels);
  * - any number of row groups, Data Page V1 or V2, PLAIN values or a PLAIN dictionary page with
  *   RLE_DICTIONARY / PLAIN_DICTIONARY indices, RLE/bit-packed definition levels;
- * - codecs from a [ParquetCodecs] registry: UNCOMPRESSED, LZ4_RAW, SNAPPY, GZIP built in, ZSTD when the
- *   caller registers one;
+ * - codecs from a [ParquetCodecs] registry: UNCOMPRESSED, LZ4_RAW, SNAPPY, GZIP and ZSTD
+ *   built in;
  * - footer statistics, the TIMESTAMP / STRING / GEOMETRY / GEOGRAPHY logical types and the geospatial
  *   statistics are exposed, not required.
  *

@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
  * GeoParquet 2.0 against PyArrow 25 and DuckDB 1.5.5 as oracles (docs/parquet.md, Fixtures and oracles).
@@ -30,22 +31,15 @@ class GeoParquetFileTest {
         Json.parseToJsonElement(text).jsonObject
     }
 
-    /** Every fixture, for the oracle and coverage checks. */
-    private fun allFixtures(): List<JsonObject> = expected["files"]!!.jsonArray.map { it.jsonObject }
-
-    /** The fixtures this platform can decode: all of them on the JVM, all but ZSTD on iOS. */
-    private fun fixtures(): List<JsonObject> = allFixtures().filter { ParquetCodec.ZSTD in codecs.supported || !label(it).contains("zstd") }
+    private fun fixtures(): List<JsonObject> = expected["files"]!!.jsonArray.map { it.jsonObject }
 
     private fun label(f: JsonObject) = f["label"]!!.jsonPrimitive.content
 
     private fun openFixture(f: JsonObject): ParquetFile {
         val bytes = fixtureBytes("geoparquet/" + f["file"]!!.jsonPrimitive.content)
         assertEquals("fixture size", f["size"]!!.jsonPrimitive.long, bytes.size.toLong())
-        return ParquetFile.wrap(bytes, label(f), codecs)
+        return ParquetFile.wrap(bytes, label(f), testCodecs)
     }
-
-    /** Built-ins plus ZSTD on the JVM (zstd-jni, tests only). iOS skips the ZSTD fixtures. */
-    private val codecs = testCodecs
 
     private fun codecOf(name: String) = when (name) {
         "UNCOMPRESSED" -> ParquetCodec.UNCOMPRESSED
@@ -58,7 +52,7 @@ class GeoParquetFileTest {
 
     @Test
     fun `fixtures cover every codec and encoding and page version and both writers`() {
-        val labels = allFixtures().map(::label)
+        val labels = fixtures().map(::label)
         for (codec in listOf("none", "snappy", "gzip", "zstd")) {
             for (enc in listOf("plain", "dict")) {
                 for (v in listOf("v1", "v2")) {
@@ -215,16 +209,16 @@ class GeoParquetFileTest {
     }
 
     @Test
-    fun `ZSTD is refused with a clear message when no decompressor is registered`() {
-        val f = allFixtures().single { label(it) == "pa-zstd-plain-v1" }
-        val bytes = fixtureBytes("geoparquet/" + f["file"]!!.jsonPrimitive.content)
-        val pf = ParquetFile.wrap(bytes, "zstd", ParquetCodecs.builtIn)
-        try {
-            pf.readColumn("id")
-            fail("expected a ParquetFormatException")
-        } catch (e: ParquetFormatException) {
-            assertTrue(e.message, e.message!!.contains("ZSTD") && e.message!!.contains("not supported"))
-        }
+    fun `a codec without a decoder is refused by name`() {
+        val bytes = fixtureBytes("geoparquet/pyarrow/pa-zstd-plain-v1.parquet")
+        // The footer of the "id" chunk, path_in_schema then codec ZSTD (6, zigzag 12), changed to BROTLI (4, zigzag 8).
+        val id = byteArrayOf(0x18, 2, 'i'.code.toByte(), 'd'.code.toByte(), 0x15, 12)
+        val at = (0..bytes.size - id.size).single { from -> id.indices.all { bytes[from + it] == id[it] } }
+        bytes[at + id.size - 1] = 8
+        val pf = ParquetFile.wrap(bytes, "brotli", ParquetCodecs.builtIn)
+        val e = assertFailsWith<ParquetFormatException> { pf.readColumn("id") }
+        assertTrue(e.message, e.message!!.contains("BROTLI") && e.message!!.contains("not supported"))
+        assertNotNull(pf.readColumn("name"))
     }
 
     // ---------------------------------------------------------------- writer round trip

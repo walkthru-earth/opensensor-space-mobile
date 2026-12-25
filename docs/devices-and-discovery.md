@@ -678,8 +678,8 @@ feed per process, over `OkHttpRangeEngine` and `UrlSessionRangeEngine`. The engi
 file is read again from its new footer, and follow a redirect only on the scheme, host and port first
 asked. The reader itself is in [parquet.md](parquet.md).
 
-A feed file must use SNAPPY or LZ4_RAW, not ZSTD, because iOS has no zstd in its system libraries and
-the reader keeps native code out of `:core:*`. Its columns are flat, in the encodings
+A feed file must use SNAPPY or LZ4_RAW, not ZSTD. `:core:parquet` reads ZSTD, but app builds already
+installed without that decoder refuse it and would show no data. Its columns are flat, in the encodings
 [parquet.md](parquet.md) lists as accepted, with min and max statistics.
 
 **Hourly layout, not built.** The opensensor publisher will write one plain file per window, hour and
@@ -787,8 +787,8 @@ the other metrics are neutral.
 
 **What we do not copy from the website.** The EOX Sentinel-2 cloudless basemap, whose licence
 restricts commercial use, and the deck.gl globe view. Some current website datasets also still
-store H3 as strings with a geometry column in one large ZSTD row group, which the phone does not
-read.
+store H3 as strings with a geometry column in one large row group. The phone does not read them, since
+`ParquetFeedReader` needs an INT64 `h3_index`.
 
 ### Map technology
 
@@ -944,7 +944,7 @@ Map technology
 Feed and libraries
 - Website `/indices` explorer, `../../website/walkthru-earth.github.io/docs/indices.md` and `docs/parquet-producer-guidance.md` (local)
 - Apache Parquet page index, https://parquet.apache.org/docs/file-format/pageindex/
-- Apple Compression algorithms (no zstd), https://developer.apple.com/documentation/compression/compression_algorithm
+- Zstandard format, RFC 8878, https://www.rfc-editor.org/rfc/rfc8878
 - H3 Java, https://github.com/uber/h3-java
 - EOX cloudless licence, https://cloudless.eox.at/documentation/license
 - source.coop range and ETag behaviour, https://data.source.coop/protomaps/openstreetmap/v4.pmtiles

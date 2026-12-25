@@ -1,7 +1,7 @@
 # Parquet, the app's own reader and writer
 
 **Scope:** `:core:parquet`: what the reader accepts and refuses, the writer, GeoParquet 2.0, codecs, storage seams, fixtures and the oracles that prove them.
-**Code:** `core/parquet/src/commonMain/…/data/history/parquet/` (JVM and iOS): `ParquetFile.kt` (`ParquetFile`), `ParquetReader.kt` (`ParquetReader`, `ScanRequest`, `FooterCache`), `ColumnDecoder.kt` (the one-pass chunk decoder), `ValueDecoders.kt` (DELTA_BINARY_PACKED and BYTE_STREAM_SPLIT), `PrimitiveColumn.kt` (`PrimitiveColumn`, `ColumnBatch`), `PageIndex.kt`, `RangeSource.kt` (`RangeSource`, `ByteView`, `SourceId`, `RangePolicy`, `MemoryRangeSource`), `RangePlanner.kt` (`RangePlanner`, `CoalescingRangeSource`), `ByteReader.kt`, `Bytes.kt`, `ParquetFooterParser.kt`, `ParquetMetadata.kt`, `ColumnValues.kt`, `ParquetWriter.kt` (`ParquetSink`), `ThriftCompact.kt` / `ThriftCompactWriter.kt`, `Lz4Block.kt`, `ParquetCodecs.kt` (SPI, Snappy, `expect` gzip), `Geometry.kt` (WKB), `GeoParquetMetadata.kt`, `LocalFile.kt`. `src/jvmMain`: `LocalFileReader` (positional `FileChannel` reads), `LocalRangeSource` (the same reads), gzip via `java.util.zip`, `ParquetWriter(OutputStream, …)`. `src/iosMain`: `LocalFileReader` (POSIX `pread`), `LocalRangeSource` (the same reads), gzip via the system zlib.
+**Code:** `core/parquet/src/commonMain/…/data/history/parquet/` (JVM and iOS): `ParquetFile.kt` (`ParquetFile`), `ParquetReader.kt` (`ParquetReader`, `ScanRequest`, `FooterCache`), `ColumnDecoder.kt` (the one-pass chunk decoder), `ValueDecoders.kt` (DELTA_BINARY_PACKED and BYTE_STREAM_SPLIT), `PrimitiveColumn.kt` (`PrimitiveColumn`, `ColumnBatch`), `PageIndex.kt`, `RangeSource.kt` (`RangeSource`, `ByteView`, `SourceId`, `RangePolicy`, `MemoryRangeSource`), `RangePlanner.kt` (`RangePlanner`, `CoalescingRangeSource`), `ByteReader.kt`, `Bytes.kt`, `ParquetFooterParser.kt`, `ParquetMetadata.kt`, `ColumnValues.kt`, `ParquetWriter.kt` (`ParquetSink`), `ThriftCompact.kt` / `ThriftCompactWriter.kt`, `Lz4Block.kt`, `ParquetCodecs.kt` (SPI, Snappy, `expect` gzip), `Zstd.kt`, `Geometry.kt` (WKB), `GeoParquetMetadata.kt`, `LocalFile.kt`. `src/jvmMain`: `LocalFileReader` (positional `FileChannel` reads), `LocalRangeSource` (the same reads), gzip via `java.util.zip`, `ParquetWriter(OutputStream, …)`. `src/iosMain`: `LocalFileReader` (POSIX `pread`), `LocalRangeSource` (the same reads), gzip via the system zlib.
 **Fixtures:** `core/parquet/src/test/resources/parquet/{device,v3,expected.json}` and `…/geoparquet/{pyarrow,duckdb,expected.json}`, `…/parquet/discover/` (page index), `…/parquet/encodings/` (DELTA and BYTE_STREAM_SPLIT) (published as `:core:parquet` test fixtures, see [Fixtures and oracles](#fixtures-and-oracles)).
 **Tools:** `tools/make_parquet_fixtures.py`, `tools/make_geoparquet_fixtures.py`, `tools/make_encoding_fixtures.py`, `tools/validate_parquet_samples.py`, run as `cd ../opensensor-space-firmware && pixi run python ../opensensor-space-mobile/tools/<script>`.
 **Related:** [history-pipeline.md](history-pipeline.md) (who reads/writes), [sync-engine.md](sync-engine.md) (PAR1/CRC verification is in `:core:protocol`, not here).
@@ -75,8 +75,8 @@ Bytes reach the decoder through two narrow seams, a blocking `ByteReader` and a 
 - `ColumnValues.longValues()` and `doubleValues()` hand out primitive arrays without boxing, the stored
   array when the type already matches.
 - GZIP is an `expect` function, `java.util.zip` on the JVM and `inflateInit2` from `platform.zlib` on
-  iOS (also concatenated members). No app registers ZSTD. iOS has no ZSTD in its system libraries, which is
-  why the public feed is written with SNAPPY or LZ4_RAW.
+  iOS (also concatenated members). LZ4_RAW, SNAPPY and ZSTD have Kotlin decoders in `commonMain`, so both
+  phones read the same codecs with no native library.
 - kotlinx-io is not used. Its API is still alpha and has no random access, so the module keeps its own
   `ByteReader` and the platform file APIs at the edges.
 
@@ -92,7 +92,7 @@ flowchart LR
   P --> DE[DELTA_BINARY_PACKED on INT32 · INT64]
   P --> BS[BYTE_STREAM_SPLIT on INT32 · INT64 · FLOAT · DOUBLE]
   V1 & V2 & DP & DE & BS --> E[PLAIN · RLE def levels max 1]
-  E --> C[codec: UNCOMPRESSED · LZ4_RAW · SNAPPY · GZIP · ZSTD via SPI]
+  E --> C[codec: UNCOMPRESSED · LZ4_RAW · SNAPPY · GZIP · ZSTD]
   C --> TY[INT32 · INT64 · FLOAT · DOUBLE · BYTE_ARRAY]
   TY --> L[logical: TIMESTAMP · GEOMETRY · GEOGRAPHY]
 ```
@@ -134,7 +134,7 @@ and page header parsers check every field before it is used.
 
 `FooterHardeningTest` builds one footer, index or page per guard that is valid except for one field.
 `ParquetMutationFuzzTest` flips bytes, bits and runs of every fixture family with a fixed seed, about
-10k cases on the JVM in a few seconds, and reads each mutant through `ParquetFile` and a
+12k cases on the JVM in a few seconds, and reads each mutant through `ParquetFile` and a
 `ParquetReader` scan. It fails on any throwable other than `ParquetFormatException`, and on a
 `ParquetFormatException` that wraps a raw index, arithmetic or allocation error. The fuzz is a
 backstop for crashes nobody thought of. The unit tests prove each guard.
@@ -146,13 +146,23 @@ backstop for crashes nobody thought of. The unit tests prove each guard.
 | UNCOMPRESSED, **LZ4_RAW** | `builtIn`, own ~60-line block decoder + compressor (`Lz4Block`) | the firmware's codec |
 | **SNAPPY** | `builtIn`, own decoder | PyArrow / DuckDB / GDAL default |
 | **GZIP** | `builtIn`, `java.util.zip` (JVM), system zlib (iOS) | `expect fun gunzip` |
-| **ZSTD** | not built in, refused by name. Only the JVM tests register `zstd-jni` | no app reads ZSTD pages. Device, derived and feed files never use it |
+| **ZSTD** | `builtIn`, own decoder (`Zstd`), reading only | RFC 8878. Device, derived and feed files do not use it |
+| BROTLI, LZO, framed LZ4 | none, refused by name | no file needs them |
 
 `PageDecompressor.decompress(src, srcOffset, srcLength, dst, dstOffset, dstLength)`
 (`ParquetCodecs.kt`) reads only the compressed page `src[srcOffset, srcOffset + srcLength)`, a window
 of the bytes the reader fetched that may hold other pages, and never changes or keeps `src`. It writes
 exactly `dstLength` bytes into `dst[dstOffset, dstOffset + dstLength)` and returns the count. Any other
 count is a `ParquetFormatException`.
+
+`Zstd` takes every limit from numbers the reader has already checked. The page buffer is the window, so the
+declared window sizes no allocation. A block takes and gives at most 128 KiB or its window, whichever is
+smaller, and literals that do not fit the page are refused before they are stored. Working memory is the
+literals of one block, at most 128 KiB, and small tables. Dictionaries are refused, and a content checksum
+is verified when the frame carries one. `ZstdTest` covers each block type, table mode and refusal on both
+platforms. `ZstdOracleTest` (`jvmTest`) compares valid, mutated and hostile frames with libzstd through
+`zstd-jni`, which only the JVM tests link. It fails on a mutant that
+decodes here but is refused by libzstd or gives other bytes there.
 
 ## Writer (`ParquetWriter`), the mirror of the reader
 
@@ -284,12 +294,12 @@ directory on the simulator (`SIMCTL_CHILD_PARQUET_FIXTURES`), like `:core:parque
 unit-test resources. Never copy the files into another module.
 
 The oracle tests (`ParquetFileTest`, `GeoParquetFileTest`, `ParquetWriterTest`, `ByteReaderTest`,
-`GzipTest`, `PageIndexTest`, `EncodingFixtureTest`, `ValueDecodersTest`) and the range tests (`RangePlannerTest`, `LocalRangeSourceTest`,
+`GzipTest`, `ZstdTest`, `PageIndexTest`, `EncodingFixtureTest`, `ValueDecodersTest`) and the range tests (`RangePlannerTest`, `LocalRangeSourceTest`,
 `TruncatedFooterFuzzTest`, truncated and corrupted files through both readers, `FooterHardeningTest`,
 `ParquetMutationFuzzTest`) live in `commonTest` and run on the JVM (`verify`) and on the iOS simulator (`verifyIos`).
 The JVM loads fixtures from the classpath. The simulator test binary reads them straight from the
-checkout through `PARQUET_FIXTURES`, which the build passes as `SIMCTL_CHILD_PARQUET_FIXTURES`. iOS
-skips the ZSTD fixtures. `JvmParquetFileTest` (no mapping, descriptors given back, threads,
+checkout through `PARQUET_FIXTURES`, which the build passes as `SIMCTL_CHILD_PARQUET_FIXTURES`. Both
+read every fixture. `JvmParquetFileTest` (no mapping, descriptors given back, threads,
 `OutputStream`) and `IosParquetFileTest` cover the platform edges. `AllocationTest` in
 `:core:publicfeed` `jvmTest` holds the one-pass decoder to at most 70 percent of its recorded
 baselines, for the whole hourly cells fixture, a Berlin viewport and every column through `ParquetFile`.
@@ -305,7 +315,7 @@ the JVM tests (or a phone's `derived/` copy) for
 | --- | --- |
 | `ColumnDecoder` (used by `ParquetFile` and `ParquetReader`) | `ParquetIndexer`, `Aggregator`, `HistoryRepository` day rows, Metrics screen, `RealArchiveTest` |
 | `ParquetWriter` | daily derived files → re-run PyArrow/DuckDB oracle; `ParquetWriterTest` |
-| `ParquetCodecs` SPI | `ParquetCodecs.builtIn` on both phones, the JVM tests that add `zstd-jni`, fixtures per codec |
+| `ParquetCodecs` SPI | `ParquetCodecs.builtIn` on both phones, fixtures per codec, `ZstdTest` and `ZstdOracleTest` for `Zstd` |
 | `ParquetReader`, `RangeSource`, `RangePlanner`, `PageIndex`, `longStatistics` | `ParquetFeedReader` (Discover), `:core:net`; `PageIndexTest`, `RangePlannerTest`, `TruncatedFooterFuzzTest`, `ParquetMutationFuzzTest`, `AllocationTest` |
 | `ByteReader` | `ParquetFile` callers; `ByteReaderTest` |
 | `ThriftCompact*` | every footer read/write, the fixtures are the regression net, `FooterHardeningTest` |

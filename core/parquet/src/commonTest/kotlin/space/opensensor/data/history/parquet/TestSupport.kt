@@ -11,8 +11,8 @@ expect fun fixtureBytes(path: String): ByteArray
 
 fun fixtureText(path: String): String = fixtureBytes(path).decodeToString()
 
-/** Codecs the tests read every fixture with: built-ins plus ZSTD where the platform test has it (JVM). */
-expect val testCodecs: ParquetCodecs
+/** Codecs the tests read every fixture with, the ones both apps have. */
+val testCodecs: ParquetCodecs = ParquetCodecs.builtIn
 
 /** Keeps a written file for the external PyArrow and DuckDB validator (JVM: `build/<dir>/`; iOS: nothing). */
 expect fun saveSample(dir: String, name: String, bytes: ByteArray)
