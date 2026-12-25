@@ -3,6 +3,8 @@ package space.opensensor.publicfeed
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -55,6 +57,20 @@ class H3GridVectorsTest {
         val far = grid.cellsToMultiPolygon(listOf(accra, H3Index.fromHex("882a100d2dfffff")))
         assertEquals(listOf(listOf(6), listOf(6)), far.map { polygon -> polygon.map { it.size } })
         assertEquals(emptyList(), grid.cellsToMultiPolygon(emptyList()))
+    }
+
+    /** Shared code catches `Exception`, so no binding may throw anything else for a bad argument. */
+    @Test
+    fun `a bad cell and a bad resolution throw an exception shared code can catch`() {
+        val bad = H3Index.fromHex("80fffffffffffff") // Base cell 127 does not exist.
+        val ring = listOf(LatLng(52.50, 13.35), LatLng(52.50, 13.45), LatLng(52.54, 13.45))
+        assertFailsWith<RuntimeException>("cellToLatLng") { grid.cellToLatLng(bad) }
+        assertFailsWith<RuntimeException>("cellToBoundary") { grid.cellToBoundary(bad) }
+        assertFailsWith<RuntimeException>("gridDisk") { grid.gridDisk(bad, 1) }
+        assertFailsWith<RuntimeException>("cellsToMultiPolygon") { grid.cellsToMultiPolygon(listOf(bad)) }
+        assertFailsWith<RuntimeException>("latLngToCell") { grid.latLngToCell(52.5, 13.4, 16) }
+        assertFailsWith<RuntimeException>("polygonToCells") { grid.polygonToCells(ring, 16) }
+        assertFalse(grid.isValidCell(bad))
     }
 
     private class Point(val at: LatLng, val res: Int, val cell: String, val centre: LatLng)

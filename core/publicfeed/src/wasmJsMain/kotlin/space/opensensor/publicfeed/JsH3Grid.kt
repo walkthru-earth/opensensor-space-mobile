@@ -4,33 +4,41 @@ package space.opensensor.publicfeed
 
 /**
  * H3 through the npm package `h3-js`, the H3 C library compiled to JavaScript. Its functions work in
- * degrees and take an index as its hex string. A bad argument throws there and here.
+ * degrees and take an index as its hex string. A bad argument throws a JavaScript error there and an
+ * [IllegalStateException] here, as on iOS.
  */
 internal object JsH3Grid : H3Grid {
-    override fun latLngToCell(lat: Double, lng: Double, res: Int): Long = H3Index.fromHex(H3Js.latLngToCell(lat, lng, res))
+    override fun latLngToCell(lat: Double, lng: Double, res: Int): Long = h3 { H3Index.fromHex(H3Js.latLngToCell(lat, lng, res)) }
 
-    override fun cellToLatLng(cell: Long): LatLng = latLng(H3Js.cellToLatLng(H3Index.toHex(cell)))
+    override fun cellToLatLng(cell: Long): LatLng = h3 { latLng(H3Js.cellToLatLng(H3Index.toHex(cell))) }
 
-    override fun cellToBoundary(cell: Long): List<LatLng> = H3Js.cellToBoundary(H3Index.toHex(cell)).map(::latLng)
+    override fun cellToBoundary(cell: Long): List<LatLng> = h3 { H3Js.cellToBoundary(H3Index.toHex(cell)).map(::latLng) }
 
     override fun gridDisk(cell: Long, k: Int): List<Long> {
         require(k >= 0) { "grid disk k must not be negative" }
-        return H3Js.gridDisk(H3Index.toHex(cell), k).map(::cell)
+        return h3 { H3Js.gridDisk(H3Index.toHex(cell), k).map(::cell) }
     }
 
     override fun polygonToCells(ring: List<LatLng>, res: Int): List<Long> {
         val loop = JsArray<JsArray<JsNumber>>()
         ring.forEachIndexed { i, p -> loop[i] = pair(p.lat, p.lng) }
-        return H3Js.polygonToCells(loop, res).map(::cell)
+        return h3 { H3Js.polygonToCells(loop, res).map(::cell) }
     }
 
-    override fun isValidCell(cell: Long): Boolean = H3Js.isValidCell(H3Index.toHex(cell))
+    override fun isValidCell(cell: Long): Boolean = h3 { H3Js.isValidCell(H3Index.toHex(cell)) }
 
     override fun cellsToMultiPolygon(cells: Collection<Long>): List<List<List<LatLng>>> {
         if (cells.isEmpty()) return emptyList()
         val set = JsArray<JsString>()
         cells.forEachIndexed { i, cell -> set[i] = H3Index.toHex(cell).toJsString() }
-        return H3Js.cellsToMultiPolygon(set).map { polygon -> polygon.map { loop -> loop.map(::latLng) } }
+        return h3 { H3Js.cellsToMultiPolygon(set).map { polygon -> polygon.map { loop -> loop.map(::latLng) } } }
+    }
+
+    /** [JsException] is no [Exception], so shared code would not catch it. */
+    private inline fun <R> h3(call: () -> R): R = try {
+        call()
+    } catch (e: JsException) {
+        throw IllegalStateException("h3-js failed. ${e.message}", e)
     }
 
     private fun cell(hex: JsString): Long = H3Index.fromHex(hex.toString())
