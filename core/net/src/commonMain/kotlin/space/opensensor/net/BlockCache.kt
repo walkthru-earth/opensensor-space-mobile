@@ -2,14 +2,13 @@ package space.opensensor.net
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageTree
+import space.opensensor.storage.ioDispatcher
 
 /** One file a [BlockStore] holds. */
 class StoredBlock(val name: String, val bytes: Long, val modifiedEpochMs: Long)
@@ -68,7 +67,7 @@ internal expect fun readFileOrNull(path: String): ByteArray?
 class BlockCache(
     private val store: BlockStore,
     private val quotaBytes: suspend () -> Long,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
 ) {
     /** Counters since start, for tests and diagnostics. */
     data class Stats(val hits: Int = 0, val misses: Int = 0, val writes: Int = 0, val evicted: Int = 0, val failures: Int = 0)
