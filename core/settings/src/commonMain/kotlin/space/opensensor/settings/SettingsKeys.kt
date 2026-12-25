@@ -30,6 +30,9 @@ object SettingsKeys {
      */
     val LANGUAGE: Preferences.Key<String> = stringPreferencesKey("language")
 
+    /** The [ThemeChoice] name. Missing or unknown follows the phone. */
+    val THEME: Preferences.Key<String> = stringPreferencesKey("theme")
+
     /** `RetentionPolicy.derivedQuotaBytes`. Missing or negative reads as the default. */
     val DERIVED_QUOTA_BYTES: Preferences.Key<Long> = longPreferencesKey("derived_quota_bytes")
 
@@ -43,5 +46,5 @@ object SettingsKeys {
 
     /** The app wide keys. The per sensor nicknames are not in it. */
     val ALL: List<Preferences.Key<*>> =
-        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE)
+        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME)
 }

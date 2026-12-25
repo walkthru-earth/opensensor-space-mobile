@@ -24,6 +24,11 @@
     <string name="units_imperial">إمبراطورية</string>
     <string name="settings_units_auto">يتبع منطقة هاتفك، حاليًا %1$s</string>
 
+    <string name="settings_theme">المظهر</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+
     <string name="settings_language">اللغة</string>
     <string name="settings_language_system">يفتح تطبيق الإعدادات. يُعاد تشغيل هذا التطبيق لتطبيق اللغة.</string>
 

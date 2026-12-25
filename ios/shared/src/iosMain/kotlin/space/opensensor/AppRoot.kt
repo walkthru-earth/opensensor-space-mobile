@@ -1,5 +1,6 @@
 package space.opensensor
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +80,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.SettingsController
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.settings.SettingsScreen
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.settings.iosSettingsRepository
 import space.opensensor.setup.SetupCandidate
 import space.opensensor.shell.AppShell
@@ -225,7 +227,9 @@ internal fun AppRoot(
     val leases = remember { PeripheralLeases(closeIdle) }
     // The Settings network switch, read by every map that may fetch a basemap.
     CompositionLocalProvider(LocalMapNetwork provides showPublic) {
-        OpenSensorTheme {
+        val theme = prefs?.theme
+        LaunchedEffect(theme) { theme?.let(::applyTheme) }
+        OpenSensorTheme(darkTheme = (theme ?: ThemeChoice.SYSTEM).isDark(isSystemInDarkTheme())) {
             AppShell(
                 database = IosArchive.gate,
                 entries = { nav ->

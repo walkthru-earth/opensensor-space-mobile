@@ -24,6 +24,11 @@
     <string name="units_imperial">Imperial</string>
     <string name="settings_units_auto">Follows your phone's region, now %1$s</string>
 
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
     <string name="settings_language">Language</string>
     <string name="settings_language_system">Opens the Settings app. This app restarts to apply it.</string>
 

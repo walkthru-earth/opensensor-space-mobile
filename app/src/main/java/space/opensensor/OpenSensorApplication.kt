@@ -2,6 +2,7 @@ package space.opensensor
 
 import android.app.Application
 import android.app.LocaleManager
+import android.app.UiModeManager
 import android.content.ComponentCallbacks2
 import android.content.res.Resources
 import android.os.Build
@@ -13,6 +14,8 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
@@ -137,6 +140,11 @@ class OpenSensorApplication :
             if (stored != null && stored != RetentionPolicy.DEFAULT_MAP_CACHE_BYTES) {
                 withContext(Dispatchers.Main) { MapCache.configure(cacheDir.absolutePath, stored) }
             }
+        }
+        // The system keeps the theme for this app, so the next start and its splash screen already use it.
+        appScope.launch {
+            val uiMode = getSystemService(UiModeManager::class.java)
+            settings.prefs.map { it.theme }.distinctUntilChanged().collect { uiMode.setApplicationNightMode(it.nightMode) }
         }
         appScope.launch {
             database.awaitOpen()

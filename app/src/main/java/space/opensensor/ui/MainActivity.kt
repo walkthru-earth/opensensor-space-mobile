@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,6 +26,7 @@ import space.opensensor.data.settings.AppSettings
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.map.LocalMapNetwork
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.strings.Languages
 import space.opensensor.ui.components.LocalUnits
 import space.opensensor.ui.components.resolveUnits
@@ -81,7 +83,8 @@ class MainActivity : ComponentActivity() {
             // The Settings network switch, read by every map that may fetch a basemap.
             val network by settings.showPublicSensors.collectAsStateWithLifecycle(false)
             CompositionLocalProvider(LocalUnits provides units, LocalMapNetwork provides network) {
-                OpenSensorTheme {
+                val theme by settings.theme.collectAsStateWithLifecycle(ThemeChoice.SYSTEM)
+                OpenSensorTheme(darkTheme = theme.isDark(isSystemInDarkTheme())) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,

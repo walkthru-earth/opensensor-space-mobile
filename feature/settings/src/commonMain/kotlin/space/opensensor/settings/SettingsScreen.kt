@@ -87,6 +87,7 @@ import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
+import space.opensensor.settings.resources.settings_theme
 import space.opensensor.settings.resources.settings_title
 import space.opensensor.settings.resources.settings_units
 import space.opensensor.settings.resources.settings_units_auto
@@ -130,6 +131,9 @@ import space.opensensor.settings.resources.storage_removed_files_confirm_body
 import space.opensensor.settings.resources.storage_removed_files_confirm_title
 import space.opensensor.settings.resources.storage_sensor_files
 import space.opensensor.settings.resources.storage_temporary
+import space.opensensor.settings.resources.theme_dark
+import space.opensensor.settings.resources.theme_light
+import space.opensensor.settings.resources.theme_system
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
@@ -212,6 +216,16 @@ fun SettingsScreen(
                 if (prefs.unitSystem == UnitSystem.AUTO) {
                     Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
                 }
+            }
+            BrandCard {
+                Choice(
+                    label = stringResource(Res.string.settings_theme),
+                    options = ThemeChoice.entries,
+                    selected = prefs.theme,
+                    optionLabel = { stringResource(themeLabel(it)) },
+                    onSelect = controller::setTheme,
+                )
+                if (notSaved == SettingChoice.THEME) NotSaved()
             }
             if (language != null) {
                 BrandCard {
@@ -657,6 +671,12 @@ internal fun levelCaption(level: DetailLevel): StringResource = when (level) {
     DetailLevel.SIMPLE -> Res.string.settings_level_simple
     DetailLevel.DETAILED -> Res.string.settings_level_detailed
     DetailLevel.DEVELOPER -> Res.string.settings_level_developer
+}
+
+private fun themeLabel(theme: ThemeChoice): StringResource = when (theme) {
+    ThemeChoice.SYSTEM -> Res.string.theme_system
+    ThemeChoice.LIGHT -> Res.string.theme_light
+    ThemeChoice.DARK -> Res.string.theme_dark
 }
 
 internal fun unitLabel(system: UnitSystem): StringResource = when (system) {

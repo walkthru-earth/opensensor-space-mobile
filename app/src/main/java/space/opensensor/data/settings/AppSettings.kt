@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.units.UnitSystem
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +34,8 @@ class AppSettings @Inject constructor(private val repository: SettingsRepository
 
     /** The stored language tag, null for Automatic. Android 12 only. */
     val language: Flow<String?> = repository.prefs.map { it.language }.distinctUntilChanged()
+
+    val theme: Flow<ThemeChoice> = repository.prefs.map { it.theme }.distinctUntilChanged()
 
     /** Detailed or Developer. */
     val detailed: Flow<Boolean> = detailLevel.map { it.detailed }

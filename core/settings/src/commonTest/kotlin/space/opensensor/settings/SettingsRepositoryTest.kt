@@ -2,6 +2,7 @@ package space.opensensor.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -40,6 +41,7 @@ class SettingsRepositoryTest {
                 "derived_quota_bytes",
                 "map_cache_bytes",
                 "language",
+                "theme",
             ),
             SettingsKeys.ALL.map { it.name },
         )
@@ -56,6 +58,23 @@ class SettingsRepositoryTest {
         repository.setLanguage(null)
         assertNull(repository.current().language)
         assertFalse(SettingsKeys.LANGUAGE in store.data.first())
+    }
+
+    @Test
+    fun theThemeIsKeptAndAnUnknownNameFollowsTheSystem() = runTest {
+        val store = MemoryStore()
+        assertEquals(ThemeChoice.SYSTEM, SettingsRepository(store).current().theme)
+        SettingsRepository(store).setTheme(ThemeChoice.DARK)
+        assertEquals(ThemeChoice.DARK, SettingsRepository(store).current().theme)
+        store.edit { it[SettingsKeys.THEME] = "SEPIA" }
+        assertEquals(ThemeChoice.SYSTEM, SettingsRepository(store).current().theme)
+    }
+
+    @Test
+    fun eachThemeAgainstALightAndADarkSystem() {
+        assertEquals(listOf(false, true), listOf(false, true).map { ThemeChoice.SYSTEM.isDark(it) })
+        assertEquals(listOf(false, false), listOf(false, true).map { ThemeChoice.LIGHT.isDark(it) })
+        assertEquals(listOf(true, true), listOf(false, true).map { ThemeChoice.DARK.isDark(it) })
     }
 
     @Test

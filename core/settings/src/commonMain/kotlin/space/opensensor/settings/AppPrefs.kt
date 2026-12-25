@@ -41,6 +41,8 @@ data class AppPrefs(
     val unitSystem: UnitSystem = UnitSystem.AUTO,
     /** The stored language tag, null for Automatic (the default). See [SettingsKeys.LANGUAGE]. */
     val language: String? = null,
+    /** Light, dark or the phone's own. */
+    val theme: ThemeChoice = ThemeChoice.SYSTEM,
     /** Byte caps of the rebuildable caches (#61). No screen edits them yet, the stored value wins at start. */
     val retention: RetentionPolicy = RetentionPolicy(),
 )
