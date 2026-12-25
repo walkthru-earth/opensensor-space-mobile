@@ -37,7 +37,7 @@ class RequestSpec(
     override fun toString(): String = "RequestSpec(${Opcode.name(op)}, ${body.size} bytes)"
 
     companion object {
-        /** The app's own bound on a pause between two frames of one BLE reply. The contract states none. */
+        /** The bound on a pause between two frames of one reply. */
         val INTER_FRAME: Duration = 20.seconds
         val DEFAULT_FIRST_FRAME: Duration = 15.seconds
 
@@ -49,9 +49,9 @@ class RequestSpec(
         val WRITE_DEADLINE: Duration = 10.seconds
 
         /**
-         * The firmware contract's LAN transport tells a phone to allow at least 30 s for a reply
-         * (`ble-sync-protocol.md`, "LAN transport"). On LAN this is the floor for the first frame
-         * and the wait between frames.
+         * The app's own floor on LAN for the first frame and the wait between frames. The contract
+         * gives 15 s and 20 s there, but a board with a full send ring can hold a frame for 30 s
+         * (`ble-sync-protocol.md`, "LAN transport").
          */
         val LAN_REPLY_WAIT: Duration = 30.seconds
 

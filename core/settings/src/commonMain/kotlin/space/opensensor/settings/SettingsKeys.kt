@@ -19,12 +19,6 @@ object SettingsKeys {
     /** The [DetailLevel] name. */
     val DETAIL_LEVEL: Preferences.Key<String> = stringPreferencesKey("detail_level")
 
-    /**
-     * The Boolean "Advanced mode" the level replaced (2026-09-17). Still written with the level, and
-     * `true` reads as [DetailLevel.DEVELOPER] until a level is stored, so nobody loses Debug.
-     */
-    val ADVANCED_MODE: Preferences.Key<Boolean> = booleanPreferencesKey("advanced_mode")
-
     val SHOW_PUBLIC_SENSORS: Preferences.Key<Boolean> = booleanPreferencesKey("show_public_sensors")
 
     /** The `UnitSystem` name. Missing or unknown reads as Automatic. */
@@ -43,5 +37,5 @@ object SettingsKeys {
 
     /** The app wide keys. The per sensor nicknames are not in it. */
     val ALL: List<Preferences.Key<*>> =
-        listOf(DETAIL_LEVEL, ADVANCED_MODE, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES)
+        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES)
 }

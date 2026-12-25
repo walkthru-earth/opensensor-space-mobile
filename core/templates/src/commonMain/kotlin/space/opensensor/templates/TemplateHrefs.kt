@@ -176,7 +176,7 @@ class TemplateHrefs(
         /** The longest a template GET may take, connect to last byte. */
         val TIMEOUT: Duration = 10.seconds
 
-        /** The largest template body read. The bundled templates are under 30 KiB. */
+        /** The largest template body read. The largest bundled template is about 45 KiB. */
         const val MAX_BYTES: Long = 256L * 1024
 
         /** The most descs one app run fetches. */

@@ -29,7 +29,6 @@ class AndroidFileCompatTest {
         val old = PreferenceDataStoreFactory.create(scope = oldScope, produceFile = { file })
         old.edit {
             it[SettingsKeys.DETAIL_LEVEL] = "DETAILED"
-            it[SettingsKeys.ADVANCED_MODE] = false
             // A key an older build wrote and this one no longer reads.
             it[stringPreferencesKey("clock_sync_mode")] = "AUTOMATIC"
             it[SettingsKeys.SHOW_PUBLIC_SENSORS] = false

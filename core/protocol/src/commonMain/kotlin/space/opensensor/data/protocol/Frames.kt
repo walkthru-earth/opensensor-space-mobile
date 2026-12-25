@@ -154,7 +154,7 @@ enum class ProtocolError(val code: Int, val label: String) {
     RANGE_OUTSIDE_FILE(6, "range outside file"),
     BUSY(7, "busy (queue full, a transfer, a listing, a card remount or an update in progress)"),
     STORAGE_UNAVAILABLE(8, "storage unavailable"),
-    INVALID_EPOCH(9, "invalid epoch (outside 2020–2100)"),
+    INVALID_EPOCH(9, "invalid epoch (before 2026-10-29 or after 2100)"),
     NOTHING_TO_FLUSH(10, "nothing to flush"),
     UNKNOWN_OPCODE(11, "unknown opcode"),
     INVALID_CONFIG(12, "invalid config"),
@@ -263,8 +263,7 @@ sealed interface Request {
 
             /**
              * The board keys a template declares in `firmware.config_keys`, read by [BoardSettings].
-             * Decision 0003 places them on one new page after page 6 and leaves the number to the
-             * firmware PR that builds it. The app reads page 7, the number the contract sketch uses.
+             * A board that declares none answers `{}`.
              */
             const val BOARD_SETTINGS = 7
 
@@ -563,7 +562,10 @@ class FrameDecodeException(message: String) : Exception(message)
 const val LAN_TOKEN_BYTES: Int = 32
 
 object FrameCodec {
-    /** The first and last `TIME_SET.epoch_s` accepted, 2020-01-01 to the last second of 2099. */
+    /**
+     * The first and last `TIME_SET.epoch_s` decoded, 2020-01-01 to the last second of 2099. Wider than
+     * what a board accepts in `SET_TIME`, which starts at 2026-10-29.
+     */
     const val TIME_SET_EPOCH_MIN: Long = 1_577_836_800L
     const val TIME_SET_EPOCH_MAX: Long = 4_102_444_799L
 

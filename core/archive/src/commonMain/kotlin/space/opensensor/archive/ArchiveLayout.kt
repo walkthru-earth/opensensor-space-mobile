@@ -5,7 +5,8 @@ import space.opensensor.data.protocol.SafeName
 
 /**
  * The one on-phone archive layout, as paths relative to a platform root (Android `filesDir`, iOS
- * `Application Support`). Both apps build every archive, partial and derived path here.
+ * `Application Support`, and the OS cache directory for `derived/v1` on both). Both apps build every
+ * archive, partial and derived path here.
  *
  * ```
  * archive/<thing>/<hive name>                         verified, immutable copies
@@ -19,10 +20,10 @@ import space.opensensor.data.protocol.SafeName
  * card and `tools/export_parquet.py`. A file reaches `archive/` only by an atomic rename after
  * [ArchiveVerifier] passed. The "is synced" receipt is the [ArchiveIndex] record, never a file.
  *
- * This is Android's layout (`FileArchive`, `DerivedStore`). The iOS app keeps finals under
- * [LEGACY_IOS_ROOT]. Older iOS builds kept partials beside them as `<name>.<size>-<crc hex>.partial`
- * and a [LEGACY_RECEIPT_SUFFIX] receipt per file. Those names are listed here only so iOS adopts the
- * partials and imports the receipts into Room once (`LegacyReceiptImport`).
+ * The iOS app keeps its finals under [LEGACY_IOS_ROOT] instead of [ARCHIVE], the rest is the same on
+ * both phones. Older iOS builds kept partials beside the finals as `<name>.<size>-<crc hex>.partial`
+ * and a [LEGACY_RECEIPT_SUFFIX] receipt per file. iOS adopts such a partial, and imports the receipts
+ * into Room once and then deletes them (`LegacyReceiptImport`).
  */
 object ArchiveLayout {
     /** Verified copies. */
@@ -37,7 +38,7 @@ object ArchiveLayout {
     const val PARTIAL_SUFFIX: String = ".partial"
     const val META_SUFFIX: String = ".partial.meta"
 
-    /** The iOS archive root before the move, under Application Support. */
+    /** The iOS archive root, under Application Support. */
     const val LEGACY_IOS_ROOT: String = "SensorArchive"
 
     /** The older iOS per-file receipt, `<hive name>.verified.json` holding at least `{size, crc}`. */

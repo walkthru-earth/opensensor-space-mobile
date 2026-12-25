@@ -17,7 +17,7 @@ import space.opensensor.units.UnitSystem
 
 /**
  * The app preferences on one Preferences DataStore, shared by Android and iOS. [prefs] emits the
- * current [AppPrefs], the setters write one key each. Keep one instance per file per process
+ * current [AppPrefs], each setter writes only its own keys. Keep one instance per file per process
  * (DataStore's rule): Hilt provides a singleton on Android, `AppRoot` holds one on iOS.
  */
 class SettingsRepository(private val store: DataStore<Preferences>) {
@@ -31,12 +31,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     /** The stored values once, for callers outside a flow. */
     suspend fun current(): AppPrefs = prefs.first()
 
-    /** Also writes the legacy `advanced_mode`, so an older build reading the file agrees. */
     suspend fun setDetailLevel(level: DetailLevel) {
-        store.edit {
-            it[SettingsKeys.DETAIL_LEVEL] = level.name
-            it[SettingsKeys.ADVANCED_MODE] = level.developer
-        }
+        store.edit { it[SettingsKeys.DETAIL_LEVEL] = level.name }
     }
 
     suspend fun setShowPublicSensors(on: Boolean) {
@@ -78,11 +74,11 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 }
 
-/** Reads [AppPrefs] with the defaults and the legacy `advanced_mode` rule. Unknown names read as the default. */
+/** Reads [AppPrefs] with the defaults. Unknown names read as the default. */
 fun Preferences.toAppPrefs(): AppPrefs {
     val defaults = AppPrefs()
     val level = this[SettingsKeys.DETAIL_LEVEL]?.let { name -> DetailLevel.entries.firstOrNull { it.name == name } }
-        ?: if (this[SettingsKeys.ADVANCED_MODE] == true) DetailLevel.DEVELOPER else defaults.detailLevel
+        ?: defaults.detailLevel
     return AppPrefs(
         detailLevel = level,
         showPublicSensors = this[SettingsKeys.SHOW_PUBLIC_SENSORS] ?: defaults.showPublicSensors,
