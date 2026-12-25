@@ -168,6 +168,13 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2026-12-25, maplibre-compose 0.22.0 on both phones
+  ([#460](https://github.com/walkthru-earth/opensensor-space-mobile/issues/460)). The map engine is MapLibre Native
+  in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began
+  (`HandMoves`, tests in `MapFitTest`). Fits and insets are ordered engine commands, so the camera padding
+  workaround of [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389) is gone. Its landscape
+  and rotation check on a phone stays open. The local release APK is 43,904,438 bytes, and the release of main
+  before it 35,947,425. Host tests, iOS simulator tests and builds only, no phone run.
 - 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
   `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat
   only by Thing, `boot_id` and `sequence`. The estimated time of rows without UTC and the Waveshare batch estimate
