@@ -34,6 +34,8 @@ tasks.withType<Test>().configureEach {
     inputs.dir(stacFixtureRoot).withPropertyName("stacFixtures")
 }
 
+webTestFixtures(layout.projectDirectory.dir("src/commonTest/fixtures/stac-opensensor"))
+
 // FirmwareCollectionStorageTest and FirmwareCollectionCasesTest read the firmware Collection cases and
 // the board templates they name from outside the build, so a cached result never stands in for a run
 // against other firmware bytes. The candidates are the OPENSENSOR_FIRMWARE_DIR checkout and every

@@ -12,6 +12,7 @@ flowchart LR
   P[push] --> V["pre-push: ./gradlew verify"]
   V --> T[":app lintDebug + assembleDebug + testDebugUnitTest<br/>+ every shared module's host tests<br/>+ verifyIos on a Mac"]
   GH[GitHub PR or push to main] --> W["verify.yml: pre-commit --all-files + ./gradlew verify → debug APK + reports"]
+  GH --> B["verify.yml: ./gradlew verifyWeb → shared tests in headless Chrome"]
   GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build of the app and the Swift test target"]
   N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, on a v* tag an unsigned archive"]
   N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
@@ -23,6 +24,7 @@ flowchart LR
 export JAVA_HOME="/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"   # a JDK 25, see Build JDK below
 tools/setup-hooks.sh                 # once per clone
 ./gradlew --no-daemon clean verify   # the gate; on a Mac with Xcode it includes verifyIos
+./gradlew --no-daemon verifyWeb      # the shared tests in headless Chrome, not part of verify
 ./gradlew --no-daemon :app:assembleRelease -Popensensor.localRelease=true   # R8 check, debug key, never publish
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -182,12 +184,33 @@ commit the file. The root `build.gradle.kts` configures that task to write no do
 | --- | --- |
 | Language / UI | Kotlin (`kotlin`), Jetpack Compose through its BOM (`androidxComposeBom`, material3 included), the shared `:ui:designsystem` theme and vendored icons (no dynamic color, no `material-icons-extended`), Navigation 3 (`nav3Core` and `jetbrainsNavigation3`). Versions are the `gradle/libs.versions.toml` keys named here |
 | DI / data | Hilt (`hilt`), Room (`androidxRoom`, schema `AppDatabase.version`, exported under `core/database/schemas/`), DataStore Preferences (`androidxDatastore`), WorkManager (`androidxWork`) + `androidx.hilt:hilt-work` (`androidxHilt`), kotlinx.serialization (`kotlinxSerialization`), kotlinx-datetime (`kotlinxDatetime`, shared calendar math), coroutines (`coroutines`). Versions are the `gradle/libs.versions.toml` keys named here |
-| Native | Discover adds `maplibre-compose` (`maplibreCompose`) with its OpenGL Android runtime (MapLibre Native through `maplibre-native-ffi`) and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases |
-| Build | Gradle as `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` names it (configuration cache on), with the daemon on JDK 25 through the Daemon JVM criteria (see Build JDK). AGP (`androidGradlePlugin`), KSP (`ksp`) and Compose Multiplatform (`composeMultiplatform`) as `gradle/libs.versions.toml` pins them. R8 for release. Every `:core` module and `:family:air` target JVM (Java 17) and iOS, except `:core:database`, which targets Android and iOS (`opensensor.kmp.android-library`). Every `:ui` and `:feature` module uses `opensensor.kmp.compose-feature`, Compose Multiplatform for Android (`com.android.kotlin.multiplatform.library`) and iOS, with no JVM target. `:ios:shared` targets iOS only |
+| Native | Discover adds `maplibre-compose` (`maplibreCompose`) with its OpenGL Android runtime (MapLibre Native through `maplibre-native-ffi`) and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases. The browser target uses the npm package `h3-js` (`h3Js`), whose major and minor the same test holds to the C library and to the lockfile |
+| Build | Gradle as `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` names it (configuration cache on), with the daemon on JDK 25 through the Daemon JVM criteria (see Build JDK). AGP (`androidGradlePlugin`), KSP (`ksp`) and Compose Multiplatform (`composeMultiplatform`) as `gradle/libs.versions.toml` pins them. R8 for release. Every `:core` module and `:family:air` target JVM (Java 17), iOS and the browser (`wasmJs`), except `:core:database`, which targets Android and iOS (`opensensor.kmp.android-library`). Every `:ui` and `:feature` module uses `opensensor.kmp.compose-feature`, Compose Multiplatform for Android (`com.android.kotlin.multiplatform.library`) and iOS, with no JVM target. `:ios:shared` targets iOS only |
 | SDK | `compileSdk` **37.2** (the Android 17 QPR2 minor SDK, `release(37) { minorApiLevel = 2 }`), `targetSdk` **37**, `minSdk` **31** (modern Bluetooth permission model; no legacy branches). One place, `build-logic` `OpenSensorConventions`, for `:app` and every shared Android target. A minor SDK adds APIs only, and `targetSdk` takes a major level |
 | Style | ktlint `intellij_idea`, `max_line_length = off`, house rules off (`{ a; b }` one-liners, compact `when`, one-line enums, `_x` backing fields, `function-signature`) |
 
 Bump `libs.versions.toml` only to versions you have verified build.
+
+## Web build
+
+`opensensor.kmp.library` gives every `:core` module but `:core:database`, and `:family:air`, a `wasmJs`
+browser target (`build-logic/src/main/kotlin/WebConventions.kt`). There is no web app module yet, so nothing
+is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `commonTest` and the module's
+`wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
+
+- `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
+  the HTTP range server that `FetchRangeEngineTest` runs against.
+- `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
+  is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
+  a web app module must set it as well.
+- Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
+  one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on.
+- `kotlin-js-store/wasm/yarn.lock` pins the npm packages the modules use, `h3-js` and
+  `@js-joda/timezone`, the named time zones of kotlinx-datetime. The build
+  fails when it is out of date. Run `./gradlew kotlinWasmUpgradeYarnLock` and commit the result. Dependabot
+  does not read npm versions in Gradle files, so bump `h3Js` by hand together with the vendored H3 C library, and
+  `jsJodaTimezone` when kotlinx-datetime moves to a newer `@js-joda/core`, for current time zone rules.
+- No phone app ships these packages, so the library notices do not list them. A web app has to.
 
 ## iOS build
 
@@ -498,7 +521,7 @@ Three pins live outside the files Dependabot reads, and `:tools:pins` checks the
 | Firmware commit of the `opensensor-space-firmware` checkout in `verify.yml` and `release.yml` | `FirmwareRefPinTest`. Both workflows name the same full commit. The weekly `live-key-drift.yml` compares the templates with firmware `main` |
 | pre-commit in CI | `PreCommitPinTest`. The hooks job installs `tools/ci/requirements.txt`, one exact version, never a floating `pipx run pre-commit` |
 
-`H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`
+`H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`, `h3-js` and the npm lockfile
 (Stack, Native). `PolicyHostsTest` there compares the hosts written in shipped code with the privacy
 policy. A new host fails until the policy names it or the test lists why the app does not request it. The
 storage addresses offered for the sensor's own upload are listed exactly as written, so another host of

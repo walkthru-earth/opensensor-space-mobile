@@ -1,7 +1,8 @@
 # The gate from AGENTS.md, enforced: `./gradlew verify` = :app lintDebug + assembleDebug +
 # testDebugUnitTest + every shared module's host tests (each convention plugin adds its module),
 # plus the same pre-commit hooks a developer runs. On Linux `verify` skips iOS. The iOS job runs
-# `verifyIos` (every shared module's simulator tests) and an unsigned simulator build. The device
+# `verifyIos` (every shared module's simulator tests) and an unsigned simulator build. The web job runs
+# `verifyWeb` (the shared modules' tests in headless Chrome), which `verify` leaves out. The device
 # Release build (ios-device-release.yml) and the Swift simulator run (ios-swift-tests.yml) are nightly.
 # Real BLE, mDNS, permissions and background behavior still need dated phone evidence.
 # The gradle job also checks out opensensor-space-firmware at the pinned commit, so the bundled
@@ -167,6 +168,36 @@ jobs:
           path: |
             app/build/reports/lint-results-debug.html
             **/build/reports/tests/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The shared modules' tests in headless Chrome, which the runner image installs. The npm lockfile is
+  # committed, and a stale one fails the build.
+  web:
+    name: ./gradlew verifyWeb
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
+      - id: jdk
+        uses: ./.github/actions/build-jdk-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - run: ./gradlew --no-daemon verifyWeb
+      - name: Upload browser test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-${{ github.sha }}
+          path: "**/build/reports/tests/"
           retention-days: 14
           if-no-files-found: ignore
 

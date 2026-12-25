@@ -3,7 +3,6 @@ package space.opensensor.data.history
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -13,6 +12,7 @@ import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ClockAnchorStore
 import space.opensensor.storage.DerivedQuota
+import space.opensensor.storage.ioDispatcher
 import kotlin.time.Clock
 
 /** Brings derived history up to date after new files arrive, [HistoryDeriver] on both phones. */
@@ -59,7 +59,7 @@ class HistoryDeriver(
     private val orchestrator: HistoryOrchestrator,
     private val templates: FileTemplates = FileTemplates.SERVED,
     private val backfill: DeriveBackfill = DeriveBackfill {},
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
     private val log: (String) -> Unit = {},
     /** Lines a healthy pass writes, kept apart so a platform can log them at debug level. */
     private val debug: (String) -> Unit = {},

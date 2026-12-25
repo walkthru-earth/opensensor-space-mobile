@@ -1,7 +1,7 @@
 // The public Discover feed (docs/devices-and-discovery.md Part 2). `commonMain` holds the feed port,
 // the Parquet feed reader (the portable :core:parquet reader, so Android and iOS share one path),
 // the H3 interface, the viewport cover and the colour scale. `jvmMain`
-// binds H3 to com.uber:h3. `iosMain` holds the iOS H3 binding. The live OpenAQ aggregates feed reads
+// binds H3 to com.uber:h3. `iosMain` holds the iOS H3 binding and `wasmJsMain` the h3-js one. The live OpenAQ aggregates feed reads
 // over :core:net HTTP ranges and folds daily rows with kotlinx-datetime local dates.
 plugins {
     id("opensensor.kmp.library")
@@ -30,6 +30,9 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.h3)
+        }
+        wasmJsMain.dependencies {
+            npm("h3-js", libs.versions.h3Js.get())
         }
         jvmTest.dependencies {
             implementation(libs.junit)
@@ -81,12 +84,13 @@ if (iosBuildsEnabled) {
 // The test fixtures of this module (tools/discover-fixture). Every number in them is made up, so they
 // live in commonTest and no app module reads them (:app:checkNoCellsFeedShipped). The common tests read
 // them from here on the JVM and in the simulator, which sees the host file system. `SIMCTL_CHILD_`
-// variables reach the simulator process without the prefix.
+// variables reach the simulator process without the prefix. A browser gets them over HTTP.
 val fixtureRoot = layout.projectDirectory.dir("src/commonTest/fixtures").asFile
 tasks.withType<Test>().configureEach {
     systemProperty("publicfeed.fixture.root", fixtureRoot.absolutePath)
     inputs.dir(fixtureRoot).withPropertyName("publicfeedFixtures")
 }
+webTestFixtures(layout.projectDirectory.dir("src/commonTest/fixtures"))
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     environment("SIMCTL_CHILD_PUBLICFEED_FIXTURE_ROOT", fixtureRoot.absolutePath)
     inputs.dir(fixtureRoot).withPropertyName("publicfeedFixtures")

@@ -20,5 +20,8 @@ kotlin {
             implementation(project(":core:storage:testkit"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        // Tests that block a thread while others run. The browser has one thread, so only the JVM and iOS run them.
+        jvmTest { kotlin.srcDir("src/threadedTest/kotlin") }
+        iosTest { kotlin.srcDir("src/threadedTest/kotlin") }
     }
 }

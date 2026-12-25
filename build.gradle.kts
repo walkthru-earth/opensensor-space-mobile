@@ -22,6 +22,12 @@ val verifyIos = tasks.register("verifyIos") {
     description = "iOS simulator tests of every shared module and the OpenSensorShared framework link"
 }
 
+// Apart from `verify`, so no machine needs Chrome for the host gate.
+tasks.register("verifyWeb") {
+    group = "verification"
+    description = "Browser tests of every shared module with a web target, in headless Chrome"
+}
+
 // On a Mac with Xcode, `verify` also runs `verifyIos`. Linux CI, a Mac with only the Command Line
 // Tools and `-Popensensor.skipIos=true` skip it (`iosBuildsEnabled` in build-logic Gates.kt).
 val runIos = iosBuildsEnabled

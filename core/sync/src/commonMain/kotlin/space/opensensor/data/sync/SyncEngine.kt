@@ -2,8 +2,6 @@ package space.opensensor.data.sync
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -32,6 +30,7 @@ import space.opensensor.link.LinkTimeoutException
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.storage.AlreadyCommitted
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.ioDispatcher
 import space.opensensor.sync.nowEpochMs
 
 /**
@@ -99,7 +98,7 @@ class SyncEngine(
      */
     private val log: (String) -> Unit = {},
     /** Where partial files are written, one file at a time. Tests pass their virtual-time dispatcher. */
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
 ) {
     /**
      * Reports each settled file once to [onSettled], before the cancellable CLOSE. A Synced result

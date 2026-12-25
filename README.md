@@ -86,7 +86,7 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 ## Layout
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
-Kotlin Multiplatform. `:core` and `:family:air` target the JVM and iOS, and `:core:database`,
+Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
 `:family:registry`, `:ui` and `:feature` target Android and iOS.
 
 ```

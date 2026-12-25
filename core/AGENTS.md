@@ -95,19 +95,29 @@ Rules that hold across modules.
   digits 0 to 6 down to the resolution and 7 below, no deleted K axis under a pentagon) and its
   hex parser. `H3Index.isCell` delegates to it, so `:core:protocol` and `:core:sync` check cells
   without `publicfeed`. `LocationConfig.hasCell()` (in `:feature:device`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
-  cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM and iOS bindings keep their library call, and `H3IsCellTest` holds
+  cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM, iOS and browser (`h3-js`) bindings keep their library call, and `H3IsCellTest` holds
   `isCell` to the H3 library.
 - Keep protocol and sensor-domain analysis pure and reusable by Android, iOS and
   host tools. Android files/DAO integration belongs in `:app` adapters, and Apple OS
   integration belongs in `ios/` adapters.
 - Every `:core` module is Kotlin Multiplatform with the standard layout.
-  `src/commonMain` compiles for JVM and iOS, except in `:core:database`, which targets Android and
-  iOS. `src/jvmMain` and `src/iosMain` keep the platform
-  edges (files, streams, SHA-256, positional `FileChannel` and `pread` reads, gzip, H3). Calendar math uses
+  `src/commonMain` compiles for the JVM, iOS and the browser, except in `:core:database`, which targets
+  Android and iOS. `src/jvmMain`, `src/iosMain` and `src/wasmJsMain` keep the platform
+  edges (files, streams, SHA-256, positional `FileChannel` and `pread` reads, gzip, H3, HTTP). Calendar math uses
   kotlinx-datetime (`TimeZone`, `LocalDate`), never `java.time`, in common code. Parquet bytes come
   through `ByteReader` (blocking, `ParquetFile`) or `RangeSource` (suspending, `ParquetReader`)
   (docs/parquet.md), so a new source (a cache, another transport) implements `RangeSource`
   instead of touching the decoder. The decoder reads `ByteView`s in place and never copies them.
+- The browser has one thread and no blocking file reads. Blocking file work in common code runs on
+  `ioDispatcher` of `:core:storage`, never on `Dispatchers.IO`, which has no browser version. A test that
+  blocks a thread lives in `core/sync/src/threadedTest`, which the JVM and iOS run. In the browser
+  `AtomicFiles`, `StorageTree`, `BlockStore` files and `LocalFile` live in `MemoryFiles`, so they are gone
+  when the tab closes. Only settings last (`openWebSettings`, `localStorage`). SHA-256 and gzip are
+  the Kotlin `PortableSha256` and `PortableGzip`, which the JVM and iOS tests hold to the platform's own.
+  A JavaScript error arrives as `JsException`, which is no `Exception`, so shared `catch` blocks miss it. Every
+  call in `wasmJsMain` that can throw turns it into the exception type the phones throw.
+- `:core:archive` loads the named time zones for every browser program (`TimeZones.web.kt`). Without them
+  `TimeZone.of("Asia/Kolkata")` throws there. `LaunchCheck` is not strict in the browser until the app sets it.
 - Module build files apply a convention plugin from `../build-logic/`, `opensensor.kmp.library`, or
   `opensensor.kmp.android-library` for `:core:database`. Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
   See `../build-logic/AGENTS.md` and `docs/architecture.md`.

@@ -8,11 +8,12 @@
 
 The module list is `settings.gradle.kts`, and each arrow below is a production `project(...)`
 dependency of a `build.gradle.kts`. Test only dependencies are left out, and so are the test modules
-`:core:net:testkit` and `:core:storage:testkit` and the two `:tools` modules. A dotted arrow is a debug build only.
+`:core:net:testkit` and `:core:storage:testkit` and the two `:tools` modules. A dotted arrow is a debug build only. The arrow marked browser only is a `wasmJsMain`
+dependency, because `LocalFile` reads the files `:core:storage` keeps in memory there.
 
 ```mermaid
 flowchart TB
-  subgraph core["Kotlin core, no Android, Hilt or Log. JVM and iOS, except :core:database (Android and iOS)"]
+  subgraph core["Kotlin core, no Android, Hilt or Log. JVM, iOS and browser, except :core:database (Android and iOS)"]
     MO[":core:model<br/>board templates, app profile, datastreams, scales, thing join, SensorFamily, H3Cell"]
     PR[":core:protocol<br/>wire frames, codec, JSON, names, CRC and PAR1 rules"]
     PQ[":core:parquet<br/>reader and writer, ByteReader, RangeSource, page index, codec SPI, WKB"]
@@ -32,7 +33,7 @@ flowchart TB
     TK[":core:thing:testkit<br/>ThingKindContract"]
     DM[":core:demo<br/>DemoSensor, debug builds only"]
   end
-  subgraph family["Sensor families, JVM and iOS, except :family:registry"]
+  subgraph family["Sensor families, JVM, iOS and browser, except :family:registry"]
     AQ[":family:air<br/>WHO 2021 scales, EPA correction, NowCast, moods, air metrics, PM quality checks"]
     FR[":family:registry (Compose, Android and iOS)<br/>AppFamilies, the one list of families and Thing kinds"]
   end
@@ -52,6 +53,7 @@ flowchart TB
   APP -.-> DM
   IS -.-> DM
   PR --> MO
+  PQ -->|browser only| ST
   NT --> PQ & ST
   AR --> PQ & PR & ST
   SY --> AR & PR
@@ -126,12 +128,13 @@ same package. Separately,
 kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:parquet`. Android
 `DiscoverViewModel` (`OkHttpRangeEngine`) and iOS `AppRoot` (`UrlSessionRangeEngine`) each build one
 `OpenAqAggregatesFeed` per process for Discover. A `:core` class cannot import
-`android.*`, and the build enforces it. Every `:core` module compiles for JVM and iOS from
+`android.*`, and the build enforces it. Every `:core` module compiles for the JVM, iOS and the browser (Kotlin/Wasm) from
 `src/commonMain`, except `:core:database`, which targets Android and iOS because Room ships
 separate Android and iOS artifacts. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
-`java.util.zip`, `com.uber:h3`, OkHttp) and `src/iosMain` (`pread`, system zlib, H3 C
-cinterop, `NSURLSession`).
-Tests live in `src/commonTest` (JVM and iOS simulator) or `src/jvmTest` / `src/iosTest`. Calendar
+`java.util.zip`, `com.uber:h3`, OkHttp), `src/iosMain` (`pread`, system zlib, H3 C
+cinterop, `NSURLSession`) and `src/wasmJsMain` (files in memory, `h3-js`, `fetch`, `localStorage`).
+No web app module exists yet, and no `:ui` or `:feature` module targets the browser.
+Tests live in `src/commonTest` (JVM, iOS simulator and browser) or `src/jvmTest` / `src/iosTest` / `src/wasmJsTest`. Calendar
 windows use kotlinx-datetime. Android passes its `ZoneId` through `toKotlinTimeZone()`.
 
 Every `:ui` and `:feature` module targets Android (the AGP KMP library target, not `jvm`) and
@@ -158,7 +161,7 @@ bytecode target come from `OpenSensorConventions.kt`.
 
 | Plugin | Applied by | Sets |
 | --- | --- | --- |
-| `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64`, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
+| `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64` and `wasmJs` for browsers, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify`, `iosSimulatorArm64Test` to `verifyIos` and `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64`, no Compose and no `jvm` target, for a library that ships separate Android and iOS artifacts (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
@@ -179,13 +182,14 @@ directory. `:app` also adds that directory to its unit-test resources.
 
 ### Gates
 
-The root build registers `verify` and `verifyIos` and lists only the `:app` tasks (`lintDebug`,
+The root build registers `verify`, `verifyIos` and `verifyWeb` and lists only the `:app` tasks (`lintDebug`,
 `assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`) and the
 `build-logic` tests. `checkLibraryNotices` joins from each app module. Each convention plugin adds its own module's test tasks
 (`build-logic/src/main/kotlin/Gates.kt`), so a new module is gated as soon as it applies a
 convention. On a Mac with an iOS SDK `verify` also runs `verifyIos`. Set `-Popensensor.skipIos=true` to skip
 it. `verifyIos` includes `:core:parquet:iosSimulatorArm64Test`, which decodes the real fixtures on
-the simulator. The app has no instrumented tests, so every Kotlin test
+the simulator. `verifyWeb` runs the same shared tests in headless Chrome and stays apart, so `verify` needs
+no browser. The app has no instrumented tests, so every Kotlin test
 runs in a gate. The Swift checks run apart, see [ios.md](ios.md#build-and-run).
 
 ## Layers inside `:app`
@@ -240,15 +244,15 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | --- | --- |
 | `protocol` | Wire frames, codec, JSON models, names, CRC and Parquet completion rules |
 | `parquet` | Closeable positional readers, zero-copy byte views, footer cache, page index, range planning, codecs and writer |
-| `net` | HTTP range reads through OkHttp on JVM and NSURLSession on iOS |
+| `net` | HTTP range reads through OkHttp on JVM, NSURLSession on iOS and `fetch` in the browser |
 | `history` | Metrics built from board templates, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
 | `publicfeed` | Discover feed port, the OpenAQ feed, H3 and viewport cover |
 | `units` | Display units and axis ticks |
-| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, and `DatabaseGate`, the state of the phone's database |
+| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, `ioDispatcher` for blocking file work, and `DatabaseGate`, the state of the phone's database. In the browser files live in memory (`MemoryFiles`) |
 | `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
-| `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import |
+| `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import, the browser its `localStorage` |
 | `model` | Board templates, the app profile, datastreams, the `SensorFamily` contract, scales, `Thing.join` and the pure `H3Cell` check |
 | `stac` | The STAC File Item and Thing Collection of a synced file, and `CanonicalJson` |
 | `templates` | `BoardDescriptors` (the template a board serves over its link) and `TemplateHrefs` (the template a file footer links to), both filling History's `ServedTemplates` |
@@ -316,7 +320,7 @@ part of the derived tier format, so a bit is never reused or renumbered. Bits 16
 - **A new analysis is a pure object in `:core:history`** with a test over the real fixtures, fed by `:app` from Room/files. Never a query inside a composable.
 - **A new transport is a `LinkDriver`** behind `TransportFactory` and one `LinkSession`. The session, engine and archive do not change ([transports.md](transports.md)).
 - **Transport work never lives in a composable or Activity**. Manager-owned controllers keep session/sync state through rotation and navigation. Opening another device selects another controller without closing existing connections.
-- **No native Parquet codec.** `:core:parquet` decodes UNCOMPRESSED, LZ4_RAW, SNAPPY, GZIP and ZSTD on both phones. LZ4_RAW, SNAPPY and ZSTD are decoded in common Kotlin, ZSTD for reading only. iOS inflates GZIP with the system zlib.
+- **No native Parquet codec.** `:core:parquet` decodes UNCOMPRESSED, LZ4_RAW, SNAPPY, GZIP and ZSTD on every platform. LZ4_RAW, SNAPPY and ZSTD are decoded in common Kotlin, ZSTD for reading only. iOS inflates GZIP with the system zlib, the browser with our own Kotlin decoder.
 
 ## Concurrent collection and ownership
 

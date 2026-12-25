@@ -351,7 +351,15 @@ One Preferences DataStore on both platforms, `datastore/settings.preferences_pb`
 under `filesDir` (the file the old `preferencesDataStore("settings")` wrote, so an upgrade keeps every
 value). iOS keeps it under Application Support and imports its old `NSUserDefaults` keys
 `discover.showPublicSensors` and `settings.unitSystem` once, then removes them. Android reads it
-through `AppSettings`. `SettingsRepositoryTest` holds the golden key list.
+through `AppSettings`. `SettingsRepositoryTest` holds the golden key list. In the browser
+`openWebSettings` keeps the same preferences in `localStorage` under `opensensor.settings`, so they
+outlive the tab. A browser may still clear them, for example Safari after seven days of use without a visit.
+
+- A browser that refuses `localStorage` gets settings in memory with public sensors off, as for a damaged file.
+  They last until the page closes, and `WebSettings.kept` is false so the web app can say so.
+- A full `localStorage` still gives the saved values. A save then fails with an `IOException`, as on a full phone.
+- Another open tab of the app reads a change when the browser tells it about the write. Nothing locks the
+  settings between tabs, so two tabs that save at the same moment can lose one of the two changes.
 
 | Key | Type | Meaning |
 | --- | --- | --- |

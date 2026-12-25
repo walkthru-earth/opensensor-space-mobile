@@ -13,8 +13,29 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The tools of the browser target, which the Kotlin plugin would otherwise add to each project
+        // (build-logic WebConventions.kt). Each repository serves its one module and nothing else.
+        webTool("https://nodejs.org/dist", "org.nodejs:node", "v[revision]/[artifact](-v[revision]-[classifier]).[ext]")
+        webTool("https://github.com/yarnpkg/yarn/releases/download", "com.yarnpkg:yarn", "v[revision]/[artifact](-v[revision]).[ext]")
+        webTool(
+            "https://github.com/WebAssembly/binaryen/releases/download",
+            "com.github.webassembly:binaryen",
+            "version_[revision]/[module]-version_[revision](-[classifier]).[ext]",
+        )
     }
 }
+
+fun RepositoryHandler.webTool(address: String, module: String, layout: String) = exclusiveContent {
+    forRepository {
+        ivy {
+            url = uri(address)
+            patternLayout { artifact(layout) }
+            metadataSources { artifact() }
+        }
+    }
+    filter { includeModule(module.substringBefore(':'), module.substringAfter(':')) }
+}
+
 rootProject.name = "opensensor-space-mobile"
 
 // Opt-in host history benchmark, no device archive or hardware access.
