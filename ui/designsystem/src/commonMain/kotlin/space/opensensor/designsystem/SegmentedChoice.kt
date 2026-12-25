@@ -2,12 +2,20 @@ package space.opensensor.designsystem
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 
@@ -47,17 +55,32 @@ fun <T> SegmentedChoice(
                     end = SegmentPadding,
                     bottom = SegmentedButtonDefaults.ContentPadding.calculateBottomPadding(),
                 ),
-                label = { FitText(label(option), if (option == selected) Modifier.besideTheTick() else Modifier) },
+                label = {
+                    val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.roundToPx() }
+                    FitText(label(option), SegmentLabel(ticked = option == selected, linePx = line))
+                },
             )
         }
     }
 }
 
 /**
- * Leaves room for the tick. Material measures the label as if it had the whole segment and then puts
- * the tick in front, so a label that only just fits would run past the edge and be cut.
+ * What Material's segment gets wrong for a label that has to shrink.
+ *
+ * - It measures the label as if it had the whole segment and then puts the tick in front, so a label
+ *   that only just fits would run past the edge and be cut. This leaves room for the tick.
+ * - It asks how tall the label is before the label shrinks, and a word too wide for its segment answers
+ *   with two lines. That segment would stand taller than the others. This answers with one line of the
+ *   text size the person chose.
  */
-private fun Modifier.besideTheTick(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.offset(horizontal = -(SegmentedButtonDefaults.IconSize + TickGap).roundToPx()))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+private data class SegmentLabel(val ticked: Boolean, val linePx: Int) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val tick = if (ticked) (SegmentedButtonDefaults.IconSize + TickGap).roundToPx() else 0
+        val placeable = measurable.measure(constraints.copy(minHeight = 0).offset(horizontal = -tick))
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int = linePx
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int = linePx
 }
