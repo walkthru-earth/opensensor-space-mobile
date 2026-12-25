@@ -17,6 +17,7 @@ gate when a `:core` source names one. Open the doc of the module you change.
 | `storage/testkit/` | `FakeStorageBudget` for tests | [data model](../docs/data-model.md) |
 | `archive/` | The archive layout, the verifier, records, `HivePartition`, the `ArchiveWriters` gates and the `ArchiveStore` and `ArchiveIndex` ports | [data model](../docs/data-model.md) |
 | `sync/` | `LinkSession`, `DeviceSession`, `SyncEngine`, `ArchiveCollector`, `CollectionController` in `collection/`, `DeviceCoordinator`, `StorageJanitor`, `SmartSyncPolicy` | [sync engine](../docs/sync-engine.md), [transports](../docs/transports.md) |
+| `usb/` | `SerialPort`, the byte stream port of a serial console, `SerialArchiveClient` for the read only `parquet` commands and `SerialCollector`. `SerialCommand` is the closed list of what the app may write there. No platform opens a port yet | [transports](../docs/transports.md#usb-serial-console) |
 | `history/` | Metrics, indexing, tiers, daily Parquet, `HistoryOrchestrator`, `HistoryStartup`, `DeviceCapabilities`, `ServedTemplates`, `TemplateLink`, `LegacyFileCleanup` | [history pipeline](../docs/history-pipeline.md) |
 | `templates/` | `BoardDescriptors` (a template the board serves over `GET_DESCRIPTOR`) and `TemplateHrefs` (a template a file footer links to), both filling `ServedTemplates` | [history pipeline](../docs/history-pipeline.md) |
 | `database/` | The Room KMP database (`AppDatabase`), its DAOs, migrations and exported schemas | [data model](../docs/data-model.md) |

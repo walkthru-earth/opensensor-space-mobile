@@ -15,6 +15,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 | iOS app, simulator and iPhone builds | `docs/ios.md`, `ios/AGENTS.md` | `ios/`, `core/` |
 | Modules, layers and dependencies | `docs/architecture.md`, `core/AGENTS.md` | `core/`, `family/`, `app/` |
 | BLE, LAN, sync, pairing, background work | `docs/transports.md`, `docs/sync-engine.md`, `docs/background-sync.md`, `app/src/main/java/space/opensensor/data/AGENTS.md` | `core/sync/`, `data/`, `ios/` |
+| Files over the USB serial console | `docs/transports.md` | `core/usb/` |
 | Room, history, Parquet | `docs/data-model.md`, `docs/history-pipeline.md`, `docs/parquet.md` | `core/database/`, `core/history/`, `core/parquet/`, `data/history/` |
 | Air quality science and row checks | `docs/air-quality-checks.md` | `family/air/` |
 | Shared screens and controllers | `docs/screens.md`, `feature/AGENTS.md` | `feature/` |
