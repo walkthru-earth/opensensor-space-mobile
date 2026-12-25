@@ -318,8 +318,9 @@ link. It has no UI and no platform adapter, so neither phone uses it and nothing
 firmware owns the commands ([serial console](../../opensensor-space-firmware/docs/shared/security-hardening.md),
 `os_logger.cpp` and `os_logger_export.h`).
 
-Everything below is checked by host tests against `FakeConsole`, a fixture that copies the printed
-formats. No board, cable or browser has run this code, so it is not hardware proof.
+Everything below is checked against `FakeConsole`, a fixture that copies the printed formats, by the same
+tests on the JVM, in the iOS simulator and in headless Chrome. No board, cable or real serial port has run
+this code, so it is not hardware proof.
 
 | Part | Rule |
 | --- | --- |
