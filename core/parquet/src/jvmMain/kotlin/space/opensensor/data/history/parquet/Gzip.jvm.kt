@@ -13,11 +13,6 @@ private class GzipState {
 
 private val gzipState = ThreadLocal.withInitial { GzipState() }
 
-private const val FHCRC = 2
-private const val FEXTRA = 4
-private const val FNAME = 8
-private const val FCOMMENT = 16
-
 internal actual fun gunzipInto(src: ByteArray, srcOffset: Int, srcLength: Int, dst: ByteArray, dstOffset: Int, dstLength: Int): Int {
     if (srcLength <= 0) throw ParquetFormatException("gzip: empty input")
     if (srcOffset < 0 || srcOffset.toLong() + srcLength > src.size) throw ParquetFormatException("gzip: input window outside the buffer")
@@ -30,7 +25,7 @@ internal actual fun gunzipInto(src: ByteArray, srcOffset: Int, srcLength: Int, d
     var op = dstOffset
     try {
         while (ip < end) {
-            ip = skipHeader(src, ip, end)
+            ip = skipGzipHeader(src, ip, end)
             inflater.reset()
             inflater.setInput(src, ip, end - ip)
             val memberStart = op
@@ -59,20 +54,4 @@ internal actual fun gunzipInto(src: ByteArray, srcOffset: Int, srcLength: Int, d
     }
     if (op != dstEnd) throw ParquetFormatException("gzip: produced ${op - dstOffset} of $dstLength bytes")
     return dstLength
-}
-
-/** Skips one RFC 1952 member header at [at] and returns where the deflate data starts. */
-private fun skipHeader(b: ByteArray, at: Int, end: Int): Int {
-    fun u8(i: Int): Int = if (i < end) b[i].toInt() and 0xFF else throw ParquetFormatException("gzip: header truncated")
-    if (u8(at) != 0x1f || u8(at + 1) != 0x8b) throw ParquetFormatException("gzip: not a gzip member")
-    if (u8(at + 2) != 8) throw ParquetFormatException("gzip: compression method ${u8(at + 2)} is not deflate")
-    val flags = u8(at + 3)
-    if (flags and 0xE0 != 0) throw ParquetFormatException("gzip: reserved header flags set")
-    var p = at + 10
-    if (flags and FEXTRA != 0) p += 2 + (u8(p) or (u8(p + 1) shl 8))
-    if (flags and FNAME != 0) { while (u8(p) != 0) p++; p++ }
-    if (flags and FCOMMENT != 0) { while (u8(p) != 0) p++; p++ }
-    if (flags and FHCRC != 0) p += 2
-    if (p > end) throw ParquetFormatException("gzip: header truncated")
-    return p
 }

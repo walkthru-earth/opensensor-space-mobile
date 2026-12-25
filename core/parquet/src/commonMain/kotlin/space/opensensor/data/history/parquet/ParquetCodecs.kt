@@ -16,7 +16,7 @@ fun interface PageDecompressor {
 /**
  * The codecs a [ParquetFile] can decode. [builtIn] needs nothing beyond the platform: UNCOMPRESSED, LZ4_RAW
  * (own block decoder, the firmware's codec), SNAPPY (own decoder, what PyArrow/DuckDB/GDAL emit by
- * default), GZIP (`java.util.zip` on the JVM, the system zlib on iOS) and ZSTD (own decoder, reading only).
+ * default), GZIP (`java.util.zip` on the JVM, the system zlib on iOS, [PortableGzip] in the browser) and ZSTD (own decoder, reading only).
  * [with] adds or replaces a decoder (docs/parquet.md).
  */
 class ParquetCodecs private constructor(private val table: Map<ParquetCodec, PageDecompressor>) {
@@ -142,7 +142,7 @@ object Gzip {
 
 /**
  * Platform gzip, one or more concatenated members: `java.util.zip.Inflater` on the JVM, the system zlib
- * on iOS, each reused per thread. Writes exactly [dstLength] bytes or throws [ParquetFormatException]
+ * on iOS, each reused per thread, and [PortableGzip] in the browser. Writes exactly [dstLength] bytes or throws [ParquetFormatException]
  * (short output, trailing data, corrupt stream, CRC mismatch).
  */
 internal expect fun gunzipInto(src: ByteArray, srcOffset: Int, srcLength: Int, dst: ByteArray, dstOffset: Int, dstLength: Int): Int
