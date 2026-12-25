@@ -6,7 +6,7 @@ membership here, once, never in a module build file. See `../docs/build-and-rele
 
 | Plugin id | Class | For |
 | --- | --- | --- |
-| `opensensor.kmp.library` | `KmpLibraryConventionPlugin` | A module for the JVM and iOS. Every `:core` module except `:core:database`, and `:family:air` |
+| `opensensor.kmp.library` | `KmpLibraryConventionPlugin` | A module for the JVM, iOS and the browser (`wasmJs`). Every `:core` module except `:core:database`, and `:family:air` |
 | `opensensor.kmp.android-library` | `KmpAndroidLibraryConventionPlugin` | A module for Android and iOS with no Compose and no JVM target. `:core:database` (Room) |
 | `opensensor.kmp.compose-feature` | `ComposeFeatureConventionPlugin` | A shared Compose module for Android and iOS. Every `:feature` and `:ui` module, and `:family:registry` |
 | `opensensor.kmp.ios-framework` | `IosFrameworkConventionPlugin` | The iOS only module that builds the static `OpenSensorShared` framework. `:ios:shared` |
@@ -17,12 +17,17 @@ membership here, once, never in a module build file. See `../docs/build-and-rele
 
 - `build.gradle.kts` registers the plugin ids. `OpenSensorConventions.kt` holds the settings all
   of them share, such as the SDK levels and the JVM bytecode target.
-- `Gates.kt` names the two root gates, `verify` (`Gates.HOST`) and `verifyIos` (`Gates.IOS`). The
-  root build script registers both tasks and lists the `:app` checks and the `build-logic` tests. Each library
+- `Gates.kt` names the root gates, `verify` (`Gates.HOST`), `verifyIos` (`Gates.IOS`) and `verifyWeb`
+  (`Gates.WEB`), which `verify` never runs. The
+  root build script registers the tasks and lists the `:app` checks and the `build-logic` tests. Each library
   plugin adds its own module tasks with `addToGate`, so a new module that applies one is gated at once
   and needs no list edit.
 - `gateMetadataCompiles` adds the metadata compile of every shared source set. A source set only
   the iOS targets share joins `verifyIos`, the rest join `verify`.
+- `WebConventions.kt` holds the browser target, its Karma settings and the array range check flag, which
+  the module that links a `.wasm` needs too. `webTestFixtures(dir)` serves a folder of this checkout to a
+  module's browser tests. Node, Yarn and Binaryen come from the three repositories in
+  `settings.gradle.kts`, never from one the Kotlin plugin adds to a project.
 - `iosBuildsEnabled` is true on a Mac with an iOS SDK and without `opensensor.skipIos=true`. The
   root build script reads it to decide whether `verify` runs `verifyIos`, and module build scripts
   read it to leave out iOS only work, such as the H3 C library build of `:core:publicfeed`.
