@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>ar</string></array>
+    <!-- Shows Language on the app's page in Settings even when the phone has one preferred language. -->
+    <key>UIPrefersShowingLanguageSettings</key><true/>
     <key>CFBundleDisplayName</key><string>opensensor.space</string>
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>

@@ -325,6 +325,7 @@ internal fun AppRoot(
                     entry<SettingsKey> {
                         SettingsScreen(
                             controller = settings,
+                            language = rememberLanguageControl(),
                             appVersion = version,
                             automaticUnits = systemUnits,
                             // Generated at build time into the iOS resources (ios/shared/build.gradle.kts).
