@@ -8,7 +8,8 @@
 
 The module list is `settings.gradle.kts`, and each arrow below is a production `project(...)`
 dependency of a `build.gradle.kts`. Test only dependencies are left out, and so are the test modules
-`:core:net:testkit` and `:core:storage:testkit` and the two `:tools` modules. A dotted arrow is a debug build only.
+`:core:net:testkit` and `:core:storage:testkit` and the two `:tools` modules. A dotted arrow is a debug build only. The arrow marked browser only is a `wasmJsMain`
+dependency, because `LocalFile` reads the files `:core:storage` keeps in memory there.
 
 ```mermaid
 flowchart TB
@@ -51,6 +52,7 @@ flowchart TB
   APP -.-> DM
   IS -.-> DM
   PR --> MO
+  PQ -->|browser only| ST
   NT --> PQ & ST
   AR --> PQ & PR & ST
   SY --> AR & PR
