@@ -10,6 +10,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import org.maplibre.compose.map.rememberMapState
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.RuntimeAccess
+import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 
 /** A device without a location service has no location after a granted tap, and the button says so. */
@@ -21,7 +22,7 @@ class NearMeWithoutLocationTest {
                 NearMeButton(NearMe(null, recenter, RuntimeAccess(AccessKind.APPROX_LOCATION)) {}, rememberMapState(), { _, _ -> null })
             }
         }
-        waitForIdle()
+        awaitContent()
         onNodeWithContentDescription("Near me").assert(expected)
     }
 

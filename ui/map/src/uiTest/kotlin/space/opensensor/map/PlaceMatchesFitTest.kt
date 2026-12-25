@@ -17,6 +17,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.uitest.awaitContent
+import space.opensensor.uitest.awaitUntil
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,12 +39,13 @@ class PlaceMatchesFitTest {
                 }
             }
         }
+        awaitContent()
         onNode(field).performTextInput("Accra")
-        waitUntil(timeoutMillis = 10_000) { onAllNodes(match).fetchSemanticsNodes().isNotEmpty() }
+        awaitUntil { onAllNodes(match).fetchSemanticsNodes().isNotEmpty() }
         val under = onNode(field).fetchSemanticsNode().size.height
         val shown = (44..60).filter { left ->
             height = under + left
-            waitForIdle()
+            awaitContent()
             val there = onAllNodes(match).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
             if (there) {
                 val seen = onAllNodes(match).fetchSemanticsNodes().first().boundsInRoot

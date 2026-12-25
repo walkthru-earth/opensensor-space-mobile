@@ -6,8 +6,10 @@
 // targets Android directly (not the JVM like :core:*), because maplibre-compose ships a separate
 // Android artifact and its desktop JVM variant needs Java 25.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 kotlin {
@@ -25,9 +27,14 @@ kotlin {
             // Near me, the location provider and the puck layer with its engine plugin.
             implementation(libs.maplibre.compose.location)
         }
-        androidMain.dependencies {
-            // The "Near me" coarse location prompt (NearMe.android.kt).
-            implementation(libs.androidx.activity.compose)
+        androidMain {
+            // The tile cache of the two phones. A browser build of the engine has none.
+            kotlin.srcDir("src/phoneMain/kotlin")
+            dependencies {
+                // The "Near me" coarse location prompt (NearMe.android.kt).
+                implementation(libs.androidx.activity.compose)
+            }
         }
+        iosMain { kotlin.srcDir("src/phoneMain/kotlin") }
     }
 }

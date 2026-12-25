@@ -10,13 +10,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import space.opensensor.designsystem.MinTouchTarget
+import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
  * Zoom has two named buttons that act on one tap, each at least 48 dp (#116). Rendered headless on
- * the iOS simulator (verifyIos).
+ * the iOS simulator and in a browser.
  */
 @OptIn(ExperimentalTestApi::class)
 class ZoomControlsSemanticsTest {
@@ -37,6 +38,7 @@ class ZoomControlsSemanticsTest {
                 ZoomPair(onZoomIn = { zoomIns++ }, onZoomOut = { zoomOuts++ })
             }
         }
+        awaitContent()
         val zoomIn = onNodeWithContentDescription("Zoom in")
         val zoomOut = onNodeWithContentDescription("Zoom out")
         for (button in listOf(zoomIn, zoomOut)) {
@@ -46,7 +48,7 @@ class ZoomControlsSemanticsTest {
         zoomIn.performClick()
         zoomOut.performClick()
         zoomOut.performClick()
-        waitForIdle()
+        awaitContent()
         assertEquals(1, zoomIns)
         assertEquals(2, zoomOuts)
     }

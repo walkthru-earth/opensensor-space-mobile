@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 
 /**
  * [BaseMap] tells its caller when a view is not one to save, over a map without an engine
- * ([FitAndRestEffects]). Rendered headless on the iOS simulator (verifyIos).
+ * ([FitAndRestEffects]). Rendered on the iOS simulator and in a browser.
  */
 @OptIn(ExperimentalTestApi::class)
 class FitPendingTest {
