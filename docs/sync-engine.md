@@ -6,7 +6,7 @@
 `DeviceLinkOwner.kt`, `data/archive/` and `data/sync/FileArchive.kt`. iOS `core/archive`
 iosMain and `ios/shared` iosMain `SensorSync.kt`, `IosLink.kt` and `FilesBridge.kt`.
 **Tests:** Shared `LinkSessionTest`, `DeviceSessionTest`, `SyncEngineTest`,
-`ArchiveCollectorTest`, `ListSinceCollectorTest`, `CollectionControllerTest`, drain, owed CLOSE and window recovery
+`WholeFileTest`, `ArchiveCollectorTest`, `ListSinceCollectorTest`, `CollectionControllerTest`, drain, owed CLOSE and window recovery
 regressions. Android facade and `ConcurrentArchiveTest`. iOS simulator `SensorSyncTest`.
 **Related:** [transports.md](transports.md) (the pipe underneath), [data-model.md](data-model.md) (what is recorded), [history-pipeline.md](history-pipeline.md) (what runs after).
 
@@ -102,6 +102,16 @@ Leaving the screen holds the queue (`holdInterrupted`). Forget and a deliberate 
 for another sensor and is dropped (`ResumeOutcome.SKIPPED`). Today shows how a run ended
 (`SyncMood` STOPPED or FAILED with one `syncEndLine`), and its Stop ends only this phone's running
 sync, never a worker's.
+
+### A link that reads whole files
+
+The USB serial console prints one whole file and gives its CRC-32 last, so it has no `OPEN`, window or
+resume. `ArchiveCollector.collectWhole` runs the same plan, free space check, progress and summary for
+it, and `SyncEngine.storeWhole` the same name check, tombstone check, writer lease, commit and record.
+The bytes are checked in memory for size, CRC-32 and `PAR1` first. Bad bytes never touch a partial that
+Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. The
+listing never counts as whole, so it forgets no record. `:core:usb` is its only caller
+([transports](transports.md#usb-serial-console)).
 
 ## Planner (`SyncPlanner`)
 
