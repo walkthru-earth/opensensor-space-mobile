@@ -144,12 +144,13 @@ private const val OWN_CLUSTER_STEP = 2
  * the host's resolved Settings choice (METRIC or IMPERIAL). It changes labels only, never the scale.
  * [level] is the host's Settings detail level. Simple speaks in moods, Detailed and Developer show the WHO scale.
  * The public readings follow the same switch through [followPhone], the one wiring both apps use.
+ * [onAddSensor] is null where no sensor can be added, as in a browser, and nothing offers it then.
  */
 @Composable
 fun DiscoverScreen(
     controller: DiscoverController,
     level: DetailLevel,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     modifier: Modifier = Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit = { info, m -> DefaultInfoButton(info, m) },
     units: UnitSystem = UnitSystem.METRIC,
@@ -183,7 +184,7 @@ private fun DiscoverContent(
     strings: DiscoverStrings,
     now: Long,
     simple: Boolean,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     modifier: Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
 ) {
@@ -227,6 +228,7 @@ private fun DiscoverContent(
         },
     )
     val reduceMotion = LocalReduceMotion.current
+    val addSensor = onAddSensor?.let { add -> { controller.dismissFirstRun(); add() } }
 
     BoxWithConstraints(modifier) {
         val fontScale = LocalDensity.current.fontScale
@@ -249,7 +251,7 @@ private fun DiscoverContent(
                     simple = simple,
                     showAll = showAll,
                     infoButton = infoButton,
-                    onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
+                    onAddSensor = addSensor,
                     onExplore = { controller.dismissFirstRun() },
                     onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
                     onShowProperty = controller::selectProperty,
@@ -335,7 +337,7 @@ private fun DiscoverContent(
                         onSearching = { searching = it },
                         infoButton = infoButton,
                         sources = sources,
-                        onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
+                        onAddSensor = addSensor,
                         onPlace = { place ->
                             scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
                         },
@@ -417,7 +419,7 @@ internal fun SheetContent(
     simple: Boolean,
     showAll: Boolean,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     onExplore: () -> Unit,
     onPickProperty: (String) -> Unit,
     onShowProperty: (String) -> Unit,
@@ -523,7 +525,7 @@ private const val COVERED_SHOWN = 3
  * the data covers, or the areas on the map, "near you" only when one is ([DiscoverUiState.nearYou]).
  */
 @Composable
-internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: () -> Unit, onExplore: () -> Unit) {
+internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: (() -> Unit)?, onExplore: () -> Unit) {
     val content = state.viewContent
     val (line, expression) = when (content) {
         ViewContent.LOADING -> strings.loading to PeacockExpression.WORKING
@@ -541,7 +543,7 @@ internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAd
     Spacer(Modifier.height(12.dp))
     // At a large font the second action takes its own line, so neither splits a word.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
-        Button(onClick = onAddSensor) { FitText(strings.addSensor) }
+        if (onAddSensor != null) Button(onClick = onAddSensor) { FitText(strings.addSensor) }
         OutlinedButton(onClick = onExplore) { FitText(strings.explore) }
     }
 }
