@@ -1,7 +1,7 @@
-# Transports, BLE, LAN, pairing, the token, reconnect
+# Transports, BLE, LAN, USB serial, pairing, the token, reconnect
 
-**Scope:** the two byte pipes behind `DeviceTransport`, how `DeviceLinkOwner` picks one, pairing, the LAN token lifecycle, link loss.
-**Code:** Android `data/ble/BleLinkDriver.kt`, `BleScanner.kt`, `data/lan/TcpLinkDriver.kt`, `LanDiscovery.kt`, `LanWifiLock.kt`, `data/TransportFactory.kt`, `data/DeviceConnectionManager.kt`, `DeviceFacade.kt`, `DeviceLinkOwner.kt` (`connect`, `tryLan`, `reconnectLoop`, `activeTransport`), `DeviceIdentityClaims.kt`, `ui/permissions/LanPermission.kt`. iOS `ios/App/BluetoothCompanion.swift`, `BlePhysicalLink.swift`, `LanDiscovery.swift`, `LanSession.swift`, and `ios/shared` `SensorSync.kt` (`upkeep`), `IosLink.kt`. Shared in `core/sync` commonMain are `data/ble/DeviceTransport.kt`, `DeviceSession.kt`, `FrameRecorder.kt`, `SnapshotPoller.kt`, `link/LinkSession.kt` (`Heartbeat`), `data/lan/LanTokenPolicy.kt`, `LanFailure.kt`, `LanHandshake.kt` (the HELLO verdict and the LAN limits of both phones), `data/DeviceContinuityPolicy.kt`, `TransportSelector.kt`, `ConnectionIntent.kt`. LAN framing (`len` u16 LE plus body) has one reader per phone. Android reads it with `core/protocol` jvmMain `LanFraming.kt` (`read`, `write`, `handshake`), and iOS splits socket bytes with `LanFrameBuffer` in `ios/App/LanFraming.swift`, which lends each body in place. Both take their limits from `LanProtocol.kt` and `LanHandshake.kt`.
+**Scope:** the two byte pipes behind `DeviceTransport`, how `DeviceLinkOwner` picks one, pairing, the LAN token lifecycle, link loss, and the client for files over the USB serial console.
+**Code:** Android `data/ble/BleLinkDriver.kt`, `BleScanner.kt`, `data/lan/TcpLinkDriver.kt`, `LanDiscovery.kt`, `LanWifiLock.kt`, `data/TransportFactory.kt`, `data/DeviceConnectionManager.kt`, `DeviceFacade.kt`, `DeviceLinkOwner.kt` (`connect`, `tryLan`, `reconnectLoop`, `activeTransport`), `DeviceIdentityClaims.kt`, `ui/permissions/LanPermission.kt`. iOS `ios/App/BluetoothCompanion.swift`, `BlePhysicalLink.swift`, `LanDiscovery.swift`, `LanSession.swift`, and `ios/shared` `SensorSync.kt` (`upkeep`), `IosLink.kt`. Shared in `core/sync` commonMain are `data/ble/DeviceTransport.kt`, `DeviceSession.kt`, `FrameRecorder.kt`, `SnapshotPoller.kt`, `link/LinkSession.kt` (`Heartbeat`), `data/lan/LanTokenPolicy.kt`, `LanFailure.kt`, `LanHandshake.kt` (the HELLO verdict and the LAN limits of both phones), `data/DeviceContinuityPolicy.kt`, `TransportSelector.kt`, `ConnectionIntent.kt`. LAN framing (`len` u16 LE plus body) has one reader per phone. Android reads it with `core/protocol` jvmMain `LanFraming.kt` (`read`, `write`, `handshake`), and iOS splits socket bytes with `LanFrameBuffer` in `ios/App/LanFraming.swift`, which lends each body in place. Both take their limits from `LanProtocol.kt` and `LanHandshake.kt`. The serial console client is `core/usb`.
 **Related:** [protocol-quickref.md](protocol-quickref.md), [sync-engine.md](sync-engine.md) (what runs on top), [background-sync.md](background-sync.md) (unattended links, WifiLock).
 
 ## Choosing a link
@@ -308,6 +308,65 @@ API 34+ uses `registerServiceInfoCallback` (continuous, `getHostAddresses`). API
 | `SET_CONFIG` recording | `FrameRecorder` keeps the opcode only, since a value can be a secret. `Frame.Token` is redacted. |
 | Secrets on LAN | A patch with `wifi.psk`, `ble.pin` or an upload key (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`, `up.az.sas.add`, all `ConfigPatch.carriesSecret`) goes over Bluetooth only, which is encrypted. For the passphrase and the PIN the check is the pipe kind, not the pairing mode, so pair mode `none` (encrypted, no MITM protection) is lab only per the firmware docs. The Cloud upload card asks for more. It sends a key only over bonded Bluetooth in pairing mode random or fixed (`uploadSecretsAllowed`), and `DeviceUploadController.save` stops before anything is sent with `NEEDS_PAIRING` or `NEEDS_BLUETOOTH`. `DeviceSession.setConfig` reads the real driver kind (`LinkSession.kind`), not the screen label, and throws `SecretNeedsBluetoothException` before writing on LAN. iOS borrows the Bluetooth link alone for such a patch (`bluetoothLinkFor`). The snackbar offers Reconnect over Bluetooth (#155). |
 | Demo "LAN" | `DemoSensor(simulateLan = true)` is not a socket. It has `payload_max` 1024, and `GET_TOKEN` → `ERROR` 13. The real pipe is unit-tested over loopback (`TcpLinkDriverTest`) and otherwise only on hardware. |
+
+## USB serial console
+
+Current firmware prints and accepts text on its serial console, and four of its commands are enough to
+copy finished files. `parquet status` and `parquet schema` say which sensor it is, `parquet list` names
+the files and `parquet get <name>` prints one as hex lines. `:core:usb` holds the shared half of that
+link. It has no UI and no platform adapter, so neither phone uses it and nothing opens a port yet. The
+firmware owns the commands ([serial console](../../opensensor-space-firmware/docs/shared/security-hardening.md),
+`os_logger.cpp` and `os_logger_export.h`).
+
+Everything below is checked by host tests against `FakeConsole`, a fixture that copies the printed
+formats. No board, cable or browser has run this code, so it is not hardware proof.
+
+| Part | Rule |
+| --- | --- |
+| `SerialPort` | Open, read, write and close of one byte stream. An adapter implements it and never logs what it carries. Every call must be cancellable. The client leaves a call behind that is not, but it cannot bound one that blocks the thread |
+| `SerialSettings.CONSOLE` | 115200 baud, 8N1, DTR and RTS both on |
+| `SerialCommand` | The closed list of lines the app can write, `status`, `schema`, `list` and `get`. A file name passes `ArchiveLayout.isArchiveName` and holds none of five reserved words. The board handles a line with `config-hex`, `erase-archive` or `factory-reset` as a command that carries a secret, and `owner-pin` and `wifi-profile` are commands that print one |
+| `SerialReply` | Finds a reply between and behind log lines, also when a line was cut and the next one follows it directly. Log text is never kept |
+| `SerialArchiveClient` | One command at a time, with a bound on each line, file, listing and wait (`SerialLimits`). It asks a damaged file or a busy board again, three tries in all. A listing may take 15 minutes plus a second for every 20 files it named, so a long one that keeps coming is read to its end |
+| `SerialCollector` | Identity, admission in `DeviceCoordinator`, then `ArchiveCollector.collectWhole` ([sync engine](sync-engine.md#a-link-that-reads-whole-files)) |
+
+**Late answers.** One task of the board answers the commands in order, but an answer does not say which
+command it belongs to. The rest of a listing the client gave up on would read as a whole new one, and a
+late `PARQUET ERROR operation=get` as the refusal of the next file. So after a command whose end was not
+seen, and at the start of a session, the client sends `parquet status` first. The answer to a status
+sent after a command proves that the command is done. Status answers look alike too, so the client
+counts the ones still owed when it sends a command, skips that many and asks again for each. A lost
+answer costs one more question. Without the proof the run ends and no listing is returned
+(`LateReplyTest`).
+
+**The stream can hold secrets.** Another program or a person can type a PIN or a Wi-Fi password there,
+so no exception, outcome or log line quotes it. `SerialCommandTest` reads every byte written to the
+port and fails when one is outside the read only list, also when the board lists hostile names.
+
+**Which sensor it is.** `parquet status` prints the full Thing id, the one BLE INFO and the file paths
+carry, so a file saved over the cable and one saved over Bluetooth have the same (thing, name).
+`parquet schema` prints the dictionary and template digests `TemplateIndex.resolve` needs. A client that
+cannot read a whole Thing id stops, and it never takes the id from a file name. Six things are open.
+
+- The console does not print the hardware id (`dev`), the firmware version or the protocol version, so
+  `DeviceContinuityPolicy` and the firmware minimum cannot run on this link. Records say `usb` as their
+  source.
+- The firmware calls both replies text for people. Their format is not part of its written contract.
+- `PARQUET LIST END` has no file count. A lost line cannot be told from a missing file, so a listing
+  never proves that a file is gone, and a later run finds the file a lost line hid.
+- A status answer still owed to an earlier session, such as a page that was reloaded, cannot be told
+  from the first one of a new session.
+- The free space check counts the listed sizes as they are, as for Bluetooth and Wi-Fi, so one absurd
+  size can end a run for lack of space.
+- `parquet get` has no offset and no abort, and it gives the CRC-32 last. A lost cable starts the file
+  again.
+
+**DTR and RTS.** The USB port of the ESP32-S3 (CoreS3, ePaper-3.97) resets the chip when RTS is on and
+DTR is off, and does nothing when both are on (ESP32-S3 Technical Reference Manual, table 33.3-2).
+Clearing both, DTR first, passes through that state. An adapter therefore leaves both on and does not
+pulse them. Opening the port of a board with a USB to UART bridge (Waveshare V2, CrowPanel) can restart
+it whatever the app sets, and rows that were not yet written to a file are then lost. A restart during
+a command is seen by its `PARQUET BEGIN` line, and the command is sent again.
 
 ## Uses → affects
 

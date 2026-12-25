@@ -65,6 +65,8 @@ include(":core:net:testkit")
 // The shared sync engine (docs/sync-engine.md).
 include(":core:sync")
 include(":core:archive")
+// USB sync over the read only commands of a sensor's serial console (docs/transports.md).
+include(":core:usb")
 // The one Room database of both phones on the bundled SQLite driver (docs/data-model.md, #100).
 include(":core:database")
 // Storage classes, durable no-replace commits, free space and the startup janitor's walk (issue #60).

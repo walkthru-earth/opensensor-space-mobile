@@ -19,6 +19,7 @@ import space.opensensor.data.ble.DeviceErrorException
 import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.ProtocolViolationException
 import space.opensensor.data.ble.WindowLostException
+import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
@@ -44,6 +45,18 @@ fun interface ArchiveRecordIndexer {
         /** Stores the receipt columns only. */
         val None: ArchiveRecordIndexer = ArchiveRecordIndexer { it }
     }
+}
+
+/** What a link that reads one whole file at once brought back, for [SyncEngine.storeWhole]. */
+sealed interface WholeRead {
+    /** Every byte the device sent, with the CRC-32 it stated for the file. Not checked yet. */
+    class Bytes(val bytes: ByteArray, val crc32: Long) : WholeRead
+
+    /** The device answered that it cannot send this file. [message] never quotes device output. */
+    class Refused(val message: String, val error: ProtocolError? = null) : WholeRead
+
+    /** The file kept arriving damaged or incomplete. [message] never quotes device output. */
+    class Broken(val message: String) : WholeRead
 }
 
 /**
@@ -101,6 +114,74 @@ class SyncEngine(
         maxRead: Int,
         onSettled: (FileOutcome) -> Unit = {},
         onProgress: (FileProgress) -> Unit,
+    ): FileOutcome = leased(thing, name, expectedBytes, onSettled) { key ->
+        downloadLocked(session, key, sourceDevice, expectedBytes, maxRead, onSettled, onProgress)
+    }
+
+    /**
+     * The same file rules for a link that has no `OPEN`, `READ` and resume, such as the serial console,
+     * which prints one whole file and gives its CRC-32 last. [read] runs under the writer lease and
+     * brings the bytes and that CRC-32. They pass the same size, CRC-32 and `PAR1` check in memory
+     * first, so bad bytes never touch a partial another link left, and then take the same partial,
+     * check, commit and index path as [download].
+     */
+    suspend fun storeWhole(
+        thing: String,
+        sourceDevice: String,
+        name: String,
+        expectedBytes: Long,
+        onSettled: (FileOutcome) -> Unit = {},
+        read: suspend ((FileProgress) -> Unit) -> WholeRead,
+        onProgress: (FileProgress) -> Unit,
+    ): FileOutcome = leased(thing, name, expectedBytes, onSettled) { key ->
+        val outcome = when (val whole = read(onProgress)) {
+            is WholeRead.Refused -> FileOutcome.DeviceError(name, whole.error, whole.message)
+            is WholeRead.Broken -> FileOutcome.Failed(name, whole.message)
+            is WholeRead.Bytes -> try {
+                storeBytes(key, whole, PartialMeta(expectedBytes, whole.crc32), sourceDevice, onProgress)
+            } catch (e: StorageFault) {
+                storageFailed(key, e)
+            }
+        }
+        outcome.also(onSettled)
+    }
+
+    private suspend fun storeBytes(
+        key: ArchiveKey,
+        whole: WholeRead.Bytes,
+        meta: PartialMeta,
+        sourceDevice: String,
+        onProgress: (FileProgress) -> Unit,
+    ): FileOutcome {
+        val received = ArchiveVerifier.verify(ByteArrayReader(whole.bytes), meta)
+        if (!received.ok) return FileOutcome.Mismatch(key.name, received.describe())
+        if (storage { store.exists(key) }) return storage { adoptExisting(key, meta, sourceDevice, onProgress) }
+        // Written from zero even over a partial of the same file, whose own bytes were never checked.
+        val partial = storage { store.openPartial(key, meta) }
+        coroutineScope {
+            val writer = ArchiveWriter(partial, this, io)
+            try {
+                writer.write(0, whole.bytes)
+                writer.finish()
+            } finally {
+                writer.abandon()
+            }
+        }
+        val (stored, sha256) = storage { store.reader(key, partial = true).use { verifyAndHash(it, meta) } }
+        if (!stored.ok) {
+            storage { store.discardPartial(key) }
+            return FileOutcome.Mismatch(key.name, stored.describe())
+        }
+        return commitVerified(key, meta, sha256, sourceDevice, onProgress)
+    }
+
+    /** Runs [block] under the writer lease of a safe [name] the user has not removed from this phone. */
+    private suspend fun leased(
+        thing: String,
+        name: String,
+        expectedBytes: Long,
+        onSettled: (FileOutcome) -> Unit,
+        block: suspend (ArchiveKey) -> FileOutcome,
     ): FileOutcome {
         if (!ArchiveLayout.isArchiveName(name)) return FileOutcome.Failed(name, "refusing unsafe name").also(onSettled)
         // An unsafe thing is a caller bug (the device identity was validated), so it throws.
@@ -118,7 +199,7 @@ class SyncEngine(
             if (removed) {
                 FileOutcome.Removed(name).also(onSettled)
             } else {
-                downloadLocked(session, key, sourceDevice, expectedBytes, maxRead, onSettled, onProgress)
+                block(key)
             }
         }
     }
@@ -161,13 +242,8 @@ class SyncEngine(
             val outcome = try {
                 transfer(session, key, opened, sourceDevice, maxRead, onProgress)
             } catch (e: StorageFault) {
-                // This phone's archive failed for this file. The link and the session are fine, so the
-                // collector decides whether the next file runs. Only a StorageException message is known
-                // to be free of paths and thing ids, so any other cause reports its class alone.
-                val cause = e.cause ?: e
-                val reason = if (cause is StorageException) "storage ${cause::class.simpleName}: ${cause.message}" else "storage ${cause::class.simpleName}"
-                log("${logName(key)} not saved, $reason")
-                FileOutcome.Failed(name, reason, storage = true)
+                // The link and the session are fine, so the collector decides whether the next file runs.
+                storageFailed(key, e)
             } catch (e: DeviceErrorException) {
                 if (e.endsSession) throw e
                 FileOutcome.DeviceError(name, e.protocolError, e.message ?: "device error")
@@ -178,6 +254,17 @@ class SyncEngine(
         } finally {
             if (settled) closeHandle(session, handle) else session.oweClose(handle)
         }
+    }
+
+    /**
+     * This phone's archive failed for the file of [key]. Only a [StorageException] message is known to
+     * be free of paths and thing ids, so any other cause reports its class alone.
+     */
+    private fun storageFailed(key: ArchiveKey, fault: StorageFault): FileOutcome {
+        val cause = fault.cause ?: fault
+        val reason = if (cause is StorageException) "storage ${cause::class.simpleName}: ${cause.message}" else "storage ${cause::class.simpleName}"
+        log("${logName(key)} not saved, $reason")
+        return FileOutcome.Failed(key.name, reason, storage = true)
     }
 
     /**
@@ -245,34 +332,45 @@ class SyncEngine(
                 }
                 return FileOutcome.Mismatch(name, verdict.describe())
             }
-            // A final that appeared since the check above (another process, or a crash after an
-            // earlier commit) is never replaced. The waiter's path re-checks it against OPENED.
-            val committed = storage {
-                try {
-                    store.commit(key)
-                    true
-                } catch (_: AlreadyCommitted) {
-                    false
-                }
-            }
-            if (!committed) return storage { adoptExisting(key, meta, sourceDevice, onProgress) }
-            val record = ArchiveRecord(
-                thing = key.thing,
-                name = name,
-                bytes = opened.size,
-                crc32 = opened.crc32,
-                sha256 = sha256,
-                syncedAtEpochMs = clock(),
-                sourceDevice = sourceDevice,
-            )
-            // Index the verified bytes now (rows, time span, …) so History never has to re-open the file.
-            // A file the reader refuses keeps its record with `indexError`. The archive copy is untouched.
-            storage {
-                val indexed = indexer.indexed(record)
-                coordinator.withThing(key.thing) { index.put(indexed) }
-            }
-            return FileOutcome.Synced(name, opened.size, sha256)
+            return commitVerified(key, meta, sha256, sourceDevice, onProgress)
         }
+    }
+
+    /** Commits the partial of [key], whose bytes were just checked against [meta], and records it. */
+    private suspend fun commitVerified(
+        key: ArchiveKey,
+        meta: PartialMeta,
+        sha256: String,
+        sourceDevice: String,
+        onProgress: (FileProgress) -> Unit,
+    ): FileOutcome {
+        // A final that appeared since [key] was checked (another process, or a crash after an
+        // earlier commit) is never replaced. The waiter's path re-checks it against OPENED.
+        val committed = storage {
+            try {
+                store.commit(key)
+                true
+            } catch (_: AlreadyCommitted) {
+                false
+            }
+        }
+        if (!committed) return storage { adoptExisting(key, meta, sourceDevice, onProgress) }
+        val record = ArchiveRecord(
+            thing = key.thing,
+            name = key.name,
+            bytes = meta.size,
+            crc32 = meta.crc32,
+            sha256 = sha256,
+            syncedAtEpochMs = clock(),
+            sourceDevice = sourceDevice,
+        )
+        // Index the verified bytes now (rows, time span, …) so History never has to re-open the file.
+        // A file the reader refuses keeps its record with `indexError`. The archive copy is untouched.
+        storage {
+            val indexed = indexer.indexed(record)
+            coordinator.withThing(key.thing) { index.put(indexed) }
+        }
+        return FileOutcome.Synced(key.name, meta.size, sha256)
     }
 
     /**

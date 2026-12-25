@@ -22,6 +22,7 @@ flowchart TB
     NT[":core:net<br/>HTTP range source, block cache"]
     AR[":core:archive<br/>layout, verifier, records, store ports"]
     SY[":core:sync<br/>LinkSession, DeviceSession, SyncEngine, ArchiveCollector, CollectionController"]
+    US[":core:usb<br/>serial console port, read only client, SerialCollector"]
     HI[":core:history<br/>metrics from board templates, file index, tiers, daily Parquet, calendar windows"]
     TP[":core:templates<br/>served board templates, footer href fetch"]
     DB[":core:database<br/>Room KMP AppDatabase, DAOs, migrations"]
@@ -56,6 +57,7 @@ flowchart TB
   NT --> PQ & ST
   AR --> PQ & PR & ST
   SY --> AR & PR
+  US --> SY
   HI --> AR & MO & PQ & PR
   TP --> HI & SY & NT
   DB --> AR & HI & SY
@@ -105,6 +107,10 @@ family and Thing kind once, and each app entry point (`ThingModule` on Android, 
 iOS) calls `AppFamilies.launch`. Core
 modules use `AirFamily` in their tests only, as the real fixture of the air boards. `CoreStaysAirFreeTest`
 in `:family:air` fails the gate when a production source under `core/` names an air term.
+
+`:core:usb` reads files over a sensor's serial console and hands them to `ArchiveCollector`
+([transports](transports.md#usb-serial-console)). No app module depends on it yet, since no platform
+opens a serial port.
 
 `:core:history` exposes `:core:model`, `:core:parquet`, `:core:protocol` and `:core:archive` as `api`.
 Its production code depends on neither `:core:sync` nor `:core:net`. It takes the writer gates as
