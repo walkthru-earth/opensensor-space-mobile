@@ -47,6 +47,30 @@ internal object ZstdFrames {
         return block(2, bytes(header, header ushr 8, header ushr 16) + table + streams + bytes(0))
     }
 
+    /** Literals "abcdefghi", then one 3 byte match at repeat offset [n], 1 to 3. A new frame starts them at 1, 4 and 8. */
+    private fun repeatOffset(n: Int): ByteArray =
+        block(2, bytes(9 shl 3) + "abcdefghi".encodeToByteArray() + bytes(1, 0x54, 9, if (n == 1) 0 else 1, 0, if (n == 1) 1 else n))
+
+    /** Literals "ab" and a match at offset 2, which leaves the repeat offsets at 2, 1 and 4. */
+    private val MOVED_OFFSETS = frame(block(2, bytes(2 shl 3, 'a'.code, 'b'.code, 1, 0x54, 2, 2, 0, 0b101)))
+
+    /** One sequence whose match lengths have the table description [table]. */
+    private fun matchLengths(table: ByteArray): ByteArray = frame(block(2, bytes(0x08, 'a'.code, 1, 0x58, 1, 2) + table))
+
+    /** An FSE table of 512 states and more than 53 symbols, the number of match length codes. */
+    private val TOO_MANY_SYMBOLS = (
+        "2440800001020404040404040404040404040404040404040404040404040404040404040404040404040404040404040404" +
+            "0404040404040400"
+        ).hexToByteArray()
+
+    /** An FSE table of 512 states that starts with a run of more than 53 unused symbols. */
+    private val TOO_MANY_UNUSED = bytes(0x14, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)
+
+    /** Huffman literals of 200,000 bytes in four streams, more than any block may hold. */
+    private fun hugeLiterals(): ByteArray = (14L or (200_000L shl 4) or (12L shl 22)).let { header ->
+        block(2, ByteArray(5) { (header shr (8 * it)).toByte() } + TWO_SYMBOLS + fourStreams(1, 1) + bytes(0))
+    }
+
     /** Symbols 0 and 1 with weight 1 each, one bit per literal. The second weight is implied. */
     val TWO_SYMBOLS = bytes(128, 0x10)
 
@@ -101,6 +125,16 @@ internal object ZstdFrames {
         Valid("the fewest literals for four streams", frame(huffman(6, TWO_SYMBOLS, fourStreams(2, 0), four = true)), ByteArray(6)),
         Valid("overlapping match", frame(match(1)), "aaaa".encodeToByteArray()),
         Valid("two frames", RAW_HELLO + TEXT_120, HELLO + text(120)),
+        Valid("repeat offset 1 in two frames", MOVED_OFFSETS + frame(repeatOffset(1)), "ababaabcdefghiiii".encodeToByteArray()),
+        Valid("repeat offset 2 in two frames", MOVED_OFFSETS + frame(repeatOffset(2)), "ababaabcdefghifgh".encodeToByteArray()),
+        Valid("repeat offset 3 in two frames", MOVED_OFFSETS + frame(repeatOffset(3)), "ababaabcdefghibcd".encodeToByteArray()),
+        Valid(
+            "32,600 sequences",
+            // The count is 0x7F00 and two more bytes. Every match has offset 1, two zero bits each, and 3 bytes.
+            frame(block(0, bytes('a'.code), last = false), block(2, bytes(0, 255, 88, 0, 0x54, 0, 2, 0) + ByteArray(8_150) + bytes(1))),
+            ByteArray(97_801) { 'a'.code.toByte() },
+        ),
+        Valid("the longest match code", frame(block(2, bytes(0x08, 'a'.code, 1, 0x54, 1, 2, 52, 5, 0, 4))), ByteArray(65_545) { 'a'.code.toByte() }),
         Valid("skippable frames around a frame", SKIPPABLE + RAW_HELLO + SKIPPABLE, HELLO),
         Valid("a block as large as the window", frame(block(1, bytes(7), size = 1024), window = 0), ByteArray(1024) { 7 }),
     )
@@ -121,12 +155,27 @@ internal object ZstdFrames {
         Refused("offset into the frame before", RAW_HELLO + frame(match(2)), 14, "reaches before the frame"),
         Refused("Huffman table that does not exist", frame(block(2, bytes(0x13, 0x40, 0, 2, 0))), 1, "Huffman table that does not exist"),
         Refused("sequence table that does not exist", frame(block(2, bytes(0x08, 'a'.code, 1, 0xFC, 4))), 4, "table that does not exist"),
+        Refused("Huffman table of the frame before", TEXT_120 + frame(block(2, bytes(0x13, 0x40, 0, 2, 0))), 121, "Huffman table that does not exist"),
+        Refused("literal length table of the frame before", TEXT_120 + frame(block(2, bytes(0x08, 'a'.code, 1, 0xC0, 4))), 124, "table that does not exist"),
+        Refused("offset table of the frame before", TEXT_120 + frame(block(2, bytes(0x08, 'a'.code, 1, 0x30, 4))), 124, "table that does not exist"),
+        Refused("match length table of the frame before", TEXT_120 + frame(block(2, bytes(0x08, 'a'.code, 1, 0x0C, 4))), 124, "table that does not exist"),
+        Refused("data after a block without sequences", frame(block(2, bytes(0x08, 'a'.code, 0, 0))), 1, "data after a block without sequences"),
+        Refused("a weight table with a 12", "28b52ffd00387500004280020801f3083abde99e01ab00".hexToByteArray(), 4, "FSE table has more than 12 symbols"),
+        Refused("a table with too many symbols", matchLengths(TOO_MANY_SYMBOLS), 4, "FSE table has more than 53 symbols"),
+        Refused("a table with too many unused symbols", matchLengths(TOO_MANY_UNUSED), 4, "FSE table has more than 53 symbols"),
+        Refused("Huffman literals over the block", frame(hugeLiterals()), 200_000, "literals of 200000 bytes"),
         Refused("Huffman weights without a 1", frame(huffman(4, NO_WEIGHT_ONE, bytes(0b10110))), 4, "no weight of 1"),
         Refused("too many Huffman weights", frame(huffman(4, ENDLESS_WEIGHTS, bytes(0b10110))), 4, "too many Huffman weights"),
         Refused("too few literals for four streams", frame(huffman(4, TWO_SYMBOLS, fourStreams(1, 1), four = true)), 4, "too few literals"),
         Refused("Huffman stream longer than its literals", frame(huffman(3, TWO_SYMBOLS, bytes(0b10110))), 3, "does not end where its literals do"),
         Refused("RLE bomb", frame(*Array(1000) { block(1, bytes(7), size = 131072, last = it == 999) }), 100, "overruns the page"),
         Refused("RLE literals bomb", frame(block(2, bytes(0x0D, 0, 0x20, 7, 0))), 100, "literals of 131072 bytes overrun"),
+    )
+
+    /** Frames libzstd reads although RFC 8878 rules them out. They are refused here. */
+    val STRICTER: List<Refused> = listOf(
+        // Three weights of 11, then 10 down to 1, and an implied 1. Section 4.2.1 allows codes of 11 bits.
+        Refused("Huffman codes of 12 bits", frame(huffman(4, bytes(140, 0xBB, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10), bytes(0x55, 1))), 4, "Huffman codes of 12 bits"),
     )
 
     private const val MAGIC = -0x2D04AD8

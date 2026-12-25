@@ -161,7 +161,8 @@ smaller, and literals that do not fit the page are refused before they are store
 literals of one block, at most 128 KiB, and small tables. Dictionaries are refused, and a content checksum
 is verified when the frame carries one. `ZstdTest` covers each block type, table mode and refusal on both
 platforms. `ZstdOracleTest` (`jvmTest`) compares valid, mutated and hostile frames with libzstd through
-`zstd-jni`, which only the JVM tests link. A mutant that decodes must decode in libzstd to the same bytes.
+`zstd-jni`, which only the JVM tests link. It fails on a mutant that
+decodes here but is refused by libzstd or gives other bytes there.
 
 ## Writer (`ParquetWriter`), the mirror of the reader
 

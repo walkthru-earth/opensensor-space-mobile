@@ -7,7 +7,8 @@ package space.opensensor.data.history.parquet
  * [ParquetFormatException]. Dictionaries are refused by name. A content checksum is verified when the frame
  * carries one.
  *
- * What decodes here also decodes in libzstd, to the same bytes (`ZstdOracleTest`). Like libzstd with a whole
+ * `ZstdOracleTest` compares it with libzstd on random and mutated frames, and fails on one that decodes here
+ * but is refused there or gives other bytes. Like libzstd with a whole
  * output buffer, a match may reach back past the declared window as long as it stays inside the frame.
  * libzstd is laxer with some corrupt Huffman data, such as a stream with bits left after its last literal,
  * which RFC 8878 calls corrupt. That is refused here.
@@ -405,7 +406,8 @@ private class ZstdDecoder(private val src: ByteArray, private var ip: Int, priva
             need(header, limit, "Huffman weights")
             val stop = ip + header
             val table = FseTable(6)
-            readFse(table, stop, 12, 6)
+            // Weights end at 11, the longest code. libzstd refuses a table that names more.
+            readFse(table, stop, 11, 6)
             val b = bits.reset(ip, stop)
             var s1 = b.read(table.log)
             var s2 = b.read(table.log)

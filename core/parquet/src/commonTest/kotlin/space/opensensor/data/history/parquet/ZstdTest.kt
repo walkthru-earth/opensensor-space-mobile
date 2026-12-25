@@ -28,7 +28,7 @@ class ZstdTest {
 
     @Test
     fun `a corrupt or unsupported frame is refused for its own reason`() {
-        for (r in ZstdFrames.REFUSED) {
+        for (r in ZstdFrames.REFUSED + ZstdFrames.STRICTER) {
             val e = assertFailsWith<ParquetFormatException>(r.name) { decode(r.frame, r.size) }
             assertTrue("${r.name}: ${e.message}", e.message!!.contains(r.reason))
         }
@@ -38,7 +38,7 @@ class ZstdTest {
     fun `a frame cut anywhere is refused`() {
         for (v in ZstdFrames.VALID) {
             // Cut inside the last frame, since whole frames before it stay valid on their own.
-            if (v.name in listOf("two frames", "skippable frames around a frame")) continue
+            if ("frames" in v.name) continue
             // No bytes at all are a valid way to hold no bytes.
             for (length in 1 until v.frame.size) {
                 assertFailsWith<ParquetFormatException>("${v.name} cut at $length") { decode(v.frame.copyOf(length), v.expected.size) }

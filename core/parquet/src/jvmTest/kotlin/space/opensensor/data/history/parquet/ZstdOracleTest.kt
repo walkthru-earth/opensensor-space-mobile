@@ -85,6 +85,7 @@ class ZstdOracleTest {
     fun `libzstd gives the same answer to every known frame`() {
         for (v in ZstdFrames.VALID) assertArrayEquals(v.name, v.expected, checkNotNull(oracle(v.frame, v.expected.size)) { v.name })
         for (r in ZstdFrames.REFUSED) assertNull(r.name, oracle(r.frame, r.size))
+        for (r in ZstdFrames.STRICTER) assertNotNull(r.name, oracle(r.frame, r.size))
     }
 
     @Test
@@ -117,7 +118,7 @@ class ZstdOracleTest {
     /**
      * A mutant that decodes here must decode in libzstd to the same bytes, and nothing but a
      * [ParquetFormatException] may leave the decoder. The other way round, libzstd may read a mutant that is
-     * refused here only for one of the [STRICTER] reasons, all of them corrupt by RFC 8878.
+     * refused here only for one of the [STRICTER] reasons, all of them against RFC 8878.
      */
     @Test
     fun `a mutated frame gets the answer libzstd gives`() {
@@ -194,7 +195,7 @@ class ZstdOracleTest {
     }
 
     private companion object {
-        val STRICTER = listOf("Huffman stream does not end where its literals do", "bit stream without an end mark", "FSE table has more than")
+        val STRICTER = listOf("Huffman stream does not end where its literals do", "bit stream without an end mark", "FSE table has more than", "Huffman codes of")
 
         const val MUTATED_FRAMES = 1_000
         const val MUTANTS_PER_FRAME = 200
