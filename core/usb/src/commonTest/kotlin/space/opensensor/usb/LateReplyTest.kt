@@ -140,4 +140,95 @@ class LateReplyTest {
         }
         assertEquals(2, console.commands.count { it == "parquet status" })
     }
+
+    /** Three files, so the rest of a listing is still a plausible one. */
+    private fun threeFiles() = FakeConsole().also { it.files += FakeConsole.BoardFile("data_1030.parquet", FakeConsole.parquet(7, 500)) }
+
+    @Test
+    fun aLateStatusAnswerDuringAListingIsNoProof() = runTest {
+        val console = threeFiles()
+        console.answerInOrder(backgroundScope) { command, time, line ->
+            when {
+                // The first answer comes after the client asked again, the second while the listing runs.
+                command == "parquet status" && time == 1 -> delay(35.seconds)
+                command == "parquet list" && time == 1 && line == 1 -> delay(45.seconds)
+            }
+        }
+        on(console) { client -> assertEquals(console.names(), client.list().files.map { it.name }) }
+        assertEquals(2, console.commands.count { it == "parquet list" })
+    }
+
+    @Test
+    fun aLateStatusAnswerBeforeAGetIsNoProofForIt() = runTest {
+        val console = FakeConsole()
+        val good = console.files.first()
+        console.answerInOrder(backgroundScope) { command, time, _ ->
+            when {
+                command == "parquet status" && time <= 2 -> delay(35.seconds)
+                "gone" in command -> delay(5.seconds)
+            }
+        }
+        on(console) { client ->
+            assertEquals(ProtocolError.OPEN_FAILED, assertIs<WholeRead.Refused>(client.get("gone.parquet")).error)
+            assertContentEquals(good.bytes, assertIs<WholeRead.Bytes>(client.get(good.name)).bytes)
+        }
+    }
+
+    @Test
+    fun aLostStatusAnswerDoesNotEndTheRunOfAHealthyBoard() = runTest {
+        // Lost before the listing was asked, and lost after it.
+        for (lost in listOf(setOf(1), setOf(2), setOf(1, 4))) {
+            val console = threeFiles()
+            console.answer = { command, time -> if (command == "parquet status" && time in lost) "" else null }
+            console.answerInOrder(backgroundScope) { command, time, line -> if (command == "parquet list" && time == 1 && line == 1) delay(45.seconds) }
+            on(console, SerialLimits(attempts = 4)) { client -> assertEquals(console.names(), client.list().files.map { it.name }, "lost $lost") }
+        }
+    }
+
+    @Test
+    fun aRestartInTheMiddleOfAListingIsNotItsEnd() = runTest {
+        for (runsAgain in listOf(false, true)) {
+            val console = threeFiles()
+            console.answer = { command, time ->
+                when {
+                    // An answer lost before the listing was asked.
+                    command == "parquet status" && time == 1 -> ""
+                    // The board starts again. A command it had not read yet runs after that.
+                    command == "parquet list" && time == 1 ->
+                        console.reply(command).substringBefore("\n") + "\n" + FakeConsole.BOOT + if (runsAgain) console.reply(command) else ""
+                    else -> null
+                }
+            }
+            console.answerInOrder(backgroundScope) { command, _, _ -> if (command == "parquet list") delay(2.seconds) }
+            on(console) { client -> assertEquals(console.names(), client.list().files.map { it.name }) }
+        }
+    }
+
+    @Test
+    fun aRefusedLineProvesNothingAboutTheOnesBefore() = runTest {
+        val console = FakeConsole()
+        val good = console.files.first()
+        // The refusal of the first get comes while the client waits for a status, and the answer to the
+        // status after that comes while the second get runs.
+        console.answerTo("parquet get gone") { _, time -> if (time == 1) "PARQUET ERROR operation=command reason=unknown-command\n" else null }
+        console.answerInOrder(backgroundScope) { command, time, _ ->
+            when {
+                command == "parquet status" && time == 3 -> delay(35.seconds)
+                "gone" in command -> delay(if (time == 1) 35.seconds else 5.seconds)
+            }
+        }
+        on(console, SerialLimits(attempts = 6)) { client ->
+            assertEquals(ProtocolError.OPEN_FAILED, assertIs<WholeRead.Refused>(client.get("gone.parquet")).error)
+            assertContentEquals(good.bytes, assertIs<WholeRead.Bytes>(client.get(good.name)).bytes)
+        }
+    }
+
+    @Test
+    fun aBoardThatNeverProvesTheEndTimesOutInsteadOfClaimingAListing() = runTest {
+        val console = threeFiles()
+        console.answer = { command, time -> if (command == "parquet status" && time > 1) "" else null }
+        console.answerInOrder(backgroundScope) { command, time, line -> if (command == "parquet list" && time == 1 && line == 1) delay(45.seconds) }
+        val thrown = assertFailsWith<LinkClosedException> { on(console) { it.list() } }
+        assertIs<DisconnectCause.Timeout>(thrown.disconnectCause)
+    }
 }

@@ -58,8 +58,9 @@ class SerialListing(val files: List<Frame.File>, val damagedLines: Int)
  * - A damaged file is read to its end and then asked again. A command can be repeated freely, since
  *   every one of them only reads.
  * - The board answers in order but does not say which command an answer belongs to. So after a command
- *   whose end was not seen, and for a new session, `parquet status` goes first. Its answer proves that
- *   everything before it is done, and what comes after it is new. Without that proof the run ends.
+ *   whose end was not seen, and for a new session, `parquet status` goes first. The answer to a status sent
+ *   after a command proves that the command is done. Answers that can belong to an earlier status are
+ *   skipped. Without that proof the run ends.
  * - A busy board is asked again after a pause and then ends the run as [DisconnectCause.Busy]. A lost
  *   cable, a silent board and a refused command end it as a [LinkClosedException] too.
  * - No message, outcome or exception holds text the board printed, except checked file names.
@@ -83,8 +84,14 @@ class SerialArchiveClient private constructor(
     /** A command other than `parquet status` was sent and its end was not seen. */
     private var unfinished = false
 
-    /** Status commands whose answer was not seen. */
+    /**
+     * Status commands whose answer was not seen. It may count one whose answer is lost, which costs one
+     * more question. It never counts too few, since a late answer would then pass as proof.
+     */
     private var statusOwed = 0
+
+    /** Those of [statusOwed] sent before the [unfinished] command. Their answers prove nothing about it. */
+    private var owedBefore = 0
 
     /** Asks which Thing and which board template is on the cable. */
     suspend fun identify(): SerialIdentity = oneCommand.withLock {
@@ -103,9 +110,15 @@ class SerialArchiveClient private constructor(
             when (val reply = answers.next()) {
                 null -> return Attempt.Silent
                 is SerialReply.Status -> status = reply
+                SerialReply.StatusCut -> Unit
                 SerialReply.Restarted -> return Attempt.Damaged
-                else -> commandFailure(reply, SerialCommand.Status)?.let { return it }
+                else -> {
+                    commandFailure(reply)?.let { return it }
+                    continue
+                }
             }
+            // That answer may be an earlier one, and the one waited for may be lost, so ask again.
+            if (!settled) send(SerialCommand.Status)
         }
         return status?.let { Attempt.Done(it) } ?: Attempt.Damaged
     }
@@ -122,7 +135,7 @@ class SerialArchiveClient private constructor(
                     return begin?.let { Attempt.Done(it) } ?: Attempt.Damaged
                 }
                 SerialReply.Restarted -> return Attempt.Damaged
-                else -> commandFailure(reply, SerialCommand.Schema)?.let { return it }
+                else -> commandFailure(reply)?.let { return it }
             }
         }
     }
@@ -157,7 +170,7 @@ class SerialArchiveClient private constructor(
                     finished()
                     return Attempt.Busy
                 }
-                else -> commandFailure(reply, SerialCommand.ListFiles)?.let { return it }
+                else -> commandFailure(reply)?.let { return it }
             }
         }
     }
@@ -210,7 +223,7 @@ class SerialArchiveClient private constructor(
                     finished()
                     return getFailure(reply.reason, open != null)
                 }
-                else -> commandFailure(reply, command)?.let { return it }
+                else -> commandFailure(reply)?.let { return it }
             }
         }
     }
@@ -247,13 +260,12 @@ class SerialArchiveClient private constructor(
     }
 
     /**
-     * A refusal of the line of [command] itself. The board answers "unknown" when text another program
-     * left without a newline stood before it, and that text is gone afterwards, so it is sent again.
+     * A refusal of a command line itself. The board answers "unknown" when text another program left
+     * without a newline stood before it, and that text is gone afterwards, so it is sent again. It does
+     * not say which line it refused, so it settles nothing.
      */
-    private fun commandFailure(reply: SerialReply, command: SerialCommand): Attempt.Failure? {
+    private fun commandFailure(reply: SerialReply): Attempt.Failure? {
         if (reply !is SerialReply.Failed || reply.operation != SerialReply.Operation.COMMAND) return null
-        // A refused status proves nothing about the commands before it.
-        if (command == SerialCommand.Status) statusOwed = maxOf(0, statusOwed - 1) else finished()
         return if (reply.reason == SerialReply.Reason.TOO_LONG_OR_BUSY) Attempt.Busy else Attempt.Unknown
     }
 
@@ -298,10 +310,12 @@ class SerialArchiveClient private constructor(
         return null
     }
 
-    /** The end of the running command was seen. */
+    /** The end of the running command was seen, so every status sent before it is answered or lost too. */
     private fun finished() {
         settled = true
         unfinished = false
+        statusOwed = 0
+        owedBefore = 0
     }
 
     /** Keeps [settled] with what [reply] proves, whichever command reads it. */
@@ -309,14 +323,15 @@ class SerialArchiveClient private constructor(
         when (reply) {
             is SerialReply.Status, SerialReply.StatusCut -> {
                 statusOwed = maxOf(0, statusOwed - 1)
-                // With a command unfinished, only the answer to the last status comes after its end.
-                if (statusOwed == 0 || !unfinished) finished()
+                if (unfinished && owedBefore > 0) {
+                    owedBefore--
+                } else {
+                    settled = true
+                    unfinished = false
+                }
             }
             // The board forgot its commands, but one it had not read yet may still run.
-            SerialReply.Restarted -> {
-                statusOwed = 0
-                settled = false
-            }
+            SerialReply.Restarted -> settled = false
             else -> Unit
         }
     }
@@ -324,7 +339,12 @@ class SerialArchiveClient private constructor(
     /** Writes [command], the one place this client writes. */
     private suspend fun send(command: SerialCommand) {
         settled = false
-        if (command == SerialCommand.Status) statusOwed++ else unfinished = true
+        if (command == SerialCommand.Status) {
+            statusOwed++
+        } else {
+            unfinished = true
+            owedBefore = statusOwed
+        }
         val written = try {
             calls.bounded(limits.port) { port.write(command.encode()) }
         } catch (_: Exception) {

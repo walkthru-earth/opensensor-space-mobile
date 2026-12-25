@@ -333,9 +333,11 @@ formats. No board, cable or browser has run this code, so it is not hardware pro
 **Late answers.** One task of the board answers the commands in order, but an answer does not say which
 command it belongs to. The rest of a listing the client gave up on would read as a whole new one, and a
 late `PARQUET ERROR operation=get` as the refusal of the next file. So after a command whose end was not
-seen, and at the start of a session, the client sends `parquet status` first. Its answer proves that
-everything before it is done. Without that answer the run ends as a timeout and nothing is reported as
-complete (`LateReplyTest`).
+seen, and at the start of a session, the client sends `parquet status` first. The answer to a status
+sent after a command proves that the command is done. Status answers look alike too, so the client
+counts the ones still owed when it sends a command, skips that many and asks again for each. A lost
+answer costs one more question. Without the proof the run ends and no listing is returned
+(`LateReplyTest`).
 
 **The stream can hold secrets.** Another program or a person can type a PIN or a Wi-Fi password there,
 so no exception, outcome or log line quotes it. `SerialCommandTest` reads every byte written to the
@@ -344,7 +346,7 @@ port and fails when one is outside the read only list, also when the board lists
 **Which sensor it is.** `parquet status` prints the full Thing id, the one BLE INFO and the file paths
 carry, so a file saved over the cable and one saved over Bluetooth have the same (thing, name).
 `parquet schema` prints the dictionary and template digests `TemplateIndex.resolve` needs. A client that
-cannot read a whole Thing id stops, and it never takes the id from a file name. Four things are open.
+cannot read a whole Thing id stops, and it never takes the id from a file name. Six things are open.
 
 - The console does not print the hardware id (`dev`), the firmware version or the protocol version, so
   `DeviceContinuityPolicy` and the firmware minimum cannot run on this link. Records say `usb` as their
@@ -352,6 +354,10 @@ cannot read a whole Thing id stops, and it never takes the id from a file name. 
 - The firmware calls both replies text for people. Their format is not part of its written contract.
 - `PARQUET LIST END` has no file count. A lost line cannot be told from a missing file, so a listing
   never proves that a file is gone, and a later run finds the file a lost line hid.
+- A status answer still owed to an earlier session, such as a page that was reloaded, cannot be told
+  from the first one of a new session.
+- The free space check counts the listed sizes as they are, as for Bluetooth and Wi-Fi, so one absurd
+  size can end a run for lack of space.
 - `parquet get` has no offset and no abort, and it gives the CRC-32 last. A lost cable starts the file
   again.
 
