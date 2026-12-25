@@ -96,7 +96,7 @@ fun Preferences.toAppPrefs(): AppPrefs {
  * sensors stay off until the person turns them on, since the lost choice may have been off. A file of zero
  * bytes is not damaged, removing the last value leaves one, so it reads as the defaults.
  * [migrations] run once before the first read (iOS imports its old UserDefaults values this way).
- * For Android and iOS only, the browser has `webSettingsRepository`.
+ * For Android and iOS only, the browser has `openWebSettings`.
  */
 fun createSettingsDataStore(
     absolutePath: String,

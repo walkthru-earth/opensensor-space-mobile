@@ -111,8 +111,10 @@ Rules that hold across modules.
   `ioDispatcher` of `:core:storage`, never on `Dispatchers.IO`, which has no browser version. A test that
   blocks a thread lives in `core/sync/src/threadedTest`, which the JVM and iOS run. In the browser
   `AtomicFiles`, `StorageTree`, `BlockStore` files and `LocalFile` live in `MemoryFiles`, so they are gone
-  when the tab closes. Only settings last (`webSettingsRepository`, `localStorage`). SHA-256 and gzip are
+  when the tab closes. Only settings last (`openWebSettings`, `localStorage`). SHA-256 and gzip are
   the Kotlin `PortableSha256` and `PortableGzip`, which the JVM and iOS tests hold to the platform's own.
+  A JavaScript error arrives as `JsException`, which is no `Exception`, so shared `catch` blocks miss it. Every
+  call in `wasmJsMain` that can throw turns it into the exception type the phones throw.
 - `:core:archive` loads the named time zones for every browser program (`TimeZones.web.kt`). Without them
   `TimeZone.of("Asia/Kolkata")` throws there. `LaunchCheck` is not strict in the browser until the app sets it.
 - Module build files apply a convention plugin from `../build-logic/`, `opensensor.kmp.library`, or
