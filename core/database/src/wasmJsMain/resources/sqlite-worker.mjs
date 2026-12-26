@@ -5,7 +5,8 @@
 // needs no COOP and COEP headers, which GitHub Pages cannot send. It keeps its files to itself, so a second tab gets
 // SQLITE_BUSY until the first one closes.
 //
-// Nothing here may delete or empty a database. The package does so by itself in two cases, a pool that fails to start
+// Nothing here may delete or empty a database. A person who deletes everything does it through opfs-worker.js, after this
+// worker ended. The package does so by itself in two cases, a pool that fails to start
 // and a file whose header lost its name. files() and refuseUnnamed() stop both.
 //
 // Each message has an id and a cmd, and gets one answer with the same id. An integer crosses as a BigInt both ways,
@@ -14,6 +15,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 
 const DIRECTORY = "opensensor-db";
 const SQLITE_BUSY = 5;
+const SQLITE_NOMEM = 7;
 const SQLITE_CORRUPT = 11;
 const SQLITE_FULL = 13;
 /** SQLITE_IOERR and SQLITE_CANTOPEN, which SQLite gives for any error of a file, a full storage too. */
@@ -29,6 +31,8 @@ globalThis.sqlite3ApiConfig = { disable: { vfs: { kvvfs: true, opfs: true, "opfs
 let sqlite;
 let pool;
 let last = 0;
+/** Whether the page heard that the program is here, so a silence from then on is no slow download. */
+let said = false;
 const databases = new Map();
 const statements = new Map();
 
@@ -110,7 +114,12 @@ async function whenFree(wait, open) {
 const commands = {
     async open({ file, onlyExisting, wait }) {
         // The texts SQLite gives a failed download differ by browser. SqliteWorker.kt knows this one.
-        sqlite ??= await sqlite3InitModule().catch(() => { throw new Error("the database program did not load"); });
+        sqlite ??= await sqlite3InitModule().catch((e) => {
+            // The browser throws a RangeError when it has no memory for the program. The package may pass on only its text.
+            throw /RangeError|memory/i.test(String(e)) ? Object.assign(new Error("out of memory"), { resultCode: SQLITE_NOMEM }) : new Error("the database program did not load");
+        });
+        if (!said) postMessage({ id: 0 });
+        said = true;
         let database;
         if (file === ":memory:") {
             database = new sqlite.oo1.DB(file, "c");

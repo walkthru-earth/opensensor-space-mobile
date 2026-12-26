@@ -29,12 +29,14 @@ onmessage = ({ data }) => {
 
 const OPS = {
   /** Takes the lock, opens the folder and sweeps it. The answer is ready, in-use or refused, or an error that may pass. */
-  async open({ name, wait, partials, note, before }) {
+  async open({ name, database, wait, partials, note, before }) {
     const file = globalThis.FileSystemFileHandle && FileSystemFileHandle.prototype;
     if (!navigator.locks || !navigator.storage || !navigator.storage.getDirectory || !file || !file.createSyncAccessHandle || !file.move) return 'refused';
     folder = name;
     try {
       if (!await owns(name, wait)) return 'in-use';
+      // A deletion of everything that was cut short ends here, before anybody can read what is left.
+      if ((await deletions(await orMake(deletionsFile))).includes(EVERYTHING)) await emptyAll(database);
       root = await openRoot();
     } catch (error) {
       if (REFUSALS.includes(error.name)) return 'refused';
@@ -139,6 +141,43 @@ const OPS = {
     }
   },
 
+  /**
+   * Removes whole folders. The name of the deletion is noted first and stays, so one that was cut short is known. False when
+   * it cannot be noted, and then nothing was removed.
+   */
+  async removeFolders({ name: deletion, paths }) {
+    if (!await note((names) => [...names, deletion])) return false;
+    for (const path of paths) {
+      for (const open of [...writers.values()]) if (open.path.startsWith(`${path}/`)) release(open.path);
+      const parts = path.split('/');
+      const name = parts.pop();
+      const parent = await folderAt(parts);
+      if (parent) await removeFolder(parent, name);
+    }
+    return true;
+  },
+
+  /** The deletions that began and were not ended. */
+  async deletions() {
+    return deletions(await deletionsFile());
+  },
+
+  async endDeletion({ name }) {
+    if (!await note((names) => names.filter((it) => it !== name))) throw new DOMException('', 'NotReadableError');
+  },
+
+  /**
+   * Removes everything, the folder of the database too. Its worker has ended before. The next open goes on when this is cut
+   * short. False when it cannot be noted, and then nothing was removed.
+   */
+  async removeEverything({ database }) {
+    if (!await note((names) => [...names, EVERYTHING])) return false;
+    for (const open of [...writers.values()]) release(open.path);
+    await emptyAll(database);
+    root = await openRoot();
+    return true;
+  },
+
   /** Every file below a folder, as "<size> <path from there>". */
   async list({ path }) {
     const found = [];
@@ -148,11 +187,7 @@ const OPS = {
         else found.push(`${(await entry.getFile()).size} ${before}${name}`);
       }
     };
-    const dir = await orNull(async () => {
-      let at = root;
-      for (const part of path.split('/')) at = await at.getDirectoryHandle(part);
-      return at;
-    });
+    const dir = await folderAt(path.split('/'));
     if (dir) await walk(dir, '');
     return found;
   },
@@ -185,6 +220,70 @@ async function sweep(partials, note, before) {
     // The note goes last, so a sweep cut short is finished by the next one.
     if (written !== undefined) await remove(partial).then(() => remove(path)).catch(() => {});
     else if (!await fileAt(partial).catch(() => true)) await remove(path).catch(() => {});
+  }
+}
+
+/** The name of a deletion of everything. No sensor has it. */
+const EVERYTHING = '*';
+
+/**
+ * The file with the names of the deletions that began, one in each line and then zeros. It lies beside the folder and always has
+ * this size. A browser whose storage is full makes no file any more, not even an empty one, but it still changes the bytes of one.
+ */
+const DELETIONS_SIZE = 4096;
+
+const deletionsFile = async (options) => {
+  const home = await navigator.storage.getDirectory();
+  return orNull(() => home.getFileHandle(`${folder}-deletions`, options));
+};
+
+/** The file, made when it is missing. Without room it stays missing, and only a deletion needs it. */
+const orMake = async (find) => await find() || find({ create: true }).then((file) => writeDeletions(file, []).then(() => file)).catch(() => null);
+
+async function deletions(file) {
+  return file ? (await (await file.getFile()).text()).split('\0')[0].split('\n').filter(Boolean) : [];
+}
+
+async function writeDeletions(file, names) {
+  const bytes = new Uint8Array(DELETIONS_SIZE);
+  if (new TextEncoder().encodeInto(names.join('\n'), bytes).read < names.join('\n').length) throw new DOMException('', 'QuotaExceededError');
+  const handle = await file.createSyncAccessHandle();
+  try {
+    writeAll(handle, bytes, 0);
+    handle.flush();
+  } finally {
+    handle.close();
+  }
+}
+
+/** Changes the noted deletions and answers whether that is stored. */
+async function note(change) {
+  try {
+    const file = await orMake(deletionsFile);
+    await writeDeletions(file, [...new Set(change(await deletions(file)))]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The archive goes before the database. The names of single sensors have no meaning afterwards. */
+async function emptyAll(database) {
+  const home = await navigator.storage.getDirectory();
+  await removeFolder(home, folder);
+  await removeFolder(home, database);
+  if (!await note(() => [])) throw new DOMException('', 'NotReadableError');
+}
+
+/** Chrome refuses while a file in the folder is open, and frees the files of a worker that ended a moment later. */
+async function removeFolder(parent, name) {
+  for (const end = Date.now() + 5000; ;) {
+    try {
+      return await orNull(() => parent.removeEntry(name, { recursive: true }));
+    } catch (error) {
+      if (error.name !== 'NoModificationAllowedError' || Date.now() >= end) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 }
 
@@ -256,6 +355,14 @@ async function orNull(find) {
     if (error.name === 'NotFoundError') return null;
     throw error;
   }
+}
+
+function folderAt(parts) {
+  return orNull(async () => {
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    return dir;
+  });
 }
 
 function fileAt(path) {

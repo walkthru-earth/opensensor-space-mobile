@@ -1,0 +1,215 @@
+package space.opensensor.data.local.database
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveLayout
+import space.opensensor.archive.ArchiveRecord
+import space.opensensor.archive.ArchiveStore
+import space.opensensor.archive.OpfsArchiveStore
+import space.opensensor.archive.PartialMeta
+import space.opensensor.archive.PartialWriter
+import space.opensensor.data.archive.RoomArchiveIndex
+import space.opensensor.data.history.HistoryOrchestrator
+import space.opensensor.storage.MemoryFiles
+import space.opensensor.storage.OpfsFiles
+import space.opensensor.storage.StorageException
+import space.opensensor.storage.WebStorageException
+import space.opensensor.storage.WebStorageProblem
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/** How a deletion of a [WebArchiveDeleter] ended. */
+enum class DeleteResult {
+    /** All of it is gone. */
+    DONE,
+
+    /** An import, another write or another deletion runs. Nothing changed. */
+    BUSY,
+
+    /** Another tab has the files. Nothing changed. */
+    IN_USE,
+
+    /**
+     * It was cut short. [WebArchiveDeleter.finish] ends it, and so does the next write or the next page. When it was cut before it
+     * was noted, nothing is gone and nothing goes later.
+     */
+    UNFINISHED,
+
+    /** It could not begin. Nothing changed. */
+    FAILED,
+}
+
+/**
+ * Deletes one sensor or everything from the browser, for a person who asked for it. Make one for each page. Only the web app has
+ * it. The phones have no way to remove a whole sensor, and their archive ports none to remove a file.
+ *
+ * - **Writes and deletions keep apart.** The page gets its [store] and [index] here, and both refuse to add anything outside
+ *   [whileWriting]. A deletion meanwhile is [DeleteResult.BUSY]. It waits for a pass of [history], which begins again by itself.
+ * - **A deletion that was cut short is finished.** It is noted in the browser's storage first and until its end. [OpfsFiles] finishes a
+ *   deletion of everything when it opens. [finish] finishes the one of a sensor, and [whileWriting] calls it too.
+ * - **No "removed" mark stays**, so the same files can be added again.
+ * - **What is gone cannot be read any more**, from the free part of the database either.
+ *
+ * @param derivedRoot where the day files lie in memory, `DerivedStore.root`.
+ * @param history is asked for only when something is deleted, since it is made with [store] and [index].
+ */
+class WebArchiveDeleter(
+    private val files: OpfsFiles,
+    private val database: WebDatabase,
+    private val derivedRoot: String,
+    private val history: () -> HistoryOrchestrator,
+    private val log: (String) -> Unit = {},
+) {
+    val store: ArchiveStore = GuardedStore(OpfsArchiveStore(files))
+    val index: ArchiveIndex = GuardedIndex(RoomArchiveIndex(database.daos.archivedFiles))
+
+    /** Held by a deletion, and for a moment by a write that begins. */
+    private val turn = Mutex()
+    private var writes = 0
+
+    /** Everything was removed, but the new database is not there yet. */
+    private var needsDatabase = false
+
+    /**
+     * Runs [block], which may add recordings, such as an import or the `StorageJanitor`. It waits for a deletion that runs, and
+     * finishes one that was cut short. Throws a [StorageException] and does not run [block] when the files are not open or that
+     * fails, since what [block] adds would go with the rest of the deletion.
+     */
+    suspend fun <T> whileWriting(block: suspend () -> T): T {
+        if (isWriting()) return block()
+        turn.withLock {
+            files.open()
+            if (finishNow() != DeleteResult.DONE) throw StorageException("a deletion is not finished")
+            writes++
+        }
+        try {
+            return withContext(Writing()) { block() }
+        } finally {
+            writes--
+        }
+    }
+
+    /** Ends a deletion that was cut short, [DeleteResult.DONE] also when there is none. Call it once the files are open, before a list is shown. */
+    suspend fun finish(): DeleteResult = alone { finishNow() }
+
+    /** Deletes the recordings of [thing], every row about it and what was derived from them. */
+    suspend fun deleteThing(thing: String): DeleteResult {
+        require(ArchiveLayout.isSafeThing(thing)) { "no name of a sensor" }
+        return alone {
+            open() ?: history().derivePass {
+                // Without its rows the deletion could not end, and a damaged database would leave them for good.
+                if (database.gate.tryOpen()) withContext(NonCancellable) { removeThing(thing) } else DeleteResult.FAILED
+            }
+        }
+    }
+
+    /** Deletes the recordings and the database. The page goes on with the same objects, and its open lists turn empty. */
+    suspend fun deleteEverything(): DeleteResult = alone {
+        open() ?: history().derivePass {
+            withContext(NonCancellable) {
+                var began = true
+                attempt {
+                    database.startAgain {
+                        needsDatabase = true
+                        began = files.removeEverything()
+                    }
+                    needsDatabase = false
+                    MemoryFiles.shared.delete(derivedRoot)
+                }.takeIf { began } ?: DeleteResult.FAILED
+            }
+        }
+    }
+
+    private suspend fun alone(block: suspend () -> DeleteResult): DeleteResult {
+        if (!turn.tryLock()) return DeleteResult.BUSY
+        try {
+            return if (writes > 0) DeleteResult.BUSY else block()
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    /** Opens the files, or says why nothing can be deleted now. */
+    private suspend fun open(): DeleteResult? = try {
+        files.open()
+        null
+    } catch (e: WebStorageException) {
+        if (e.problem == WebStorageProblem.IN_USE) DeleteResult.IN_USE else DeleteResult.FAILED
+    }
+
+    private suspend fun finishNow(): DeleteResult {
+        open()?.let { return it }
+        return attempt {
+            if (needsDatabase) {
+                database.startAgain {}
+                needsDatabase = false
+                MemoryFiles.shared.delete(derivedRoot)
+            }
+            for (thing in files.deletions()) {
+                val result = history().derivePass { withContext(NonCancellable) { removeThing(thing) } }
+                if (result != DeleteResult.DONE) return DeleteResult.UNFINISHED
+            }
+        }
+    }
+
+    /** The files go first, which also makes room for the database to be written anew. */
+    private suspend fun removeThing(thing: String): DeleteResult {
+        var began = true
+        return attempt {
+            began = files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing))
+            if (began) {
+                MemoryFiles.shared.delete("$derivedRoot/$thing")
+                database.removeThing(thing)
+                files.endDeletion(thing)
+            }
+        }.takeIf { began } ?: DeleteResult.FAILED
+    }
+
+    private inline fun attempt(block: () -> Unit): DeleteResult = try {
+        block()
+        DeleteResult.DONE
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("deletion cut short, ${e::class.simpleName}")
+        DeleteResult.UNFINISHED
+    }
+
+    private class Writing : AbstractCoroutineContextElement(Writing) {
+        companion object : CoroutineContext.Key<Writing>
+    }
+
+    private suspend fun isWriting() = currentCoroutineContext()[Writing] != null
+
+    private suspend fun checkWriting() = check(isWriting()) { "a write outside whileWriting" }
+
+    private inner class GuardedStore(private val store: ArchiveStore) : ArchiveStore by store {
+        override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter {
+            checkWriting()
+            return store.openPartial(key, meta)
+        }
+
+        override suspend fun commit(key: ArchiveKey) {
+            checkWriting()
+            store.commit(key)
+        }
+    }
+
+    private inner class GuardedIndex(private val index: ArchiveIndex) : ArchiveIndex by index {
+        override suspend fun put(record: ArchiveRecord) {
+            checkWriting()
+            index.put(record)
+        }
+
+        override suspend fun putIfAbsent(record: ArchiveRecord): Boolean {
+            checkWriting()
+            return index.putIfAbsent(record)
+        }
+    }
+}

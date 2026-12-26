@@ -27,7 +27,7 @@ class OpfsFilesTest {
     private val opened = ArrayList<OpfsFiles>()
 
     private fun tab(url: String = WORKER, silenceMs: Int = 30_000, now: Long = Clock.System.now().toEpochMilliseconds()) =
-        OpfsFiles(url, folder, silenceMs, clock = { now }).also { opened += it }
+        OpfsFiles(url, folder, "$folder-db", silenceMs, clock = { now }).also { opened += it }
 
     private suspend fun OpfsFiles.put(path: String, bytes: ByteArray) {
         val writer = start(path, "$path.meta", "note", keep = false)
@@ -258,6 +258,27 @@ class OpfsFilesTest {
         assertEquals(emptyMap(), files.list("a"))
         files.put("a/p", byteArrayOf(2))
         assertContentEquals(byteArrayOf(2), files.read("a/p"))
+    }
+
+    @Test
+    fun removedFoldersGoWithTheirOpenFilesAndNothingElseDoes() = runTest {
+        val files = tab()
+        files.put("a/one/p", byteArrayOf(1))
+        files.put("a/one-more/p", byteArrayOf(2))
+        val writer = files.start("a/one/open", "a/one/open.meta", "note", keep = false)
+        assertTrue(files.removeFolders("one", "a/one", "no/such/folder"))
+        assertEquals(WebStorageProblem.FAILED, problemOf { writer.write(0, byteArrayOf(1)) })
+        assertEquals(setOf("one-more/p", "one-more/p.meta"), files.list("a").keys)
+        files.close()
+        val next = tab()
+        eventually { assertEquals(listOf("one"), next.deletions()) }
+        next.endDeletion("one")
+        assertEquals(emptyList(), next.deletions())
+        next.start("a/one-more/open", "note", "note", keep = false)
+        assertTrue(next.removeEverything())
+        assertEquals(emptyMap(), next.list("a"))
+        next.put("a/p", byteArrayOf(3))
+        assertContentEquals(byteArrayOf(3), next.read("a/p"))
     }
 
     @Test

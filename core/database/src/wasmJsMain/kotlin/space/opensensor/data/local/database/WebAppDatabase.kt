@@ -2,7 +2,9 @@ package space.opensensor.data.local.database
 
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
+import androidx.room3.immediateTransaction
 import androidx.room3.useReaderConnection
+import androidx.room3.useWriterConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteException
 import androidx.sqlite.async.step
@@ -100,6 +102,51 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
             messages.any { NOT_LOADED in it } -> DatabaseProblem.NOT_LOADED
             // The browser says when it is full, and does not count exactly before.
             else -> problemOf(e, driver.storedVersion(WEB_DATABASE_PATH)) { Long.MAX_VALUE }
+        }
+    }
+
+    /**
+     * Removes every row of [thing] in one transaction, whatever the table, and then writes the file anew without them. SQLite leaves
+     * deleted rows readable in the free part of its pages, older ones of the same sensor too.
+     */
+    internal suspend fun removeThing(thing: String) = gate.write {
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction {
+                for ((table, column) in TABLES) {
+                    usePrepared("DELETE FROM `$table` WHERE `$column` = ?") {
+                        it.bindText(1, thing)
+                        it.step()
+                    }
+                }
+            }
+            connection.usePrepared("VACUUM") { it.step() }
+        }
+    }
+
+    /**
+     * Ends the worker, runs [remove], which removes the file, and makes a new one. Meanwhile every read is busy, and afterwards
+     * the open lists read the new file.
+     */
+    internal suspend fun startAgain(remove: suspend () -> Unit) {
+        driver.isHeld = true
+        try {
+            worker.stop()
+            remove()
+            makeFile()
+        } finally {
+            driver.isHeld = false
+        }
+        if (gate.state.value is DatabaseState.Failed) gate.tryOpen()
+        askAgain()
+    }
+
+    /** Room keeps its one connection for ever, and that one makes no file. So another Room makes it, unless it is there. */
+    private suspend fun makeFile() {
+        val maker = openAppDatabase(WebSqliteDriver(worker))
+        try {
+            maker.useReaderConnection { connection -> connection.usePrepared("SELECT 1 FROM known_device LIMIT 1") { it.step() } }
+        } finally {
+            maker.close()
         }
     }
 

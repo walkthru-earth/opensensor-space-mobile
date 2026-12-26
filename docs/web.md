@@ -92,6 +92,7 @@ that uses the archive has to (#466). It does not see the partials, so the worker
 | A full storage | `FULL`. The files already there stay |
 | Files the browser cleared | A read says that the file is missing, as on a phone. New files can be written |
 | No storage, as in a private window of Firefox | `REFUSED` |
+| A deletion that was cut short | It is finished, the one of everything at the next open and the one of a sensor by `finish` ([Deleting](#deleting)) |
 | Any other fault while it opens | `FAILED`, and the next call tries again. A private window of WebKit says so too, since its error is the one of a passing fault |
 | Another page takes the lock by force | `CLOSED`. The worker ends itself and writes no more |
 | The script does not load | `NOT_LOADED`. A page open for days gets it once deploys removed the folder of its build, until a reload |
@@ -107,6 +108,25 @@ both would write.
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)
 after 7 days of use without a visit, as it does everything a script stored, unless the site is on the Home Screen. `askToKeepStorage` asks the browser not to.
 Call it from a button, since Firefox asks the person.
+
+### Deleting
+
+`WebArchiveDeleter` in `:core:database` deletes one sensor or everything. It exists only for the browser. The phones have no way to
+remove a whole sensor, and `ArchiveStore` has no call that removes a file. No screen uses it yet (#466).
+
+- **The page gets its store and its index from the deleter.** Both refuse a new file or record outside `whileWriting`, so an
+  import that forgets it adds nothing. While something is written there a deletion answers `BUSY`. It waits for a pass of History,
+  which could write averages back. The lifelong part of `HistoryStartup` does not go into `whileWriting`, only its janitor.
+- **One sensor.** The files go first, then its rows in every table in one transaction, then `VACUUM` writes the database anew, since
+  SQLite leaves deleted rows readable in the free part of its pages. The "removed" marks go too, so the same file can be added again.
+- **Everything.** The worker of the database ends, and the one of the archive, which holds the lock, removes both folders. The page
+  goes on without a reload. Room keeps its one connection for ever and that one makes no file, so another Room makes the new one.
+- **Cut short.** A deletion is noted first and struck out last, in the file `opensensor-deletions` beside the folders. That file is made
+  at the first open and never changes its size, because Chrome makes no new file when the storage is full, not even an empty one,
+  and that is when a person deletes. The worker finishes a deletion of everything before it answers its next open. `finish` does it for
+  a sensor, and `whileWriting` calls it. The page calls it once the files are open and before it shows a list.
+
+### Speed
 
 Measured on 2026-12-26 on a busy Mac with the unoptimized test build in headless Chrome 159. The time to store has the CRC-32, the SHA-256, the
 flushes and the reading back in it.
