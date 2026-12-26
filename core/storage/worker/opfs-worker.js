@@ -162,8 +162,9 @@ const OPS = {
 const REFUSALS = ['SecurityError', 'NotAllowedError', 'NotSupportedError'];
 
 /**
- * Removes each partial with its note when both were last written before a time, and each note that has no partial. No
- * other message came yet, so none is in use. What cannot be removed stays for the next time.
+ * Removes each partial with its note when both were last written before a time, a partial that never got its note after
+ * the same time, and each note that has no partial. No other message came yet, so none is in use. What cannot be removed
+ * stays for the next time.
  */
 async function sweep(partials, note, before) {
   const times = new Map();
@@ -174,7 +175,10 @@ async function sweep(partials, note, before) {
     if (file) times.set(at, file.lastModified || Infinity);
   }
   for (const [path, time] of times) {
-    if (!path.endsWith(note)) continue;
+    if (!path.endsWith(note)) {
+      if (time < before && !await fileAt(path + note).catch(() => true)) await remove(path).catch(() => {});
+      continue;
+    }
     const partial = path.slice(0, -note.length);
     const written = times.get(partial);
     if (written !== undefined && !(Math.max(time, written) < before)) continue;

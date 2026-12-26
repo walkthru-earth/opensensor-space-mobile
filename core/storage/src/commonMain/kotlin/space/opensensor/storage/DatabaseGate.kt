@@ -31,6 +31,12 @@ enum class DatabaseProblem {
     /** A newer build of the app wrote it. */
     NEWER_VERSION,
 
+    /** The browser gives this page no storage, as some do in a private window. */
+    STORAGE_REFUSED,
+
+    /** A part of the web app did not load. */
+    NOT_LOADED,
+
     /** Anything else, a damaged file included. */
     OTHER,
 }
