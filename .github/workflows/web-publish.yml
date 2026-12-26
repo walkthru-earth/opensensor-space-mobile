@@ -1,0 +1,113 @@
+# Puts the web app online at app.opensensor.space, by hand only (docs/web.md, Publish).
+#
+# `site` refuses unless this is main, verifyWeb passed for this very commit and the privacy policy has its
+# effective date. It then builds the site with the build that is online beside the new one, and checks and
+# opens the files it uploads. `deploy` runs no code of this repository and is the only job that may write to
+# Pages. `live` looks at the public address.
+#
+# A run never cancels another, since a deploy that stops halfway leaves nobody knowing what is online.
+# To go back, rerun the `deploy` job of an earlier run. It takes the artifact of that run, so the artifact
+# lives 14 days, the most the settings of this repository allow. Its name has the attempt, because deploy-pages
+# refuses two artifacts with one name in a run.
+# Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
+name: web-publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous_build:
+        description: The build that is online now. Leave it out only for the first publish or when it cannot stay
+        type: choice
+        options: [keep, leave out]
+        default: keep
+
+permissions: {}
+
+concurrency:
+  group: web-publish
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read # the verify.yml run of this commit
+      contents: read
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      artifact: ${{ steps.artifact.outputs.name }}
+      page: ${{ steps.artifact.outputs.page }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Refuse a commit that is not ready
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/web_publish.py gate >> "$GITHUB_OUTPUT"
+      - name: Fetch the build that is online
+        id: previous
+        env:
+          PREVIOUS_BUILD: ${{ inputs.previous_build }}
+        run: python3 tools/web_publish.py previous "$RUNNER_TEMP/web-previous" >> "$GITHUB_OUTPUT"
+      # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
+      - id: jdk
+        uses: ./.github/actions/build-jdk-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+      # Both tasks read web/build/site, the folder that is uploaded, with the two builds in it.
+      - name: Build, check and open the site
+        env:
+          OPENSENSOR_VERSION_NAME: ${{ steps.gate.outputs.version }}
+          OPENSENSOR_WEB_PREVIOUS: ${{ steps.previous.outputs.folder }}
+        run: ./gradlew --no-daemon :web:checkWebBundle :web:smokeWebSite
+      # A rerun of `deploy` keeps both, so `live` knows the page of a build it goes back to.
+      - name: Name the artifact and its page
+        id: artifact
+        run: |
+          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 tools/web_publish.py page web/build/site >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: web/build/site
+          retention-days: 14
+
+  deploy:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.site.outputs.artifact }}
+
+  live:
+    needs: [site, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pages lets a copy of a page live for 10 minutes.
+      - env:
+          VERSION: ${{ needs.site.outputs.version }}
+          PAGE: ${{ needs.site.outputs.page }}
+        run: python3 tools/web_publish.py live "$VERSION" --page "$PAGE" --wait 660
