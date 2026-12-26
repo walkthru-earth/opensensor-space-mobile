@@ -4,7 +4,7 @@ Draft to host at a public URL and link from Google Play, the App Store and the a
 review it before the first public release. Fill the placeholders in square brackets. The app leaves
 out a paragraph that still holds one, and a section with nothing else. Keep it in
 step with [store-compliance.md](store-compliance.md). Until a URL is configured, both apps show the
-sections below under Settings, About, *Privacy policy*, from a byte copy that
+sections below under Settings, *About and help*, *Privacy policy*, from a byte copy that
 `BundledPrivacyPolicyTest` keeps equal to this file. The app shows plain text, so use only
 paragraphs, `-` lists and bold in the sections.
 

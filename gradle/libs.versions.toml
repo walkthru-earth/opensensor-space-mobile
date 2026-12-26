@@ -56,7 +56,7 @@ okhttp = "5.5.1"
 turbine = "1.2.1"
 # Latest stable on Maven Central, checked 2026-10-11. Host-only history measurements.
 kotlinxBenchmark = "0.5.0"
-# The in-app library list (Settings, About, Third-party notices), generated from the resolved
+# The in-app library list (Settings, About and help, Third-party notices), generated from the resolved
 # runtime dependencies of each app (docs/build-and-release.md). Gradle plugin only, no runtime library.
 aboutLibraries = "15.3.0"
 

@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-// The library list under Settings, About, Third-party notices (build-logic LibraryNotices.kt). It
+// The library list under Settings, About and help, Third-party notices (build-logic LibraryNotices.kt). It
 // is generated from iosArm64CompileKlibraries, the klibs the device framework links, into the iOS
 // Compose resources as files/aboutlibraries.json. The plugin's per target task matches no native
 // configuration (it looks for <target>RuntimeClasspath), so the whole-module task takes the

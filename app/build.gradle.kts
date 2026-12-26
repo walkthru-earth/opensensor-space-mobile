@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-// The library list under Settings, About, Third-party notices. Each variant's list is generated
+// The library list under Settings, About and help, Third-party notices. Each variant's list is generated
 // into its resources as R.raw.aboutlibraries (build-logic LibraryNotices.kt), and
 // checkLibraryNotices in `verify` fails for a shipped library without a licence or its notices.
 configureLibraryNotices()
