@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
@@ -83,7 +84,7 @@ class SettingsLargeTextTest {
             ) {
                 OpenSensorTheme {
                     Box(Modifier.width(320.dp)) {
-                        SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" })
+                        SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }, language = LanguageControl.InApp(null) {})
                     }
                 }
             }
@@ -131,6 +132,20 @@ class SettingsLargeTextTest {
         waitForIdle()
         assertWholeWords("the question before Download again")
     }
+
+    private fun theLanguageDialogKeepsItsWords(language: String, row: String) = runComposeUiTest {
+        show(language)
+        onNodeWithText(row).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("العربية").assertExists()
+        assertWholeWords("the language dialog")
+    }
+
+    @Test
+    fun theLanguageDialogKeepsItsWordsInEnglish() = theLanguageDialogKeepsItsWords("en", "Language")
+
+    @Test
+    fun theLanguageDialogKeepsItsWordsInArabic() = theLanguageDialogKeepsItsWords("ar", "اللغة")
 
     @Test
     fun noWordIsSplitInEnglish() = everyRowKeepsItsWords("en", "History cache", "Remove old format files", "Download again, Removed files")

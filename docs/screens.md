@@ -203,7 +203,7 @@ phone, and there is always one copy of it.
 | --- | --- | --- |
 | Android 13 and later | The system per-app language (`LocaleManager`) | The list in Settings or the system's App languages page (`res/xml/locales_config.xml`). Both read and write the same value, and the activity is recreated |
 | Android 12 | The `language` setting of the app | The list in Settings. The activity is recreated. An update to Android 13 hands the value to the system once |
-| iOS | The per-app language of iOS | The row opens the app's page in the Settings app (`UIPrefersShowingLanguageSettings` shows Language there with one preferred language too). iOS restarts the app, and the row says so |
+| iOS | The per-app language of iOS | The row opens the app's page in the Settings app (`UIPrefersShowingLanguageSettings` shows Language there with one preferred language too, [WWDC24 session 10185](https://developer.apple.com/videos/play/wwdc2024/10185/)). iOS restarts the app, and the row says so |
 
 The choice covers every shared screen, direction, dates, country names, Android notifications and
 messages. It does not cover what the system draws. On both platforms permission prompts and other

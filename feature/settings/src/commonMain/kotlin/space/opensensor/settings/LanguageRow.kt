@@ -1,10 +1,13 @@
 package space.opensensor.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -53,21 +56,23 @@ internal fun LanguageRow(control: LanguageControl) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val chosen = Languages.of(control.current)
     val automatic = stringResource(Res.string.units_auto)
-    Row(
+    // At large text the chosen language moves under the label, so neither is cut.
+    FlowRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = MinTouchTarget)
             .cardSemantics()
-            .selectable(selected = false, role = Role.Button) {
+            .clickable(role = Role.Button) {
                 when (control) {
                     is LanguageControl.InApp -> choosing = true
                     is LanguageControl.SystemPage -> control.onOpen()
                 }
             },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        FitText(stringResource(Res.string.settings_language), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        FitText(stringResource(Res.string.settings_language), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp))
         FitText(chosen?.ownName ?: automatic, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (choosing && control is LanguageControl.InApp) {

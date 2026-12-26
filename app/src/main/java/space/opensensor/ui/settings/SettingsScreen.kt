@@ -2,7 +2,7 @@ package space.opensensor.ui.settings
 
 import android.app.LocaleManager
 import android.os.Build
-import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,8 +13,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import space.opensensor.AppLanguage
 import space.opensensor.app.BuildConfig
 import space.opensensor.app.R
 import space.opensensor.designsystem.InfoButton
@@ -59,12 +61,25 @@ private fun rememberLanguageControl(controller: SettingsController): LanguageCon
         val prefs by controller.prefs.collectAsState()
         return LanguageControl.InApp(prefs?.language, controller::setLanguage)
     }
+    return rememberSystemLanguageControl()
+}
+
+/** The Language row from Android 13. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+internal fun rememberSystemLanguageControl(): LanguageControl {
     val manager = LocalContext.current.getSystemService(LocaleManager::class.java)
-    // Read again after a configuration change. Picking the phone's own language changes none.
+    fun read() = manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()
+    // Read again on a configuration change and on resume. Picking the phone's own first language on
+    // the system page changes no configuration.
     val configuration = LocalConfiguration.current
-    var current by remember(configuration) { mutableStateOf(manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()) }
+    var current by remember(configuration) { mutableStateOf(read()) }
+    LifecycleResumeEffect(manager) {
+        current = read()
+        onPauseOrDispose { }
+    }
     return LanguageControl.InApp(current) { tag ->
         current = tag
-        manager.applicationLocales = if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+        manager.applicationLocales = AppLanguage.perApp(tag, manager.systemLocales)
     }
 }
