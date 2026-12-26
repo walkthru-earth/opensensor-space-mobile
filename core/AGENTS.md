@@ -1,8 +1,8 @@
 # Shared core modules
 
 All Kotlin code lives under `space.opensensor`. No Android, Hilt, `Context` or `android.util.Log`
-in any `:core:*` module. Room appears only in `:core:database`, the shared Room KMP database for
-both phones. No core module names air quality. The WHO 2021 scales, the EPA correction, the moods
+in any `:core:*` module. Room appears only in `:core:database`, the shared Room KMP database.
+No core module names air quality. The WHO 2021 scales, the EPA correction, the moods
 and the air metrics live in `:family:air` (`family/air/`), and `CoreStaysAirFreeTest` fails the
 gate when a `:core` source names one. Open the doc of the module you change.
 
@@ -102,7 +102,8 @@ Rules that hold across modules.
   integration belongs in `ios/` adapters.
 - Every `:core` module is Kotlin Multiplatform with the standard layout.
   `src/commonMain` compiles for the JVM, iOS and the browser, except in `:core:database`, which targets
-  Android and iOS. `src/jvmMain`, `src/iosMain` and `src/wasmJsMain` keep the platform
+  Android, iOS and the browser. Its `src/phoneMain` and `src/phoneTest` belong to Android and iOS alone.
+  `src/jvmMain`, `src/iosMain` and `src/wasmJsMain` keep the platform
   edges (files, streams, SHA-256, positional `FileChannel` and `pread` reads, gzip, H3, HTTP). Calendar math uses
   kotlinx-datetime (`TimeZone`, `LocalDate`), never `java.time`, in common code. Parquet bytes come
   through `ByteReader` (blocking, `ParquetFile`) or `RangeSource` (suspending, `ParquetReader`)
@@ -112,7 +113,7 @@ Rules that hold across modules.
   `ioDispatcher` of `:core:storage`, never on `Dispatchers.IO`, which has no browser version. A test that
   blocks a thread lives in `core/sync/src/threadedTest`, which the JVM and iOS run. In the browser
   `AtomicFiles`, `StorageTree`, `BlockStore` files and `LocalFile` live in `MemoryFiles`, so they are gone
-  when the tab closes. Only settings last (`openWebSettings`, `localStorage`). SHA-256 and gzip are
+  when the tab closes. Only settings (`openWebSettings`, `localStorage`) and the database last. SHA-256 and gzip are
   the Kotlin `PortableSha256` and `PortableGzip`, which the JVM and iOS tests hold to the platform's own.
   A JavaScript error arrives as `JsException`, which is no `Exception`, so shared `catch` blocks miss it. Every
   call in `wasmJsMain` that can throw turns it into the exception type the phones throw.

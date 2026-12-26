@@ -52,6 +52,8 @@ h3Js = "4.5.0"
 # npm @js-joda/timezone, the IANA zones of kotlinx-datetime in the browser (:core:archive wasmJsMain). From 2.24.0
 # on it asks for @js-joda/core 5.7.0, and kotlinx-datetime 0.8.0 brings 3.2.0.
 jsJodaTimezone = "2.23.0"
+# npm @sqlite.org/sqlite-wasm, SQLite in the browser (:core:database wasmJsMain), published by the SQLite project.
+sqliteWasm = "3.55.0-build1"
 # HTTP range reads on Android and the JVM (:core:net, issue #62). Latest stable 5.x on Maven Central.
 okhttp = "5.5.1"
 # Flow assertions in :app host tests (#63). Latest stable on Maven Central (maven-metadata.xml, 2025-06-11).
@@ -91,6 +93,8 @@ androidx-room-runtime = { module = "androidx.room3:room3-runtime", version.ref =
 androidx-room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "androidxRoom" }
 # The bundled SQLite driver both phones open the shared database with (:core:database).
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidxSqlite" }
+# Suspending forms of the driver calls, for code that also compiles for the browser.
+androidx-sqlite-async = { module = "androidx.sqlite:sqlite-async", version.ref = "androidxSqlite" }
 # Room's bundled SQLite for in-memory DAO tests on the host JVM. Same line as Room's androidx.sqlite.
 androidx-sqlite-bundled-jvm = { module = "androidx.sqlite:sqlite-bundled-jvm", version.ref = "androidxSqlite" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }

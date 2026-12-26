@@ -6,14 +6,15 @@ import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 /**
- * `opensensor.kmp.android-library`. A Kotlin Multiplatform module compiled for Android and iOS, for a
- * library that ships separate Android and iOS artifacts (Room). No Compose and no JVM target.
+ * `opensensor.kmp.android-library`. A Kotlin Multiplatform module compiled for Android, iOS and the browser,
+ * for a library that ships an Android artifact of its own (Room). No Compose and no JVM target.
  *
- * - Targets the AGP Kotlin Multiplatform Android library, `iosArm64` and `iosSimulatorArm64`.
+ * - Targets the AGP Kotlin Multiplatform Android library, `iosArm64`, `iosSimulatorArm64` and
+ *   `wasmJs` ([openSensorWebTarget]).
  * - Namespace `space.opensensor.<module name>`, SDK levels from [OpenSensorConventions],
  *   bytecode 17.
  * - `kotlin-test` in `commonTest`. AGP compiles `commonTest` into the Android host test, so shared
- *   tests run on the host in `verify` and on the simulator in `verifyIos`.
+ *   tests run on the host in `verify`, on the simulator in `verifyIos` and in Chrome in `verifyWeb`.
  * - A `test` task that runs `testAndroidHostTest`.
  */
 class KmpAndroidLibraryConventionPlugin : Plugin<Project> {
@@ -43,9 +44,12 @@ class KmpAndroidLibraryConventionPlugin : Plugin<Project> {
             }
         }
 
+        openSensorWebTarget()
+
         registerTestAlias("testAndroidHostTest")
         addToGate(Gates.HOST, "testAndroidHostTest")
         addToGate(Gates.IOS, "iosSimulatorArm64Test")
+        addToGate(Gates.WEB, "wasmJsBrowserTest")
         gateMetadataCompiles()
     }
 }

@@ -2,16 +2,13 @@ package space.opensensor.data.local.database
 
 import androidx.room3.useReaderConnection
 import androidx.sqlite.SQLiteException
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import androidx.sqlite.async.step
 import kotlinx.coroutines.withContext
 import space.opensensor.data.history.LegacyFileCleanup
 import space.opensensor.storage.DatabaseFailure
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
+import space.opensensor.storage.ioDispatcher
 
 /**
  * The [DatabaseGate] of [database], whose file is at [path]. Room opens the same instance again after a
@@ -30,11 +27,11 @@ fun databaseGate(
     alsoOpens: suspend () -> Unit = {},
 ): DatabaseGate = DatabaseGate(
     open = { wholeFile ->
-        withContext(Dispatchers.IO) { prepare() }
+        withContext(ioDispatcher) { prepare() }
         database.readOnce(wholeFile)
         alsoOpens()
     },
-    problemOf = { e -> withContext(Dispatchers.IO) { problemOf(e, path, freeBytes) } },
+    problemOf = { e -> withContext(ioDispatcher) { problemOf(e, path, freeBytes) } },
     failureOf = { failureOf(it, alsoFails) },
     log = log,
 )
@@ -48,7 +45,11 @@ internal class DatabaseBusyException(message: String) : IllegalStateException(me
 /** Opens the database and reads the small tables nothing can rebuild. [wholeFile] also checks every page. */
 private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnection { connection ->
     for (table in listOf("known_device", "thing_epoch", "thing_place", "sensor_installation")) {
-        connection.usePrepared("SELECT * FROM $table") { while (it.step()) Unit }
+        connection.usePrepared("SELECT * FROM $table") {
+            while (it.step()) {
+                // Reading every row is the check.
+            }
+        }
     }
     if (wholeFile) {
         connection.usePrepared("PRAGMA quick_check(1)") { if (!it.step() || it.getText(0) != "ok") throw DatabaseDamagedException() }
@@ -59,7 +60,7 @@ private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnecti
  * A full disk by SQLite's own code, or by a volume with less than [NEARLY_FULL_BYTES] left when nothing
  * found damage. The code is only in the message. A newer file is recognised by its stored version.
  */
-internal fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
+internal suspend fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
     val codes = sqliteCodes(e)
     return when {
         (storedVersion(path) ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
@@ -97,25 +98,6 @@ private fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it
 /** The primary SQLite codes in the messages of [e] and its causes. */
 private fun sqliteCodes(e: Throwable): List<Int> =
     causes(e).mapNotNull { SQLITE_CODE.find(it.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.and(PRIMARY_CODE) }.toList()
-
-/** The version in the file at [path], read without changing it, or null when it cannot be read. */
-private fun storedVersion(path: String): Int? = try {
-    val connection = BundledSQLiteDriver().open(path, SQLITE_OPEN_READONLY)
-    try {
-        val statement = connection.prepare("PRAGMA user_version")
-        try {
-            if (statement.step()) statement.getLong(0).toInt() else null
-        } finally {
-            statement.close()
-        }
-    } finally {
-        connection.close()
-    }
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    null
-}
 
 private val SQLITE_CODE = Regex("Error code: (\\d+)")
 private const val PRIMARY_CODE = 0xFF
