@@ -27,7 +27,7 @@ of a commit is the proof for that commit.
 | History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run, see note 7 | not run |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | not run | not run |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `e90974b5`, the map only, see note 11 | not run |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
@@ -67,6 +67,13 @@ of a commit is the proof for that commit.
 10. Install rows. The OnePlus installed over its stored data on 2026-10-27. The iPhone installed
     and launched `bed79491` on 2026-10-10. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
+11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
+    cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
+    theme changes. The same map upgrade without the cover was black for 81 to 127 ms in each of 40 cold
+    starts, and main before the upgrade (`5e16ee43`) for 10 to 25 ms. The median cold start of 20 was 1354,
+    1358 and 1349 ms. Pan, zoom, tap, Near me, Arabic labels, landscape, the area map and offline use were
+    checked at `3a523d94`. Pinch and the History track were not. The dot of Near me goes away on a theme
+    change until the next tap, as it did before the upgrade.
 
 ## Open phone runs
 
@@ -173,8 +180,8 @@ the concern docs can replace what it says.
   in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began
   (`HandMoves`, tests in `MapFitTest`). Fits and insets are ordered engine commands, so the camera padding
   workaround of [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389) is gone. Its landscape
-  and rotation check on a phone stays open. The local release APK is 43,904,438 bytes, and the release of main
-  before it 35,947,425. Host tests, iOS simulator tests and builds only, no phone run.
+  and rotation check on a small phone stays open. The local release APK is 43,904,438 bytes, and the release of main
+  before it 35,947,425. The map ran on the OnePlus 7 Pro on 2026-12-26 (note 11), no iPhone run.
 - 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
   `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat
   only by Thing, `boot_id` and `sequence`. The estimated time of rows without UTC and the Waveshare batch estimate
