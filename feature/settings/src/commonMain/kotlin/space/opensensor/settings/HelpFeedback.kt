@@ -8,12 +8,12 @@ import androidx.compose.runtime.Composable
  */
 internal const val SUPPORT_EMAIL: String = "hi@walkthru.earth"
 
-/** The system version and phone model the draft names. */
-internal data class PhoneDetails(val system: String, val model: String)
+/** The system version and phone model the draft names. The web app names the browser as [model]. */
+internal data class PhoneDetails(val system: String, val model: String, val modelLabel: String = "Phone")
 
 internal expect fun phoneDetails(): PhoneDetails
 
-/** Opens the person's email app on a `mailto:` address. [onFailed] runs when no app takes it. */
+/** Opens the person's email app on a `mailto:` address. [onFailed] runs when no app takes it, in a browser every time. */
 @Composable
 internal expect fun rememberOpenMail(): (url: String, onFailed: () -> Unit) -> Unit
 
@@ -23,7 +23,7 @@ internal expect fun rememberOpenMail(): (url: String, onFailed: () -> Unit) -> U
  * sends nothing.
  */
 internal fun feedbackMailto(address: String, appVersion: String, phone: PhoneDetails): String {
-    val body = "\r\n\r\nApp $appVersion\r\nSystem ${phone.system}\r\nPhone ${phone.model}"
+    val body = "\r\n\r\nApp $appVersion\r\nSystem ${phone.system}\r\n${phone.modelLabel} ${phone.model}"
     return "mailto:$address?subject=${percentEncode("opensensor.space feedback")}&body=${percentEncode(body)}"
 }
 

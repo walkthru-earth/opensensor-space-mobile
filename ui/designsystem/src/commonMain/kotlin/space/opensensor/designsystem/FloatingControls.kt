@@ -94,14 +94,6 @@ object FloatingControl {
     fun concentric(inset: Dp = Inset): Shape = RoundedCornerShape((Radius - inset).coerceAtLeast(0.dp))
 
     /**
-     * The shape of segment [index] of [count] in a segmented button row. The row's outer corners
-     * use [SmallShape]'s curve and the inner edges stay square, instead of Material's full pill ends.
-     */
-    @Composable
-    fun segmentShape(index: Int, count: Int): Shape =
-        SegmentedButtonDefaults.itemShape(index, count, baseShape = RoundedCornerShape(12.dp))
-
-    /**
      * Filter chip colours, Signal blue with ink text when selected, neutral otherwise. Chips that
      * float over content ([overContent]) sit on the floating surface so they read over anything.
      */

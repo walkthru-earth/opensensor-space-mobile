@@ -36,8 +36,6 @@ import space.opensensor.settings.resources.permission_notifications
 import space.opensensor.settings.resources.permission_restricted
 import space.opensensor.settings.resources.permission_unknown
 import space.opensensor.settings.resources.settings_help
-import space.opensensor.settings.resources.settings_help_body
-import space.opensensor.settings.resources.settings_help_no_mail
 import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.strings.resources.word_location
 import space.opensensor.strings.resources.Res as SharedRes
@@ -94,13 +92,13 @@ internal fun HelpRow(address: String, appVersion: String) {
     ) {
         FitText(stringResource(Res.string.settings_help))
     }
-    BodyText(stringResource(Res.string.settings_help_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    BodyText(stringResource(settingsCopy.helpBody), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (noMail) {
         SelectionContainer {
             BodyText(
-                stringResource(Res.string.settings_help_no_mail, address),
+                stringResource(settingsCopy.helpNoMail, address),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = if (settingsCopy.helpKnowsNoMail) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }

@@ -1,10 +1,13 @@
 import org.gradle.api.Project
 import org.gradle.api.file.Directory
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenPlugin
@@ -41,7 +44,20 @@ internal fun Project.openSensorWebTarget() {
             }
         }
     }
+    linkOneWasmAtATime()
     useDeclaredWebToolRepositories()
+}
+
+/** Holds no state. Gradle counts who uses it, see [linkOneWasmAtATime]. */
+internal abstract class WasmLinks : BuildService<BuildServiceParameters.None>
+
+/**
+ * A link compiles the whole program, Compose included, so a UI module needs a large part of the Kotlin
+ * daemon's heap for it. All links share that one daemon, and several at once run it out of memory.
+ */
+private fun Project.linkOneWasmAtATime() {
+    val links = gradle.sharedServices.registerIfAbsent("wasmLinks", WasmLinks::class.java) { maxParallelUsages.set(1) }
+    tasks.withType<KotlinJsIrLink>().configureEach { usesService(links) }
 }
 
 /**
