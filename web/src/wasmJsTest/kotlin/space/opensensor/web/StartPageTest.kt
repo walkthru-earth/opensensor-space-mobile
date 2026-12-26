@@ -19,7 +19,8 @@ private const val FAILED = "opensensor.space did not load. Check your connection
 
 /** `start.js` on a stand-in page. The test answers its downloads and moves its clock. */
 class StartPageTest {
-    private fun start(language: String = "en-GB", runs: Boolean = true): StartPage = startPage(webFixtureBytes("start.js").decodeToString(), "${FILES}start.js", language, runs)
+    private fun start(language: String = "en-GB", runs: Boolean = true, theme: String? = null): StartPage =
+        startPage(webFixtureBytes("start.js").decodeToString(), "${FILES}start.js", language, runs, theme)
 
     @Test
     fun theAppComesFromTheFolderOfItsBuild() {
@@ -28,6 +29,14 @@ class StartPageTest {
         assertEquals(FILES, page.files())
         assertEquals("Loading", page.text())
         assertFalse(page.offersReload())
+    }
+
+    /** `null` is a browser that refuses storage. */
+    @Test
+    fun thePageStartsInTheThemeOfTheLastVisit() {
+        for ((kept, theme) in listOf("dark" to "dark", "light" to "light", "" to "system", "other" to "system", null to "system")) {
+            assertEquals(theme, start(theme = kept).theme(), "$kept")
+        }
     }
 
     /** All words and fonts arrive. */
@@ -194,6 +203,7 @@ class StartPageTest {
 private external interface StartPage : JsAny {
     fun script(): String
     fun files(): String
+    fun theme(): String
     fun text(): String
     fun lost(): String
     fun close()
@@ -213,7 +223,7 @@ private external interface StartPage : JsAny {
 }
 
 /** Runs [code] with a document, window and clock of its own. */
-private fun startPage(code: String, address: String, language: String, runs: Boolean): StartPage = js(
+private fun startPage(code: String, address: String, language: String, runs: Boolean, theme: String?): StartPage = js(
     """{
     const element = () => ({ hidden: false, textContent: '', className: '', addEventListener(_, run) { this.click = run; }, getContext: () => ({}) });
     const parts = {};
@@ -228,17 +238,19 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     });
     const document = {
         currentScript: { src: address },
-        documentElement: {},
+        documentElement: { dataset: {} },
         head: { appendChild: (it) => scripts.push(it) },
         getElementById: (id) => parts[id],
         createElement: element,
     };
     const window = { addEventListener() {}, fetch: send };
-    new Function('document', 'window', 'navigator', 'location', 'setTimeout', 'WebAssembly', code)(
-        document, window, { languages: [language] }, {}, (run) => timers.push(run), { validate: () => runs });
+    const localStorage = { getItem: (key) => { if (theme === null) throw new Error('refused'); return key === 'opensensor.theme' && theme ? theme : null; } };
+    new Function('document', 'window', 'navigator', 'location', 'setTimeout', 'WebAssembly', 'localStorage', code)(
+        document, window, { languages: [language] }, {}, (run) => timers.push(run), { validate: () => runs }, localStorage);
     return {
         script: () => scripts[0].src,
         files: () => window.openSensorFiles,
+        theme: () => document.documentElement.dataset.theme ?? 'system',
         text: () => parts['start-text'].textContent,
         lost: () => parts['lost'].hidden ? '' : parts['lost-text'].textContent + ' ' + parts['lost-reload'].textContent,
         close: () => parts['lost-close'].click(),
