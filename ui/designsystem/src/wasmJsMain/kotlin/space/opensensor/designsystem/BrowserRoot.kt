@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.FontResource
 import org.jetbrains.compose.resources.getFontResourceBytes
@@ -27,7 +29,7 @@ import space.opensensor.designsystem.resources.cairo
 import space.opensensor.designsystem.resources.quicksand
 import kotlin.time.Duration.Companion.seconds
 
-/** A page still opens without the bundled faces, in the engine's own Latin face. */
+/** The longest wait for a font that neither arrives nor fails. The page then opens in the engine's own Latin face. */
 private val FONT_WAIT = 10.seconds
 
 /**
@@ -35,33 +37,46 @@ private val FONT_WAIT = 10.seconds
  *
  * The layout runs right to left where the words are Arabic. Compose for web always starts left to right.
  *
- * [content] shows once Quicksand and Cairo are here. A browser fetches them, and text drawn before that
+ * [content] shows once Quicksand and Cairo have each arrived or failed. A browser fetches them, and text drawn before that
  * changes its face and its width when they arrive. Cairo also becomes the face for letters another face
  * lacks, such as an Arabic place name in an English screen or a file name set in [MonoFamily]. The entry
  * of the web app sets `fontFallbackUrl` to null, so Compose downloads no face from Google, and this is
  * the only one it falls back to.
  */
 @Composable
-fun BrowserRoot(content: @Composable () -> Unit) {
-    val faces = QuicksandWeights.map { preloaded(Res.font.quicksand, it) } + CairoWeights.map { preloaded(Res.font.cairo, it) }
-    val latest = remember { mutableStateOf(false) }.apply { value = faces.all { it } }
+fun BrowserRoot(content: @Composable () -> Unit) = BrowserRoot(Res.font.quicksand, Res.font.cairo, content)
+
+@Composable
+internal fun BrowserRoot(quicksand: FontResource, cairo: FontResource, content: @Composable () -> Unit) {
+    val latinDrawn = QuicksandWeights.map { preloaded(quicksand, it) }.all { it }
+    val arabicDrawn = CairoWeights.map { preloaded(cairo, it) }.all { it }
+    val latin by rememberUpdatedState(latinDrawn)
+    val arabic by rememberUpdatedState(arabicDrawn)
     val resolver = LocalFontFamilyResolver.current
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(resolver) {
-        try {
-            withTimeoutOrNull(FONT_WAIT) {
-                resolver.preload(FontFamily(Font("Cairo", getFontResourceBytes(getSystemResourceEnvironment(), Res.font.cairo))))
-                snapshotFlow { latest.value }.first { it }
+        withTimeoutOrNull(FONT_WAIT) {
+            // Each font on its own, so one that fails never holds back the other or the page.
+            launch { if (fontBytes(quicksand) != null) snapshotFlow { latin }.first { it } }
+            launch {
+                val bytes = fontBytes(cairo) ?: return@launch
+                resolver.preload(FontFamily(Font("Cairo", bytes)))
+                snapshotFlow { arabic }.first { it }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // The font file did not arrive.
         }
         ready = true
     }
     val direction = if (preferredLanguage() == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
     if (ready) CompositionLocalProvider(LocalLayoutDirection provides direction, content)
+}
+
+/** The file of [font], or null when it did not arrive. The browser's own errors are no [Exception]. */
+private suspend fun fontBytes(font: FontResource): ByteArray? = try {
+    getFontResourceBytes(getSystemResourceEnvironment(), font)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Throwable) {
+    null
 }
 
 @Composable

@@ -19,6 +19,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.FontResource
+import org.jetbrains.compose.resources.InternalResourceApi
+import org.jetbrains.compose.resources.ResourceItem
+import space.opensensor.designsystem.resources.Res
+import space.opensensor.designsystem.resources.cairo
+import space.opensensor.designsystem.resources.quicksand
 import space.opensensor.uitest.awaitContent
 import space.opensensor.uitest.awaitUntil
 import space.opensensor.uitest.inLanguage
@@ -28,6 +37,9 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 @OptIn(ExperimentalTestApi::class)
 class BrowserRootTest {
@@ -68,6 +80,32 @@ class BrowserRootTest {
             awaitUntil { widths.isNotEmpty() }
             awaitContent()
             assertEquals(1, widths.toSet().size, "$widths")
+        }
+    }
+
+    /** A font that cannot load holds the page only until the other one is here, not for the whole wait. */
+    @OptIn(InternalResourceApi::class)
+    @Test
+    fun aMissingFontDoesNotHoldThePage() = renderTests {
+        fun missing(name: String) = FontResource("font:$name", setOf(ResourceItem(emptySet(), "composeResources/none/font/$name.ttf", -1, -1)))
+        for ((quicksand, cairo) in listOf(missing("a") to Res.font.cairo, Res.font.quicksand to missing("b"), missing("c") to missing("d"))) {
+            render {
+                val shown = mutableListOf<Int>()
+                val start = TimeSource.Monotonic.markNow()
+                setContent {
+                    BrowserRoot(quicksand, cairo) {
+                        val measurer = rememberTextMeasurer(cacheSize = 0)
+                        shown += measurer.measure("Discover", TextStyle(fontFamily = quicksandFontFamily(), fontSize = 100.sp)).size.width
+                    }
+                }
+                // Not awaitContent, which waits forever for a file that fails to load.
+                while (shown.isEmpty() && start.elapsedNow() < 5.seconds) {
+                    withContext(Dispatchers.Default) { delay(20) }
+                    waitForIdle()
+                }
+                assertTrue(shown.isNotEmpty(), "nothing shown after ${start.elapsedNow()}")
+                assertEquals(1, shown.toSet().size, "the text changed its face, $shown")
+            }
         }
     }
 
