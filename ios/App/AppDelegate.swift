@@ -509,6 +509,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         )
         let window = UIWindow(windowScene: windowScene)
         window.rootViewController = controller
+        IosThemeKt.applyStoredTheme(window: window)
         window.makeKeyAndVisible()
         self.window = window
     }

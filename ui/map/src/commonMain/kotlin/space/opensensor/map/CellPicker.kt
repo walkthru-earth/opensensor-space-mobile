@@ -1,6 +1,5 @@
 package space.opensensor.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +56,7 @@ import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.FloatingSurface
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.LocalDarkTheme
 import space.opensensor.designsystem.LocalReduceMotion
 import space.opensensor.designsystem.MinTouchSpacing
 import space.opensensor.map.resources.Res
@@ -221,7 +221,7 @@ private fun PickerMap(
     val focusedJson = remember(focusedCell) { CellOutlines.geoJson(h3, listOfNotNull(focusedCell)) }
     val selectedJson = remember(chosenCell) { CellOutlines.geoJson(h3, listOfNotNull(chosenCell), chosenCell) }
     // The same light or dark choice as the basemap style (rememberMapStyle).
-    val focusTint = FloatingControl.focused(isSystemInDarkTheme())
+    val focusTint = FloatingControl.focused(LocalDarkTheme.current)
     val mapState = rememberBaseMapState(
         style = style,
         center = start ?: region?.let { LatLng((it.south + it.north) / 2, (it.west + it.east) / 2) } ?: LatLng(0.0, 0.0),

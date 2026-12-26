@@ -181,11 +181,37 @@ in `ui/strings/repeated-values.txt`, which may only shrink.
 | History | Valid readings, coverage, earlier things |
 | Settings | What a detail level changes, Smart Sync never rewrites files |
 
+### Theme
+
+`ThemeChoice` in `:core:settings`, one value for both apps, a missing or unknown name follows the
+phone. The hosts pass it to `OpenSensorTheme`, which provides `LocalDarkTheme`. Screens, maps and
+tints read that and never `isSystemInDarkTheme`. Outside Compose, Android tells the system
+(`UiModeManager.setApplicationNightMode`), which keeps it for the app, so the splash screen, window
+background, system bars and resources match from the next start. iOS sets the window's
+`overrideUserInterfaceStyle` before it first shows, which covers the status bar, keyboard and system
+sheets. The iOS launch screen follows the phone, and so may the first Android start after a restore,
+before the app has told the system. Neither shows stored data. These need a phone check.
+
 ### Languages
 
-English and Arabic. Android lists both in the system per-app language picker
-(`res/xml/locales_config.xml`, Android 13 and later), iOS in the app's Language setting
-(`knownRegions`, `CFBundleLocalizations`). Arabic lays every screen out right to left. Rows, cards,
+English and Arabic. `Languages.shipped` in `:ui:strings` is the one list, and `TranslationsTest`
+holds it to the `values-*` catalogues. **Language** in Settings shows **Automatic** (follows the
+phone, the default) or the chosen language under its own name. Who keeps the choice depends on the
+phone, and there is always one copy of it.
+
+| Phone | Who keeps it | How it changes |
+| --- | --- | --- |
+| Android 13 and later | The system per-app language (`LocaleManager`) | The list in Settings or the system's App languages page (`res/xml/locales_config.xml`). Both read and write the same value, and the activity is recreated |
+| Android 12 | The `language` setting of the app | The list in Settings. The activity is recreated. An update to Android 13 hands the value to the system once |
+| iOS | The per-app language of iOS | The row opens the app's page in the Settings app (`UIPrefersShowingLanguageSettings` shows Language there with one preferred language too, [WWDC24 session 10185](https://developer.apple.com/videos/play/wwdc2024/10185/)). iOS restarts the app, and the row says so |
+
+The choice covers every shared screen, direction, dates, country names, Android notifications and
+messages. It does not cover what the system draws. On both platforms permission prompts and other
+system dialogs follow their own rule, on Android the phone's language (the Google code scanner and
+the Companion Device dialog too), on iOS the per-app language. On Android 12 the launcher and
+system settings follow the phone. A notification already posted keeps its words. Units on Automatic
+follow the phone's region, never the app language. Lists and dialogs for a choice never ask for a
+restart on Android. Arabic lays every screen out right to left. Rows, cards,
 the bottom bar and sheets mirror because layouts use start and end. Back and paging arrows mirror
 through `autoMirror`. Canvas charts keep time running left to right in both directions. Digits
 are Latin (0 to 9) in every language on both phones, dates, times and notifications included. A number
@@ -335,7 +361,7 @@ flips once when a reading goes stale.
 | **Files** | The files of a sensor or of the phone archive, by local day. See [Files page](#files-page) | `FilesController` (`:feature:files`), `SyncPlanner`, repository `sync` state |
 | **Export** (from Files) | From the Files menu, share or save. See [Export](#export) | `FilesController` over `ArchiveExport` (`:core:archive`), `ExportPresenter` per platform |
 | **Device** | Auto-sync, the cards the board template declares and Cloud upload. See [Device settings page](#device-settings-page) and [Cloud upload card](#cloud-upload-card) | `DeviceSession.getConfig/setConfig/wifiScan/reboot/getToken` via repository |
-| **Settings** (tab) | Detail level, units, the public network switch, storage and About. See [Settings page](#settings-page) | `SettingsController` over `SettingsRepository` (`:core:settings`) and `StorageControls` (Android `AppStorageControls`, iOS `IosArchive.storageControls`), old format cleanup in `LegacyFileCleanup` (`:core:history`), removed files in `PrunedFiles` (`:core:archive`) |
+| **Settings** (tab) | Detail level, units, theme, language, the public network switch, storage and About. See [Settings page](#settings-page) | `SettingsController` over `SettingsRepository` (`:core:settings`) and `StorageControls` (Android `AppStorageControls`, iOS `IosArchive.storageControls`), old format cleanup in `LegacyFileCleanup` (`:core:history`), removed files in `PrunedFiles` (`:core:archive`) |
 | **Metrics** (Detailed) | Shared on both apps (`:feature:files`). One archived file through the app's own reader: rows, row groups, schema/writer version, codec, footer size, UTC/uptime span, sequence range, valid rows of the headline metric, per-row-group spans from footer statistics, every column decoded (nulls/min/max/first/last/"footer agrees", only the first and last value formatted), key/value metadata. A geometry cell shows a point as `lon` and `lat` to five decimals, the H3 cell centre the file holds, and any other shape by its type. A status column with `classification:bitfields` in the file's board template shows in place of min and max what it had set in any row, in the template's words, and a set bit the template does not declare as its number (#350). A field longer than one bit shows its value, also a 0 the template names, and one that held only its `nodata` value shows as missing. After six lines it says how many more there are. A floating point value is read as bits only when it is a whole number. The template has these words in one language, so Arabic shows them as written. At Developer level a Rows card pages through the rows by row index, 20 at a time, decoding only the row groups that hold the page and formatting only its rows (#98), with the short template names in a status cell. A page that cannot be read shows "Rows could not be read" with a retry button instead of a spinner. The archive copy is never touched. | `FileInspector` over `ParquetFile` (`:core:parquet`) |
 | **Debug** (Developer) | Active transport + endpoint + `payload_max`; Smart Sync decision trace and archive time accounting (real / same-boot estimate / unplaceable); live `status` JSON; last 200 raw frames (dir, type, len, first 16 bytes; `TOKEN` and `SET_CONFIG` redacted); **Device log** (`LOG_TAIL`, up to 65535 bytes, `DeviceSession.LOG_RING_BYTES`); **Raw command** (hex → decoded frames; refuses `REBOOT` and `SET_CONFIG`, which need the Device screen's confirmation). | `FrameRecorder`, `DeviceSession.rawCommand`, `DeviceFacade` diagnostics |
 
@@ -648,6 +674,8 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Settings page
 
+- **Theme** is System (the default, follows the phone), Light or Dark ([Theme](#theme)). **Language** is
+  in [Languages](#languages).
 - **Detail level** and **Units**. Units are Automatic (default, the phone's measurement system), Metric or Imperial.
   They apply at once to My devices, Today, History, Discover and the Android chart by file. Metrics keeps the units of
   the file. `:core:units` holds every conversion, and a converted value keeps the precision of its column. A template

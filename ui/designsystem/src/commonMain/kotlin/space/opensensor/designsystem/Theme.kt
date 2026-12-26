@@ -10,6 +10,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
@@ -142,6 +143,12 @@ val BrandShapes = Shapes(
 )
 
 /**
+ * Whether [OpenSensorTheme] draws dark, the phone's theme or the one chosen in Settings. Code below
+ * it reads this, never `isSystemInDarkTheme`, so maps and tints follow the choice.
+ */
+val LocalDarkTheme = compositionLocalOf { false }
+
+/**
  * The opensensor.space theme for shared Compose code: brand colours, shapes and the bundled brand
  * type scale ([rememberBrandTypography], Cairo for Arabic-script locales). The Android app and the
  * iOS framework both use this theme, so neither platform falls back to the Material baseline purple
@@ -155,7 +162,7 @@ fun OpenSensorTheme(
     reduceMotion: Boolean = rememberSystemReduceMotion(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
+    CompositionLocalProvider(LocalReduceMotion provides reduceMotion, LocalDarkTheme provides darkTheme) {
         MaterialTheme(
             colorScheme = if (darkTheme) BrandDarkScheme else BrandLightScheme,
             shapes = BrandShapes,

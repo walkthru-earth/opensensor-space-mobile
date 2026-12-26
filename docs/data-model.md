@@ -366,6 +366,8 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 | `detail_level` | string (`SIMPLE` / `DETAILED` / `DEVELOPER`) | the detail level |
 | `show_public_sensors` | boolean | Discover network switch, missing = on |
 | `unit_system` | string (`AUTO` / `METRIC` / `IMPERIAL`) | display units, missing = `AUTO`. Display only, Room, Parquet and exports stay SI |
+| `language` | string (BCP 47 tag) | the chosen app language, missing = Automatic. Android 12 only, Android 13 and later and iOS keep it in the system |
+| `theme` | string (`SYSTEM` / `LIGHT` / `DARK`) | the colour theme, missing or unknown = `SYSTEM` |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |

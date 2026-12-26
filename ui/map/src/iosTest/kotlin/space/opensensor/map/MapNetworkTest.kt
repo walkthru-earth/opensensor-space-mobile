@@ -13,6 +13,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import space.opensensor.designsystem.OpenSensorTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -88,6 +89,26 @@ class MapNetworkTest {
         waitForIdle()
         assertEquals(1, client.requests)
         assertEquals(ONLINE, drawn.last())
+    }
+
+    @Test
+    fun theStyleFollowsTheAppThemeNotOnlyTheSystem() = runComposeUiTest {
+        val asked = mutableListOf<Boolean>()
+        var dark by mutableStateOf(true)
+        setContent {
+            OpenSensorTheme(darkTheme = dark) {
+                CompositionLocalProvider(LocalMapNetwork provides true) {
+                    rememberMapStyle(Color.White) {
+                        asked += it
+                        ONLINE
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        dark = false
+        waitForIdle()
+        assertEquals(listOf(true, false), asked)
     }
 
     private companion object {
