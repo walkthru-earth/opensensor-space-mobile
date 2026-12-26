@@ -74,6 +74,7 @@ import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.permissions.rememberOpenAppSettings
+import space.opensensor.permissions.rememberPermissionStates
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.settings.DetailLevel
@@ -330,6 +331,8 @@ internal fun AppRoot(
                         SettingsScreen(
                             controller = settings,
                             language = rememberLanguageControl(),
+                            permissions = rememberPermissionStates(),
+                            onOpenPermissions = rememberOpenAppSettings(),
                             appVersion = version,
                             automaticUnits = systemUnits,
                             // Generated at build time into the iOS resources (ios/shared/build.gradle.kts).

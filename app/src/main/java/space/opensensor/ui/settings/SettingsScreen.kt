@@ -19,6 +19,8 @@ import space.opensensor.app.BuildConfig
 import space.opensensor.app.R
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.permissions.rememberOpenAppSettings
+import space.opensensor.permissions.rememberPermissionStates
 import space.opensensor.settings.LanguageControl
 import space.opensensor.settings.SettingsController
 import space.opensensor.ui.components.resolveUnits
@@ -41,6 +43,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     SharedSettingsScreen(
         controller = viewModel.controller,
         language = language,
+        permissions = rememberPermissionStates(),
+        onOpenPermissions = rememberOpenAppSettings(),
         appVersion = BuildConfig.VERSION_NAME,
         automaticUnits = resolveUnits(UnitSystem.AUTO, LocalContext.current),
         libraryList = libraryList,

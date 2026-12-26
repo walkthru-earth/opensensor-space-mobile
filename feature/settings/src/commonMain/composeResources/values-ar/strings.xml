@@ -98,7 +98,6 @@
     <string name="storage_old_files_info2">لا يُرسل شيء إلى المستشعر. تتخطى المزامنة الملفات المحذوفة حتى تختار التنزيل مرة أخرى.</string>
     <string name="storage_old_files_info3">التواريخ بتوقيت UTC. تُضمَّن الملفات بلا تاريخ فقط عند اختيار كل التواريخ.</string>
 
-    <string name="settings_about">حول التطبيق</string>
     <string name="settings_about_body">opensensor.space %1$s</string>
     <!-- Opens the published policy, or the bundled draft while no address is configured. -->
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
@@ -110,4 +109,15 @@
     <string name="settings_notices_body">الرخص والإشعارات المذكورة أدناه، للمكتبات والخطوط وبيانات الخرائط التي بُني بها هذا التطبيق. اضغط على عنوان لقراءته. النصوص باللغة الإنجليزية.</string>
     <string name="settings_notices_font">خط %1$s، رخصة SIL للخطوط المفتوحة 1.1</string>
     <string name="settings_notices_libraries">المكتبات في هذا التطبيق</string>
+
+    <string name="settings_group_display">العرض</string>
+    <string name="settings_group_data">البيانات</string>
+    <string name="settings_group_permissions">الأذونات</string>
+    <string name="settings_group_about">حول التطبيق والمساعدة</string>
+    <string name="permission_notifications">الإشعارات</string>
+    <string name="permission_allowed">مسموح</string>
+    <string name="permission_not_allowed">غير مسموح</string>
+    <string name="settings_help">المساعدة والملاحظات</string>
+    <string name="settings_help_body">يفتح تطبيق البريد لديك مع إصدار التطبيق وإصدار النظام وطراز الهاتف.</string>
+    <string name="settings_help_no_mail">لم يُفتح أي تطبيق بريد. راسلنا على %1$s</string>
 </resources>

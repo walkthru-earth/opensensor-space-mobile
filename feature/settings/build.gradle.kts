@@ -26,6 +26,8 @@ kotlin {
             api(project(":ui:designsystem"))
             // The privacy note, shared with My devices, and the line for a failed save.
             implementation(project(":ui:strings"))
+            // The permission kinds, their state and the link to the phone's settings.
+            api(project(":ui:permissions"))
             // Reads the generated library list of Third-party notices (LibraryList.kt).
             implementation(libs.kotlinx.serialization.json)
         }
