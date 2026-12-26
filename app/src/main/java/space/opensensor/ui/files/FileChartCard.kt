@@ -42,6 +42,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.appLocale
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.rangeText
@@ -188,13 +189,13 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
 
         // The line as [value] writes each number, shown as it is and spoken with a word for a sign beside a bound.
         @Composable
-        fun stats(value: (String) -> String) = if (a != null) {
-            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), units.unit(u), value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
+        fun stats(unit: String, value: (String) -> String) = if (a != null) {
+            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), unit, value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
         } else {
             stringResource(R.string.file_chart_no_valid, metricLabel(metric))
         }
-        val shown = stats { it }
-        val spoken = stats(say)
+        val shown = stats(drawnUnit(units.unit(u))) { it }
+        val spoken = stats(units.unit(u), say)
         Text(
             shown,
             style = MaterialTheme.typography.bodySmall,

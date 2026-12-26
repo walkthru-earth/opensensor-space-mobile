@@ -348,6 +348,11 @@ keep rules live in `app/src/main/keepRules/opensensor.keep`, the source set the 
 | `-keepnames class * implements NavKey` | Navigation 3 saves keys by class name and restores them with `Class.forName` |
 | `-keepattributes SourceFile,LineNumberTable` | readable stack traces after retrace |
 | `-keep class com.uber.h3core.** { *; }` | the h3 JNI library binds `NativeMethods` by name and constructs `LatLng`, `H3Exception` and `ArrayList` from native code |
+| `-keepclassmembers` for the constructor of every `ComponentRegistrar` | ML Kit, behind the sticker scanner, makes them by name from its manifest. Its `firebase-components` 16.1.0 keeps only the classes, and since AGP 9 (`android.r8.strictFullModeForKeepRules`) that no longer keeps the constructor |
+
+`tools/check_manifest_constructors.py app/build/outputs/apk/release/app-release.apk` fails when a class
+the manifest names is missing or lost that constructor. The release workflow runs it on the release APK.
+The AAB comes from the same R8 run. A new library that makes classes by name needs the same look at its rules.
 
 Each release publishes `mapping-<version>.txt.gz` next to the APK, and the release workflow fails if
 the mapping is missing. The workflow compresses it with `gzip -9 -n`, so the same mapping always

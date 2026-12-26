@@ -220,7 +220,9 @@ are Latin (0 to 9) in every language on both phones, dates, times and notificati
 goes into an Android string as `%1$s`, never `%1$d`, a date from an iOS formatter goes through
 `latinDigits` in `:core:units`, and `LatinDigitsLintTest` fails on a new mix. A number field reads Latin,
 Arabic-Indic and Persian digits, its change handler passes the text through `latinDigits`. The old files dates have
-their own fields (`DateRangeEntry`), Material's read one set only. A passphrase, a name and a key stay as typed. Both points need a phone check. How to add a language is in
+their own fields (`DateRangeEntry`), Material's read one set only. A passphrase, a name and a key stay as typed. A unit on the
+screen goes through `drawnUnit` in `:ui:designsystem`, which keeps `°C` from drawing as `C°` in Arabic. A
+screen reader, an export and a log get the plain unit. Both points need a phone check. How to add a language is in
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 

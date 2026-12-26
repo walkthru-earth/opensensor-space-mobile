@@ -41,6 +41,7 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.SignalBars
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
@@ -323,7 +324,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val coverage = day.coverage?.takeIf { level.detailed }
             ?.let { ", " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
         val fileCount = if (level.detailed) ", $files" else ""
-        val shown = sentence(line.value, wholeUnit(line.unit)) + coverage + fileCount
+        val shown = sentence(line.value, drawnUnit(wholeUnit(line.unit))) + coverage + fileCount
         val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             StatusDot(line.color ?: MaterialTheme.colorScheme.onSurfaceVariant)

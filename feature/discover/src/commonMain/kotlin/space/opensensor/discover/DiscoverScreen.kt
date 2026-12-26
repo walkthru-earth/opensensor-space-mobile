@@ -82,12 +82,14 @@ import space.opensensor.designsystem.Peacock
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.moodLine
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.peacockExpressionFor
+import space.opensensor.designsystem.readsPlainUnit
 import space.opensensor.designsystem.spokenAs
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
@@ -658,8 +660,7 @@ private fun InView(
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    val shown = "${formatMean(value, property, units)} ${unitLabel(property, units)}"
-                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
+                    MeanWithUnit(value, property, units, say)
                     val stepText = if (mood != null) moodWord(mood) else step?.takeIf { steps.namesSteps(simple) }?.let { strings.stepName(steps, it) }
                     if (stepText != null) Text(stepText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -667,6 +668,15 @@ private fun InView(
             }
         }
     }
+}
+
+/** A public [mean] with its unit, read with a word for a sign beside a bound ([say]). */
+@Composable
+private fun MeanWithUnit(mean: Double, property: FeedProperty, units: UnitFormatter, say: (String) -> String) {
+    val value = formatMean(mean, property, units)
+    val unit = unitLabel(property, units)
+    val shown = "$value ${drawnUnit(unit)}"
+    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, "${say(value)} $unit"))
 }
 
 /**
@@ -705,7 +715,9 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
         val metric = latest?.metric
         val metricName = metric?.let { metricLabel(it) }
 
-        fun line(value: String) = "$metricName $value ${units.unit(metric?.unit.orEmpty())}".trimEnd()
+        val unit = units.unit(metric?.unit.orEmpty())
+
+        fun line(value: String, unit: String) = "$metricName $value $unit".trimEnd()
         val flags = if (simple) 0 else latest?.flags ?: 0
         val freshness = ownFreshness(thingStatus, now)
         Row(
@@ -720,7 +732,10 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
-                if (value != null) Text(line(value), style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(line(value), line(say(value))))
+                if (value != null) {
+                    val shown = line(value, drawnUnit(unit))
+                    Text(shown, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(shown, line(say(value), unit)))
+                }
                 if (flags != 0) QcFlagLine(flags, color = muted)
             }
             when (freshness) {
@@ -790,7 +805,7 @@ internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, m
 @Composable
 internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
     ChartTitleLine(
-        "${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}",
+        "${property.shownLabel()}  ${drawnUnit(unitLabel(property, LocalDiscoverUnits.current))}",
         "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
         trailing,
         trailingSpoken,
@@ -798,6 +813,7 @@ internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state:
 }
 
 /**
+ * [title] may carry a [drawnUnit], which is read without its marks.
  * The [trailing] note sits at the end of the line while all three parts fit. A part with no room
  * beside the others goes to the start of a line of its own. No part has a weight, because a flow row
  * breaks before a weighted part only when its longest word does not fit, and squeezes it otherwise.
@@ -818,7 +834,7 @@ internal fun ChartTitleLine(title: String, window: String, trailing: String?, tr
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.Bottom,
         ) {
-            FitText(title, style = MaterialTheme.typography.titleSmall)
+            FitText(title, Modifier.readsPlainUnit(title), style = MaterialTheme.typography.titleSmall)
             Text(window, style = style, color = color)
         }
         if (trailing != null) Text(trailing, style = style, color = color, modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing))
@@ -876,7 +892,7 @@ private fun CellDetail(
             ) {
                 Text(formatMean(headline, property, units), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(6.dp))
-                Text(unit, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(10.dp))
                 Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
             }
@@ -956,7 +972,7 @@ private fun SimpleCellDetail(
                         Text(shown, style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
                         if (value != null) {
                             Spacer(Modifier.width(6.dp))
-                            Text(unit, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                            Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(property.shownLabel(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
@@ -1013,8 +1029,7 @@ private fun SimpleCellDetail(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(p.shownLabel(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    val shown = mean?.let { "${formatMean(it, p, units)} ${unitLabel(p, units)}" } ?: notAvailableText()
-                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
+                    if (mean != null) MeanWithUnit(mean, p, units, say) else Text(notAvailableText(), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
