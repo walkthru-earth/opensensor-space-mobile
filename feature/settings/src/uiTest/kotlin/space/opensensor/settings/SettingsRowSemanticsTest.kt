@@ -85,6 +85,20 @@ class SettingsRowSemanticsTest {
     }
 
     @Test
+    fun noticesThatDoNotOpenSaySo() = runComposeUiTest {
+        var library: () -> String = { error("no file") }
+        setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { library() }) } }
+        awaitContent()
+        val open = hasClickAction() and hasText("Third-party notices")
+        onNode(open).performSemanticsAction(SemanticsActions.OnClick)
+        awaitUntil { onAllNodes(hasText("Could not open the text")).fetchSemanticsNodes().size == 1 }
+        library = { "{}" }
+        onNode(open).performSemanticsAction(SemanticsActions.OnClick)
+        awaitContent()
+        onAllNodes(hasText("Could not open the text")).assertCountEquals(0)
+    }
+
+    @Test
     fun theOldFilesRowReadsAsOneSentenceWithItsStatus() = runComposeUiTest {
         setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
         awaitContent()

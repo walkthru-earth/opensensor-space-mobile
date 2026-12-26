@@ -47,11 +47,11 @@ internal fun noticeSections(
  * [libraryList] returns the library list the app's build generated (see [LibraryList]).
  */
 @Composable
-internal fun NoticesSheet(libraryList: suspend () -> String, onDismiss: () -> Unit) {
+internal fun NoticesSheet(libraryList: suspend () -> String, onFailed: () -> Unit, onDismiss: () -> Unit) {
     val librariesHeading = stringResource(Res.string.settings_notices_libraries)
     val cairo = stringResource(Res.string.settings_notices_font, "Cairo")
     val quicksand = stringResource(Res.string.settings_notices_font, "Quicksand")
-    val sections = readSections(librariesHeading, cairo, quicksand, onFailed = onDismiss) {
+    val sections = readSections(librariesHeading, cairo, quicksand, onFailed = onFailed) {
         suspend fun read(path: String) = Res.readBytes("files/notices/$path").decodeToString()
         val files = NOTICE_FILES.associateWith { read(it) }
         val list = LibraryList.parse(libraryList())

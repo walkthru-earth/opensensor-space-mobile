@@ -51,7 +51,7 @@ private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 
 /**
  * The text of a sheet, made by [read] off the main thread. Null until then. A browser may not get a file, for example
- * without a connection. The sheet then closes through [onFailed], so the next tap asks again, and the page says why.
+ * without a connection. [onFailed] then closes the sheet and says so, and the next tap asks again.
  */
 @Composable
 internal fun readSections(vararg keys: Any?, onFailed: () -> Unit, read: suspend () -> List<DocumentSection>): List<DocumentSection>? {
@@ -74,8 +74,8 @@ internal fun readSections(vararg keys: Any?, onFailed: () -> Unit, read: suspend
  * [published], and then stands in for a page that no app on the phone opens.
  */
 @Composable
-internal fun PrivacyPolicySheet(published: Boolean, onDismiss: () -> Unit) {
-    val sections = readSections(settingsCopy.policyFile, onFailed = onDismiss) { policySections(Res.readBytes(settingsCopy.policyFile).decodeToString()) }
+internal fun PrivacyPolicySheet(published: Boolean, onFailed: () -> Unit, onDismiss: () -> Unit) {
+    val sections = readSections(settingsCopy.policyFile, onFailed = onFailed) { policySections(Res.readBytes(settingsCopy.policyFile).decodeToString()) }
     DocumentSheet(
         title = stringResource(Res.string.settings_privacy_policy),
         intro = stringResource(if (published) Res.string.settings_privacy_copy else Res.string.settings_privacy_draft),
