@@ -146,6 +146,20 @@ class StartPageTest {
     }
 
     @Test
+    fun aFileLostDuringTheStartIsSaidOnceTheAppIsThere() = runTest {
+        val page = start()
+        val style = page.read("${FILES}composeResources/space.opensensor.map.resources/files/basemap/light.json")
+        page.answer("light.json", 404)
+        style.await<JsString>()
+        page.settled().await<JsAny?>()
+        assertEquals("", page.lost(), "the start page is still there")
+        page.ready()
+        page.arrive()
+        assertTrue(page.hidden())
+        assertEquals("Some files did not load. Reload", page.lost())
+    }
+
+    @Test
     fun theLineStaysWhileAFileIsMissingAndCanBeClosed() = runTest {
         val page = start()
         page.arrive()

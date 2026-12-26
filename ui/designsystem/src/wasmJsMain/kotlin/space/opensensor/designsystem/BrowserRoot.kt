@@ -29,8 +29,12 @@ import space.opensensor.designsystem.resources.cairo
 import space.opensensor.designsystem.resources.quicksand
 import kotlin.time.Duration.Companion.seconds
 
-/** The longest wait for a font that neither arrives nor fails. The page then opens in the engine's own Latin face. */
-private val FONT_WAIT = 10.seconds
+/**
+ * The longest wait for a font that neither arrives nor fails. The page then opens in the engine's own Latin face.
+ * It starts once the app runs. `start.js` asks for the fonts before the app's files, which are 20 times larger, so on a
+ * slow connection they are here by then.
+ */
+private val FONT_WAIT = 4.seconds
 
 /**
  * What a phone gives every screen and a browser does not. Call it once, around everything the web app shows.

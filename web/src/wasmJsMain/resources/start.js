@@ -97,6 +97,7 @@
     if (!drawn || waiting || !hasLetters()) return;
     ready = true;
     start.hidden = true;
+    showLost();
   }
   // Compose shows an empty text for a string file it could not load and tells nobody, and each screen asks for its
   // strings when it first opens. So the strings of every screen load now and stay in memory, where neither a deploy nor a
@@ -162,7 +163,9 @@
     if (is) gone[url] = true;
     else if (gone[url]) delete gone[url];
     else return;
-    if (!ready) return;
+    if (ready) showLost();
+  }
+  function showLost() {
     lost.hidden = !Object.keys(gone).length;
     lostText.textContent = lost.hidden ? '' : words[language()].lost;
     lostReload.textContent = words[language()].again;

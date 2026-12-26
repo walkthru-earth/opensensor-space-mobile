@@ -321,7 +321,8 @@ firmware owns the commands ([serial console](../../opensensor-space-firmware/doc
 Everything below is checked against `FakeConsole`, a fixture that copies the printed formats, by the same
 tests on the JVM, in the iOS simulator and in headless Chrome. On 2026-12-26 the client also copied the whole
 archive of one CoreS3 on a Mac, through a bench adapter that is not in this repository
-([status](status.md#usb-cable-bench-run-on-a-mac)). Web Serial and the UART bridge boards have not run it.
+([status](status.md#usb-cable-bench-run-on-a-mac)), and then through Web Serial in Chrome from a test page. The UART
+bridge boards have not run it.
 
 | Part | Rule |
 | --- | --- |
@@ -372,9 +373,9 @@ a command is seen by its `PARQUET BEGIN` line, and the command is sent again.
 
 Web Serial has no DTR or RTS option on `open()`. In the Chromium source read on 2026-12-26, Chrome on macOS and Linux leaves both
 lines to the operating system, and on Windows it turns both on. macOS raises both when it opens a port and drops
-both together when it closes one. So a plain `open()` should not restart a CoreS3, and a Web Serial adapter must not
-call `setSignals()`. That comes from source code, without the closed Apple USB driver below it, and has not been
-tried on a board.
+both together when it closes one. A plain `open()` did not restart a CoreS3 in 8 opens in Chrome 159 on macOS
+([status](status.md#web-serial-in-chrome-test-page-only)). A Web Serial adapter must not call `setSignals()`. Windows
+and Linux are known from the source code only.
 
 ## Uses → affects
 

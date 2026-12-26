@@ -89,6 +89,7 @@ import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
+import space.opensensor.settings.resources.settings_text_failed
 import space.opensensor.settings.resources.settings_theme
 import space.opensensor.settings.resources.settings_title
 import space.opensensor.settings.resources.settings_units
@@ -633,8 +634,10 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
         BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
         val uriHandler = LocalUriHandler.current
         var policy by rememberSaveable { mutableStateOf(false) }
+        var policyFailed by remember { mutableStateOf(false) }
         TextButton(
             onClick = {
+                policyFailed = false
                 when (privacyPolicy) {
                     PrivacyPolicy.Bundled -> policy = true
                     is PrivacyPolicy.Published -> runCatching { uriHandler.openUri(privacyPolicy.url) }.onFailure { policy = true }
@@ -644,12 +647,39 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
         ) {
             FitText(stringResource(Res.string.settings_privacy_policy))
         }
-        if (policy) PrivacyPolicySheet(published = privacyPolicy is PrivacyPolicy.Published, onDismiss = { policy = false })
+        if (policyFailed) Problem(stringResource(Res.string.settings_text_failed))
+        if (policy) {
+            PrivacyPolicySheet(
+                published = privacyPolicy is PrivacyPolicy.Published,
+                onFailed = {
+                    policy = false
+                    policyFailed = true
+                },
+                onDismiss = { policy = false },
+            )
+        }
         var notices by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+        var noticesFailed by remember { mutableStateOf(false) }
+        TextButton(
+            onClick = {
+                noticesFailed = false
+                notices = true
+            },
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
             FitText(stringResource(Res.string.settings_notices))
         }
-        if (notices) NoticesSheet(libraryList, onDismiss = { notices = false })
+        if (noticesFailed) Problem(stringResource(Res.string.settings_text_failed))
+        if (notices) {
+            NoticesSheet(
+                libraryList,
+                onFailed = {
+                    notices = false
+                    noticesFailed = true
+                },
+                onDismiss = { notices = false },
+            )
+        }
     }
 }
 
