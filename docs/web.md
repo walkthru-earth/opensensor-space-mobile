@@ -1,7 +1,8 @@
 # Web app
 
 `:web` shows Discover and Settings in a browser, from the same shared modules as the phone apps. A browser pairs no
-sensor and keeps no files, so there is no My devices tab and no Developer level. It is not published yet.
+sensor and keeps no files, so there is no My devices tab and no Developer level. It is not published yet, see
+[Publish](#publish).
 
 ## What the host does
 
@@ -61,19 +62,17 @@ index.html                       names the one build it opens
 404.html                         for a host that answers an unknown address with it, as GitHub Pages does
 builds/<version>-<hash>/         start.js, start.css, icon.png, opensensor.js, its chunks, the .wasm files
 builds/<version>-<hash>/composeResources/
+builds/<version>-<hash>/files.sha256         the checksum of every file of the folder
 ```
 
-`tools/web_site.py` makes it from the files of `wasmJsBrowserDistribution`. The hash covers the name and content of
+`tools/web_site.py` makes it from the files of `wasmJsBrowserDistribution`. The hash is that of `files.sha256` and so covers the name and content of
 every file in the folder, so a folder never changes and files of two builds cannot mix. Generated code reads the strings
 by their place in the file, so a string file of another build would show wrong words. Only `index.html` can be old in
 a browser's cache, and it then opens the build before, which `--previous` keeps.
 
-| To publish | |
-| --- | --- |
-| Build | `OPENSENSOR_VERSION_NAME=1.2.3 ./gradlew :web:checkWebBundle`, which also asks for a version and refuses a path of the computer that built it |
-| Lay out with the build that is online | `python3 tools/web_site.py web/build/dist/wasmJs/productionExecutable <new site> --previous <site online now>` |
-| Check | `python3 tools/check_web_bundle.py <new site> --publish` |
-| Upload | All of the new site at once. The version is under Settings, About and help |
+With `OPENSENSOR_VERSION_NAME=1.2.3` the build is one to publish. `checkWebBundle` then also asks for a version and refuses a
+path of the computer that built it. With `OPENSENSOR_WEB_PREVIOUS=<site online now>` the site keeps the build of that one too.
+The version is under Settings, About and help.
 
 `--previous` refuses a version that is already online with other files. A page left open over two deployments keeps
 its words. It can miss another file it has not loaded yet, and then offers Reload.
@@ -87,6 +86,48 @@ or changed file, on a source map and on any file whose name is not in the list o
 readings out in any format. It writes the sizes to `web/build/reports/checkWebBundle.txt`. CI runs it with a
 version. Without one, a local build keeps the paths of the checkout in the names of private functions, so checkouts
 can share the build cache (`WebConventions.kt`).
+
+## Publish
+
+`.github/workflows/web-publish.yml` puts the site on GitHub Pages at `app.opensensor.space`. It starts by hand only. Whether
+a merge to `main` publishes by itself is a later decision of the owner (#463).
+
+```bash
+gh workflow run web-publish.yml --ref main
+```
+
+| Job | What it does |
+| --- | --- |
+| `site` | Refuses with `tools/web_publish.py gate`, fetches the build that is online, runs `checkWebBundle` and `smokeWebSite` on the site with both builds and uploads that folder |
+| `deploy` | Hands the artifact to Pages. It runs no code of this repository and is the only job that may write to Pages |
+| `live` | Asks the public address for the page, `files.sha256`, `start.js`, a `.wasm` file and an unknown address, for up to 11 minutes, since Pages lets a copy live for 10 |
+
+- **When it refuses.** On another branch than `main`. When the newest `verify.yml` run of this very commit on `main` has no green
+  `verifyWeb`, also while it still runs. A change of documents starts no such run, so start it with
+  `gh workflow run verify.yml --ref main`. And while
+  [privacy-policy-web.md](privacy-policy-web.md) or the copy that ships has no effective date, or one that is still to come.
+- **Version.** `0.0.<run>-<attempt>-<commit>`. Each run and each attempt has its own, so a commit published twice makes two folders.
+- **The build before.** It comes from the live site, which has no expiry date as an artifact has. Each file must match `files.sha256`, and
+  that list must match the name of its folder. This finds a damaged or incomplete copy. It does not prove who made the
+  files, since the list comes from the same site.
+- **Without a build before.** The run refuses when it cannot fetch one whole. The box `allow_no_previous`
+  (`-f allow_no_previous=true`) lets it go on, for the first publish and for a broken site. A build that is there is kept all the same.
+- **One at a time.** A second run waits. A third takes the place of the one that waits.
+
+### Go back
+
+1. Open the last good run of `web-publish` in Actions and rerun its job `deploy`, or use
+   `gh run rerun --job <id of that job>`. That deploys the files that run checked, and `live` runs again after it. GitHub allows it for 30 days,
+   and the artifact is kept as long. The bad build is then gone, so a page still open on it can miss a file and offers Reload.
+2. To keep the files of the bad build for open pages, choose Re-run all jobs on that run instead. It builds the old commit again under a new
+   version, which takes longer.
+3. After 30 days, revert the change on `main`, wait for `verifyWeb` and publish.
+
+Then check what is online with the version the `site` job of that run printed.
+
+```bash
+python3 tools/web_publish.py live 0.0.12-1-1a2b3c4d
+```
 
 ## Known limits
 

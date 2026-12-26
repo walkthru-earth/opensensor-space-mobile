@@ -22,19 +22,19 @@ from html.parser import HTMLParser
 
 import check_no_cells_feed
 import check_no_demo
-from web_site import ADDRESS, BUILDS, MISSING, PAGE, build_of, digest_of, files_under, read_text
+from web_site import ADDRESS, BUILDS, LIST, MISSING, PAGE, build_of, digest_of, files_under, list_of, read_text
 
 # A class of :web. Compiled code holds its name apart from its package, as it would hold DemoSensor, and no resource
 # path contains it.
 CANARY = b"WebDiscoverPrefs"
 # The app, Skia, the map and its text shaper. Webpack drops one without an error when it cannot resolve its address.
 WASM_FILES = 4
-NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js")
+NEEDED = (LIST, "start.js", "start.css", "icon.png", "opensensor.js")
 SETTINGS = r"composeResources/space\.opensensor\.settings\.resources/files/"
 ALLOWED = re.compile(
     "|".join(
         (
-            r"start\.(js|css)|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
+            r"files\.sha256|start\.(js|css)|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
             r"composeResources/[\w.]+/values[\w+-]*/strings\.\w+\.cvr",
             r"composeResources/[\w.]+/font/\w+\.ttf",
             r"composeResources/[\w.]+/drawable[\w-]*/\w+\.(xml|webp|png)",
@@ -129,7 +129,7 @@ def problems_of_build(folder, build):
         yield f"has {len(wasm)} wasm files, not {WASM_FILES}"
     if not any(CANARY in read(folder, name) for name in wasm):
         yield f"names {CANARY.decode()} in no wasm file, so the demo scan sees nothing"
-    if not build.endswith(f"-{digest_of(folder)}"):
+    if not build.endswith(f"-{digest_of(folder)}") or (LIST in names and read(folder, LIST) != list_of(folder).encode()):
         yield "is not the build it was, its files changed"
 
 

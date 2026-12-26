@@ -14,6 +14,7 @@ flowchart LR
   GH[GitHub PR or push to main] --> W["verify.yml: pre-commit --all-files + ./gradlew verify → debug APK + reports"]
   GH --> B["verify.yml: ./gradlew verifyWeb → shared tests in headless Chrome"]
   GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build of the app and the Swift test target"]
+  M[by hand on main] --> U["web-publish.yml: checks and builds the web app → GitHub Pages"]
   N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, on a v* tag an unsigned archive"]
   N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
   GH --> Q["codeql.yml: actions, C, JS and Python scans on Linux · Swift scan on macOS 26 weekly and by hand only"]
@@ -196,7 +197,7 @@ Bump `libs.versions.toml` only to versions you have verified build.
 `opensensor.kmp.library` gives every `:core` module but `:core:database`, and `:family:air`, a `wasmJs`
 browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
 `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. The web app is `:web`
-([web.md](web.md)), and nothing deploys it yet. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
+([web.md](web.md)), which `web-publish.yml` puts online by hand. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
 `wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
 
 - `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
@@ -208,7 +209,13 @@ browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensenso
 - One `.wasm` links at a time in the whole build (`linkOneWasmAtATime`). A UI module links all of Compose, which takes
   up to 2 GB of the Kotlin daemon's 3 GB, and several links at once run it out of memory.
 - Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
-  one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on.
+  one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on. The Kotlin plugin fixes only their
+  versions, so `gradle/verification-metadata.xml` holds their SHA-256 for macOS and Linux and every build checks them. A Kotlin
+  bump that brings another version fails until its checksums are there. Take them from `SHASUMS256.txt` of the Node release
+  and the `.sha256` files of the Binaryen release. That file trusts every other dependency, so Maven libraries have no checksum here.
+- Karma, webpack and their dependencies are not in our `yarn.lock`. The Kotlin plugin installs them from a lockfile of its own, which
+  is inside its jar (`KotlinToolingSetupTask`, `YarnBasics.prepareTooling`). In 2.5.0 it has the integrity hash of 487 of 488 packages. The
+  other one is Karma, a fork on GitHub fixed by its commit, which only the browser tests run.
 - `kotlin-js-store/wasm/yarn.lock` pins the npm packages the modules use, `h3-js` and
   `@js-joda/timezone`, the named time zones of kotlinx-datetime. The build
   fails when it is out of date. Run `./gradlew kotlinWasmUpgradeYarnLock` and commit the result. Dependabot
