@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.data.history.LatestReading
 import space.opensensor.family.air.AirFamily
@@ -57,16 +59,18 @@ class MeanValuesTest {
         )
     }
 
+    private val temperature = FeedProperty("temperature", "Temperature", "°C", "Weather")
+
     /** Everything a screen reader can read, the text or the description of each node that has its semantics. */
     private fun ComposeUiTest.spoken(): List<String> = onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes().flatMap { node ->
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     }
 
-    private suspend fun spokenOn(state: DiscoverUiState, simple: Boolean, system: UnitSystem = UnitSystem.METRIC): List<String> {
+    private suspend fun spokenOn(state: DiscoverUiState, simple: Boolean, system: UnitSystem = UnitSystem.METRIC, direction: LayoutDirection = LayoutDirection.Ltr): List<String> {
         var result = emptyList<String>()
         render {
             setContent {
-                CompositionLocalProvider(LocalDiscoverUnits provides UnitFormatter(system)) {
+                CompositionLocalProvider(LocalDiscoverUnits provides UnitFormatter(system), LocalLayoutDirection provides direction) {
                     MaterialTheme {
                         Column(Modifier.width(360.dp)) {
                             SheetContent(
@@ -105,6 +109,21 @@ class MeanValuesTest {
 
     @Test
     fun anImperialMeanKeepsThePrecisionOfItsProperty() = assertReads("29.92", "29.921", { state(pressure, 1013.25, open = it) }, UnitSystem.IMPERIAL)
+
+    /** A line read from right to left draws °C with marks around it ([space.opensensor.designsystem.drawnUnit]), which no screen reader gets. */
+    @Test
+    fun aDegreeUnitIsReadWithoutMarksInBothDirections() = renderTests {
+        val states = listOf(state(temperature, 21.5), state(temperature, 21.5, open = true), state(pressure, 1013.25, others = listOf(temperature), open = true))
+        for (direction in LayoutDirection.entries) {
+            for (simple in listOf(false, true)) {
+                for (state in states) {
+                    val all = spokenOn(state, simple, direction = direction)
+                    assertTrue(all.any { "°C" in it }, "$direction simple $simple has no °C in $all")
+                    assertTrue(all.none { text -> text.any { it in '\u2066'..'\u2069' } }, "$direction simple $simple reads a mark in $all")
+                }
+            }
+        }
+    }
 
     @Test
     fun theOtherMeasurementsOfACellFollowTheSameRule() = renderTests {

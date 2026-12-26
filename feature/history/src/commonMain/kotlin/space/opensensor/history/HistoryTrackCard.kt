@@ -57,7 +57,6 @@ import space.opensensor.history.resources.history_track_map
 import space.opensensor.history.resources.history_track_no_fix
 import space.opensensor.history.resources.history_track_phone
 import space.opensensor.history.resources.history_track_picked
-import space.opensensor.history.resources.info_history_track1
 import space.opensensor.history.resources.info_history_track2
 import space.opensensor.history.resources.info_history_track3
 import space.opensensor.history.resources.info_history_track4
@@ -111,7 +110,7 @@ internal fun HistoryTrackCard(track: HistoryTrack) {
             InfoButton(
                 InfoContent(
                     title,
-                    stringResource(Res.string.info_history_track1),
+                    stringResource(historyCopy.trackSource),
                     stringResource(Res.string.info_history_track2),
                     stringResource(Res.string.info_history_track3),
                     stringResource(Res.string.info_history_track4),

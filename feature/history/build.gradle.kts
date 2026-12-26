@@ -4,8 +4,10 @@
 // AppRoot builds it on iOS. The charts draw with a TextMeasurer, never a platform canvas, and the
 // copy is a Compose resource, one catalogue for both apps.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 kotlin {

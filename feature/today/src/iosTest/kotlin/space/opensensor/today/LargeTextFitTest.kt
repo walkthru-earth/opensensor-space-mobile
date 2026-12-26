@@ -130,6 +130,25 @@ class LargeTextFitTest {
         assertEveryTextFits(minTexts = 8)
     }
 
+    /** Six counts of four digits filled the row to its last pixel and read as one number. */
+    @Test
+    fun theParticleCountsNeverTouchAtAnyCardWidth() {
+        for (width in 240..400 step 4) {
+            runComposeUiTest {
+                setContent {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                        MaterialTheme { Box(Modifier.width(width.dp)) { ParticlesCard(reading) } }
+                    }
+                }
+                val boxes = listOf("12345", "6789", "2345", "678").map { onNode(hasText(it), useUnmergedTree = true).getUnclippedBoundsInRoot() }
+                for ((a, b) in boxes.zipWithNext()) {
+                    if (a.top == b.top) assertTrue(b.left - a.right >= 7.dp, "the counts are ${b.left - a.right} apart on a $width dp card")
+                }
+            }
+        }
+    }
+
     @Test
     fun theStorageCountersWrapAndAProblemCountHasAnIconAtDoubleText() = runComposeUiTest {
         val status = DeviceStatus(fin = 1234, buf = 56, open = 1, drop = 7, err = 3, miss = 12, sd = 1)

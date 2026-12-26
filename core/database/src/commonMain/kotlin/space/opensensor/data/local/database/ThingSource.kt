@@ -9,7 +9,7 @@ import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 
 /**
  * Where one Thing's data comes from, keyed by its UUID (#223). [kind] and [kindVersion] are the
@@ -47,7 +47,7 @@ interface ThingSourceDao {
  */
 object Migration2To3 : Migration(2, 3) {
     override suspend fun migrate(connection: SQLiteConnection) {
-        connection.execSQL(
+        connection.executeSQL(
             "CREATE TABLE IF NOT EXISTS `thing_source` (`thing_uuid` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
                 "`kind_version` INTEGER NOT NULL, `config_json` TEXT NOT NULL, PRIMARY KEY(`thing_uuid`))",
         )
@@ -56,7 +56,7 @@ object Migration2To3 : Migration(2, 3) {
             "SELECT thing FROM thing_epoch",
             "SELECT DISTINCT thing FROM archived_file",
         )) {
-            connection.execSQL(
+            connection.executeSQL(
                 "INSERT OR IGNORE INTO thing_source (thing_uuid, kind, kind_version, config_json) " +
                     "SELECT thing, 'opensensor-board', 1, '{}' FROM ($select) WHERE thing IS NOT NULL AND trim(thing) != ''",
             )

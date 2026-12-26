@@ -7,10 +7,10 @@ membership here, once, never in a module build file. See `../docs/build-and-rele
 | Plugin id | Class | For |
 | --- | --- | --- |
 | `opensensor.kmp.library` | `KmpLibraryConventionPlugin` | A module for the JVM, iOS and the browser (`wasmJs`). Every `:core` module except `:core:database`, and `:family:air` |
-| `opensensor.kmp.android-library` | `KmpAndroidLibraryConventionPlugin` | A module for Android and iOS with no Compose and no JVM target. `:core:database` (Room) |
+| `opensensor.kmp.android-library` | `KmpAndroidLibraryConventionPlugin` | A module for Android, iOS and the browser with no Compose and no JVM target. `:core:database` (Room) |
 | `opensensor.kmp.compose-feature` | `ComposeFeatureConventionPlugin` | A shared Compose module for Android and iOS. Every `:feature` and `:ui` module, and `:family:registry` |
 | `opensensor.web-app` | `WebAppConventionPlugin` | The web app, `:web` |
-| `opensensor.kmp.compose-web` | `ComposeWebConventionPlugin` | The browser target of a shared Compose module, applied after `compose-feature`. Every `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell` |
+| `opensensor.kmp.compose-web` | `ComposeWebConventionPlugin` | The browser target of a shared Compose module, applied after `compose-feature`. Every `:ui` module, `:feature:discover`, `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell` |
 | `opensensor.kmp.ios-framework` | `IosFrameworkConventionPlugin` | The iOS only module that builds the static `OpenSensorShared` framework. `:ios:shared` |
 | `opensensor.jvm.library` | `JvmLibraryConventionPlugin` | A plain Kotlin JVM module. `:tools:history-benchmark` and `:tools:pins` |
 | `opensensor.android.application` | `AndroidApplicationConventionPlugin` | The Android app, `:app` |

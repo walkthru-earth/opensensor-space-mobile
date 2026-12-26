@@ -424,9 +424,34 @@ val checkNoCellsFeedShipped = tasks.register("checkNoCellsFeedShipped") {
     }
     extra["shippedAssets"] = shippedAssets
 }
+// Every bundled file reaches the app under its own name and in its own bytes. The Android asset merge
+// unzips a file that ends in `.gz` and drops that ending, so the app does not find it (the place search
+// had no places on Android). This compares the Compose files of the shared modules with the merged assets.
+val checkBundledFilesShipped = tasks.register("checkBundledFilesShipped") {
+    group = "verification"
+    description = "Fails when a bundled Compose file is missing from the release assets or changed there"
+    val shippedAssets = objects.fileCollection()
+    val sources = listOf("ui", "feature").map { group -> fileTree(rootDir.resolve(group)) { include("*/src/commonMain/composeResources/files/**") } }
+    inputs.files(shippedAssets).withPropertyName("shippedAssets").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(sources).withPropertyName("bundledFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    val report = layout.buildDirectory.file("reports/checkBundledFilesShipped.txt")
+    outputs.file(report)
+    doLast {
+        fun nameOf(file: File) = file.invariantSeparatorsPath.substringAfter("/composeResources/").let { "files/" + it.substringAfter("files/") }
+        val bundled = sources.flatMap { it.files }.filterNot { it.name.startsWith(".") }
+        if (bundled.isEmpty()) throw GradleException("No bundled Compose files found, so this check sees nothing")
+        val shipped = shippedAssets.asFileTree.files.filter { "/composeResources/" in it.invariantSeparatorsPath }.groupBy(::nameOf)
+        val lost = bundled.filter { source -> shipped[nameOf(source)].orEmpty().none { it.readBytes().contentEquals(source.readBytes()) } }
+        if (lost.isNotEmpty()) throw GradleException("The release assets lost or changed these bundled files\n" + lost.joinToString("\n"))
+        report.get().asFile.writeText("${bundled.size} bundled files, all in the release assets\n")
+    }
+    extra["shippedAssets"] = shippedAssets
+}
 androidComponents {
     onVariants(selector().withName("release")) { variant ->
         val assets = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.ASSETS)
-        checkNoCellsFeedShipped.configure { (extra["shippedAssets"] as ConfigurableFileCollection).from(assets) }
+        listOf(checkNoCellsFeedShipped, checkBundledFilesShipped).forEach { check ->
+            check.configure { (extra["shippedAssets"] as ConfigurableFileCollection).from(assets) }
+        }
     }
 }

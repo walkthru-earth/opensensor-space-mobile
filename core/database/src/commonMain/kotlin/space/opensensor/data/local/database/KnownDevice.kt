@@ -10,7 +10,7 @@ import androidx.room3.Transaction
 import androidx.room3.Upsert
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.background.BackgroundSyncDevice
 
@@ -152,7 +152,7 @@ interface KnownDeviceDao {
  */
 object Migration7To8 : Migration(7, 8) {
     override suspend fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("PRAGMA secure_delete = ON")
-        connection.execSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
+        connection.executeSQL("PRAGMA secure_delete = ON")
+        connection.executeSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
     }
 }

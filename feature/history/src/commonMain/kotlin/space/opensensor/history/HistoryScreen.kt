@@ -74,16 +74,17 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.rangeText
+import space.opensensor.designsystem.readsPlainUnit
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
-import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
@@ -107,7 +108,6 @@ import space.opensensor.history.resources.history_latest
 import space.opensensor.history.resources.history_loading
 import space.opensensor.history.resources.history_loading_short
 import space.opensensor.history.resources.history_low_coverage
-import space.opensensor.history.resources.history_never_connected
 import space.opensensor.history.resources.history_no_readings
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
@@ -299,7 +299,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
 
 @Composable
 internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
-    val archiveTitle = stringResource(Res.string.history_archive)
+    val archiveTitle = stringResource(historyCopy.archive)
     val files = state.files
     SectionCard(
         archiveTitle,
@@ -375,7 +375,8 @@ internal fun ChartHeader(label: String, unit: String, covered: String?) {
         Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(label, Modifier.weight(1f, fill = false), heading = true)
             Spacer(Modifier.width(6.dp))
-            Eyebrow(unit, uppercase = false)
+            val drawn = drawnUnit(unit)
+            Eyebrow(drawn, Modifier.readsPlainUnit(drawn), uppercase = false)
         }
         if (covered != null) Eyebrow(covered, uppercase = false)
     }
@@ -399,7 +400,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
         )
         Spacer(Modifier.height(8.dp))
         when {
-            state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
+            state.thing == null -> HistoryStateMessage(stringResource(historyCopy.noThing))
             s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
             s.isEmpty -> EmptySpan(state)
             else -> {
@@ -487,7 +488,7 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
             else -> rangeText(start, formatEpoch(c.endS, zone, "HH:mm"))
         }
         val m = c.mean
-        val unit = state.metric.unit
+        val unit = units.unit(state.metric.unit)
         val words = stepWords(state.metric, stepNamed)
         if (m == null) {
             (slot + " · " + stringResource(Res.string.history_no_readings_short)).let { it to it }
@@ -501,11 +502,11 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
             val steps = words(m.decimal())
 
             @Composable
-            fun line(value: String, peak: String?) = (
-                listOf(slot, value + " " + units.unit(unit)) + steps +
+            fun line(value: String, unit: String, peak: String?) = (
+                listOf(slot, "$value $unit") + steps +
                     listOfNotNull(peak?.let { stringResource(Res.string.history_peak_value, it) }) + rest
                 ).joinToString(" · ")
-            line(value, peak) to line(say(value), peak?.let(say))
+            line(value, drawnUnit(unit), peak) to line(say(value), unit, peak?.let(say))
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.

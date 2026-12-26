@@ -11,4 +11,4 @@ core/model/bundled/registry/** -text
 # with the archives by checkLibraryNotices, so git never converts line endings or adds a final newline.
 feature/settings/src/commonMain/composeResources/files/notices/libraries/** -text
 # Database files written by Room 2, with their write-ahead log (Room2FilesTest).
-core/database/src/commonTest/fixtures/room2/**/opensensor.db* binary
+core/database/src/phoneTest/fixtures/room2/**/opensensor.db* binary

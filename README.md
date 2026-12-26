@@ -87,7 +87,7 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
 Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
-`:family:registry`, `:ui` and `:feature` target Android and iOS. `:ui`, `:feature:discover`, `:feature:settings` and
+`:family:registry`, `:ui` and `:feature` target Android and iOS. `:core:database`, `:ui`, `:feature:discover`, `:feature:settings` and
 `:feature:shell` also target the browser. `:web` is the web app, Discover and Settings, not published yet ([docs/web.md](docs/web.md)).
 
 ```
@@ -106,7 +106,7 @@ core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, 
 core/usb/         read only client for files over a sensor's USB serial console, no platform port yet
 core/history/     metrics from board templates, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
-core/database/    the Room KMP database of both phones
+core/database/    the Room KMP database
 core/publicfeed/  Discover feed port, OpenAQ feed, H3
 core/units/       display units
 core/settings/    DataStore preferences, detail level
@@ -145,7 +145,7 @@ Walkthru.Earth original code in this repository (`app/`, `core/`, `feature/`, `u
 | [Cairo](https://github.com/Gue3bara/Cairo) font v3.130, from google/fonts `ofl/cairo` at commit `a2c83daed9bc723922de8d0a9512990bd3d91df4`, `slnt` axis pinned to 0 with fontTools | `ui/designsystem/src/commonMain/composeResources/` | SIL OFL 1.1, see [`Cairo-OFL.txt`](ui/designsystem/src/commonMain/composeResources/files/licenses/Cairo-OFL.txt) | Copyright 2009 The Cairo Project Authors |
 | Quicksand font, the variable TTF from google/fonts `ofl/quicksand` | `ui/designsystem/src/commonMain/composeResources/` | SIL OFL 1.1, see [`Quicksand-OFL.txt`](ui/designsystem/src/commonMain/composeResources/files/licenses/Quicksand-OFL.txt) | Copyright 2011 The Quicksand Project Authors |
 | [Uber H3](https://github.com/uber/h3) core library v4.5.0, `src/h3lib` only, `include/h3api.h` is `h3api.h.in` with the version filled in | `core/publicfeed/src/nativeInterop/h3c/`, compiled into the iOS app | Apache-2.0, see [`LICENSE`](core/publicfeed/src/nativeInterop/h3c/LICENSE) and [`NOTICE`](core/publicfeed/src/nativeInterop/h3c/NOTICE) | Copyright Uber Technologies, Inc., see the per-file headers |
-| [GeoNames](https://www.geonames.org) cities15000, from [download.geonames.org/export/dump](https://download.geonames.org/export/dump/), modified by `tools/places/make_places.py` (fewer columns, rounded coordinates and population, curated Arabic names added) | `ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz` | CC BY 4.0, see [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Provided as is, without warranty of accuracy, timeliness or completeness | © GeoNames, credited in the map info of both apps |
+| [GeoNames](https://www.geonames.org) cities15000, from [download.geonames.org/export/dump](https://download.geonames.org/export/dump/), modified by `tools/places/make_places.py` (fewer columns, rounded coordinates and population, curated Arabic names added) | `ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip` | CC BY 4.0, see [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Provided as is, without warranty of accuracy, timeliness or completeness | © GeoNames, credited in the map info of both apps |
 | [Natural Earth](https://www.naturalearthdata.com) Admin 0 Countries 1:10m, version 5.1.1, simplified by `tools/places/make_countries.py` | `ui/map/src/commonMain/composeResources/files/places/countries.parquet` | Public domain, see [naturalearthdata.com/about/terms-of-use](https://www.naturalearthdata.com/about/terms-of-use/) | Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com |
 | [@protomaps/basemaps](https://github.com/protomaps/basemaps) 5.7.2, the light and dark map styles written by `tools/discover-fixture/make_basemap_style.mjs` | `ui/map/src/commonMain/composeResources/files/basemap/` | Code BSD-3-Clause, visual design CC0 1.0, see [`LICENSE.md`](feature/settings/src/commonMain/composeResources/files/notices/libraries/protomaps-basemaps/LICENSE.md) | Copyright 2019-2023 Protomaps LLC, Kelso Cartography |
 

@@ -41,9 +41,11 @@ import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.designsystem.AirQualityPeacock
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlainUnit
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
@@ -237,7 +239,8 @@ private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: 
         fontWeight = FontWeight.SemiBold,
         color = metric.valueTextColor(mean?.decimal()),
     )
-    Text(if (mean == null) stringResource(Res.string.history_no_readings_short) else units.unit(metric.unit), style = MaterialTheme.typography.labelSmall, color = muted)
+    val below = if (mean == null) stringResource(Res.string.history_no_readings_short) else drawnUnit(units.unit(metric.unit))
+    Text(below, Modifier.readsPlainUnit(below), style = MaterialTheme.typography.labelSmall, color = muted)
     // No mascot speaks for a scale without moods, so its step is named here.
     if (mean != null && metric.moodScale == null && metric.namesSteps(showStep)) {
         metric.stepName(mean.decimal(), preferredLanguage())?.let { FitText(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }

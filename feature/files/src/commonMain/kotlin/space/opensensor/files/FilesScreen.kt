@@ -3,6 +3,7 @@ package space.opensensor.files
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +68,6 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.MascotGuide
-import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
@@ -89,14 +89,12 @@ import space.opensensor.files.resources.file_partial
 import space.opensensor.files.resources.file_removed
 import space.opensensor.files.resources.file_share_named
 import space.opensensor.files.resources.file_sync_named
-import space.opensensor.files.resources.file_synced
 import space.opensensor.files.resources.file_syncing
 import space.opensensor.files.resources.file_time_further
 import space.opensensor.files.resources.files_all_synced_body
 import space.opensensor.files.resources.files_all_synced_title
 import space.opensensor.files.resources.files_bytes_of
 import space.opensensor.files.resources.files_dev_summary
-import space.opensensor.files.resources.files_empty_body
 import space.opensensor.files.resources.files_empty_title
 import space.opensensor.files.resources.files_export_failed
 import space.opensensor.files.resources.files_export_no_space
@@ -263,40 +261,44 @@ fun FilesScreen(
                             Icon(AppIcons.Refresh, contentDescription = stringResource(Res.string.files_refresh))
                         }
                     }
-                    IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = stringResource(Res.string.files_more)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        val close = { menu = false }
-                        val hasFiles = state.shown.isNotEmpty() && !state.exporting
-                        if (menuLead != null) {
-                            menuLead(close)
-                            HorizontalDivider()
+                    if (presenter != null || menuLead != null || menuTail != null) {
+                        IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = stringResource(Res.string.files_more)) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            val close = { menu = false }
+                            val hasFiles = state.shown.isNotEmpty() && !state.exporting
+                            if (menuLead != null) {
+                                menuLead(close)
+                                HorizontalDivider()
+                            }
+                            if (presenter != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.files_share_zip)) },
+                                    leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
+                                    enabled = hasFiles,
+                                    onClick = { close(); controller.shareZip(presenter) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.files_save_zip)) },
+                                    leadingIcon = { Icon(AppIcons.Download, contentDescription = null) },
+                                    enabled = hasFiles,
+                                    onClick = { close(); controller.saveZip(presenter) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(pluralStringResource(Res.plurals.files_share_all, state.shown.size, state.shown.size)) },
+                                    enabled = hasFiles,
+                                    onClick = { close(); controller.shareAll(presenter) },
+                                )
+                                if (state.dailyAvailable) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(Res.string.files_share_daily)) },
+                                        leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
+                                        enabled = hasFiles,
+                                        onClick = { close(); controller.shareDaily(presenter) },
+                                    )
+                                }
+                            }
+                            menuTail?.invoke(this, close)
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.files_share_zip)) },
-                            leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
-                            enabled = hasFiles,
-                            onClick = { close(); controller.shareZip(presenter) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.files_save_zip)) },
-                            leadingIcon = { Icon(AppIcons.Download, contentDescription = null) },
-                            enabled = hasFiles,
-                            onClick = { close(); controller.saveZip(presenter) },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(pluralStringResource(Res.plurals.files_share_all, state.shown.size, state.shown.size)) },
-                            enabled = hasFiles,
-                            onClick = { close(); controller.shareAll(presenter) },
-                        )
-                        if (state.dailyAvailable) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(Res.string.files_share_daily)) },
-                                leadingIcon = { Icon(AppIcons.IosShare, contentDescription = null) },
-                                enabled = hasFiles,
-                                onClick = { close(); controller.shareDaily(presenter) },
-                            )
-                        }
-                        menuTail?.invoke(this, close)
                     }
                 },
             )
@@ -351,7 +353,7 @@ fun FilesScreen(
             }
             if (listing == null && groups.isEmpty() && idleHint == null && manifest is ManifestState.Idle) {
                 item(key = "archive-empty") {
-                    MascotGuide(title = stringResource(Res.string.files_empty_title), body = stringResource(Res.string.files_empty_body))
+                    MascotGuide(title = stringResource(Res.string.files_empty_title), body = stringResource(filesCopy.emptyBody))
                 }
             }
             if (listing != null) {
@@ -423,7 +425,7 @@ fun FilesScreen(
                         showDetail = level.developer,
                         canSync = ready && !sync.running,
                         onSync = { guard { onDeviceAction(DeviceFilesAction.SyncOne(entry.name)) } },
-                        onShare = { record?.let { controller.shareFile(it, presenter) } },
+                        onShare = presenter?.let { { record?.let { r -> controller.shareFile(r, it) } } },
                         onInspect = if (level.detailed && record != null) {
                             { onOpenFileMetrics(record.thing, record.name) }
                         } else {
@@ -461,9 +463,8 @@ private fun ago(epochMs: Long): String = rememberAgoFormatter()(rememberNowMilli
 @Composable
 private fun GroupHeader(group: PartitionGroup, level: DetailLevel) {
     Column(Modifier.padding(top = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(groupTitle(group.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.weight(1f))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(groupTitle(group.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp).semantics { heading() })
             Text(
                 stringResource(Res.string.files_group_count, group.synced, group.entries.size, formatBytes(group.bytes)),
                 style = MaterialTheme.typography.labelMedium,
@@ -557,10 +558,10 @@ internal fun ListFailedCard(message: String, level: DetailLevel, ready: Boolean,
 }
 
 @Composable
-internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean, showDetail: Boolean, canSync: Boolean, onSync: () -> Unit, onShare: () -> Unit, onInspect: (() -> Unit)?) {
+internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean, showDetail: Boolean, canSync: Boolean, onSync: () -> Unit, onShare: (() -> Unit)?, onInspect: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     val (icon, tint, label) = when (entry.state) {
-        FileSyncState.SYNCED -> Triple(AppIcons.CheckCircle, scheme.secondary, stringResource(Res.string.file_synced))
+        FileSyncState.SYNCED -> Triple(AppIcons.CheckCircle, scheme.secondary, stringResource(filesCopy.kept))
         FileSyncState.SYNCING -> Triple(null, scheme.primary, stringResource(Res.string.file_syncing, formatBytes(entry.partialBytes), formatBytes(entry.bytes)))
         FileSyncState.PARTIAL -> Triple(AppIcons.Download, scheme.tertiary, stringResource(Res.string.file_partial, formatBytes(entry.partialBytes)))
         FileSyncState.NOT_SYNCED -> Triple(AppIcons.CloudOff, scheme.onSurfaceVariant, stringResource(Res.string.file_not_synced))
@@ -584,12 +585,13 @@ internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                FitText(
-                    if (showName) entry.name.substringAfterLast('/') else localTime.orEmpty(),
-                    style = if (showName) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
-                    fontFamily = if (showName) MonoFamily else null,
-                    maxLines = 1,
-                )
+                if (showName) {
+                    // One long word. It keeps its size and ends in an ellipsis, a fitted label would halve it first.
+                    // The end stays cut, because on iOS Compose 1.13 draws TextOverflow.MiddleEllipsis as an ellipsis at the end.
+                    Text(entry.name.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium.mono(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    FitText(localTime.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                }
                 // The name's HHMM is the UTC window start. The phone's local time goes first so the two never get confused.
                 BodyText(
                     (localTime?.takeIf { showName }?.let { "$it · " } ?: "") + "${formatBytes(entry.bytes)} · $label",
@@ -601,7 +603,7 @@ internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean
                 if (onInspect != null) {
                     RowAction(AppIcons.TableChart, stringResource(Res.string.file_metrics_named, which), onInspect)
                 }
-                RowAction(AppIcons.IosShare, stringResource(Res.string.file_share_named, which), onShare)
+                if (onShare != null) RowAction(AppIcons.IosShare, stringResource(Res.string.file_share_named, which), onShare)
             }
             if (syncable) {
                 RowAction(AppIcons.Download, stringResource(Res.string.file_sync_named, which), onSync)
@@ -649,10 +651,10 @@ private fun groupDetail(detail: GroupDetail): String? = listOfNotNull(
     stringResource(Res.string.files_group_unrecognised).takeIf { detail.unrecognised },
 ).joinToString(" · ").ifEmpty { null }
 
-/** The presenter the exports of [controller] go through, with this screen's sheet and picker attached. */
+/** The presenter the exports of [controller] go through, with this screen's sheet and picker attached. Null where there are no exports. */
 @Composable
-internal fun rememberScreenPresenter(controller: FilesController): ExportPresenter {
-    val platform = rememberExportPresenter()
+internal fun rememberScreenPresenter(controller: FilesController): ExportPresenter? {
+    val platform = rememberExportPresenter() ?: return null
     DisposableEffect(controller, platform) {
         controller.presenter.attach(platform)
         onDispose { controller.presenter.detach(platform) }

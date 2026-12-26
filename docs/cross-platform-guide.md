@@ -279,12 +279,13 @@ The rules for a new screen or component.
    `LabelMaxLines` (2), because a 48 dp target is a minimum height and the control grows for a second
    line. A word wider than its line even at the floor keeps shrinking until it fits whole, down to
    `MinFraction` (50 percent). Only past that does the label draw on one line at 50 percent with an
-   ellipsis. Its semantics keep the full text, so screen readers read all of it. The options of a
+   ellipsis. The frame that finds this out draws no text when the label may take two lines, so no frame shows the word split. Its semantics keep the full text, so screen readers read all of it. The options of a
    `SegmentedChoice` share one size, down to 75 percent of the user's size and never below that floor.
    Past it they stand one above the other in the full size. A hyphen between two
    letters or digits (OS-7500, Wi-Fi) joins one word, so no line ends on it. Body text and info sheet
    paragraphs use `BodyText`, which keeps the user's full size and shrinks only when one word is wider
-   than the line, down to the same 50 percent. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
+   than the line, down to the same 50 percent. A sentence that ticks passes `sentence = true` to
+   `TickingText`. A file name is one long word, so Files draws it at full size with an ellipsis. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
    (`EyebrowMaxLines = 2`, `StatLabelMaxLines = 3`, `StatValueMaxLines = 2`, `TickingMaxLines = 2`).
    `SectionCard`
    and `StatLine` weight their primary text and cap value width so trailing buttons and values stay
@@ -358,13 +359,13 @@ in `uiTest` renders bottom bar labels, titles and body text at font scale 1.0, 2
 less than their 1.0 size, all in one size, the one that fits the longest, and body text breaks only between words. It also sweeps a label from 24 to
 360 dp and checks that no line ends inside a word, and that a display numeral wraps at its token floor
 at font scale 2.0 and 3.1. `BandColumnChartSemanticsTest` in
-`:feature:history` `iosTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
+`:feature:history` `uiTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
 that a vertical swipe over it scrolls the page while a sideways drag scrubs and a tap picks one bar,
 `DayRingSemanticsTest` walks the Day ring one hour at a time after its summary, with the WHO step
 only above Simple and every hour node on the ring at font scale 2.0, `ChartNodeBoundsTest` also checks
 that every Month calendar day is a 48 dp target, `ThingChipsSemanticsTest` checks that only Developer
 reads the full thing id, and `WhoCueTest` in `commonTest` pins the WHO step fill share and the 3 to 1
-mark border. `FileRowSemanticsTest` in `:feature:files` `iosTest` checks that a file row has no tap of
+mark border. `FileRowSemanticsTest` in `:feature:files` `uiTest` checks that a file row has no tap of
 its own and offers Share, Sync and Metrics as 48 dp buttons that name the file, `ListFailedCardTest`
 checks that Try again asks the sensor to list again, and `SettingsRowSemanticsTest` in
 `:feature:settings` `uiTest` checks the merged Storage rows, their 48 dp height and the button
