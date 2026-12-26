@@ -37,6 +37,9 @@
       worker (data/background/SyncWorker) asks for through WorkManager's SystemForegroundService,
       merged below. Android can refuse it in the background, then the worker runs as a plain job.
 
+      ACCESS_NETWORK_STATE, a normal permission: data/background/SyncTriggers hears when Wi-Fi arrives,
+      and the map engine asks for its tiles through Android's HttpEngine, which needs it.
+
       WAKE_LOCK exists for exactly one object: the WifiManager.WifiLock in data/lan/LanWifiLock,
       held only while a file transfer runs over the LAN pipe (measured 2026-09-17: with the screen
       locked the phone's Wi-Fi entered power save, throughput fell 5x and TCP stalled). The app
@@ -65,6 +68,7 @@
         android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

@@ -46,7 +46,7 @@ class LibraryListParseTest {
     fun theSheetShowsApacheOnceAndOnlyTheNoticesOfListedLibraries() {
         val list = LibraryList.parse(sample)
         val index = listOf(
-            LibraryNotice("org.maplibre.nativeffi", "0.202611.0", listOf("org.maplibre.nativeffi/maplibre-native.md")),
+            LibraryNotice("org.maplibre.nativeffi", "0.202611.0", listOf("org.maplibre.nativeffi/rust.md", "org.maplibre.nativeffi/ios/rust.md")),
             LibraryNotice("org.maplibre.compose", "0.21.0", listOf("org.maplibre.compose/LICENSE.txt")),
         )
         val files = NOTICE_FILES.associateWith { "text of $it" }
@@ -56,7 +56,8 @@ class LibraryListParseTest {
         assertEquals("Libraries in this app", headings[1])
         assertEquals(1, headings.count { it.startsWith("Apache License 2.0") })
         assertTrue("BSD 2-Clause License" in headings && "BSD 3-Clause License" in headings)
-        assertTrue("org.maplibre.nativeffi 0.202611.0, maplibre-native.md" in headings)
+        assertTrue("org.maplibre.nativeffi 0.202611.0, rust.md" in headings)
+        assertTrue("org.maplibre.nativeffi 0.202611.0, ios/rust.md" in headings, "two files of one name keep their folder")
         assertFalse(headings.any { it.startsWith("org.maplibre.compose") })
         assertEquals(listOf("Cairo font", "Quicksand font"), headings.takeLast(2))
         assertTrue(sections.all { it.body.isNotBlank() })

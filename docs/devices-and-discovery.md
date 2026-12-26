@@ -405,7 +405,8 @@ allow it cleanly. Precise location is never requested on either platform.
 - Code. A tonal my-location button sits bottom right above the
   attribution. One shared implementation in `ui/map` `NearMe.kt` uses maplibre-compose
   location (`rememberDefaultLocationProvider`, `rememberLocationState` with
-  `LocationAccuracy.Low`, `LocationIndicatorLayer` for the puck). Only the prompt is per platform
+  `LocationAccuracy.Low`, `LocationPuckLayer` for the puck, drawn by the engine plugin that
+  `MapCache.configure` registers). Only the prompt is per platform
   (`NearMe.android.kt` asks for `ACCESS_COARSE_LOCATION` alone, `NearMe.ios.kt` calls
   `requestWhenInUseAuthorization`). No provider exists before the tap. After a grant the camera
   moves to the centre of the resolution 6 cell holding the first fix (`nearMeTarget`), at zoom
@@ -793,12 +794,24 @@ store H3 as strings with a geometry column in one large row group. The phone doe
 ### Map technology
 
 - **Renderer.** `org.maplibre.compose:maplibre-compose`, pinned as `maplibreCompose` in
-  `gradle/libs.versions.toml`. It renders through `maplibre-native-ffi` instead of the platform
-  SDKs. Android needs one runtime artifact (`maplibre-compose-runtime-opengl-android`). iOS
-  needs no CocoaPods or SPM, only `-lc++ -lz` and the system frameworks (CoreFoundation,
-  CoreGraphics, CoreText, Foundation, ImageIO, Metal, QuartzCore), which fits our direct Xcode
-  framework setup. Minimum iOS 15.5. Android and iOS are Beta and minor releases may break, so
-  pin the exact version and upgrade deliberately.
+  `gradle/libs.versions.toml`. It renders through `maplibre-native-ffi`, MapLibre Native's Rust
+  engine, instead of the platform SDKs. The Android runtime holds Vulkan and OpenGL ES, and
+  `mapRenderOptions` (`ui/map` `MapEngine.android.kt`) asks for OpenGL ES, since the engine does not
+  fall back when a phone's Vulkan driver fails. iOS draws with Metal and
+  needs no CocoaPods or SPM, only `-liconv -lobjc` and the system frameworks (CoreFoundation,
+  CoreGraphics, CoreText, Foundation, IOSurface, Metal, Network, QuartzCore, UIKit), which fits our
+  direct Xcode framework setup. Its tile cache uses the SQLite that Room bundles into the same
+  framework, so the Xcode project names no `-lsqlite3` and a missing symbol fails the link. Android and
+  iOS are Beta and minor releases may break, so pin the exact version and upgrade deliberately.
+- **Gestures.** `BaseMap` turns rotation, tilt and the spring past a zoom or pan limit off. A layer that
+  covers the map takes `onClick(secondTapGestures = true)`, so a double tap on a cell still zooms. A fit
+  that is still pending gives way to a gesture that began since, which the engine names once at its
+  start (`HandMoves`).
+- **Opening on Android.** From API 34 the library cuts a hole in the window before the engine's first
+  frame is ready, and an empty hole is black. `FirstFrameCover` draws the background colour of the map's own
+  style over it until the next frame after the first, or until two drawn frames of the app after `Idle`,
+  which the engine sends together with a frame. A style that failed has no cover, and touches pass
+  through. The Metal layer of iOS is clear while empty, so iOS has no cover (`mapOpensBlack`).
 - **Fallback.** If a future pin breaks it, wrap MapLibre Native directly behind the same
   composable (`BaseMap` in `:ui:map`).
 - **Cells.** One GeoJSON source built from the loaded rows, with a data-driven fill expression
@@ -814,11 +827,12 @@ store H3 as strings with a geometry column in one large row group. The phone doe
   `pmtiles://` (the URL is in `ui/map` `files/basemap/light.json` and `dark.json`). The light
   and dark styles are written by `tools/discover-fixture/make_basemap_style.mjs` from
   `@protomaps/basemaps`, with glyphs and sprites from `protomaps.github.io`.
-- **Right-to-left labels on iOS (#53).** The Apple build of `maplibre-native-ffi` links ICU, so
-  Arabic names shape and run right to left, and Android and iOS load the same `light` and `dark`
+- **Right-to-left labels (#53).** The engine shapes Arabic names and runs them right to left on both
+  phones, and Android and iOS load the same `light` and `dark`
   styles. Arabic labels on an iPhone need a dated check in `docs/status.md`.
 - **Basemap offline.** Nothing is bundled. Without network, or with "Show public sensors" off, the cells draw on the plain
-  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache`).
+  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache`),
+  whose file is set per platform (`MapEngine.kt`).
 - **Ornaments.** The app draws its own attribution. No rotation or tilt, flat Web Mercator, no
   globe.
 
@@ -934,7 +948,7 @@ Map technology
 - maplibre-compose releases, https://github.com/maplibre/maplibre-compose/releases
 - maplibre-compose version catalogue, https://raw.githubusercontent.com/maplibre/maplibre-compose/main/gradle/libs.versions.toml
 - maplibre-compose docs, https://maplibre.org/maplibre-compose/getting-started/ , https://maplibre.org/maplibre-compose/controls/ , https://maplibre.org/maplibre-compose/interaction/
-- MapLibre Native releases, https://github.com/maplibre/maplibre-native/releases
+- MapLibre Native FFI releases, https://github.com/maplibre/maplibre-native-ffi/releases
 - PMTiles on Android, https://maplibre.org/maplibre-native/android/examples/data/PMTiles/
 - MapLibre Native iOS changelog, https://raw.githubusercontent.com/maplibre/maplibre-native/main/platform/ios/CHANGELOG.md
 - FFI data updates, https://maplibre.org/maplibre-native-ffi/guides/update-data/

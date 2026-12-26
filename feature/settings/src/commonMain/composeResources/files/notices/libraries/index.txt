@@ -1,4 +1,4 @@
-# The own notices of the libraries under MIT or BSD licences, whose copyright lines name the project,
+# The own notices of the libraries under MIT, BSD or ISC licences, whose copyright lines name the project,
 # and of the libraries whose binaries carry code under other licences (LibraryNotices.ALWAYS_NEEDS_NOTICE).
 # One line per group or library id: the id, the version the texts come from, an optional
 # from=<folder>/,<folder>/ list of the folders in the library's own AAR, jar or klib the files copy,
@@ -8,14 +8,16 @@
 # notices. Git keeps their bytes (.gitattributes -text, and the end-of-file and large-file hooks skip
 # this folder).
 #
-# MapLibre Native FFI: the 13 files under META-INF/licenses/maplibre-native-c/ of
-# maplibre-native-ffi-runtime-opengl-android-0.202611.0.aar, MapLibre Native's own notices for its
-# binaries. rust-std.html is the Rust standard library's, shown as text. The iOS
-# metal-iosArm64Cinterop klib holds 9 of them under resources/licenses/maplibre-native-c/, all but
-# cxx-runtime.txt, jni.hpp.txt, rust.md and rust-std.html.
-org.maplibre.nativeffi 0.202611.0 from=META-INF/licenses/maplibre-native-c/,resources/licenses/maplibre-native-c/ org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/maplibre-native.md org.maplibre.nativeffi/icu.txt org.maplibre.nativeffi/fastpfor.txt org.maplibre.nativeffi/maplibre-tile-spec-apache.txt org.maplibre.nativeffi/maplibre-tile-spec-mit.txt org.maplibre.nativeffi/nunicode.txt org.maplibre.nativeffi/pmtiles.txt org.maplibre.nativeffi/unordered_dense.txt org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/rust-std.html org.maplibre.nativeffi/jni.hpp.txt org.maplibre.nativeffi/cxx-runtime.txt
-# LICENSE of github.com/maplibre/maplibre-compose at tag v0.21.0.
-org.maplibre.compose 0.21.0 org.maplibre.compose/LICENSE.txt
+# MapLibre Native FFI: the files under META-INF/licenses/maplibre-native-c/ and
+# META-INF/licenses/android-ndk/ of maplibre-native-ffi-runtime-android-0.202612.5.aar. mln-rs.md is the
+# notice of MapLibre Native's Rust engine, rust-std.html the Rust standard library's, shown as text. The
+# iOS runtime klib holds the same files under resources/licenses/maplibre-native-c/, but its rust.md names
+# the Rust crates of the iOS build, so that one is under ios/.
+org.maplibre.nativeffi 0.202612.5 from=META-INF/licenses/maplibre-native-c/,META-INF/licenses/android-ndk/,resources/licenses/maplibre-native-c/ org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/mln-rs.md org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/ios/rust.md org.maplibre.nativeffi/rust-std.html org.maplibre.nativeffi/android-ndk/NOTICE
+# LICENSE of github.com/maplibre/maplibre-compose at tag v0.22.0.
+org.maplibre.compose 0.22.0 org.maplibre.compose/LICENSE.txt
+# LICENSE of github.com/sargunv/regional-preferences-kt at tag v0.1.0, which MapLibre Compose brings.
+dev.sargunv.regional-preferences 0.1.0 dev.sargunv.regional-preferences/LICENSE.txt
 # LICENSE of github.com/maplibre/spatial-k at tag v0.8.0.
 org.maplibre.spatialk 0.8.0 org.maplibre.spatialk/LICENSE.txt
 # The LICENSE.txt inside datastore-preferences-external-protobuf-1.3.0.jar, and the LICENSE of

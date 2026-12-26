@@ -7,33 +7,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.jsonPrimitive
-import org.maplibre.compose.expressions.dsl.all
-import org.maplibre.compose.expressions.dsl.asBoolean
-import org.maplibre.compose.expressions.dsl.asNumber
-import org.maplibre.compose.expressions.dsl.asString
-import org.maplibre.compose.expressions.dsl.condition
-import org.maplibre.compose.expressions.dsl.const
-import org.maplibre.compose.expressions.dsl.convertToColor
-import org.maplibre.compose.expressions.dsl.eq
-import org.maplibre.compose.expressions.dsl.feature
-import org.maplibre.compose.expressions.dsl.format
-import org.maplibre.compose.expressions.dsl.gt
-import org.maplibre.compose.expressions.dsl.gte
-import org.maplibre.compose.expressions.dsl.lt
-import org.maplibre.compose.expressions.dsl.lte
-import org.maplibre.compose.expressions.dsl.not
-import org.maplibre.compose.expressions.dsl.span
-import org.maplibre.compose.expressions.dsl.switch
-import org.maplibre.compose.expressions.dsl.textOffset
-import org.maplibre.compose.expressions.value.SymbolAnchor
+import org.maplibre.compose.expression.dsl.all
+import org.maplibre.compose.expression.dsl.asBoolean
+import org.maplibre.compose.expression.dsl.asNumber
+import org.maplibre.compose.expression.dsl.asString
+import org.maplibre.compose.expression.dsl.branch
+import org.maplibre.compose.expression.dsl.case
+import org.maplibre.compose.expression.dsl.const
+import org.maplibre.compose.expression.dsl.convertToColor
+import org.maplibre.compose.expression.dsl.convertToString
+import org.maplibre.compose.expression.dsl.eq
+import org.maplibre.compose.expression.dsl.feature
+import org.maplibre.compose.expression.dsl.format
+import org.maplibre.compose.expression.dsl.gt
+import org.maplibre.compose.expression.dsl.gte
+import org.maplibre.compose.expression.dsl.lt
+import org.maplibre.compose.expression.dsl.lte
+import org.maplibre.compose.expression.dsl.not
+import org.maplibre.compose.expression.dsl.span
+import org.maplibre.compose.expression.dsl.textOffset
+import org.maplibre.compose.expression.value.SymbolAnchor
 import org.maplibre.compose.interaction.ClickResult
-import org.maplibre.compose.layers.CircleLayer
-import org.maplibre.compose.layers.FillLayer
-import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.layers.SymbolLayer
+import org.maplibre.compose.layer.CircleLayer
+import org.maplibre.compose.layer.FillLayer
+import org.maplibre.compose.layer.LineLayer
+import org.maplibre.compose.layer.SymbolLayer
 import org.maplibre.compose.map.MapState
-import org.maplibre.compose.sources.GeoJsonData
-import org.maplibre.compose.sources.rememberGeoJsonSource
+import org.maplibre.compose.source.GeoJsonData
+import org.maplibre.compose.source.rememberGeoJsonSource
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 import space.opensensor.map.NearMe
@@ -86,110 +87,96 @@ internal fun rememberDiscoverMapState(
             highlight.upperInclusive -> all(v gt const(highlight.low.toFloat()), v lte const(highlight.high.toFloat()))
             else -> all(v gte const(highlight.low.toFloat()), v lt const(highlight.high.toFloat()))
         }
-        FillLayer(
-            id = "discover-cells-fill",
-            source = cells,
-            filter = feature["measured"].asBoolean(),
-            color = feature["color"].convertToColor(),
-            opacity = switch(condition(!inBand, const(0.08f)), condition(stale, const(0.4f)), fallback = const(0.72f)),
-            onClick = { features ->
-                onCellClick(features.firstOrNull()?.properties?.get("h3")?.jsonPrimitive?.content)
-                ClickResult.Consume
-            },
-        )
+        FillLayer(id = "discover-cells-fill", source = cells) {
+            filter = feature["measured"].asBoolean()
+            color = feature["color"].convertToColor()
+            opacity = case(branch(!inBand, const(0.08f)), branch(stale, const(0.4f)), fallback = const(0.72f))
+            interactions {
+                onClick(secondTapGestures = true) { event ->
+                    onCellClick(event.hits.firstOrNull()?.feature?.properties?.get("h3")?.jsonPrimitive?.content)
+                    ClickResult.Consume
+                }
+            }
+        }
         // Cells that do not measure the chosen property: outline only, still tappable.
-        FillLayer(
-            id = "discover-cells-unmeasured",
-            source = cells,
-            filter = !feature["measured"].asBoolean(),
-            color = const(Color.Transparent),
-            onClick = { features ->
-                onCellClick(features.firstOrNull()?.properties?.get("h3")?.jsonPrimitive?.content)
-                ClickResult.Consume
-            },
-        )
-        LineLayer(
-            id = "discover-cells-outline",
-            source = cells,
-            color = const(ink),
-            opacity = switch(condition(feature["measured"].asBoolean(), const(0.25f)), fallback = const(0.6f)),
-            width = switch(condition(feature["measured"].asBoolean(), const(0.5.dp)), fallback = const(1.2.dp)),
-        )
-        LineLayer(
-            id = "discover-cells-selected",
-            source = cells,
-            filter = feature["h3"].asString() eq const(selectedHex ?: "none"),
-            color = const(ink),
-            width = const(3.dp),
-        )
+        FillLayer(id = "discover-cells-unmeasured", source = cells) {
+            filter = !feature["measured"].asBoolean()
+            color = const(Color.Transparent)
+            interactions {
+                onClick(secondTapGestures = true) { event ->
+                    onCellClick(event.hits.firstOrNull()?.feature?.properties?.get("h3")?.jsonPrimitive?.content)
+                    ClickResult.Consume
+                }
+            }
+        }
+        LineLayer(id = "discover-cells-outline", source = cells) {
+            color = const(ink)
+            opacity = case(branch(feature["measured"].asBoolean(), const(0.25f)), fallback = const(0.6f))
+            width = case(branch(feature["measured"].asBoolean(), const(0.5.dp)), fallback = const(1.2.dp))
+        }
+        LineLayer(id = "discover-cells-selected", source = cells) {
+            filter = feature["h3"].asString() eq const(selectedHex ?: "none")
+            color = const(ink)
+            width = const(3.dp)
+        }
         val track = rememberGeoJsonSource(GeoJsonData.JsonString(ownTrackGeoJson))
-        FillLayer(
-            id = "discover-own-track-fill",
-            source = track,
-            color = const(ink),
-            opacity = const(0.12f),
-        )
-        LineLayer(
-            id = "discover-own-track",
-            source = track,
-            color = const(ink),
-            width = const(1.5.dp),
-        )
+        FillLayer(id = "discover-own-track-fill", source = track) {
+            color = const(ink)
+            opacity = const(0.12f)
+        }
+        LineLayer(id = "discover-own-track", source = track) {
+            color = const(ink)
+            width = const(1.5.dp)
+        }
         val own = rememberGeoJsonSource(GeoJsonData.JsonString(ownGeoJson)) {
             cluster = true
             clusterRadius = OWN_CLUSTER_RADIUS
             clusterMaxZoom = OWN_CLUSTER_MAX_ZOOM
         }
         val clustered = feature.has("point_count")
-        CircleLayer(
-            id = "discover-own-cluster",
-            source = own,
-            filter = clustered,
-            color = const(ink),
-            radius = const(14.dp),
-            strokeColor = const(paper),
-            strokeWidth = const(2.dp),
-            onClick = { features ->
-                val centre = (features.firstOrNull()?.geometry as? Point)?.coordinates
-                if (centre != null) onOwnCluster(centre)
-                ClickResult.Consume
-            },
-        )
-        SymbolLayer(
-            id = "discover-own-count",
-            source = own,
-            filter = clustered,
-            textField = format(span(feature["point_count_abbreviated"].asString())),
+        CircleLayer(id = "discover-own-cluster", source = own) {
+            filter = clustered
+            color = const(ink)
+            radius = const(14.dp)
+            strokeColor = const(paper)
+            strokeWidth = const(2.dp)
+            interactions {
+                onClick(secondTapGestures = true) { event ->
+                    val centre = (event.hits.firstOrNull()?.feature?.geometry as? Point)?.coordinates
+                    if (centre != null) onOwnCluster(centre)
+                    ClickResult.Consume
+                }
+            }
+        }
+        SymbolLayer(id = "discover-own-count", source = own) {
+            filter = clustered
+            textField = format(span(feature["point_count_abbreviated"].convertToString()))
             // A font the basemap glyphs already serve, so the badge asks for nothing new.
-            textFont = const(listOf("Noto Sans Medium")),
-            textSize = const(12.sp),
-            textColor = const(paper),
-            textAllowOverlap = const(true),
-            textIgnorePlacement = const(true),
-        )
-        CircleLayer(
-            id = "discover-own-pin",
-            source = own,
-            filter = !clustered,
-            color = const(paper),
-            radius = const(7.dp),
-            strokeColor = const(ink),
-            strokeWidth = const(3.dp),
-        )
-        SymbolLayer(
-            id = "discover-own-age",
-            source = own,
-            filter = all(!clustered, feature.has("age")),
-            textField = format(span(feature["age"].asString())),
-            textFont = const(listOf("Noto Sans Medium")),
-            textSize = const(11.sp),
-            textColor = const(ink),
-            textHaloColor = const(paper),
-            textHaloWidth = const(1.5.dp),
-            textAnchor = const(SymbolAnchor.Top),
-            textOffset = textOffset(0.em, 0.9.em),
-        )
-        // The library's standard blue puck and accuracy circle, drawn above the cells.
+            textFont = const(listOf("Noto Sans Medium"))
+            textSize = const(12.sp)
+            textColor = const(paper)
+            textAllowOverlap = const(true)
+            textIgnorePlacement = const(true)
+        }
+        CircleLayer(id = "discover-own-pin", source = own) {
+            filter = !clustered
+            color = const(paper)
+            radius = const(7.dp)
+            strokeColor = const(ink)
+            strokeWidth = const(3.dp)
+        }
+        SymbolLayer(id = "discover-own-age", source = own) {
+            filter = all(!clustered, feature.has("age"))
+            textField = format(span(feature["age"].asString()))
+            textFont = const(listOf("Noto Sans Medium"))
+            textSize = const(11.sp)
+            textColor = const(ink)
+            textHaloColor = const(paper)
+            textHaloWidth = const(1.5.dp)
+            textAnchor = const(SymbolAnchor.Top)
+            textOffset = textOffset(0.em, 0.9.em)
+        }
+        // The blue puck and accuracy circle, drawn above the cells.
         NearMeLayer(nearMe)
     }
 }

@@ -158,7 +158,7 @@ declared yet.
 
 | Row | Android | iOS |
 | --- | --- | --- |
-| `APP` | `INTERNET` (Discover feed), `ACCESS_NETWORK_STATE` (merged from maplibre-compose), `ACCESS_COARSE_LOCATION` (Near me) | `NSLocationWhenInUseUsageDescription`, `NSLocationDefaultAccuracyReduced`, file timestamp `C617.1`, disk space `E174.1`, boot time `35F9.1` (archive, storage budget and elapsed time serve every kind), UserDefaults `CA92.1` |
+| `APP` | `INTERNET` (Discover feed), `ACCESS_NETWORK_STATE` (Wi-Fi arrival for Auto-sync, `HttpEngine` requests of the map), `ACCESS_COARSE_LOCATION` (Near me) | `NSLocationWhenInUseUsageDescription`, `NSLocationDefaultAccuracyReduced`, file timestamp `C617.1`, disk space `E174.1`, boot time `35F9.1` (archive, storage budget and elapsed time serve every kind), UserDefaults `CA92.1` |
 | `OPENSENSOR_BOARD` | Bluetooth scan and connect, `ACCESS_LOCAL_NETWORK`, foreground service with `connectedDevice` and `dataSync`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, the four companion permissions, `RECEIVE_BOOT_COMPLETED`, `ACCESS_COARSE_LOCATION` (Use phone location) | Bluetooth, Local Network, camera and location usage strings, `NSLocationDefaultAccuracyReduced`, Bonjour `_ossync._tcp`, modes `processing` and `bluetooth-central`, both task ids, UserDefaults `CA92.1`. No entitlements |
 
 - `ManifestPermissionsTest` (`:app` host test) reads the variant's merged manifest, so a permission a
