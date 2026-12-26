@@ -2,9 +2,9 @@
 # and of the libraries whose binaries carry code under other licences (LibraryNotices.ALWAYS_NEEDS_NOTICE).
 # One line per group or library id: the id, the version the texts come from, an optional
 # from=<folder>/,<folder>/ list of the folders in the library's own AAR, jar or klib the files copy,
-# then the files. The checkLibraryNotices task of :app and :ios:shared fails when a library of the
+# then the files. The checkLibraryNotices task of :app, :ios:shared and :web fails when a library of the
 # generated list needs a line here, or its version moved, or a from= folder of the resolved archive
-# holds a file this line does not ship byte for byte. Both apps show these files under Third-party
+# holds a file this line does not ship byte for byte. The apps show these files under Third-party
 # notices. Git keeps their bytes (.gitattributes -text, and the end-of-file and large-file hooks skip
 # this folder).
 #
@@ -12,8 +12,8 @@
 # META-INF/licenses/android-ndk/ of maplibre-native-ffi-runtime-android-0.202612.5.aar. mln-rs.md is the
 # notice of MapLibre Native's Rust engine, rust-std.html the Rust standard library's, shown as text. The
 # iOS runtime klib holds the same files under resources/licenses/maplibre-native-c/, but its rust.md names
-# the Rust crates of the iOS build, so that one is under ios/.
-org.maplibre.nativeffi 0.202612.5 from=META-INF/licenses/maplibre-native-c/,META-INF/licenses/android-ndk/,resources/licenses/maplibre-native-c/ org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/mln-rs.md org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/ios/rust.md org.maplibre.nativeffi/rust-std.html org.maplibre.nativeffi/android-ndk/NOTICE
+# the Rust crates of the iOS build, so that one is under ios/. The rust.md of the web runtime klib is under web/.
+org.maplibre.nativeffi 0.202612.5 from=META-INF/licenses/maplibre-native-c/,META-INF/licenses/android-ndk/,resources/licenses/maplibre-native-c/ org.maplibre.nativeffi/maplibre-native-ffi.txt org.maplibre.nativeffi/mln-rs.md org.maplibre.nativeffi/rust.md org.maplibre.nativeffi/ios/rust.md org.maplibre.nativeffi/web/rust.md org.maplibre.nativeffi/rust-std.html org.maplibre.nativeffi/android-ndk/NOTICE
 # LICENSE of github.com/maplibre/maplibre-compose at tag v0.22.0.
 org.maplibre.compose 0.22.0 org.maplibre.compose/LICENSE.txt
 # LICENSE of github.com/sargunv/regional-preferences-kt at tag v0.1.0, which MapLibre Compose brings.
@@ -47,3 +47,14 @@ org.jetbrains.skiko 0.156.1 org.jetbrains.skiko/skia-LICENSE org.jetbrains.skiko
 # of github.com/square/okhttp at tag parent-5.5.1 (NOTICE). MPL-2.0.txt is text/MPL-2.0.txt of
 # github.com/spdx/license-list-data at tag v3.29.0.
 com.squareup.okhttp3:okhttp 5.5.1 com.squareup.okhttp3/MPL-2.0.txt
+# The rest is in the web app only, listed from config/aboutlibraries-web/. NOTICE of the npm package h3-js 4.5.0, whose
+# LICENSE is the Apache License 2.0.
+h3-js 4.5.0 npm/h3-js-NOTICE
+# LICENSE of the npm packages @js-joda/core and @js-joda/timezone, the named time zones of kotlinx-datetime.
+@js-joda/core 3.2.0 npm/js-joda-core-LICENSE
+@js-joda/timezone 2.23.0 npm/js-joda-timezone-LICENSE
+# LICENSE of github.com/moment/moment-timezone at tag 0.5.2, whose unpack code is src/unpack.js of @js-joda/timezone.
+moment-timezone 0.5.2 npm/moment-timezone-LICENSE
+# Emscripten's runtime and musl are linked into the wasm of Skiko 0.156.1 (skiko.emsdk.version in skiko/gradle.properties
+# at tag v0.156.1) and of h3-js. LICENSE and system/lib/libc/musl/COPYRIGHT of github.com/emscripten-core/emscripten at tag 4.0.7.
+emscripten 4.0.7 emscripten/LICENSE emscripten/musl-COPYRIGHT

@@ -1,0 +1,10 @@
+{
+  "uniqueId": "moment-timezone",
+  "artifactVersion": "0.5.2",
+  "name": "Moment Timezone",
+  "description": "Code inside js-joda timezone.",
+  "website": "https://github.com/moment/moment-timezone",
+  "licenses": [
+    "MIT"
+  ]
+}

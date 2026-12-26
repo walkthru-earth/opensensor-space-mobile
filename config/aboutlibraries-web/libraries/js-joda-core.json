@@ -1,0 +1,10 @@
+{
+  "uniqueId": "@js-joda/core",
+  "artifactVersion": "3.2.0",
+  "name": "js-joda",
+  "description": "Dates and times of kotlinx-datetime in the browser.",
+  "website": "https://github.com/js-joda/js-joda",
+  "licenses": [
+    "BSD-3-Clause"
+  ]
+}
