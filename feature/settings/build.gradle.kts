@@ -3,8 +3,10 @@
 // DiscoverController. Hilt wraps it on Android, AppRoot builds it on iOS. The copy is a Compose
 // resource, one catalogue for both apps.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 // The privacy policy address of gradle.properties, one constant for both apps (PrivacyPolicy.kt).

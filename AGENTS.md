@@ -82,7 +82,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   set link it. `:app:checkNoDemoShipped` and `tools/check_no_demo.py` keep it out of release builds.
   Platform adapters stay in `jvmMain`, `iosMain` and `wasmJsMain` (streams, positional file reads, zlib,
   H3, `fetch`). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
-  are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through
+  are Compose for Android and iOS (`opensensor.kmp.compose-feature`). The four `:ui` modules, `:feature:discover`,
+  `:feature:settings` and `:feature:shell` also target the browser (`opensensor.kmp.compose-web`). A sensor family (`:family:air`) holds its own science and plugs in through
   `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
   `:ios:shared` is iOS only. Common code cannot import `java.*`. Platform
@@ -94,7 +95,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   through that controller, Android through `DeviceFacade` and iOS through `SensorCollections`.
 - Platform entry points own their UI hosts and OS services. Android services and Hilt stay in `app/`, Swift
   and Apple services in `ios/`. A shared module reaches the OS only through small `expect` and `actual`
-  seams in its `androidMain` and `iosMain`. The iOS screens are Compose Multiplatform and the Swift
+  seams in its `androidMain`, `iosMain` and, with a browser target, `wasmJsMain`. The iOS screens are Compose Multiplatform and the Swift
   files are adapters. Keep the Kotlin API that Swift uses narrow and documented, and keep the direct
   Xcode framework setup.
 - Keep host/JVM tests, iOS simulator builds, Android phone runs and iPhone runs distinct. A host or
@@ -123,7 +124,7 @@ public readings. On a Mac with Xcode it also runs `verifyIos`, the iOS simulator
 compiles and framework link. A new module joins through its convention plugin and needs no list edit.
 
 `./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome. `verify` leaves it out, so run
-it too when a change touches `:core` or `:family:air`. It needs Chrome, or `CHROME_BIN`.
+it too when a change touches `:core`, `:family:air` or a UI module with a browser target. It needs Chrome, or `CHROME_BIN`.
 
 The app has no instrumented tests. The pre-commit hook checks hygiene, secrets and ktlint, and the
 pre-push hook runs `verify`. Phone behavior requires a phone run and dated evidence.

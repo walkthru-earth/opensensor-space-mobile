@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arabic Settings copy of the web app, same keys as values/strings.xml. Machine drafted, needs a
+  native review.
+-->
+<resources>
+    <string name="web_info_settings">مستوى التفاصيل يغيّر ما تراه فقط. كل المستويات تقرأ البيانات نفسها.</string>
+    <string name="web_level_simple">كل منطقة بكلمات بسيطة.</string>
+    <string name="web_level_detailed">يضيف الإرشاد الصحي والأرقام.</string>
+    <string name="web_units_auto">يتبع منطقة متصفحك، حاليًا %1$s</string>
+    <string name="web_not_saved">لم يُحفظ التغيير. لم يحتفظ به متصفحك.</string>
+    <string name="web_privacy">تبقى إعداداتك في هذا المتصفح. يُستخدم الموقع التقريبي فقط لتحريك الخريطة. لا تُنزَّل القراءات العامة والخرائط إلا عند تشغيل عرض المستشعرات العامة. ترى الخوادم التي تأتي منها عنوان شبكتك وما طلبته. لا حساب ولا إعلانات.</string>
+    <string name="web_help_body">يفتح تطبيق البريد لديك مع إصدار هذا التطبيق واسم متصفحك ونظامك.</string>
+    <string name="web_help_no_mail">إذا لم يُفتح أي تطبيق بريد، راسلنا على %1$s</string>
+</resources>

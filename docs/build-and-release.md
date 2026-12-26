@@ -194,15 +194,19 @@ Bump `libs.versions.toml` only to versions you have verified build.
 ## Web build
 
 `opensensor.kmp.library` gives every `:core` module but `:core:database`, and `:family:air`, a `wasmJs`
-browser target (`build-logic/src/main/kotlin/WebConventions.kt`). There is no web app module yet, so nothing
-is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `commonTest` and the module's
+browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
+`:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. There is no web app module yet, so nothing
+is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
 `wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
 
 - `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
-  the HTTP range server that `FetchRangeEngineTest` runs against.
+  the HTTP range server that `FetchRangeEngineTest` runs against. It also serves the Compose resources of a UI module,
+  whose strings, fonts and pictures a browser loads after the first frame.
 - `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
   is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
   a web app module must set it as well.
+- One `.wasm` links at a time in the whole build (`linkOneWasmAtATime`). A UI module links all of Compose, which takes
+  up to 2 GB of the Kotlin daemon's 3 GB, and several links at once run it out of memory.
 - Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
   one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on.
 - `kotlin-js-store/wasm/yarn.lock` pins the npm packages the modules use, `h3-js` and

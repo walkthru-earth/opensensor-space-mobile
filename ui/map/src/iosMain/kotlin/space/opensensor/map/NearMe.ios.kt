@@ -3,6 +3,8 @@ package space.opensensor.map
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import org.maplibre.compose.location.LocationProvider
+import org.maplibre.compose.location.rememberDefaultLocationProvider
 import platform.CoreLocation.CLLocationManager
 import platform.CoreLocation.CLLocationManagerDelegateProtocol
 import platform.CoreLocation.kCLAuthorizationStatusNotDetermined
@@ -69,6 +71,8 @@ private class CoreLocationAccess(private val onAnswer: () -> Unit) {
     }
 }
 
+internal actual val locationSettingsLink: Boolean = true
+
 /** Core Location is part of iOS. */
 @Composable
-internal actual fun hasLocationService(): Boolean = true
+internal actual fun rememberCoarseLocationProvider(): LocationProvider? = rememberDefaultLocationProvider()

@@ -133,12 +133,12 @@ kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:par
 separate Android and iOS artifacts. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
 `java.util.zip`, `com.uber:h3`, OkHttp), `src/iosMain` (`pread`, system zlib, H3 C
 cinterop, `NSURLSession`) and `src/wasmJsMain` (files in memory, `h3-js`, `fetch`, `localStorage`).
-No web app module exists yet, and no `:ui` or `:feature` module targets the browser.
+No web app module exists yet.
 Tests live in `src/commonTest` (JVM, iOS simulator and browser) or `src/jvmTest` / `src/iosTest` / `src/wasmJsTest`. Calendar
 windows use kotlinx-datetime. Android passes its `ZoneId` through `toKotlinTimeZone()`.
 
 Every `:ui` and `:feature` module targets Android (the AGP KMP library target, not `jvm`) and
-iOS. `:ios:shared` targets iOS only, so its `commonMain` consumes them directly, and its
+iOS, and those with `opensensor.kmp.compose-web` the browser too. `:ios:shared` targets iOS only, so its `commonMain` consumes them directly, and its
 `AppRoot` hosts the shared screens. `ios/App` supplies native app integration, Core Bluetooth,
 sockets and Bonjour discovery, lifecycle, the Keychain and background tasks. Both platforms run
 the shared sync engine and one shared collection controller per device, Android through
@@ -156,7 +156,7 @@ Screens that take Back first use `NavigationBackHandler`, never `BackHandler`.
 ## Build conventions (`build-logic/`)
 
 `settings.gradle.kts` includes `build-logic/` through `pluginManagement { includeBuild(...) }`.
-It holds six convention plugins, so a new module is one `plugins {}` line. SDK levels and the
+It holds seven convention plugins, so a new module is one `plugins {}` line. SDK levels and the
 bytecode target come from `OpenSensorConventions.kt`.
 
 | Plugin | Applied by | Sets |
@@ -164,6 +164,7 @@ bytecode target come from `OpenSensorConventions.kt`.
 | `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64` and `wasmJs` for browsers, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify`, `iosSimulatorArm64Test` to `verifyIos` and `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64`, no Compose and no `jvm` target, for a library that ships separate Android and iOS artifacts (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
+| `opensensor.kmp.compose-web` | every `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`, after `compose-feature` | the `wasmJs` browser target, and `src/uiTest`, the rendered Compose tests that run on the iOS simulator and in the browser. A module asks for it, because the screens that pair, sync or keep files have no browser version. Adds `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
 | `opensensor.jvm.library` | `:tools:history-benchmark`, `:tools:pins` | Kotlin/JVM with Java and Kotlin bytecode 17, `kotlin-test` for tests. Adds `compileKotlin` and `test` to `verify` |
 | `opensensor.android.application` | `:app` | AGP's application plugin with the SDK levels and Java and Kotlin bytecode 17 |

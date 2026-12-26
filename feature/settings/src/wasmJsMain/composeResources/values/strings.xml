@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings copy of the web app, only where the words of the phone apps are wrong in a browser
+  (SettingsCopy.web.kt). Copy rules as in src/commonMain. No em or en dashes, no colons or semicolons.
+-->
+<resources>
+    <string name="web_info_settings">The detail level changes only what you see. Every level reads the same data.</string>
+    <string name="web_level_simple">Each area in plain words.</string>
+    <string name="web_level_detailed">Adds the health guideline and the numbers.</string>
+    <string name="web_units_auto">Follows your browser's region, now %1$s</string>
+    <string name="web_not_saved">Not saved. Your browser did not keep the change.</string>
+    <string name="web_privacy">Your settings stay in this browser. Approximate location only moves the map. Public readings and maps download only while Show public sensors is on. The servers they come from see your network address and what you asked for. No account and no ads.</string>
+    <string name="web_help_body">Opens your email app with the version of this app, your browser and your system.</string>
+    <string name="web_help_no_mail">If no email app opened, write to %1$s</string>
+</resources>

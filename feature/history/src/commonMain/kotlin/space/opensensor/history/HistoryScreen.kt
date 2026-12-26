@@ -22,8 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +70,7 @@ import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
+import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.listSeparator
@@ -182,17 +181,7 @@ fun HistoryScreen(
                 item(key = "thing-epochs") { ThingChips(state, level, controller::selectThing) }
             }
             item(key = "range") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    HistoryRange.entries.forEachIndexed { i, r ->
-                        SegmentedButton(
-                            selected = state.range == r,
-                            onClick = { controller.setRange(r) },
-                            shape = FloatingControl.segmentShape(i, HistoryRange.entries.size),
-                            colors = FloatingControl.segmentedColors(),
-                            label = { Text(rangeLabel(r)) },
-                        )
-                    }
-                }
+                SegmentedChoice(HistoryRange.entries, selected = state.range, onSelect = controller::setRange) { rangeLabel(it) }
             }
             item(key = "span") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

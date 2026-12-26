@@ -3,8 +3,10 @@
 // Screens stay per platform behind an entry slot until each moves to common. The navigation keys are
 // one sealed `AppKey` hierarchy, saved through `AppNavConfig` with no reflection on either platform.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
     alias(libs.plugins.kotlin.serialization)
 }
 

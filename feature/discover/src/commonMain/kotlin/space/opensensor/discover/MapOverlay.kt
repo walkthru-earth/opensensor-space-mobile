@@ -186,7 +186,7 @@ internal fun MapOverlay(
     onSearching: (Boolean) -> Unit,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     sources: List<String>,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     onPlace: (Place) -> Unit,
     onProperty: (String) -> Unit,
     onMore: () -> Unit,
@@ -263,9 +263,11 @@ internal fun MapOverlay(
                 )
             }
             if (!searching) {
-                Control(Slot.ADD) {
-                    FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
-                        Icon(DiscoverIcons.Sensors, contentDescription = null)
+                if (onAddSensor != null) {
+                    Control(Slot.ADD) {
+                        FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
+                            Icon(DiscoverIcons.Sensors, contentDescription = null)
+                        }
                     }
                 }
                 Control(Slot.CHIPS) { Chips(state, strings, onProperty, onMore) }
