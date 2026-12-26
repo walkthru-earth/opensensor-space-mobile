@@ -12,9 +12,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.datetime.TimeZone
+import space.opensensor.data.history.DaySpan
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.HistorySeries
@@ -181,6 +183,16 @@ class OtherScaleRenderTest {
             count = onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
         }
         return count
+    }
+
+    /** Even in Simple, since its files are the only thing a person can do something about. */
+    @Test
+    fun aDayOverTheLimitsIsNamed() = renderTests {
+        render {
+            setContent { MaterialTheme { ArchiveCard(HistoryUiState(metric = soil, availableMetrics = listOf(soil), days = DaySpan(tooLarge = 1)), DetailLevel.SIMPLE) } }
+            awaitContent()
+            onNodeWithText("1 day has too many readings", substring = true).assertExists()
+        }
     }
 
     @Test

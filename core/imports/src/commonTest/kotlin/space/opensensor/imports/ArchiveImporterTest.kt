@@ -212,6 +212,19 @@ class ArchiveImporterTest {
         assertEquals(listOf(NotAddedReason.OTHER_SENSOR, NotAddedReason.OTHER_TIME), result.notAdded.map { it.reason })
     }
 
+    /** History would build each day between the two rows. */
+    @Test
+    fun aFileThatSpansMoreThanADayIsRefused() = runTest {
+        val web = Side(this)
+        val result = web.import(
+            Chosen("data_1300.parquet", recording("2026-10-12T13:00:00Z", "2262-01-01T00:00:00Z")),
+            Chosen("data_1315.parquet", recording("2026-10-12T13:15:00Z", "2026-10-13T13:15:01Z")),
+            Chosen("data_2345.parquet", recording("2026-10-12T23:45:00Z", "2026-10-13T00:01:00Z")),
+        )
+        assertEquals(listOf(NotAddedReason.OTHER_TIME, NotAddedReason.OTHER_TIME), result.notAdded.map { it.reason })
+        assertEquals(listOf(key(THING, day, "data_2345.parquet")), result.added)
+    }
+
     @Test
     fun aZipOfSingleFilesWorksToo() = runTest {
         val result = Side(this).import(Chosen("mine.zip", zip("data_1300.parquet" to at1300, "notes.txt" to ByteArray(3), "__MACOSX/._data_1300.parquet" to ByteArray(3))))

@@ -10,6 +10,7 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.ParquetIndexer
+import space.opensensor.data.history.ThingDays
 import space.opensensor.data.history.parquet.DecodeBudget
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.protocol.Frame
@@ -187,10 +188,17 @@ class ArchiveImporter(
                     pauses.before(file.numRows)
                     file.readColumn(leaf)
                 }
-                ParquetIndexer.index(file, templates)
+                val index = ParquetIndexer.index(file, templates)
+                val first = index.firstUtcNs
+                val last = index.lastUtcNs
+                when {
+                    // The index goes on without a column it could not read.
+                    budget.exhausted -> NotAddedReason.TOO_LARGE
+                    // The rows of one recording lie minutes apart. History builds each day from the first to the last.
+                    first != null && last != null && ThingDays.moreThanADay(first, last) -> NotAddedReason.OTHER_TIME
+                    else -> null
+                }
             }
-            // The index goes on without a column it could not read.
-            NotAddedReason.TOO_LARGE.takeIf { budget.exhausted }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -9,6 +9,7 @@ import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.FileIdentity
 import space.opensensor.data.history.Bucket
+import space.opensensor.data.history.DaySpan
 import space.opensensor.data.history.DerivedDayRecord
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricAgg
@@ -95,6 +96,17 @@ class RoomArchiveIndexTest {
         assertEquals(emptySet(), days.get("t", 20_713L)!!.waitsFor)
         assertTrue(days.get("t", 20_713L)!!.isKept)
         assertEquals(1, db.metricBucketDao().observeDayCount("t").first())
+    }
+
+    @Test
+    fun theTiersCountTheDaysOverTheLimits() = runTest {
+        val days = RoomDerivedDays(db.metricBucketDao(), db.derivedDayDao())
+        val refused = DerivedDayRecord("t", 20_713L, "signature${DerivedDayRecord.TOO_LARGE}", 2, 4, 1L)
+        assertTrue(refused.isTooLarge)
+        days.replace(refused, emptyList())
+        days.replace(refused.copy(epochDay = 20_714L, sourceSignature = "signature:no-daily-file"), emptyList())
+        days.replace(refused.copy(thing = "other"), emptyList())
+        assertEquals(DaySpan(tooLarge = 1), RoomHistoryTiers(db.metricBucketDao()).observeDays("t").first())
     }
 
     @Test

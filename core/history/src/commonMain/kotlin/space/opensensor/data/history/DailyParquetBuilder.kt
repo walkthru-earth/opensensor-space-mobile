@@ -58,7 +58,8 @@ class DayPassResult(
  *
  * A source that fails to open, decode or close is left out of the tiers and stops the daily file, which
  * is retried on the next pass. When some of its rows were already in the tiers, the other sources are read
- * once more without it. Sources open one at a time (#61).
+ * once more without it. A day with more rows than [DayLimits] allows throws [DayTooLargeException], before a source
+ * is opened when the index tells. One that is too large in another way keeps its tiers, and [DayPassResult.dailyError] says so. Sources open one at a time (#61).
  */
 object DayPass {
     suspend fun run(
@@ -152,6 +153,7 @@ object DailyParquetBuilder {
         seen: RowKeys = RowKeys(),
     ): DayPassResult {
         require(ArchiveLayout.isSafeThing(thing)) { "unsafe thing id" }
+        DayLimits.checkRows(sources.sumOf { it.record.rows ?: 0L })
         val first = read(thing, epochDay, sources, sink, nowEpochS, tiers, strict, templates, checks, seen)
         if (!first.spoiled) return first.result
         // The tiers cannot give rows back, and the keys of the failed source hid their copies in the later
@@ -289,6 +291,8 @@ object DailyParquetBuilder {
             } ?: continue
             starts += first
             opened += one
+            // The index and the file could disagree.
+            DayLimits.checkRows(rowsRead)
         }
         // Every row is kept or dropped by now. The keys of a 1 s day take 3 MB, and a local that is no longer
         // read may stay reachable until this function returns, so they are dropped here (#98).
@@ -297,6 +301,11 @@ object DailyParquetBuilder {
         // The checks run on the kept rows in timeline order, and flag them in the tiers before these roll up.
         val rowFlags = qc.flags(keptUtc, kept)
         val buckets = aggregator?.buckets().orEmpty()
+        if (writing && columnOrder.size > DayLimits.MAX_COLUMNS) {
+            dailyError = DayTooLargeException("${columnOrder.size} columns")
+            if (strict) throw dailyError
+            writing = false
+        }
         if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError))
         starts += kept
 
@@ -365,19 +374,43 @@ object DailyParquetBuilder {
         val lastGroup = IntArray(opened.size) { -1 }
         for (g in 0 until bounds.size - 1) for (j in bounds[g] until bounds[g + 1]) lastGroup[rows.source(j)] = g
         val live = arrayOfNulls<Map<String, ColumnValues>>(opened.size)
+        // The bytes [live] holds, and its text by column.
+        var held = 0L
+        val text = HashMap<String, Long>()
+        fun count(source: Map<String, ColumnValues>, sign: Int) {
+            for ((name, column) in source) {
+                held += sign * DayLimits.bytesOf(column)
+                val bytes = DayLimits.textOf(column)
+                if (bytes > 0) text[name] = (text[name] ?: 0L) + sign * bytes
+            }
+        }
+        var footerText = 0L
         var groups = 0
         try {
             writer.begin()
             for (g in 0 until bounds.size - 1) {
                 val from = bounds[g]
                 val to = bounds[g + 1]
+                // The hour is checked with every column of the day before a file is decoded, and again after each one.
+                DayLimits.checkHour(to - from, columns, held, text)
                 for (j in from until to) {
                     val s = rows.source(j)
-                    if (live[s] == null) live[s] = decode(opened[s])
+                    if (live[s] != null) continue
+                    val decoded = decode(opened[s])
+                    live[s] = decoded
+                    count(decoded, 1)
+                    DayLimits.checkHour(to - from, columns, held, text)
                 }
-                writer.rowGroup(gather(columns, opened, live, rows, flags, from, to))
+                val hour = gather(columns, opened, live, rows, flags, from, to)
+                footerText += hour.sumOf(DayLimits::footerTextOf)
+                DayLimits.checkFooterText(footerText)
+                writer.rowGroup(hour)
                 groups++
-                for (s in opened.indices) if (lastGroup[s] == g) live[s] = null
+                for (s in opened.indices) {
+                    if (lastGroup[s] != g) continue
+                    live[s]?.let { count(it, -1) }
+                    live[s] = null
+                }
             }
             writer.finish()
         } catch (e: CancellationException) {

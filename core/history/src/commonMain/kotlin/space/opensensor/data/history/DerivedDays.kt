@@ -8,6 +8,9 @@ package space.opensensor.data.history
  *
  * A day built from a recording that is now missing on the phone [isKept]. Its names in [waitsFor] stand in
  * place of the signature. No signature reads like that, so such a day is never taken for a current one.
+ *
+ * A day over the [DayLimits] keeps `:too-large` after its signature. It has no daily file, and no tiers either when it
+ * has too many rows. It is not tried again until its sources change ([isTooLarge]).
  */
 data class DerivedDayRecord(
     val thing: String,
@@ -25,11 +28,20 @@ data class DerivedDayRecord(
     val waitsFor: Set<String>
         get() = if (isKept) sourceSignature.removePrefix(KEPT).split('\n').filterTo(HashSet()) { it.isNotEmpty() } else emptySet()
 
+    /** Its files are more than one day may hold, so the daily export leaves it out, and History shows its raw files at most. */
+    val isTooLarge: Boolean get() = sourceSignature.endsWith(TOO_LARGE)
+
     /** This day, kept and waiting for exactly [names]. */
     fun keptFor(names: Set<String>): DerivedDayRecord = copy(sourceSignature = KEPT + names.sorted().joinToString("\n"))
 
-    private companion object {
-        const val KEPT = "kept:"
+    companion object {
+        private const val KEPT = "kept:"
+
+        /** The end of the signature of a day over the limits. `MetricBucketDao.observeTooLargeDays` counts by it. */
+        const val TOO_LARGE = ":too-large"
+
+        /** What a day over the limits records in place of its [signature]. */
+        internal fun tooLarge(signature: String): String = signature + TOO_LARGE
     }
 }
 

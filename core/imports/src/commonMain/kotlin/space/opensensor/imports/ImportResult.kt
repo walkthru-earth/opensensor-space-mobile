@@ -34,7 +34,7 @@ enum class NotAddedReason {
     /** A single file whose name does not say its place, and the file cannot say it alone. */
     NAME_UNKNOWN,
 
-    /** The first row was measured at another time than the name or the path says. */
+    /** The first row was measured at another time than the name or the path says, or the rows lie days apart. */
     OTHER_TIME,
 
     /** The first row has no time, so nothing proves the place under a day. */

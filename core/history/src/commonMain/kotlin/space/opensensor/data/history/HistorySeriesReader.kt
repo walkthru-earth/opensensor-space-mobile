@@ -179,6 +179,11 @@ class HistorySeriesReader(
             val byDay = ThingDays.sourcesByDay(files) { it }
             for (day in firstDay..lastDay) {
                 val sources = byDay[day] ?: continue
+                if (DayLimits.tooManyRows(sources)) {
+                    // Such a day has no averages either, so its files count as not read.
+                    sources.mapTo(unreadable) { it.name }
+                    continue
+                }
                 val dayFrom = maxOf(fromNs, day * ThingDays.DAY_NS)
                 val dayTo = minOf(toNs, (day + 1) * ThingDays.DAY_NS)
                 if (readDerived(thing, day, sources, metric, dayFrom, dayTo, seen, rows)) continue

@@ -33,6 +33,14 @@
         <item quantity="many">%1$d نسخة تتبع مستشعرًا آخر</item>
         <item quantity="other">%1$d نسخة تتبع مستشعرًا آخر</item>
     </plurals>
+    <plurals name="history_too_large_days">
+        <item quantity="zero">%1$d يوم فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
+        <item quantity="one">يوم واحد (%1$d) فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
+        <item quantity="two">يومان (%1$d) فيهما قراءات أكثر مما يمكن معالجته. تبقى ملفاتهما في الملفات.</item>
+        <item quantity="few">%1$d أيام فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+        <item quantity="many">%1$d يومًا فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+        <item quantity="other">%1$d يوم فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+    </plurals>
     <plurals name="history_untimed_files">
         <item quantity="zero">%1$d ملف بلا وقت</item>
         <item quantity="one">ملف واحد (%1$d) بلا وقت</item>

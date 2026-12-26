@@ -24,8 +24,11 @@ data class TierBucket(
     }
 }
 
-/** The UTC days that hold derived data for one thing: how many, the first and the last (epoch seconds of UTC midnight). */
-data class DaySpan(val count: Int = 0, val firstDayS: Long? = null, val lastDayS: Long? = null)
+/**
+ * The UTC days that hold derived data for one thing: how many, the first and the last (epoch seconds of UTC midnight).
+ * [tooLarge] counts the days over the [DayLimits], which can hold no derived data at all.
+ */
+data class DaySpan(val count: Int = 0, val firstDayS: Long? = null, val lastDayS: Long? = null, val tooLarge: Int = 0)
 
 /**
  * The aggregate tiers (15 min, hour, day) History reads for Week, Month and Year. Both phones serve

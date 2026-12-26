@@ -26,6 +26,24 @@ class ThingDaysTest {
     }
 
     @Test
+    fun `a span longer than a clock can be right about touches only its ends`() {
+        val limit = ThingDays.MAX_SPAN_DAYS
+        assertEquals((0L until limit).toList(), ThingDays.daysOf(0, limit * day - 1).toList())
+        assertEquals(listOf(0L, limit.toLong()), ThingDays.daysOf(0, limit * day).toList())
+        val ends = ThingDays.daysOf(Long.MIN_VALUE, Long.MAX_VALUE)
+        assertEquals(2, ends.size)
+        assertEquals(ends.toSet(), ThingDays.sourcesByDay(listOf(record("a", "x", first = Long.MIN_VALUE, last = Long.MAX_VALUE))) { it }.keys)
+    }
+
+    @Test
+    fun `more than a day is told for any two times`() {
+        assertFalse(ThingDays.moreThanADay(day - 1, 2 * day - 1))
+        assertTrue(ThingDays.moreThanADay(day - 1, 2 * day))
+        assertTrue(ThingDays.moreThanADay(Long.MIN_VALUE, Long.MAX_VALUE))
+        assertFalse(ThingDays.moreThanADay(5, 5))
+    }
+
+    @Test
     fun `unindexed or untimed or other purposes touch no day`() {
         val days = ThingDays.of(
             listOf(

@@ -33,11 +33,11 @@ class CellTrackReader(
     /** Reads inside a flow restart after a failed database opens again. Null reads without it. */
     private val gate: DatabaseGate? = null,
 ) {
-    /** The track of the rows in `[fromNs, toNs)`. A file that cannot be read costs only its own rows. */
+    /** The track of the rows in `[fromNs, toNs)`. A file that cannot be read costs only its own rows, and a day over the [DayLimits] gives none. */
     suspend fun read(thing: String, fromNs: Long, toNs: Long): CellTrack {
         if (toNs <= fromNs) return CellTrack.EMPTY
         val rows = ArrayList<TrackRow>()
-        for (f in index.timeline(thing, fromNs, toNs)) {
+        for (f in DayLimits.readable(index.timeline(thing, fromNs, toNs))) {
             // A superseded read (mapLatest) stops between files instead of reading to the end.
             currentCoroutineContext().ensureActive()
             readFile(f, fromNs, toNs, rows)

@@ -28,6 +28,8 @@ import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
+import space.opensensor.data.history.parquet.ParquetType
+import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.data.sync.StorageJanitor
@@ -1154,6 +1156,126 @@ class HistoryDeriverTest {
             assertEquals("the rows still count", 105, days.buckets.first { it.resolution == Resolution.DAY }.rows)
             assertEquals(105L, dayFile(SEP_17).numRows)
             assertTrue(store.files.values.single().contentEquals(old))
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** A file of [rows] rows on [epochDay] with [columns] float columns behind its time. */
+    private fun plainFile(epochDay: Long, rows: Int, columns: Int, lastSecond: Long = (rows - 1L) % 3_600L, firstSequence: Long = 1L, text: Int = 0): ByteArray {
+        val sink = MemorySink()
+        val header = listOf(ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64), ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS))
+        val note = if (text > 0) listOf(ParquetWriter.Column("note", ParquetType.BYTE_ARRAY, utf8 = true)) else emptyList()
+        val writer = ParquetWriter(sink, header + List(columns) { ParquetWriter.Column("c$it", ParquetType.FLOAT) } + note, keyValueMetadata = coreS3Footer(thing = thing))
+        // Many rows share a second, so all of them stay in one hour.
+        val seconds = LongArray(rows) { if (it == rows - 1) lastSecond else it % 3_600L }
+        val one = ColumnValues.Float32(FloatArray(rows), null)
+        writer.begin()
+        writer.rowGroup(
+            listOf(ColumnValues.Int64(LongArray(rows) { firstSequence + it }, null), ColumnValues.Int64(LongArray(rows) { (epochDay * DAY_S + seconds[it]) * 1_000_000L }, null)) + List(columns) { one } +
+                note.map { ColumnValues.Binary(IntArray(rows + 1) { it * text }, ByteArray(rows * text) { 'a'.code.toByte() }, null) },
+        )
+        writer.finish()
+        return sink.toByteArray()
+    }
+
+    /** The time of the tiers is spent once, and the day is refused before its hour is built. */
+    private suspend fun Rig.assertRefusedOnce() {
+        assertEquals(1, deriver.deriveStale().daysRebuilt)
+        assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+        assertFalse(isDayFile(SEP_08))
+        assertEquals(0, deriver.deriveStale().daysRebuilt)
+    }
+
+    /** Under the limits of rows and of columns, and 495 MB as one table. */
+    @Test
+    fun manyRowsInOneFileAndManyColumnsInAnotherAreRefused() = runTest {
+        withRig(Rig()) {
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 100_000, columns = 0))
+            put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 990, lastSecond = 1, firstSequence = 200_000))
+            assertRefusedOnce()
+        }
+    }
+
+    /** Each file is a few KB and holds 2 MB of text, so only the decoded size tells. */
+    @Test
+    fun manySmallFilesOfTextInOneSlotAreRefused() = runTest {
+        withRig(Rig()) {
+            repeat(99) { n ->
+                val bytes = plainFile(SEP_08, rows = 1_000, columns = 0, firstSequence = 1L + n * 1_000L, text = 2_000)
+                assertTrue("${bytes.size}", bytes.size < 40_000)
+                put("text-$n.parquet", board, bytes = bytes)
+            }
+            assertRefusedOnce()
+        }
+    }
+
+    /** Each hour is small, but its longest text stays for the footer of the day. */
+    @Test
+    fun oneLongTextInEachHourIsRefused() = runTest {
+        withRig(Rig()) {
+            repeat(24) { n -> put("long-$n.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 0, lastSecond = n * 3_600L, firstSequence = 1L + n, text = 1_000_000)) }
+            assertRefusedOnce()
+        }
+    }
+
+    /** Two small files, one with many rows and one with many columns, give more than the limit in one hour. */
+    @Test
+    fun aDayTooLargeToGatherKeepsItsTiersAndIsNotTriedAgain() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 50_000, columns = 0))
+            put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 1_990, lastSecond = 1))
+
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            val refused = days.get(thing, SEP_08)!!
+            assertTrue(refused.isTooLarge)
+            assertNull(refused.dailyFile)
+            assertFalse(isDayFile(SEP_08))
+            assertTrue(days.buckets.any { it.startEpochS >= SEP_08 * DAY_S && it.startEpochS < (SEP_08 + 1) * DAY_S })
+            assertTrue("the other day is built", isDayFile(SEP_17))
+
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals("the export does not try it again either", refused, days.get(thing, SEP_08))
+
+            index.remove(ArchiveKey(thing, "wide.parquet"))
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertTrue(isDayFile(SEP_08))
+        }
+    }
+
+    @Test
+    fun aDayWithTooManyRowsOpensNoFileAndLosesItsOldTiers() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            put("a.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            assertTrue(isDayFile(SEP_08))
+
+            // A read of it would fail, and a day with a source that failed is not marked as too large.
+            val more = put("b.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+            index.put(more.copy(rows = DayLimits.MAX_ROWS))
+            store.failsOnClose = more.name
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+            assertFalse(isDayFile(SEP_08))
+            assertTrue(days.buckets.none { it.startEpochS < SEP_17 * DAY_S })
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** A sync takes any verified file, so one with a wrong time must not stand for each day of centuries. */
+    @Test
+    fun aFileOfCenturiesBuildsOnlyItsTwoEnds() = runTest {
+        withRig(Rig()) {
+            val centuries = 85_000L
+            put("long.parquet", board, bytes = plainFile(SEP_08, rows = 2, columns = 1, lastSecond = centuries * DAY_S))
+            val result = deriver.deriveStale()
+            assertEquals(2, result.daysChecked)
+            assertEquals(listOf(SEP_08, SEP_08 + centuries), days.rows.map { it.epochDay }.sorted())
+            assertEquals(listOf(1, 1), days.rows.map { it.rows })
             assertEquals(0, deriver.deriveStale().daysRebuilt)
         }
     }

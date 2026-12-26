@@ -292,6 +292,9 @@ class DailyDerivedBuilder(
             return DailyDerivedPass(pass, DailyBuildResult(target, manifestFile, result.rows, result.columns.size, result.rowGroups, result.complete))
         } catch (e: CancellationException) {
             throw e
+        } catch (e: DayTooLargeException) {
+            // Without the sink the day would be as large.
+            throw e
         } catch (e: Exception) {
             // Decode without a sink only if cache setup failed before the pass. A later write or commit
             // failure keeps the buckets from that same pass, so no source is opened twice.

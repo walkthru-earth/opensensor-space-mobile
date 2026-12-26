@@ -110,7 +110,7 @@ class HistoryDeriver(
         if (!isTelemetry || (!isIndexed && !awaitsIndex)) return false
         val first = timelineFirstNs ?: return false
         val last = timelineLastNs ?: return false
-        return epochDay in ThingDays.dayOf(first)..ThingDays.dayOf(last)
+        return epochDay in ThingDays.daysOf(first, last)
     }
 
     /**
@@ -245,7 +245,9 @@ class HistoryDeriver(
                     val cached = known[day]
                     // A missing day file with a current signature was evicted by the quota or the OS. It is a
                     // cache miss, rebuilt when the export reads it, not here, so eviction never churns.
-                    if (cached?.sourceSignature == signature(sources) && cached.dailyFile != null) continue
+                    // A day over the limits is current too, so its files are not read again at every start.
+                    val sig = signature(sources)
+                    if (cached != null && ((cached.sourceSignature == sig && cached.dailyFile != null) || cached.sourceSignature == DerivedDayRecord.tooLarge(sig))) continue
                     if (touched != null && day !in touched.getValue(thing)) {
                         deferred++
                         continue
@@ -295,6 +297,7 @@ class HistoryDeriver(
                     val sig = signature(sources)
                     val day = known[epochDay]
                     when {
+                        day?.sourceSignature == DerivedDayRecord.tooLarge(sig) -> null
                         day == null || day.sourceSignature != sig -> DayWork(epochDay, sources, sig, stale = true)
                         day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, epochDay)) -> DayWork(epochDay, sources, sig, stale = false)
                         else -> null
@@ -362,16 +365,23 @@ class HistoryDeriver(
 
     /**
      * Aggregates one thing-day from [sources], replaces its tiers and writes its daily file, from one
-     * decode of each source (#63). Returns the rows read.
+     * decode of each source (#63). A day over the [DayLimits] is recorded as such, without tiers when it has too
+     * many rows. Returns the rows read.
      */
     suspend fun buildDay(thing: String, epochDay: Long, sources: List<ArchiveRecord>): Long {
         val sig = signature(sources)
-        val run = withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, nowEpochMs() / 1000) }
+        val run = try {
+            withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, nowEpochMs() / 1000) }
+        } catch (e: DayTooLargeException) {
+            DailyDerivedPass(DayPassResult(emptyList(), null, 0, emptyList(), e), null)
+        }
         val pass = run.pass
+        // With a source that could not be read the day is tried again, so its rows can still reach the tiers.
+        val tooLarge = pass.dailyError is DayTooLargeException && pass.failedSources.isEmpty()
         if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
         // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.
         val daily = run.daily
-        pass.dailyError?.let { log("daily file retry needed (${it::class.simpleName})") }
+        pass.dailyError?.let { log(if (tooLarge) "a day is over the limits and was not built" else "daily file retry needed (${it::class.simpleName})") }
         // The pass keeps only buckets that start inside this day. A file straddling midnight contributes
         // its other rows when the neighbouring day is built (it is in that day's source set too).
         days.replace(
@@ -379,7 +389,13 @@ class HistoryDeriver(
                 thing = thing,
                 epochDay = epochDay,
                 // A missing daily file marks the day stale so it is retried on the next pass.
-                sourceSignature = if (daily != null) sig else "$sig:no-daily-file",
+                sourceSignature = if (daily != null) {
+                    sig
+                } else if (tooLarge) {
+                    DerivedDayRecord.tooLarge(sig)
+                } else {
+                    "$sig:no-daily-file"
+                },
                 sourceFiles = sources.size,
                 rows = pass.buckets.filter { it.resolution == Resolution.DAY }.sumOf { it.rows },
                 builtAtEpochMs = nowEpochMs(),

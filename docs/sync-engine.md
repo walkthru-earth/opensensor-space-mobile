@@ -130,7 +130,8 @@ finds every recording and its place, then compares and stores them per sensor th
   range must lie in the file, no two entries may share a byte, and each entry's own header must agree.
 - **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on. The footer
   must name the same sensor, and the first row must lie in the day and the slot of a dated path, so a date that does not
-  exist is refused too (`OTHER_TIME`).
+  exist is refused too (`OTHER_TIME`). So is a file with more than 24 hours between its first and its last row. The longest
+  real one spans 1,790 s.
 - **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
   row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
   or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
