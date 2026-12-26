@@ -13,13 +13,17 @@
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="start.css">
-<script src="start.js?v=@VERSION@" defer></script>
+<script src="start.js" defer></script>
 </head>
 <body>
 <div id="app"></div>
 <main id="start">
 <img src="icon.png" alt="" width="72" height="72">
-<p id="start-text" role="status"></p>
+<!-- Seen when start.js or start.css did not arrive. start.js puts its own words here. -->
+<div id="start-text" role="status">
+<p lang="en" dir="ltr">Loading opensensor.space. If nothing changes, <a href="./">try again</a>.</p>
+<p lang="ar" dir="rtl">جارٍ تحميل opensensor.space. إن لم يتغير شيء، <a href="./">حاول مرة أخرى</a>.</p>
+</div>
 <button id="start-reload" type="button" hidden></button>
 <noscript>
 <p lang="en" dir="ltr">Turn on JavaScript to use opensensor.space.</p>

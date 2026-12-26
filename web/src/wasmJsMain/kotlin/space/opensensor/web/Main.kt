@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import org.jetbrains.compose.resources.configureWebResources
 import space.opensensor.discover.DiscoverController
 import space.opensensor.family.air.AirFamily
 import space.opensensor.map.configureWebMap
@@ -24,6 +25,9 @@ import kotlin.time.Clock
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     LaunchCheck.strict = developmentBuild()
+    // The page is outside the folder of its build (docs/web.md).
+    val files = buildFolder()
+    configureWebResources { resourcePathMapping { files + it } }
     AirFamily.install()
     configureWebMap()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -51,6 +55,8 @@ private fun developmentBuild(): Boolean = js("process.env.NODE_ENV !== 'producti
 private fun timeZone(): String = js("Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'")
 
 private fun appVersion(): String = js("document.querySelector('meta[name=app-version]')?.content ?? ''")
+
+private fun buildFolder(): String = js("globalThis.openSensorFiles")
 
 /** Takes the loading page of `index.html` away. */
 private fun ready(): Unit = js("{ globalThis.openSensorReady?.(); }")

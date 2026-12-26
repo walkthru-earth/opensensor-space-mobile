@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
@@ -87,18 +88,18 @@ internal fun WebApp(
     val choices = prefs ?: return@BrowserRoot
     LaunchedEffect(Unit) {
         withFrameNanos {}
-        // A file that never arrives must not keep the loading page up.
+        // A picture that never arrives must not keep the loading page up. start.js holds it for words and fonts.
         withTimeoutOrNull(WordsWait) { awaitPendingResourceStateLoads() }
         withFrameNanos {}
         onReady()
     }
     val database = remember { DatabaseGate(open = {}) }
-    CompositionLocalProvider(LocalMapNetwork provides network, LocalRippleConfiguration provides VisibleFocus) {
+    CompositionLocalProvider(LocalMapNetwork provides network, LocalUriHandler provides NewTab, LocalRippleConfiguration provides VisibleFocus) {
         OpenSensorTheme(darkTheme = choices.theme.isDark(isSystemInDarkTheme())) {
             AppShell(
                 database = database,
                 entries = {
-                    entry<DiscoverKey> { DiscoverScreen(discover, choices.detailLevel, onAddSensor = null) }
+                    entry<DiscoverKey> { DiscoverScreen(discover, choices.detailLevel, onAddSensor = null, onReload = ::reloadPage) }
                     // The shell keeps a stack for each tab. No bar item, link or button leads here.
                     entry<ScanKey> {}
                     entry<SettingsKey> {
@@ -119,6 +120,7 @@ internal fun WebApp(
                 startTab = remember { WebRoute.tabOf(pageHash()) },
                 bottomBar = { nav ->
                     BrowserHistory(nav)
+                    PageZoom(allowed = nav.tab != TopTab.DISCOVER)
                     Column {
                         if (!kept) NotKept()
                         ShellBottomBar(nav, tabs = WebTabs)

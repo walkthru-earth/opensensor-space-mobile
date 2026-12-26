@@ -2,7 +2,7 @@
 :root { --ground: #f4faff; --ink: #102f48; }
 @media (prefers-color-scheme: dark) { :root { --ground: #131f2a; --ink: #eef8ff; } }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); }
-/* The app handles every gesture itself, so the browser must not scroll or zoom the page under it. */
+/* The map takes every gesture itself. The app allows pinch zoom on the other screens (PageZoom.kt). */
 #app { position: fixed; inset: 0; touch-action: none; }
 #start {
   position: fixed; inset: 0; box-sizing: border-box; padding: 24px;
@@ -11,7 +11,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 }
 #start[hidden], #start-reload[hidden] { display: none; }
 #start img { border-radius: 18px; }
-#start p { margin: 0; max-width: 32rem; }
+#start-text, #start p { margin: 0; max-width: 32rem; }
+#start a { color: inherit; }
+/* The words in the page show only when start.js has not taken over after 3 seconds. */
+#start:not([class]) #start-text { animation: appear 0s 3s both; }
+@keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
 #start-reload {
   font: inherit; color: inherit; background: transparent; min-height: 48px; padding: 0 20px;
   border: 1px solid currentColor; border-radius: 18px; cursor: pointer;
