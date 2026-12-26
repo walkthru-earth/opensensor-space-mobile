@@ -112,6 +112,9 @@
     <string name="discover_real_title">OpenAQ data</string>
     <string name="discover_real_info">Readings come from OpenAQ, as daily means from one or more public sensors per area, for the latest day of data. Each data provider keeps its own license.</string>
     <!-- The feed could not be read, with Retry beside it. -->
+    <string name="discover_map_failed">Could not load the map</string>
+    <string name="discover_map_slow">The map is still loading</string>
+    <string name="discover_reload">Reload</string>
     <string name="discover_load_failed">Could not load public sensors</string>
     <string name="discover_window_latest_day">Latest day</string>
     <string name="discover_window_short_latest_day">Day</string>
