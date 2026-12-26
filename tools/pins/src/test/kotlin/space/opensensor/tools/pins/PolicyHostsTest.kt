@@ -72,6 +72,8 @@ class PolicyHostsTest {
         /** Identifiers written into metadata, never fetched. */
         val NAMES_ONLY = setOf(
             "creativecommons.org",
+            // The template link in the files of the debug demo sensor. Only the firmware template host is fetched.
+            "example.invalid",
             "proj.org",
             "schemas.portolan-sdi.org",
             "stac-extensions.github.io",

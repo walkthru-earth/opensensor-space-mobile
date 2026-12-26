@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +78,7 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
@@ -365,6 +367,20 @@ internal fun metricInfo(listed: List<MetricSpec>, level: DetailLevel): List<Stri
 /** The archive info line about PM colours. Simple never names WHO. */
 internal fun colourInfoRes(level: DetailLevel): StringResource = if (level.detailed) Res.string.info_history_body5 else Res.string.info_history_body5_simple
 
+/** The metric of the chart with its unit, and how much of the span has readings, below them when one line has no room for all. */
+@Composable
+internal fun ChartHeader(label: String, unit: String, covered: String?) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        // A label that names its sensor is long, so it wraps and the unit keeps its room.
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(label, Modifier.weight(1f, fill = false), heading = true)
+            Spacer(Modifier.width(6.dp))
+            Eyebrow(unit, uppercase = false)
+        }
+        if (covered != null) Eyebrow(covered, uppercase = false)
+    }
+}
+
 /**
  * The picture depends on the span: a day is a ring plus hourly columns, a week hourly columns, a
  * month or a year a calendar of days plus daily or weekly columns. Touch a column to read it.
@@ -376,15 +392,11 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     val zone = state.zone
     var selected by remember(state.range, state.toS, state.metric) { mutableStateOf<HistoryColumn?>(null) }
     BrandCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // A label that names its sensor is long, so it wraps and the unit and coverage keep their room.
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Eyebrow(metricLabel(state.metric), Modifier.weight(1f, fill = false), heading = true)
-                Spacer(Modifier.width(6.dp))
-                Eyebrow(units.unit(state.metric.unit), uppercase = false)
-            }
-            if (s != null && !s.isEmpty) Eyebrow(stringResource(Res.string.history_covered, (s.coverage * 100).toInt()), uppercase = false)
-        }
+        ChartHeader(
+            metricLabel(state.metric),
+            units.unit(state.metric.unit),
+            if (s != null && !s.isEmpty) stringResource(Res.string.history_covered, (s.coverage * 100).toInt()) else null,
+        )
         Spacer(Modifier.height(8.dp))
         when {
             state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
@@ -472,7 +484,7 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
         val slot = when (state.range) {
             HistoryRange.MONTH -> start
             HistoryRange.YEAR -> stringResource(Res.string.history_week_of, start)
-            else -> start + " → " + formatEpoch(c.endS, zone, "HH:mm")
+            else -> rangeText(start, formatEpoch(c.endS, zone, "HH:mm"))
         }
         val m = c.mean
         val unit = state.metric.unit
@@ -601,14 +613,15 @@ private fun rangeLabel(range: HistoryRange): String = stringResource(
 )
 
 /** The visible span as a heading, its last day inclusive. */
+@Composable
 internal fun spanLabel(range: HistoryRange, window: HistoryWindow): String {
     val zone = window.zone
     val from = window.fromS
     val to = window.toS - 1
     return when (range) {
         HistoryRange.DAY -> formatEpoch(from, zone, "EEEE d MMMM")
-        HistoryRange.WEEK, HistoryRange.MONTH -> formatEpoch(from, zone, "d MMM") + " → " + formatEpoch(to, zone, "d MMM")
-        HistoryRange.YEAR -> formatEpoch(from, zone, "MMM yyyy") + " → " + formatEpoch(to, zone, "MMM yyyy")
+        HistoryRange.WEEK, HistoryRange.MONTH -> rangeText(formatEpoch(from, zone, "d MMM"), formatEpoch(to, zone, "d MMM"))
+        HistoryRange.YEAR -> rangeText(formatEpoch(from, zone, "MMM yyyy"), formatEpoch(to, zone, "MMM yyyy"))
     }
 }
 

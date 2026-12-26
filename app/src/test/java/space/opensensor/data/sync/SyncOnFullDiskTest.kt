@@ -33,6 +33,7 @@ import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.demo.DemoSensor
+import space.opensensor.family.air.AirFamily
 import space.opensensor.files.FilesController
 import space.opensensor.history.HistoryController
 import space.opensensor.storage.DatabaseGate
@@ -67,6 +68,7 @@ class SyncOnFullDiskTest {
 
     @Before
     fun setUp() {
+        AirFamily.install()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
         open()
     }

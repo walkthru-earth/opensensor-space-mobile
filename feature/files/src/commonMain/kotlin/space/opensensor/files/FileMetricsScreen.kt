@@ -50,6 +50,7 @@ import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.files.resources.Res
 import space.opensensor.files.resources.fm_benchmark
@@ -210,8 +211,8 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 }
                 idx.validRows?.let { valid -> StatLine(stringResource(Res.string.fm_valid_rows), stringResource(SharedRes.string.history_of, valid, idx.rows)) }
                 if (developer) {
-                    StatLine(stringResource(Res.string.fm_uptime_span), "${idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE} → ${idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE}")
-                    StatLine(stringResource(Res.string.fm_sequence), "${idx.firstSeq ?: NO_VALUE} → ${idx.lastSeq ?: NO_VALUE}")
+                    StatLine(stringResource(Res.string.fm_uptime_span), rangeText(idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE, idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE))
+                    StatLine(stringResource(Res.string.fm_sequence), rangeText(idx.firstSeq?.toString() ?: NO_VALUE, idx.lastSeq?.toString() ?: NO_VALUE))
                     StatLine(stringResource(Res.string.fm_boot), idx.bootId?.take(12)?.plus("…") ?: NO_VALUE)
                 }
             }
@@ -224,7 +225,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                         val last = g.lastUtcNs
                         StatLine(
                             "#${g.ordinal} · " + pluralStringResource(SharedRes.plurals.fm_rows_count, g.rows.toInt(), g.rows) + " · " + formatBytes(g.bytes),
-                            if (first != null && last != null) "${formatUtcNs(first).substring(11)} → ${formatUtcNs(last).substring(11)}" else NO_VALUE,
+                            if (first != null && last != null) rangeText(formatUtcNs(first).substring(11), formatUtcNs(last).substring(11)) else NO_VALUE,
                         )
                     }
                     InfoNote(stringResource(Res.string.fm_row_groups_note))
