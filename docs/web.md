@@ -30,7 +30,8 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
   all, Quicksand has no Arabic. Every file has its own address in the folder of its build, so a font is the right one or
   missing, never another one.
 - **Other files.** The privacy policy, the notices, the place list and the map styles load when they are needed. When
-  one does not arrive the sheet closes and a line over the app says so, with Reload and Close.
+  one does not arrive the sheet closes and Settings says so under its button. A line above the app, which covers none of
+  it, offers Reload and Close.
 - **Map engine.** When it does not open, or takes over 20 seconds, the Discover sheet says so and offers Reload
   (`MapOpening.kt` in `:ui:map`). The phones show the message without the button, since a restart is theirs.
 - **Addresses.** `#discover` and `#settings`, so a plain server needs no rule for them and any folder works. A tab is
@@ -81,6 +82,7 @@ its words. It can miss another file it has not loaded yet, and then offers Reloa
 `smokeWebSite` opens the site in a folder of a local server, in headless Chrome and without internet
 (`tools/web_smoke.mjs`). It fails when a screen has no words, when a file is asked for outside the folder of its
 build, and when a missing string file, font, map engine or `start.js` is not said. It also follows `404.html`.
+A run ends after 5 minutes at most, and stops its Chrome and removes its profile however it ends.
 
 `checkWebBundle` and `smokeWebSite` are part of `verifyWeb`. `checkWebBundle` fails on the demo sensor, on a missing
 or changed file, on a source map and on any file whose name is not in the list of `check_web_bundle.py`, which keeps
