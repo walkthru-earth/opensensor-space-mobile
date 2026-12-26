@@ -97,10 +97,12 @@ of a commit is the proof for that commit.
     the order `0316c947` (Room 2), `6a1bdea3` (Room 3), a restart, `0316c947` and `6a1bdea3`. After each step the
     integrity check passed, version 8 and the row counts of all tables were the same (228 archived files, 3 derived
     days, 3,419 metric buckets), and the database and its 4.6 MB `-wal` file were the same byte for byte. The
-    app log had no database error. Room 3 only read, so a write on an iPhone, and a step back to Room 2 after
-    one, are not checked. At `0316c947` Discover drew its map and the saved sensor in English and in Arabic,
+    app log had no database error. Room 3 had only read by then. Later that day the owner synced with
+    `6a1bdea3`. The database went from 228 to 691 archived files, from 3 to 8 derived days and from 3,419 to 13,423
+    metric buckets. The integrity check passed, and every row has its file on disk with the same size. History drew
+    that day. How that sync was connected is not recorded. A step back to Room 2 after a write is not checked. At `0316c947` Discover drew its map and the saved sensor in English and in Arabic,
     right to left, with joined Arabic labels. Arabic came from a launch argument, not from the Language row. The map and
-    the screen followed a change of the system theme in both directions. My devices, Files, History, a tap on a
+    the screen followed a change of the system theme in both directions. My devices, Files, a tap on a
     cell, rotation and the first fit of the map were not checked.
 
 ## USB cable, bench run on a Mac
