@@ -18,7 +18,7 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * source fills (#98). It closes each file before it opens the next, so a day holds at most one source
  * file open (#61). [open] must give a fresh [ParquetFile] on every call.
  */
-data class DailyParquetSource(val record: ArchiveRecord, val open: () -> ParquetFile)
+data class DailyParquetSource(val record: ArchiveRecord, val open: suspend () -> ParquetFile)
 
 data class DailyParquetContribution(val record: ArchiveRecord, val rowsUsed: Int)
 
@@ -61,7 +61,7 @@ class DayPassResult(
  * once more without it. Sources open one at a time (#61).
  */
 object DayPass {
-    fun run(
+    suspend fun run(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -92,7 +92,7 @@ object DayPass {
  * The rows are written in timeline order with a page index and `sorting_columns = [utc]`. GEOMETRY and GEOGRAPHY columns are left out, the day file carries no `geo` key.
  */
 object DailyParquetBuilder {
-    fun build(
+    suspend fun build(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -139,7 +139,7 @@ object DailyParquetBuilder {
      * the [RowChecks.flagsColumn] of each check in the daily file and to the tier companions, never into a value.
      * [seen] is the duplicate row set, empty at the start and cleared once every source was read.
      */
-    internal fun pass(
+    internal suspend fun pass(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -169,7 +169,7 @@ object DailyParquetBuilder {
     private class Read(val result: DayPassResult, val spoiled: Boolean = false)
 
     /** One read of [sources] for [pass], and the daily file when no source failed. */
-    private fun read(
+    private suspend fun read(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -405,7 +405,7 @@ object DailyParquetBuilder {
      * Every column of [src], reopened, by canonical name. UTC instants are stored in microseconds under
      * their current name, whatever the source wrote. Each leaf is read the way the tiers' cache read it.
      */
-    private fun decode(src: Src): Map<String, ColumnValues> = try {
+    private suspend fun decode(src: Src): Map<String, ColumnValues> = try {
         src.source.open().use { pf ->
             if (pf.numRows != src.numRows) throw ParquetFormatException("source changed between passes")
             val md = pf.metadata

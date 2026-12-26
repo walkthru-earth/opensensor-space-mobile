@@ -1,5 +1,6 @@
 package space.opensensor.archive
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.protocol.Crc32
@@ -285,7 +286,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun copiesOfTheSameNameFromTwoThingsStayApart() {
+    fun copiesOfTheSameNameFromTwoThingsStayApart() = runTest {
         val space = MemoryExportSpace()
         val staged = ArchiveExport.stageCopies(space, listOf(entry("A/x.parquet"), entry("B/x.parquet"), entry("A/y.parquet")))
         assertEquals(listOf("A-x.parquet", "B-x.parquet", "y.parquet"), staged.map { it.name })
@@ -296,14 +297,14 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun copiesOfOneSlotNameFromTwoDaysCarryTheirDate() {
+    fun copiesOfOneSlotNameFromTwoDaysCarryTheirDate() = runTest {
         val days = listOf("24", "25").map { entry("A/thing=A/year=2026/month=10/day=$it/data_1300.parquet") }
         val staged = ArchiveExport.stageCopies(MemoryExportSpace(), days + entry("A/thing=A/year=2026/month=10/day=24/data_1315.parquet"))
         assertEquals(listOf("A-2026-10-24-data_1300.parquet", "A-2026-10-25-data_1300.parquet", "data_1315.parquet"), staged.map { it.name })
     }
 
     @Test
-    fun aZipIsStagedInAFreshRunAndTheOldRunStays() {
+    fun aZipIsStagedInAFreshRunAndTheOldRunStays() = runTest {
         val space = MemoryExportSpace()
         ArchiveExport.stageZip(space, listOf(entry("A/x.parquet")), "one.zip")
         val staged = ArchiveExport.stageZip(space, listOf(entry("A/x.parquet"), entry("B/x.parquet")), "two.zip")
@@ -315,7 +316,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun aFailedExportRemovesItsRun() {
+    fun aFailedExportRemovesItsRun() = runTest {
         val space = MemoryExportSpace()
         val broken = ExportEntry("A/x.parquet", 0) { error("gone") }
         assertFailsWith<IllegalStateException> { ArchiveExport.stageZip(space, listOf(broken), "z.zip") }
@@ -325,7 +326,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun theSinkWriterAndTheStagedZipAreTheSameBytes() {
+    fun theSinkWriterAndTheStagedZipAreTheSameBytes() = runTest {
         val entries = listOf(entry("A/x.parquet", ByteArray(70_000) { it.toByte() }), entry("B/y.parquet"))
         val memory = MemorySink()
         ArchiveExport.writeZip(memory, entries)
@@ -336,7 +337,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun aZipThatDoesNotFitLeavesNoFileBehind() {
+    fun aZipThatDoesNotFitLeavesNoFileBehind() = runTest {
         val entries = listOf(entry("A/x.parquet", ByteArray(1_000)))
         val space = MemoryExportSpace().apply { free = 1_000 }
         assertFailsWith<StorageException> { ArchiveExport.stageZip(space, entries, "z.zip") }
@@ -348,7 +349,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun aCheckpointStopsTheZipBetweenSlicesAndRemovesTheRun() {
+    fun aCheckpointStopsTheZipBetweenSlicesAndRemovesTheRun() = runTest {
         class Stop : RuntimeException()
         val entries = listOf(entry("A/x.parquet", ByteArray(200_000)), entry("B/y.parquet"))
         var calls = 0
@@ -360,7 +361,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun aFullDiskIsAStorageFailure() {
+    fun aFullDiskIsAStorageFailure() = runTest {
         val full = object : ExportSink {
             override fun write(bytes: ByteArray, offset: Int, length: Int) = throw IllegalStateException("write failed: ENOSPC (No space left on device)")
             override fun close() = Unit
@@ -379,7 +380,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun everyExportClosesTheReadersItOpened() {
+    fun everyExportClosesTheReadersItOpened() = runTest {
         val opened = ArrayList<ClosingReader>()
         val entries = listOf("A/x.parquet", "B/y.parquet").map { path ->
             ExportEntry(path, 0) { ClosingReader(byteArrayOf(4, 5)).also { opened += it } }
@@ -401,7 +402,7 @@ class ArchiveExportTest {
         files["${ArchiveLayout.ARCHIVE}/A/orphan.parquet"] = "not parquet".encodeToByteArray()
     }
 
-    private fun zipNames(entries: List<ExportEntry>): List<String> {
+    private suspend fun zipNames(entries: List<ExportEntry>): List<String> {
         val sink = MemorySink()
         ArchiveExport.writeZip(sink, entries)
         return ParsedZip(sink.bytes()).entries.map { it.name }
@@ -444,7 +445,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun anOpenFailureThatIsNotAGoneFileStillFailsTheExport() {
+    fun anOpenFailureThatIsNotAGoneFileStillFailsTheExport() = runTest {
         // A denied permission, an IO error or too many open files is not a file the cleanup removed.
         val denied = ExportEntry("B/y.parquet", 0) { error("open failed: EACCES (Permission denied)") }
         val entries = listOf(entry("A/x.parquet"), denied)
@@ -456,7 +457,7 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun aDailyZipWithEveryParquetFileGoneFailsEvenWithItsManifests() {
+    fun aDailyZipWithEveryParquetFileGoneFailsEvenWithItsManifests() = runTest {
         fun gone(path: String) = ExportEntry(path, 0) { throw ArchiveFileMissingException(path) }
         val manifest = entry("derived/v1/A/day=2026-10-01.manifest.json")
         val onlyManifests = listOf(manifest, gone("derived/v1/A/day=2026-10-01.parquet"))

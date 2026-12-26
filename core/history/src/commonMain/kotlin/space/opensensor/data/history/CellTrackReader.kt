@@ -92,7 +92,7 @@ class CellTrackReader(
         .map { files -> files.filter { it.isIndexed }.map { Triple(it.name, it.crc32, it.timelineFirstNs) } }
         .distinctUntilChanged()
 
-    private fun readFile(f: ArchiveRecord, fromNs: Long, toNs: Long, into: MutableList<TrackRow>) {
+    private suspend fun readFile(f: ArchiveRecord, fromNs: Long, toNs: Long, into: MutableList<TrackRow>) {
         try {
             ParquetFile.open(store.reader(f.key), f.name).use { pf ->
                 val md = pf.metadata

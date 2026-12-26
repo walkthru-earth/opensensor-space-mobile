@@ -2,6 +2,7 @@
 
 package space.opensensor.archive
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +64,16 @@ class LegacyReceiptImportTest {
 
     private fun legacyFiles(): List<String> = IosFiles.walk(finals).filter { it.endsWith(ArchiveLayout.LEGACY_RECEIPT_SUFFIX) } +
         listOf("$finals-pruned").filter { kind(it) != IosFiles.Kind.ABSENT }
+
+    @Test
+    fun aCancelledReadEndsTheFirstPassWithoutItsMarker() = runTest {
+        synced(1)
+        val index = InMemoryArchiveIndex()
+        val cancelled = LegacyReceiptImport(store, marker, settled, Dispatchers.Unconfined, reader = { throw CancellationException("stopped") })
+        assertFailsWith<CancellationException> { cancelled.run(index, MemoryPruned()) }
+        assertEquals(IosFiles.Kind.ABSENT, kind(marker), "the next launch copies again")
+        assertEquals(1, importer().run(index, MemoryPruned()).records)
+    }
 
     @Test
     fun theFirstLaunchCopiesALaterLaunchDeletesAndThenNothingRuns() = runTest {

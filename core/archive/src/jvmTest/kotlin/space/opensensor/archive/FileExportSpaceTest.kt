@@ -1,5 +1,6 @@
 package space.opensensor.archive
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import java.io.File
 import java.nio.file.Files
@@ -30,13 +31,13 @@ class FileExportSpaceTest {
 
     private fun space() = FileExportSpace(exports) { now }
 
-    private fun zip(space: ExportSpace, bytes: ByteArray, name: String): StagedFile =
+    private suspend fun zip(space: ExportSpace, bytes: ByteArray, name: String): StagedFile =
         ArchiveExport.stageZip(space, listOf(ExportEntry("A/x.parquet", 0) { ByteArrayReader(bytes) }), name).also { staged += it.run }
 
     private fun runDir(file: StagedFile) = File(file.path).parentFile
 
     @Test
-    fun aSecondRunKeepsTheFirstRunsStagedFile() {
+    fun aSecondRunKeepsTheFirstRunsStagedFile() = runTest {
         val space = space()
         val first = zip(space, a, "one.zip")
         // Android's chooser returned at once, so the first share is released, not finished.
@@ -50,7 +51,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun twoControllersStagingAtOnceKeepBoth() {
+    fun twoControllersStagingAtOnceKeepBoth() = runTest {
         // Two thing controllers, each with its own space over the same root.
         val one = zip(space(), a, "one.zip")
         val two = zip(space(), b, "two.zip")
@@ -60,7 +61,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun aRunStillStagingIsNeverSweptByAge() {
+    fun aRunStillStagingIsNeverSweptByAge() = runTest {
         val first = zip(space(), a, "one.zip")
         // Staging outlived the age limit, the run is still leased.
         runDir(first).setLastModified(now - 2 * hour)
@@ -70,7 +71,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun aReleasedRunPastTheAgeLimitIsSweptByTheNextRun() {
+    fun aReleasedRunPastTheAgeLimitIsSweptByTheNextRun() = runTest {
         val first = zip(space(), a, "one.zip")
         first.run.release()
         now += hour - 1
@@ -82,7 +83,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun releaseCountsTheAgeFromTheHandOver() {
+    fun releaseCountsTheAgeFromTheHandOver() = runTest {
         val first = zip(space(), a, "one.zip")
         // The directory was written long ago, the chooser opened now.
         runDir(first).setLastModified(now - 2 * hour)
@@ -92,7 +93,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun theSweepTouchesOnlyRunDirectories() {
+    fun theSweepTouchesOnlyRunDirectories() = runTest {
         exports.mkdirs()
         val stray = File(exports, "notes.txt").apply { writeText("x") }
         val strayDir = File(exports, "keep").apply { mkdirs() }
@@ -104,7 +105,7 @@ class FileExportSpaceTest {
     }
 
     @Test
-    fun theSweepNeverFollowsARunLink() {
+    fun theSweepNeverFollowsARunLink() = runTest {
         exports.mkdirs()
         val outside = File(root, "outside").apply { mkdirs() }
         val kept = File(outside, "keep.parquet").apply { writeText("x") }

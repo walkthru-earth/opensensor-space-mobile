@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetCodec
@@ -31,9 +32,9 @@ class SeveralSensorsQcTest {
 
     private val metrics = MetricCatalog.shared.union.value.filter { m -> severalSensorsColumns.any { it.name == m.column } }.let { Metrics.pickerOrder(it, waveshareTemplate) }
 
-    private fun pass(faulty: String?, sink: MemorySink = MemorySink()): DayPassResult = pass(severalSensorsHour(faulty), sink)
+    private suspend fun pass(faulty: String?, sink: MemorySink = MemorySink()): DayPassResult = pass(severalSensorsHour(faulty), sink)
 
-    private fun pass(bytes: ByteArray, sink: MemorySink = MemorySink()): DayPassResult {
+    private suspend fun pass(bytes: ByteArray, sink: MemorySink = MemorySink()): DayPassResult {
         val index = ParquetIndexer.index(ParquetFile.wrap(bytes))
         val record = ArchiveRecord(
             "thing-a", "hour.parquet", bytes.size.toLong(), 1, "s", 1, "fake",
@@ -50,7 +51,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun aFaultOfTheCheckedSensorTakesRowsFromThatSensorOnly() {
+    fun aFaultOfTheCheckedSensorTakesRowsFromThatSensorOnly() = runTest {
         val result = pass(checked)
         assertTrue(metrics.any { it.id == AirFamily.PM25_CORRECTED_ID && it.cleanable })
         for (metric in metrics) {
@@ -67,7 +68,7 @@ class SeveralSensorsQcTest {
 
     /** The jump and the 95 percent of the hour, on a sensor with no jump rule and a humidity note. */
     @Test
-    fun aHumidRowOfASensirionSensorIsNotedAndKept() {
+    fun aHumidRowOfASensirionSensorIsNotedAndKept() = runTest {
         assertEquals(listOf("pms5003t", "sen63c", "sps30"), sensors)
         for (faulty in sensors - checked) {
             val result = pass(faulty)
@@ -83,7 +84,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun aSuspectRowOfEachSensorLeavesOnlyItsOwnAverages() {
+    fun aSuspectRowOfEachSensorLeavesOnlyItsOwnAverages() = runTest {
         for (faulty in sensors) {
             val result = pass(severalSensorsHour(null, inverted = faulty))
             for (metric in metrics.filter { it.cleanable }) {
@@ -97,7 +98,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun aFanSpeedWarningTakesTheRowOutOfItsOwnSensorOnly() {
+    fun aFanSpeedWarningTakesTheRowOutOfItsOwnSensorOnly() = runTest {
         for (faulty in sensors - checked) {
             val result = pass(severalSensorsHour(null, fanWarning = faulty))
             for (metric in metrics.filter { it.cleanable }) {
@@ -111,7 +112,7 @@ class SeveralSensorsQcTest {
 
     /** An SPS30 with firmware before 2.2 writes a null status, and the day file keeps it null beside the flags. */
     @Test
-    fun withoutAStatusRegisterNoFanRuleRunsAndTheDayFileShowsIt() {
+    fun withoutAStatusRegisterNoFanRuleRunsAndTheDayFileShowsIt() = runTest {
         val sink = MemorySink()
         val result = pass(severalSensorsHour(null, fanWarning = "sps30", spsRegister = false), sink)
         for (metric in metrics) assertEquals(0, joined(result, metric).flags, metric.id)
@@ -121,7 +122,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun theDayFileHoldsTheFlagsOfEachSensorApart() {
+    fun theDayFileHoldsTheFlagsOfEachSensorApart() = runTest {
         val sink = MemorySink()
         pass(severalSensorsHour("sen63c", inverted = "sps30"), sink)
         val file = ParquetFile.wrap(sink.toByteArray())
@@ -160,7 +161,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun everyQuantityWithSeveralSourcesKeepsTheRowsOfTheOthers() {
+    fun everyQuantityWithSeveralSourcesKeepsTheRowsOfTheOthers() = runTest {
         val result = pass(checked)
         val shared = metrics.filter { !it.derived && it.property != null }.groupBy { it.property }.filterValues { list -> list.map { it.procedure }.toSet().size > 1 }
         val ids = shared.keys
@@ -173,7 +174,7 @@ class SeveralSensorsQcTest {
     }
 
     @Test
-    fun theDayFileNamesTheColumnsItsFlagsSpeakFor() {
+    fun theDayFileNamesTheColumnsItsFlagsSpeakFor() = runTest {
         val sink = MemorySink()
         pass(checked, sink)
         val judged = ParquetFile.wrap(sink.toByteArray()).metadata.keyValueMetadata.getValue(RowChecks.JUDGED_KEY).split(',')

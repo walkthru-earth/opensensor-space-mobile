@@ -17,9 +17,11 @@ import platform.Foundation.timeIntervalSince1970
 import platform.posix.O_CREAT
 import platform.posix.O_EXCL
 import platform.posix.O_WRONLY
+import platform.posix.errno
 import platform.posix.open
 import platform.posix.write
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.storage.posixFailure
 
 /**
  * [ExportSpace] in the app's temporary directory, `tmp/opensensor-export/run-<uuid>/`. The share
@@ -82,7 +84,7 @@ private class IosExportRun(private val dir: String, private val name: String, pr
     override fun create(name: String): ExportSink {
         val path = path(name)
         val fd = open(path, O_WRONLY or O_CREAT or O_EXCL, 0x180)
-        check(fd >= 0) { "cannot create the export file" }
+        if (fd < 0) throw posixFailure("cannot create the export file", errno)
         return PosixSink(fd)
     }
 
@@ -98,19 +100,24 @@ private class IosExportRun(private val dir: String, private val name: String, pr
     }
 }
 
-private class PosixSink(private val fd: Int) : ExportSink {
+/** @param writeBytes the `write` call, so a test can fail it. It returns what the call returns, or the negative `errno`. */
+internal class PosixSink(
+    private val fd: Int,
+    private val writeBytes: (bytes: ByteArray, offset: Int, count: Int) -> Long = { bytes, offset, count ->
+        val n: Long = bytes.usePinned { write(fd, it.addressOf(offset), count.convert()) }.convert()
+        if (n < 0) -errno.toLong() else n
+    },
+) : ExportSink {
     private var closed = false
 
     override fun write(bytes: ByteArray, offset: Int, length: Int) {
         require(offset >= 0 && length >= 0 && offset + length <= bytes.size)
         if (length == 0) return
-        bytes.usePinned { pinned ->
-            var done = 0
-            while (done < length) {
-                val n = write(fd, pinned.addressOf(offset + done), (length - done).convert())
-                check(n > 0) { "cannot write the export file" }
-                done += n.toInt()
-            }
+        var done = 0
+        while (done < length) {
+            val n = writeBytes(bytes, offset + done, length - done)
+            if (n <= 0) throw posixFailure("cannot write the export file", (-n).toInt())
+            done += n.toInt()
         }
     }
 
