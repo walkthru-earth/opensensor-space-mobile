@@ -10,7 +10,7 @@ import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.TemplateUse
@@ -283,10 +283,10 @@ interface ArchivedFileDao {
  */
 object Migration4To5 : Migration(4, 5) {
     override suspend fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("ALTER TABLE `archived_file` ADD COLUMN `dictionarySha256` TEXT")
-        connection.execSQL("ALTER TABLE `archived_file` ADD COLUMN `templateSha256` TEXT")
-        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_templateSha256` ON `archived_file` (`templateSha256`)")
-        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_dictionarySha256` ON `archived_file` (`dictionarySha256`)")
-        connection.execSQL("UPDATE `archived_file` SET `indexedAtEpochMs` = NULL WHERE `indexedAtEpochMs` IS NOT NULL AND `indexError` IS NULL")
+        connection.executeSQL("ALTER TABLE `archived_file` ADD COLUMN `dictionarySha256` TEXT")
+        connection.executeSQL("ALTER TABLE `archived_file` ADD COLUMN `templateSha256` TEXT")
+        connection.executeSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_templateSha256` ON `archived_file` (`templateSha256`)")
+        connection.executeSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_dictionarySha256` ON `archived_file` (`dictionarySha256`)")
+        connection.executeSQL("UPDATE `archived_file` SET `indexedAtEpochMs` = NULL WHERE `indexedAtEpochMs` IS NOT NULL AND `indexError` IS NULL")
     }
 }

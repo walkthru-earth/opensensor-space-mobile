@@ -76,8 +76,8 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 ### Modules
 
 - `:core:*` stays reusable without Android or Hilt. Room lives only in `:core:database`, one Room KMP
-  schema on the bundled SQLite driver, which targets Android and iOS. Every other `:core` module, the
-  testkits included, and `:family:air` compile for the JVM, iOS and the browser (Kotlin/Wasm) from
+  schema that targets Android, iOS and the browser. The phones use the bundled SQLite driver. Every
+  other `:core` module, the testkits included, and `:family:air` compile for the JVM, iOS and the browser (Kotlin/Wasm) from
   `commonMain`. `core/AGENTS.md` lists them.
   `:core:demo` is the debug demo sensor. Only Android's debug and test source sets and the iOS Debug source
   set link it. `:app:checkNoDemoShipped` and `tools/check_no_demo.py` keep it out of release builds.
