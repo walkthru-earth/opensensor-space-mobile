@@ -3,6 +3,8 @@ package space.opensensor.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
@@ -48,14 +50,32 @@ internal fun policySections(markdown: String): List<DocumentSection> =
 private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 
 /**
+ * The text of a sheet, made by [read] off the main thread. Null until then. A browser may not get a file, for example
+ * without a connection. The sheet then closes through [onFailed], so the next tap asks again, and the page says why.
+ */
+@Composable
+internal fun readSections(vararg keys: Any?, onFailed: () -> Unit, read: suspend () -> List<DocumentSection>): List<DocumentSection>? {
+    val failed by rememberUpdatedState(onFailed)
+    val sections by produceState<List<DocumentSection>?>(null, *keys) {
+        try {
+            value = withContext(Dispatchers.Default) { read() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // A browser's own errors are no Exception. Uncaught, one would stop the whole app.
+            failed()
+        }
+    }
+    return sections
+}
+
+/**
  * The bundled policy, shown once its text is read off the main thread. It is the draft while nothing is
  * [published], and then stands in for a page that no app on the phone opens.
  */
 @Composable
 internal fun PrivacyPolicySheet(published: Boolean, onDismiss: () -> Unit) {
-    val sections by produceState<List<DocumentSection>?>(null) {
-        value = withContext(Dispatchers.Default) { policySections(Res.readBytes(settingsCopy.policyFile).decodeToString()) }
-    }
+    val sections = readSections(settingsCopy.policyFile, onFailed = onDismiss) { policySections(Res.readBytes(settingsCopy.policyFile).decodeToString()) }
     DocumentSheet(
         title = stringResource(Res.string.settings_privacy_policy),
         intro = stringResource(if (published) Res.string.settings_privacy_copy else Res.string.settings_privacy_draft),
