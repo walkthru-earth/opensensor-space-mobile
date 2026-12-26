@@ -24,7 +24,7 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26, a build shortly before `75f2b4cd`, demo sensor only, see notes 7 and 12 | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `285f7f22`, demo sensor only, see notes 7 and 12 | not run |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | not run |
@@ -77,16 +77,17 @@ of a commit is the proof for that commit.
     track and Android 12 to 13 were not checked. The dot of Near me goes away on a theme
     change until the next tap, as it did before the upgrade. That was seen while a theme change still
     replaced the activity.
-12. OnePlus screens, 2026-12-26 at `75f2b4cd`, debug build, Android 16. Before, at `a4eb33ba`, each of 10 theme and
+12. OnePlus screens, 2026-12-26 at `285f7f22`, debug build, Android 16. Before, at `a4eb33ba`, each of 10 theme and
     10 language changes in the app was black for 0.11 to 0.22 s. Now 10 and 10 from a fresh start show no black
-    frame and replace no activity. The Choose dates dialog was seen on that build too. The rest ran the same day on earlier
-    builds of the same branch. Map, system bars, dates and channel names follow, and a rotation keeps
-    the screen. Also seen in English and Arabic are that dialog at 360 dp and 2.0 text, the My devices
-    title at 1.0, 1.5 and 2.0, History, the file chart and the file details of the **demo sensor**, and
-    all of Settings at 1.0 and 2.0. At `3d967e9c` a range at 2.0 breaks between its dates, and Last reading stays whole
-    above its age. The phone has no email app, so Help and feedback showed its fallback line and no
-    draft. Not checked are Android 12, where a new language still replaces the activity, the question before upload
-    (host test only), a real board's files, and an iPhone.
+    frame and replace no activity. A language list of French then English, or French then Arabic, still
+    replaces the activity each time. 10 such changes each showed no black frame. On the same build, seen in English
+    and Arabic, are the ranges of Settings and History with the **demo sensor**, and typed dates that stay
+    through a language change. Earlier builds of that day showed the Choose dates dialog at 360 dp and
+    2.0 text, the My devices title at 1.0, 1.5 and 2.0, the file chart and the file details of the demo sensor,
+    all of Settings at 1.0 and 2.0, a range that breaks between its dates and Last reading above its age. The
+    phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
+    where every new language replaces the activity, the question before upload (host test only), a real board's
+    files, and an iPhone.
 
 ## USB cable, bench run on a Mac
 
