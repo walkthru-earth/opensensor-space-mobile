@@ -106,7 +106,9 @@ of a commit is the proof for that commit.
     The Language row opened the page of the app in iPhone Settings, and the app came back in Arabic, right to left, with
     joined map labels, and in English after the default was chosen again. Clear History cache removed the 8 daily
     files, History still drew, and Share daily files built them again with the same total size. That export
-    then **failed** with "Not enough free space on this phone for the export", and three tries showed no share sheet. Rotation,
+    then **failed** with "Not enough free space on this phone for the export", and three tries showed no share sheet. The
+    export now asks iOS for the space for important usage. The free space figures of this iPhone were not read, so
+    the cause is not proven on it. Rotation,
     the first fit of the map and VoiceOver were not checked.
 
 ## USB cable, bench run on a Mac
@@ -248,7 +250,8 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- Share daily files on an iPhone, which failed for free space on 2026-12-26 (note 13).
+- Share daily files on an iPhone, which failed for free space on 2026-12-26 (note 13). Read the opportunistic, the
+  important and the plain free space of that iPhone in the same run.
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
