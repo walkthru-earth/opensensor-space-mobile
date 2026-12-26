@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.LocalReduceMotion
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.orSnap
 import space.opensensor.designsystem.spokenList
@@ -162,10 +163,11 @@ internal fun SpreadChart(
     // Geometry stays on the feed's SI values. Only the labels and the spoken summary convert.
     val units = LocalDiscoverUnits.current
     val unit = unitLabel(property, units)
+    val drawn = drawnUnit(unit)
     val low = if (axis != null) edgeLabel(axis, domain.low, property, units) else formatValue(domain.low, property, units)
     val high = if (axis != null) edgeLabel(axis, domain.high, property, units) else formatValue(domain.high, property, units)
     val say = spokenValues()
-    val offScale = offScaleMax?.let { strings.offScale("${formatMean(it, property, units)} $unit") }
+    val offScale = offScaleMax?.let { strings.offScale("${formatMean(it, property, units)} $drawn") }
     val offScaleSpoken = offScaleMax?.let { strings.offScale("${say(formatMean(it, property, units))} $unit") }
     fun binFrom(i: Int) = domain.low + (domain.high - domain.low) * i / bins
     fun binTo(i: Int) = domain.low + (domain.high - domain.low) * (i + 1) / bins
@@ -183,16 +185,20 @@ internal fun SpreadChart(
         if (offScaleSpoken != null) append(". ").append(offScaleSpoken)
     }
     val separator = listSeparator()
-    fun binRange(i: Int) = "${formatValue(binFrom(i), property, units)} ${strings.to} ${formatValue(binTo(i), property, units)} $unit"
-    val readout = active?.let { i ->
+    fun binRange(i: Int, unit: String) = "${formatValue(binFrom(i), property, units)} ${strings.to} ${formatValue(binTo(i), property, units)} $unit"
+
+    @Composable
+    fun binText(i: Int, unit: String): String {
         val step = steps?.stepOf(binMid(i, domain, bins))?.let { strings.stepName(steps, it) }
-        spokenList(listOfNotNull(binRange(i), strings.areaCount(counts[i]), step), separator)
+        return spokenList(listOfNotNull(binRange(i, unit), strings.areaCount(counts[i]), step), separator)
     }
+    val readout = active?.let { binText(it, drawn) }
+    val readoutSpoken = active?.let { binText(it, unit) }
     // Screen readers pin a bar through an action, one per bar that holds areas, and let go of it the
     // same way, since the scrub gesture is for fingers.
     val clearLabel = strings.clearFilter
     val binActions = counts.indices.filter { counts[it] > 0 }.map { i ->
-        CustomAccessibilityAction(spokenList(listOf(binRange(i), strings.areaCount(counts[i])), separator)) {
+        CustomAccessibilityAction(spokenList(listOf(binRange(i, unit), strings.areaCount(counts[i])), separator)) {
             pinned = i
             true
         }
@@ -204,7 +210,7 @@ internal fun SpreadChart(
         Column(
             Modifier.fillMaxWidth().clearAndSetSemantics {
                 contentDescription = spoken
-                if (readout != null) stateDescription = readout
+                if (readoutSpoken != null) stateDescription = readoutSpoken
                 customActions = actions
             },
         ) {
@@ -392,7 +398,7 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
     ) {
         Column(Modifier.weight(0.9f)) {
             FitText(p.shownLabel(), style = MaterialTheme.typography.bodyLarge)
-            FitText(unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            FitText(drawnUnit(unit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             if (stepName != null) FitText(stepName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))

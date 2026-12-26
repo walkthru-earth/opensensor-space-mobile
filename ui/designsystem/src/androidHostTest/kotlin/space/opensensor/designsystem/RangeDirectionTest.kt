@@ -14,6 +14,16 @@ import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private val marks = Regex("[\u200E\u200F\u061C\u2066-\u2069]")
+
+/** [text] from left to right as it is drawn in a line of [direction], a constant of [Bidi]. */
+internal fun drawn(text: String, direction: Int): String {
+    val bidi = Bidi(text, direction)
+    val order = Array<Any>(text.length) { it }
+    Bidi.reorderVisually(ByteArray(text.length) { bidi.getLevelAt(it).toByte() }, 0, order, 0, text.length)
+    return order.joinToString("") { text[it as Int].toString() }.replace('\u00A0', ' ').replace(marks, "")
+}
+
 /**
  * The order the ends of a range are drawn in, from the Unicode bidirectional algorithm. An Arabic word before
  * `2026-12-05` turns its parts around, and `05-12-2026` can be read as another day.
@@ -40,16 +50,6 @@ class RangeDirectionTest {
         "101" to "160",
         "n/a" to "n/a",
     )
-
-    private val marks = Regex("[\u200E\u200F\u061C\u2066-\u2069]")
-
-    /** [text] from left to right as it is drawn. */
-    private fun drawn(text: String, direction: Int): String {
-        val bidi = Bidi(text, direction)
-        val order = Array<Any>(text.length) { it }
-        Bidi.reorderVisually(ByteArray(text.length) { bidi.getLevelAt(it).toByte() }, 0, order, 0, text.length)
-        return order.joinToString("") { text[it as Int].toString() }.replace('\u00A0', ' ').replace(marks, "")
-    }
 
     private fun shown(): List<String> {
         var texts = emptyList<String>()
