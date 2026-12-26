@@ -10,7 +10,8 @@ package space.opensensor.data.history
  * place of the signature. No signature reads like that, so such a day is never taken for a current one.
  *
  * A day over the [DayLimits] keeps `:too-large` after its signature. It has no daily file, and no tiers either when it
- * has too many rows. It is not tried again until its sources change ([isTooLarge]).
+ * has too many rows. It is not tried again until its sources change ([isTooLarge]). The names of sources that could not
+ * be read stand between the two, and one of them that reads again brings the day back.
  */
 data class DerivedDayRecord(
     val thing: String,
@@ -31,6 +32,12 @@ data class DerivedDayRecord(
     /** Its files are more than one day may hold, so the daily export leaves it out, and History shows its raw files at most. */
     val isTooLarge: Boolean get() = sourceSignature.endsWith(TOO_LARGE)
 
+    /** The sources that could not be read when this day was refused under [signature], null when it was not. */
+    internal fun unreadWhenRefused(signature: String): Set<String>? {
+        if (!isTooLarge || !sourceSignature.startsWith(signature)) return null
+        return sourceSignature.substring(signature.length).removeSuffix(TOO_LARGE).split('\n').filterTo(HashSet()) { it.isNotEmpty() }
+    }
+
     /** This day, kept and waiting for exactly [names]. */
     fun keptFor(names: Set<String>): DerivedDayRecord = copy(sourceSignature = KEPT + names.sorted().joinToString("\n"))
 
@@ -40,8 +47,9 @@ data class DerivedDayRecord(
         /** The end of the signature of a day over the limits. `MetricBucketDao.observeTooLargeDays` counts by it. */
         const val TOO_LARGE = ":too-large"
 
-        /** What a day over the limits records in place of its [signature]. */
-        internal fun tooLarge(signature: String): String = signature + TOO_LARGE
+        /** What a day over the limits records in place of its [signature], with the names of its [unread] sources. */
+        internal fun tooLarge(signature: String, unread: Collection<String> = emptyList()): String =
+            signature + unread.sorted().joinToString("") { "\n$it" } + TOO_LARGE
     }
 }
 

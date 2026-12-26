@@ -20,6 +20,7 @@ import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ExportEntry
 import space.opensensor.data.history.parquet.ParquetFile
+import space.opensensor.data.history.parquet.ParquetSink
 import space.opensensor.data.history.parquet.RangeSource
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.StorageClass
@@ -230,6 +231,25 @@ class DailyDerivedBuilder(
         return run.daily
     }
 
+    /** Whether [sources] alone are over the [DayLimits]. A day with a source that fails is not gathered, so its [pass] cannot tell. */
+    suspend fun isTooLarge(thing: String, epochDay: Long, sources: List<ArchiveRecord>): Boolean = try {
+        DayPass.run(thing, epochDay, sources.map(::open), Nowhere, 0, tiers = false, templates, RowChecks.NONE).dailyError is DayTooLargeException
+    } catch (_: DayTooLargeException) {
+        true
+    }
+
+    private fun open(source: ArchiveRecord) = DailyParquetSource(source) { ParquetFile.open(archive.reader(source.key), source.name) }
+
+    /** Whether every column of [source] decodes. */
+    suspend fun reads(source: ArchiveRecord): Boolean = try {
+        open(source).open().use { file -> file.leaves.forEach { file.readColumn(it) } }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
     /**
      * One decode of the day's [sources] for the tiers and the daily file (#63). The daily file is
      * committed only when every source read, otherwise [DailyDerivedPass.daily] is null and
@@ -244,7 +264,7 @@ class DailyDerivedBuilder(
         tiers: Boolean = true,
     ): DailyDerivedPass {
         // The pass opens and closes one source at a time (#61).
-        val daily = sources.map { source -> DailyParquetSource(source) { ParquetFile.open(archive.reader(source.key), source.name) } }
+        val daily = sources.map(::open)
         val files = store.files
         val atomic = store.atomic
         val target = store.dayFile(thing, epochDay)
@@ -304,6 +324,11 @@ class DailyDerivedBuilder(
             tmp?.let { runCatching { files.delete(it) } }
         }
     }
+}
+
+/** Takes a day file that nobody keeps. */
+private object Nowhere : ParquetSink {
+    override fun write(bytes: ByteArray) = Unit
 }
 
 /**

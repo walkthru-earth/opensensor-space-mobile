@@ -70,11 +70,15 @@ class HistoryDeriverTest {
 
         /** The file whose close fails after its rows were read. */
         var failsOnClose: String? = null
+
+        /** The names of the files opened, in order. */
+        val opened = ArrayList<String>()
         override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
         override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+            opened += key.name
             val bytes = ByteArrayReader(files[key] ?: throw ArchiveFileMissingException("gone"))
             if (key.name != failsOnClose) return bytes
             return object : ByteReader by bytes {
@@ -161,6 +165,7 @@ class HistoryDeriverTest {
         val days = Days()
         val anchors = Anchors()
         val derived = DerivedStore(tmp, atomic, derivedFiles)
+        val lines = ArrayList<String>()
         val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = templates)
         val orchestrator = HistoryOrchestrator(repair, index)
 
@@ -172,7 +177,7 @@ class HistoryDeriverTest {
         })
         val deriver = HistoryDeriver(
             store, index, days, derived, repair, anchors, quota, orchestrator,
-            templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays,
+            templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays, log = { lines += it },
         )
 
         suspend fun put(name: String, resource: String, crc: Long = 1, syncedAt: Long = 1, bytes: ByteArray = fixtureBytes("parquet/$resource")): ArchiveRecord {
@@ -1196,6 +1201,39 @@ class HistoryDeriverTest {
         }
     }
 
+    /** The day is named as too large although a source fails, and only that source is read again. */
+    @Test
+    fun aRefusedDayWithAnUnreadableSourceIsMarkedAndComesBackWithIt() = runTest {
+        withRig(Rig()) {
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 100_000, columns = 0))
+            val wide = put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 990, lastSecond = 1, firstSequence = 200_000))
+            val bad = put("bad.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1, lastSecond = 9, firstSequence = 300_000))
+            store.failsOnClose = bad.name
+            assertRefusedOnce()
+            assertEquals(100_001, days.get(thing, SEP_08)!!.rows)
+            store.opened.clear()
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(setOf(bad.name), store.opened.toSet())
+
+            store.failsOnClose = null
+            assertRefusedOnce()
+            assertEquals("its rows are in the averages now", 100_006, days.get(thing, SEP_08)!!.rows)
+            store.opened.clear()
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertTrue(store.opened.isEmpty())
+
+            // A day under the limits with an unreadable source is still retried as before.
+            index.remove(wide.key)
+            store.failsOnClose = bad.name
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            store.failsOnClose = null
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(isDayFile(SEP_08))
+        }
+    }
+
     /** Each file is a few KB and holds 2 MB of text, so only the decoded size tells. */
     @Test
     fun manySmallFilesOfTextInOneSlotAreRefused() = runTest {
@@ -1277,6 +1315,8 @@ class HistoryDeriverTest {
             assertEquals(listOf(SEP_08, SEP_08 + centuries), days.rows.map { it.epochDay }.sorted())
             assertEquals(listOf(1, 1), days.rows.map { it.rows })
             assertEquals(0, deriver.deriveStale().daysRebuilt)
+            deriver.ensureDailyFiles()
+            assertEquals(listOf("a file spans 85001 days, only its first and last day are in History"), lines.filter { "spans" in it })
         }
     }
 

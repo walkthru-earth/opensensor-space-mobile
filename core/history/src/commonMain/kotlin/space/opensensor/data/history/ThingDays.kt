@@ -9,6 +9,13 @@ object ThingDays {
     /** The UTC epoch day of an instant in nanoseconds, rounding down before 1970 too. */
     fun dayOf(ns: Long): Long = ns.floorDiv(DAY_NS)
 
+    /** The days [file] spans when [daysOf] gives only its two ends, null when it gives all of them. */
+    fun leftOut(file: ArchiveRecord): Long? {
+        if (!file.hasHistoryTime) return null
+        val days = dayOf(file.timelineLastNs!!) - dayOf(file.timelineFirstNs!!) + 1
+        return days.takeIf { it > MAX_SPAN_DAYS }
+    }
+
     /** Whether more than 24 hours lie between two times, any two that fit a Long. */
     fun moreThanADay(firstNs: Long, lastNs: Long): Boolean = when (dayOf(lastNs) - dayOf(firstNs)) {
         0L -> false

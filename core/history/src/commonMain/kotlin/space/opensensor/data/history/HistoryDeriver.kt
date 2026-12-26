@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ClockAnchor
@@ -230,6 +231,7 @@ class HistoryDeriver(
                 val thingDays = wanted[thing] ?: emptySet()
                 val known = days.forThing(thing).associateBy { it.epochDay }
                 // One listing for every day of the thing, not a time query per day (#63).
+                noteLongSpans(files)
                 val sourcesByDay = sourcesByDay(files)
                 val waiting = keptDays(known.values, files, sourcesByDay)
                 for (day in thingDays.sorted()) {
@@ -247,7 +249,7 @@ class HistoryDeriver(
                     // cache miss, rebuilt when the export reads it, not here, so eviction never churns.
                     // A day over the limits is current too, so its files are not read again at every start.
                     val sig = signature(sources)
-                    if (cached != null && ((cached.sourceSignature == sig && cached.dailyFile != null) || cached.sourceSignature == DerivedDayRecord.tooLarge(sig))) continue
+                    if (cached != null && ((cached.sourceSignature == sig && cached.dailyFile != null) || staysRefused(cached, sig, sources))) continue
                     if (touched != null && day !in touched.getValue(thing)) {
                         deferred++
                         continue
@@ -287,6 +289,7 @@ class HistoryDeriver(
             val things = if (thing != null) listOf(thing) else (days.things() + index.things()).distinct()
             for (s in things) {
                 val files = index.observeThing(s).first()
+                noteLongSpans(files)
                 val sourcesByDay = sourcesByDay(files)
                 val known = days.forThing(s).associateBy { it.epochDay }
                 val kept = ThingDays.kept(known.keys, sourcesByDay.keys, ThingDays.held(files))
@@ -297,7 +300,7 @@ class HistoryDeriver(
                     val sig = signature(sources)
                     val day = known[epochDay]
                     when {
-                        day?.sourceSignature == DerivedDayRecord.tooLarge(sig) -> null
+                        day != null && staysRefused(day, sig, sources) -> null
                         day == null || day.sourceSignature != sig -> DayWork(epochDay, sources, sig, stale = true)
                         day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, epochDay)) -> DayWork(epochDay, sources, sig, stale = false)
                         else -> null
@@ -325,6 +328,23 @@ class HistoryDeriver(
             rebuilt
         }
     }
+
+    /** A refused day is not read again, only the sources of it that could not be read. One that reads now brings the day back. */
+    private suspend fun staysRefused(day: DerivedDayRecord, signature: String, sources: List<ArchiveRecord>): Boolean {
+        val unread = day.unreadWhenRefused(signature) ?: return false
+        return withContext(cpu) { sources.none { it.name in unread && dailyBuilder.reads(it) } }
+    }
+
+    /** Says once for each file that spans too many days that History has only its two ends. */
+    private fun noteLongSpans(files: List<ArchiveRecord>) {
+        for (file in files) {
+            val days = ThingDays.leftOut(file) ?: continue
+            if (longFiles.add(file.key)) log("a file spans $days days, only its first and last day are in History")
+        }
+    }
+
+    /** The files [noteLongSpans] named. Only a derive pass touches it, one at a time. */
+    private val longFiles = HashSet<ArchiveKey>()
 
     /**
      * Drops a day no source touches any more, true once it is gone. The files go first and the record
@@ -376,8 +396,9 @@ class HistoryDeriver(
             DailyDerivedPass(DayPassResult(emptyList(), null, 0, emptyList(), e), null)
         }
         val pass = run.pass
-        // With a source that could not be read the day is tried again, so its rows can still reach the tiers.
-        val tooLarge = pass.dailyError is DayTooLargeException && pass.failedSources.isEmpty()
+        val unread = pass.failedSources.map { it.name }
+        val tooLarge = pass.dailyError is DayTooLargeException ||
+            (unread.isNotEmpty() && withContext(cpu) { dailyBuilder.isTooLarge(thing, epochDay, sources.filterNot { it.name in unread }) })
         if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
         // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.
         val daily = run.daily
@@ -392,7 +413,7 @@ class HistoryDeriver(
                 sourceSignature = if (daily != null) {
                     sig
                 } else if (tooLarge) {
-                    DerivedDayRecord.tooLarge(sig)
+                    DerivedDayRecord.tooLarge(sig, unread)
                 } else {
                     "$sig:no-daily-file"
                 },

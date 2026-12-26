@@ -475,13 +475,16 @@ checked before the hour is allocated. The smallest and largest texts kept for th
 The busiest of 75 real days measured on 2026-12-27 has 8,640 rows, the most columns are 81, and a board that samples once a
 second, the shortest interval the firmware takes, writes 86,400 rows. The rows are counted from the index before a file is
 opened. A day over a limit is recorded under its signature with `:too-large` behind it. It has no daily file, and no tiers
-when it has too many rows, the other days go on, and it is tried again only when its files or their templates change.
+when it has too many rows, the other days go on, and it is tried again only when its files or their templates change. The names
+of its files that could not be read stand before the mark. Only these are read again, and the day is built again once one reads.
 History counts such days in the "On this phone" card, the chart of the day and the track leave out the files of a day with too
-many rows, and the files stay in Files.
+many rows, and the files stay in Files. The phones have no way to delete one file. A real board stays far below the limits and the
+phones cannot import, so any import on the phones first needs a way to delete the files it added.
 
 **A file longer than 31 days** counts only for the day of its first and of its last row (`ThingDays.daysOf`). One wrong time
 would stand for each day of centuries otherwise. A board writes no such file, since it starts a new one when its 15 minute
-window or its clock epoch changes (`fits_batch` of the firmware logger), and the import refuses one.
+window or its clock epoch changes (`fits_batch` of the firmware logger), and the import refuses one. The log names the span once for
+each such file, since rows between its two ends are not in History.
 
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of
