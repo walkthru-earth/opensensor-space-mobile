@@ -138,6 +138,13 @@ Readings already collected stay on your phone until you clear the app's storage 
 Settings can also remove old format files and clear the History and map caches. There is no account to
 delete.
 
+## Help and feedback
+
+When Settings shows Help and feedback, it opens your own email app with a draft that holds the app
+version, the system version and the phone model. It holds no logs, sensor identifiers, names, location
+or readings. You see all of it and choose whether to send it. The app sends nothing itself. If you send
+it, we receive your email address and what you wrote, and use them to answer you.
+
 ## Children
 
 The app is not directed at children under 13.

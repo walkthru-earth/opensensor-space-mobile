@@ -20,6 +20,11 @@ Re-check the linked store pages before each submission. They change yearly.
   UserDefaults, which hold sensor peripheral ids and sync times.
 - A sensor nickname from the Add sensor wizard stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
   is not sent to the sensor, and leaves the phone only inside the settings backup above.
+- **Help and feedback** in Settings opens the person's own email app with a draft of the app version,
+  system version and phone model. The app sends nothing, so this is not collection by the app (Apple's
+  optional disclosure for feedback and Play's user initiated transfer). Recheck both answers before the
+  support address is set. The row is hidden while it is empty (`SUPPORT_EMAIL`,
+  `feature/settings`).
 - No account, no analytics or crash reporting of our own, no ads. The Android sticker scanner brings
   Google's ML Kit usage logging with it, see [Google code scanner](#google-code-scanner). The only location permission is
   approximate, asked from Discover Near me or the area map's Use phone location.

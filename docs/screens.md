@@ -674,6 +674,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Settings page
 
+The page has four groups. **Display** holds Language, Theme, Units and Detail level. **Data** holds
+Show public sensors and Storage. **Permissions** is one row, and **About and help** ends the page.
+
 - **Theme** is System (the default, follows the phone), Light or Dark ([Theme](#theme)). **Language** is
   in [Languages](#languages).
 - **Detail level** and **Units**. Units are Automatic (default, the phone's measurement system), Metric or Imperial.
@@ -697,6 +700,13 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   forgets them, so the next sync downloads those the device still lists. Settings deletes no other sensor file.
 - Old format files and Removed files are left out while the
   [saved sensors cannot open](#when-the-saved-sensors-cannot-open).
+- **Permissions** shows Bluetooth, Location and Notifications as Allowed or Not allowed, and **Open
+  settings** opens the app's page in the phone's settings (`rememberPermissionStates`,
+  `:ui:permissions`). Opening Settings asks for nothing. It reads again on every return. Android 12
+  has no notification permission, so no line for it.
+- **Help and feedback** (About and help) opens the person's email app with a draft of the app version,
+  system version and phone model, and nothing else. The address stays on screen when no email app
+  opens. The address is `SUPPORT_EMAIL` in `HelpFeedback.kt`, and the row is hidden while it is empty.
 - **About** has the version, a short privacy note, the font licence, *Privacy policy* and *Third-party notices*. The
   policy is the page of `opensensor.privacyPolicyUrl`, or the bundled draft while none is set. The notices are
   `NOTICE`, the libraries with their licences ([build-and-release.md](build-and-release.md#third-party-notices)), the
