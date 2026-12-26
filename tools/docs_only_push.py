@@ -110,6 +110,7 @@ def self_test():
         ("docs/design/peacock/expressions-review.png", False),
         ("core/AGENTS.md", False),
         ("docs/privacy-policy.md", True),
+        ("docs/privacy-policy-web.md", True),
         ("feature/settings/src/commonMain/composeResources/files/privacy/privacy-policy.md", True),
         ("feature/settings/src/commonMain/composeResources/files/notices/libraries/protomaps-basemaps/LICENSE.md", True),
         ("app/build.gradle.kts", True),

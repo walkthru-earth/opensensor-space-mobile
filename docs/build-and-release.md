@@ -44,7 +44,7 @@ The repository is public, so standard GitHub-hosted runners, `xcode-27` included
 [free and unlimited](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 macOS runners are scarce, though, and a job can wait for one, so `verify.yml` runs once per change.
 Pull requests run on `pull_request` only, not again on the branch push. `main` runs on push.
-Changes to `docs/` or Markdown alone skip the gate, except `docs/privacy-policy.md`, which tests read, and files
+Changes to `docs/` or Markdown alone skip the gate, except the two privacy policies, which tests read, and files
 under `composeResources/`, which the apps ship. The one list is `paths` in `verify.yml`. The pre-push hook
 reads it too (`tools/docs_only_push.py`) and skips Gradle when every file changed since `origin/main` is
 such a document. A missing `origin/main`, a commit that is not checked out or an unreadable range still runs it.
@@ -195,8 +195,8 @@ Bump `libs.versions.toml` only to versions you have verified build.
 
 `opensensor.kmp.library` gives every `:core` module but `:core:database`, and `:family:air`, a `wasmJs`
 browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
-`:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. There is no web app module yet, so nothing
-is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
+`:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. The web app is `:web`
+([web.md](web.md)), and nothing deploys it yet. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
 `wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
 
 - `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
@@ -204,7 +204,7 @@ is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `com
   whose strings, fonts and pictures a browser loads after the first frame.
 - `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
   is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
-  a web app module must set it as well.
+  `opensensor.web-app` sets it as well.
 - One `.wasm` links at a time in the whole build (`linkOneWasmAtATime`). A UI module links all of Compose, which takes
   up to 2 GB of the Kotlin daemon's 3 GB, and several links at once run it out of memory.
 - Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
@@ -214,7 +214,8 @@ is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `com
   fails when it is out of date. Run `./gradlew kotlinWasmUpgradeYarnLock` and commit the result. Dependabot
   does not read npm versions in Gradle files, so bump `h3Js` by hand together with the vendored H3 C library, and
   `jsJodaTimezone` when kotlinx-datetime moves to a newer `@js-joda/core`, for current time zone rules.
-- No phone app ships these packages, so the library notices do not list them. A web app has to.
+- Gradle does not see these packages, so the library notices of the web app name them by hand in
+  `config/aboutlibraries-web/`. `WebNoticesTest` fails when a version differs from the lockfile.
 
 ## iOS build
 
@@ -641,7 +642,7 @@ excludes two files, this one and the Rust standard library notice of MapLibre Na
 
 ## Third-party notices
 
-Settings, *About and help*, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
+Settings, *About and help*, *Third-party notices* shows the same sheet in every app (`NoticesSheet` in
 `:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
 that list names, the own notices of its MIT, BSD and ISC libraries and of the libraries whose binaries
 carry code under other licences, and the two font licences. Each section opens on a tap, so the
@@ -649,7 +650,7 @@ carry code under other licences, and the two font licences. Each section opens o
 laid out only when read. A heading row says whether it is expanded or collapsed.
 
 The library list comes from the [AboutLibraries](https://github.com/mikepenz/AboutLibraries)
-Gradle plugin 15.3.0, applied to `:app` and `:ios:shared` and configured once in
+Gradle plugin 15.3.0, applied to `:app`, `:ios:shared` and `:web` and configured once in
 `build-logic/src/main/kotlin/LibraryNotices.kt`. It reads the resolved runtime dependencies at build
 time, offline, with the SPDX licence texts and the extra entries of `config/aboutlibraries/`
 (and `@protomaps/basemaps`, which npm and not Gradle supplies).
@@ -658,14 +659,16 @@ Android generates one list per variant into its resources as `R.raw.aboutlibrari
 resources as `files/aboutlibraries.json`. The plugin's per target task (`exportLibraryDefinitionsIosArm64`)
 finds no library on a native target, as it looks for a `<target>RuntimeClasspath` configuration, so
 `:ios:shared` uses the module task filtered to `iosArm64CompileKlibraries`, the klibs the device
-framework links.
+framework links. `:web` filters it to `wasmJsRuntimeClasspath` and adds `config/aboutlibraries-web/`, the npm packages and the
+C code in its `.wasm` files. The texts of all three are in one folder, so each app ships those of the others too, and shows
+only the ones its list names.
 
 Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
 ML Kit terms are allowed only for the Google groups that the code scanner brings, and ISC only for the
 `regional-preferences` library that MapLibre Compose brings (`ALLOWED_FOR`).
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
-iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
+iOS list, in `verifyWeb` for the web list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
 licence has neither text nor address, or when an MIT, BSD or ISC library has no line at its resolved
 version in `files/notices/libraries/index.txt` of `:feature:settings`. The Android SDK License and the
 ML Kit terms come with an address and no text, so the sheet shows their name and address. The check
@@ -675,7 +678,7 @@ their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and ever
 listed library must be at its resolved version. A line with `from=` folders names where the
 library's own archive keeps its notices, the MapLibre runtime AAR and iOS klib and the DataStore
 protobuf jar. Where the AAR and the klib hold different files of one name, `rust.md`, the iOS one is
-shipped under `ios/`. The check opens the resolved archive and fails for a file in those folders that the
+shipped under `ios/` and the browser one under `web/`. The check opens the resolved archive and fails for a file in those folders that the
 line does not ship, or ships with other bytes. Git keeps the folder's bytes (`-text` in
 `.gitattributes`), and the end-of-file, whitespace and large-file hooks skip it. Skiko's klib carries
 no notices, so its line lists the licence files of Skia and the libraries it links at the commits
@@ -692,7 +695,7 @@ artifact or tag, as the comments in `index.txt` say. To add a library, add it, r
 | `verify` task in root `build.gradle.kts`, `build-logic/src/main/kotlin/Gates.kt` | pre-push hook and `verify.yml` (both call it) |
 | manifest permissions | AGENTS.md non-negotiables; `LanPermission`, `NotificationPermission`, `RuntimeAccess` |
 | `DemoSensor` behaviour | `DemoSensorTest`, `DeviceFacadeTest`, `AutoSyncRunnerTest`, `ConcurrentArchiveTest`, `IosDemoTest` and the debug demo on both phones |
-| a dependency in `libs.versions.toml` or a module's dependencies | the generated library lists of both apps; `checkLibraryNotices` in `verify` and `verifyIos` |
+| a dependency in `libs.versions.toml` or a module's dependencies | the generated library lists of the apps; `checkLibraryNotices` in `verify`, `verifyIos` and `verifyWeb` |
 | `.editorconfig` ktlint rules | the pre-commit hook and CI's `pre-commit --all-files` |
 | `app/src/main/keepRules/*.keep` or the release `optimization` block | the published APK; needs a host `-Popensensor.localRelease=true` build and a phone run |
 | `app/lint-baseline.xml` | `lintDebug` in `verify`; new warnings fail the gate |

@@ -6,7 +6,9 @@ import java.io.File
 internal object Repo {
     private val root: File = File(checkNotNull(System.getProperty("opensensor.repoDir")) { "opensensor.repoDir is not set" })
 
-    fun text(path: String): String = File(root, path).readText()
+    fun file(path: String): File = File(root, path)
+
+    fun text(path: String): String = file(path).readText()
 
     /** The files under [path] that [match], build output left out. */
     fun files(path: String, match: (File) -> Boolean): List<File> =

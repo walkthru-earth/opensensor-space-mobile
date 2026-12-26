@@ -178,7 +178,8 @@ class SettingsRowSemanticsTest {
         setContent { PolicyScreen(PrivacyPolicy.Bundled, opened) }
         awaitContent()
         onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        awaitUntil { onAllNodes(hasText("Uploads from your sensor")).fetchSemanticsNodes().isNotEmpty() }
+        awaitUntil { onAllNodes(hasText(ownSection)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasText(otherSection)).assertCountEquals(0)
         assertEquals(emptyList(), opened)
     }
 
@@ -189,7 +190,7 @@ class SettingsRowSemanticsTest {
         awaitContent()
         onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("https://host.example/privacy"), opened)
-        onAllNodes(hasText("Uploads from your sensor")).assertCountEquals(0)
+        onAllNodes(hasText(ownSection)).assertCountEquals(0)
     }
 
     /** A phone without a browser still shows the policy, and does not call it a draft. */
@@ -198,7 +199,8 @@ class SettingsRowSemanticsTest {
         setContent { PolicyScreen(PrivacyPolicy.Published("https://host.example/privacy"), mutableListOf(), opens = false) }
         awaitContent()
         onNode(hasText("Privacy policy") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        awaitUntil { onAllNodes(hasText("Uploads from your sensor")).fetchSemanticsNodes().isNotEmpty() }
+        awaitUntil { onAllNodes(hasText(ownSection)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasText(otherSection)).assertCountEquals(0)
         onAllNodes(hasText("The web page did not open", substring = true)).assertCountEquals(1)
         onAllNodes(hasText("A draft", substring = true)).assertCountEquals(0)
     }
@@ -217,6 +219,11 @@ class SettingsRowSemanticsTest {
             }
         }
     }
+
+    /** A heading that only the policy of this platform has, and one that only the other has. */
+    private val sections = listOf("Uploads from your sensor", "What stays in your browser").let { if (settingsCopy.policyFile.endsWith("-web.md")) it.reversed() else it }
+    private val ownSection = sections.first()
+    private val otherSection = sections.last()
 
     private companion object {
         const val MB = 1_048_576L

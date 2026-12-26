@@ -27,6 +27,8 @@ internal class SettingsCopy(
     val helpNoMail: StringResource,
     /** Whether the system says that no email app opened. A browser does not, so [helpNoMail] then always shows. */
     val helpKnowsNoMail: Boolean,
+    /** The bundled privacy policy, under the module's resources. */
+    val policyFile: String,
 )
 
 /** The words of both phone apps. */
@@ -40,6 +42,7 @@ internal val PhoneSettingsCopy: SettingsCopy = SettingsCopy(
     helpBody = Res.string.settings_help_body,
     helpNoMail = Res.string.settings_help_no_mail,
     helpKnowsNoMail = true,
+    policyFile = "files/privacy/privacy-policy.md",
 )
 
 internal expect val settingsCopy: SettingsCopy

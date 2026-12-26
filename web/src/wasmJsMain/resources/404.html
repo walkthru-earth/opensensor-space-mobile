@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- One file, since an address in any folder can show it. check_web_bundle.py compares the hash with the script. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-VPr3RHATnpwLG18WsF669qKEhdwp04yihj7Rfkysqmw='; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>opensensor.space</title>
+<style>
+body { margin: 0; min-height: 100vh; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font: 1.125rem/1.5 system-ui, sans-serif; text-align: center; background: #f4faff; color: #102f48; }
+p { margin: 0; }
+a { color: inherit; }
+@media (prefers-color-scheme: dark) { body { background: #131f2a; color: #eef8ff; } }
+</style>
+</head>
+<body>
+<p lang="en" dir="ltr">There is no page here. <a href="./">Open opensensor.space</a></p>
+<p lang="ar" dir="rtl">لا توجد صفحة هنا. <a href="./">افتح opensensor.space</a></p>
+<script>
+// Finds the app in the nearest folder above this address, so it works at the root of a host and in a folder.
+// The names of the two screens open them. Any other address keeps the links.
+(async function () {
+  var here = location.pathname.split('/');
+  var name = here.filter(Boolean).pop() || '';
+  for (var depth = here.length - 1; depth > 0; depth--) {
+    var folder = here.slice(0, depth).join('/') + '/';
+    var page = await fetch(folder + 'index.html').then(function (it) { return it.ok ? it.text() : ''; }, function () { return ''; });
+    if (page.indexOf('name="app-version"') < 0) continue;
+    document.querySelectorAll('a').forEach(function (link) { link.href = folder; });
+    if (name === 'settings' || name === 'discover') location.replace(folder + '#' + name);
+    return;
+  }
+})();
+</script>
+</body>
+</html>

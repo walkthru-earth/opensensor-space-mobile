@@ -1,10 +1,6 @@
 package space.opensensor.settings
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.DocumentSection
 import space.opensensor.designsystem.DocumentSheet
@@ -55,15 +51,13 @@ internal fun NoticesSheet(libraryList: suspend () -> String, onDismiss: () -> Un
     val librariesHeading = stringResource(Res.string.settings_notices_libraries)
     val cairo = stringResource(Res.string.settings_notices_font, "Cairo")
     val quicksand = stringResource(Res.string.settings_notices_font, "Quicksand")
-    val sections by produceState<List<DocumentSection>?>(null, librariesHeading, cairo, quicksand) {
-        value = withContext(Dispatchers.Default) {
-            suspend fun read(path: String) = Res.readBytes("files/notices/$path").decodeToString()
-            val files = NOTICE_FILES.associateWith { read(it) }
-            val list = LibraryList.parse(libraryList())
-            val index = parseNoticeIndex(read("libraries/index.txt"))
-            val texts = index.filter { list.has(it.id) }.flatMap { it.files }.associateWith { noticeAsText(it, read("libraries/$it")) }
-            noticeSections(files, list, index, texts::getValue, librariesHeading) { if (it == "Cairo") cairo else quicksand }
-        }
+    val sections = readSections(librariesHeading, cairo, quicksand, onFailed = onDismiss) {
+        suspend fun read(path: String) = Res.readBytes("files/notices/$path").decodeToString()
+        val files = NOTICE_FILES.associateWith { read(it) }
+        val list = LibraryList.parse(libraryList())
+        val index = parseNoticeIndex(read("libraries/index.txt"))
+        val texts = index.filter { list.has(it.id) }.flatMap { it.files }.associateWith { noticeAsText(it, read("libraries/$it")) }
+        noticeSections(files, list, index, texts::getValue, librariesHeading) { if (it == "Cairo") cairo else quicksand }
     }
     DocumentSheet(
         title = stringResource(Res.string.settings_notices),

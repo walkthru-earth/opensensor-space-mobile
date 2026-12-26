@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The page may contact only the hosts the privacy policy names. PolicyHostsTest compares the two. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://data.source.coop https://protomaps.github.io; img-src 'self' blob: data:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="app-version" content="@VERSION@">
+<meta name="description" content="Public air quality readings on a map.">
+<title>opensensor.space</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="start.css">
+<script src="start.js" defer></script>
+</head>
+<body>
+<div id="app"></div>
+<div id="lost" role="alert" hidden><span id="lost-text"></span> <button id="lost-reload" type="button"></button> <button id="lost-close" type="button"></button></div>
+<main id="start">
+<img src="icon.png" alt="" width="72" height="72">
+<!-- Seen when start.js or start.css did not arrive. start.js puts its own words here. -->
+<div id="start-text" role="status">
+<p lang="en" dir="ltr">Loading opensensor.space. If nothing changes, <a href="./">try again</a>.</p>
+<p lang="ar" dir="rtl">جارٍ تحميل opensensor.space. إن لم يتغير شيء، <a href="./">حاول مرة أخرى</a>.</p>
+</div>
+<button id="start-reload" type="button" hidden></button>
+<noscript>
+<p lang="en" dir="ltr">Turn on JavaScript to use opensensor.space.</p>
+<p lang="ar" dir="rtl">فعّل جافاسكريبت لاستخدام opensensor.space.</p>
+</noscript>
+</main>
+</body>
+</html>

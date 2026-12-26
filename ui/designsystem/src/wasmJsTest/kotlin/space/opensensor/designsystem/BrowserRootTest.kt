@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +81,30 @@ class BrowserRootTest {
             awaitUntil { widths.isNotEmpty() }
             awaitContent()
             assertEquals(1, widths.toSet().size, "$widths")
+        }
+    }
+
+    /** Neither font has the marks [rangeText] puts around each end, and the browser gets no other font. One direction, since a mark also changes the order. */
+    @Test
+    fun theMarksOfARangeDrawNothing() = renderTests {
+        for (language in listOf("en-US", "ar-EG")) {
+            inLanguage(language) {
+                render {
+                    setContent {
+                        BrowserRoot {
+                            val family = if (preferredLanguage() == "ar") cairoFontFamily() else quicksandFontFamily()
+                            Column {
+                                for ((tag, text) in listOf("plain" to "5 Dec 2026", "marked" to "\u20685 Dec 2026\u2069")) {
+                                    Text(text, Modifier.size(300.dp, 60.dp).testTag(tag), fontSize = 40.sp, fontFamily = family, style = TextStyle(textDirection = TextDirection.Ltr))
+                                }
+                            }
+                        }
+                    }
+                    awaitUntil { onAllNodesWithTag("marked").fetchSemanticsNodes().isNotEmpty() }
+                    awaitContent()
+                    assertContentEquals(pixels("plain"), pixels("marked"), language)
+                }
+            }
         }
     }
 

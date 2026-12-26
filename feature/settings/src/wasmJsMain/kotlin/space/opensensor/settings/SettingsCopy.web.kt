@@ -21,4 +21,5 @@ internal actual val settingsCopy: SettingsCopy = SettingsCopy(
     helpBody = Res.string.web_help_body,
     helpNoMail = Res.string.web_help_no_mail,
     helpKnowsNoMail = false,
+    policyFile = "files/privacy/privacy-policy-web.md",
 )
