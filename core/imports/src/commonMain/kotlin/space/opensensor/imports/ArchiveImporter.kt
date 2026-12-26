@@ -17,7 +17,6 @@ import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.FileOutcome
-import space.opensensor.data.sync.FileProblem
 import space.opensensor.data.sync.InsufficientSpaceException
 import space.opensensor.data.sync.WholeRead
 import space.opensensor.imports.ImportProgress.Step
@@ -82,10 +81,12 @@ class ArchiveImporter(
     /** Adds the recordings of [source] to [found], or says in [run] why it has none. */
     private suspend fun find(source: ImportSource, found: MutableList<Found>, run: Run) {
         val reason = try {
-            val head = source.exactly(0, minOf(source.size, MAGIC_BYTES).toInt())
+            // Asked once. A file that grows later is refused and never read at its new size.
+            val size = source.size
+            val head = source.exactly(0, minOf(size, MAGIC_BYTES).toInt())
             when {
                 StoredZip.isZip(head) -> return findInZip(source, StoredZip.open(source, run.pauses), found, run)
-                ParquetVerify.hasMagic(head, head) -> findSingle(source.name, null, source.name, source.size, { source.exactly(0, source.size.toInt()) }, found, run.pauses)
+                ParquetVerify.hasMagic(head, head) -> findSingle(source.name, null, source.name, size, { source.whole(size) }, found, run.pauses)
                 source.name.endsWith(ZIP, ignoreCase = true) -> NotAddedReason.ZIP_DAMAGED
                 source.name.endsWith(PARQUET, ignoreCase = true) -> NotAddedReason.DAMAGED
                 else -> NotAddedReason.NOT_A_RECORDING
@@ -100,6 +101,8 @@ class ArchiveImporter(
         } ?: return
         run.notAdded += NotAdded(source.name, null, reason)
     }
+
+    private suspend fun ImportSource.whole(size: Long): ByteArray = if (this.size == size) exactly(0, size.toInt()) else throw ShortReadException()
 
     private suspend fun findInZip(source: ImportSource, zip: StoredZip, found: MutableList<Found>, run: Run) {
         val entries = zip.entries.filterNot { it.path.endsWith("/") || ImportPlace.isSystemFile(it.path) }
@@ -232,8 +235,13 @@ class ArchiveImporter(
 
         fun reasonOf(file: Found): NotAddedReason? = fates[file]?.reason
 
+        /** Whether the archive holds one of the files. */
+        fun anyHere(): Boolean = fates.values.any { it.reason == null }
+
         /** The files without a fate. */
-        fun open(): List<Found> = files.filter { it !in fates }
+        fun open(): List<Found> = files.filter(::isOpen)
+
+        fun isOpen(file: Found): Boolean = file !in fates
 
         /** Gives [reason] to those of [some] without a fate. */
         fun rest(reason: NotAddedReason, some: Collection<Found> = files) = some.forEach { if (it !in fates) notAdded(it, reason) }
@@ -277,6 +285,8 @@ class ArchiveImporter(
             var first = true
             while (true) {
                 val waiting = compare(thing, fates)
+                // An import that was stopped after its first file may have left this sensor without its source.
+                if (first && waiting.isEmpty() && fates.anyHere()) collector.noteSource(thing)
                 if (stop != null) fates.rest(stop)
                 if (stop != null || waiting.isEmpty()) return null
                 val next = LinkedHashMap<String, Found>()
@@ -328,7 +338,7 @@ class ArchiveImporter(
     /** Stores [waiting], the files by their name. Each one has its fate afterwards. */
     private suspend fun storeRound(thing: String, waiting: Map<String, Found>, fates: Fates) {
         val refused = HashMap<String, NotAddedReason>()
-        val summary = collector.collectWhole(
+        collector.collectWhole(
             thing,
             SOURCE,
             waiting.values.map { Frame.File(it.size, it.key.name) },
@@ -354,16 +364,16 @@ class ArchiveImporter(
             }
             WholeRead.Bytes(bytes, file.crc32)
         }
-        // The plan drops a file only when the archive changed after the comparison above.
-        for ((name, problem) in summary.notSaved) {
-            if (problem == FileProblem.LOCAL_CONFLICT) fates.notAdded(waiting.getValue(name), NotAddedReason.CONFLICT)
-        }
+        // The plan drops a file only when the archive changed after the comparison, as when the janitor takes in a
+        // file without a record. The same bytes are here then, anything else is a conflict.
+        if (waiting.values.any(fates::isOpen)) compare(thing, fates)
         fates.rest(NotAddedReason.CONFLICT, waiting.values)
     }
 
     /**
      * Sorts out what the archive holds. The plan of the collector counts an equal size as the same file, which
-     * is right for a board whose files never change. Here only the CRC-32 says so. Returns the files that
+     * is right for a board whose files never change. Here only the CRC-32 says so, for a zip the one its directory
+     * states, so a second import of a large zip reads none of the files that are here. Returns the files that
      * are not here, by name.
      */
     private suspend fun compare(thing: String, fates: Fates): Map<String, List<Found>> {

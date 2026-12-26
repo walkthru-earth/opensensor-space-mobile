@@ -113,8 +113,12 @@ class MemoryArchiveIndex : ArchiveIndex {
     /** A fault to raise when the files of that sensor are asked for. */
     var failThing: (String) -> Exception? = { null }
 
+    /** A record another writer adds just before the listing of that number. */
+    var arrives: (listing: Int) -> ArchiveRecord? = { null }
+
     override fun observeThing(thing: String): Flow<List<ArchiveRecord>> {
         listings++
+        arrives(listings)?.let { rows.value += it }
         failThing(thing)?.let { throw it }
         return rows.map { list -> list.filter { it.thing == thing }.sortedBy { it.name } }
     }

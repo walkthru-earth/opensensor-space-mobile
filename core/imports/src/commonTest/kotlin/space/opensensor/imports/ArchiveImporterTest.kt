@@ -53,7 +53,15 @@ class ArchiveImporterTest {
             io = StandardTestDispatcher(scope.testScheduler),
         )
         val progress = ArrayList<ImportProgress>()
-        val importer = ArchiveImporter(ArchiveCollector(store, index, engine, budget), index, work = StandardTestDispatcher(scope.testScheduler))
+
+        /** The sensors whose source was asked for, and whether that is cut off once. */
+        val sources = ArrayList<String>()
+        var stopAtSource = false
+        private val collector = ArchiveCollector(store, index, engine, budget, recordSource = {
+            if (stopAtSource) throw CancellationException("stopped").also { stopAtSource = false }
+            sources += it
+        })
+        val importer = ArchiveImporter(collector, index, work = StandardTestDispatcher(scope.testScheduler))
 
         suspend fun import(vararg files: Chosen): ImportResult = importer.import(files.toList(), progress::add).also { result ->
             assertEquals(0, store.openWriters)
@@ -436,6 +444,23 @@ class ArchiveImporterTest {
         assertEquals(1, web.store.files.size)
     }
 
+    /** Such a path is no archive name, so the file is placed by its rows. Its folders must still be theirs. */
+    @Test
+    fun aBrokenPathInAZipDoesNotHideWhatItSays() = runTest {
+        val entries = listOf(
+            "thing=other/year=2026/month=100/day=12/data_1300.parquet" to NotAddedReason.OTHER_SENSOR,
+            "thing=other/data_1300.parquet" to NotAddedReason.OTHER_SENSOR,
+            "thing=$THING/year=2026/month=100/day=12/data_1300.parquet" to NotAddedReason.OTHER_TIME,
+            "thing=$THING/year=2026/month=10/day=13/data_1300 (1).parquet" to NotAddedReason.OTHER_TIME,
+        )
+        for ((path, reason) in entries) {
+            assertEquals(listOf(path to reason), reasons(Side(this).import(Chosen("a.zip", zip(path to at1300)))))
+        }
+        for (path in listOf("thing=$THING/data_1300.parquet", hive(THING, day, "data_1300 (1).parquet"))) {
+            assertEquals(listOf(key(THING, day, "data_1300.parquet")), Side(this).import(Chosen("a.zip", zip(path to at1300))).added, path)
+        }
+    }
+
     @Test
     fun manyBadFilesOfOneNameTakeNoRoundEach() = runTest {
         val path = "$THING/" + hive(THING, day, "data_1300.parquet")
@@ -494,6 +519,73 @@ class ArchiveImporterTest {
         }
         assertEquals(listOf(NotAddedReason.UNREADABLE), result.notAdded.map { it.reason })
         assertTrue(web.store.files.isEmpty())
+    }
+
+    @Test
+    fun aFileThatGrewIsNotReadAtItsNewSize() = runTest {
+        val growing = object : ImportSource {
+            var bytes = at1300
+            var largest = 0
+            override val name = "data_1300.parquet"
+            override val size: Long get() = bytes.size.toLong()
+            override suspend fun read(offset: Long, length: Int): ByteArray {
+                largest = maxOf(largest, length)
+                return bytes.copyOfRange(offset.toInt(), offset.toInt() + length)
+            }
+        }
+        val web = Side(this)
+        val result = web.importer.import(listOf(growing)) { progress ->
+            if (progress.step == ImportProgress.Step.ADDING) growing.bytes = at1300 + ByteArray(100_000)
+        }
+        assertEquals(listOf(NotAddedReason.UNREADABLE), result.notAdded.map { it.reason })
+        assertEquals(at1300.size, growing.largest)
+        assertTrue(web.store.files.isEmpty())
+    }
+
+    /** The janitor takes in a file without a record after the importer compared and before the collector planned. */
+    @Test
+    fun aRecordThatArrivesMeanwhileIsComparedByItsBytes() = runTest {
+        val at = key(THING, day, "data_1300.parquet")
+        val other = at1300.copyOf().also { it[20] = 1 }
+        for (held in listOf(at1300, other)) {
+            val web = Side(this)
+            web.store.files[ArchiveLayout.finalPath(at)] = held
+            val record = ArchiveRecord(at.thing, at.name, held.size.toLong(), ParquetVerify.crc32(held), "", 1, "ble")
+            web.index.arrives = { listing -> record.takeIf { listing == 2 } }
+            val result = web.importer.import(listOf(Chosen("data_1300.parquet", at1300)))
+            if (held === at1300) assertEquals(listOf(at), result.alreadyHere) else assertEquals(listOf(NotAddedReason.CONFLICT), result.notAdded.map { it.reason })
+            assertContentEquals(held, web.stored(at))
+        }
+    }
+
+    @Test
+    fun aSecondImportWritesTheSourceTheFirstOneWasStoppedAt() = runTest {
+        val web = Side(this)
+        val file = Chosen("data_1300.parquet", at1300)
+        web.stopAtSource = true
+        assertFailsWith<CancellationException> { web.importer.import(listOf(file)) }
+        assertEquals(1, web.records().size)
+        assertEquals(emptyList(), web.sources)
+        assertEquals(1, web.import(file).alreadyHere.size)
+        assertEquals(listOf(THING), web.sources)
+
+        val refused = Side(this)
+        refused.import(Chosen("a.zip", zip("$THING/" + hive(THING, day, "data_1315.parquet") to at1300)))
+        assertEquals(emptyList(), refused.sources, "a sensor nothing is held of has no source")
+    }
+
+    /** The directory of the zip names a recording that is here. Its bytes in the zip are not read, and never stored. */
+    @Test
+    fun aRecordingThatIsHereStaysWhateverTheZipHolds() = runTest {
+        val at = key(THING, day, "data_1300.parquet")
+        val web = Side(this)
+        web.hold(at to at1300)
+        val bytes = zip("$THING/${at.name}" to at1300)
+        val inside = bytes.indexOf(at1300)
+        bytes[inside + 20] = (bytes[inside + 20].toInt() xor 1).toByte()
+        val archive = Chosen("a.zip", bytes)
+        assertEquals(listOf(at), web.import(archive).alreadyHere)
+        assertContentEquals(at1300, web.stored(at))
     }
 
     @Test

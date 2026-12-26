@@ -200,8 +200,11 @@ class ArchiveCollector(
         return SyncListing(files, end.toListEnd(), whole = cursor.isZero || end.full, sent = cursor, next = end.next)
     }
 
-    /** A source that cannot be written now is written on a later run, the collection goes on. */
-    private suspend fun noteSource(thing: String) {
+    /**
+     * Records the source of a [thing] this archive holds a file of, or is about to list. One that cannot be written
+     * now is written on a later run, the collection goes on.
+     */
+    suspend fun noteSource(thing: String) {
         try {
             recordSource(thing)
         } catch (e: CancellationException) {

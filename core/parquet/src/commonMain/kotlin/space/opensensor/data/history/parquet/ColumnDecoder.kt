@@ -170,8 +170,11 @@ internal class ColumnSink(val leaf: LeafColumn, val capacity: Int, binaryHint: I
     }
 }
 
-/** Buffers one scan reuses across pages and chunks, so a page costs no allocation once they have grown. */
-internal class DecodeScratch {
+/**
+ * Buffers one scan reuses across pages and chunks, so a page costs no allocation once they have grown. The decoder
+ * draws the size of a page from the [budget]. What a buffer grows beyond that is drawn here.
+ */
+internal class DecodeScratch(private val budget: DecodeBudget? = null) {
     var page = ByteArray(0)
     var dictionary = ByteArray(0)
     var dictionaryEntries = IntArray(0)
@@ -181,19 +184,21 @@ internal class DecodeScratch {
     val split = ByteStreamSplitDecoder()
 
     fun page(size: Int): ByteArray {
-        if (page.size < size) page = ByteArray(maxOf(size, page.size * 2))
+        if (page.size < size) page = ByteArray(grown(page.size, size).also { budget?.charge((it - size).toLong(), "a page buffer") })
         return page
     }
 
     fun dictionary(size: Int): ByteArray {
-        if (dictionary.size < size) dictionary = ByteArray(maxOf(size, dictionary.size * 2))
+        if (dictionary.size < size) dictionary = ByteArray(grown(dictionary.size, size).also { budget?.charge((it - size).toLong(), "a dictionary buffer") })
         return dictionary
     }
 
     fun dictionaryEntries(size: Int): IntArray {
-        if (dictionaryEntries.size < size) dictionaryEntries = IntArray(maxOf(size, dictionaryEntries.size * 2))
+        if (dictionaryEntries.size < size) dictionaryEntries = IntArray(grown(dictionaryEntries.size, size).also { budget?.charge(it * 4L, "a dictionary index") })
         return dictionaryEntries
     }
+
+    private fun grown(old: Int, size: Int): Int = maxOf(size, old * 2)
 }
 
 /**
@@ -283,6 +288,8 @@ internal class ChunkDecoder(
         if (offset < viewStart || offset >= viewEnd) throw WindowTooShort(offset)
         val base = view.offset - viewStart
         val header = readPageHeader(view.array, (base + offset).toInt(), (viewEnd - offset).toInt(), offset, viewEnd)
+        // A page its chunk allows is over the limit of the reader, not damaged, so the budget says so first.
+        if (header.uncompressedSize > maxPageBytes && maxPageBytes == ParquetLimits.MAX_PAGE_BYTES) budget?.charge(header.uncompressedSize.toLong(), "'${leaf.name}'")
         if (header.uncompressedSize > maxPageBytes) throw ParquetFormatException("'${leaf.name}': page at $offset declares ${header.uncompressedSize} bytes, more than the $maxPageBytes its chunk allows ($source)")
         budget?.charge(header.uncompressedSize + DecodeBudget.PAGE, "'${leaf.name}'")
         val bodyStart = offset + header.headerLength

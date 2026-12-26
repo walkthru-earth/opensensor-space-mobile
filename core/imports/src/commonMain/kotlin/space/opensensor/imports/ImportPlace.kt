@@ -66,6 +66,11 @@ internal object ImportPlace {
         if (stated is Place.At) return disagreement(stated.key, file)?.let(Place::Nowhere) ?: stated
 
         val (day, slot) = firstSlot(file) ?: return Place.Nowhere(NotAddedReason.NO_TIME)
+        // A number after the name leaves its folder true, so that still has to be the folder of the rows.
+        hiveName(name)?.substringBeforeLast('/')?.plus('/')?.let { stands ->
+            if (!stands.startsWith("$THING$owner/")) return Place.Nowhere(NotAddedReason.OTHER_SENSOR)
+            if (stands != "$THING$owner/" && stands != folder(owner, day)) return Place.Nowhere(NotAddedReason.OTHER_TIME)
+        }
         val match = SINGLE.matchEntire(baseOf(name)) ?: return Place.Nowhere(if (DataFileName.isIgnored(name)) NotAddedReason.OLD_NAME else NotAddedReason.NAME_UNKNOWN)
         val (prefix, stem) = match.destructured
         if (!explains(prefix, owner, day)) {

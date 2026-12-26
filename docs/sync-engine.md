@@ -136,9 +136,10 @@ finds every recording and its place, then compares and stores them per sensor th
   row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
   or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
   only in the name, so a file under any other name is refused and never placed by a guess. A file whose first
-  row has no time has no place.
+  row has no time has no place. Folders from `thing=` on that are no archive path must still be those of the sensor and the day.
 - **The same or another file** is told by size and CRC-32, not by the size alone as for a board. Another file under a taken
-  name is `CONFLICT`, and the stored copy stays.
+  name is `CONFLICT`, and the stored copy stays. For a zip it is the CRC-32 its directory states, so a second import of a
+  large zip reads none of the files that are here. An import that finds only such files writes a missing `thing_source`.
 - **Before the store** the bytes must match their CRC-32, belong to their place, decode in every column and index. A
   single file has no CRC-32 from anywhere, so the second read must match the first.
 - **A failure** of one file or one sensor leaves the others alone. Only a full storage ends the import.

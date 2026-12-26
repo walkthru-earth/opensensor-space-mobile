@@ -29,7 +29,7 @@ class ParquetFile private constructor(
     /** Where the bytes came from, for messages. */
     val source: String,
     codecs: ParquetCodecs,
-    budget: DecodeBudget?,
+    private val budget: DecodeBudget?,
 ) : AutoCloseable {
     private val chunks = ColumnChunks(metadata, source, codecs, reader.size, budget)
 
@@ -48,7 +48,7 @@ class ParquetFile private constructor(
     fun readColumn(leaf: LeafColumn): ColumnValues {
         // Every row group decodes into one sink sized for the whole file, so nothing is concatenated.
         val sink = chunks.sink(leaf, metadata.numRows, metadata.rowGroups.indices)
-        val scratch = DecodeScratch()
+        val scratch = DecodeScratch(budget)
         for (rowGroup in metadata.rowGroups.indices) decodeInto(sink, scratch, leaf, rowGroup)
         return sink.build().toColumnValues()
     }
@@ -62,7 +62,7 @@ class ParquetFile private constructor(
     /** One column of one row group. */
     fun readColumn(leaf: LeafColumn, rowGroup: Int): ColumnValues {
         val sink = chunks.sink(leaf, chunks.chunk(leaf, rowGroup).first.numRows, rowGroup..rowGroup)
-        decodeInto(sink, DecodeScratch(), leaf, rowGroup)
+        decodeInto(sink, DecodeScratch(budget), leaf, rowGroup)
         return sink.build().toColumnValues()
     }
 

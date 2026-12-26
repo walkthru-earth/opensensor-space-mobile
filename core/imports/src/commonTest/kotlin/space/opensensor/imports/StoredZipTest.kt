@@ -65,6 +65,27 @@ class StoredZipTest {
         assertEquals(NotAddedReason.ZIP_DAMAGED, refused(bytes))
     }
 
+    /** Each number of an entry's own header, one after another, in both forms. */
+    @Test
+    fun anOwnHeaderThatDisagreesIsRefused() = runTest {
+        val wide = LOCAL + files[0].first.length + 4
+        for ((whole, places) in listOf(zip() to listOf(6, 14, 18, 22), zip(zip64Limit = 10) to listOf(6, 14, wide, wide + 8))) {
+            for (at in places) {
+                val bytes = whole.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }
+                val zip = StoredZip.open(Chosen("z", bytes))
+                assertFailsWith<ZipRefused>("$at") { zip.read(zip.entries[0]) }
+                assertContentEquals(files[1].second, zip.read(zip.entries[1]))
+            }
+        }
+        // With a data descriptor the numbers come after the bytes.
+        val later = zip().also { bytes ->
+            bytes[6] = 8
+            bytes.fill(0, 14, 26)
+        }
+        val zip = StoredZip.open(Chosen("z", later))
+        assertContentEquals(files[0].second, zip.read(zip.entries[0]))
+    }
+
     /** No changed byte may read outside the file or end in anything but a refusal. */
     @Test
     fun aWrongNumberAnywhereInTheDirectoryIsHarmless() = runTest {
@@ -81,6 +102,10 @@ class StoredZipTest {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val LOCAL = 30
     }
 
     private fun directory(bytes: ByteArray): Int = (0 until bytes.size - 4).first { at -> listOf(0x50, 0x4b, 1, 2).withIndex().all { (i, b) -> bytes[at + i].toInt() == b } }

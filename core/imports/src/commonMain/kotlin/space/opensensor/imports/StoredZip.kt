@@ -25,9 +25,20 @@ internal class StoredZip private constructor(private val source: ImportSource, v
     suspend fun read(entry: Entry): ByteArray {
         val fixed = source.exactly(entry.offset, LOCAL)
         if (fixed.u32(0) != LOCAL_SIG || fixed.u16(8) != 0 || fixed.u16(26) != entry.rawName.size) damaged()
-        val start = entry.offset + LOCAL + entry.rawName.size + fixed.u16(28)
+        val extraSize = fixed.u16(28)
+        val start = entry.offset + LOCAL + entry.rawName.size + extraSize
         if (start + entry.size > entry.limit) damaged()
-        if (!source.exactly(entry.offset + LOCAL, entry.rawName.size).contentEquals(entry.rawName)) damaged()
+        val names = source.exactly(entry.offset + LOCAL, entry.rawName.size + extraSize)
+        if (!names.copyOf(entry.rawName.size).contentEquals(entry.rawName)) damaged()
+        val flags = fixed.u16(6)
+        if (flags and FLAG_ENCRYPTED != 0) damaged()
+        // With a data descriptor these numbers follow the bytes and may be zero here.
+        if (flags and FLAG_DESCRIPTOR == 0) {
+            val wide = Zip64Field(names, entry.rawName.size, extraSize)
+            val plain = fixed.u32(22).let { if (it == U32_MAX) wide.next() else it }
+            val stored = fixed.u32(18).let { if (it == U32_MAX) wide.next() else it }
+            if (fixed.u32(14) != entry.crc32 || plain != entry.size || stored != entry.size) damaged()
+        }
         return source.exactly(start, entry.size.toInt())
     }
 
@@ -49,6 +60,7 @@ internal class StoredZip private constructor(private val source: ImportSource, v
         private const val END64 = 56
         private const val LOCATOR = 20
         private const val FLAG_ENCRYPTED = 1
+        private const val FLAG_DESCRIPTOR = 8
         private const val U16_MAX = 0xFFFF
         private const val U32_MAX = 0xFFFFFFFFL
 

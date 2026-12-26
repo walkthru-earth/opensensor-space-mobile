@@ -126,4 +126,63 @@ class ReaderLimitsTest {
             assertTrue("the caller can tell why", budget.exhausted)
         }
     }
+
+    /** A page header in Thrift compact form, then [body]. [values] is set for a dictionary page. */
+    private fun page(size: Int, values: Int?, body: ByteArray): ByteArray {
+        val out = ArrayList<Byte>()
+        fun i32(v: Int) {
+            out += 0x15
+            var left = v.toLong() * 2
+            while (left > 0x7F) {
+                out += (left and 0x7F or 0x80).toByte()
+                left = left shr 7
+            }
+            out += left.toByte()
+        }
+        i32(if (values == null) 0 else 2)
+        i32(size)
+        i32(body.size)
+        if (values != null) {
+            out += 0x4C
+            i32(values)
+            i32(ParquetEncoding.PLAIN.ordinal)
+            out += 0
+        }
+        out += 0
+        return out.toByteArray() + body
+    }
+
+    private fun decode(page: ByteArray, claimed: Long, budget: DecodeBudget): ParquetFormatException {
+        val chunk = md.rowGroups[0].columns[0].copy(type = ParquetType.BYTE_ARRAY, codec = ParquetCodec.UNCOMPRESSED, numValues = 1, totalUncompressedSize = claimed, dataPageOffset = 0, dictionaryPageOffset = null)
+        val decoder = ChunkDecoder(text, chunk, 1, null, ColumnSink(text, 1, 0, "test"), DecodeScratch(budget), ParquetCodecs.builtIn, page.size.toLong(), "test", budget)
+        return assertFailsWith { decoder.decodeChunk(ByteView(page), 0) }
+    }
+
+    @Test
+    fun `a page above the reader's limit goes over the budget and one above its chunk is damaged`() {
+        val page = page(ParquetLimits.MAX_PAGE_BYTES + 1, null, ByteArray(9))
+        for ((claimed, over) in listOf(0L to true, (1L shl 30) to true, 1_000L to false)) {
+            val budget = DecodeBudget(32L shl 20)
+            decode(page, claimed, budget)
+            assertEquals("$claimed", over, budget.exhausted)
+        }
+    }
+
+    @Test
+    fun `a budget covers the index of a dictionary and what a buffer grows`() {
+        // Nothing but lengths of zero, so the index takes as much as the page.
+        val page = page(4_000, 1_000, ByteArray(4_000))
+        for ((left, over) in listOf(7_999L to true, 8_000L to false)) {
+            val budget = DecodeBudget(DecodeBudget.PAGE + left)
+            decode(page, 0, budget)
+            assertEquals("$left", over, budget.exhausted)
+        }
+
+        // Twice the old size, of which the caller paid 1,001.
+        val budget = DecodeBudget(998)
+        val scratch = DecodeScratch(budget)
+        scratch.page(1_000)
+        assertFailsWith<ParquetFormatException> { scratch.page(1_001) }
+        assertTrue("goes over", budget.exhausted)
+    }
 }
