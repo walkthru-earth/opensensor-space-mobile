@@ -80,11 +80,14 @@ of a commit is the proof for that commit.
 12. OnePlus screens, 2026-12-26 at `285f7f22`, debug build, Android 16. Before, at `a4eb33ba`, each of 10 theme and
     10 language changes in the app was black for 0.11 to 0.22 s. Now 10 and 10 from a fresh start show no black
     frame and replace no activity. A language list of French then English, or French then Arabic, still
-    replaces the activity each time. 10 such changes each showed no black frame. On the same build, seen in English
+    replaces the activity each time. 10 changes with each of these two lists showed no black frame. Why a replaced
+    activity was black before and is not now is not known. On the same build, seen in English
     and Arabic, are the ranges of Settings and History with the **demo sensor**, and typed dates that stay
     through a language change. At `5efa72e3` the question before
     old files go names its dates the same way, asked of a staged file and cancelled, the coverage of a chart stands below
-    its unit at 1.5 and 2.0, and Moving shows as chosen for the demo sensor. Earlier builds of that day showed the Choose dates dialog at 360 dp and
+    its unit at 1.5 and 2.0, and Moving shows as chosen for the demo sensor. With `817f8e93` and the app on Automatic,
+    a phone set to French, Arabic, English shows Arabic, right to left, with Arabic dates and an Arabic
+    notification channel, at once and after a restart. French, English, Arabic shows English. Earlier builds of that day showed the Choose dates dialog at 360 dp and
     2.0 text, the My devices title at 1.0, 1.5 and 2.0, the file chart and the file details of the demo sensor,
     all of Settings at 1.0 and 2.0, a range that breaks between its dates and Last reading above its age. The
     phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
