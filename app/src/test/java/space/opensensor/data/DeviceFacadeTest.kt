@@ -606,7 +606,7 @@ class DeviceFacadeTest {
     }
 
     @Test
-    fun `snapshot reads pause for a transfer and never overlap its requests`() = harnessTest(chunkDelayMs = 80) { h ->
+    fun `snapshot reads pause for a transfer and never overlap its requests`() = harnessTest(chunkDelayMs = 200) { h ->
         h.factory.smallMtu = true
         h.factory.snapshotReadMs = 2_000
         h.repo.connect(ADDRESS, "OS-6b40")

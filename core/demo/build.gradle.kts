@@ -13,8 +13,14 @@ kotlin {
             api(project(":core:sync"))
             // The bundled board template the demo board serves and reads its LIVE keys from.
             api(project(":core:model"))
+            // The writer of the demo files, so History reads them as real ones.
+            implementation(project(":core:parquet"))
         }
         commonTest.dependencies {
+            // Tests only. The index of a demo file, as History builds it.
+            implementation(project(":core:history"))
+            // Tests only. The bundled board the demo serves is an air board, so its metrics come from the air family.
+            implementation(project(":family:air"))
             implementation(libs.kotlinx.coroutines.test)
         }
     }

@@ -40,11 +40,12 @@ import kotlin.time.TimeSource
  * the whole sync path run without hardware on both phones (#310). Debug builds only. Android binds
  * it from its debug source set, iOS opens it when the framework is a debug binary.
  *
- * It serves three small `PAR1…PAR1` files plus one 1 MiB benchmark file, all with correct CRC-32s,
- * emits `live` JSON every [liveIntervalMs] and `status` after every sample, honours `max_read`, and
- * answers `SET_TIME` and `FLUSH` like the firmware. It also keeps a config (pairing mode, Wi-Fi,
- * LAN), a Wi-Fi scan list, a token, a serial log ring, and `REBOOT` that drops the link and resets
- * boot state. Its LIVE keys and values come from [template] ([DemoLive]), so it names no sensor.
+ * It serves three small Parquet files plus one benchmark file of about 1 MiB ([DemoParquet]), all with
+ * correct CRC-32s, which the app reads and indexes like any board's. It emits `live` JSON every
+ * [liveIntervalMs] and `status` after every sample, honours `max_read`, and answers `SET_TIME` and
+ * `FLUSH` like the firmware. It also keeps a config (pairing mode, Wi-Fi, LAN), a Wi-Fi scan list, a
+ * token, a serial log ring, and `REBOOT` that drops the link and resets boot state. Its LIVE keys and
+ * values come from [template] ([DemoLive]), so it names no sensor.
  *
  * [simulateLan] makes it behave like the LAN pipe. `payload_max` is 1024 and `GET_TOKEN` is answered
  * with `ERROR` 13, so the LAN paths of the UI can be seen without a network. It is not a socket.
@@ -139,13 +140,24 @@ class DemoSensor(
         while (log.length > LOG_RING) log.deleteRange(0, log.length - LOG_RING)
     }
 
+    private val parquet = DemoParquet(template, SAMPLE_MS, rnd)
+    private val live = DemoParquet(template, liveIntervalMs, rnd)
+
+    /** File [counter] of a boot an hour before [FILES_START_S], holding rows [from] until [until] of the seeded run. */
+    private fun seeded(name: String, from: Int, until: Int, counter: Long, purpose: String = DemoParquet.TELEMETRY): DemoFile {
+        val startUs = (FILES_START_S + from * SAMPLE_MS / 1_000) * 1_000_000L
+        return DemoFile(name, parquet.file(origin((FILES_START_S - 3_600) * 1_000_000L), startUs, until - from, from.toLong(), counter, purpose))
+    }
+
+    private fun origin(bootUtcUs: Long) = DemoOrigin(thing, deviceId, bootId, FIRMWARE, bootUtcUs)
+
     val files: MutableList<DemoFile> = mutableListOf(
-        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1000.parquet", demoParquet(rnd, 24_000)),
-        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1015.parquet", demoParquet(rnd, 23_400)),
-        DemoFile("thing=$thing/year=2026/month=09/day=15/data_1015_02.parquet", demoParquet(rnd, 9_800)),
+        seeded("thing=$thing/year=2026/month=09/day=15/data_1100.parquet", 0, 90, 0),
+        seeded("thing=$thing/year=2026/month=09/day=15/data_1115.parquet", 90, 150, 1),
+        seeded("thing=$thing/year=2026/month=09/day=15/data_1115_02.parquet", 150, 180, 2),
         // One file big enough (about 8 s at the chunk pace) to watch the progress notification,
         // the Stop action and a resume from `.partial` without hardware.
-        DemoFile("benchmarks/boot=$bootId/bench_lz4_raw_${bootId}_1-6000-6000.parquet", demoParquet(rnd, 1_048_576)),
+        seeded("benchmarks/boot=$bootId/bench_lz4_raw_${bootId}_1-10000-10000.parquet", 0, 10_000, 3, DemoParquet.BENCHMARK),
     )
 
     init {
@@ -413,8 +425,10 @@ class DemoSensor(
 
     /** Close the RAM batch into one more file, named by its UTC slot. Only a set clock fills the batch. */
     private fun finalizeBatch() {
-        val anchor = utcAnchorNs ?: return
-        files += DemoFile(slotName(anchor / 1_000_000_000L + upSeconds), demoParquet(rnd, 2_000 + buffered * 120))
+        val bootUs = (utcAnchorNs ?: return) / 1_000L
+        val startUs = bootUs + upSeconds * 1_000_000L - (buffered - 1) * liveIntervalMs * 1_000L
+        val file = live.file(origin(bootUs), startUs, buffered, seq - buffered + 1, finalized)
+        files += DemoFile(slotName(bootUs / 1_000_000L + upSeconds), file)
         finalized++
         buffered = 0
     }
@@ -625,6 +639,10 @@ class DemoSensor(
 
         private const val FIRMWARE = "idf-cores3-parquet-v6.47 (demo)"
         private const val SD_KIB = 31_166_976L
+
+        /** The sample interval of the seeded files, and 2026-09-15T11:00Z, the time of their first row. */
+        private const val SAMPLE_MS = 10_000L
+        private const val FILES_START_S = 1_789_470_000L
         private const val LOG_RING = DeviceSession.LOG_RING_BYTES
         private const val LAN_PORT = 47390
 
@@ -638,17 +656,5 @@ class DemoSensor(
 
         /** The bundled board template the demo board serves by default. */
         fun defaultTemplate(): BoardTemplate = checkNotNull(BundledCatalog.template(CORES3_DICT)) { "bundled template $CORES3_DICT is missing" }
-
-        /** `PAR1` + random body + 4-byte footer length + `PAR1`. Not a real Parquet file, but passes the head and tail check. */
-        fun demoParquet(rnd: Random, size: Int): ByteArray {
-            require(size >= ParquetVerify.MIN_SIZE)
-            val out = ByteArray(size)
-            rnd.nextBytes(out)
-            ParquetVerify.MAGIC.copyInto(out, 0)
-            ParquetVerify.MAGIC.copyInto(out, size - 4)
-            val footerLen = (size - 12).coerceAtLeast(0)
-            for (i in 0 until 4) out[size - 8 + i] = (footerLen ushr (8 * i)).toByte()
-            return out
-        }
     }
 }
