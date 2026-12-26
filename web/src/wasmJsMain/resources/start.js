@@ -4,6 +4,8 @@
 (function () {
   'use strict';
   var SLOW_MS = 20000;
+  // The waits before the second and the third try of a file that did not arrive.
+  var WAITS_MS = [1000, 3000];
   // Every string file of the app. check_web_bundle.py fails when a build has another one.
   var WORDS = [
     'org.maplibre.compose.generated/strings.commonMain.cvr',
@@ -63,6 +65,8 @@
   var held = {};
   var fonts = {};
   var gone = {};
+  // The waits left for each .wasm file.
+  var left = {};
 
   // The same first language the app reads.
   function language() {
@@ -104,12 +108,43 @@
     start.hidden = true;
     showLost();
   }
+  function pause(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+  // A server that is busy for a moment. Any other answer is final, also 404, which a page of an old build gets.
+  function isBusy(status) {
+    return status >= 500 || status === 408 || status === 429;
+  }
+  // Runs ask, and again after each of the waits while it fails.
+  function retry(waits, ask) {
+    return ask().catch(function (error) {
+      if (!waits.length || (error && error.name === 'AbortError')) throw error;
+      return pause(waits.shift()).then(function () { return retry(waits, ask); });
+    });
+  }
+  // The answer to a request. A busy one counts as a failure while a try is left.
+  function reach(waits, url, options) {
+    return retry(waits, function () {
+      return send.call(window, url, options).then(function (response) {
+        if (isBusy(response.status) && waits.length) throw new Error(response.status + ' ' + url);
+        return response;
+      });
+    });
+  }
+  // The same with its bytes, so a connection that breaks halfway counts as a failure too.
+  function whole(waits, url, options) {
+    return retry(waits, function () {
+      return reach(waits, url, options).then(function (response) {
+        return response.ok ? response.arrayBuffer().then(function (bytes) { return new Response(bytes); }) : response;
+      });
+    });
+  }
   // Compose shows an empty text for a string file it could not load and tells nobody, and each screen asks for its
   // strings when it first opens. So the strings of every screen load now and stay in memory, where neither a deploy nor a
   // lost connection reaches them. Both languages, since the browser's language can change while the page is open.
   function hold(path) {
     var url = files + 'composeResources/' + path;
-    held[url] = send.call(window, url).then(function (response) {
+    held[url] = whole(WAITS_MS.slice(), url).then(function (response) {
       if (!response.ok) throw new Error(response.status + ' ' + url);
       return response.arrayBuffer();
     });
@@ -146,22 +181,60 @@
     waiting = Infinity;
     failed(null);
   }
-  // Other files of this build load when a sheet or the search asks for them. One that is missing is said over the app.
+  // The other files of this build. One that a sheet or the search asks for and that is missing is said over the app at
+  // once. The look of the map and the pictures of the first screen belong to the start and are tried again.
   function answerFromMemory() {
     window.fetch = function (url, options) {
-      if (typeof url === 'string' && held[url]) return held[url].then(function (bytes) { return new Response(bytes); });
-      var answer = send.call(window, url, options);
-      if (typeof url === 'string' && url.indexOf(files + 'composeResources/') === 0 && url.indexOf('/files/') > 0) {
-        // Whole or not at all, so a connection that breaks halfway counts as a missing file for the app too.
-        answer = answer.then(function (response) {
-          return response.ok ? response.arrayBuffer().then(function (bytes) { return new Response(bytes); }) : response;
-        });
-        answer.then(function (response) { tellLost(url, !response.ok); }, function (error) {
-          if (!error || error.name !== 'AbortError') tellLost(url, true);
+      var address = String(url && url.url || url);
+      if (held[address]) return held[address].then(function (bytes) { return new Response(bytes); });
+      if (address.indexOf(files) !== 0) return send.call(window, url, options);
+      if (/\.wasm$/.test(address)) return reach(left[address] = left[address] || WAITS_MS.slice(), url, options);
+      if (address.indexOf(files + 'composeResources/') !== 0) return send.call(window, url, options);
+      var isFile = address.indexOf('/files/') > 0;
+      var answer = whole(isFile && address.indexOf('/files/basemap/') < 0 ? [] : WAITS_MS.slice(), url, options);
+      if (isFile) {
+        answer.then(function (response) { tellLost(address, !response.ok); }, function (error) {
+          if (!error || error.name !== 'AbortError') tellLost(address, true);
         });
       }
       return answer;
     };
+  }
+  // The app, Skia and the map each hand the answer for their .wasm file over here while it still arrives. Only the
+  // download and the compiling are tried again, never the start of a module, so none runs twice. Firefox tells no broken
+  // connection from the end of a file over HTTP/1 and compiles the half of it, so a file that does not compile counts too.
+  function compileAgain() {
+    var compile = WebAssembly.compileStreaming;
+    WebAssembly.instantiateStreaming = function (source, imports, options) {
+      function compiled(answer) {
+        return Promise.resolve(answer).then(function (response) {
+          return compile.call(WebAssembly, response, options).catch(function (error) {
+            var waits = response.ok && left[response.url];
+            if (!waits || !waits.length) throw error;
+            return pause(waits.shift()).then(function () { return compiled(window.fetch(response.url)); });
+          });
+        });
+      }
+      return compiled(source).then(function (module) {
+        return WebAssembly.instantiate(module, imports).then(function (instance) { return { module: module, instance: instance }; });
+      });
+    };
+  }
+  // A script that fails to load has not run, and each try needs an element of its own. The element does not tell why it
+  // failed, so the server is asked.
+  function loadApp(waits) {
+    var app = document.createElement('script');
+    app.src = files + 'opensensor.js';
+    app.onerror = function () {
+      if (!waits.length) return failed(null);
+      send.call(window, app.src, { method: 'HEAD' }).then(function (response) {
+        return response.ok || isBusy(response.status);
+      }, function () { return true; }).then(function (again) {
+        if (!again) return failed(null);
+        pause(waits.shift()).then(function () { loadApp(waits); });
+      });
+    };
+    document.head.appendChild(app);
   }
   // The line stays until every file that failed has arrived, or the reader closes it.
   function tellLost(url, is) {
@@ -195,8 +268,6 @@
   holdWords();
   holdFonts();
   answerFromMemory();
-  var app = document.createElement('script');
-  app.src = files + 'opensensor.js';
-  app.onerror = function () { failed(null); };
-  document.head.appendChild(app);
+  compileAgain();
+  loadApp(WAITS_MS.slice());
 })();
