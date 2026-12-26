@@ -517,6 +517,7 @@ private class HistoryHolder(address: String, devices: DevicesBridge) : ViewModel
         currentThing = if (wholePhone) things.map { it.lastOrNull() } else devices.known.map { devices.thingFor(address) },
         things = things,
         trackWindow = IosArchive.tracks::observeWindow,
+        severalSensors = wholePhone,
     )
 }
 

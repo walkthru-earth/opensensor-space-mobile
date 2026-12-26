@@ -143,6 +143,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.chart_touch
 import space.opensensor.strings.resources.history_of
+import space.opensensor.strings.resources.sensor_unnamed
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -273,6 +274,7 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
 /**
  * Thing generations as chips. The newest is "Current", older ones "Earlier", and Developer adds
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
+ * Chips of different sensors ([HistoryUiState.boards]) name the board instead ([thingLabel]).
  */
 @Composable
 internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) {
@@ -281,8 +283,8 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.things.forEach { thing ->
                 val current = thing == state.things.last()
-                val base = stringResource(if (current) Res.string.history_current else Res.string.history_earlier)
-                val label = if (level.developer) "$base · ${thing.take(8)}" else base
+                val generation = stringResource(if (current) Res.string.history_current else Res.string.history_earlier)
+                val label = thingLabel(thing, state.things, state.boards, stringResource(SharedRes.string.sensor_unnamed), generation, withId = level.developer)
                 val chipDescription = if (level.developer) stringResource(Res.string.history_thing_chip, label, thing) else null
                 FilterChip(
                     selected = state.thing == thing,

@@ -6,6 +6,7 @@ import kotlinx.datetime.plus
 import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
 
@@ -66,5 +67,26 @@ fun archiveThings(files: List<ArchiveRecord>): List<String> = files.groupBy { it
     .map { (thing, rows) -> thing to rows.filter { it.isIndexed && it.isTelemetry }.mapNotNull { it.timelineLastNs }.maxOrNull() }
     .sortedWith(compareBy<Pair<String, Long?>, Long?>(nullsFirst()) { it.second }.thenBy { it.first })
     .map { it.first }
+
+/** The board of each Thing in [files] by the template its newest file names, null where none is known. */
+internal fun boardNames(files: List<ArchiveRecord>, templates: FileTemplates): Map<String, String?> =
+    files.groupBy { it.thing }.mapValues { (_, own) -> boardName(templates.newestOf(own)?.title) }
+
+/** The board alone. The title of a template goes on with the sensors on it, which is too long for a chip. */
+internal fun boardName(title: String?): String? = title?.substringBefore(" with ")?.trim()?.ifEmpty { null }
+
+/** The start of a Thing id, which its export carries in its name too. */
+private const val ID_CHARS = 8
+
+/**
+ * The words of one chip. [boards] names different sensors, each by its board or as [sensor], and by the start
+ * of the id too where that alone does not tell it from the others. Without it, one of [generation] of the same sensor.
+ */
+internal fun thingLabel(thing: String, things: List<String>, boards: Map<String, String?>?, sensor: String, generation: String, withId: Boolean): String {
+    val board = boards?.get(thing)
+    val alone = boards == null || (board != null && things.count { boards[it] == board } == 1)
+    val name = if (boards == null) generation else board ?: sensor
+    return if (withId || !alone) "$name · ${thing.take(ID_CHARS)}" else name
+}
 
 private const val NS = 1_000_000_000L

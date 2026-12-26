@@ -42,7 +42,7 @@ data class HistoryUiState(
     /** The first archive reads for the selected query have not finished yet. */
     val initializing: Boolean = true,
     val thing: String? = null,
-    /** Thing generations to choose from, oldest first. The last one is the current thing. */
+    /** Thing generations to choose from, oldest first, the last one is the current thing. Or different sensors, see [boards]. */
     val things: List<String> = emptyList(),
     /** The charted metric. History opens on the thing's `opensensor:primary` ([thingMetrics]). */
     val metric: MetricSpec,
@@ -56,6 +56,8 @@ data class HistoryUiState(
     val series: HistorySeries? = null,
     val files: HistoryFileCounts = HistoryFileCounts(),
     val days: DaySpan = DaySpan(),
+    /** The board of each of [things], null where it is not known. Null as a whole when [things] are generations of one sensor. */
+    val boards: Map<String, String?>? = null,
 ) {
     val window: HistoryWindow get() = HistoryWindow.endingAt(toS, range, zone)
     val canPageForward: Boolean get() = toS < nowToS
@@ -78,6 +80,8 @@ data class HistoryUiState(
  * archived thing with the latest reading). [things] are the generations its chips offer.
  * [trackWindow] reads the rows' own cells of one thing between two instants in ns, again on each
  * new file (`CellTrackReader.observeWindow`), for [track]. Without it History shows no track.
+ * [severalSensors] says that [things] are different sensors, so the chips name each one by its board ([boardNames]).
+ * Otherwise they are the generations of one sensor, the current and the earlier ones.
  * [catalog] gives the metrics the tiers hold, and its union of every known template grows as boards
  * serve theirs. [templates] resolves a thing's files to their template, so History opens on that
  * template's `opensensor:primary` until the user picks another metric.
@@ -95,6 +99,7 @@ class HistoryController(
     private val clock: Clock = Clock.System,
     tickMs: Long = 60_000,
     private val trackWindow: ((thing: String, fromNs: Long, toNs: Long) -> Flow<CellTrack>)? = null,
+    severalSensors: Boolean = false,
 ) {
     private val selectedThing = MutableStateFlow<String?>(null)
     private val metric = MutableStateFlow(checkNotNull(Metrics.defaultOf(catalog.union.value)) { "no template is known" })
@@ -187,14 +192,25 @@ class HistoryController(
 
     private val days = thing.archiveQueryResults { s -> if (s == null) flowOf(DaySpan()) else tiers.observeDays(s) }
 
-    private data class Selection(val thing: String?, val things: List<String>, val metric: MetricSpec, val range: HistoryRange, val toS: Long, val nowToS: Long)
+    private val boards: Flow<Map<String, String?>?> = if (severalSensors) {
+        // A template can arrive after its files.
+        combine(index.observeAll(), catalog.unionOver(templates)) { records, _ -> boardNames(records, templates) }
+            .distinctUntilChanged()
+            // The chips then show the start of the id.
+            .catch { emit(emptyMap()) }
+    } else {
+        flowOf(null)
+    }
+
+    private data class Selection(val thing: String?, val things: List<String>, val boards: Map<String, String?>?, val metric: MetricSpec, val range: HistoryRange, val toS: Long, val nowToS: Long)
 
     private val selection = combine(
-        combine(thing, thingList, metric) { s, list, m -> Triple(s, list, m) },
+        combine(thing, thingList, boards, ::Triple),
+        metric,
         range,
         toS,
         nowToS,
-    ) { (s, list, m), r, t, now -> Selection(s, list, m, r, t, now) }
+    ) { (s, list, names), m, r, t, now -> Selection(s, list, names, m, r, t, now) }
 
     val state: StateFlow<HistoryUiState> = combine(selection, series, fileCounts, days, availableMetrics) { sel, seriesResult, countsResult, daysResult, availableResult ->
         val query = ArchiveSeriesQuery(sel.thing, sel.metric, sel.range, HistoryWindow.endingAt(sel.toS, sel.range, zone))
@@ -217,6 +233,7 @@ class HistoryController(
             series = result,
             files = counts ?: HistoryFileCounts(),
             days = dayResult ?: DaySpan(),
+            boards = sel.boards,
         )
     }.stateIn(scope, SharingStarted.Eagerly, HistoryUiState(metric = metric.value, zone = zone, toS = toS.value, nowToS = nowToS.value))
 

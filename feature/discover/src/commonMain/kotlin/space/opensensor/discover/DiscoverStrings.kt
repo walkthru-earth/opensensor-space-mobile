@@ -45,7 +45,6 @@ import space.opensensor.discover.resources.discover_not_measured
 import space.opensensor.discover.resources.discover_off_scale
 import space.opensensor.discover.resources.discover_own_heading
 import space.opensensor.discover.resources.discover_own_show
-import space.opensensor.discover.resources.discover_own_unnamed
 import space.opensensor.discover.resources.discover_public_off
 import space.opensensor.discover.resources.discover_public_turn_on
 import space.opensensor.discover.resources.discover_range_summary
@@ -99,6 +98,8 @@ import space.opensensor.map.osmCredit
 import space.opensensor.map.searchMapInfo
 import space.opensensor.publicfeed.StepScale
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resources.sensor_unnamed
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * Every word Discover shows, read from this module's Compose resources
@@ -322,7 +323,7 @@ fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverSt
     sheetCollapse = stringResource(Res.string.discover_sheet_collapse),
     clearFilter = stringResource(Res.string.discover_clear_filter),
     ownHeading = stringResource(Res.string.discover_own_heading),
-    ownUnnamed = stringResource(Res.string.discover_own_unnamed),
+    ownUnnamed = stringResource(SharedRes.string.sensor_unnamed),
     live = stringResource(Res.string.discover_live),
     includesOwn = stringResource(Res.string.discover_includes_own),
     ago = rememberAgoFormatter(seconds = false),
