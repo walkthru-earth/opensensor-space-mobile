@@ -34,15 +34,16 @@ The app remembers the last view of the map. After Near me that view is the middl
 
 ## Internet requests
 
-Show public sensors in Settings is on when you first open the app. While it is on, your browser makes these
-anonymous downloads.
+Show public sensors in Settings is on when you first open the app. Where your browser refuses to keep settings for
+this site, it starts off each time instead, because an earlier choice cannot be read. While it is on, your browser
+makes these anonymous downloads.
 
 - Public readings and the background of the map, from data.source.coop.
 - The map's lettering and symbols, from protomaps.github.io.
 
 These hosts are run by others and see your IP address and which browser, system and language you use. The requests also show which
 part of the map is being loaded, such as the area around you after you tap Near me. They also tell
-the host that the request comes from app.opensensor.space, but not which part of the app you use. They do not
+the host that the request comes from app.opensensor.space. They do not
 carry your location or your settings. The hosts may keep logs under their own policies. We get no copy
 of these requests. The page tells your browser to contact no other host.
 
@@ -51,8 +52,9 @@ the site they lead to.
 
 ## The website itself
 
-GitHub Pages delivers the page and the app's own files. GitHub sees your IP address when it does and keeps
-logs under its own privacy statement. Show public sensors does not control this.
+GitHub Pages delivers the page and the app's own files. GitHub sees your IP address when it does, which browser,
+system and language you use, and any address you type on this site. It keeps logs under its own privacy statement.
+Show public sensors does not control this.
 
 ## Help and feedback
 
