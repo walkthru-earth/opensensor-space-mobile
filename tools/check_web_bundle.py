@@ -3,8 +3,9 @@
 
 Runs check_no_demo.py and check_no_cells_feed.py on it. A class of the app must be readable in a wasm file, or the
 demo scan would pass on nothing. The site holds index.html, 404.html and one folder for each build, and index.html
-opens one of them. A build holds only the kinds of file listed in ALLOWED, so no reading can ship in any format, no
-source map, and exactly the files it was made of.
+opens one of them. That build holds only the kinds of file listed in ALLOWED, so no reading can ship in any format, and no
+source map. Every build holds exactly the files it was made of. The build before is only compared with its checksums and
+scanned by the two scripts, since it was made under the rules of its day and a new rule must not stop every publish.
 
 With --publish the build also needs a version of its own and no path of the computer that made it.
 
@@ -29,7 +30,7 @@ from web_site import ADDRESS, BUILDS, LIST, MISSING, PAGE, build_of, digest_of, 
 CANARY = b"WebDiscoverPrefs"
 # The app, Skia, the map and its text shaper. Webpack drops one without an error when it cannot resolve its address.
 WASM_FILES = 4
-NEEDED = (LIST, "start.js", "start.css", "icon.png", "opensensor.js")
+NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js")
 SETTINGS = r"composeResources/space\.opensensor\.settings\.resources/files/"
 ALLOWED = re.compile(
     "|".join(
@@ -104,13 +105,20 @@ def problems_of(site, publish):
         proof = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         if f"'sha256-{proof}'" not in missing:
             yield f"{MISSING} has a script its own rule refuses, the hash is sha256-{proof}"
+    yield from (f"{BUILDS}/{build} {problem}" for problem in problems_of_build(os.path.join(site, BUILDS, build)))
     for name in os.listdir(os.path.join(site, BUILDS)):
-        yield from (f"{BUILDS}/{name} {problem}" for problem in problems_of_build(os.path.join(site, BUILDS, name), name))
+        if changed(os.path.join(site, BUILDS, name), name):
+            yield f"{BUILDS}/{name} is not the build it was, its files changed"
     if publish:
         yield from publish_problems_of(os.path.join(site, BUILDS, build), build)
 
 
-def problems_of_build(folder, build):
+def changed(folder, build):
+    names = files_under(folder)
+    return not build.endswith(f"-{digest_of(folder)}") or LIST not in names or read(folder, LIST) != list_of(folder).encode()
+
+
+def problems_of_build(folder):
     names = files_under(folder)
     for name in NEEDED:
         if name not in names:
@@ -129,8 +137,6 @@ def problems_of_build(folder, build):
         yield f"has {len(wasm)} wasm files, not {WASM_FILES}"
     if not any(CANARY in read(folder, name) for name in wasm):
         yield f"names {CANARY.decode()} in no wasm file, so the demo scan sees nothing"
-    if not build.endswith(f"-{digest_of(folder)}") or (LIST in names and read(folder, LIST) != list_of(folder).encode()):
-        yield "is not the build it was, its files changed"
 
 
 def publish_problems_of(folder, build):

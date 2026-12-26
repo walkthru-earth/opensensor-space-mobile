@@ -7,18 +7,19 @@
 #
 # A run never cancels another, since a deploy that stops halfway leaves nobody knowing what is online.
 # To go back, rerun the `deploy` job of an earlier run. It takes the artifact of that run, so the artifact
-# lives as long as GitHub allows a rerun, 30 days. Its name has the attempt, because deploy-pages refuses two
-# artifacts with one name in a run.
+# lives 14 days, the most the settings of this repository allow. Its name has the attempt, because deploy-pages
+# refuses two artifacts with one name in a run.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: web-publish
 
 on:
   workflow_dispatch:
     inputs:
-      allow_no_previous:
-        description: Go on when no earlier build can be kept. Only for the first publish or a broken site
-        type: boolean
-        default: false
+      previous_build:
+        description: The build that is online now. Leave it out only for the first publish or when it cannot stay
+        type: choice
+        options: [keep, leave out]
+        default: keep
 
 permissions: {}
 
@@ -48,7 +49,7 @@ jobs:
       - name: Fetch the build that is online
         id: previous
         env:
-          ALLOW_NO_PREVIOUS: ${{ inputs.allow_no_previous }}
+          PREVIOUS_BUILD: ${{ inputs.previous_build }}
         run: python3 tools/web_publish.py previous "$RUNNER_TEMP/web-previous" >> "$GITHUB_OUTPUT"
       # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
       - id: jdk
@@ -73,7 +74,7 @@ jobs:
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: web/build/site
-          retention-days: 30
+          retention-days: 14
 
   deploy:
     needs: site
@@ -94,7 +95,7 @@ jobs:
   live:
     needs: [site, deploy]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:

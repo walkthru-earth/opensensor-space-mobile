@@ -107,29 +107,44 @@ gh workflow run web-publish.yml --ref main
 - **When it refuses.** On another branch than `main`. When the newest `verify.yml` run of this very commit on `main` has no green
   `verifyWeb`, also while it still runs. A change of documents starts no such run, so start it with
   `gh workflow run verify.yml --ref main`. And while
-  [privacy-policy-web.md](privacy-policy-web.md) or the copy that ships has no effective date, or one that is still to come.
+  [privacy-policy-web.md](privacy-policy-web.md) calls itself a draft or speaks of approval above its first section, has no effective
+  date or one that is still to come, or differs from the copy that ships.
 - **Version.** `0.0.<run>-<attempt>-<commit>`. Each run and each attempt has its own, so a commit published twice makes two folders.
 - **The build before.** It comes from the live site, which has no expiry date as an artifact has. Each file must match `files.sha256`, and
   that list must match the name of its folder. This finds a damaged or incomplete copy. It does not prove who made the
   files, since the list comes from the same site.
-- **Without a build before.** The run refuses when it cannot fetch one whole. The box `allow_no_previous`
-  (`-f allow_no_previous=true`) lets it go on, for the first publish and for a broken site. A build that is there is kept all the same.
+  A build that is too large or too slow is refused as well. `checkWebBundle` compares it with its checksums and scans it for the demo sensor and
+  public readings. The other rules count for the new build only, so a new rule does not stop a publish.
+- **Without a build before.** The input `previous_build` is `keep` by default, and the run refuses when it cannot fetch the build whole.
+  `leave out` asks for none, for the first publish, for a broken site and for a build that may not stay. A page that is still open on the
+  old build then finds none of its files. It keeps its words, and offers Reload when it needs a file it has not loaded yet.
 - **One at a time.** A second run waits. A third takes the place of the one that waits.
+
+### The first publish
+
+1. Once the policy is approved, take the word draft and the request for approval out of the title and the first paragraph of
+   [privacy-policy-web.md](privacy-policy-web.md), set its effective date, and copy the file to
+   `feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`. Merge that to `main`.
+2. Wait until `verifyWeb` is green for that commit on `main`.
+3. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
 
 ### Go back
 
 1. Open the last good run of `web-publish` in Actions and rerun its job `deploy`, or use
-   `gh run rerun --job <id of that job>`. That deploys the files that run checked, and `live` runs again after it. GitHub allows it for 30 days,
-   and the artifact is kept as long. The bad build is then gone, so a page still open on it can miss a file and offers Reload.
-2. To keep the files of the bad build for open pages, choose Re-run all jobs on that run instead. It builds the old commit again under a new
-   version, which takes longer.
-3. After 30 days, revert the change on `main`, wait for `verifyWeb` and publish.
+   `gh run rerun --job <id of that job>`. That deploys the files that run checked, and `live` runs again after it. It works for 14 days, as long
+   as the settings of this repository let an artifact live. The bad build is then gone, so a page still open on it can miss a file and offers Reload.
+2. To keep the files of the bad build for open pages, or up to 30 days after the run, choose Re-run all jobs on that run instead. It builds the
+   old commit again under a new version, which takes longer. It keeps the inputs of that run. With `keep` it refuses when the build that is online
+   cannot be fetched, and with `leave out` it drops it. Then take way 1 or 3.
+3. Otherwise revert the change on `main`, wait for `verifyWeb` and publish. Choose `leave out` when the build that is online cannot be fetched.
 
 Then check what is online with the version the `site` job of that run printed.
 
 ```bash
 python3 tools/web_publish.py live 0.0.12-1-1a2b3c4d
 ```
+
+Try way 1 once after the second publish, when there is a run to go back to, and then publish again.
 
 ## Known limits
 

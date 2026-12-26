@@ -4,7 +4,9 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.time.LocalDate
+import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -25,7 +27,7 @@ class WebPublishTest {
             val name = exchange.requestURI.path.removePrefix("/").ifEmpty { "index.html" }
             asked += name
             val file = online?.let { File(it, name) }?.takeIf { it.isFile }
-            val body = (file ?: online?.let { File(it, "404.html") })?.readBytes() ?: "nothing here".toByteArray()
+            val body = (file ?: online?.takeIf { missingBody == null }?.let { File(it, "404.html") })?.readBytes() ?: missingBody?.toByteArray() ?: "nothing here".toByteArray()
             exchange.responseHeaders.add("Content-Type", if (name.endsWith(".wasm")) wasmType else "text/html")
             exchange.sendResponseHeaders(if (file != null) 200 else missingStatus, body.size.toLong())
             exchange.responseBody.use { it.write(body) }
@@ -34,6 +36,7 @@ class WebPublishTest {
     }
     private var wasmType = "application/wasm"
     private var missingStatus = 404
+    private var missingBody: String? = null
 
     @AfterTest
     fun cleanUp() {
@@ -65,6 +68,7 @@ class WebPublishTest {
         shipped: String = date,
         ref: String = "refs/heads/main",
         attempt: Int = 1,
+        head: String = "# Policy\n\nThe policy of the web app.",
         runs: List<String> = listOf(aRun(1, 7)),
         jobs: Map<Int, List<String>> = mapOf(7 to listOf(job("completed", "success"))),
     ): Pair<Int, String> {
@@ -75,7 +79,7 @@ class WebPublishTest {
             writeText("#!/bin/sh\ncase \"$2\" in */verify.yml/runs?head_sha=$sha*) cat '$answers/runs';; */jobs?*) id=\${2%/jobs*}; cat \"$answers/\${id##*/}\";; *) exit 1;; esac\n")
             setExecutable(true)
         }
-        val policies = listOf(date, shipped).mapIndexed { at, text -> File(answers, "policy$at").apply { writeText("# Policy\n\n- Effective date $text.\n- Publisher [walkthru.earth](https://walkthru.earth).\n") }.path }
+        val policies = listOf(date, shipped).mapIndexed { at, text -> File(answers, "policy$at").apply { writeText("$head\n\n## Publisher\n\n- Effective date $text.\n- Publisher [walkthru.earth](https://walkthru.earth).\n\n## Help\n\nOpens an email app with a draft.\n") }.path }
         val env = mapOf(
             "PATH" to "$answers:${System.getenv("PATH")}",
             "GITHUB_REF" to ref,
@@ -84,7 +88,7 @@ class WebPublishTest {
             "GITHUB_RUN_NUMBER" to "12",
             "GITHUB_RUN_ATTEMPT" to "$attempt",
         )
-        return run(script, "gate", *policies.toTypedArray(), env = env)
+        return run(script, "gate", "--policies", *policies.toTypedArray(), env = env)
     }
 
     @Test
@@ -97,9 +101,17 @@ class WebPublishTest {
     @Test
     fun aPolicyWithoutADateThatHasComeIsRefused() {
         assertRefused("no effective date", gate("[date]"))
-        assertRefused("no effective date", gate(shipped = "[date]"))
+        assertRefused("not the one that ships", gate(shipped = "2 December 2026"))
         assertRefused("is no date", gate("soon"))
         assertRefused("still to come", gate("${LocalDate.now().plusDays(3)}"))
+    }
+
+    @Test
+    fun aPolicyThatWaitsForApprovalIsRefused() {
+        val now = Repo.text("docs/privacy-policy-web.md").substringBefore("\n## ")
+        for (head in listOf("# Policy (draft)\n\nText.", "# Policy\n\nFor the owner to approve.", "# Policy\n\nWaits for approval.", now.takeIf { "(draft)" in it } ?: "# Draft")) {
+            assertRefused("still a draft", gate(head = head))
+        }
     }
 
     @Test
@@ -143,12 +155,12 @@ class WebPublishTest {
 
     private fun builds(site: File): List<File> = File(site, "builds").listFiles()!!.sortedBy { it.name }
 
-    private fun previous(allowNone: Boolean = false): Pair<File, Pair<Int, String>> {
+    private fun previous(choice: String = "keep", at: String = address, vararg more: String): Pair<File, Pair<Int, String>> {
         val folder = File(temp, "previous-${temp.list().size}")
-        return folder to run(script, "previous", folder.path, "--address", address, env = mapOf("ALLOW_NO_PREVIOUS" to "$allowNone"))
+        return folder to run(script, "previous", folder.path, "--address", at, *more, env = mapOf("PREVIOUS_BUILD" to choice))
     }
 
-    private fun live(version: String) = run(script, "live", version, "--address", address)
+    private fun live(version: String, vararg more: String) = run(script, "live", version, "--address", address, *more)
 
     private fun contents(folder: File) = folder.walk().filter { it.isFile }.associate { it.relativeTo(folder).path to it.readText() }
 
@@ -157,14 +169,35 @@ class WebPublishTest {
         val (folder, ran) = previous()
         assertRefused("answers 404", ran)
         assertFalse(folder.exists())
-        val (none, first) = previous(allowNone = true)
-        assertTrue(first.first == 0 && first.second.endsWith("\nfolder=\n") && !none.exists(), "$first")
+        assertLeftOut()
+        assertRefused("keep or leave out", previous("").second)
+    }
+
+    private fun assertLeftOut() {
+        val before = asked.size
+        val (none, ran) = previous("leave out")
+        assertTrue(ran.first == 0 && ran.second.endsWith("\nfolder=\n") && !none.exists(), "$ran")
+        assertEquals(before, asked.size)
+    }
+
+    @Test
+    fun aWholeBuildIsLeftOutWhenAsked() {
+        online = site("1")
+        assertLeftOut()
+    }
+
+    @Test
+    fun theWorkflowOffersTheTwoChoicesAndKeepsAsLongAsTheRepositoryDoes() {
+        val workflow = Repo.text(".github/workflows/web-publish.yml")
+        assertTrue("\n        options: [keep, leave out]\n        default: keep\n" in workflow)
+        // The settings of the repository allow 14 days. GitHub shortens more with a warning only.
+        assertTrue("\n          retention-days: 14\n" in workflow)
     }
 
     @Test
     fun eachPublishKeepsTheBuildThatIsOnlineAndDropsTheOneBefore() {
         val first = site("0.0.1-1-aaaaaaaa").also { online = it }
-        val (kept, ran) = previous(allowNone = true)
+        val (kept, ran) = previous()
         assertTrue(ran.first == 0 && "folder=${kept.path}\n" in ran.second, "$ran")
         assertEquals(contents(first).minus("404.html"), contents(kept))
         // The same commit again, by its second run.
@@ -188,7 +221,6 @@ class WebPublishTest {
             val (folder, ran) = previous()
             assertRefused(because, ran)
             assertFalse(folder.exists())
-            assertEquals(0, previous(allowNone = true).second.first)
         }
         online = File(temp, "other").apply { mkdirs() }.also { File(it, "index.html").writeText("another site") }
         assertRefused("opens no build", previous().second)
@@ -197,13 +229,94 @@ class WebPublishTest {
     @Test
     fun aListThatLeavesItsFolderIsRefused() {
         val listing = "${"0".repeat(64)}  ../../../outside\n"
-        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(listing.toByteArray()).joinToString("") { "%02x".format(it) }.take(12)
-        online = File(temp, "other").apply { File(this, "builds/1-$hash").mkdirs() }.also {
-            File(it, "index.html").writeText("""<script src="builds/1-$hash/start.js"></script>""")
-            File(it, "builds/1-$hash/files.sha256").writeText(listing)
-        }
+        listed(listing.toByteArray())
         assertRefused("has the line", previous().second)
         assertTrue(asked.none { "outside" in it }, "$asked")
+    }
+
+    /** A build whose folder has the name its list asks for. */
+    private fun listed(listing: ByteArray): File {
+        val build = "1-${sha256(listing).take(12)}"
+        online = File(temp, "listed-${temp.list().size}").apply { File(this, "builds/$build").mkdirs() }.also {
+            File(it, "index.html").writeText("""<script src="builds/$build/start.js"></script>""")
+            File(it, "builds/$build/files.sha256").writeBytes(listing)
+        }
+        return File(online, "builds/$build")
+    }
+
+    private fun sha256(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** A server that writes what [answer] writes to every connection. */
+    private fun <T> withRaw(answer: (java.io.OutputStream) -> Unit, use: (String) -> T): T = ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { socket ->
+        thread(isDaemon = true) {
+            while (!socket.isClosed) {
+                val client = runCatching { socket.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) {
+                    runCatching {
+                        client.getInputStream().bufferedReader().run { while (readLine().isNotEmpty()) Unit }
+                        answer(client.getOutputStream())
+                    }
+                    client.close()
+                }
+            }
+        }
+        use("http://127.0.0.1:${socket.localPort}/")
+    }
+
+    private fun java.io.OutputStream.say(text: String) {
+        write(text.toByteArray())
+        flush()
+    }
+
+    private fun java.io.OutputStream.drip() {
+        while (true) {
+            say("x")
+            Thread.sleep(100)
+        }
+    }
+
+    @Test
+    fun anAnswerThatNeverEndsIsRefused() {
+        for (start in listOf("HTTP/1.1 200 OK\r\n\r\n", "HTTP/1.1 404 No\r\n\r\n", "HTTP/1.1 200 OK\r\nx-slow: ")) {
+            withRaw({
+                it.say(start)
+                it.drip()
+            }) { at ->
+                val began = System.nanoTime()
+                assertRefused("took over 1 second", previous("keep", at, "--limit", "1").second)
+                assertTrue(System.nanoTime() - began < 20_000_000_000)
+            }
+        }
+        withRaw({
+            it.say("HTTP/1.1 200 OK\r\n\r\n")
+            while (true) it.write(ByteArray(1 shl 20))
+        }) { at -> assertRefused("is larger than", previous("keep", at).second) }
+    }
+
+    @Test
+    fun aBuildThatIsTooLargeIsRefused() {
+        assertRefused(
+            "lists over",
+            (1..2001).joinToString("") { "${"0".repeat(64)}  $it\n" }.let {
+                listed(it.toByteArray())
+                previous().second
+            }
+        )
+        val large = ByteArray(30 shl 20)
+        val folder = listed((1..5).joinToString("") { "${sha256(large)}  $it\n" }.toByteArray())
+        for (name in 1..5) File(folder, "$name").writeBytes(large)
+        assertRefused("in all", previous().second)
+    }
+
+    @Test
+    fun aBrokenAnswerIsARefusalAndLiveGoesOnWaiting() {
+        val broken = listOf("HTTP/1.1 404 No\r\nContent-Length: 99\r\n\r\nshort", "HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\nshort", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n", "no http")
+        for (answer in broken) withRaw({ it.say(answer) }) { at -> assertRefused("does not answer", previous("keep", at).second) }
+        listed(byteArrayOf(-1, -2, 10))
+        assertRefused("is no text", previous().second)
+        assertRefused("is no text", live("1"))
+        val bad = live("1", "--wait", "1")
+        assertTrue("not yet" in bad.second, "$bad")
     }
 
     @Test
@@ -217,8 +330,12 @@ class WebPublishTest {
         missingStatus = 200
         assertRefused("an unknown address answers 200", live("1"))
         missingStatus = 404
-        File(online, "404.html").writeText("the page of the host")
+        // The page of an older build differs from the one of this checkout and is right.
+        File(online, "404.html").appendText("<!-- older -->")
+        assertEquals(0, live("1").first, live("1").second)
+        missingBody = "the page of the host"
         assertRefused("not with 404.html", live("1"))
+        missingBody = null
         online = site("1").also { File(builds(it).single(), "a folder/words+1.cvr").appendText("x") }
         assertRefused("words+1.cvr of", live("1"))
     }
