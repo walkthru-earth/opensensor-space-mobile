@@ -7,6 +7,8 @@ package space.opensensor.devices
  * - A nearby sensor is matched to a known one by id. Nearby rows sort by signal, strongest first.
  * - A known sensor that does not advertise is listed under known, most recently seen first.
  * - A known sensor whose thing is on the Wi-Fi carries a Wi-Fi tag, with or without access.
+ * - A known sensor saved without a name takes the name it announces on the Wi-Fi, which is its
+ *   Bluetooth name. An iPhone that holds only a sensor's Wi-Fi token has no saved name.
  * - A Wi-Fi sensor whose thing matches no known sensor is listed on its own. It cannot be opened
  *   until it is connected over Bluetooth once, because the token comes over Bluetooth only.
  * - The archive glance is keyed by thing.
@@ -24,6 +26,8 @@ object DeviceListMerge {
         val knownById = known.associateBy { it.id }
         val wifiThings = wifi.mapNotNull { it.thing }.toSet()
 
+        fun nameOf(k: KnownSensor?): String? = k?.name ?: k?.thing?.let { thing -> wifi.firstOrNull { it.thing == thing }?.name }
+
         fun wifiTag(k: KnownSensor?): WifiTag? = when {
             k?.thing == null || k.thing !in wifiThings -> null
             k.hasWifiAccess -> WifiTag.WITH_ACCESS
@@ -34,7 +38,7 @@ object DeviceListMerge {
             val k = knownById[n.id]
             DeviceRow(
                 id = n.id,
-                name = n.name ?: k?.name,
+                name = n.name ?: nameOf(k),
                 thing = k?.thing,
                 rssi = n.rssi,
                 bonded = n.bonded,
@@ -51,7 +55,7 @@ object DeviceListMerge {
             .map { k ->
                 DeviceRow(
                     id = k.id,
-                    name = k.name,
+                    name = nameOf(k),
                     thing = k.thing,
                     rssi = null,
                     bonded = false,
