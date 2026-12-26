@@ -3,6 +3,7 @@ package space.opensensor.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -588,8 +589,11 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
             TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { FitText(stringResource(Res.string.storage_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
-            TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            // Android's date picker dialog lays the content of one slot on top of each other.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
+                TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            }
         },
     ) {
         if (typing) {
