@@ -183,6 +183,26 @@ class Migration7To8Test {
         }
     }
 
+    /** The step to version 7 runs first. The one to 8 then fails, which takes the first one back too. */
+    @Test
+    fun aStepThatFailsLeavesTheFileAsItWasAndTheNextStartFinishes() = runTest {
+        writeVersion(6)
+        raw { it.execSQL("CREATE TRIGGER stop BEFORE UPDATE ON known_device BEGIN SELECT RAISE(ABORT, 'stopped here'); END") }
+        suspend fun everything() = raw { c -> (TABLES + "sqlite_master").associateWith { c.rows(it) } }
+        val before = everything()
+
+        assertFails { openOnce() }
+
+        assertEquals(6L, raw { it.version() })
+        assertEquals(before, everything())
+
+        // The same file opens without the trigger, so nothing else had stopped it.
+        raw { it.execSQL("DROP TRIGGER stop") }
+        openOnce()
+        assertEquals(CURRENT, raw { it.version() })
+        assertEquals(before["sensor_installation"], everything()["sensor_installation"])
+    }
+
     /** No fallback wipes the tables, so a version with no step to the current one fails and keeps its rows. */
     @Test
     fun aVersionWithNoStepFailsAndKeepsItsRows() = runTest {

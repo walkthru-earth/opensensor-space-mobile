@@ -275,8 +275,12 @@ Published builds up to 2026-12 wrote the file with Room 2. Room 3 keeps its tabl
 such a file opens as it is, with the rows an update left in `opensensor.db-wal`. `Room2FilesTest` opens real files
 of Room 2 on the Android host and the iOS simulator (`core/database/src/commonTest/fixtures/room2`, invented rows).
 `AppDatabaseConcurrencyTest` holds what the apps rely on in Room. A cancelled or failed transaction leaves no row and
-no lock, a list never sees half of a transaction, and several opens of one file run its steps once, behind the lock
-file `opensensor.db.lck`.
+no lock, a list never sees half of a transaction, and four opens of one file in one process run its steps once. The
+steps of one start are one transaction, so when one fails the version, the tables and the rows stay as they were, and
+the next start runs them again (`Migration7To8Test`).
+
+WorkManager keeps its own database with Room 2. `:app` holds that Room at `androidxWorkRoom` (`libs.versions.toml`),
+since WorkManager alone asks for an older one than the published builds ran.
 
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It

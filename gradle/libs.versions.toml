@@ -40,6 +40,8 @@ kotlinxSerialization = "1.13.0"
 kotlinxDatetime = "0.8.0"
 androidxDatastore = "1.3.0"
 androidxWork = "2.12.0"
+# The Room 2 of WorkManager's own database (constraint in app/build.gradle.kts). WorkManager 2.12.0 asks for 2.7.0.
+androidxWorkRoom = "2.8.5"
 zstdJni = "1.6.0-2"
 googleCodeScanner = "16.1.0"
 # Discover map (docs/devices-and-discovery.md). maplibre-compose pins its own Kotlin, Compose Multiplatform and maplibre-native-ffi versions.
@@ -119,6 +121,7 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 # The multiplatform preferences core (JVM, Android and iOS), used by :core:settings.
 androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "androidxDatastore" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "androidxWork" }
+androidx-work-room = { module = "androidx.room:room-runtime", version.ref = "androidxWorkRoom" }
 androidx-hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "androidxHilt" }
 # libzstd as the reference for the Kotlin ZSTD decoder, in :core:parquet JVM tests only.
 zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstdJni" }

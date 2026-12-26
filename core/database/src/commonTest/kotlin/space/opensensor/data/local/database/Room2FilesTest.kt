@@ -78,7 +78,22 @@ class Room2FilesTest {
         }
     }
 
-    /** The same tables, version and identity hash, so no migration ran and a build with Room 2 still opens the file. */
+    /** The files hold the invented rows and no other one, in any table. */
+    @Test
+    fun noTableHoldsARowThatIsNotInvented() = runTest {
+        suspend fun check(expected: Map<String, List<Any?>>) {
+            val own = raw("SELECT group_concat(name) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'room_master_table'").split(",")
+            val tables = expected - "tokens"
+            assertEquals(tables.keys, own.toSet())
+            for ((table, rows) in tables) assertEquals("${rows.size}", raw("SELECT count(*) FROM $table"), table)
+        }
+        copy("closed", "")
+        check(Room2Rows.expected(Room2Rows.FIRST))
+        copy("stopped", "", "-wal", "-shm")
+        check(Room2Rows.expected(Room2Rows.FIRST, Room2Rows.SECOND))
+    }
+
+    /** The same tables, version and identity hash, so no migration ran. That Room 2 opens the file again is not tested here. */
     @Test
     fun openingChangesNoTableNoVersionAndNoIdentityHash() = runTest {
         val tables = "SELECT group_concat(sql, char(10)) FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name)"

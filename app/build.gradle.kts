@@ -348,6 +348,11 @@ dependencies {
 
     // Auto-sync: WorkManager periodic/expedited worker with a Hilt-injected factory
     implementation(libs.androidx.work.runtime.ktx)
+    // WorkManager's own database stays on the Room 2 that the published builds ran. Alone it asks for an
+    // older one, made for a much older androidx.sqlite than the one Room 3 brings.
+    constraints {
+        implementation(libs.androidx.work.room) { because("keeps background sync on the Room 2 the published builds ran") }
+    }
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
 }
