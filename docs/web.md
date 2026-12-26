@@ -80,7 +80,7 @@ them through `StorageTree`, which a browser cannot answer without waiting.
 | A page the browser discards | As a closed tab |
 | A full storage | `FULL`. The files already there stay |
 | Files the browser cleared | A read says that the file is missing, as on a phone. New files can be written |
-| No storage, as in a private window of Firefox | `REFUSED` |
+| No storage, as in a private window of Firefox or WebKit | `REFUSED` |
 | The script does not load | `NOT_LOADED` |
 | A worker that says nothing for 30 seconds | `CLOSED` |
 
