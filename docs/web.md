@@ -49,8 +49,9 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 ## Browser storage
 
 Recordings are kept in the browser's Origin Private File System (OPFS), which only this site can read. No screen uses it
-yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine`, `ArchiveCollector` and
-`StorageJanitor` run over it unchanged.
+yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine` and `ArchiveCollector` run over it
+unchanged. `StorageJanitor` records a file that has no record there, but does not sweep old partials, since it finds
+them through `StorageTree`, which a browser cannot answer without waiting.
 
 | Part | Does |
 | --- | --- |
@@ -85,7 +86,7 @@ yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so 
 
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)
 after 7 days of use without a visit, as it does everything a script stored, unless the site is on the Home Screen. `askToKeepStorage` asks the browser not to.
-Call it from a button, since Firefox asks the person. The sensor or the phone keeps the original.
+Call it from a button, since Firefox asks the person.
 
 Measured on 2026-12-26 on a busy Mac with the unoptimized test build in headless Chrome 159. The time to store has the CRC-32, the SHA-256, the
 flushes and the reading back in it.
