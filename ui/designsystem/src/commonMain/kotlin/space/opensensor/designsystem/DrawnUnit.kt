@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.LayoutDirection
  * [unit] for a text on the screen, alone or beside its number. The degree sign has no direction of its own, so
  * a line read from right to left draws `°C` as `C°`. There the unit gets a direction of its own.
  *
- * Only for drawn text. A screen reader gets the plain unit, through [readsPlainUnit] or a spoken line of its own.
+ * Only for drawn text. A screen reader gets the plain unit, through [readsPlain] or a spoken line of its own.
  */
 @Composable
 fun drawnUnit(unit: String): String = drawnUnit(unit, LocalLayoutDirection.current)
@@ -18,8 +18,36 @@ fun drawnUnit(unit: String): String = drawnUnit(unit, LocalLayoutDirection.curre
 internal fun drawnUnit(unit: String, direction: LayoutDirection): String =
     if (direction == LayoutDirection.Rtl && unit.any { it.isLetter() } && !unit.first().isLetter()) "$ISOLATE$unit$END_ISOLATE" else unit
 
-/** For a `Text` that shows [shown] with a [drawnUnit], reads it without the marks. */
-fun Modifier.readsPlainUnit(shown: String): Modifier = spokenAs(shown, shown.filterNot { it == ISOLATE || it == END_ISOLATE })
+/**
+ * [text] for the screen, with a direction of its own for each number below zero. A minus sign has none, so a line
+ * read from right to left draws `-5` as `5-`. A date, a name or a code such as `2026-12-05` stays as it is.
+ * Give it the numbers and their words, not a name or a free text, where `Lab -12` would turn around.
+ *
+ * Only for drawn text, like [drawnUnit].
+ */
+@Composable
+fun drawnNumbers(text: String): String = drawnNumbers(text, LocalLayoutDirection.current)
+
+internal fun drawnNumbers(text: String, direction: LayoutDirection): String =
+    if (direction == LayoutDirection.Rtl && '-' in text) text.replace(SIGNED) { "$ISOLATE${it.value}$END_ISOLATE" } else text
+
+/** A number with a minus sign in front or in its exponent, as `formatFixed` and the file inspector write them, not inside a word or a date. */
+private val SIGNED = Regex("""(?<![\p{L}\p{N}.:_-])(?:-\d+(?:\.\d+)?(?:e[-+]\d+)?|\d+(?:\.\d+)?e-\d+)(?![\p{L}\p{N}_-])""")
+
+/**
+ * One [value] for the screen that may be a number, a name or a point such as `lon 36.82000 lat -1.28600`. With a minus
+ * sign in it the whole value gets a direction of its own, so its parts keep their order in a line read from right to left.
+ *
+ * Only for drawn text, like [drawnUnit].
+ */
+@Composable
+fun drawnValue(value: String): String = drawnValue(value, LocalLayoutDirection.current)
+
+internal fun drawnValue(value: String, direction: LayoutDirection): String =
+    if (direction == LayoutDirection.Rtl && '-' in value) "$ISOLATE$value$END_ISOLATE" else value
+
+/** For a `Text` that shows [shown] with a [drawnUnit], [drawnNumbers] or [drawnValue], reads it without the marks. */
+fun Modifier.readsPlain(shown: String): Modifier = spokenAs(shown, shown.filterNot { it == ISOLATE || it == END_ISOLATE })
 
 /** U+2068 and U+2069 give the text between them a direction of its own, from its first letter. */
 internal const val ISOLATE = '\u2068'

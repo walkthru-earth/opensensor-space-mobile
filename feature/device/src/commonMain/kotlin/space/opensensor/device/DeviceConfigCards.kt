@@ -75,6 +75,7 @@ import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.device.resources.Res
@@ -548,7 +549,7 @@ fun WifiCard(
             StatLine(stringResource(Res.string.wifi_ip), wifi?.ip?.ifEmpty { NO_VALUE } ?: NO_VALUE)
         }
         if (level.developer) {
-            StatLine(stringResource(Res.string.wifi_rssi), wifi?.rssi?.takeIf { it != 0 }?.let { "$it dBm" } ?: NO_VALUE)
+            StatLine(stringResource(Res.string.wifi_rssi), wifi?.rssi?.takeIf { it != 0 }?.let { drawnNumbers("$it dBm") } ?: NO_VALUE)
             StatLine(stringResource(Res.string.wifi_mac), wifi?.mac ?: NO_VALUE)
         }
 

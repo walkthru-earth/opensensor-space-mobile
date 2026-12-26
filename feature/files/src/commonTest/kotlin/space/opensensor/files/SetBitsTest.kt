@@ -205,7 +205,7 @@ class SetBitsTest {
     }
 
     @Test
-    fun aFloatRowKeepsItsOwnValue() {
+    fun aFloatRowKeepsItsOwnValue() = runTest {
         val parts = ArrayList<ByteArray>()
         val sink = object : ParquetSink {
             override fun write(bytes: ByteArray) {

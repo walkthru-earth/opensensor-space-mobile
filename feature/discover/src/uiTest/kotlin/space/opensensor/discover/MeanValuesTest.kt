@@ -113,7 +113,7 @@ class MeanValuesTest {
     /** A line read from right to left draws °C with marks around it ([space.opensensor.designsystem.drawnUnit]), which no screen reader gets. */
     @Test
     fun aDegreeUnitIsReadWithoutMarksInBothDirections() = renderTests {
-        val states = listOf(state(temperature, 21.5), state(temperature, 21.5, open = true), state(pressure, 1013.25, others = listOf(temperature), open = true))
+        val states = listOf(21.5, -5.2).flatMap { listOf(state(temperature, it), state(temperature, it, open = true), state(pressure, it, others = listOf(temperature), open = true)) }
         for (direction in LayoutDirection.entries) {
             for (simple in listOf(false, true)) {
                 for (state in states) {

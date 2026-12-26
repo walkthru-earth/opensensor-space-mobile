@@ -33,6 +33,21 @@ class BrowserDatesTest {
         assertEquals("декабрь", formatBrowserDate(time, "MMMM", "ru"))
     }
 
+    /** Beside a day these are the words `java.time` gives a phone. */
+    @Test
+    fun aCountedMonthKeepsItsWholeWord() {
+        val shown = listOf("ja", "zh", "ko", "cs").map { language -> listOf("MMM", "MMMM", "d MMM", "d MMMM").map { formatBrowserDate(time, it, language) } }
+        assertEquals(
+            listOf(
+                listOf("12月", "12月", "24 12月", "24 12月"),
+                listOf("12月", "十二月", "24 12月", "24 十二月"),
+                listOf("12월", "12월", "24 12월", "24 12월"),
+                listOf("pro", "prosinec", "24 pro", "24 prosince"),
+            ),
+            shown,
+        )
+    }
+
     @Test
     fun midnightAndTheTimeBefore1970() {
         assertEquals("00:00", formatBrowserDate(0, "HH:mm", "en"))
