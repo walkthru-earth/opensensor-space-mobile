@@ -206,8 +206,9 @@ class ArchiveImporterTest {
             Chosen("card/" + hive(OTHER, day, "data_1300.parquet"), at1300),
             Chosen(hive(THING, "2026-10-13", "data_1300.parquet"), at1300),
             Chosen("Downloads/archive/.DS_Store", ByteArray(9)),
+            Chosen("Downloads/archive/$THING/legacy-parquet/first.parquet", recording(null)),
         )
-        assertEquals(listOf(key(THING, day, "data_1300_02.parquet")), result.added)
+        assertEquals(listOf(key(THING, day, "data_1300_02.parquet"), ArchiveKey(THING, "legacy-parquet/first.parquet")), result.added)
         assertEquals(listOf(NotAddedReason.OTHER_SENSOR, NotAddedReason.OTHER_TIME), result.notAdded.map { it.reason })
     }
 
@@ -241,6 +242,52 @@ class ArchiveImporterTest {
         val refused = full.import(Chosen("data_1300.parquet", at1300), Chosen("data_1300 (1).parquet", at1300))
         assertEquals(emptyList(), refused.alreadyHere, "nothing is here")
         assertEquals(listOf(NotAddedReason.NO_SPACE, NotAddedReason.NO_SPACE), refused.notAdded.map { it.reason })
+    }
+
+    @Test
+    fun aGoodCopyIsAddedAfterABadOneOfTheSameName() = runTest {
+        val path = "$THING/" + hive(THING, day, "data_1300.parquet")
+        val broken = zip(path to at1300).also { it[40 + path.length] = (it[40 + path.length].toInt() xor 1).toByte() }
+        val foreign = zip(path to recording("2026-10-12T13:00:04Z", thing = OTHER))
+        val web = Side(this)
+        val result = web.import(Chosen("broken.zip", broken), Chosen("foreign.zip", foreign), Chosen("data_1300.parquet", at1300), Chosen("data_1300 (1).parquet", at1300))
+        assertEquals(listOf(NotAddedReason.DAMAGED, NotAddedReason.OTHER_SENSOR), result.notAdded.map { it.reason })
+        assertEquals(1, result.added.size)
+        assertEquals(1, result.alreadyHere.size)
+        assertContentEquals(at1300, web.stored(result.added.single()))
+    }
+
+    @Test
+    fun afterAStopTheFilesThatAreHereAreStillNamedSo() = runTest {
+        val web = Side(this)
+        val other = recording("2026-10-12T13:00:04Z", thing = OTHER)
+        web.hold(key(OTHER, day, "data_1300.parquet") to other)
+        web.store.failWrite = { key ->
+            if (key.name.endsWith("data_1315.parquet")) IllegalStateException("full").also { web.budget.free[StorageClass.Durable] = 1 } else null
+        }
+        val result = web.import(
+            Chosen("data_1300.parquet", at1300),
+            Chosen("data_1300 (1).parquet", at1300),
+            Chosen("data_1315.parquet", recording("2026-10-12T13:15:04Z")),
+            Chosen("data_1300 (2).parquet", other),
+        )
+        assertEquals(listOf(key(THING, day, "data_1300.parquet")), result.added)
+        assertEquals(listOf(key(THING, day, "data_1300.parquet"), key(OTHER, day, "data_1300.parquet")), result.alreadyHere)
+        assertEquals(listOf(NotAddedReason.NO_SPACE), result.notAdded.map { it.reason })
+    }
+
+    @Test
+    fun oneUnreadableFileInAZipDoesNotHideTheOthers() = runTest {
+        val second = recording("2026-10-12T13:15:04Z")
+        val bytes = zip("data_1300.parquet" to at1300, "data_1315.parquet" to second, "data_1330.parquet" to recording("2026-10-12T13:30:04Z"))
+        val hole = bytes.indexOf(second).toLong()
+        val whole = Chosen("mine.zip", bytes)
+        val torn = object : ImportSource by whole {
+            override suspend fun read(offset: Long, length: Int) = if (offset == hole) error("gone") else whole.read(offset, length)
+        }
+        val result = Side(this).importer.import(listOf(torn))
+        assertEquals(2, result.added.size)
+        assertEquals(listOf(NotAdded("mine.zip", "data_1315.parquet", NotAddedReason.UNREADABLE)), result.notAdded)
     }
 
     @Test

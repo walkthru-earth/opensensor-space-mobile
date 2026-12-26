@@ -145,8 +145,14 @@ class ArchiveImporter(
         if (size > MAX_FILE_BYTES) return NotAddedReason.TOO_LARGE
         val bytes = try {
             read()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ZipRefused) {
             return NotAddedReason.DAMAGED
+        } catch (e: Exception) {
+            // Told for this file alone, the others of its zip go on.
+            failed("chosen file not readable", e)
+            return NotAddedReason.UNREADABLE
         }
         val crc32 = ParquetVerify.crc32(bytes)
         if (statedCrc32 != null && statedCrc32 != crc32) return NotAddedReason.DAMAGED
@@ -180,44 +186,38 @@ class ArchiveImporter(
         var stop: NotAddedReason? = null
         for ((thing, files) in found.groupBy { it.key.thing }) {
             val fates = Fates(files) { onDone(done + it) }
-            val reason = stop
-            if (reason == null) stop = storeThing(thing, fates) else fates.rest(reason)
+            stop = storeThing(thing, fates, stop) ?: stop
             fates.tell(run)
             done += files.size
         }
     }
 
-    /** What became of the files of one sensor. A file chosen twice shares the fate of its first copy. */
+    /** What became of the files of one sensor. */
     private class Fates(val files: List<Found>, private val onSettled: (Int) -> Unit) {
-        /** The files to store, by name. */
-        val waiting = LinkedHashMap<String, Found>()
-        private val twins = HashMap<Found, Found>()
         private val fates = HashMap<Found, Fate>()
 
         /** [reason] is null for a file that is in the archive now, [added] by this import or not. */
         private class Fate(val reason: NotAddedReason?, val added: Boolean)
 
-        fun twin(file: Found, first: Found) {
-            twins[file] = first
-        }
-
         fun added(file: Found) = settle(file, Fate(null, added = true))
         fun alreadyHere(file: Found) = settle(file, Fate(null, added = false))
         fun notAdded(file: Found, reason: NotAddedReason) = settle(file, Fate(reason, added = false))
 
-        /** Gives [reason] to every file without a fate. */
-        fun rest(reason: NotAddedReason) = files.forEach { if (it !in fates && it !in twins) notAdded(it, reason) }
+        /** The files without a fate. */
+        fun open(): List<Found> = files.filter { it !in fates }
+
+        /** Gives [reason] to those of [some] without a fate. */
+        fun rest(reason: NotAddedReason, some: Collection<Found> = files) = some.forEach { if (it !in fates) notAdded(it, reason) }
 
         /** The disk was full before the engine could say so. */
         fun full() = fates.entries.forEach { if (it.value.reason == NotAddedReason.STORAGE) it.setValue(Fate(NotAddedReason.NO_SPACE, added = false)) }
 
         fun tell(run: Run) {
             for (file in files) {
-                val first = twins[file]
-                val fate = fates.getValue(first ?: file)
+                val fate = fates.getValue(file)
                 when {
                     fate.reason != null -> run.notAdded += NotAdded(file.source, file.path, fate.reason)
-                    fate.added && first == null -> run.added += file.key
+                    fate.added -> run.added += file.key
                     else -> run.alreadyHere += file.key
                 }
             }
@@ -230,56 +230,32 @@ class ArchiveImporter(
         }
     }
 
-    /** Stores the new files of [thing]. Returns the reason that also ends the import for the other sensors, or null. */
-    private suspend fun storeThing(thing: String, fates: Fates): NotAddedReason? {
+    /**
+     * Stores the new files of [thing], one per name in each round. A second file of a name waits until the
+     * first has its fate. If the first was stored, the second is the same or a conflict, and if it was
+     * bad, the second gets its chance. With [stop], the reason that ended the import, it only tells which
+     * files are here already. Returns the reason that also ends the import for the other sensors, or null.
+     */
+    private suspend fun storeThing(thing: String, fates: Fates, stop: NotAddedReason?): NotAddedReason? {
         val coordinator = collector.coordinator
         if (!coordinator.tryAdmit(thing)) {
             fates.rest(NotAddedReason.BUSY)
             return null
         }
         try {
-            compare(thing, fates)
-            val waiting = fates.waiting
-            if (waiting.isEmpty()) return null
-            val refused = HashMap<String, NotAddedReason>()
-            val summary = collector.collectWhole(
-                thing,
-                SOURCE,
-                waiting.values.map { Frame.File(it.size, it.key.name) },
-                onOutcome = { outcome ->
-                    val file = waiting.getValue(outcome.name)
-                    when (outcome) {
-                        is FileOutcome.Synced -> if (outcome.alreadyArchived) fates.alreadyHere(file) else fates.added(file)
-                        is FileOutcome.Removed -> fates.notAdded(file, NotAddedReason.REMOVED)
-                        // Its own bytes matched before the engine saw them, so another copy was stored meanwhile.
-                        is FileOutcome.Mismatch -> fates.notAdded(file, NotAddedReason.CONFLICT)
-                        is FileOutcome.DeviceError -> fates.notAdded(file, refused[outcome.name] ?: NotAddedReason.DAMAGED)
-                        is FileOutcome.Failed -> fates.notAdded(file, NotAddedReason.STORAGE)
-                    }
-                },
-            ) { entry, _ ->
-                currentCoroutineContext().ensureActive()
-                val file = waiting.getValue(entry.name)
-                val bytes = try {
-                    checkedBytes(file)
-                } catch (e: FileRefused) {
-                    refused[entry.name] = e.reason
-                    return@collectWhole WholeRead.Refused("the chosen file failed its check")
-                }
-                WholeRead.Bytes(bytes, file.crc32)
+            while (true) {
+                val waiting = compare(thing, fates)
+                if (stop != null) fates.rest(stop)
+                if (stop != null || waiting.isEmpty()) return null
+                storeRound(thing, waiting, fates)
             }
-            // The plan drops a file only when the archive changed after the comparison above.
-            for ((name, problem) in summary.notSaved) {
-                if (problem == FileProblem.LOCAL_CONFLICT) fates.notAdded(waiting.getValue(name), NotAddedReason.CONFLICT)
-            }
-            fates.rest(NotAddedReason.CONFLICT)
-            return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed("import stopped", e)
             val reason = if (e is InsufficientSpaceException) NotAddedReason.NO_SPACE else NotAddedReason.STORAGE
             if (reason == NotAddedReason.NO_SPACE) fates.full()
+            tellWhatIsHere(thing, fates)
             fates.rest(reason)
             return reason
         } finally {
@@ -287,23 +263,71 @@ class ArchiveImporter(
         }
     }
 
+    /** After a stop, a second copy of a stored file is still here. An archive that cannot be read says nothing more. */
+    private suspend fun tellWhatIsHere(thing: String, fates: Fates) {
+        try {
+            compare(thing, fates)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed("archive not readable", e)
+        }
+    }
+
+    /** Stores [waiting], the files by their name. Each one has its fate afterwards. */
+    private suspend fun storeRound(thing: String, waiting: Map<String, Found>, fates: Fates) {
+        val refused = HashMap<String, NotAddedReason>()
+        val summary = collector.collectWhole(
+            thing,
+            SOURCE,
+            waiting.values.map { Frame.File(it.size, it.key.name) },
+            onOutcome = { outcome ->
+                val file = waiting.getValue(outcome.name)
+                when (outcome) {
+                    is FileOutcome.Synced -> if (outcome.alreadyArchived) fates.alreadyHere(file) else fates.added(file)
+                    is FileOutcome.Removed -> fates.notAdded(file, NotAddedReason.REMOVED)
+                    // Its own bytes matched before the engine saw them, so another copy was stored meanwhile.
+                    is FileOutcome.Mismatch -> fates.notAdded(file, NotAddedReason.CONFLICT)
+                    is FileOutcome.DeviceError -> fates.notAdded(file, refused[outcome.name] ?: NotAddedReason.DAMAGED)
+                    is FileOutcome.Failed -> fates.notAdded(file, NotAddedReason.STORAGE)
+                }
+            },
+        ) { entry, _ ->
+            currentCoroutineContext().ensureActive()
+            val file = waiting.getValue(entry.name)
+            val bytes = try {
+                checkedBytes(file)
+            } catch (e: FileRefused) {
+                refused[entry.name] = e.reason
+                return@collectWhole WholeRead.Refused("the chosen file failed its check")
+            }
+            WholeRead.Bytes(bytes, file.crc32)
+        }
+        // The plan drops a file only when the archive changed after the comparison above.
+        for ((name, problem) in summary.notSaved) {
+            if (problem == FileProblem.LOCAL_CONFLICT) fates.notAdded(waiting.getValue(name), NotAddedReason.CONFLICT)
+        }
+        fates.rest(NotAddedReason.CONFLICT, waiting.values)
+    }
+
     /**
      * Sorts out what the archive holds. The plan of the collector counts an equal size as the same file, which
-     * is right for a board whose files never change. Here only the CRC-32 says so.
+     * is right for a board whose files never change. Here only the CRC-32 says so. Returns the first
+     * file of each name that is not here, by name.
      */
-    private suspend fun compare(thing: String, fates: Fates) {
+    private suspend fun compare(thing: String, fates: Fates): Map<String, Found> {
         val here = index.observeThing(thing).first().associateBy { it.name }
         val removed = collector.coordinator.pruned.forThing(thing).mapTo(HashSet()) { it.name to it.bytes }
-        for (file in fates.files) {
+        val waiting = LinkedHashMap<String, Found>()
+        for (file in fates.open()) {
             val record = here[file.key.name]
-            val first = fates.waiting[file.key.name]
             when {
                 record != null -> if (record.matches(file.size, file.crc32)) fates.alreadyHere(file) else fates.notAdded(file, NotAddedReason.CONFLICT)
-                first != null -> if (first.size == file.size && first.crc32 == file.crc32) fates.twin(file, first) else fates.notAdded(file, NotAddedReason.CONFLICT)
                 (file.key.name to file.size) in removed -> fates.notAdded(file, NotAddedReason.REMOVED)
-                else -> fates.waiting[file.key.name] = file
+                file.key.name !in waiting -> waiting[file.key.name] = file
             }
         }
+        return waiting
     }
 
     private class FileRefused(val reason: NotAddedReason) : Exception("file refused, $reason")

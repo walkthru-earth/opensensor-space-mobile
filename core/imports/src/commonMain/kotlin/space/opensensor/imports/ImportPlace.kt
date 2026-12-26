@@ -48,9 +48,8 @@ internal object ImportPlace {
                 else -> null
             }?.let { keyOf(it, hive) }
         } else {
-            // Without `thing=` only the phone's own folder says the sensor, for `benchmarks/` and `legacy-parquet/`.
-            val name = path.substringAfter('/', "")
-            if (HivePartition.of(name) is HivePartition.Other) null else keyOf(path.substringBefore('/'), name)
+            // Without `thing=` only the phone's own folder says the sensor, the one above `benchmarks/` or `legacy-parquet/`.
+            WITHOUT_THING.matchEntire(path)?.destructured?.let { (thing, name) -> keyOf(thing, name) }
         } ?: return null
         return if (DataFileName.isIgnored(key.name)) Place.Nowhere(NotAddedReason.OLD_NAME) else Place.At(key)
     }
@@ -61,22 +60,23 @@ internal object ImportPlace {
             is Origin.Sensor -> origin.thing
             is Origin.None -> return Place.Nowhere(origin.reason)
         }
+        // A folder that still has its path names the file. The file only has to agree.
+        val stated = ofPath(name)
+        if (stated is Place.Nowhere) return stated
+        if (stated is Place.At) {
+            if (stated.key.thing != owner) return Place.Nowhere(NotAddedReason.OTHER_SENSOR)
+            if (HivePartition.of(stated.key.name) !is HivePartition.Dated) return stated
+        }
+
         val first = firstRowNs(file) ?: return Place.Nowhere(NotAddedReason.NO_TIME)
         val t = Instant.fromEpochSeconds(first.floorDiv(NS_PER_S), first.mod(NS_PER_S)).toLocalDateTime(TimeZone.UTC)
         val day = "${pad(t.year, 4)}-${pad(t.month.ordinal + 1)}-${pad(t.day)}"
         val slot = pad(t.hour) + pad(t.minute / SLOT_MINUTES * SLOT_MINUTES)
 
-        // A folder that still has its path names the file, the rows only have to agree.
-        when (val stated = ofPath(name)) {
-            is Place.Nowhere -> return stated
-            is Place.At -> (HivePartition.of(stated.key.name) as? HivePartition.Dated)?.let { dated ->
-                return when {
-                    dated.thing != owner -> Place.Nowhere(NotAddedReason.OTHER_SENSOR)
-                    dated.isoDate != day || !baseOf(stated.key.name).startsWith("data_$slot") -> Place.Nowhere(NotAddedReason.OTHER_TIME)
-                    else -> stated
-                }
-            }
-            null -> Unit
+        if (stated is Place.At) {
+            val dated = HivePartition.of(stated.key.name) as HivePartition.Dated
+            val agrees = dated.isoDate == day && baseOf(stated.key.name).startsWith("data_$slot")
+            return if (agrees) stated else Place.Nowhere(NotAddedReason.OTHER_TIME)
         }
 
         val match = SINGLE.matchEntire(baseOf(name)) ?: return Place.Nowhere(if (DataFileName.isIgnored(name)) NotAddedReason.OLD_NAME else NotAddedReason.NAME_UNKNOWN)
@@ -139,6 +139,7 @@ internal object ImportPlace {
     private fun pad(value: Int, width: Int = 2): String = value.toString().padStart(width, '0')
 
     private const val THING = "thing="
+    private val WITHOUT_THING = Regex("^(?:.*/)?([^/]+)/((?:benchmarks|legacy-parquet)/.+)$")
     private const val NS_PER_S = 1_000_000_000L
     private const val SLOT_MINUTES = 15
 

@@ -80,6 +80,8 @@ internal class StoredZip private constructor(private val source: ImportSource, v
                 raw += Raw(bytes.copyOfRange(nameAt, extraAt), size, bytes.u32(at + 16), start)
                 at = end
             }
+            // A count that is too low would leave files out without a word.
+            if (at != bytes.size) damaged()
             return StoredZip(source, placed(raw, directory.start))
         }
 
@@ -105,8 +107,11 @@ internal class StoredZip private constructor(private val source: ImportSource, v
             val end = (tailSize - END downTo 0).firstOrNull { tail.u32(it) == END_SIG && it + END + tail.u16(it + 20) == tailSize } ?: damaged()
             val narrow = Triple(tail.u32(end + 16), tail.u32(end + 12), tail.u16(end + 10).toLong())
             var endAt = tailAt + end
-            val (start, size, count) = if (narrow.first == U32_MAX || narrow.second == U32_MAX || narrow.third == U16_MAX.toLong()) {
-                if (end < LOCATOR || tail.u32(end - LOCATOR) != LOCATOR_SIG) damaged()
+            val located = end >= LOCATOR && tail.u32(end - LOCATOR) == LOCATOR_SIG
+            // A zip of exactly 65535 entries has that count without a zip64 record, so the count alone proves nothing.
+            val needsWide = narrow.first == U32_MAX || narrow.second == U32_MAX
+            val (start, size, count) = if (needsWide || (located && narrow.third == U16_MAX.toLong())) {
+                if (!located) damaged()
                 endAt = tail.i64(end - LOCATOR + 8)
                 if (endAt < 0 || endAt > source.size - END64) damaged()
                 val wide = source.exactly(endAt, END64)

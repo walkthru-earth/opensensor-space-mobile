@@ -58,6 +58,13 @@ class StoredZipTest {
         assertEquals(NotAddedReason.ZIP_DAMAGED, refused(bytes))
     }
 
+    @Test
+    fun aCountThatLeavesAFileOutIsRefused() = runTest {
+        val bytes = zip()
+        for (i in listOf(14, 12)) bytes[bytes.size - i] = 2
+        assertEquals(NotAddedReason.ZIP_DAMAGED, refused(bytes))
+    }
+
     /** No changed byte may read outside the file or end in anything but a refusal. */
     @Test
     fun aWrongNumberAnywhereInTheDirectoryIsHarmless() = runTest {
