@@ -15,9 +15,12 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import kotlin.math.ceil
 
 /** The gap Material leaves between the tick and the label. */
 private val TickGap = 8.dp
@@ -56,13 +59,19 @@ fun <T> SegmentedChoice(
                     bottom = SegmentedButtonDefaults.ContentPadding.calculateBottomPadding(),
                 ),
                 label = {
-                    val line = with(LocalDensity.current) { LocalTextStyle.current.lineHeight.roundToPx() }
-                    FitText(label(option), SegmentLabel(ticked = option == selected, linePx = line))
+                    FitText(label(option), SegmentLabel(ticked = option == selected, linePx = LocalTextStyle.current.linePx(LocalDensity.current)))
                 },
             )
         }
     }
 }
+
+/**
+ * One line of this style as [FitText] draws it, where the line follows the font size. Android scales a large
+ * sp less than a small one, so the line height read as sp would be too low for the words, which then shrink.
+ */
+private fun TextStyle.linePx(density: Density): Int =
+    ceil(with(density) { fontSize.toPx() } * lineHeight.value / fontSize.value).toInt()
 
 /**
  * What Material's segment gets wrong for a label that has to shrink.
