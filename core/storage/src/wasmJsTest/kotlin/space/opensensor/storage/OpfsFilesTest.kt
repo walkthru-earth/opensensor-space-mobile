@@ -185,18 +185,24 @@ class OpfsFilesTest {
         val noteOld = "${OpfsFiles.PARTIALS}/a/note-old"
         val fresh = "${OpfsFiles.PARTIALS}/b/fresh"
         val lone = "${OpfsFiles.PARTIALS}/b/lone"
+        val bareOld = "${OpfsFiles.PARTIALS}/c/bare-old"
+        val bareFresh = "${OpfsFiles.PARTIALS}/c/bare-fresh"
         val limit: Long
         tab().run {
             put(old, byteArrayOf(1))
             start(noteOld, "$noteOld.meta", "note", keep = false).close()
             start(lone, "$lone.meta", "note", keep = false).close()
             remove(lone)
+            put(bareOld, byteArrayOf(1))
+            remove("$bareOld.meta")
             put("final/old", byteArrayOf(1))
             // Safari tells whole seconds, Chrome milliseconds. Both sides of the limit are far enough for either.
             realDelay(1_100)
             limit = Clock.System.now().toEpochMilliseconds()
             realDelay(1_100)
             put(fresh, byteArrayOf(1))
+            put(bareFresh, byteArrayOf(1))
+            remove("$bareFresh.meta")
             // The bytes came long after the note.
             start(noteOld, "$noteOld.meta", "note", keep = true).run {
                 write(0, byteArrayOf(1))
@@ -206,7 +212,7 @@ class OpfsFilesTest {
             close()
         }
         val files = tab(now = limit + OpfsFiles.STALE_PARTIAL_MS)
-        assertEquals(setOf("a/note-old", "a/note-old.meta", "b/fresh", "b/fresh.meta"), files.list(OpfsFiles.PARTIALS).keys)
+        assertEquals(setOf("a/note-old", "a/note-old.meta", "b/fresh", "b/fresh.meta", "c/bare-fresh"), files.list(OpfsFiles.PARTIALS).keys)
         assertTrue(files.exists("final/old"), "a file outside the partials is never swept")
     }
 

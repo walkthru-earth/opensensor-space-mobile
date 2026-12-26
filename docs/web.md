@@ -51,8 +51,8 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 
 Recordings are kept in the browser's Origin Private File System (OPFS), which only this site can read. No screen uses it
 yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine` and `ArchiveCollector` run over it
-unchanged. `StorageJanitor` records a file that has no record there. It does not see the partials, so the worker sweeps
-them when it opens, by the same limit.
+unchanged. `StorageJanitor` can record a file that has no record there, but the start of the web app does not run it yet. The first screen
+that uses the archive has to (#466). It does not see the partials, so the worker sweeps them when it opens, by the same limit.
 
 | Part | Does |
 | --- | --- |
@@ -75,9 +75,9 @@ them when it opens, by the same limit.
 | Case | Result |
 | --- | --- |
 | A tab closed, crashed or reloaded during a write | A partial, never a file in `archive/`. It resumes or starts again |
-| The same between the move and the record | A whole file, which `StorageJanitor` records |
+| The same between the move and the record | A whole file without a record, until the web app runs `StorageJanitor` at its start (#466) |
 | A tab that sleeps between the check and the move | `CLOSED`. Only the worker that read the partial for the check may move it, since another tab may have changed it meanwhile. The partial stays, and the next sync checks it again |
-| A partial that nothing touched for 30 days | Removed with its note when the storage opens. So is a note without a partial |
+| A partial that nothing touched for 30 days | Removed with its note when the storage opens, also when it never got one. A note without a partial goes at any age |
 | A second tab | `IN_USE`. The worker holds the Web Lock `opensensor`. It is taken with the first call that needs a file, so Discover and Settings work in every tab. After the first tab ends the next call succeeds, without a reload |
 | A page the browser freezes or keeps for the Back button | `CLOSED` for open calls and for every call until the page wakes. The lock is given back, and the next call after that opens again |
 | A page the browser discards | As a closed tab |
@@ -92,7 +92,8 @@ them when it opens, by the same limit.
 Only `FULL` is out of space (`StorageException.outOfSpace`), so no other case reads as "no space".
 
 The page gives the lock back when it closes or sleeps, not when it is idle. The database follows the same lock
-([data-model.md](data-model.md#room-schema-opensensordb), `WebDatabase`), so a page has both or neither. Never rename the lock `opensensor`. During an update two builds are open at once, and with two names
+([data-model.md](data-model.md#room-schema-opensensordb), `WebDatabase`), so another tab can never use
+one of them alone. Never rename the lock `opensensor`. During an update two builds are open at once, and with two names
 both would write.
 
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)
