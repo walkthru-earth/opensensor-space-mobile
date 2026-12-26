@@ -2,8 +2,10 @@
 :root { --ground: #f4faff; --ink: #102f48; }
 @media (prefers-color-scheme: dark) { :root { --ground: #131f2a; --ink: #eef8ff; } }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); }
+/* The line about lost files takes its height from the app, so it covers no control. */
+body { display: flex; flex-direction: column; }
 /* The map takes every gesture itself. The app allows pinch zoom on the other screens (PageZoom.kt). */
-#app { position: fixed; inset: 0; touch-action: none; }
+#app { flex: 1; min-height: 0; position: relative; touch-action: none; }
 #start {
   position: fixed; inset: 0; box-sizing: border-box; padding: 24px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
@@ -17,7 +19,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 #start:not([class]) #start-text { animation: appear 0s 3s both; }
 @keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
 #lost {
-  position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1; margin: auto; max-width: 28rem; box-sizing: border-box; padding: 8px; padding-inline-start: 16px;
+  margin: 8px; padding: 8px; padding-inline-start: 16px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: var(--ground); font: 1rem/1.4 system-ui, sans-serif; border: 1px solid currentColor; border-radius: 18px;
 }
