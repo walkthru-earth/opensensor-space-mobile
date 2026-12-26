@@ -44,6 +44,8 @@ val webVersion: Provider<String> = givenVersion.orElse("dev")
 tasks.named<ProcessResources>("wasmJsProcessResources") {
     val version = webVersion
     inputs.property("webVersion", version)
+    // The file worker of OpfsFiles.kt, as it is. It needs an address of its own, in the folder of the build.
+    from(rootProject.layout.projectDirectory.file("core/storage/worker/opfs-worker.js"))
     filesMatching("index.html") { filter { it.replace("@VERSION@", version.get()) } }
 }
 

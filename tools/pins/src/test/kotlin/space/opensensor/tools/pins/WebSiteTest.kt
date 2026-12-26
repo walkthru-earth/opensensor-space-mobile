@@ -25,7 +25,7 @@ class WebSiteTest {
     private fun build(version: String, change: File.() -> Unit = {}): File = File(temp, "files-$version-${temp.list().size}").apply {
         write("index.html", Repo.text("$resources/index.html").replace("@VERSION@", version))
         write("404.html", Repo.text("$resources/404.html"))
-        for (name in listOf("start.css", "icon.png", "opensensor.js", "574.js", words)) write(name, name)
+        for (name in listOf("start.css", "icon.png", "opensensor.js", "opfs-worker.js", "574.js", words)) write(name, name)
         write("start.js", Repo.text("$resources/start.js"))
         write(places, "PAR1 outlines PAR1")
         write(APP, "WebDiscoverPrefs of $version")

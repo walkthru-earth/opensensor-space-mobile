@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,7 +114,7 @@ class DailyParquetMemoryTest {
      * build runs untouched and only its time counts. [checks] applies to the streaming builder only, the
      * old one predates them.
      */
-    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
+    private suspend fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
         val probe = Probe()
         val ran = if (!probed || checks === RowChecks.NONE) checks else probedChecks(checks, probe)
         var writes = 0
@@ -149,7 +150,7 @@ class DailyParquetMemoryTest {
         fun toByteArray() = inner.toByteArray()
     }
 
-    private fun report(label: String, rowsPerFile: Int): Pair<Measured, Measured> {
+    private suspend fun report(label: String, rowsPerFile: Int): Pair<Measured, Measured> {
         val epochDay = 20_000L
         val files = day(epochDay, rowsPerFile)
         // Warm both up, so class loading and JIT do not land in the timing.
@@ -170,7 +171,7 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aSourceThatFillsManyHoursIsOpenedTwiceNotOncePerHour() {
+    fun aSourceThatFillsManyHoursIsOpenedTwiceNotOncePerHour() = runTest {
         // Once to time its rows, once for the hours it fills. Dropping a source after every hour
         // instead of after its last one writes the same bytes but opens it again for each hour.
         val epochDay = 20_000L
@@ -184,14 +185,14 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() {
+    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest {
         val (old, new) = report("10 s cadence", 90)
         // Measured 5.5x apart alone and 3.6x under a parallel build. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
     }
 
     @Test
-    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() {
+    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest {
         val (old, new) = report("1 s cadence", 900)
         // Measured 2.9x to 4.6x apart, the hour of 1 s columns swings with GC. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
@@ -203,7 +204,7 @@ class DailyParquetMemoryTest {
      * bound is the one of the cases without checks. The heap is probed as the check starts and ends too,
      * when the day is still held.
      */
-    private fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
+    private suspend fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
         val epochDay = 20_000L
         val files = day(epochDay, rowsPerFile)
         val old = measure(files, epochDay, streaming = false, probed = true)
@@ -223,13 +224,13 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("10 s cadence", 90)
+    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = runTest { checkedDayStaysUnderTheBound("10 s cadence", 90) }
 
     @Test
-    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("1 s cadence", 900)
+    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = runTest { checkedDayStaysUnderTheBound("1 s cadence", 900) }
 
     /** The peak in bytes while the tiers of [files] are read with the installed checks, the file at [bad] failing on close. */
-    private fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
+    private suspend fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
         val probe = Probe()
         val checks = probedChecks(RowChecks.INSTALLED, probe)
         var opens = 0
@@ -261,7 +262,7 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() {
+    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() = runTest {
         val epochDay = 20_000L
         val files = day(epochDay, 900)
         val good = tierReadPeak(files, epochDay, bad = null)

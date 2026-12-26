@@ -451,7 +451,7 @@ class ArchiveCollectorTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter {
             val writer = inner.openPartial(key, meta)
             return object : PartialWriter by writer {
-                override fun writeAt(offset: Long, payload: ByteArray) {
+                override suspend fun writeAt(offset: Long, payload: ByteArray) {
                     if (armed && written + payload.size > limit) {
                         onFull()
                         throw IllegalStateException("No space left on device")

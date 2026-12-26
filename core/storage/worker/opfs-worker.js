@@ -1,0 +1,270 @@
+// The one place that touches the files of the archive in a browser (docs/web.md, Browser storage). It only does the
+// file calls that OpfsFiles.kt asks for. Which file is whole, what resumes and what is synced is decided in Kotlin.
+//
+// It lives as long as its page needs the archive and holds an exclusive Web Lock all that time, so one tab has the
+// archive. The browser gives the lock back when the worker ends, however it ends.
+//
+// A message is { id, op, ... } and its answer { id, value } or { id, error }, where error is only the name of the
+// browser's error, never a path. Messages are answered in order, one at a time.
+'use strict';
+
+/** The folder everything lies in, and its name. */
+let root = null;
+let folder = '';
+/** The files being written, by the id of the message that started them. A handle locks its file. */
+const writers = new Map();
+let last = Promise.resolve();
+
+onmessage = ({ data }) => {
+  last = last.then(async () => {
+    try {
+      const value = await OPS[data.op](data);
+      postMessage({ id: data.id, value }, value instanceof ArrayBuffer ? [value] : []);
+    } catch (error) {
+      postMessage({ id: data.id, error: (error && error.name) || 'Error' });
+    }
+  });
+};
+
+const OPS = {
+  /** Takes the lock and opens the folder. The answer is ready, in-use or refused. */
+  async open({ name, wait }) {
+    const file = globalThis.FileSystemFileHandle && FileSystemFileHandle.prototype;
+    if (!navigator.locks || !navigator.storage || !navigator.storage.getDirectory || !file || !file.createSyncAccessHandle || !file.move) return 'refused';
+    folder = name;
+    try {
+      if (!await owns(name, wait)) return 'in-use';
+      root = await openRoot();
+    } catch (error) {
+      if (error.name === 'QuotaExceededError') throw error;
+      return 'refused';
+    }
+    return 'ready';
+  },
+
+  /** The size of a partial and the text beside it, each null when there is none. */
+  async peek({ path, meta }) {
+    release(path);
+    const [file, note] = [await fileAt(path), await fileAt(meta)];
+    return { size: file ? (await file.getFile()).size : null, text: note ? await (await note.getFile()).text() : null };
+  },
+
+  /**
+   * Opens a partial for writing, emptied unless it is kept, and writes the text beside it. The old bytes are gone from
+   * the storage before the new text is there, so no text ever vouches for bytes of another file.
+   */
+  async start({ id, path, meta, text, keep }) {
+    release(path);
+    const handle = await (await makeFile(path)).createSyncAccessHandle();
+    try {
+      if (!keep) {
+        handle.truncate(0);
+        handle.flush();
+        await writeWhole(meta, new TextEncoder().encode(text));
+      }
+    } catch (error) {
+      handle.close();
+      throw error;
+    }
+    writers.set(id, { path, handle });
+    return id;
+  },
+
+  write({ writer, offset, bytes }) {
+    writeAll(handleOf(writer), new Uint8Array(bytes), offset);
+  },
+
+  sync({ writer }) {
+    handleOf(writer).flush();
+  },
+
+  close({ writer }) {
+    const open = writers.get(writer);
+    if (open) release(open.path);
+  },
+
+  /** The bytes of a file, or null when nothing is there. */
+  async read({ path }) {
+    release(path);
+    const file = await fileAt(path);
+    if (!file) return null;
+    const handle = await file.createSyncAccessHandle();
+    try {
+      const bytes = new Uint8Array(handle.getSize());
+      let at = 0;
+      while (at < bytes.length) {
+        const count = handle.read(bytes.subarray(at), { at });
+        if (!count) throw new DOMException('', 'NotReadableError');
+        at += count;
+      }
+      return bytes.buffer;
+    } finally {
+      handle.close();
+    }
+  },
+
+  /**
+   * Moves a flushed partial to its final name in one step of the browser's own file index. move() would replace a file
+   * there, so it looks first. Nobody can come in between, since this worker owns the folder and does one thing at a time.
+   * False when something has that name already.
+   */
+  async commit({ path, to, meta }) {
+    release(path);
+    const file = await fileAt(path);
+    if (!file) throw new DOMException('', 'NotFoundError');
+    if (await isTaken(to)) return false;
+    const handle = await file.createSyncAccessHandle();
+    try {
+      handle.flush();
+    } finally {
+      handle.close();
+    }
+    const [dir, name] = await makeFolderOf(to);
+    await file.move(dir, name);
+    // The file is in the archive now, so a note that stays is no failure. The next partial writes over it.
+    await remove(meta).catch(() => {});
+    return true;
+  },
+
+  async exists({ path }) {
+    return !!await fileAt(path);
+  },
+
+  async remove({ paths }) {
+    for (const path of paths) {
+      release(path);
+      await remove(path);
+    }
+  },
+
+  /** Every file below a folder, as "<size> <path from there>". */
+  async list({ path }) {
+    const found = [];
+    const walk = async (dir, before) => {
+      for await (const [name, entry] of dir.entries()) {
+        if (entry.kind === 'directory') await walk(entry, `${before}${name}/`);
+        else found.push(`${(await entry.getFile()).size} ${before}${name}`);
+      }
+    };
+    const dir = await orNull(async () => {
+      let at = root;
+      for (const part of path.split('/')) at = await at.getDirectoryHandle(part);
+      return at;
+    });
+    if (dir) await walk(dir, '');
+    return found;
+  },
+};
+
+/** Takes the lock for the life of this worker. Waits a moment, since a page that reloads finds its old worker still ending. */
+function owns(name, wait) {
+  return new Promise((resolve, reject) => {
+    const options = wait ? { signal: AbortSignal.timeout(wait) } : { ifAvailable: true };
+    navigator.locks.request(name, options, (lock) => {
+      resolve(!!lock);
+      return lock ? new Promise(() => {}) : undefined;
+    }).catch((error) => (error.name === 'TimeoutError' || error.name === 'AbortError' ? resolve(false) : reject(error)));
+  });
+}
+
+async function openRoot() {
+  return (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true });
+}
+
+function handleOf(writer) {
+  const open = writers.get(writer);
+  if (!open) throw new DOMException('', 'InvalidStateError');
+  return open.handle;
+}
+
+/** Closes the writer of a path. One is left open when its page stopped waiting for the start. */
+function release(path) {
+  for (const [id, open] of writers) {
+    if (open.path !== path) continue;
+    writers.delete(id);
+    open.handle.close();
+  }
+}
+
+function writeAll(handle, bytes, offset) {
+  let at = 0;
+  while (at < bytes.length) {
+    const count = handle.write(bytes.subarray(at), { at: offset + at });
+    // The specification throws when the storage is full. A browser that only writes less means the same.
+    if (!count) throw new DOMException('', 'QuotaExceededError');
+    at += count;
+  }
+}
+
+async function writeWhole(path, bytes) {
+  const handle = await (await makeFile(path)).createSyncAccessHandle();
+  try {
+    handle.truncate(0);
+    writeAll(handle, bytes, 0);
+    handle.flush();
+  } finally {
+    handle.close();
+  }
+}
+
+async function orNull(find) {
+  try {
+    return await find();
+  } catch (error) {
+    if (error.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+function fileAt(path) {
+  return orNull(async () => {
+    const parts = path.split('/');
+    const name = parts.pop();
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    return dir.getFileHandle(name);
+  });
+}
+
+/** A folder in the way counts too. */
+async function isTaken(path) {
+  try {
+    return !!await fileAt(path);
+  } catch (error) {
+    if (error.name === 'TypeMismatchError') return true;
+    throw error;
+  }
+}
+
+async function makeFolderOf(path) {
+  const parts = path.split('/');
+  const name = parts.pop();
+  const make = async () => {
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+    return [dir, name];
+  };
+  try {
+    return await make();
+  } catch (error) {
+    if (error.name !== 'NotFoundError') throw error;
+    // The site's data was cleared while the page is open, and the folder with it.
+    root = await openRoot();
+    return make();
+  }
+}
+
+async function makeFile(path) {
+  const [dir, name] = await makeFolderOf(path);
+  return dir.getFileHandle(name, { create: true });
+}
+
+async function remove(path) {
+  await orNull(async () => {
+    const parts = path.split('/');
+    const name = parts.pop();
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    await dir.removeEntry(name);
+  });
+}

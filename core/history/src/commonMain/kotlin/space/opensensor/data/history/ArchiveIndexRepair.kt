@@ -58,7 +58,7 @@ class ArchiveIndexRepair(
      * that indexes to [onTemplateDigest], and its [TemplateLink] to [onTemplateLink] when no template
      * resolves that desc. Never throws, except to cancel.
      */
-    suspend fun indexed(record: ArchiveRecord, reader: () -> ByteReader, nowEpochMs: Long = this.nowEpochMs()): ArchiveRecord {
+    suspend fun indexed(record: ArchiveRecord, reader: suspend () -> ByteReader, nowEpochMs: Long = this.nowEpochMs()): ArchiveRecord {
         var footer: OpenSensorFooter? = null
         val indexed = indexRecord(record, reader, nowEpochMs) { footer = it }
         footer?.let(::unresolvedLink)?.let { link ->
@@ -86,7 +86,7 @@ class ArchiveIndexRepair(
     private fun unresolvedLink(footer: OpenSensorFooter): TemplateLink? =
         TemplateLink.of(footer)?.takeIf { templates.template(footer.dictionarySha256, footer.templateSha256) == null }
 
-    private fun indexRecord(record: ArchiveRecord, reader: () -> ByteReader, nowEpochMs: Long, seen: (OpenSensorFooter) -> Unit): ArchiveRecord = try {
+    private suspend fun indexRecord(record: ArchiveRecord, reader: suspend () -> ByteReader, nowEpochMs: Long, seen: (OpenSensorFooter) -> Unit): ArchiveRecord = try {
         val producer = producerThing(record.name)
         if (producer != null && producer != record.thing) {
             record.copy(

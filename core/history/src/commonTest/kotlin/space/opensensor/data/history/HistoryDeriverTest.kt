@@ -71,7 +71,7 @@ class HistoryDeriverTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             val bytes = ByteArrayReader(files[key] ?: throw ArchiveFileMissingException("gone"))
             if (key.name != failsOnClose) return bytes
             return object : ByteReader by bytes {

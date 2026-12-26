@@ -106,7 +106,7 @@ internal class LegacyAggregator(
 }
 
 internal object LegacyDailyParquetBuilder {
-    fun build(
+    suspend fun build(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,

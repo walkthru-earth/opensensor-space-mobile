@@ -13,7 +13,7 @@ class ExportEntry(
     val path: String,
     val modifiedEpochMs: Long,
     /** Opens the bytes. Called once per copy, never to write. */
-    val open: () -> ByteReader,
+    val open: suspend () -> ByteReader,
 ) {
     val name: String get() = path.substringAfterLast('/')
 }
@@ -144,7 +144,7 @@ object ArchiveExport {
      * is left to write, the first of those failures is thrown instead, so a zip never holds manifests
      * alone. Any other failure to open or read an entry still fails the zip.
      */
-    fun writeZip(sink: ExportSink, entries: List<ExportEntry>, checkpoint: () -> Unit = {}): Int = mappingNoSpace {
+    suspend fun writeZip(sink: ExportSink, entries: List<ExportEntry>, checkpoint: () -> Unit = {}): Int = mappingNoSpace {
         val zip = StoredZipWriter(sink, checkpoint = checkpoint)
         var skipped = 0
         var finals = 0
@@ -181,7 +181,7 @@ object ArchiveExport {
      * An upper bound of the zip [writeZip] writes for [entries]: the bytes, both headers with their
      * zip64 fields per entry, and the end records.
      */
-    fun plannedZipBytes(entries: List<ExportEntry>): Long = entries.sumOf { e ->
+    suspend fun plannedZipBytes(entries: List<ExportEntry>): Long = entries.sumOf { e ->
         val name = e.path.encodeToByteArray().size.toLong()
         // An entry whose file is gone is left out of the zip, so it adds nothing here either.
         val size = try {
@@ -199,7 +199,7 @@ object ArchiveExport {
      * is deleted on failure. On success it stays leased, and the caller releases or deletes it.
      * [checkpoint] is passed to [writeZip], and the entries it left out are [StagedFile.skipped].
      */
-    fun stageZip(space: ExportSpace, entries: List<ExportEntry>, name: String, checkpoint: () -> Unit = {}): StagedFile {
+    suspend fun stageZip(space: ExportSpace, entries: List<ExportEntry>, name: String, checkpoint: () -> Unit = {}): StagedFile {
         require(entries.isNotEmpty()) { "nothing to export" }
         val run = space.newRun()
         try {
@@ -219,7 +219,7 @@ object ArchiveExport {
      * back every day, its UTC date too. The run is deleted on failure,
      * and on success it stays leased until the caller releases or deletes it.
      */
-    fun stageCopies(space: ExportSpace, entries: List<ExportEntry>): List<StagedFile> {
+    suspend fun stageCopies(space: ExportSpace, entries: List<ExportEntry>): List<StagedFile> {
         require(entries.isNotEmpty()) { "nothing to export" }
         val run = space.newRun()
         try {

@@ -5,6 +5,7 @@ package space.opensensor.net
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.storage.copyBytesInto
 import kotlin.js.Promise
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds

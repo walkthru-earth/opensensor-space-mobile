@@ -154,7 +154,7 @@ class IosArchiveStore(
 
     override suspend fun exists(key: ArchiveKey): Boolean = withContext(io) { IosFiles.kind(finalFile(key)) == Kind.FILE }
 
-    override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
         val path = if (partial) partialFile(key) else finalFile(key)
         when (IosFiles.kind(path)) {
             Kind.FILE -> Unit
@@ -233,7 +233,7 @@ internal data class LegacyPartial(val name: String, val size: Long, val crc32: L
 private class PosixPartialWriter(private val fd: Int, override val resumeFrom: Long) : PartialWriter {
     private var closed = false
 
-    override fun writeAt(offset: Long, payload: ByteArray) {
+    override suspend fun writeAt(offset: Long, payload: ByteArray) {
         check(!closed) { "partial closed" }
         var done = 0
         while (done < payload.size) {
@@ -250,7 +250,7 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
         return lseek(fd, 0, SEEK_END)
     }
 
-    override fun sync() {
+    override suspend fun sync() {
         check(!closed) { "partial closed" }
         if (fsync(fd) != 0) throw StorageException("cannot sync archive partial (errno $errno)")
     }

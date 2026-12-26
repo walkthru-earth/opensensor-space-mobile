@@ -117,7 +117,7 @@ class LegacyReceiptImport(
         null
     }
 
-    private fun verifies(record: ArchiveRecord): Boolean {
+    private suspend fun verifies(record: ArchiveRecord): Boolean {
         val final = "$finalRoot/${record.thing}/${record.name}"
         IosFiles.checkNoLinks(final, finalRoot)
         if (IosFiles.kind(final) != Kind.FILE) return false

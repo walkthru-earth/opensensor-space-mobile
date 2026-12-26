@@ -57,7 +57,7 @@ class FilesControllerTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("exports never write the archive")
         override suspend fun discardPartial(key: ArchiveKey) = error("exports never write the archive")
         override suspend fun exists(key: ArchiveKey): Boolean = key in finals
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             check(!partial)
             reads++
             onFirstRead?.also { onFirstRead = null }?.invoke()

@@ -228,7 +228,7 @@ class FilesController(
         }
     }
 
-    private fun trackQuestion(key: ArchiveKey, gone: TrackQuestion?): TrackQuestion? = try {
+    private suspend fun trackQuestion(key: ArchiveKey, gone: TrackQuestion?): TrackQuestion? = try {
         when (ParquetFile.open(store.reader(key), key.name).use { it.metadata.footer?.mobility }) {
             OpenSensorFooter.Mobility.FIXED -> null
             OpenSensorFooter.Mobility.MOVING -> TrackQuestion.HOLDS

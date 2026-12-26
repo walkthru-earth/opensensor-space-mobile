@@ -29,12 +29,12 @@ from web_site import ADDRESS, BUILDS, MISSING, PAGE, build_of, digest_of, files_
 CANARY = b"WebDiscoverPrefs"
 # The app, Skia, the map and its text shaper. Webpack drops one without an error when it cannot resolve its address.
 WASM_FILES = 4
-NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js")
+NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js", "opfs-worker.js")
 SETTINGS = r"composeResources/space\.opensensor\.settings\.resources/files/"
 ALLOWED = re.compile(
     "|".join(
         (
-            r"start\.(js|css)|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
+            r"start\.(js|css)|opfs-worker\.js|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
             r"composeResources/[\w.]+/values[\w+-]*/strings\.\w+\.cvr",
             r"composeResources/[\w.]+/font/\w+\.ttf",
             r"composeResources/[\w.]+/drawable[\w-]*/\w+\.(xml|webp|png)",

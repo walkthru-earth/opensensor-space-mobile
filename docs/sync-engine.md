@@ -271,7 +271,7 @@ re-`OPEN` confirms `size`/`crc32` are unchanged.
 `ArchiveLayout` in `core/archive` builds every path above and decides the resume once.
 `ArchiveLayout.resumeFrom` resumes at the partial's length only when the partial exists, its meta
 decodes to the OPENED size and CRC, and it is not longer than that size. Anything else gives 0 and
-the store resets the partial. Android `FileArchive` and iOS `IosArchiveStore` only do the file I/O.
+the store resets the partial. Android `FileArchive`, iOS `IosArchiveStore` and the web's `OpfsArchiveStore` only do the file I/O.
 
 ## Lost window (`DeviceSession.read` + `SyncEngine`)
 
