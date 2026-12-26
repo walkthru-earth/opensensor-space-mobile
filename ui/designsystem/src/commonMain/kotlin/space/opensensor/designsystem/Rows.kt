@@ -79,10 +79,12 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Int = 10) {
     )
 }
 
-/** Two-column key/value line for compact stat rows, read as one element ("Battery, 80 %"). */
+/**
+ * Two-column key/value line for compact stat rows, read as one element ("Battery, 80 %"). [value] is drawn as given,
+ * since it may be a name. A caller with a number that can be below zero gives it through [drawnNumbers].
+ */
 @Composable
 fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
-    val drawn = drawnNumbers(value)
     BoxWithConstraints(modifier.fillMaxWidth().cardSemantics(mergeDescendants = true)) {
         val maxValueWidth = maxWidth * 0.55f
         Row(
@@ -98,10 +100,10 @@ fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueC
                 maxLines = TypographyLimits.StatLabelMaxLines,
             )
             FitText(
-                drawn,
+                value,
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor,
-                modifier = Modifier.widthIn(max = maxValueWidth).readsPlain(drawn),
+                modifier = Modifier.widthIn(max = maxValueWidth).readsPlain(value),
                 textAlign = TextAlign.End,
                 maxLines = TypographyLimits.StatValueMaxLines,
             )

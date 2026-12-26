@@ -86,6 +86,8 @@ class HistoryWebTest {
                         val lastDay = formatEpoch(history.state.value.window.toS - 1, TimeZone.UTC, pattern)
                         assertTrue(lastDay in shown, "$range $lastDay\n$shown")
                         assertTrue(shown.contains(getString(historyCopy.archive), ignoreCase = true), shown)
+                        // The ten days hold twelve rounds of the hourly means 10 to 29.
+                        if (range == HistoryRange.MONTH || range == HistoryRange.YEAR) assertTrue("19.5" in shown.lines(), "$range\n$shown")
                         assertEquals(emptyList(), forbidden.filter { shown.contains(it, ignoreCase = true) }, shown)
                     }
                 }

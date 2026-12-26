@@ -26,6 +26,7 @@ import space.opensensor.model.BundledCatalog
 import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A status column on the file details names what was set, on a narrow phone, and is read as one line (#350). */
 @OptIn(ExperimentalTestApi::class)
@@ -92,5 +93,28 @@ class StatusColumnTest {
         }
         assertEquals(ResolvedTextDirection.Ltr, direction(english))
         assertEquals(ResolvedTextDirection.Rtl, direction(arabic))
+    }
+
+    /** The marks keep a point south of the equator whole in Arabic. A screen reader does not get them. */
+    @Test
+    fun aPointIsDrawnWholeInsideArabic() = runComposeUiTest {
+        val nairobi = "lon 36.82000 lat -1.28600"
+        val santiago = "lon -70.66000 lat -33.45000"
+        val point = ColumnSummary("geometry", ParquetType.BYTE_ARRAY, null, 2, 0, NO_VALUE, NO_VALUE, nairobi, santiago, null, null, null)
+        var details = ""
+        var row = ""
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    details = columnDetails(point)
+                    row = rowLine(3, listOf("-5.200", nairobi, "7"))
+                    ColumnRow(point, developer = true)
+                }
+            }
+        }
+        awaitContent()
+        for (whole in listOf(nairobi, santiago)) assertTrue("\u2068$whole\u2069" in details, details)
+        assertEquals("#3  \u2068-5.200\u2069 · \u2068$nairobi\u2069 · 7", row)
+        onNodeWithText(details.replace("\u2068", "").replace("\u2069", ""), useUnmergedTree = true).assertExists()
     }
 }

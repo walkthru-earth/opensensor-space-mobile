@@ -72,4 +72,29 @@ class UnitDirectionTest {
     fun englishAddsNothingToANumberBelowZero() {
         for (text in listOf("-5 °C", "-5 to 3 °C", "-67 dBm", "-1.200e-05", "> -5")) assertEquals(text, drawnNumbers(text, LayoutDirection.Ltr))
     }
+
+    private fun arabicValue(value: String) = drawn("الأول ${drawnValue(value, LayoutDirection.Rtl)}", Bidi.DIRECTION_RIGHT_TO_LEFT)
+
+    /** South of the equator the latitude alone is below zero, and must not land beside `lon`. */
+    @Test
+    fun arabicKeepsAPointWhole() {
+        val first = "الأول".reversed()
+        for (point in listOf("lon 36.82000 lat -1.28600", "lon -70.66000 lat -33.45000", "lon -0.18700 lat 5.60370", "lon 31.23570 lat 30.04440")) {
+            assertEquals("$point $first", arabicValue(point))
+        }
+        val row = listOf("-5", "lon 36.82000 lat -1.28600", "7").joinToString(" · ") { drawnValue(it, LayoutDirection.Rtl) }
+        assertEquals("7 · lon 36.82000 lat -1.28600 · -5", drawn(row, Bidi.DIRECTION_RIGHT_TO_LEFT))
+    }
+
+    @Test
+    fun arabicKeepsAnyOtherValueWithAMinusSign() {
+        val first = "الأول".reversed()
+        for (value in listOf("-5.200", "-1.200e-05", "2026-12-05 14:15", "Lab -12", "OS-787b")) assertEquals("$value $first", arabicValue(value))
+        assertEquals("Lab -12", drawnValue("Lab -12", LayoutDirection.Ltr))
+        assertEquals("5", drawnValue("5", LayoutDirection.Rtl))
+    }
+
+    /** A name such as a Wi-Fi network is drawn as given. */
+    @Test
+    fun arabicDrawsANameWithANumberAsItIs() = assertEquals("Lab -12", drawn("Lab -12", Bidi.DIRECTION_RIGHT_TO_LEFT))
 }

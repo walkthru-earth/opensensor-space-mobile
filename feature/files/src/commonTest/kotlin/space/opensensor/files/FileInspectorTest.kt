@@ -1,5 +1,6 @@
 package space.opensensor.files
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -217,6 +218,31 @@ class FileInspectorTest {
         assertEquals(FileMetricsState.Loading, controller.state.value)
         runCurrent()
         assertIs<FileMetricsState.Loaded>(controller.state.value)
+    }
+
+    /** The first file is still being read when the second is opened. Its late result must not show under the second name. */
+    @Test
+    fun aFileStillBeingReadGivesWayToTheNextOne() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        val other = "thing=s/year=2026/month=09/day=17/data_1000.parquet"
+        val gate = CompletableDeferred<Unit>()
+        val files = Store(mapOf(ArchiveKey("s", name) to bytes, ArchiveKey("s", other) to bytes))
+        val slow = object : ArchiveStore by files {
+            override suspend fun exists(key: ArchiveKey): Boolean {
+                if (key.name == name) gate.await()
+                return files.exists(key)
+            }
+        }
+        val controller = FileMetricsController(CoroutineScope(backgroundScope.coroutineContext + io), slow, io)
+        controller.load("s", name)
+        runCurrent()
+        assertEquals(FileMetricsState.Loading, controller.state.value)
+        controller.load("s", other)
+        runCurrent()
+        assertEquals(other, assertIs<FileMetricsState.Loaded>(controller.state.value).name)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(other, assertIs<FileMetricsState.Loaded>(controller.state.value).name)
     }
 
     @Test

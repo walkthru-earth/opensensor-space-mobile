@@ -52,13 +52,15 @@ internal fun formatReading(value: Double?, column: ThingDatastream, units: UnitF
     return units.format(value!!, unit, column.decimals)
 }
 
-/** The value of [column] in [reading] with its unit as drawn ([drawnUnit]), or the words for a missing one. */
+/** The value of [column] in [reading] with its unit, both as drawn ([drawnNumbers], [drawnUnit]), or the words for a missing one. */
 @Composable
 internal fun readingText(reading: LiveReading?, column: ThingDatastream): String {
     val units = LocalTodayUnits.current
     val value = formatReading(reading?.value(column.name), column, units) ?: return notAvailableText()
     val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
-    return if (unit == null) value else "$value ${drawnUnit(unit)}"
+    // The title of a class is a name, not a number.
+    val drawn = if (column.datastream.classes.isEmpty()) drawnNumbers(value) else value
+    return if (unit == null) drawn else "$drawn ${drawnUnit(unit)}"
 }
 
 /**

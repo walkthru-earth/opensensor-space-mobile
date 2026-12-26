@@ -371,15 +371,18 @@ class FileMetricsController(
     /** The page of rows last asked for with [page]. */
     val rows: StateFlow<RowsState> = _rows.asStateFlow()
     private var loaded: Pair<String, String>? = null
+    private var loading: Job? = null
     private var paging: Job? = null
 
+    /** Describes the file [name] of [thing]. A newer file replaces one still being read. */
     fun load(thing: String, name: String) {
         if (loaded == thing to name) return
         loaded = thing to name
         _state.value = FileMetricsState.Loading
+        loading?.cancel()
         paging?.cancel()
         _rows.value = RowsState.Idle
-        scope.launch {
+        loading = scope.launch {
             _state.value = withContext(io) { FileInspector.describe(store, thing, name, templates) }
         }
     }
