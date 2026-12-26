@@ -66,7 +66,7 @@ private const val MAY_BE_SAVED = "the write may be saved"
  * - **It never makes a file** and takes only the version of this app, as another tab may have changed the file since.
  * - **It sets the connection up as Room did**, with every table marked as changed.
  * - **It keeps the triggers of every table**, from the open on. Room takes a table for watched before it makes the
- *   triggers, so when that fails or is cancelled, a list of that table would hear of no write until a reload.
+ *   triggers, so when that fails, a list of that table would hear of no write until a reload.
  */
 private class WebSqliteConnection(private val driver: WebSqliteDriver, private val file: String, private var line: WorkerLine, private var handle: Int) : SQLiteConnection {
     private var closed = false

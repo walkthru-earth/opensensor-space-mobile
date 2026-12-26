@@ -312,7 +312,7 @@ is not used, because it sends a `Long` as a JavaScript number and so rounds the 
   change table of Room. It does not create a missing file and refuses one of another version. A transaction that was
   open is rolled back and all its statements fail.
 - The connection makes Room's change triggers for every table itself and keeps them. Room notes a table as watched before
-  its triggers are there, so a list whose start failed or was left would hear of no write until a reload.
+  its triggers are there, so a list whose start failed would hear of no write until a reload.
 - A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the open lists are
   read again. A caller looks at the rows before it sends such a write again.
 - One statement returns all its rows in one message, which are then in memory twice for a moment. A screen that lists

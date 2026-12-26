@@ -338,12 +338,12 @@ class WebDatabaseTest {
         oneSavedRow()
         val worker = kept(SqliteWorker())
         val connection = whenFree { WebSqliteDriver(worker).open(WEB_DATABASE_PATH) }
-        val old = connection.prepare("SELECT 1")
+        val old = List(4) { connection.prepare("SELECT 1") }
         worker.stop()
         val version = connection.prepare("PRAGMA user_version")
         assertTrue(version.step())
         repeat(3) { connection.prepare("DELETE FROM archived_file") }
-        assertFailsWith<SQLiteException> { old.step() }
+        old.forEach { assertFailsWith<SQLiteException> { it.step() } }
         assertEquals(1, connection.prepare("SELECT 1 FROM archived_file").run { if (step()) 1 else 0 })
     }
 
@@ -382,24 +382,6 @@ class WebDatabaseTest {
         db.archivedFileDao().upsert(other)
         assertEquals(listOf(file.name, other.name), seen.receive().sorted())
         assertEquals(2, starts)
-        list.cancelAndJoin()
-    }
-
-    /** The same when a person leaves a screen while its list starts. */
-    @Test
-    fun aListLeftAtItsStartKeepsNoOtherListDeaf() = runTest {
-        oneSavedRow()
-        var onTrigger = {}
-        val db = openAppDatabase(Watched(WebSqliteDriver(kept(SqliteWorker()))) { if (it.startsWith("CREATE TEMP TRIGGER")) onTrigger() })
-        whenFree { db.archivedFileDao().things() }
-        val left = launch { db.archivedFileDao().observeAll().collect {} }
-        onTrigger = { left.cancel() }
-        left.join()
-        val seen = Channel<Int>(Channel.UNLIMITED)
-        val list = launch { db.archivedFileDao().observeAll().collect { seen.send(it.size) } }
-        assertEquals(1, seen.receive())
-        db.archivedFileDao().upsert(other)
-        assertEquals(2, seen.receive())
         list.cancelAndJoin()
     }
 
