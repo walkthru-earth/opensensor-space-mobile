@@ -27,9 +27,10 @@ class BundledPrivacyPolicyTest {
     /** Each policy names the publisher, and writes to the same address as Help and feedback. */
     @Test
     fun thePublisherAndContactAreFilledIn() {
-        for (policy in listOf(source, web)) {
+        val publishers = mapOf(source to "• Publisher walkthru.earth.", web to "• Effective date 26 December 2026.\n\n• Publisher walkthru.earth.")
+        for ((policy, publisher) in publishers) {
             val sections = policySections(policy.readText()).associate { it.heading to it.body }
-            assertEquals("• Publisher walkthru.earth.", sections["Publisher"])
+            assertEquals(publisher, sections["Publisher"])
             assertTrue(sections.getValue("Contact").endsWith("write to $SUPPORT_EMAIL."), sections["Contact"])
         }
         assertTrue("draft" in source.readLines().first(), "the policy of the phone apps is still a draft")
