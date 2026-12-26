@@ -833,8 +833,8 @@ store H3 as strings with a geometry column in one large row group. The phone doe
   phones, and Android and iOS load the same `light` and `dark`
   styles. Arabic labels on an iPhone need a dated check in `docs/status.md`.
 - **Basemap offline.** Nothing is bundled. Without network, or with "Show public sensors" off, the cells draw on the plain
-  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache`),
-  whose file is set per platform (`MapEngine.kt`). A browser has no such cache. There the basemap is read as ranges with
+  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache.kt`
+  in `src/phoneMain`), one file in the cache directory that each phone app names at start. A browser has no such cache. There the basemap is read as ranges with
   `cache: 'no-store'` (`WebMap.kt`), because Chrome holds back parallel ranges of one address while it fills its own.
 - **Ornaments.** The app draws its own attribution. No rotation or tilt, flat Web Mercator, no
   globe.

@@ -4,11 +4,15 @@ package space.opensensor.settings
 
 import androidx.compose.runtime.Composable
 
-internal actual fun phoneDetails(): PhoneDetails = browserDetails(userAgent())
+internal actual fun phoneDetails(): PhoneDetails = browserDetails(userAgent(), touchPoints())
 
-/** The browser with its main version, and the system by name alone. Browsers no longer tell its real version. */
-internal fun browserDetails(userAgent: String): PhoneDetails {
-    val system = Systems.firstOrNull { (mark, _) -> mark in userAgent }?.second ?: "unknown"
+/**
+ * The browser with its main version, and the system by name alone. Browsers no longer tell its real version.
+ * Safari on an iPad says it is a Mac when it asks for desktop sites, its default. No Mac has a touch screen.
+ */
+internal fun browserDetails(userAgent: String, touchPoints: Int): PhoneDetails {
+    val named = Systems.firstOrNull { (mark, _) -> mark in userAgent }?.second ?: "unknown"
+    val system = if (named == "macOS" && touchPoints > 1) "iPadOS" else named
     val browser = Browsers.firstNotNullOfOrNull { (mark, name) -> Regex("$mark/(\\d+)").find(userAgent)?.let { "$name ${it.groupValues[1]}" } } ?: "unknown"
     return PhoneDetails(system, browser, "Browser")
 }
@@ -24,6 +28,8 @@ internal actual fun rememberOpenMail(): (url: String, onFailed: () -> Unit) -> U
 }
 
 private fun userAgent(): String = js("navigator.userAgent")
+
+private fun touchPoints(): Int = js("navigator.maxTouchPoints || 0")
 
 /** The page stays, since a mail address hands over to another app. */
 private fun openAddress(url: String): Unit = js("{ location.href = url; }")

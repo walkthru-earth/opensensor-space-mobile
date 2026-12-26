@@ -54,7 +54,8 @@ private const val ROW_FRACTION = 0.75f
  *
  * The options are a row of equal segments, or a column with the same outline when the row would make the
  * words too small to read. All labels share one size, the one the person chose whenever it fits. Every
- * label keeps room for the tick, so a selection never moves or resizes anything.
+ * label has room for the tick, so a selection never resizes a label or a segment. The tick and its label
+ * stand in the middle together, so a selected label moves over by half of the tick.
  */
 @Composable
 fun <T> SegmentedChoice(
