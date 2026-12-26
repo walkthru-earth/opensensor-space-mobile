@@ -87,8 +87,11 @@ class LiveConfigurationTest {
         val activity = attached()
         // Android puts the phone's own list back on every change.
         LocaleList.setDefault(LocaleList.forLanguageTags("en-GB"))
+        // Runs inside super, as the screens do when they read the new configuration.
+        var seen = ""
+        activity.addOnConfigurationChangedListener { seen = LocaleList.getDefault().toLanguageTags() }
         activity.onConfigurationChanged(activity.resources.configuration)
-        assertEquals("ar,en-GB", LocaleList.getDefault().toLanguageTags())
+        assertEquals("ar,en-GB", seen)
         assertEquals(0, recreated)
     }
 

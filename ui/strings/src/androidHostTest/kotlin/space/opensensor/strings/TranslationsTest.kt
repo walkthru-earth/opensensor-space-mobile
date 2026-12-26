@@ -98,6 +98,10 @@ class TranslationsTest {
         val manifest = File(Catalogues.root, "app/src/main/AndroidManifest.xml").readText()
         assertTrue("android:localeConfig=\"@xml/locales_config\"" in manifest)
         assertTrue("android:supportsRtl=\"true\"" in manifest)
+        // The words of AndroidX in other languages would make Android pick a language the app lacks.
+        val build = File(Catalogues.root, "app/build.gradle.kts").readText()
+        val kept = Regex("""localeFilters \+= listOf\(([^)]*)\)""").find(build)?.groupValues?.get(1).orEmpty()
+        assertEquals(listed, Regex(""""([^"]+)"""").findAll(kept).map { it.groupValues[1] }.toSet())
     }
 
     @Test
