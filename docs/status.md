@@ -121,9 +121,23 @@ or browser serial port is part of this run. The files were compared with copies 
 The same client built for the browser also copied all 282 files in Chrome in 52.2 s, with the bridge in place of
 Web Serial.
 
-Not covered. Web Serial itself, a pulled cable (the port was closed in software), a file near 1 MiB, a line damaged
-by a slow reader in the middle of a session, a board that restarts during a command, and boards with a USB to
-UART bridge (Waveshare V2, CrowPanel), Windows and Linux.
+### Web Serial in Chrome, test page only
+
+2026-12-26, 11:16 to 11:20 UTC, the same client build, board and firmware, in Chrome 159 on the same Mac. A bench page
+that is not in this repository opened the port through Web Serial. A person chose the port in Chrome's own picker.
+This is not a run of the web app.
+
+| Check | Result |
+| --- | --- |
+| First sync | 322 files, 4,572,460 bytes in 58.1 s. Size, CRC-32 and `PAR1` good for every file |
+| Second sync | 0 new files |
+| Page reloaded during a transfer, then a sync | All 322 files again in 57.3 s, since the page keeps files in memory only. The sync after it had 0 new files |
+| Restart | None in 8 opens. Uptime 258,041 s before and 258,295 s after |
+| Recording during the copies | Went on, the row number rose from 25,803 to 25,826, `dropped=0` |
+
+Not covered by either run. A pulled cable, a file near 1 MiB, a line damaged by a slow reader in the middle of a
+session, a board that restarts during a command, boards with a USB to UART bridge (Waveshare V2, CrowPanel), Windows,
+Linux and other browsers. The files of the Chrome run were not compared byte by byte with the firmware tool's copies.
 
 ## Open phone runs
 
