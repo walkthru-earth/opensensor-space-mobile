@@ -31,6 +31,7 @@ Host scripts and two Gradle modules. None of them ships in an app. See
 | `ci/requirements.txt` | The pinned `pre-commit` that the hooks job of `verify.yml` installs |
 | `web_site.py` | Lays the production files of `:web` out for a static server, each build in a folder of its own, and keeps the build before with `--previous` ([web.md](../docs/web.md)). `:web:webSite` runs it |
 | `check_web_bundle.py` | Fails when that site holds the demo sensor, public readings, a source map or a file its list does not name, or misses or changed one. `--publish` also asks for a version and refuses paths of the computer that built it. Runs the two checks above and prints the sizes. `:web:checkWebBundle` in `verifyWeb` runs it |
+| `web_smoke.mjs` | Opens that site in headless Chrome without internet and fails when a screen has no words or a missing file is not said. `:web:smokeWebSite` in `verifyWeb` runs it with the Node of the build |
 | `web-test/` | The Karma settings, which also serve the Compose resources, the fixture reader and the HTTP range server that every module's browser tests share (`WebConventions.kt` in `build-logic`) |
 | `ui-test/` | The helpers of the rendered Compose tests that run on the iOS simulator and in the browser (`ComposeWebConventionPlugin` in `build-logic`) |
 | `pins/` | `:tools:pins`, tests that the version pins outside the version catalog agree (ktlint, pre-commit, the firmware commit, the vendored H3 and `h3-js`) and that the privacy policy names the hosts the code calls |

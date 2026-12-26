@@ -1,6 +1,7 @@
 // The web app (docs/web.md). Discover and Settings of the phone apps in a browser, built from the same
 // shared modules. It has no My devices, so it links no sensor, sync, archive or database module.
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
 
 plugins {
     id("opensensor.web-app")
@@ -97,4 +98,21 @@ val checkWebBundle = tasks.register<Exec>("checkWebBundle") {
     commandLine("python3", tools.file("check_web_bundle.py").asFile, site.get().asFile, "--report", report.get().asFile)
     if (givenVersion.isPresent) args("--publish")
 }
-rootProject.tasks.named { it == "verifyWeb" }.configureEach { dependsOn(checkWebBundle) }
+
+// The one check that opens the finished site. The browser tests of the module run without its files' layout.
+val smokeWebSite = tasks.register<Exec>("smokeWebSite") {
+    group = "verification"
+    description = "Opens the site of the web app in headless Chrome, without internet"
+    val node = rootProject.extensions.getByType<WasmNodeJsEnvSpec>()
+    with(node) { dependsOn(rootProject.nodeJsSetupTaskProvider) }
+    val site = layout.buildDirectory.dir("site")
+    val script = tools.file("web_smoke.mjs")
+    inputs.files(webSite).withPropertyName("site").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(script).withPropertyName("script").withPathSensitivity(PathSensitivity.RELATIVE)
+    val done = layout.buildDirectory.file("reports/smokeWebSite.txt")
+    outputs.file(done)
+    val nodePath = node.executable
+    doFirst { (this as Exec).executable = nodePath.get() }
+    args(script.asFile, site.get().asFile, done.get().asFile)
+}
+rootProject.tasks.named { it == "verifyWeb" }.configureEach { dependsOn(checkWebBundle, smokeWebSite) }

@@ -19,9 +19,18 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 - **Start.** `start.js` checks for WebAssembly garbage collection and WebGL2 before it loads anything large. Without
   them it says so in English or Arabic. A file that does not load, or an error before the first screen, shows
   Try again. After 20 seconds the page says that it is still loading and offers the same. It goes away once the
-  first screen is drawn and every string file and font asked for so far is there, because Compose shows an empty text
-  for a missing one and reports nothing. A picture holds it for 5 seconds at most. `index.html` has words and a link of its
+  first screen is drawn and `start.js` holds the strings of every screen and the fonts in memory. A picture holds it for 5
+  seconds at most. `index.html` has words and a link of its
   own for the case that `start.js` is missing.
+- **Strings.** Each screen asks for its strings when it first opens, and Compose shows an empty text for a file that does
+  not arrive and reports nothing. So `start.js` loads all of them, 97 KB in both languages, before the app opens and
+  answers the app from memory. A deploy or a lost connection cannot take them away. `checkWebBundle` fails when a build
+  has a string file that `start.js` does not name.
+- **Fonts.** One missing font does not stop the page as long as the other has the letters of the language. Cairo has them
+  all, Quicksand has no Arabic. Every file has its own address in the folder of its build, so a font is the right one or
+  missing, never another one.
+- **Other files.** The privacy policy, the notices, the place list and the map styles load when they are needed. When
+  one does not arrive the sheet closes and a line over the app says so, with Reload and Close.
 - **Map engine.** When it does not open, or takes over 20 seconds, the Discover sheet says so and offers Reload
   (`MapOpening.kt` in `:ui:map`). The phones show the message without the button, since a restart is theirs.
 - **Addresses.** `#discover` and `#settings`, so a plain server needs no rule for them and any folder works. A tab is
@@ -41,6 +50,7 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 ```bash
 ./gradlew :web:wasmJsBrowserDevelopmentRun   # with a local server
 ./gradlew :web:checkWebBundle                # the production files and their check
+./gradlew :web:smokeWebSite                  # opens them in headless Chrome
 ```
 
 The site is in `web/build/site`. Any static server can serve it, at its root or in a folder, with no header of its
@@ -65,13 +75,18 @@ a browser's cache, and it then opens the build before, which `--previous` keeps.
 | Check | `python3 tools/check_web_bundle.py <new site> --publish` |
 | Upload | All of the new site at once. The version is under Settings, About and help |
 
-`--previous` refuses a version that is already online with other files. A page left open over two deployments can miss a file it
-has not loaded yet, and then offers Reload.
+`--previous` refuses a version that is already online with other files. A page left open over two deployments keeps
+its words. It can miss another file it has not loaded yet, and then offers Reload.
 
-`checkWebBundle` is part of `verifyWeb`. It fails on the demo sensor, on a missing or changed file, on a source map and on
-any file whose name is not in the list of `check_web_bundle.py`, which keeps readings out in any format. It writes the sizes to
-`web/build/reports/checkWebBundle.txt`. CI runs it with a version. Without one, a local build keeps the paths of
-the checkout in the names of private functions, so checkouts can share the build cache (`WebConventions.kt`).
+`smokeWebSite` opens the site in a folder of a local server, in headless Chrome and without internet
+(`tools/web_smoke.mjs`). It fails when a screen has no words, when a file is asked for outside the folder of its
+build, and when a missing string file, font, map engine or `start.js` is not said. It also follows `404.html`.
+
+`checkWebBundle` and `smokeWebSite` are part of `verifyWeb`. `checkWebBundle` fails on the demo sensor, on a missing
+or changed file, on a source map and on any file whose name is not in the list of `check_web_bundle.py`, which keeps
+readings out in any format. It writes the sizes to `web/build/reports/checkWebBundle.txt`. CI runs it with a
+version. Without one, a local build keeps the paths of the checkout in the names of private functions, so checkouts
+can share the build cache (`WebConventions.kt`).
 
 ## Known limits
 
