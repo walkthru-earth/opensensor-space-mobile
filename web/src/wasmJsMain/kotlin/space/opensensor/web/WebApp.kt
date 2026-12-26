@@ -93,6 +93,7 @@ internal fun WebApp(
         withFrameNanos {}
         onReady()
     }
+    PageTheme(choices.theme)
     val database = remember { DatabaseGate(open = {}) }
     CompositionLocalProvider(LocalMapNetwork provides network, LocalUriHandler provides NewTab, LocalRippleConfiguration provides VisibleFocus) {
         OpenSensorTheme(darkTheme = choices.theme.isDark(isSystemInDarkTheme())) {
