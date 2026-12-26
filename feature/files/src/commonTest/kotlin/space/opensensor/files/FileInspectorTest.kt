@@ -87,7 +87,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPageFormatsOnlyItsOwnRowsKeyedByRowIndex() {
+    fun aPageFormatsOnlyItsOwnRowsKeyedByRowIndex() = runTest {
         val pf = ParquetFile.wrap(bytes)
         val asked = ArrayList<Int>()
         // Rows 40 until 60 straddle the first two row groups.
@@ -114,7 +114,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPageReadsOnlyTheRowGroupsItOverlaps() {
+    fun aPageReadsOnlyTheRowGroupsItOverlaps() = runTest {
         val offsets = ArrayList<Long>()
         val reader = object : ByteReader {
             private val inner = ByteArrayReader(bytes)
@@ -134,7 +134,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPagePastTheEndShowsTheLastRows() {
+    fun aPagePastTheEndShowsTheLastRows() = runTest {
         val pf = ParquetFile.wrap(bytes)
         val last = FileInspector.page(pf, from = 1_000, size = 20)
         assertEquals(130L, last.from)
@@ -220,7 +220,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aGeometryCellShowsThePointNotItsBytes() {
+    fun aGeometryCellShowsThePointNotItsBytes() = runTest {
         val cells = listOf(wkbPoint(31.2357123, 30.0444196), wkbPoint(Double.NaN, Double.NaN))
         val offsets = IntArray(cells.size + 1)
         cells.forEachIndexed { i, c -> offsets[i + 1] = offsets[i] + c.size }
