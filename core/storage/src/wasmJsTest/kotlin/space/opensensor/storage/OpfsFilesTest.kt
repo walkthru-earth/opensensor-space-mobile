@@ -135,10 +135,10 @@ class OpfsFilesTest {
     @Test
     fun aTabWhoseLockWasStolenStopsWriting() = runTest {
         val files = tab()
+        files.put("checked", byteArrayOf(1))
+        assertTrue(files.read("checked", toCommit = true)!!.isNotEmpty())
+        // Of another file, since a read closes the writer of its own.
         val writer = files.start("p", "p.meta", "note", keep = false)
-        writer.write(0, byteArrayOf(1))
-        writer.sync()
-        assertTrue(files.read("p", toCommit = true)!!.isNotEmpty())
         stealLock(folder).await<JsAny?>()
         try {
             // The word of the browser to the old worker can come a moment after the lock went.
@@ -148,7 +148,7 @@ class OpfsFilesTest {
                 realDelay(10)
             }
             assertEquals(WebStorageProblem.CLOSED, problem)
-            assertEquals(WebStorageProblem.CLOSED, problemOf { files.commit("p", "final", "p.meta") })
+            assertEquals(WebStorageProblem.CLOSED, problemOf { files.commit("checked", "final", "checked.meta") })
             assertEquals(WebStorageProblem.IN_USE, problemOf { files.open() })
         } finally {
             giveLockBack()
