@@ -23,6 +23,7 @@ import space.opensensor.net.FetchRangeEngine
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.settings.SettingsController
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.settings.openWebSettings
 import space.opensensor.uitest.inLanguage
 import space.opensensor.uitest.render
@@ -113,6 +114,24 @@ class WebAppTest {
     }
 
     @Test
+    fun thePageAroundTheAppHasTheThemeChosenInSettings() = renderTests {
+        val settings = openWebSettings("opensensor.settings.test").repository
+        try {
+            for ((choice, theme) in listOf(ThemeChoice.DARK to "dark", ThemeChoice.LIGHT to "light", ThemeChoice.SYSTEM to "")) {
+                settings.setTheme(choice)
+                render {
+                    show()
+                    await { pageTheme() == theme }
+                    assertEquals(theme, keptTheme(), "for the next start")
+                }
+            }
+        } finally {
+            settings.setTheme(ThemeChoice.SYSTEM)
+            clearTheme()
+        }
+    }
+
+    @Test
     fun aBrowserThatKeepsNothingIsSaid() = renderTests {
         for ((language, words) in mapOf("en" to "Your browser does not keep settings. They last until you close this page.", "ar" to "متصفحك لا يحتفظ بالإعدادات. تبقى حتى تغلق هذه الصفحة.")) {
             inLanguage(language) {
@@ -140,3 +159,9 @@ private fun forward(): Unit = js("history.forward()")
 private fun entries(): Int = js("history.length")
 
 private fun title(): String = js("document.title")
+
+private fun pageTheme(): String = js("document.documentElement.dataset.theme ?? ''")
+
+private fun keptTheme(): String = js("localStorage.getItem('opensensor.theme') ?? ''")
+
+private fun clearTheme(): Unit = js("{ delete document.documentElement.dataset.theme; localStorage.removeItem('opensensor.theme'); }")

@@ -1,6 +1,9 @@
 /* The page before the app draws. The colours are the light and dark background and text of BrandTokens. */
 :root { --ground: #f4faff; --ink: #102f48; }
 @media (prefers-color-scheme: dark) { :root { --ground: #131f2a; --ink: #eef8ff; } }
+/* The theme chosen in Settings (PageTheme.kt). */
+:root[data-theme=light] { --ground: #f4faff; --ink: #102f48; }
+:root[data-theme=dark] { --ground: #131f2a; --ink: #eef8ff; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); }
 /* The line about lost files takes its height from the app, so it covers no control. */
 body { display: flex; flex-direction: column; }
