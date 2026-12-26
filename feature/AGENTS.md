@@ -1,8 +1,10 @@
 # Shared screens
 
 Every module here is Compose Multiplatform for Android and iOS (`opensensor.kmp.compose-feature`).
-`shell/`, `discover/` and `settings/` also target the browser (`opensensor.kmp.compose-web`). What a browser cannot do
-is left out by the host, for example `DiscoverScreen(onAddSensor = null)`, never by a check inside the screen.
+`shell/`, `discover/`, `settings/`, `history/` and `files/` also target the browser (`opensensor.kmp.compose-web`). `:web`
+does not show the last two yet. What a browser cannot do is left out by the host, for example
+`DiscoverScreen(onAddSensor = null)`, or by a seam that gives null, such as `rememberExportPresenter`, never by a check for
+the platform inside the screen.
 Open `../docs/screens.md` for navigation and screen roles, `../docs/history-pipeline.md` for metric
 meaning and `../ui/AGENTS.md` for the design system, copy and permission rules.
 

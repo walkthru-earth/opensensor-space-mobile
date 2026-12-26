@@ -196,7 +196,7 @@ Bump `libs.versions.toml` only to versions you have verified build.
 
 `opensensor.kmp.library` gives every `:core` module and `:family:air`, and `opensensor.kmp.android-library` gives
 `:core:database`, a `wasmJs` browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
-`:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. The web app is `:web`
+`:ui` module, `:feature:discover`, `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell`. The web app is `:web`
 ([web.md](web.md)), which `web-publish.yml` puts online by hand. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
 `wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
 
@@ -638,11 +638,14 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
   release assets hold a Parquet file with an `h3_index` column, so no reading for the Discover map,
   real or made up, can ship. `tools/check_no_cells_feed.py` scans the debug and release APKs, the
   AAB of a tag, the Debug simulator app that CI offers for download and the iOS Release app the same way.
+- **Every bundled file arrives.** `:app:checkBundledFilesShipped` runs in `verify`. It fails when a file under
+  `composeResources/files/` of a shared module is missing from the merged release assets or has other bytes there.
+  The Android asset merge unzips a file that ends in `.gz` and drops that ending, so a gzip file ends in `.gzip`.
 
 ## Bundled places
 
 The offline place search ships GeoNames cities15000 (CC BY 4.0) as
-`ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz`, 34,208 places in
+`ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip`, 34,208 places in
 523,936 bytes. `uv run tools/places/make_places.py` downloads the dump and writes it again,
 byte for byte the same for the same download. `BundledPlacesTest` keeps it under 700,000 bytes.
 

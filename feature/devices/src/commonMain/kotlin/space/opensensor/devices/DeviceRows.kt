@@ -335,7 +335,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     // The whole line stays readable at large text, it wraps instead of shrinking or cutting.
-                    maxLines = Int.MAX_VALUE,
+                    sentence = true,
                     spokenText = { now -> "$spoken, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
                 )
             } else {

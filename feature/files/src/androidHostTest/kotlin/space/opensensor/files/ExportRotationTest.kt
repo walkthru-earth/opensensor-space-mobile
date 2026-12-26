@@ -74,7 +74,7 @@ class ExportRotationTest {
     private lateinit var presenter: ExportPresenter
 
     private fun ComponentActivity.showScreen() {
-        setContent { presenter = rememberScreenPresenter(controller) }
+        setContent { presenter = checkNotNull(rememberScreenPresenter(controller)) }
         settle()
     }
 

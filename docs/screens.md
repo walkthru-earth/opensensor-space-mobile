@@ -578,6 +578,7 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   document.
 - **iOS** shares through `UIActivityViewController` and saves through `UIDocumentPickerViewController`, which
   takes a finished file, so its save is staged.
+- **Browser.** `rememberExportPresenter` gives null there, so the menu and the rows offer no export.
 - **Staging.** Every share and the iOS save copy into a run directory of their own (Android `cacheDir/export`,
   iOS `tmp/opensensor-export`). A run that is staging or shown holds a lease in `ExportRuns` and is never
   swept, so a later export never removes a file an earlier one still offers. iOS removes a run once the sheet
@@ -743,7 +744,7 @@ the Smart Sync trace card from `IosSyncDiagnostics`, and reads the config on req
 ## The transport chip
 
 Today, History, Files, the file inspector, Device and Debug share one top bar, `ThingTopBar` in
-`:ui:designsystem`, with one container colour on both phones. Its subtitle row starts with
+`:ui:designsystem`, with one container colour on both phones. Its subtitle row wraps at a large font and starts with
 `TransportChip`, **Bluetooth** or **Wi-Fi LAN**, from Detailed on Today, History, Files and Device and always
 on Debug. Simple never names the pipe. On Android the single source is
 `DeviceFacade.activeTransport` (re-evaluated on every session swap *and* connection state change,

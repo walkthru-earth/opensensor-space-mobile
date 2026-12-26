@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -26,9 +29,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.designsystem.rememberBrandTypography
+import space.opensensor.model.LocalizedText
+import space.opensensor.model.Scale
+import space.opensensor.model.ScaleStep
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellStat
 import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.publicfeed.StepScale
 import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,6 +105,99 @@ class PeekFontScaleTest {
     }
 
     @Test
+    fun theTitleOfAnAreaKeepsEveryPartOnOneLine() = runComposeUiTest {
+        var strings: DiscoverStrings? = null
+        atLargeFont { ChartTitle(pm25, discoverStrings().also { strings = it }, DiscoverUiState(), trailing = "min 26.1  max 26.1") }
+        val window = "${strings!!.avg}  ${windowLabel(DiscoverUiState().window, strings!!)}"
+        for (part in listOf("µg/m³", window, "min 26.1  max 26.1")) {
+            val layout = layoutOf(part)
+            assertEquals(1, layout.lineCount, "$part is on one line")
+            assertFalse(layout.isLineEllipsized(0), "$part is ellipsized")
+        }
+        val boxes = listOf("µg/m³", window, "min 26.1  max 26.1").map { onNode(hasText(it, substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+        for (i in boxes.indices) for (j in 0 until i) assertFalse(boxes[i].overlaps(boxes[j]), "${boxes[i]} and ${boxes[j]}")
+    }
+
+    /** Between 280 and 420 dp phones, from the default font to twice its size, no part is squeezed, cut or touched by another. */
+    @Test
+    fun theTitleOfAnAreaIsNeverSqueezedAtAnyWidthOrScale() = runComposeUiTest {
+        var arabic by mutableStateOf(false)
+        var width by mutableStateOf(280)
+        var scale by mutableStateOf(1f)
+        // The Arabic catalogue's own words, checked by DiscoverLabelsLocaleTest.
+        val english = listOf("PM2.5 raw  µg/m³", "avg  Latest day", "min 12.3  max 145.6")
+        val parts = { if (arabic) ARABIC_TITLE else english }
+        setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 2f, fontScale = scale),
+                LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = arabic), reduceMotion = true) {
+                    Column(Modifier.width(width.dp).padding(horizontal = 20.dp).testTag(TITLE)) {
+                        val (title, window, note) = parts()
+                        ChartTitleLine(title, window, note)
+                    }
+                }
+            }
+        }
+        var ownLine = 0
+        var oneLine = 0
+        for (language in listOf(false, true)) {
+            for (s in listOf(1f, 1.15f, 1.3f, 1.5f, 2f)) {
+                for (w in 280..420 step 10) {
+                    arabic = language
+                    scale = s
+                    width = w
+                    awaitContent()
+                    val at = "at $w dp, scale $s, ${if (language) "ar" else "en"}"
+                    for (part in parts()) {
+                        val layout = layoutOf(part)
+                        assertEquals(1, layout.lineCount, "$part is on one line $at")
+                        assertFalse(layout.isLineEllipsized(0), "$part is ellipsized $at")
+                    }
+                    val line = onNodeWithTag(TITLE).fetchSemanticsNode().boundsInRoot
+                    val boxes = parts().map { onNode(hasText(it), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+                    for (i in boxes.indices) {
+                        for (j in 0 until i) {
+                            val (a, b) = boxes[j] to boxes[i]
+                            assertFalse(a.overlaps(b), "$a and $b $at")
+                            val gap = maxOf(b.left - a.right, a.left - b.right)
+                            if (a.bottom > b.top) assertTrue(gap >= 8 * 2f - 1f, "the parts are $gap px apart $at")
+                        }
+                    }
+                    val (title, _, note) = boxes
+                    val toStart = if (language) line.right - note.right else note.left - line.left
+                    val toEnd = if (language) note.left - line.left else line.right - note.right
+                    if (note.top >= title.bottom) {
+                        ownLine++
+                        assertEquals(0f, minOf(toStart, toEnd), 1f, "the note starts its line or ends it $at")
+                    } else {
+                        oneLine++
+                        assertEquals(0f, toEnd, 1f, "the note ends the line $at")
+                    }
+                }
+            }
+        }
+        assertTrue(ownLine > 0 && oneLine > 0, "the sweep has both layouts, $ownLine and $oneLine")
+    }
+
+    /** The step name under a measurement is a sentence. It wraps at the user's size, a label would shrink it to a third. */
+    @Test
+    fun aStepNameKeepsTheUsersFullSize() = runComposeUiTest {
+        val name = "Within interim target 3 of the World Health Organization"
+        val step = ScaleStep(null, LocalizedText(mapOf("en" to name)), "3A7CA5")
+        val steps = checkNotNull(StepScale.of("pm25", Scale("long-name", "https://example.org/scale", listOf(step), unit = "ug/m3", period = "P1D")))
+        val range = MetricRange(pm25, 26.1, min = null, max = null, domain = ChartDomain(0.0, 37.5), color = 0xFF3366CC.toInt(), steps = steps, step = 0)
+        var size = 0f
+        atLargeFont {
+            size = MaterialTheme.typography.bodySmall.fontSize.value
+            RangeRow(range, discoverStrings(), onClick = {})
+        }
+        assertEquals(size, layoutOf(name).layoutInput.style.fontSize.value, 0.01f)
+        assertWraps(name)
+    }
+
+    @Test
     fun theFirstRunActionsKeepTheirWordsWhole() = runComposeUiTest {
         atLargeFont { FirstRunCard(DiscoverUiState(firstRun = true, loading = false), discoverStrings(), onAddSensor = {}, onExplore = {}) }
         assertWhole("Add your sensor")
@@ -158,5 +258,7 @@ class PeekFontScaleTest {
 
     private companion object {
         const val PEEK = "peek"
+        const val TITLE = "title"
+        val ARABIC_TITLE = listOf("PM2.5 خام  µg/m³", "متوسط  آخر يوم", "أدنى 12.3  أعلى 145.6")
     }
 }

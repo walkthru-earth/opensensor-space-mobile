@@ -695,8 +695,8 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             counts.forEach { (label, n) ->
-                // The count and its size bin read as one element.
-                Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                // The count and its size bin read as one element. The padding keeps full rows of four digits apart.
+                Column(Modifier.semantics(mergeDescendants = true) {}.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(n?.toString() ?: notAvailableText(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }

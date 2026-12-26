@@ -112,6 +112,9 @@ class DemoSensor(
     /** The location page `GET_CONFIG 1` answers, the saved cell and mobility. Tests and `SET_CONFIG` set them. */
     @Volatile var locationCell = ""
 
+    /** The two letter country the page answers with the cell. A save is confirmed only when both read back. */
+    @Volatile var locationCountry = ""
+
     @Volatile var mobility = "fixed"
 
     @Volatile var setupV = 0
@@ -447,7 +450,7 @@ class DemoSensor(
     private fun configFlags(): Int = if (pendingPairMode != null || pendingPin != null) 1 else 0
 
     private fun locationJson(): String =
-        """{"location":{"cell":"$locationCell","resolution":8,"cell_resolution":${if (locationCell.isEmpty()) "null" else "8"},"lat":null,"lon":null,"country":""},"thing":{"mobility":"$mobility","setup_v":$setupV,"setup_ack":$setupAck}}"""
+        """{"location":{"cell":"$locationCell","resolution":8,"cell_resolution":${if (locationCell.isEmpty()) "null" else "8"},"lat":null,"lon":null,"country":"$locationCountry"},"thing":{"mobility":"$mobility","setup_v":$setupV,"setup_ack":$setupAck}}"""
 
     private fun configJson(): String {
         val effectivePin = pendingPin ?: pin
@@ -516,6 +519,7 @@ class DemoSensor(
                     logLine("LAN ${if (lanOn) "ON" else "OFF"}")
                 }
                 "location.cell" -> locationCell = v
+                "location.country" -> locationCountry = v
                 "thing.mobility" -> mobility = v
                 "thing.setup_v" -> setupV = v.toInt()
                 "thing.setup_ack" -> setupAck = v.toInt()

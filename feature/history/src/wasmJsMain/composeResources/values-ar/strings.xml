@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arabic History copy of the web app, same keys as values/strings.xml. Machine drafted, needs a
+  native review.
+-->
+<resources>
+    <string name="web_history_archive">في هذا المتصفح</string>
+    <string name="web_history_no_thing">لا توجد ملفات لهذا المستشعر بعد.</string>
+    <string name="web_info_history_track1">كل منطقة خلية H3 ذكرتها قراءات المستشعر نفسها، من الملفات المحفوظة في هذا المتصفح. لا تُحفظ أي إحداثيات.</string>
+</resources>

@@ -71,10 +71,7 @@ import space.opensensor.files.resources.fm_columns_codec
 import space.opensensor.files.resources.fm_columns_decoded
 import space.opensensor.files.resources.fm_decode_ms
 import space.opensensor.files.resources.fm_decode_time
-import space.opensensor.files.resources.fm_failed_archive_safe
-import space.opensensor.files.resources.fm_failed_missing
 import space.opensensor.files.resources.fm_failed_refused
-import space.opensensor.files.resources.fm_failed_unreadable
 import space.opensensor.files.resources.fm_file
 import space.opensensor.files.resources.fm_first
 import space.opensensor.files.resources.fm_index_footer
@@ -146,14 +143,14 @@ fun FileMetricsScreen(state: FileMetricsState, level: DetailLevel, name: String,
                 WarningNote(
                     stringResource(
                         when (state.reason) {
-                            FailReason.NOT_IN_ARCHIVE -> Res.string.fm_failed_missing
+                            FailReason.NOT_IN_ARCHIVE -> filesCopy.failedMissing
                             FailReason.READER_REFUSED -> Res.string.fm_failed_refused
-                            FailReason.UNREADABLE -> Res.string.fm_failed_unreadable
+                            FailReason.UNREADABLE -> filesCopy.failedUnreadable
                         },
                     ),
                 )
                 if (level.developer) state.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall.mono(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (state.reason != FailReason.NOT_IN_ARCHIVE) InfoNote(stringResource(Res.string.fm_failed_archive_safe))
+                if (state.reason != FailReason.NOT_IN_ARCHIVE) InfoNote(stringResource(filesCopy.failedArchiveSafe))
             }
             is FileMetricsState.Loaded -> Loaded(state, padding, level.developer, rows, onRowPage)
         }
