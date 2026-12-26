@@ -17,8 +17,8 @@ enum class IosSpaceUse(internal val key: NSURLResourceKey) {
     IMPORTANT(NSURLVolumeAvailableCapacityForImportantUsageKey),
 
     /**
-     * Data nobody asked for, such as a cache. iOS can answer less here than for [IMPORTANT], so this
-     * never decides whether something the person asked for fits.
+     * Data the person "is likely to want but does not expect to be present", and that is "non-essential
+     * and replaceable" (Apple's documentation of the key), such as a cache.
      */
     OPPORTUNISTIC(NSURLVolumeAvailableCapacityForOpportunisticUsageKey),
 }
@@ -26,12 +26,16 @@ enum class IosSpaceUse(internal val key: NSURLResourceKey) {
 /** The free space of the volumes of this phone. [read] is the system call, so a test can answer for it. */
 class IosVolumeSpace(private val read: (path: String, key: NSURLResourceKey) -> Long? = ::readCapacity) {
     /**
-     * Bytes free for [use] on the volume of [path], which need not exist yet. Without a figure for
-     * [use] it is the plain free space, and null when iOS gives neither. Null never means full.
+     * Bytes free for [use] on the volume of [path], which need not exist yet. For [IosSpaceUse.IMPORTANT]
+     * it is the larger of that figure and the plain free space, so one wrong 0 refuses nothing the person
+     * asked for. For [IosSpaceUse.OPPORTUNISTIC] the plain free space stands in only for a missing figure.
+     * Null when iOS gives neither, which never means full.
      */
     fun freeBytes(path: String, use: IosSpaceUse): Long? {
         val dir = existingAncestor(path)
-        return read(dir, use.key) ?: read(dir, NSURLVolumeAvailableCapacityKey)
+        val figure = read(dir, use.key)
+        if (use == IosSpaceUse.OPPORTUNISTIC && figure != null) return figure
+        return listOfNotNull(figure, read(dir, NSURLVolumeAvailableCapacityKey)).maxOrNull()
     }
 
     private fun existingAncestor(dir: String): String {

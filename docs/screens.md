@@ -581,8 +581,8 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   swept, so a later export never removes a file an earlier one still offers. iOS removes a run once the sheet
   closes. An Android share has no close signal, so its run goes one hour after the chooser opened, at the next
   export or the next start. A staged zip that would not fit in the free space says so before anything is
-  written. iOS measures it against its space for important usage, since the person asked for the zip
-  (`IosVolumeSpace`). When iOS gives no figure the write itself finds a full phone. Loose copies and the streamed save have no such check.
+  written. iOS refuses it only when both its space for important usage, since the person asked for the
+  zip, and the plain free space are too small (`IosVolumeSpace`). When iOS gives no figure the write itself finds a full phone. Loose copies and the streamed save have no such check.
 
 ### Device settings page
 

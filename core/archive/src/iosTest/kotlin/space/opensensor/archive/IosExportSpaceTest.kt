@@ -6,6 +6,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURLVolumeAvailableCapacityForImportantUsageKey
 import platform.Foundation.NSURLVolumeAvailableCapacityForOpportunisticUsageKey
+import platform.Foundation.NSURLVolumeAvailableCapacityKey
 import platform.Foundation.NSUUID
 import platform.posix.EIO
 import platform.posix.ENOSPC
@@ -66,19 +67,31 @@ class IosExportSpaceTest {
     /** A phone can have no space for optional data and plenty for data the person asked for, and an export is the second (#390). */
     @Test
     fun anExportIsMeasuredAgainstTheSpaceForDataThePersonAskedFor() {
-        fun free(important: Long?) = IosExportSpace(
+        fun free(important: Long?, plain: Long? = null) = IosExportSpace(
             exports,
             IosVolumeSpace { _, key ->
                 when (key) {
                     NSURLVolumeAvailableCapacityForOpportunisticUsageKey -> 0L
                     NSURLVolumeAvailableCapacityForImportantUsageKey -> important
+                    NSURLVolumeAvailableCapacityKey -> plain
                     else -> null
                 }
             },
         ).freeBytes()
         assertEquals(5_000_000_000L, free(important = 5_000_000_000L))
-        assertEquals(0L, free(important = 0L), "a full phone still says so")
+        assertEquals(5_000_000_000L, free(important = 5_000_000_000L, plain = 10L))
+        assertEquals(5_000_000_000L, free(important = 0L, plain = 5_000_000_000L), "one wrong 0 refuses nothing")
+        assertEquals(10L, free(important = 0L, plain = 10L), "a full phone still says so")
         assertEquals(null, free(important = null), "no figure is not a full phone")
+    }
+
+    /** The folder of a run is made first, so a full phone can show up there. Its own error tells it. */
+    @Test
+    fun anExportFolderThatCannotBeMadeIsAStorageError() {
+        IosFiles.mkdirs(base)
+        IosFiles.createEmpty("$base/file")
+        val failure = assertFailsWith<StorageException> { IosExportSpace("$base/file/export").newRun() }
+        assertFalse(failure.outOfSpace)
     }
 
     @Test
