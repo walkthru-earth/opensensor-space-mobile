@@ -786,33 +786,42 @@ internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, m
     }
 }
 
-/**
- * Label, unit and window over a chart, with an optional [trailing] note at the end of the line. A part
- * with no room beside the others goes to a line of its own, so none is squeezed at large text.
- */
+/** Label, unit and window over a chart, with an optional [trailing] note. */
 @Composable
 internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
+    ChartTitleLine(
+        "${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}",
+        "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
+        trailing,
+        trailingSpoken,
+    )
+}
+
+/**
+ * The [trailing] note sits at the end of the line while all three parts fit. A part with no room
+ * beside the others goes to the start of a line of its own. No part has a weight, because a flow row
+ * breaks before a weighted part only when its longest word does not fit, and squeezes it otherwise.
+ */
+@Composable
+internal fun ChartTitleLine(title: String, window: String, trailing: String?, trailingSpoken: String? = trailing) {
+    val style = MaterialTheme.typography.labelMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     // One heading for the chart below, read as label, unit, window and the trailing note.
     FlowRow(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.Bottom,
     ) {
-        FitText("${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
-            Text(
-                trailing,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing),
-            )
+        FlowRow(
+            // The least gap before the note, which SpaceBetween does not keep.
+            Modifier.padding(end = if (trailing == null) 0.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.Bottom,
+        ) {
+            FitText(title, style = MaterialTheme.typography.titleSmall)
+            Text(window, style = style, color = color)
         }
+        if (trailing != null) Text(trailing, style = style, color = color, modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing))
     }
 }
 

@@ -242,8 +242,9 @@ fun FitText(
     Text(
         text,
         // The cut is found during layout and the one line comes with the next frame. This frame would
-        // show the word split across two lines, so it draws no text (#154).
-        modifier = modifier.drawWithContent { if (composedAsCut || !cut.active) drawContent() },
+        // show the word split across two lines, so it draws no text (#154). With one line allowed there
+        // is nothing to split, and a text that changes every second would blink.
+        modifier = modifier.drawWithContent { if (composedAsCut || maxLines == 1 || !cut.active) drawContent() },
         color = color,
         autoSize = autoSize,
         fontWeight = fontWeight,

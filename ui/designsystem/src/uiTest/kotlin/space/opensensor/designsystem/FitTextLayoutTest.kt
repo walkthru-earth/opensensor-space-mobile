@@ -312,6 +312,13 @@ class FitTextLayoutTest {
         onNode(hasText("Synchronisation"), useUnmergedTree = true).assert(hasText("Synchronisation"))
     }
 
+    /** The height of what is drawn in the node tagged box, 0 when it is blank. */
+    private fun ComposeUiTest.rowsOfInk(): Int {
+        val pixels = onNodeWithTag("box").captureToImage().toPixelMap()
+        val inked = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels[x, y].luminance() < 0.5f } }
+        return if (inked.isEmpty()) 0 else inked.last() - inked.first() + 1
+    }
+
     @Test
     fun noFrameShowsACutWordOnTwoLines() = runComposeUiTest {
         mainClock.autoAdvance = false
@@ -322,14 +329,32 @@ class FitTextLayoutTest {
                 }
             }
         }
-        val rowsOfInk = (0..5).map {
-            val pixels = onNodeWithTag("box").captureToImage().toPixelMap()
-            val inked = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels[x, y].luminance() < 0.5f } }
-            mainClock.advanceTimeByFrame()
-            if (inked.isEmpty()) 0 else inked.last() - inked.first() + 1
-        }
+        val rowsOfInk = (0..5).map { rowsOfInk().also { mainClock.advanceTimeByFrame() } }
         assertTrue(rowsOfInk.last() > 0, "the cut line is drawn, $rowsOfInk")
         // The ink of one line is lower than its font size, 14 px here. Two lines are taller.
+        assertTrue(rowsOfInk.all { it <= 14 }, "a frame shows two lines, $rowsOfInk")
+    }
+
+    /** A label of one line that is too wide at its floor, such as a time that ticks, is cut in every frame and never blank. */
+    @Test
+    fun aCutLabelOfOneLineNeverBlinksWhenItsTextChanges() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var text by mutableStateOf("Synchronised 1 second ago")
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, 1f)) {
+                Box(Modifier.size(24.dp, 40.dp).background(Color.White).testTag("box")) {
+                    FitText(text, style = TextStyle(fontSize = 14.sp, color = Color.Black), maxLines = 1)
+                }
+            }
+        }
+        val rowsOfInk = (1..4).flatMap { second ->
+            text = "Synchronised $second seconds ago"
+            (0..3).map {
+                mainClock.advanceTimeByFrame()
+                rowsOfInk()
+            }
+        }
+        assertTrue(rowsOfInk.all { it > 0 }, "a frame is blank, $rowsOfInk")
         assertTrue(rowsOfInk.all { it <= 14 }, "a frame shows two lines, $rowsOfInk")
     }
 

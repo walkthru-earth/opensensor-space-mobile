@@ -279,7 +279,7 @@ The rules for a new screen or component.
    `LabelMaxLines` (2), because a 48 dp target is a minimum height and the control grows for a second
    line. A word wider than its line even at the floor keeps shrinking until it fits whole, down to
    `MinFraction` (50 percent). Only past that does the label draw on one line at 50 percent with an
-   ellipsis. The frame that finds this out draws no text, so no frame shows the word split. Its semantics keep the full text, so screen readers read all of it. The options of a
+   ellipsis. The frame that finds this out draws no text when the label may take two lines, so no frame shows the word split. Its semantics keep the full text, so screen readers read all of it. The options of a
    `SegmentedChoice` share one size, down to 75 percent of the user's size and never below that floor.
    Past it they stand one above the other in the full size. A hyphen between two
    letters or digits (OS-7500, Wi-Fi) joins one word, so no line ends on it. Body text and info sheet

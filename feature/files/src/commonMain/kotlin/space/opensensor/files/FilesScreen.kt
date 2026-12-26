@@ -586,6 +586,7 @@ internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                 if (showName) {
                     // One long word. It keeps its size and ends in an ellipsis, a fitted label would halve it first.
+                    // The end stays cut, because on iOS Compose 1.13 draws TextOverflow.MiddleEllipsis as an ellipsis at the end.
                     Text(entry.name.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium.mono(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     FitText(localTime.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1)

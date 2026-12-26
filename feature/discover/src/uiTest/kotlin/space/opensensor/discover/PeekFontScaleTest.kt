@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -115,6 +118,69 @@ class PeekFontScaleTest {
         for (i in boxes.indices) for (j in 0 until i) assertFalse(boxes[i].overlaps(boxes[j]), "${boxes[i]} and ${boxes[j]}")
     }
 
+    /** Between 280 and 420 dp phones, from the default font to twice its size, no part is squeezed, cut or touched by another. */
+    @Test
+    fun theTitleOfAnAreaIsNeverSqueezedAtAnyWidthOrScale() = runComposeUiTest {
+        var arabic by mutableStateOf(false)
+        var width by mutableStateOf(280)
+        var scale by mutableStateOf(1f)
+        // The Arabic catalogue's own words, checked by DiscoverLabelsLocaleTest.
+        val english = listOf("PM2.5 raw  µg/m³", "avg  Latest day", "min 12.3  max 145.6")
+        val parts = { if (arabic) ARABIC_TITLE else english }
+        setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 2f, fontScale = scale),
+                LocalLayoutDirection provides if (arabic) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ) {
+                OpenSensorTheme(darkTheme = false, typography = rememberBrandTypography(arabicScript = arabic), reduceMotion = true) {
+                    Column(Modifier.width(width.dp).padding(horizontal = 20.dp).testTag(TITLE)) {
+                        val (title, window, note) = parts()
+                        ChartTitleLine(title, window, note)
+                    }
+                }
+            }
+        }
+        var ownLine = 0
+        var oneLine = 0
+        for (language in listOf(false, true)) {
+            for (s in listOf(1f, 1.15f, 1.3f, 1.5f, 2f)) {
+                for (w in 280..420 step 10) {
+                    arabic = language
+                    scale = s
+                    width = w
+                    awaitContent()
+                    val at = "at $w dp, scale $s, ${if (language) "ar" else "en"}"
+                    for (part in parts()) {
+                        val layout = layoutOf(part)
+                        assertEquals(1, layout.lineCount, "$part is on one line $at")
+                        assertFalse(layout.isLineEllipsized(0), "$part is ellipsized $at")
+                    }
+                    val line = onNodeWithTag(TITLE).fetchSemanticsNode().boundsInRoot
+                    val boxes = parts().map { onNode(hasText(it), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+                    for (i in boxes.indices) {
+                        for (j in 0 until i) {
+                            val (a, b) = boxes[j] to boxes[i]
+                            assertFalse(a.overlaps(b), "$a and $b $at")
+                            val gap = maxOf(b.left - a.right, a.left - b.right)
+                            if (a.bottom > b.top) assertTrue(gap >= 8 * 2f - 1f, "the parts are $gap px apart $at")
+                        }
+                    }
+                    val (title, _, note) = boxes
+                    val toStart = if (language) line.right - note.right else note.left - line.left
+                    val toEnd = if (language) note.left - line.left else line.right - note.right
+                    if (note.top >= title.bottom) {
+                        ownLine++
+                        assertEquals(0f, minOf(toStart, toEnd), 1f, "the note starts its line or ends it $at")
+                    } else {
+                        oneLine++
+                        assertEquals(0f, toEnd, 1f, "the note ends the line $at")
+                    }
+                }
+            }
+        }
+        assertTrue(ownLine > 0 && oneLine > 0, "the sweep has both layouts, $ownLine and $oneLine")
+    }
+
     /** The step name under a measurement is a sentence. It wraps at the user's size, a label would shrink it to a third. */
     @Test
     fun aStepNameKeepsTheUsersFullSize() = runComposeUiTest {
@@ -192,5 +258,7 @@ class PeekFontScaleTest {
 
     private companion object {
         const val PEEK = "peek"
+        const val TITLE = "title"
+        val ARABIC_TITLE = listOf("PM2.5 خام  µg/m³", "متوسط  آخر يوم", "أدنى 12.3  أعلى 145.6")
     }
 }
