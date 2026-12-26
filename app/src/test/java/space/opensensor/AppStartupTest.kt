@@ -38,7 +38,7 @@ class AppStartupTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = false
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no files")
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no files")
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = emptyList()
     }

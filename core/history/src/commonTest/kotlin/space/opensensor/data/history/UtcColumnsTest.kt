@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -120,13 +121,13 @@ class UtcColumnsTest {
     }
 
     @Test
-    fun aDayOfOldNanosAndNewMicrosFilesIsWrittenInMicrosWithTheDeviceFieldIds() {
+    fun aDayOfOldNanosAndNewMicrosFilesIsWrittenInMicrosWithTheDeviceFieldIds() = runTest {
         val oldBytes = oldFixtureBytes(fixture)
         val newBytes = current(seqOffset = 1_000_000)
         val old = ParquetFile.wrap(oldBytes)
         val thing = old.metadata.footer?.thingId ?: "thing-a"
         val day = ThingDays.dayOf(ParquetIndexer.index(old, templates = CoreS3Files).firstUtcNs!!)
-        fun source(name: String, bytes: ByteArray, n: Long): DailyParquetSource {
+        suspend fun source(name: String, bytes: ByteArray, n: Long): DailyParquetSource {
             val index = ParquetIndexer.index(ParquetFile.wrap(bytes), templates = CoreS3Files)
             val record = ArchiveRecord(
                 thing, name, bytes.size.toLong(), n, "sha-$n", 1, "fixture",
@@ -187,9 +188,9 @@ class UtcColumnsTest {
 
     /** The first CoreS3 files left `clock_anchor_utc_ns` without an annotation and later ones have it. A day can hold both. */
     @Test
-    fun aDayOfBothOldAnchorLayoutsWritesOneAnchorColumnInMicros() {
+    fun aDayOfBothOldAnchorLayoutsWritesOneAnchorColumnInMicros() = runTest {
         val at = 1_789_638_155_000_000_000L
-        fun file(seq: Int, unit: TimeUnit?): ByteArray = write(
+        suspend fun file(seq: Int, unit: TimeUnit?): ByteArray = write(
             listOf(
                 ParquetWriter.Column(UtcColumns.EVENT_NS, ParquetType.INT64, timestampUtc = unit),
                 ParquetWriter.Column("clock_anchor_utc_ns", ParquetType.INT64, timestampUtc = unit),
@@ -209,7 +210,7 @@ class UtcColumnsTest {
     }
 
     @Test
-    fun aDayFileLeavesOutTheGeometryColumnAndTheGeoKey() {
+    fun aDayFileLeavesOutTheGeometryColumnAndTheGeoKey() = runTest {
         val raw = ParquetFile.wrap(current())
         val rows = raw.numRows.toInt()
         // A 21 byte little endian WKB Point per row, the cell centre a device writes beside h3_cell_id.

@@ -19,7 +19,7 @@ open class JvmStorageBudget(
     }
 
     override suspend fun reserve(cls: StorageClass, bytes: Long) {
-        if (bytes > freeBytes(cls)) throw StorageException("not enough free space")
+        if (bytes > freeBytes(cls)) throw StorageException("not enough free space", outOfSpace = true)
     }
 
     override suspend fun usage(): Map<StorageClass, Long> = withContext(io) {

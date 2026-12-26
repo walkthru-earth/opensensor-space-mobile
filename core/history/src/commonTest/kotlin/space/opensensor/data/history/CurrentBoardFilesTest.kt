@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetCodec
@@ -230,7 +231,7 @@ class CurrentBoardFilesTest {
         }
     }
 
-    private fun dailyOf(vararg files: ByteArray): ByteArray {
+    private suspend fun dailyOf(vararg files: ByteArray): ByteArray {
         val sources = files.mapIndexed { k, bytes ->
             val index = ParquetIndexer.index(ParquetFile.wrap(bytes), templates = FileTemplates.BUNDLED)
             val record = ArchiveRecord(
@@ -245,10 +246,10 @@ class CurrentBoardFilesTest {
     }
 
     @Test
-    fun aDailyFileOfTwoIntervalsWritesTheShortest() {
+    fun aDailyFileOfTwoIntervalsWritesTheShortest() = runTest {
         val fast = boardFile(coreS3Template, intervalMs = 10_000, boot = 1)
         val slow = boardFile(coreS3Template, intervalMs = 60_000, boot = 2, offsetS = 5, stepRows = 6)
-        fun interval(daily: ByteArray) = footerOf(daily)?.sampleIntervalMs
+        suspend fun interval(daily: ByteArray) = footerOf(daily)?.sampleIntervalMs
         assertEquals(60_000L, interval(dailyOf(slow)))
         for (order in listOf(arrayOf(fast, slow), arrayOf(slow, fast))) {
             val daily = dailyOf(*order)
@@ -259,7 +260,7 @@ class CurrentBoardFilesTest {
     }
 
     @Test
-    fun aBoardWithNoLocationReadsIndexesAndCompacts() {
+    fun aBoardWithNoLocationReadsIndexesAndCompacts() = runTest {
         // Firmware main 689bb61 with location unset writes h3_cell_id, location_source and geometry null in every row.
         val raw = boardFile(coreS3Template, locationUnset = true)
         val file = ParquetFile.wrap(raw)
@@ -284,7 +285,7 @@ class CurrentBoardFilesTest {
     private fun footerOf(file: ByteArray): AppDay? = AppDay.of(ParquetFile.wrap(file).metadata.keyValueMetadata)
 
     @Test
-    fun aDailyFileWritesTheAppDayKeyAndNoOpensensorKey() {
+    fun aDailyFileWritesTheAppDayKeyAndNoOpensensorKey() = runTest {
         val daily = dailyOf(boardFile(coreS3Template), boardFile(coreS3Template, boot = 2, offsetS = 5))
         val keys = ParquetFile.wrap(daily).metadata.keyValueMetadata
         assertEquals(AppDay(10_000, coreS3Template.dict, coreS3Template.key.desc), footerOf(daily))
@@ -296,7 +297,7 @@ class CurrentBoardFilesTest {
     }
 
     @Test
-    fun theThingThePurposeAndTheBootComeFromTheFooterJson() {
+    fun theThingThePurposeAndTheBootComeFromTheFooterJson() = runTest {
         val json = opensensorFooterJson(coreS3Template.dict, coreS3Template.key.desc, 10_000, thing = thing)
         val own = ParquetIndexer.index(ParquetFile.wrap(boardFile(coreS3Template, boot = 7, footer = mapOf(OpenSensorFooter.KEY to json))), templates = FileTemplates.BUNDLED)
         assertEquals("telemetry", own.purpose)
@@ -315,13 +316,13 @@ class CurrentBoardFilesTest {
     }
 
     @Test
-    fun aDailyFileOfTwoBoardsCarriesNoDigest() {
+    fun aDailyFileOfTwoBoardsCarriesNoDigest() = runTest {
         val daily = dailyOf(boardFile(coreS3Template), boardFile(waveshareTemplate, boot = 2, offsetS = 5))
         assertEquals(AppDay(sampleIntervalMs = 10_000), footerOf(daily))
     }
 
     @Test
-    fun aDailyFileOfSourcesWithoutAFooterWritesNone() {
+    fun aDailyFileOfSourcesWithoutAFooterWritesNone() = runTest {
         val daily = dailyOf(boardFile(coreS3Template, footer = emptyMap()))
         val keys = ParquetFile.wrap(daily).metadata.keyValueMetadata
         assertTrue(OpenSensorFooter.KEY !in keys && AppDay.KEY !in keys, keys.keys.toString())

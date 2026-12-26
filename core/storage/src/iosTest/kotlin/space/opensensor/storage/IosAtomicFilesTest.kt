@@ -11,6 +11,7 @@ import platform.Foundation.NSUUID
 import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfFile
 import platform.posix.EIO
+import platform.posix.ENOSPC
 import platform.posix.ENOTSUP
 import platform.posix.O_ACCMODE
 import platform.posix.O_RDONLY
@@ -62,11 +63,17 @@ class IosAtomicFilesTest : AtomicFilesContract() {
     /** The system calls, with one of them failing on demand. */
     private class FailingPosix : PosixCalls by PosixCalls.System {
         var fullFsyncErrno: Int? = null
+        var writeErrno: Int? = null
         var fsyncFails = false
         var closeFails = false
         var fullFsyncCalls = 0
         var fsyncCalls = 0
         private var lastErrno = 0
+
+        override fun write(fd: Int, bytes: ByteArray, offset: Int, count: Int): Long {
+            lastErrno = writeErrno ?: return PosixCalls.System.write(fd, bytes, offset, count)
+            return -1
+        }
 
         override fun fullFsync(fd: Int): Int {
             fullFsyncCalls++
@@ -106,6 +113,17 @@ class IosAtomicFilesTest : AtomicFilesContract() {
         assertEquals(null, read("$root/archive/a.parquet"))
         assertEquals(null, read("$root/receipt.json"))
         assertEquals(0, posix.fsyncCalls)
+    }
+
+    @Test
+    fun onlyAFullDiskIsOutOfSpace() {
+        val posix = FailingPosix()
+        val files = IosAtomicFiles("$root/tmp", posix)
+        for ((errno, full) in listOf(ENOSPC to true, EIO to false)) {
+            posix.writeErrno = errno
+            val failure = assertFailsWith<StorageException> { files.writeAtomically("$root/receipt.json", ByteArray(3), StorageClass.Durable) }
+            assertEquals(full, isOutOfSpace(failure), "errno $errno")
+        }
     }
 
     @Test

@@ -31,7 +31,7 @@ gate when a `:core` source names one. Open the doc of the module you change.
 
 Rules that hold across modules.
 
-- Every file writer goes through `AtomicFiles`. `StorageJanitor` sweeps Scratch at start, enforces
+- Every file writer goes through `AtomicFiles`, except `OpfsArchiveStore` in the browser, whose worker commits. `StorageJanitor` sweeps Scratch at start, enforces
   the derived quota and never deletes Durable data. Only the user's old format cleanup in Settings
   (`LegacyFileCleanup`) removes archive files, phone only, and leaves a `PrunedFiles` record.
 - One `DeviceCoordinator` per archive owns thing admission and tombstones, and delegates the writer
@@ -112,7 +112,9 @@ Rules that hold across modules.
   `ioDispatcher` of `:core:storage`, never on `Dispatchers.IO`, which has no browser version. A test that
   blocks a thread lives in `core/sync/src/threadedTest`, which the JVM and iOS run. In the browser
   `AtomicFiles`, `StorageTree`, `BlockStore` files and `LocalFile` live in `MemoryFiles`, so they are gone
-  when the tab closes. Only settings last (`openWebSettings`, `localStorage`). SHA-256 and gzip are
+  when the tab closes. Settings last (`openWebSettings`, `localStorage`), and so do recordings
+  (`OpfsArchiveStore` over `OpfsFiles`, [web](../docs/web.md#browser-storage)). `ArchiveStore.reader` and
+  `PartialWriter.writeAt` and `sync` suspend for it alone. The phone stores run them on the caller's thread. SHA-256 and gzip are
   the Kotlin `PortableSha256` and `PortableGzip`, which the JVM and iOS tests hold to the platform's own.
   A JavaScript error arrives as `JsException`, which is no `Exception`, so shared `catch` blocks miss it. Every
   call in `wasmJsMain` that can throw turns it into the exception type the phones throw.

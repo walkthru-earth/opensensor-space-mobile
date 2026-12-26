@@ -315,7 +315,7 @@ class HistorySeriesReader(
      * column. Null when the file cannot be opened, decoded or closed. Nothing reaches the chart or the
      * row keys until the file was read through and closed, so a damaged file leaves no partial rows.
      */
-    private fun readRaw(f: ArchiveRecord, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
+    private suspend fun readRaw(f: ArchiveRecord, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
         open(f)?.use { pf ->
             val md = pf.metadata
             fun long(name: String) = md.leaf(name)?.let { LongColumn.of(pf.readColumn(it)) }
@@ -414,7 +414,7 @@ class HistorySeriesReader(
     }
 
     /** The verified copy, or null when it is gone or the reader refuses it (History then skips and counts it). */
-    private fun open(record: ArchiveRecord): ParquetFile? = try {
+    private suspend fun open(record: ArchiveRecord): ParquetFile? = try {
         ParquetFile.open(store.reader(record.key), record.name)
     } catch (e: CancellationException) {
         throw e

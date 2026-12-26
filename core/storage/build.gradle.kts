@@ -18,3 +18,6 @@ kotlin {
         }
     }
 }
+
+// The browser tests start the file worker the web app ships (OpfsFiles).
+webTestFixtures(layout.projectDirectory.dir("worker"))

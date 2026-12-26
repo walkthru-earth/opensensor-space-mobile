@@ -1,6 +1,7 @@
 package space.opensensor.data.history
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
@@ -79,7 +80,7 @@ private class OpenSources {
 
 class DailyParquetBuilderTest {
     @Test
-    fun aCancelledSinkCancelsThePass() {
+    fun aCancelledSinkCancelsThePass() = runTest {
         val source = dailyFixture()
         val sink = object : ParquetSink {
             override fun write(bytes: ByteArray): Unit = throw CancellationException("cancelled")
@@ -90,7 +91,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aFailedDailySinkKeepsTiersWithoutTimingAgain() {
+    fun aFailedDailySinkKeepsTiersWithoutTimingAgain() = runTest {
         val fixture = dailyFixture()
         val day = dayOf(fixture)
         val expected = DayPass.run(fixture.record.thing, day, listOf(fixture), null, 0, templates = CoreS3Files).buckets
@@ -114,7 +115,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aDayOfManySourcesHoldsOneSourceOpenAtATimeAndClosesEach() {
+    fun aDayOfManySourcesHoldsOneSourceOpenAtATimeAndClosesEach() = runTest {
         val counter = OpenSources()
         val source = dailyFixture { ParquetFile.open(counter.reader(it), "raw.parquet") }
         val sources = (0 until 12).map { n -> source.copy(record = source.record.copy(name = "raw-$n.parquet")) }
@@ -130,7 +131,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aSourceThatFailsToOpenLeavesEarlierSourcesClosed() {
+    fun aSourceThatFailsToOpenLeavesEarlierSourcesClosed() = runTest {
         val counter = OpenSources()
         var calls = 0
         val source = dailyFixture { bytes ->
@@ -146,7 +147,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aSourceThatFailsToReopenForTheFileFailsTheFileButKeepsTheTiers() {
+    fun aSourceThatFailsToReopenForTheFileFailsTheFileButKeepsTheTiers() = runTest {
         val fixture = dailyFixture()
         val day = dayOf(fixture)
         val expected = DayPass.run(fixture.record.thing, day, listOf(fixture), null, 0, templates = CoreS3Files).buckets
@@ -182,10 +183,10 @@ class DailyParquetBuilderTest {
         return DailyParquetSource(record.copy(name = "hard/a.parquet")) { open(bytes) } to DailyParquetSource(record.copy(name = "hard/b.parquet")) { ParquetFile.wrap(bytes) }
     }
 
-    private fun hardTiers(sources: List<DailyParquetSource>, sink: ParquetSink? = null) = DayPass.run("thing-a", HARD_DAY, sources, sink, 0, templates = CoreS3Files)
+    private suspend fun hardTiers(sources: List<DailyParquetSource>, sink: ParquetSink? = null) = DayPass.run("thing-a", HARD_DAY, sources, sink, 0, templates = CoreS3Files)
 
     @Test
-    fun aSourceThatFailsOnCloseLeavesNoRowAndNoDuplicateKeyBehind() {
+    fun aSourceThatFailsOnCloseLeavesNoRowAndNoDuplicateKeyBehind() = runTest {
         val (bad, copy) = flaggedAndItsCopy(::failingClose)
         val expected = hardTiers(listOf(copy)).buckets
         assertTrue(expected.any { b -> RowChecks.flagsId("") in b.metrics }, "the rows raise flags")
@@ -208,7 +209,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aSourceThatFailsPartWayThroughItsRowsLeavesNoRowAndNoDuplicateKeyBehind() {
+    fun aSourceThatFailsPartWayThroughItsRowsLeavesNoRowAndNoDuplicateKeyBehind() = runTest {
         val (bad, copy) = flaggedAndItsCopy { ParquetFile.wrap(it) }
         val expected = hardTiers(listOf(copy)).buckets
         // The row loop breaks once, after 400 rows of the first file went into the tiers.
@@ -227,7 +228,7 @@ class DailyParquetBuilderTest {
      * Three files with the same rows. The first fails on close, the second reads well once and then opens
      * with [secondRead], the last is good. The day must be that of the good file after [opens] opens.
      */
-    private fun checkFailureInTheSecondRead(opens: Int, secondRead: (ByteArray) -> ParquetFile) {
+    private suspend fun checkFailureInTheSecondRead(opens: Int, secondRead: (ByteArray) -> ParquetFile) {
         AirFamily.install()
         val (record, bytes) = hardDay().first()
         var opened = 0
@@ -252,14 +253,15 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aSourceThatFirstFailsOnCloseInTheSecondReadMakesAThirdRead() = checkFailureInTheSecondRead(opens = 3 + 2 + 1, ::failingClose)
+    fun aSourceThatFirstFailsOnCloseInTheSecondReadMakesAThirdRead() = runTest { checkFailureInTheSecondRead(opens = 3 + 2 + 1, ::failingClose) }
 
     @Test
-    fun aSourceThatNoLongerOpensInTheSecondReadIsListedAndNeedsNoThirdRead() =
+    fun aSourceThatNoLongerOpensInTheSecondReadIsListedAndNeedsNoThirdRead() = runTest {
         checkFailureInTheSecondRead(opens = 3 + 2) { throw ParquetFormatException("gone") }
+    }
 
     @Test
-    fun aSourceThatChangedBetweenThePassesFailsTheFile() {
+    fun aSourceThatChangedBetweenThePassesFailsTheFile() = runTest {
         val fixture = dailyFixture()
         val other = fixtureBytes("parquet/device/v3-board-2rg-105rows.parquet")
         var calls = 0
@@ -271,14 +273,14 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun aSourceIsDecodedForTheFileOnlyWhenItsHourIsWritten() {
+    fun aSourceIsDecodedForTheFileOnlyWhenItsHourIsWritten() = runTest {
         // The first pass only times rows. The columns are read once the file is started (#98).
         val events = ArrayList<String>()
         val bytes = fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet")
         val file = ParquetFile.wrap(bytes)
         val index = ParquetIndexer.index(file, templates = CoreS3Files)
         val thing = file.metadata.footer?.thingId ?: "thing-a"
-        fun record(name: String) = ArchiveRecord(
+        suspend fun record(name: String) = ArchiveRecord(
             thing, name, bytes.size.toLong(), 1, "sha-$name", 1, "fixture", indexedAtEpochMs = 1, rows = index.rows,
             bootId = index.bootId, utcRows = index.utcRows, firstUtcNs = index.firstUtcNs, lastUtcNs = index.lastUtcNs,
         )
@@ -306,7 +308,7 @@ class DailyParquetBuilderTest {
     }
 
     @Test
-    fun rowsRepartitionAcrossMidnightWithMicrosecondPrecisionAndNoDuplicates() {
+    fun rowsRepartitionAcrossMidnightWithMicrosecondPrecisionAndNoDuplicates() = runTest {
         val fixture = dailyFixture()
         val middle = (fixture.record.firstUtcNs!! + fixture.record.lastUtcNs!!) / 2_000
         val midnight = ThingDays.dayOf(fixture.record.firstUtcNs!!) * ThingDays.DAY_NS / 1_000
@@ -335,11 +337,11 @@ class DailyParquetBuilderTest {
 
     /** On the day a board gets the firmware of decision 0008 its files store one name in two types. */
     @Test
-    fun aDayWithAnOldAndANewFileBuildsWithTheWiderTypes() {
+    fun aDayWithAnOldAndANewFileBuildsWithTheWiderTypes() = runTest {
         val path = "parquet/device/v3-board-2rg-180rows.parquet"
         val old = oldFixtureBytes(path)
         val lean = shifted(fixtureBytes(path), 3_600_000_000L)
-        fun source(name: String, bytes: ByteArray): DailyParquetSource {
+        suspend fun source(name: String, bytes: ByteArray): DailyParquetSource {
             val file = ParquetFile.wrap(bytes)
             val index = ParquetIndexer.index(file, templates = CoreS3Files)
             val record = ArchiveRecord("thing-a", name, 1, 1, name, 1, "d", indexedAtEpochMs = 1, rows = index.rows, utcRows = index.utcRows, firstUtcNs = index.firstUtcNs, lastUtcNs = index.lastUtcNs)
