@@ -15,12 +15,14 @@ import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * #98. Peak heap of one thing-day build, the streaming [DailyParquetBuilder] against the builder
  * that held every decoded column of the day ([PreStreamingDailyParquetBuilder]). The heap is probed
  * after a full GC at every source open and every sink write, so the peak is what the build keeps
  * reachable, not what it allocates on the way. A JVM measurement, the 2 GB phone is still to measure.
+ * The full GCs take 10 to 40 s a test on a Mac and longer on a CI runner, hence the longer timeout.
  */
 class DailyParquetMemoryTest {
     init {
@@ -185,14 +187,14 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest {
+    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest(timeout = 5.minutes) {
         val (old, new) = report("10 s cadence", 90)
         // Measured 5.5x apart alone and 3.6x under a parallel build. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
     }
 
     @Test
-    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest {
+    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest(timeout = 5.minutes) {
         val (old, new) = report("1 s cadence", 900)
         // Measured 2.9x to 4.6x apart, the hour of 1 s columns swings with GC. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
@@ -224,10 +226,10 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = runTest { checkedDayStaysUnderTheBound("10 s cadence", 90) }
+    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = runTest(timeout = 5.minutes) { checkedDayStaysUnderTheBound("10 s cadence", 90) }
 
     @Test
-    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = runTest { checkedDayStaysUnderTheBound("1 s cadence", 900) }
+    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = runTest(timeout = 5.minutes) { checkedDayStaysUnderTheBound("1 s cadence", 900) }
 
     /** The peak in bytes while the tiers of [files] are read with the installed checks, the file at [bad] failing on close. */
     private suspend fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
