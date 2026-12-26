@@ -1,9 +1,9 @@
 package space.opensensor.data.local.database
 
 import android.content.ContextWrapper
-import androidx.room.Room
-import androidx.room.execSQL
-import androidx.room.useWriterConnection
+import androidx.room3.Room
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import app.cash.turbine.test
 import kotlinx.coroutines.Dispatchers

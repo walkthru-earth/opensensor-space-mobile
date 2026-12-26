@@ -1,6 +1,6 @@
 package space.opensensor.data.archive
 
-import androidx.room.useWriterConnection
+import androidx.room3.useWriterConnection
 import androidx.sqlite.SQLiteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first

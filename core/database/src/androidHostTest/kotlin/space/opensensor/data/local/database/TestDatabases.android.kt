@@ -2,7 +2,7 @@ package space.opensensor.data.local.database
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
+import androidx.room3.Room
 import java.io.File
 import java.nio.file.Files
 
@@ -28,3 +28,6 @@ actual fun deleteTempDir(dir: String) {
 }
 
 actual fun writeFile(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)
+
+actual fun fixtureBytes(path: String): ByteArray =
+    File(System.getProperty("database.fixture.root") ?: error("database.fixture.root is not set"), path).readBytes()

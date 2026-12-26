@@ -2,7 +2,7 @@
 
 package space.opensensor
 
-import androidx.room.useWriterConnection
+import androidx.room3.useWriterConnection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
