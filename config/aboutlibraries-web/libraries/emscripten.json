@@ -1,0 +1,10 @@
+{
+  "uniqueId": "emscripten",
+  "artifactVersion": "4.0.7",
+  "name": "Emscripten",
+  "description": "The C runtime inside the wasm of Skiko and h3-js, with musl.",
+  "website": "https://github.com/emscripten-core/emscripten",
+  "licenses": [
+    "MIT"
+  ]
+}

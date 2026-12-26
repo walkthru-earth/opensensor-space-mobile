@@ -131,6 +131,9 @@
     <string name="discover_real_title">بيانات OpenAQ</string>
     <string name="discover_real_info">القراءات من OpenAQ، متوسطات يومية من مستشعر عام واحد أو أكثر لكل منطقة، لآخر يوم من البيانات. يحتفظ كل مزوّد بيانات برخصته الخاصة.</string>
     <!-- The feed could not be read, with Retry beside it. -->
+    <string name="discover_map_failed">تعذّر تحميل الخريطة</string>
+    <string name="discover_map_slow">ما زالت الخريطة قيد التحميل</string>
+    <string name="discover_reload">أعد التحميل</string>
     <string name="discover_load_failed">تعذّر تحميل المستشعرات العامة</string>
     <string name="discover_window_latest_day">آخر يوم</string>
     <string name="discover_window_short_latest_day">يوم</string>

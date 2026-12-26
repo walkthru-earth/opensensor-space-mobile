@@ -13,6 +13,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 | A new board or sensor with no app change | `docs/your-first-board.md` | `core/model/`, `core/protocol/`, `core/sync/`, `feature/device/` |
 | Sensor identity, location and site | `docs/device-identity.md`, `docs/device-location.md` | `feature/device/`, `ui/map/`, `data/DeviceLinkOwner.kt` |
 | iOS app, simulator and iPhone builds | `docs/ios.md`, `ios/AGENTS.md` | `ios/`, `core/` |
+| Web app, its page, checks and production files | `docs/web.md` | `web/` |
 | Modules, layers and dependencies | `docs/architecture.md`, `core/AGENTS.md` | `core/`, `family/`, `app/` |
 | BLE, LAN, sync, pairing, background work | `docs/transports.md`, `docs/sync-engine.md`, `docs/background-sync.md`, `app/src/main/java/space/opensensor/data/AGENTS.md` | `core/sync/`, `data/`, `ios/` |
 | Files over the USB serial console | `docs/transports.md` | `core/usb/` |
@@ -86,7 +87,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   `:feature:settings` and `:feature:shell` also target the browser (`opensensor.kmp.compose-web`). A sensor family (`:family:air`) holds its own science and plugs in through
   `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
-  `:ios:shared` is iOS only. Common code cannot import `java.*`. Platform
+  `:ios:shared` is iOS only, `:web` browser only. Common code cannot import `java.*`. Platform
   source sets may depend on common code, never the reverse.
   Transport and storage work stays out of composables. Sensor semantics come
   from the board template and the metrics built from it (`Metrics.of`), never fabricated defaults.
@@ -123,7 +124,7 @@ sets one up) and run `./gradlew --no-daemon verify` before a commit. It runs lin
 public readings. On a Mac with Xcode it also runs `verifyIos`, the iOS simulator tests, iOS metadata
 compiles and framework link. A new module joins through its convention plugin and needs no list edit.
 
-`./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome. `verify` leaves it out, so run
+`./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome and checks the production files of `:web`. `verify` leaves it out, so run
 it too when a change touches `:core`, `:family:air` or a UI module with a browser target. It needs Chrome, or `CHROME_BIN`.
 
 The app has no instrumented tests. The pre-commit hook checks hygiene, secrets and ktlint, and the
@@ -131,7 +132,7 @@ pre-push hook runs `verify`. Phone behavior requires a phone run and dated evide
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
 "iOS native validation" job and `verifyWeb` in the "./gradlew verifyWeb" job. A change that only touches `docs/**` or Markdown starts no run
-and no pre-push `verify`. `docs/privacy-policy.md` and files under `composeResources/` start both (`paths` in
+and no pre-push `verify`. The two privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
 `verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator
 tests (`ios-swift-tests.yml`) run nightly and by hand, never on a pull request.

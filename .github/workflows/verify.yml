@@ -18,9 +18,9 @@ name: verify
 on:
   push:
     branches: [main]
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   pull_request:
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   workflow_dispatch:
 
 permissions:
@@ -191,7 +191,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # With a version, so the web app is built and checked as one to publish.
       - run: ./gradlew --no-daemon verifyWeb
+        env:
+          OPENSENSOR_VERSION_NAME: 0.0.0-ci
       - name: Upload browser test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

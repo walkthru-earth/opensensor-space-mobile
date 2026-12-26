@@ -18,7 +18,7 @@ checkLibraryNotices(
     },
     // The release AARs and jars of the index.txt lines with from= folders, to compare notices.
     noticeArchives("releaseRuntimeClasspath", "aar", "jar"),
-    ios = false,
+    gate = "verify",
 )
 
 // Google Play takes an app bundle, so building one needs the published privacy policy address. The

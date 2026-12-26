@@ -19,9 +19,9 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
 /**
- * The licence rules for the library list both apps show under Settings, *About and help*, *Third-party
+ * The licence rules for the library list the apps show under Settings, *About and help*, *Third-party
  * notices*. The AboutLibraries Gradle plugin writes the list from the resolved runtime dependencies
- * of `:app` (Android) and `:ios:shared` (the iOS framework) at build time, and its strict mode fails
+ * of `:app` (Android), `:ios:shared` (the iOS framework) and `:web` at build time, and its strict mode fails
  * the build for a dependency with no licence or with one outside these lists
  * (docs/build-and-release.md, "Third-party notices").
  */
@@ -52,11 +52,12 @@ object LibraryNotices {
      * their binaries carry code under other licences: MapLibre Native FFI links MapLibre Native, its
      * Rust crates and the Rust standard library, Skiko links Skia and its third-party libraries
      * into the iOS app, and OkHttp's Android artifact ships the Public Suffix List (MPL-2.0) as an
-     * asset. The list names that artifact by its root id, `com.squareup.okhttp3:okhttp`.
+     * asset. The list names that artifact by its root id, `com.squareup.okhttp3:okhttp`. In the web app
+     * h3-js has a NOTICE file and Emscripten brings musl.
      */
-    val ALWAYS_NEEDS_NOTICE: Set<String> = setOf("org.maplibre.nativeffi", "org.jetbrains.skiko", "com.squareup.okhttp3:okhttp")
+    val ALWAYS_NEEDS_NOTICE: Set<String> = setOf("org.maplibre.nativeffi", "org.jetbrains.skiko", "com.squareup.okhttp3:okhttp", "h3-js", "emscripten")
 
-    /** The folder of the per project notices, read by both apps and by [CheckLibraryNotices]. */
+    /** The folder of the per project notices, read by the apps and by [CheckLibraryNotices]. */
     const val NOTICES_DIR: String = "feature/settings/src/commonMain/composeResources/files/notices/libraries"
 }
 
@@ -103,10 +104,10 @@ fun Project.noticeArchives(configuration: String, vararg artifactTypes: String?)
 
 /**
  * Registers `checkLibraryNotices` for the generated library lists [lists] (the tasks that write
- * them are their producers) and the library [archives] of [noticeArchives], and adds it to the host
- * gate (`verify`) or, with [ios], to the iOS gate (`verifyIos`).
+ * them are their producers) and the library [archives] of [noticeArchives], and adds it to [gate], `verify`,
+ * `verifyIos` or `verifyWeb`.
  */
-fun Project.checkLibraryNotices(lists: Any, archives: FileCollection, ios: Boolean) {
+fun Project.checkLibraryNotices(lists: Any, archives: FileCollection, gate: String) {
     val check = tasks.register("checkLibraryNotices", CheckLibraryNotices::class.java) {
         group = "verification"
         description = "Checks that every library of the generated third-party lists has a licence and its own notice"
@@ -115,7 +116,7 @@ fun Project.checkLibraryNotices(lists: Any, archives: FileCollection, ios: Boole
         notices.set(rootProject.layout.projectDirectory.dir(LibraryNotices.NOTICES_DIR))
         report.set(layout.buildDirectory.file("reports/libraryNotices/checkLibraryNotices.txt"))
     }
-    addToGate(if (ios) Gates.IOS else Gates.HOST, check.name)
+    addToGate(gate, check.name)
 }
 
 /**

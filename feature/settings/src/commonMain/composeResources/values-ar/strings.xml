@@ -104,6 +104,8 @@
     <string name="settings_privacy_copy">لم تُفتح صفحة الويب، لذا هذه هي النسخة الموجودة في التطبيق. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
     <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
+    <!-- Under Privacy policy or Third-party notices when its text could not be read. -->
+    <string name="settings_text_failed">تعذّر فتح النص</string>
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>
     <string name="settings_notices_body">الرخص والإشعارات المذكورة أدناه، للمكتبات والخطوط وبيانات الخرائط التي بُني بها هذا التطبيق. اضغط على عنوان لقراءته. النصوص باللغة الإنجليزية.</string>
     <string name="settings_notices_font">خط %1$s، رخصة SIL للخطوط المفتوحة 1.1</string>

@@ -205,7 +205,7 @@ phone, and there is always one copy of it.
 | Android 12 | The `language` setting of the app | The list in Settings. The activity is recreated. An update to Android 13 hands the value to the system once |
 | iOS | The per-app language of iOS | The row opens the app's page in the Settings app (`UIPrefersShowingLanguageSettings` shows Language there with one preferred language too, [WWDC24 session 10185](https://developer.apple.com/videos/play/wwdc2024/10185/)). iOS restarts the app, and the row says so |
 
-In a browser the page follows the browser's own language, so `SettingsScreen` gets no `LanguageControl` and shows no Language row.
+In a browser the page follows the browser's own language, so `SettingsScreen` gets no `LanguageControl` and shows no Language row. [web.md](web.md) describes the web app.
 
 The choice covers every shared screen, direction, dates, country names, Android notifications and
 messages. It does not cover what the system draws. On both platforms permission prompts and other

@@ -46,6 +46,7 @@ flowchart TB
   FE[":feature:*<br/>shell, discover, devices, today, history, files, device, setup, settings, debug"]
   APP[":app (Android)<br/>Hilt, WorkManager, Android adapters, screen hosts"]
   IS[":ios:shared (iOS only)<br/>AppRoot, bridges, static OpenSensorShared framework"]
+  WEB[":web<br/>the web app, browser only"]
   IOS["ios/App (Xcode and Swift)<br/>Core Bluetooth, sockets, Bonjour, Keychain, background tasks"]
   MO --> UN
   DM --> SY & MO
@@ -76,9 +77,10 @@ flowchart TB
   APP --> FE & DB & HI & TP & MO & PQ & PR & PF & SE & ST & SY & TH & UN & AQ & FR & DS & MP & PM
   IS --> FE & AR & DB & HI & TP & PR & SE & SY & TH & UN & AQ & FR & DS & MP & PM & STR
   IOS --> IS
+  WEB --> FE & DS & MP & STR & MO & NT & PF & SE & ST & UN & AQ
 ```
 
-Each feature module takes only what its screen needs. All but `:feature:setup` also take `:ui:strings`,
+Of the features `:web` takes `:feature:discover`, `:feature:settings` and `:feature:shell` alone. Each feature module takes only what its screen needs. All but `:feature:setup` also take `:ui:strings`,
 and `:feature:discover` also takes `:core:sync`.
 
 | Feature module | Depends on |
@@ -133,7 +135,7 @@ kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:par
 separate Android and iOS artifacts. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
 `java.util.zip`, `com.uber:h3`, OkHttp), `src/iosMain` (`pread`, system zlib, H3 C
 cinterop, `NSURLSession`) and `src/wasmJsMain` (files in memory, `h3-js`, `fetch`, `localStorage`).
-No web app module exists yet.
+`:web` is the web app, a browser only module with the screens a browser can use ([web.md](web.md)).
 Tests live in `src/commonTest` (JVM, iOS simulator and browser) or `src/jvmTest` / `src/iosTest` / `src/wasmJsTest`. Calendar
 windows use kotlinx-datetime. Android passes its `ZoneId` through `toKotlinTimeZone()`.
 
@@ -156,7 +158,7 @@ Screens that take Back first use `NavigationBackHandler`, never `BackHandler`.
 ## Build conventions (`build-logic/`)
 
 `settings.gradle.kts` includes `build-logic/` through `pluginManagement { includeBuild(...) }`.
-It holds seven convention plugins, so a new module is one `plugins {}` line. SDK levels and the
+It holds eight convention plugins, so a new module is one `plugins {}` line. SDK levels and the
 bytecode target come from `OpenSensorConventions.kt`.
 
 | Plugin | Applied by | Sets |
@@ -166,6 +168,7 @@ bytecode target come from `OpenSensorConventions.kt`.
 | `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
 | `opensensor.kmp.compose-web` | every `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`, after `compose-feature` | the `wasmJs` browser target, and `src/uiTest`, the rendered Compose tests that run on the iOS simulator and in the browser. A module asks for it, because the screens that pair, sync or keep files have no browser version. Adds `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
+| `opensensor.web-app` | `:web` | the `wasmJs` browser target as a program with the script `opensensor.js` and no source maps, the same Compose setup as `compose-feature`, the helpers of `tools/ui-test` in `wasmJsTest`. Adds `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.jvm.library` | `:tools:history-benchmark`, `:tools:pins` | Kotlin/JVM with Java and Kotlin bytecode 17, `kotlin-test` for tests. Adds `compileKotlin` and `test` to `verify` |
 | `opensensor.android.application` | `:app` | AGP's application plugin with the SDK levels and Java and Kotlin bytecode 17 |
 

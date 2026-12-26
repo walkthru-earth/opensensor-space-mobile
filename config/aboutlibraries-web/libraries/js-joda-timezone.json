@@ -1,0 +1,10 @@
+{
+  "uniqueId": "@js-joda/timezone",
+  "artifactVersion": "2.23.0",
+  "name": "js-joda timezone",
+  "description": "The named time zones of kotlinx-datetime in the browser.",
+  "website": "https://github.com/js-joda/js-joda",
+  "licenses": [
+    "BSD-3-Clause"
+  ]
+}

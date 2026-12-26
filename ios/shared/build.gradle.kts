@@ -29,7 +29,7 @@ compose.resources {
 checkLibraryNotices(
     files(iosLibraryDir.map { it.file("files/aboutlibraries.json") }).builtBy("exportLibraryDefinitions"),
     noticeArchives("iosArm64CompileKlibraries", null),
-    ios = true,
+    gate = "verifyIos",
 )
 
 // The debug demo sensor (#310) is in the framework of the Xcode Debug configuration only. Xcode's

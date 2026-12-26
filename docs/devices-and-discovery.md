@@ -250,7 +250,9 @@ an info button.
   and the window reads, cancels a read in flight and makes no request. The sheet says "Public
   sensors are off, so the map uses no internet" with a "Turn on public sensors" button that saves the
   switch on (`turnOnPublicSensors`). A failed read shows "Could not load public sensors" with Retry
-  (`retry`). Both come ahead of the first-run card. A feed that answers with nothing published, or a
+  (`retry`). Both come ahead of the first-run card. Readings load for the area in view, so when the map engine did not
+  open (`mapEngineFailed`) the sheet says "Could not load the map" ahead of everything else, in the browser
+  with Reload. A feed that answers with nothing published, or a
   view with no cells, says "No public data in this area yet", with the countries the data covers under
   it, as in "Data covers Ghana, Egypt". The countries come from the feed's cells of the last 7
   days that the view's own read left in memory (`PublicFeed.heldCells`) and the country outlines

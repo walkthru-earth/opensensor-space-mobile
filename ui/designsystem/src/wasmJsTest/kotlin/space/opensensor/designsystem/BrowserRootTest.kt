@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
 package space.opensensor.designsystem
 
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,6 +86,30 @@ class BrowserRootTest {
         }
     }
 
+    /** Neither font has the marks [rangeText] puts around each end, and the browser gets no other font. One direction, since a mark also changes the order. */
+    @Test
+    fun theMarksOfARangeDrawNothing() = renderTests {
+        for (language in listOf("en-US", "ar-EG")) {
+            inLanguage(language) {
+                render {
+                    setContent {
+                        BrowserRoot {
+                            val family = if (preferredLanguage() == "ar") cairoFontFamily() else quicksandFontFamily()
+                            Column {
+                                for ((tag, text) in listOf("plain" to "5\u00A0Dec\u00A02026", "marked" to "\u20685\u00A0Dec\u00A02026\u2069")) {
+                                    Text(text, Modifier.size(300.dp, 60.dp).testTag(tag), fontSize = 40.sp, fontFamily = family, style = TextStyle(textDirection = TextDirection.Ltr))
+                                }
+                            }
+                        }
+                    }
+                    awaitUntil { onAllNodesWithTag("marked").fetchSemanticsNodes().isNotEmpty() }
+                    awaitContent()
+                    assertContentEquals(pixels("plain"), pixels("marked"), language)
+                }
+            }
+        }
+    }
+
     /** A font that cannot load holds the page only until the other one is here, not for the whole wait. */
     @OptIn(InternalResourceApi::class)
     @Test
@@ -109,6 +136,29 @@ class BrowserRootTest {
         }
     }
 
+    /** By then the much larger app files are here, so a font still missing is stuck and not slow. */
+    @OptIn(InternalResourceApi::class)
+    @Test
+    fun aFontThatNeverAnswersHoldsThePageOnlyShortly() = renderTests {
+        neverAnswerFor("stuck.ttf")
+        try {
+            render {
+                var shown = false
+                val start = TimeSource.Monotonic.markNow()
+                setContent {
+                    BrowserRoot(FontResource("font:stuck", setOf(ResourceItem(emptySet(), "composeResources/none/font/stuck.ttf", -1, -1))), Res.font.cairo) { shown = true }
+                }
+                while (!shown && start.elapsedNow() < 8.seconds) {
+                    withContext(Dispatchers.Default) { delay(20) }
+                    waitForIdle()
+                }
+                assertTrue(shown, "nothing shown after ${start.elapsedNow()}")
+            }
+        } finally {
+            answerAgain()
+        }
+    }
+
     @Test
     fun arabicRunsRightToLeft() = renderTests {
         for ((language, expected) in listOf("ar-EG" to LayoutDirection.Rtl, "en-US" to LayoutDirection.Ltr, "fr" to LayoutDirection.Ltr)) {
@@ -123,3 +173,12 @@ class BrowserRootTest {
         }
     }
 }
+
+private fun neverAnswerFor(file: String): Unit = js(
+    """{
+    window.realFetch = window.fetch;
+    window.fetch = (url, options) => String(url).endsWith(file) ? new Promise(() => {}) : window.realFetch.call(window, url, options);
+    }""",
+)
+
+private fun answerAgain(): Unit = js("{ window.fetch = window.realFetch; delete window.realFetch; }")

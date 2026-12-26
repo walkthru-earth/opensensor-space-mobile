@@ -17,6 +17,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | Understand the product direction, device families, the public H3 discover map and sharing rules | [devices-and-discovery.md](devices-and-discovery.md) | `core/publicfeed/`, `feature/discover/` |
 | Get a new board or sensor working with no app change, and know what still needs app code | [your-first-board.md](your-first-board.md) | `core/model/`, `core/protocol/`, `core/sync/`, `feature/device/` |
 | Know which values identify a sensor and how the app recovers after a reset or reflash | [device-identity.md](device-identity.md) | `data/DeviceLinkOwner.kt`, `data/ble/`, `core/database/` |
+| Build, run or check the web app | [web.md](web.md) | `web/` |
 | Build or extend the iOS app and shared Kotlin core | [ios.md](ios.md), `../ios/AGENTS.md` | `ios/`, `core/*/src/iosMain/` |
 | Understand modules, layers, who depends on whom, "what a change touches" | [architecture.md](architecture.md) | `settings.gradle.kts`, `build-logic/`, each `build.gradle.kts` |
 | Change a screen, the nav graph, detail levels | [screens.md](screens.md) | `feature/*`, `ui/designsystem`, `app/…/ui/` |
@@ -37,7 +38,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | See why the shell and navigation are shared | [adr/0001-shared-navigation.md](adr/0001-shared-navigation.md) | `feature/shell/` |
 | See the design notes behind the Thing kinds and the metadata-driven app, dated and partly built | [thing plugins](superpowers/specs/2026-10-27-thing-plugins/README.md), [metadata-driven app](superpowers/specs/2026-11-17-metadata-driven-app/README.md) | None |
 | Change the peacock art | [design/peacock](design/peacock/README.md) | `ui/designsystem/` |
-| Read the public privacy policy draft | [privacy-policy.md](privacy-policy.md) | None |
+| Read the public privacy policy drafts | [privacy-policy.md](privacy-policy.md), for the web app [privacy-policy-web.md](privacy-policy-web.md) | None |
 | Avoid a mistake that was already made | [lessons-learned.md](lessons-learned.md) | (grouped by the concern above) |
 
 Rules (non-negotiables and AI delegation guidance) live in [`../AGENTS.md`](../AGENTS.md).

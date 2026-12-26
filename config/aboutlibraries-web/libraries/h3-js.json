@@ -1,0 +1,10 @@
+{
+  "uniqueId": "h3-js",
+  "artifactVersion": "4.5.0",
+  "name": "h3-js",
+  "description": "The H3 grid in the browser, called by :core:publicfeed.",
+  "website": "https://github.com/uber/h3-js",
+  "licenses": [
+    "Apache-2.0"
+  ]
+}
