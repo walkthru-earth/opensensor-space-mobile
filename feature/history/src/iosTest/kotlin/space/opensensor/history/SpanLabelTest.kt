@@ -29,7 +29,7 @@ class SpanLabelTest {
             setContent { shown = spanLabel(range, window) }
             waitUntil("the words load", 30_000L) { shown.isNotEmpty() && "to|إلى".toRegex().containsMatchIn(shown) }
         }
-        return shown.replace('\u00A0', ' ')
+        return shown.replace('\u00A0', ' ').replace("\u2068", "").replace("\u2069", "")
     }
 
     @Test

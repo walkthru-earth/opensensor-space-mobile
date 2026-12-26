@@ -39,7 +39,7 @@ class RangeBreakTest {
             val out = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
             val text = out.single().layoutInput.text.text
-            (0 until out.single().lineCount).map { text.substring(out.single().getLineStart(it), out.single().getLineEnd(it)).replace('\u00A0', ' ').trim() }
+            (0 until out.single().lineCount).map { text.substring(out.single().getLineStart(it), out.single().getLineEnd(it)).replace('\u00A0', ' ').replace("\u2068", "").replace("\u2069", "").trim() }
         }
         assertTrue(lines.any { it.size > 1 }, "no width wraps the range")
         val whole = setOf("15 Sep 2026", "15 Sep 2026 to", "to", "to 16 Sep 2026", "16 Sep 2026", "15 Sep 2026 to 16 Sep 2026")
