@@ -27,12 +27,12 @@ of a commit is the proof for that commit.
 | History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7 and 12 | not run |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | not run |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | 2026-12-26 `0316c947`, first view only, see note 13 |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-10-10 `bed79491` |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-12-26 `6a1bdea3`, see note 13 |
 
 ### What the phone cells cover
 
@@ -65,7 +65,7 @@ of a commit is the proof for that commit.
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
 10. Install rows. The OnePlus installed over its stored data on 2026-10-27. The iPhone installed
-    and launched `bed79491` on 2026-10-10. The iPad installed and launched `5604fb3e` on
+    and launched `bed79491` on 2026-10-10, and note 13 has its newest run. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
 11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
     cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
@@ -93,6 +93,15 @@ of a commit is the proof for that commit.
     phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
     where every new language replaces the activity, the question before upload (host test only), a real board's
     files, and an iPhone.
+13. iPhone 16 Pro, 2026-12-26, iOS 27.3, Debug builds over the stored data. The builds were installed and opened in
+    the order `0316c947` (Room 2), `6a1bdea3` (Room 3), a restart, `0316c947` and `6a1bdea3`. After each step the
+    integrity check passed, version 8 and the row counts of all tables were the same (228 archived files, 3 derived
+    days, 3,419 metric buckets), and the database and its 4.6 MB `-wal` file were the same byte for byte. The
+    app log had no database error. Room 3 only read, so a write on an iPhone, and a step back to Room 2 after
+    one, are not checked. At `0316c947` Discover drew its map and the saved sensor in English and in Arabic,
+    right to left, with joined Arabic labels. Arabic came from a launch argument, not from the Language row. The map and
+    the screen followed a change of the system theme in both directions. My devices, Files, History, a tap on a
+    cell, rotation and the first fit of the map were not checked.
 
 ## USB cable, bench run on a Mac
 
@@ -233,7 +242,7 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- Arabic map labels on an iPhone set to Arabic.
+- The Language row of Settings on an iPhone, and the app in Arabic after it.
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
@@ -432,7 +441,7 @@ Host and CI records, none of them a phone run.
 
 - OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` is refused on this ROM, so inspect
   through logcat and the app UI.
-- iPhone 16 Pro, iOS 26.6.2 at the last recorded run.
+- iPhone 16 Pro, iOS 27.3 at the last recorded run.
 - iPad Air 13-inch M2, iPadOS 27.0.1 at the last recorded run.
 
 ## How to record a run
