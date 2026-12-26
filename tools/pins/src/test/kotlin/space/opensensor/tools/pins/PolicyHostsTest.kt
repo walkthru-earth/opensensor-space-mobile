@@ -33,7 +33,8 @@ class PolicyHostsTest {
         assertEquals(hosts(rule.joinToString(" ")), hosts(rule.single { it.startsWith("connect-src") }))
         assertEquals(WEB_REQUESTED, hosts(page))
         val policy = Repo.text("docs/privacy-policy-web.md").substringAfter("\n## Internet requests\n").substringBefore("\n## ")
-        assertEquals(WEB_REQUESTED, named(policy))
+        // The policy also says that the two hosts see the address of the app itself.
+        assertEquals(WEB_REQUESTED + "app.opensensor.space", named(policy))
         // A template address is read from a synced file, and the web app syncs none.
         assertEquals(REQUESTED - "raw.githubusercontent.com", WEB_REQUESTED)
     }

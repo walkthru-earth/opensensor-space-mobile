@@ -1,5 +1,7 @@
 // The web app (docs/web.md). Discover and Settings of the phone apps in a browser, built from the same
 // shared modules. It has no My devices, so it links no sensor, sync, archive or database module.
+import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
+
 plugins {
     id("opensensor.web-app")
     alias(libs.plugins.aboutlibraries)
@@ -28,8 +30,16 @@ kotlin {
     }
 }
 
-// The version under Settings, About, and the address that makes a browser take the script of a new build.
-val webVersion: Provider<String> = providers.environmentVariable("OPENSENSOR_VERSION_NAME").filter { it.isNotBlank() }.orElse("dev")
+tasks.withType<KotlinWebpack>().configureEach {
+    inputs.dir(layout.projectDirectory.dir("webpack")).withPropertyName("webpackLoaders").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// start.js is tested as the page loads it.
+webTestFixtures(layout.projectDirectory.dir("src/wasmJsMain/resources"))
+
+// The version under Settings, About, and in the folder name of the build. Without one the build is a local one.
+val givenVersion: Provider<String> = webVersionName()
+val webVersion: Provider<String> = givenVersion.orElse("dev")
 tasks.named<ProcessResources>("wasmJsProcessResources") {
     val version = webVersion
     inputs.property("webVersion", version)
@@ -60,17 +70,31 @@ checkLibraryNotices(
     gate = "verifyWeb",
 )
 
-// The files a static server gets, without the demo sensor and public readings.
+val tools: Directory = rootProject.layout.projectDirectory.dir("tools")
+
+// The files a static server gets, each build in a folder of its own.
+val webSite = tasks.register<Exec>("webSite") {
+    group = "build"
+    description = "Lays the production files of the web app out for a static server"
+    dependsOn("wasmJsBrowserDistribution")
+    val files = layout.buildDirectory.dir("dist/wasmJs/productionExecutable")
+    val site = layout.buildDirectory.dir("site")
+    val script = tools.file("web_site.py")
+    inputs.dir(files).withPropertyName("files").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(script).withPropertyName("script").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(site)
+    commandLine("python3", script.asFile, files.get().asFile, site.get().asFile)
+}
+
 val checkWebBundle = tasks.register<Exec>("checkWebBundle") {
     group = "verification"
-    description = "Fails when the production web bundle holds the demo sensor or public readings, or misses a file"
-    dependsOn("wasmJsBrowserDistribution")
-    val bundle = layout.buildDirectory.dir("dist/wasmJs/productionExecutable")
-    val tools = rootProject.layout.projectDirectory.dir("tools")
-    inputs.dir(bundle).withPropertyName("bundle").withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(listOf("check_web_bundle.py", "check_no_demo.py", "check_no_cells_feed.py").map(tools::file)).withPropertyName("tools").withPathSensitivity(PathSensitivity.RELATIVE)
+    description = "Fails when the site of the web app holds the demo sensor or public readings, misses a file or, with a version, is not fit to publish"
+    val site = layout.buildDirectory.dir("site")
+    inputs.files(webSite).withPropertyName("site").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(listOf("check_web_bundle.py", "web_site.py", "check_no_demo.py", "check_no_cells_feed.py").map(tools::file)).withPropertyName("tools").withPathSensitivity(PathSensitivity.RELATIVE)
     val report = layout.buildDirectory.file("reports/checkWebBundle.txt")
     outputs.file(report)
-    commandLine("python3", tools.file("check_web_bundle.py").asFile, bundle.get().asFile, "--report", report.get().asFile)
+    commandLine("python3", tools.file("check_web_bundle.py").asFile, site.get().asFile, "--report", report.get().asFile)
+    if (givenVersion.isPresent) args("--publish")
 }
 rootProject.tasks.named { it == "verifyWeb" }.configureEach { dependsOn(checkWebBundle) }

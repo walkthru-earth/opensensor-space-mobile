@@ -1,44 +1,110 @@
 #!/usr/bin/env python3
-"""Fails when the production bundle of the web app is not fit to publish.
+"""Fails when the site of the web app, as web_site.py lays it out, is not fit to publish.
 
-Runs check_no_demo.py and check_no_cells_feed.py on the folder. The class names of the app must be readable in a
-wasm file, or the demo scan would pass on nothing. The page may name no file that is missing, carry no source map
-and leave no build placeholder.
+Runs check_no_demo.py and check_no_cells_feed.py on it. A class of the app must be readable in a wasm file, or the
+demo scan would pass on nothing. The site holds index.html, 404.html and one folder for each build, and index.html
+opens one of them. A build holds only the kinds of file listed in ALLOWED, so no reading can ship in any format, no
+source map, and exactly the files it was made of.
 
-Usage, python3 tools/check_web_bundle.py <folder> [--report file]
+With --publish the build also needs a version of its own and no path of the computer that made it.
+
+Usage, python3 tools/check_web_bundle.py <site> [--publish] [--report file]
 """
 
 import argparse
+import base64
 import gzip
+import hashlib
 import os
 import re
 import sys
 
 import check_no_cells_feed
 import check_no_demo
+from web_site import ADDRESS, BUILDS, MISSING, PAGE, build_of, digest_of, files_under, read_text
 
-CANARY = b"space.opensensor.web."
-PAGE = "index.html"
-LINKED = re.compile(r'(?:src|href)="([^"#?:]+)')
+# A class of :web. Compiled code holds its name apart from its package, as it would hold DemoSensor, and no resource
+# path contains it.
+CANARY = b"WebDiscoverPrefs"
+# The app, Skia, the map and its text shaper. Webpack drops one without an error when it cannot resolve its address.
+WASM_FILES = 4
+NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js")
+SETTINGS = r"composeResources/space\.opensensor\.settings\.resources/files/"
+ALLOWED = re.compile(
+    "|".join(
+        (
+            r"start\.(js|css)|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
+            r"composeResources/[\w.]+/values[\w+-]*/strings\.\w+\.cvr",
+            r"composeResources/[\w.]+/font/\w+\.ttf",
+            r"composeResources/[\w.]+/drawable[\w-]*/\w+\.(xml|webp|png)",
+            r"composeResources/space\.opensensor\.web\.resources/files/aboutlibraries\.json",
+            r"composeResources/space\.opensensor\.map\.resources/files/basemap/(light|dark)\.json",
+            r"composeResources/space\.opensensor\.map\.resources/files/places/(cities15000\.tsv\.gz|countries\.parquet)",
+            r"composeResources/space\.opensensor\.designsystem\.resources/files/licenses/[\w-]+\.txt",
+            SETTINGS + r"privacy/privacy-policy(-web)?\.md",
+            SETTINGS + r"notices/([\w.-]+/)*([\w.-]+\.(txt|md|html)|[\w-]*(LICENSE|NOTICE|COPYING|COPYRIGHT|PATENTS)|libjpeg-turbo-README\.ijg)",
+        )
+    )
+)
+AT_ROOT = {PAGE, MISSING, ".nojekyll", "CNAME"}
+# Homes in third party files, the build machines of Skia and MapLibre and the home Emscripten makes up.
+LOCAL = re.compile(rb"(?:/Users|/home)/(?!runner/|web_user\b)[\w.-]+/[\w./-]*|[A-Z]:\\+Users\\+[\w.-]+")
+OWN = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))).encode(), os.path.expanduser("~/.gradle").encode()]
+SCRIPT = re.compile(r"<script>(.*?)</script>", re.S)
 
 
-def problems_of(folder):
-    names = [os.path.relpath(os.path.join(root, name), folder) for root, _dirs, files in os.walk(folder) for name in files]
-    if PAGE not in names:
-        yield f"{folder} has no {PAGE}"
-        return
-    with open(os.path.join(folder, PAGE), encoding="utf-8") as file:
-        page = file.read()
-    if "@VERSION@" in page:
-        yield f"{PAGE} has no version"
-    for name in [*LINKED.findall(page), "opensensor.js", "start.js"]:
+def problems_of(site, publish):
+    for name in files_under(site):
+        if name not in AT_ROOT and not name.startswith(f"{BUILDS}/"):
+            yield f"{name} is outside {BUILDS}/, so a browser could mix it with another build"
+    for name in (PAGE, MISSING):
+        if not os.path.isfile(os.path.join(site, name)):
+            yield f"{site} has no {name}"
+            return
+    build = build_of(site)
+    page = read_text(site, PAGE)
+    for address in ADDRESS.findall(page):
+        if address != "./" and not (address.startswith(f"{BUILDS}/{build}/") and os.path.isfile(os.path.join(site, address))):
+            yield f"{PAGE} needs {address}, which is not a file of its build"
+    missing = read_text(site, MISSING)
+    for script in SCRIPT.findall(missing):
+        proof = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        if f"'sha256-{proof}'" not in missing:
+            yield f"{MISSING} has a script its own rule refuses, the hash is sha256-{proof}"
+    for name in os.listdir(os.path.join(site, BUILDS)):
+        yield from (f"{BUILDS}/{name} {problem}" for problem in problems_of_build(os.path.join(site, BUILDS, name), name))
+    if publish:
+        yield from publish_problems_of(os.path.join(site, BUILDS, build), build)
+
+
+def problems_of_build(folder, build):
+    names = files_under(folder)
+    for name in NEEDED:
         if name not in names:
-            yield f"{PAGE} needs {name}, which is missing"
+            yield f"has no {name}"
     for name in names:
         if name.endswith(".map"):
-            yield f"{name} is a source map"
-    if not any(name.endswith(".wasm") and CANARY in read(folder, name) for name in names):
-        yield f"no wasm file names {CANARY.decode()}, so the demo scan sees nothing"
+            yield f"has the source map {name}"
+        elif not ALLOWED.fullmatch(name):
+            yield f"has {name}, which no web app file is called. Add it to ALLOWED if it belongs there"
+    wasm = [name for name in names if name.endswith(".wasm")]
+    if len(wasm) != WASM_FILES:
+        yield f"has {len(wasm)} wasm files, not {WASM_FILES}"
+    if not any(CANARY in read(folder, name) for name in wasm):
+        yield f"names {CANARY.decode()} in no wasm file, so the demo scan sees nothing"
+    if not build.endswith(f"-{digest_of(folder)}"):
+        yield "is not the build it was, its files changed"
+
+
+def publish_problems_of(folder, build):
+    version = build.rpartition("-")[0]
+    if version == "dev" or not any(letter.isdigit() for letter in version):
+        yield f"version {version} does not tell this build from another, set OPENSENSOR_VERSION_NAME"
+    for name in files_under(folder):
+        blob = read(folder, name)
+        found = [path for path in OWN if path in blob] or LOCAL.findall(blob)
+        if found:
+            yield f"{name} holds {len(found)} paths of the computer that built it, such as {found[0].decode(errors='replace')}"
 
 
 def read(folder, name):
@@ -55,17 +121,18 @@ def sizes_of(folder):
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
-    parser.add_argument("folder")
+    parser.add_argument("site")
+    parser.add_argument("--publish", action="store_true", help="also ask for a version and refuse paths of this computer")
     parser.add_argument("--report")
     args = parser.parse_args(argv)
-    problems = list(problems_of(args.folder)) if os.path.isdir(args.folder) else [f"{args.folder} is no folder"]
+    problems = list(problems_of(args.site, args.publish)) if os.path.isdir(args.site) else [f"{args.site} is no folder"]
     for problem in problems:
         print(f"::error::{problem}")
     if problems:
         return 1
-    if check_no_demo.main([args.folder]) or check_no_cells_feed.main([args.folder]):
+    if check_no_demo.main([args.site]) or check_no_cells_feed.main([args.site]):
         return 1
-    sizes = sizes_of(args.folder)
+    sizes = sizes_of(os.path.join(args.site, BUILDS, build_of(args.site)))
     print(sizes)
     if args.report:
         with open(args.report, "w", encoding="utf-8") as file:

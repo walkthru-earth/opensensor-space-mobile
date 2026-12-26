@@ -27,7 +27,8 @@ membership here, once, never in a module build file. See `../docs/build-and-rele
 - `gateMetadataCompiles` adds the metadata compile of every shared source set. A source set only
   the iOS targets share joins `verifyIos`, the rest join `verify`.
 - `WebConventions.kt` holds the browser target, its Karma settings and the array range check flag, which
-  the module that links a `.wasm` needs too. `webTestFixtures(dir)` serves a folder of this checkout to a
+  the module that links a `.wasm` needs too. With `OPENSENSOR_VERSION_NAME` it also drops the path of the checkout from
+  the compiled names, for a web app to publish. `webTestFixtures(dir)` serves a folder of this checkout to a
   module's browser tests. Node, Yarn and Binaryen come from the three repositories in
   `settings.gradle.kts`, never from one the Kotlin plugin adds to a project.
 - A module asks for `compose-web`, since most screens pair, sync or keep files, which a browser cannot do. A target

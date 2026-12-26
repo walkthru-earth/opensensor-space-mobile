@@ -1,7 +1,7 @@
 // Drift checks of version pins that live outside the version catalog: the ktlint hook, the firmware
 // commit in the workflows, the CI pre-commit pin, the vendored H3 C library, h3-js and the npm packages
 // in the notices of the web app. PolicyHostsTest also checks the hosts in the code against the privacy
-// policies. Tests only. They read the checkout and join `verify` through the JVM convention (docs/build-and-release.md).
+// policies, and WebSiteTest runs the scripts that lay the web app out and check it. Tests only. They read the checkout and join `verify` through the JVM convention (docs/build-and-release.md).
 plugins {
     id("opensensor.jvm.library")
 }
@@ -25,7 +25,7 @@ tasks.test {
     inputs.files(
         "$repoDir/docs/privacy-policy.md",
         "$repoDir/docs/privacy-policy-web.md",
-        "$repoDir/web/src/wasmJsMain/resources/index.html",
+        fileTree("$repoDir/web/src/wasmJsMain/resources"),
         fileTree(repoDir) {
             include("app/src/main/**/*.kt", "ios/App/**/*.swift", "ui/map/src/commonMain/composeResources/files/basemap/*.json")
             for (root in listOf("core", "family", "feature", "ios", "ui")) include("$root/**/src/*Main/**/*.kt")
@@ -33,4 +33,6 @@ tasks.test {
             exclude("**/build/**")
         },
     ).withPropertyName("policyHosts").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(listOf("web_site.py", "check_web_bundle.py", "check_no_demo.py", "check_no_cells_feed.py").map { "$repoDir/tools/$it" })
+        .withPropertyName("webSiteTools").withPathSensitivity(PathSensitivity.RELATIVE)
 }
