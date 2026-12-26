@@ -24,10 +24,10 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7 and 12 | not run |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7 and 12 | 2026-12-26 `6a1bdea3`, see note 13 |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | 2026-12-26 `6a1bdea3`, see note 13 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | 2026-12-26 `0316c947`, first view only, see note 13 |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | 2026-12-26 `6a1bdea3`, see note 13 |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
@@ -97,13 +97,17 @@ of a commit is the proof for that commit.
     the order `0316c947` (Room 2), `6a1bdea3` (Room 3), a restart, `0316c947` and `6a1bdea3`. After each step the
     integrity check passed, version 8 and the row counts of all tables were the same (228 archived files, 3 derived
     days, 3,419 metric buckets), and the database and its 4.6 MB `-wal` file were the same byte for byte. The
-    app log had no database error. Room 3 had only read by then. Later that day the owner synced with
-    `6a1bdea3`. The database went from 228 to 691 archived files, from 3 to 8 derived days and from 3,419 to 13,423
-    metric buckets. The integrity check passed, and every row has its file on disk with the same size. History drew
-    that day. How that sync was connected is not recorded. A step back to Room 2 after a write is not checked. At `0316c947` Discover drew its map and the saved sensor in English and in Arabic,
-    right to left, with joined Arabic labels. Arabic came from a launch argument, not from the Language row. The map and
-    the screen followed a change of the system theme in both directions. My devices, Files, a tap on a
-    cell, rotation and the first fit of the map were not checked.
+    app log had no database error. Later that day the owner synced with `6a1bdea3`, which made 691 archived files,
+    8 derived days and 13,423 metric buckets. The integrity check passed, and every row has its file on disk
+    with the same size. A step back to Room 2 after a write is not checked. At `0316c947` the map and
+    the screen followed a change of the system theme in both directions. At `6a1bdea3`, driven through iPhone
+    Mirroring, Files and History (Day and Week) opened, a tap on a Discover cell showed its details, and
+    Settings changed the theme to Light, Dark and System. The notices sheet listed every skiko entry and opened one.
+    The Language row opened the page of the app in iPhone Settings, and the app came back in Arabic, right to left, with
+    joined map labels, and in English after the default was chosen again. Clear History cache removed the 8 daily
+    files, History still drew, and Share daily files built them again with the same total size. That export
+    then **failed** with "Not enough free space on this phone for the export", and three tries showed no share sheet. Rotation,
+    the first fit of the map and VoiceOver were not checked.
 
 ## USB cable, bench run on a Mac
 
@@ -244,7 +248,7 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- The Language row of Settings on an iPhone, and the app in Arabic after it.
+- Share daily files on an iPhone, which failed for free space on 2026-12-26 (note 13).
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
