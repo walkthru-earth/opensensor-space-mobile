@@ -78,8 +78,11 @@ internal interface PosixCalls {
     }
 }
 
-/** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. */
-fun posixFailure(step: String, error: Int): StorageException = StorageException("$step (errno $error)", outOfSpace = error == ENOSPC)
+/** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. A full storage says `ENOSPC` in the text. */
+fun posixFailure(step: String, error: Int): StorageException {
+    val full = error == ENOSPC
+    return StorageException("$step (${if (full) "ENOSPC, " else ""}errno $error)", outOfSpace = full)
+}
 
 /**
  * A failed Foundation call as a [StorageException], from its [error] and never from `errno`. A full

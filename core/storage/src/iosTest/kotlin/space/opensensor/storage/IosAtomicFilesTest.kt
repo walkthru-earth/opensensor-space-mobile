@@ -134,6 +134,7 @@ class IosAtomicFilesTest : AtomicFilesContract() {
             posix.writeErrno = errno
             val failure = assertFailsWith<StorageException> { files.writeAtomically("$root/receipt.json", ByteArray(3), StorageClass.Durable) }
             assertEquals(full, isOutOfSpace(failure), "errno $errno")
+            assertEquals(full, "ENOSPC" in failure.message.orEmpty(), "the text says it too")
         }
     }
 
