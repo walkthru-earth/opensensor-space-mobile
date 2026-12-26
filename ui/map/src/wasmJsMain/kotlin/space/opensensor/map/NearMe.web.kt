@@ -41,19 +41,19 @@ internal actual fun rememberApproximateLocationAccess(): RuntimeAccess {
     return access
 }
 
-/** One question at a time, answered through [onAnswer] unless the map is gone by then. */
+/**
+ * The newest question counts, answered through [onAnswer] unless the map is gone by then. A browser may
+ * close its question without an answer, so a tap never waits for an earlier one.
+ */
 private class LocationQuestion(private val onAnswer: () -> Unit) {
     var granted = false
         private set
-    private var waiting = false
-    private var closed = false
+    private var newest = 0
 
     fun ask() {
-        if (waiting) return
-        waiting = true
+        val asked = ++newest
         askForLocation { allowed ->
-            waiting = false
-            if (!closed) {
+            if (asked == newest) {
                 granted = allowed
                 onAnswer()
             }
@@ -61,7 +61,7 @@ private class LocationQuestion(private val onAnswer: () -> Unit) {
     }
 
     fun close() {
-        closed = true
+        newest++
     }
 }
 

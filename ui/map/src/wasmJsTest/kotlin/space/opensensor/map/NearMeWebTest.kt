@@ -82,6 +82,21 @@ class NearMeWebTest {
         assertEquals("get high=false, get high=false", calls())
     }
 
+    /** A browser may close its question without an answer. The next tap asks again, and a late answer to the first is dropped. */
+    @Test
+    fun aQuestionWithoutAnAnswerDoesNotBlockTheNextTap() = runComposeUiTest {
+        show()
+        tap()
+        keepQuestion()
+        tap()
+        assertEquals("get high=false, get high=false", calls())
+        refuseKeptQuestion()
+        awaitContent()
+        answerQuestion()
+        awaitContent()
+        assertEquals("get high=false, get high=false, watch high=false", calls())
+    }
+
     /** Allowed, but the browser has no position within the second. The watch then waits for one. */
     @Test
     fun aSlowPositionIsNotARefusal() = runComposeUiTest {
@@ -115,6 +130,10 @@ private fun calls(): String = js("navigator.geolocation.calls.join(', ')")
 private fun answerQuestion(): Unit = js("navigator.geolocation.question.ok({ coords: { latitude: 5.603717, longitude: -0.186964, accuracy: 20 } })")
 
 private fun refuseQuestion(reason: Int): Unit = js("navigator.geolocation.question.no({ code: reason, PERMISSION_DENIED: 1 })")
+
+private fun keepQuestion(): Unit = js("{ navigator.geolocation.kept = navigator.geolocation.question; }")
+
+private fun refuseKeptQuestion(): Unit = js("navigator.geolocation.kept.no({ code: 1, PERMISSION_DENIED: 1 })")
 
 private fun answerWatch(lat: Double, lng: Double, accuracy: Double): Unit =
     js("navigator.geolocation.watcher.ok({ coords: { latitude: lat, longitude: lng, accuracy: accuracy } })")
