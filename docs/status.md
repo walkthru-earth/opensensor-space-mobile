@@ -27,7 +27,7 @@ of a commit is the proof for that commit.
 | History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run, see note 7 | not run |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `e90974b5`, the map only, see note 11 | not run |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | not run |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
@@ -71,8 +71,10 @@ of a commit is the proof for that commit.
     cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
     theme changes. The same map upgrade without the cover was black for 81 to 127 ms in each of 40 cold
     starts, and main before the upgrade (`5e16ee43`) for 10 to 25 ms. The median cold start of 20 was 1354,
-    1358 and 1349 ms. Pan, zoom, tap, Near me, Arabic labels, landscape, the area map and offline use were
-    checked at `3a523d94`. Pinch and the History track were not. The dot of Near me goes away on a theme
+    1358 and 1349 ms. Pan, zoom, tap, Near me, Arabic labels, landscape and the area map were
+    checked at `3a523d94`. `c71acdef` had no black frame in 10 cold starts online, 30 with public sensors off, 10
+    of them dark, and 10 with Wi-Fi and mobile data off, and the map showed each time. Pinch, the History
+    track and Android 12 to 13 were not checked. The dot of Near me goes away on a theme
     change until the next tap, as it did before the upgrade.
 
 ## Open phone runs

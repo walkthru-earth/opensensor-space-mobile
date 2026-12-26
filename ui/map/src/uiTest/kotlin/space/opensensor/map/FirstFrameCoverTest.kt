@@ -26,7 +26,7 @@ class FirstFrameCoverTest {
     @Test
     fun itStaysUntilTheFirstFrameShowsAndComesBackForANewMap() = runComposeUiTest {
         var map by mutableStateOf("a")
-        setContent { FirstFrameCover(map, shown, Color.Gray) }
+        setContent { FirstFrameCover(map, shown, Color.Gray, failed = false) }
         waitForIdle()
         onNodeWithTag(FIRST_FRAME_COVER).assertExists()
         shown.tryEmit(1)
@@ -38,10 +38,23 @@ class FirstFrameCoverTest {
     }
 
     @Test
+    fun aFailedStyleHasNoCoverAndANewOneIsCoveredAgain() = runComposeUiTest {
+        var failed by mutableStateOf(false)
+        setContent { FirstFrameCover("a", shown, Color.Gray, failed) }
+        onNodeWithTag(FIRST_FRAME_COVER).assertExists()
+        failed = true
+        waitForIdle()
+        onNodeWithTag(FIRST_FRAME_COVER).assertDoesNotExist()
+        failed = false
+        waitForIdle()
+        onNodeWithTag(FIRST_FRAME_COVER).assertExists()
+    }
+
+    @Test
     fun touchesReachTheMapUnderIt() = runComposeUiTest {
         var taps = 0
         setContent {
-            Box(Modifier.size(100.dp).clickable { taps++ }) { FirstFrameCover("a", shown, Color.Gray) }
+            Box(Modifier.size(100.dp).clickable { taps++ }) { FirstFrameCover("a", shown, Color.Gray, failed = false) }
         }
         onNodeWithTag(FIRST_FRAME_COVER, useUnmergedTree = true).performTouchInput { click() }
         waitForIdle()
