@@ -79,7 +79,7 @@ them when it opens, by the same limit.
 | A tab that sleeps between the check and the move | `CLOSED`. Only the worker that read the partial for the check may move it, since another tab may have changed it meanwhile. The partial stays, and the next sync checks it again |
 | A partial that nothing touched for 30 days | Removed with its note when the storage opens. So is a note without a partial |
 | A second tab | `IN_USE`. The worker holds the Web Lock `opensensor`. It is taken with the first call that needs a file, so Discover and Settings work in every tab. After the first tab ends the next call succeeds, without a reload |
-| A page the browser freezes or keeps for the Back button | `CLOSED` for open calls. The lock is given back, and the next call opens again |
+| A page the browser freezes or keeps for the Back button | `CLOSED` for open calls and for every call until the page wakes. The lock is given back, and the next call after that opens again |
 | A page the browser discards | As a closed tab |
 | A full storage | `FULL`. The files already there stay |
 | Files the browser cleared | A read says that the file is missing, as on a phone. New files can be written |
@@ -91,8 +91,8 @@ them when it opens, by the same limit.
 
 Only `FULL` is out of space (`StorageException.outOfSpace`), so no other case reads as "no space".
 
-A screen that keeps the archive open should call `OpfsFiles.close()` when it has been idle, so another tab can use it. The next
-call opens again. Never rename the lock `opensensor`. During an update two builds are open at once, and with two names
+The page gives the lock back when it closes or sleeps, not when it is idle. The database follows the same lock
+([data-model.md](data-model.md#room-schema-opensensordb), `WebDatabase`), so a page has both or neither. Never rename the lock `opensensor`. During an update two builds are open at once, and with two names
 both would write.
 
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)

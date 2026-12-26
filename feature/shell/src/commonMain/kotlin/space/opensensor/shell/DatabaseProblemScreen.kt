@@ -51,8 +51,12 @@ import space.opensensor.strings.resources.database_full_title
 import space.opensensor.strings.resources.database_map
 import space.opensensor.strings.resources.database_newer_body
 import space.opensensor.strings.resources.database_newer_title
+import space.opensensor.strings.resources.database_not_loaded_body
+import space.opensensor.strings.resources.database_not_loaded_title
 import space.opensensor.strings.resources.database_other_body
 import space.opensensor.strings.resources.database_other_title
+import space.opensensor.strings.resources.database_refused_body
+import space.opensensor.strings.resources.database_refused_title
 import space.opensensor.strings.resources.database_safe
 import space.opensensor.strings.resources.database_still
 import space.opensensor.strings.resources.nav_settings
@@ -153,6 +157,8 @@ private val DatabaseProblem.title: StringResource
     get() = when (this) {
         DatabaseProblem.STORAGE_FULL -> Res.string.database_full_title
         DatabaseProblem.NEWER_VERSION -> Res.string.database_newer_title
+        DatabaseProblem.STORAGE_REFUSED -> Res.string.database_refused_title
+        DatabaseProblem.NOT_LOADED -> Res.string.database_not_loaded_title
         DatabaseProblem.OTHER -> Res.string.database_other_title
     }
 
@@ -160,5 +166,7 @@ private val DatabaseProblem.body: StringResource
     get() = when (this) {
         DatabaseProblem.STORAGE_FULL -> Res.string.database_full_body
         DatabaseProblem.NEWER_VERSION -> Res.string.database_newer_body
+        DatabaseProblem.STORAGE_REFUSED -> Res.string.database_refused_body
+        DatabaseProblem.NOT_LOADED -> Res.string.database_not_loaded_body
         DatabaseProblem.OTHER -> Res.string.database_other_body
     }

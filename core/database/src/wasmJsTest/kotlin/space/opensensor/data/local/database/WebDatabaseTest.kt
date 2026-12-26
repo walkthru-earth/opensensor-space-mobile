@@ -9,8 +9,11 @@ import androidx.sqlite.SQLITE_DATA_INTEGER
 import androidx.sqlite.SQLITE_DATA_NULL
 import androidx.sqlite.SQLITE_DATA_TEXT
 import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +21,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import space.opensensor.storage.DatabaseFailure
+import space.opensensor.storage.DatabaseProblem
+import space.opensensor.storage.DatabaseState
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -48,7 +54,7 @@ class WebDatabaseTest {
 
     /** A tab whose worker has [fault], see `faults.mjs`. */
     private suspend fun <T> faulty(fault: String, silenceMs: Int = 60_000, block: suspend (WebSqliteDriver, SqliteWorker) -> T): T {
-        val worker = SqliteWorker(silenceMs) { faultyWorker(fault) }
+        val worker = SqliteWorker(silenceMs, loadMs = silenceMs) { faultyWorker(fault) }
         try {
             return block(WebSqliteDriver(worker), worker)
         } finally {
@@ -195,7 +201,7 @@ class WebDatabaseTest {
             faulty(fault) { driver, _ ->
                 val e = assertFailsWith<SQLiteException>(fault) { driver.open(WEB_DATABASE_PATH) }
                 assertEquals(DatabaseFailure.DAMAGE, failureOf(e), fault)
-                assertNull(storedVersion(driver, WEB_DATABASE_PATH), "asking for the version empties nothing either")
+                assertNull(driver.storedVersion(WEB_DATABASE_PATH), "asking for the version empties nothing either")
             }
             faulty("repair") { driver, _ -> assertEquals(listOf(file.name), rows(openAppDatabase(driver)), fault) }
         }
@@ -233,7 +239,7 @@ class WebDatabaseTest {
         oneSavedRow()
         val worker = kept(SqliteWorker())
         val db = openAppDatabase(WebSqliteDriver(worker))
-        val gate = databaseGate(db, WEB_DATABASE_PATH, { Long.MAX_VALUE }, {})
+        val gate = databaseGate(db, { DatabaseProblem.OTHER }, {})
         assertTrue(gate.tryOpen())
         val seen = Channel<List<String>>(Channel.UNLIMITED)
         val list = launch { db.archivedFileDao().observeAll().collect { files -> seen.send(files.map { it.name }) } }
@@ -298,6 +304,103 @@ class WebDatabaseTest {
             assertFalse(mayBeSaved(e))
         }
         assertEquals(listOf(file.name), savedRows())
+    }
+
+    /** On a slow line the download of SQLite takes longer than any statement may. */
+    @Test
+    fun aSlowDownloadIsWaitedFor() = runTest {
+        oneSavedRow()
+        val worker = kept(SqliteWorker(silenceMs = 400) { faultyWorker("slow start") })
+        assertEquals(listOf(file.name), rows(openAppDatabase(WebSqliteDriver(worker))))
+    }
+
+    @Test
+    fun callersThatComeTogetherShareOneWorker() = runTest {
+        var starts = 0
+        val worker = kept(SqliteWorker(before = { yield() }) { starts++; faultyWorker("none") })
+        assertEquals(1, List(3) { async { worker.line() } }.awaitAll().toSet().size)
+        assertEquals(1, starts)
+    }
+
+    /** The lock can go between the answer that it is ours and the start. */
+    @Test
+    fun aWorkerStartsOnlyWhileTheLockIsOurs() = runTest {
+        var asked = 0
+        val askedAtStart = ArrayList<Int>()
+        val worker = kept(SqliteWorker(before = { asked++; yield() }, mayStart = { asked == 3 }) { askedAtStart += asked; faultyWorker("none") })
+        worker.line()
+        assertEquals(listOf(3), askedAtStart)
+    }
+
+    /** The new worker counts its statements from one again, so the old number names another statement there. */
+    @Test
+    fun aStatementOfALostWorkerRunsNothing() = runTest {
+        oneSavedRow()
+        val worker = kept(SqliteWorker())
+        val connection = whenFree { WebSqliteDriver(worker).open(WEB_DATABASE_PATH) }
+        val old = connection.prepare("SELECT 1")
+        worker.stop()
+        val version = connection.prepare("PRAGMA user_version")
+        assertTrue(version.step())
+        repeat(3) { connection.prepare("DELETE FROM archived_file") }
+        assertFailsWith<SQLiteException> { old.step() }
+        assertEquals(1, connection.prepare("SELECT 1 FROM archived_file").run { if (step()) 1 else 0 })
+    }
+
+    /** Runs [each] before every statement goes to [driver]. */
+    private class Watched(private val driver: SQLiteDriver, private val each: (String) -> Unit) : SQLiteDriver {
+        override suspend fun open(fileName: String): SQLiteConnection {
+            val connection = driver.open(fileName)
+            return object : SQLiteConnection by connection {
+                override suspend fun prepare(sql: String) = connection.also { each(sql) }.prepare(sql)
+            }
+        }
+    }
+
+    @Test
+    fun theTriggersAreTheOnesOfRoom() = runTest {
+        val ran = ArrayList<String>()
+        val db = openAppDatabase(Watched(WebSqliteDriver(kept(SqliteWorker()))) { ran += it })
+        val tables = watchTables().mapNotNull { Regex("ON `(\\w+)`").find(it)?.groupValues?.get(1) }.distinct()
+        whenFree { db.invalidationTracker.createFlow(*tables.toTypedArray()).first() }
+        assertEquals(watchTables(), ran.filter { "room_table_modification_log" in it && (it.startsWith("INSERT") || it.startsWith("CREATE TEMP TRIGGER")) }.takeLast(watchTables().size))
+    }
+
+    /** Room takes the table for watched before the trigger is there, and never makes it again. */
+    @Test
+    fun aListWhoseWorkerWasLostAtItsStartHearsOfWrites() = runTest {
+        oneSavedRow()
+        var starts = 0
+        val worker = kept(SqliteWorker { faultyWorker(if (starts++ == 0) "lost trigger" else "none") })
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        val gate = databaseGate(db, { DatabaseProblem.OTHER }, {})
+        val seen = Channel<List<String>>(Channel.UNLIMITED)
+        val list = launch { gate.whileOpen(db.archivedFileDao().observeAll()).collect { files -> seen.send(files.map { it.name }) } }
+        gate.state.first { it is DatabaseState.Failed }
+        assertTrue(gate.tryOpen())
+        assertEquals(listOf(file.name), seen.receive())
+        db.archivedFileDao().upsert(other)
+        assertEquals(listOf(file.name, other.name), seen.receive().sorted())
+        assertEquals(2, starts)
+        list.cancelAndJoin()
+    }
+
+    /** The same when a person leaves a screen while its list starts. */
+    @Test
+    fun aListLeftAtItsStartKeepsNoOtherListDeaf() = runTest {
+        oneSavedRow()
+        var onTrigger = {}
+        val db = openAppDatabase(Watched(WebSqliteDriver(kept(SqliteWorker()))) { if (it.startsWith("CREATE TEMP TRIGGER")) onTrigger() })
+        whenFree { db.archivedFileDao().things() }
+        val left = launch { db.archivedFileDao().observeAll().collect {} }
+        onTrigger = { left.cancel() }
+        left.join()
+        val seen = Channel<Int>(Channel.UNLIMITED)
+        val list = launch { db.archivedFileDao().observeAll().collect { seen.send(it.size) } }
+        assertEquals(1, seen.receive())
+        db.archivedFileDao().upsert(other)
+        assertEquals(2, seen.receive())
+        list.cancelAndJoin()
     }
 
     /** Another tab with a newer app had the file while this one had no worker. */
@@ -423,9 +526,9 @@ class WebDatabaseTest {
     }
 }
 
-private fun faultyWorker(fault: String): JsWorker = js("""new Worker(new URL("./faulty-sqlite-worker.mjs", import.meta.url), { type: "module", name: fault })""")
+internal fun faultyWorker(fault: String): JsWorker = js("""new Worker(new URL("./faulty-sqlite-worker.mjs", import.meta.url), { type: "module", name: fault })""")
 
 /** A worker whose file the server does not have, as after an update of the page. */
-private fun missingWorker(): JsWorker = js("""new Worker("/no-such-worker.mjs", { type: "module" })""")
+internal fun missingWorker(): JsWorker = js("""new Worker("/no-such-worker.mjs", { type: "module" })""")
 
 private fun crossOriginIsolated(): Boolean = js("globalThis.crossOriginIsolated === true")

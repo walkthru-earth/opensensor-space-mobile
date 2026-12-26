@@ -57,6 +57,9 @@ dependencies {
     add("kspWasmJs", libs.androidx.room.compiler)
 }
 
+// The browser tests start the file worker whose lock the database follows (WebDatabase).
+webTestFixtures(rootProject.layout.projectDirectory.dir("core/storage/worker"))
+
 // Database files the app wrote with Room 2 (src/phoneTest/fixtures/room2). The host tests read them from
 // here, and so does the simulator, which sees the host file system. `SIMCTL_CHILD_` variables reach it
 // without the prefix.

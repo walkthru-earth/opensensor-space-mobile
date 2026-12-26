@@ -41,7 +41,9 @@ class WebStorageException(val problem: WebStorageProblem, detail: String) : Stor
  * - **One tab at a time.** The worker holds the Web Lock named [folder]. In a second tab every call fails with
  *   [WebStorageProblem.IN_USE] until the first one is closed, reloaded or dead, and the next call then succeeds.
  * - **A page that sleeps lets go.** When the browser freezes the page or keeps it for the Back button, the worker ends
- *   and gives the lock back. Calls in flight and writers fail with [WebStorageProblem.CLOSED], and later calls open again.
+ *   and gives the lock back. Calls in flight and writers fail with [WebStorageProblem.CLOSED], and so does every call until
+ *   the page wakes, or one of them would take the lock again on the way to sleep. Later calls open again.
+ * - **The lock is the one of the whole page.** What else may run in one tab only ends in [follow], before the lock goes.
  * - **A commit belongs to the worker that read the partial.** Another one may find other bytes there, see [commit].
  * - **Old partials go.** Opening removes a partial untouched for [STALE_PARTIAL_MS], and a note without its partial.
  * - **No call hangs.** A worker that says nothing for [silenceMs] counts as gone.
@@ -62,6 +64,23 @@ class OpfsFiles(
     private val opening = Mutex()
     private var line: WorkerLine? = null
     private var asked = false
+
+    /** The worker that has the lock and answered. */
+    private var owner: WorkerLine? = null
+    private var onEnd: () -> Unit = {}
+    private var onWake: () -> Unit = {}
+
+    /** Made before any worker, so it knows of the sleep before the worker ends and something asks for a new one. */
+    private val page = pageState { onWake() }
+
+    /** True while this page has the lock. Something else that needs the lock starts in the same step as this answer. */
+    val isOpen: Boolean get() = owner?.let { it.lost() == null } == true
+
+    /** [onEnd] runs each time a worker ends, before it does and so before the lock is free. [onWake] runs when the page wakes. */
+    fun follow(onEnd: () -> Unit, onWake: () -> Unit) {
+        this.onEnd = onEnd
+        this.onWake = onWake
+    }
 
     /** The worker that last started or read each partial. A worker holds the lock all its life, so nobody else wrote since. */
     private val partials = HashMap<String, WorkerLine>()
@@ -125,8 +144,9 @@ class OpfsFiles(
 
     private suspend fun connected(): WorkerLine = opening.withLock {
         line?.takeIf { it.lost() == null }?.let { return it }
+        if (page.asleep()) throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
         val next = try {
-            openLine(workerUrl, silenceMs)
+            openLine(workerUrl, silenceMs) { onEnd() }
         } catch (e: Throwable) {
             throw WebStorageException(WebStorageProblem.NOT_LOADED, "no worker")
         }
@@ -141,6 +161,7 @@ class OpfsFiles(
             if (state == "in-use") throw WebStorageException(WebStorageProblem.IN_USE, "open in another tab")
             if (state != "ready") throw WebStorageException(WebStorageProblem.REFUSED, "not available")
             ready = true
+            owner = next
         } finally {
             if (!ready) next.end(CLOSED)
         }
@@ -218,7 +239,7 @@ internal external interface Answer : JsAny {
  * `freeze` and `pagehide` come before a page sleeps. A timer that is late because the computer slept runs before the
  * answer that waits behind it, so silence is only believed the second time.
  */
-private fun openLine(url: String, silence: Int): WorkerLine = js(
+private fun openLine(url: String, silence: Int, onEnd: () -> Unit): WorkerLine = js(
     """{
     const worker = new Worker(url);
     const waiting = new Map();
@@ -231,6 +252,7 @@ private fun openLine(url: String, silence: Int): WorkerLine = js(
     const end = (reason) => {
         if (lost) return;
         lost = reason;
+        onEnd();
         worker.terminate();
         clearTimeout(timer);
         window.removeEventListener("pagehide", sleep);
@@ -260,6 +282,23 @@ private fun openLine(url: String, silence: Int): WorkerLine = js(
         end,
         lost: () => lost,
     };
+    }""",
+)
+
+private external interface PageState : JsAny {
+    fun asleep(): Boolean
+}
+
+private fun pageState(onWake: () -> Unit): PageState = js(
+    """{
+    let asleep = false;
+    const sleep = () => { asleep = true; };
+    const wake = () => { if (asleep) { asleep = false; onWake(); } };
+    window.addEventListener("pagehide", sleep);
+    document.addEventListener("freeze", sleep);
+    window.addEventListener("pageshow", wake);
+    document.addEventListener("resume", wake);
+    return { asleep: () => asleep };
     }""",
 )
 

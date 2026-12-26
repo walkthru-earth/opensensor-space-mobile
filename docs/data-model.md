@@ -284,7 +284,7 @@ the next start runs them again (`Migration7To8Test`).
 WorkManager keeps its own database with Room 2. `:app` holds that Room at `androidxWorkRoom` (`libs.versions.toml`),
 since WorkManager alone asks for an older one than the published builds ran.
 
-In a browser `openAppDatabase` opens the same schema, version and migrations, at `opensensor.db` in the folder
+In a browser `WebDatabase` opens the same schema, version and migrations, at `opensensor.db` in the folder
 `opensensor-db/` of the browser's private storage (OPFS). No screen of the web app uses it yet. SQLite is
 the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker.mjs`), in the mode
 `opfs-sahpool`, which needs no COOP and COEP headers. `WebSqliteDriver` talks to it. The driver of androidx.sqlite
@@ -295,15 +295,26 @@ is not used, because it sends a `Long` as a JavaScript number and so rounds the 
   not open at the start and the second when a file header is damaged. `sqlite-worker.mjs` turns the first off and
   checks the headers before the second. A database whose header lost its name is refused as damaged (code 11) and
   stays as it is.
-- One tab can have the database open. In another one every open is busy (SQLite code 5) until the first closes. The
-  first open of a new worker waits up to 3 seconds for that, as the browser frees the files of an ended worker late.
+- One tab has the archive and the database. The worker of `OpfsFiles` holds the lock of the page ([web.md](web.md#browser-storage)),
+  and the one of the database runs only while that one does. It starts after the lock is there and ends before the
+  lock goes. In another tab every open is busy (SQLite code 5), and the gate asks again.
+- A page that the browser freezes or keeps for the Back button ends both workers. Until it wakes every call is busy, so nothing
+  takes the lock again on the way to sleep. A page that used the database reads again when it wakes, and its open lists show
+  what another tab wrote.
+- The browser frees the files of an ended worker late, so the first open of a new one waits up to 3 seconds for them.
 - A full storage is SQLite code 13 as on the phones. SQLite itself says 10 or 14 there, so the worker remembers why.
-- A worker that ends, does not load or answers nothing for 60 seconds counts as lost and is terminated. The next open
-  or statement starts a new one. Room never replaces its connection, so `WebSqliteConnection` opens the file again
-  below it and repeats the settings, the change table and the triggers of Room. It does not create a missing file and
-  refuses one of another version. A transaction that was open is rolled back and all its statements fail.
-- A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the caller reads
-  the rows again before it reports a failure.
+  `DatabaseProblem` has two more values for the web, `STORAGE_REFUSED` for a browser that gives no storage and `NOT_LOADED` when a
+  worker or SQLite did not arrive.
+- A worker that ends or answers nothing for 60 seconds counts as lost and is terminated, 5 minutes until its first
+  answer because of the download. The next open or statement starts a new one. So no migration may hold one single statement
+  that can take 60 seconds, as it would be ended and rolled back at every start. Split it into steps.
+- Room never replaces its connection, so `WebSqliteConnection` opens the file again below it and repeats the settings and the
+  change table of Room. It does not create a missing file and refuses one of another version. A transaction that was
+  open is rolled back and all its statements fail.
+- The connection makes Room's change triggers for every table itself and keeps them. Room notes a table as watched before
+  its triggers are there, so a list whose start failed or was left would hear of no write until a reload.
+- A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the open lists are
+  read again. A caller looks at the rows before it sends such a write again.
 - One statement returns all its rows in one message, which are then in memory twice for a moment. A screen that lists
   many rows needs a `LIMIT` or pages (#466).
 - One connection serves reads and writes, with a rollback journal. A tab that closes inside a transaction
@@ -312,7 +323,7 @@ is not used, because it sends a `Long` as a JavaScript number and so rounds the 
 - A module that links `:core:database` for the browser copies `sqlite-worker.mjs` into its own resources in
   `wasmJsProcessResources`. Kotlin does not copy the resources of a library, and webpack then does not find it.
 
-`WebDatabaseTest` holds this in Chrome with a server that sends neither header.
+`WebDatabaseTest` and `WebOwnerTabTest` hold this in Chrome with a server that sends neither header.
 
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It

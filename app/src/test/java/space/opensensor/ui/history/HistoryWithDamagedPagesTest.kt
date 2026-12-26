@@ -28,6 +28,7 @@ import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.KnownDevice
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.data.local.di.DatabaseModule
 import space.opensensor.data.sync.FileArchive

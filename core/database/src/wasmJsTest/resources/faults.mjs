@@ -59,7 +59,22 @@ if (fault === "full" || fault === "short") {
     };
 }
 if (fault === "silent") addEventListener("message", (e) => e.stopImmediatePropagation());
-if (fault === "silent commit") {
+if (fault === "slow start") {
+    // The first answer comes late, as after a long download.
+    const post = globalThis.postMessage;
+    globalThis.postMessage = (reply) => {
+        globalThis.postMessage = post;
+        setTimeout(() => post.call(globalThis, reply), 1500);
+    };
+}
+if (fault === "lost trigger") {
+    addEventListener("message", (e) => {
+        if (e.data.cmd !== "prepare" || !e.data.sql.startsWith("CREATE TEMP TRIGGER")) return;
+        e.stopImmediatePropagation();
+        setTimeout(() => { throw new Error("lost"); });
+    });
+}
+if (fault === "silent commit" || fault === "lost commit") {
     let commits = new Set(), prepared = new Set();
     addEventListener("message", ({ data }) => {
         if (data.cmd === "prepare" && data.sql.startsWith("END") && armed) prepared.add(data.id);
@@ -72,5 +87,6 @@ if (fault === "silent commit") {
     globalThis.postMessage = (reply) => {
         if (prepared.has(reply.id)) commits.add(reply.handle);
         if (!silent.has(reply.id)) post.call(globalThis, reply);
+        else if (fault === "lost commit") setTimeout(() => { throw new Error("lost"); });
     };
 }
