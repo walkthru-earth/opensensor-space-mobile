@@ -102,13 +102,14 @@ gh workflow run web-publish.yml --ref main
 | --- | --- |
 | `site` | Refuses with `tools/web_publish.py gate`, fetches the build that is online, runs `checkWebBundle` and `smokeWebSite` on the site with both builds and uploads that folder |
 | `deploy` | Hands the artifact to Pages. It runs no code of this repository and is the only job that may write to Pages |
-| `live` | Asks the public address for the page, every file of its build and an unknown address, for up to 11 minutes, since Pages lets a copy live for 10 |
+| `live` | Asks the public address for the page that `site` checked, every file of its build and an unknown address, for up to 11 minutes, since Pages lets a copy live for 10 |
 
 - **When it refuses.** On another branch than `main`. When the newest `verify.yml` run of this very commit on `main` has no green
   `verifyWeb`, also while it still runs. A change of documents starts no such run, so start it with
   `gh workflow run verify.yml --ref main`. And while
   [privacy-policy-web.md](privacy-policy-web.md) calls itself a draft or speaks of approval above its first section, has no effective
-  date or one that is still to come, or differs from the copy that ships.
+  date or one that is still to come, or differs from the copy that ships. A date counts from 10:00 UTC of the day before, when it begins in
+  the first time zone.
 - **Version.** `0.0.<run>-<attempt>-<commit>`. Each run and each attempt has its own, so a commit published twice makes two folders.
 - **The build before.** It comes from the live site, which has no expiry date as an artifact has. Each file must match `files.sha256`, and
   that list must match the name of its folder. This finds a damaged or incomplete copy. It does not prove who made the
@@ -143,6 +144,8 @@ Then check what is online with the version the `site` job of that run printed.
 ```bash
 python3 tools/web_publish.py live 0.0.12-1-1a2b3c4d
 ```
+
+The job also compares `index.html` with the one `site` checked. By hand that takes `--page` and its SHA-256.
 
 Try way 1 once after the second publish, when there is a run to go back to, and then publish again.
 

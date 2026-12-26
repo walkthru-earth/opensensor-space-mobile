@@ -6,12 +6,14 @@ gate      Refuses unless this is main, verifyWeb of verify.yml passed for this v
 previous  Copies the build that is online, for pages that are still open. The live site is the one copy that never
           expires. Every file is compared with the list of the build, and that list with the name of its folder.
           Without such a build it refuses. PREVIOUS_BUILD is `keep` or `leave out`, which asks for none.
+page      Prints `page=`, the SHA-256 of the page of a checked site, for live.
 live      Asks the live address for the page, every file of its build and an unknown address, until they are those of the
-          given version or the time is over.
+          given version or the time is over. With --page the page must be that one.
 
 Usage, python3 tools/web_publish.py gate [--policies document copy]   (reads the GITHUB_ variables of the run and calls gh)
        python3 tools/web_publish.py previous <new folder> [--address https://host/] [--limit seconds]
-       python3 tools/web_publish.py live <version> [--address https://host/] [--limit seconds] [--wait seconds]
+       python3 tools/web_publish.py page <site>
+       python3 tools/web_publish.py live <version> [--page sha256] [--address https://host/] [--limit seconds] [--wait seconds]
 """
 
 import argparse
@@ -80,7 +82,7 @@ def need_green(repository, sha):
         raise Refused(f"verifyWeb is {', '.join(found) or 'missing'} for {sha}, see {run['html_url']}")
 
 
-def need_date(policy, today):
+def need_date(policy, now):
     if UNAPPROVED.search(policy.partition("\n## ")[0]):
         raise Refused("the privacy policy of the web app is still a draft or waits for approval, see its title and introduction")
     dates = DATE.findall(policy)
@@ -91,14 +93,14 @@ def need_date(policy, today):
             date = datetime.datetime.strptime(dates[0], form).date()
         except ValueError:
             continue
-        # The owner's day can be one ahead of UTC.
-        if date > today + datetime.timedelta(days=1):
+        # A day begins first at UTC+14.
+        if date > (now + datetime.timedelta(hours=14)).date():
             raise Refused(f"the privacy policy of the web app is effective from {date}, which is still to come")
         return
     raise Refused(f"the effective date {dates[0]} is no date, write it like 31 January 2027")
 
 
-def gate(policies):
+def gate(policies, now):
     env = os.environ
     if env["GITHUB_REF"] != "refs/heads/main":
         raise Refused(f"only main is published, not {env['GITHUB_REF']}")
@@ -106,7 +108,7 @@ def gate(policies):
     for policy in policies:
         with open(policy, "rb") as file:
             texts.append(file.read())
-    need_date(texts[0].decode(), datetime.datetime.now(datetime.timezone.utc).date())
+    need_date(texts[0].decode(), now)
     if texts[0] != texts[1]:
         raise Refused(f"the privacy policy is not the one that ships, copy {policies[0]} to {policies[1]}")
     sha = env["GITHUB_SHA"]
@@ -130,7 +132,7 @@ def time_limit(seconds):
     """Ends everything inside, also a server that sends a byte now and then, which no timeout of a socket does."""
 
     def over(*_):
-        raise Refused(f"the site took over {seconds:g} seconds")
+        raise Refused(f"the site took over {seconds:.3g} seconds")
 
     signal.signal(signal.SIGALRM, over)
     signal.setitimer(signal.ITIMER_REAL, seconds)
@@ -242,11 +244,13 @@ def previous(address, folder, choice, limit):
     print(f"folder={os.path.abspath(folder)}")
 
 
-def look(address, version):
+def look(address, version, page_hash):
     site = Site(address)
-    _page, build, files = site.online()
+    page, build, files = site.online()
     if build.rpartition("-")[0] != version:
         raise Refused(f"{address} opens {build}, not version {version}")
+    if page_hash is not None and hashlib.sha256(page).hexdigest() != page_hash:
+        raise Refused(f"the page of {address} is not the one that was checked")
     for name, checksum in files.items():
         kind, _body = site.get_file(build, name, checksum)
         if name.endswith(".wasm") and kind != "application/wasm":
@@ -258,39 +262,50 @@ def look(address, version):
     return build
 
 
-def live(address, version, wait, limit):
+def live(address, version, page_hash, wait, limit):
     end = time.monotonic() + wait
+    left = wait
     while True:
         try:
-            with time_limit(limit):
-                build = look(address, version)
+            with time_limit(min(limit, left) if wait > 0 else limit):
+                build = look(address, version, page_hash)
             print(f"{address} opens {build}")
             return
         except Refused as why:
-            if time.monotonic() >= end:
+            left = end - time.monotonic()
+            if left > 0:
+                print(f"not yet, {why}", flush=True)
+                time.sleep(min(15, left))
+                left = end - time.monotonic()
+            if left <= 0:
                 raise
-            print(f"not yet, {why}", flush=True)
-        time.sleep(min(15, max(0, end - time.monotonic())))
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("gate").add_argument("--policies", nargs=2, default=POLICIES)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    commands.choices["gate"].add_argument("--now", type=datetime.datetime.fromisoformat, default=now, help="another time than now, for the tests")
     commands.add_parser("previous").add_argument("folder")
+    commands.add_parser("page").add_argument("site")
     commands.add_parser("live").add_argument("version")
     for name in ("previous", "live"):
         commands.choices[name].add_argument("--address", default=ADDRESS)
         commands.choices[name].add_argument("--limit", type=float, default=180, help="seconds for one look at the whole site")
-    commands.choices["live"].add_argument("--wait", type=float, default=0)
+    commands.choices["live"].add_argument("--wait", type=float, default=0, help="seconds to go on asking, one look without it")
+    commands.choices["live"].add_argument("--page", help="the SHA-256 of the page, as page prints it")
     args = parser.parse_args(argv)
     try:
         if args.command == "gate":
-            gate(args.policies)
+            gate(args.policies, args.now.astimezone(datetime.timezone.utc))
         elif args.command == "previous":
             previous(args.address, args.folder, os.environ.get("PREVIOUS_BUILD", ""), args.limit)
+        elif args.command == "page":
+            with open(os.path.join(args.site, PAGE), "rb") as file:
+                print(f"page={hashlib.sha256(file.read()).hexdigest()}")
         else:
-            live(args.address, args.version, args.wait, args.limit)
+            live(args.address, args.version, args.page, args.wait, args.limit)
     except Refused as why:
         print(f"::error::{why}", file=sys.stderr)
         return 1

@@ -37,6 +37,7 @@ jobs:
     outputs:
       version: ${{ steps.gate.outputs.version }}
       artifact: ${{ steps.artifact.outputs.name }}
+      page: ${{ steps.artifact.outputs.page }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,9 +68,12 @@ jobs:
           OPENSENSOR_VERSION_NAME: ${{ steps.gate.outputs.version }}
           OPENSENSOR_WEB_PREVIOUS: ${{ steps.previous.outputs.folder }}
         run: ./gradlew --no-daemon :web:checkWebBundle :web:smokeWebSite
-      - name: Name the artifact
+      # A rerun of `deploy` keeps both, so `live` knows the page of a build it goes back to.
+      - name: Name the artifact and its page
         id: artifact
-        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          python3 tools/web_publish.py page web/build/site >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           name: ${{ steps.artifact.outputs.name }}
@@ -105,4 +109,5 @@ jobs:
       # Pages lets a copy of a page live for 10 minutes.
       - env:
           VERSION: ${{ needs.site.outputs.version }}
-        run: python3 tools/web_publish.py live "$VERSION" --wait 660
+          PAGE: ${{ needs.site.outputs.page }}
+        run: python3 tools/web_publish.py live "$VERSION" --page "$PAGE" --wait 660

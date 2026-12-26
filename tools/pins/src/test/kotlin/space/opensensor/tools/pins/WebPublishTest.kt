@@ -68,6 +68,7 @@ class WebPublishTest {
         shipped: String = date,
         ref: String = "refs/heads/main",
         attempt: Int = 1,
+        now: String? = null,
         head: String = "# Policy\n\nThe policy of the web app.",
         runs: List<String> = listOf(aRun(1, 7)),
         jobs: Map<Int, List<String>> = mapOf(7 to listOf(job("completed", "success"))),
@@ -88,7 +89,7 @@ class WebPublishTest {
             "GITHUB_RUN_NUMBER" to "12",
             "GITHUB_RUN_ATTEMPT" to "$attempt",
         )
-        return run(script, "gate", "--policies", *policies.toTypedArray(), env = env)
+        return run(script, "gate", "--policies", *policies.toTypedArray(), *(if (now == null) emptyArray() else arrayOf("--now", now)), env = env)
     }
 
     @Test
@@ -104,6 +105,13 @@ class WebPublishTest {
         assertRefused("not the one that ships", gate(shipped = "2 December 2026"))
         assertRefused("is no date", gate("soon"))
         assertRefused("still to come", gate("${LocalDate.now().plusDays(3)}"))
+    }
+
+    @Test
+    fun aDateCountsOnceItHasBegunInTheFirstTimeZone() {
+        assertRefused("still to come", gate("27 December 2026", now = "2026-12-26T09:59:59+00:00"))
+        assertEquals(0, gate("27 December 2026", now = "2026-12-26T10:00:00+00:00").first)
+        assertRefused("still to come", gate("28 December 2026", now = "2026-12-26T23:00:00+00:00"))
     }
 
     @Test
@@ -317,6 +325,33 @@ class WebPublishTest {
         assertRefused("is no text", live("1"))
         val bad = live("1", "--wait", "1")
         assertTrue("not yet" in bad.second, "$bad")
+    }
+
+    @Test
+    fun livePutsThePageBesideTheOneThatWasChecked() {
+        val site = site("1").also { online = it }
+        val (code, said) = run(script, "page", site.path)
+        val page = said.trim().removePrefix("page=")
+        assertEquals(0 to sha256(File(site, "index.html").readBytes()), code to page)
+        assertEquals(0, live("1", "--page", page).first)
+        File(site, "index.html").appendText("<!-- changed -->")
+        assertRefused("is not the one that was checked", live("1", "--page", page))
+        // The output of a job that gave none.
+        assertRefused("is not the one that was checked", live("1", "--page", ""))
+        assertEquals(0, live("1").first)
+        val workflow = Repo.text(".github/workflows/web-publish.yml")
+        assertTrue("PAGE: \${{ needs.site.outputs.page }}" in workflow && "--page \"\$PAGE\"" in workflow)
+    }
+
+    @Test
+    fun aLookEndsWithTheTimeToWait() = withRaw({
+        it.say("HTTP/1.1 200 OK\r\n\r\n")
+        it.drip()
+    }) { at ->
+        val began = System.nanoTime()
+        assertRefused("the site took over", run(script, "live", "1", "--address", at, "--wait", "2", "--limit", "60"))
+        assertTrue(System.nanoTime() - began < 20_000_000_000)
+        assertRefused("took over 1 second", run(script, "live", "1", "--address", at, "--limit", "1"))
     }
 
     @Test
