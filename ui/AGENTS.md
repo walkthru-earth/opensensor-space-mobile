@@ -17,6 +17,8 @@ copy, permission timing and floating control rules in full.
 - Use the tokens and components of `:ui:designsystem`. No raw colours or font families in a screen.
   Icons come from `AppIcons` (vendored Material vectors), never `material-icons-extended`. Token
   values come from the website's `lib/brand.ts` (`sensing`), pinned by `BrandTokensTest`.
+- Light or dark comes from `OpenSensorTheme`, which follows the Settings choice. Code under it
+  reads `LocalDarkTheme`, never `isSystemInDarkTheme`.
 - Brand blue marks the selected or primary thing only. Everything else is neutral surface and text.
   Never use purple.
 - Band colours are the WHO 2021 steps from `:family:air` (`WhoStep.color()` in `ColorContrast.kt`,

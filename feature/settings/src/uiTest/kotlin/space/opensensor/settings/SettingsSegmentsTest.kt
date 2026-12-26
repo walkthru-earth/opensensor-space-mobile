@@ -29,7 +29,7 @@ import space.opensensor.units.UnitSystem
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
-/** The detail level and the units show every label whole on a 320 and a 360 dp phone, whichever is selected. */
+/** The detail level, the units and the theme show every label whole on a 320 and a 360 dp phone, whichever is selected. */
 @OptIn(ExperimentalTestApi::class)
 class SettingsSegmentsTest {
     private class Store : DataStore<Preferences> {
@@ -61,11 +61,13 @@ class SettingsSegmentsTest {
                                 }
                             }
                         }
-                        for ((level, units) in DetailLevel.entries zip UnitSystem.entries) {
+                        for ((choices, theme) in DetailLevel.entries zip UnitSystem.entries zip ThemeChoice.entries) {
+                            val (level, units) = choices
                             controller.setDetailLevel(level)
                             controller.setUnitSystem(units)
+                            controller.setTheme(theme)
                             awaitContent()
-                            assertSegmentsShowTheirLabels(6, "$level and $units in $language at $width dp and $scale")
+                            assertSegmentsShowTheirLabels(9, "$level, $units and $theme in $language at $width dp and $scale")
                         }
                     }
                 }

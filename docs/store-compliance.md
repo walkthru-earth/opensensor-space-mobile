@@ -77,7 +77,7 @@ Re-check the linked store pages before each submission. They change yearly.
 | Companion device permissions | Normal permissions, effective only while an associated sensor is near, after the user approves the system dialog | Manifest comment |
 | `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK` | Re-arm the Wi-Fi trigger after boot. Wi-Fi lock only during a LAN transfer | Manifest comment |
 | Camera | Not declared. Barcode scan runs in Google Play services' own UI | Manifest `meta-data` |
-| Languages | Store listing in English and Arabic. The app offers both in the per-app language picker (`android:localeConfig`). Arabic store text needs the same native review as the app copy | `res/xml/locales_config.xml`, `res/values-ar/` |
+| Languages | Store listing in English and Arabic. The app offers both in Settings and in the system per-app language picker (`android:localeConfig`). Arabic store text needs the same native review as the app copy | `res/xml/locales_config.xml`, `res/values-ar/` |
 
 ### Before Auto-sync moves to `connectedDevice`
 

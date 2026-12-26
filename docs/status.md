@@ -77,6 +77,37 @@ of a commit is the proof for that commit.
     track and Android 12 to 13 were not checked. The dot of Near me goes away on a theme
     change until the next tap, as it did before the upgrade.
 
+## USB cable, bench run on a Mac
+
+2026-12-26, 00:42 to 01:23 UTC, `:core:usb` at `3ce9bbec` against CoreS3 OS-6b40 with firmware
+`idf-cores3-parquet-v6.48`. The shared client ran on the JVM through a local bridge that opened the native USB
+port with DTR and RTS on and HUPCL cleared, and that let only the four read only commands through. No app, phone
+or browser serial port is part of this run. The files were compared with copies made by the firmware's own
+`parquet_device.py` and `export_parquet.py`.
+
+| Check | Result |
+| --- | --- |
+| Restart | None in 56 opens. One boot id, uptime 220,041 s before and 222,483 s after |
+| List | 281 files in 0.42 s, no damaged line, the same names and sizes as the firmware tool |
+| One small and one large file | 9,112 bytes in 0.15 s and 17,522 bytes in 0.23 s, the largest file on the card |
+| Ten files in a row | 146,019 bytes in 1.9 s |
+| Whole archive | 282 files, 4,003,785 bytes in 52.3 s, about 77 kB/s. Size, CRC-32 and `PAR1` good, every byte equal |
+| Second run | 0 files read again, 0.5 s |
+| Port closed after 1.5 MB, then again | 48 files kept, the next run read the other 233. No partial file left |
+| Port closed for 8 s in a listing or a file | The next session first received the rest of the old answer, some of it with lost lines. The client skipped it |
+| Cancel at four points of a file | The next file and the same file came whole, on the same session and on a new one |
+| Reader stopped for 3 s and 12 s | No loss, since the computer buffered the whole answer |
+| File still being written | Not listed and refused with `reason=open` until it closed at 01:15, then read whole |
+| Log lines between the hex lines | 29, always on whole lines |
+| Recording during the copies | Files of 90 rows, sequence 21,928 to 22,197 with no gap, `dropped=0` |
+
+The same client built for the browser also copied all 282 files in Chrome in 52.2 s, with the bridge in place of
+Web Serial.
+
+Not covered. Web Serial itself, a pulled cable (the port was closed in software), a file near 1 MiB, a line damaged
+by a slow reader in the middle of a session, a board that restarts during a command, and boards with a USB to
+UART bridge (Waveshare V2, CrowPanel), Windows and Linux.
+
 ## Open phone runs
 
 The steps for the owner are in

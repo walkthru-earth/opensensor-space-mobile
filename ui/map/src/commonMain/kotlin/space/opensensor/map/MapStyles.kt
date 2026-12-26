@@ -1,12 +1,12 @@
 package space.opensensor.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import space.opensensor.designsystem.LocalDarkTheme
 import space.opensensor.map.resources.Res
 import space.opensensor.publicfeed.SequentialRamp
 
@@ -44,7 +44,7 @@ object MapStyles {
 }
 
 /**
- * The style for the system theme. The basemap while [LocalMapNetwork] is on, or the paper style in
+ * The style for the app theme ([LocalDarkTheme]). The basemap while [LocalMapNetwork] is on, or the paper style in
  * [paper] while it is off or when the basemap fails to load. Null while the basemap loads. The switch is
  * read here and no screen passes its own, so a screen opened again never starts from an old value.
  */
@@ -55,7 +55,7 @@ fun rememberMapStyle(paper: Color = MaterialTheme.colorScheme.surfaceContainerLo
 @Composable
 internal fun rememberMapStyle(paper: Color, basemap: suspend (dark: Boolean) -> String): String? {
     val allowed = LocalMapNetwork.current
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     val style by produceState<String?>(null, allowed, dark) {
         value = MapStyles.choose(allowed, { MapStyles.paper(paper) }) { basemap(dark) }
     }

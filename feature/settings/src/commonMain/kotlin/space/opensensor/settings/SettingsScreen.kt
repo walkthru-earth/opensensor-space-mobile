@@ -74,6 +74,7 @@ import space.opensensor.settings.resources.settings_about
 import space.opensensor.settings.resources.settings_about_body
 import space.opensensor.settings.resources.settings_detail_level
 import space.opensensor.settings.resources.settings_fonts
+import space.opensensor.settings.resources.settings_language_system
 import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_notices
 import space.opensensor.settings.resources.settings_privacy_policy
@@ -81,6 +82,7 @@ import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
+import space.opensensor.settings.resources.settings_theme
 import space.opensensor.settings.resources.settings_title
 import space.opensensor.settings.resources.settings_units
 import space.opensensor.settings.resources.storage_apply
@@ -123,6 +125,9 @@ import space.opensensor.settings.resources.storage_removed_files_confirm_body
 import space.opensensor.settings.resources.storage_removed_files_confirm_title
 import space.opensensor.settings.resources.storage_sensor_files
 import space.opensensor.settings.resources.storage_temporary
+import space.opensensor.settings.resources.theme_dark
+import space.opensensor.settings.resources.theme_light
+import space.opensensor.settings.resources.theme_system
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
@@ -143,7 +148,7 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
  * under About leads. Both hosts keep the default, the configured value. [detailLevels] are the levels
  * to choose from. A host without the Debug screen leaves out Developer. [infoButton] lets the host reuse its own
- * info affordance.
+ * info affordance. [language] is how this platform changes the app language, null hides the row.
  */
 @Composable
 fun SettingsScreen(
@@ -155,6 +160,7 @@ fun SettingsScreen(
     privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
     detailLevels: List<DetailLevel> = DetailLevel.entries,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
+    language: LanguageControl? = null,
 ) {
     val stored by controller.prefs.collectAsState()
     val notSaved by controller.notSaved.collectAsState()
@@ -199,6 +205,23 @@ fun SettingsScreen(
                 if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
                     Caption(stringResource(settingsCopy.unitsAuto, stringResource(unitLabel(automaticUnits))))
+                }
+            }
+            BrandCard {
+                Choice(
+                    label = stringResource(Res.string.settings_theme),
+                    options = ThemeChoice.entries,
+                    selected = prefs.theme,
+                    optionLabel = { stringResource(themeLabel(it)) },
+                    onSelect = controller::setTheme,
+                )
+                if (notSaved == SettingChoice.THEME) NotSaved()
+            }
+            if (language != null) {
+                BrandCard {
+                    LanguageRow(language)
+                    if (notSaved == SettingChoice.LANGUAGE) NotSaved()
+                    if (language is LanguageControl.SystemPage) Caption(stringResource(Res.string.settings_language_system), top = 0.dp)
                 }
             }
             BrandCard {
@@ -628,6 +651,12 @@ internal fun levelCaption(level: DetailLevel): StringResource = when (level) {
     DetailLevel.SIMPLE -> settingsCopy.simpleLevel
     DetailLevel.DETAILED -> settingsCopy.detailedLevel
     DetailLevel.DEVELOPER -> Res.string.settings_level_developer
+}
+
+private fun themeLabel(theme: ThemeChoice): StringResource = when (theme) {
+    ThemeChoice.SYSTEM -> Res.string.theme_system
+    ThemeChoice.LIGHT -> Res.string.theme_light
+    ThemeChoice.DARK -> Res.string.theme_dark
 }
 
 internal fun unitLabel(system: UnitSystem): StringResource = when (system) {

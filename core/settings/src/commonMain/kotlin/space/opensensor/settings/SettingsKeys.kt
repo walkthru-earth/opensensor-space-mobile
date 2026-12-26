@@ -24,6 +24,15 @@ object SettingsKeys {
     /** The `UnitSystem` name. Missing or unknown reads as Automatic. */
     val UNIT_SYSTEM: Preferences.Key<String> = stringPreferencesKey("unit_system")
 
+    /**
+     * The BCP 47 tag of the chosen language, missing for Automatic. Only Android 12 reads and writes
+     * it, newer Android and iOS keep the choice themselves (docs/screens.md, Languages).
+     */
+    val LANGUAGE: Preferences.Key<String> = stringPreferencesKey("language")
+
+    /** The [ThemeChoice] name. Missing or unknown follows the phone. */
+    val THEME: Preferences.Key<String> = stringPreferencesKey("theme")
+
     /** `RetentionPolicy.derivedQuotaBytes`. Missing or negative reads as the default. */
     val DERIVED_QUOTA_BYTES: Preferences.Key<Long> = longPreferencesKey("derived_quota_bytes")
 
@@ -37,5 +46,5 @@ object SettingsKeys {
 
     /** The app wide keys. The per sensor nicknames are not in it. */
     val ALL: List<Preferences.Key<*>> =
-        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES)
+        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME)
 }
