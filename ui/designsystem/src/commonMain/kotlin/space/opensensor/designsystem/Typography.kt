@@ -172,9 +172,13 @@ fun preferredLanguage(): String = appLocale().language
  * 700 with slightly negative tracking). Body text stays at Material sizes for a phone. Display
  * styles carry numbers and use [numbers], capping their rendered `dp` size through [density] at
  * [TypographyLimits.MaxDisplayFontScale] times their 1.0x size ([clampedDisplaySizeSp]).
+ *
+ * With [arabicScript] no style is tightened. Arabic letters join, and Android measures a joined word with
+ * negative tracking narrower than it draws it, so a title with room to spare lost its last letter.
  */
-fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = Density(1f, 1f)): Typography {
+fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = Density(1f, 1f), arabicScript: Boolean = false): Typography {
     val base = Typography()
+    fun tight(tracking: Double) = if (arabicScript) 0.sp else tracking.sp
     fun TextStyle.brand(weight: FontWeight) = copy(fontFamily = text, fontWeight = weight)
     fun number(weight: FontWeight, size: Int, lineHeight: Int, tracking: Double): TextStyle {
         val clampedFontSize = clampedDisplaySizeSp(size.toFloat(), density)
@@ -184,7 +188,7 @@ fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = De
             fontWeight = weight,
             fontSize = clampedFontSize,
             lineHeight = (lineHeight * scaleRatio).sp,
-            letterSpacing = (tracking * scaleRatio).sp,
+            letterSpacing = tight(tracking * scaleRatio),
             fontFeatureSettings = TABULAR,
             lineHeightStyle = TrimmedNumbers,
         )
@@ -198,8 +202,8 @@ fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = De
         displayLarge = number(FontWeight.ExtraBold, DisplaySizes.LARGE, 88, -2.0),
         displayMedium = number(FontWeight.Bold, DisplaySizes.MEDIUM, 54, -1.0),
         displaySmall = number(FontWeight.SemiBold, DisplaySizes.SMALL, 38, -0.5),
-        headlineLarge = base.headlineLarge.brand(FontWeight.Bold).copy(letterSpacing = (-0.5).sp),
-        headlineMedium = base.headlineMedium.brand(FontWeight.Bold).copy(letterSpacing = (-0.4).sp),
+        headlineLarge = base.headlineLarge.brand(FontWeight.Bold).copy(letterSpacing = tight(-0.5)),
+        headlineMedium = base.headlineMedium.brand(FontWeight.Bold).copy(letterSpacing = tight(-0.4)),
         headlineSmall = base.headlineSmall.brand(FontWeight.Bold),
         titleLarge = base.titleLarge.brand(FontWeight.Bold),
         titleMedium = base.titleMedium.brand(FontWeight.Bold),
@@ -242,6 +246,6 @@ fun rememberBrandTypography(
     val quicksand = quicksandFontFamily()
     val cairo = cairoFontFamily()
     return remember(arabicScript, quicksand, cairo, density) {
-        brandTypography(text = if (arabicScript) cairo else quicksand, numbers = cairo, density = density)
+        brandTypography(text = if (arabicScript) cairo else quicksand, numbers = cairo, density = density, arabicScript = arabicScript)
     }
 }
