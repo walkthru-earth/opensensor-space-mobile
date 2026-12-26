@@ -1040,6 +1040,22 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a connection over the Wi-Fi saves no name and one over Bluetooth saves its own`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = null))
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+        h.factory.lanOpens = true
+        h.repo.connect(ADDRESS, "chosen on the Wi-Fi", preference = TransportPreference.LAN_ONLY)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals(TransportKind.LAN, h.repo.activeTransport.value)
+        assertNull(h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, "chosen on the Wi-Fi", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("OS-6b40", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
     fun `a new sensor enrolls with Auto-sync off and no companion`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.connectionState.value.isReady }

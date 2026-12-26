@@ -766,7 +766,8 @@ class DeviceLinkOwner @Inject constructor(
             }
             // Enrollment writes identity fields only. Auto-sync, the companion association and the
             // credential keep whatever the row holds now, never the snapshot read above (#106).
-            val displayName = name ?: transport.displayName
+            // Only the Bluetooth link names a sensor, first by its own name. Over the Wi-Fi the saved name stays.
+            val displayName = if (authenticatedBle) transport.displayName ?: name else null
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
