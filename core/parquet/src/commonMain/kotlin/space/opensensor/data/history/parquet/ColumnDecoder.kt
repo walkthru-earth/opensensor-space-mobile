@@ -47,6 +47,13 @@ internal object ParquetLimits {
 
     /** Uncompressed bytes of one page. Writers default to 1 MiB pages and 1 MiB dictionaries. */
     const val MAX_PAGE_BYTES: Int = 64 * 1024 * 1024
+
+    /**
+     * Bytes of all values of one BYTE_ARRAY column in one decode. A dictionary value is stored once and copied for
+     * each row that uses it, so no declared size bounds them. The largest column the app reads is the 4.3 MB of
+     * country shapes, and a recording holds under 2 KB.
+     */
+    const val MAX_COLUMN_BYTES: Int = 64 * 1024 * 1024
 }
 
 /**
@@ -54,7 +61,13 @@ internal object ParquetLimits {
  * [ChunkDecoder] per row group. Fixed-width arrays are allocated once at their final size; BYTE_ARRAY
  * bytes grow from [binaryHint].
  */
-internal class ColumnSink(val leaf: LeafColumn, val capacity: Int, binaryHint: Int, private val source: String) {
+internal class ColumnSink(val leaf: LeafColumn, val capacity: Int, binaryHint: Int, private val source: String, private val budget: DecodeBudget? = null) {
+    init {
+        // Before the arrays below, each slot with its bit of validity rounded up to a byte.
+        val slot = if (leaf.type == ParquetType.INT64 || leaf.type == ParquetType.DOUBLE) 9L else 5L
+        budget?.charge(capacity * slot + if (leaf.type == ParquetType.BYTE_ARRAY) binaryHint else 0, "'${leaf.name}'")
+    }
+
     private val ints = if (leaf.type == ParquetType.INT32) IntArray(capacity) else null
     private val longs = if (leaf.type == ParquetType.INT64) LongArray(capacity) else null
     private val floats = if (leaf.type == ParquetType.FLOAT) FloatArray(capacity) else null
@@ -127,10 +140,13 @@ internal class ColumnSink(val leaf: LeafColumn, val capacity: Int, binaryHint: I
         val slot = next()
         val offs = offsets!!
         offs[slot] = byteLength
+        if (length > ParquetLimits.MAX_COLUMN_BYTES - byteLength) throw ParquetFormatException("'${leaf.name}': values exceed the limit of ${ParquetLimits.MAX_COLUMN_BYTES} bytes per column ($source)")
         val need = byteLength + length
         var buffer = bytes!!
         if (need > buffer.size) {
-            buffer = buffer.copyOf(maxOf(need, buffer.size * 2))
+            val size = maxOf(need, minOf(buffer.size * 2, ParquetLimits.MAX_COLUMN_BYTES))
+            budget?.charge(size.toLong(), "'${leaf.name}'")
+            buffer = buffer.copyOf(size)
             bytes = buffer
         }
         b.copyInto(buffer, byteLength, at, at + length)
@@ -202,6 +218,7 @@ internal class ChunkDecoder(
     /** Where the footer starts: no page may run past it. */
     private val dataEnd: Long,
     private val source: String,
+    private val budget: DecodeBudget? = null,
 ) {
     /** A page lies past the bytes this decoder was given, but maybe inside the file. */
     class WindowTooShort(val offset: Long) : RuntimeException()
@@ -267,6 +284,7 @@ internal class ChunkDecoder(
         val base = view.offset - viewStart
         val header = readPageHeader(view.array, (base + offset).toInt(), (viewEnd - offset).toInt(), offset, viewEnd)
         if (header.uncompressedSize > maxPageBytes) throw ParquetFormatException("'${leaf.name}': page at $offset declares ${header.uncompressedSize} bytes, more than the $maxPageBytes its chunk allows ($source)")
+        budget?.charge(header.uncompressedSize + DecodeBudget.PAGE, "'${leaf.name}'")
         val bodyStart = offset + header.headerLength
         val bodyEnd = bodyStart + header.compressedSize
         if (bodyEnd > dataEnd) throw ParquetFormatException("'${leaf.name}': page at $offset runs past the end of the file ($source)")

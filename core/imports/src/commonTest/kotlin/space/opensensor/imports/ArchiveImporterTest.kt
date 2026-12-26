@@ -388,6 +388,82 @@ class ArchiveImporterTest {
     }
 
     @Test
+    fun aSmallFileThatDecodesToGigabytesIsNeverStored() = runTest {
+        val web = Side(this)
+        val path = "$THING/" + hive(THING, day, "data_1300.parquet")
+        val good = "$THING/" + hive(THING, day, "data_1315.parquet")
+        val result = web.import(Chosen("data_1300.parquet", BOMB), Chosen("a.zip", zip(path to BOMB, good to recording("2026-10-12T13:15:04Z"))))
+        assertEquals(listOf("data_1300.parquet" to NotAddedReason.TOO_LARGE, path to NotAddedReason.TOO_LARGE), reasons(result))
+        assertEquals(listOf(key(THING, day, "data_1315.parquet")), result.added)
+        assertEquals(1, web.store.files.size)
+    }
+
+    @Test
+    fun moreRowsThanAnyRecordingHasAreRefused() = runTest {
+        // Every row without a time costs next to nothing in the file.
+        val rows = recording(*arrayOfNulls<String>(ArchiveImporter.MAX_ROWS.toInt() + 1))
+        val result = Side(this).import(Chosen("data_1300.parquet", rows))
+        assertEquals(listOf(NotAddedReason.TOO_LARGE), result.notAdded.map { it.reason })
+    }
+
+    @Test
+    fun aPathInAZipMustAgreeWithTheRows() = runTest {
+        val folder = "$THING/thing=$THING"
+        val wrong = listOf(
+            "$folder/year=2027/month=03/day=01/data_1300.parquet",
+            "$folder/year=2026/month=99/day=77/data_1300.parquet",
+            "$folder/year=2026/month=10/day=12/data_1315.parquet",
+        )
+        val noTime = "$folder/year=2026/month=10/day=12/data_1330.parquet"
+        val good = "$folder/year=2026/month=10/day=12/data_1300_02.parquet"
+        val web = Side(this)
+        val result = web.import(Chosen("a.zip", zip(*wrong.map { it to at1300 }.toTypedArray(), noTime to recording(null), good to at1300)))
+        assertEquals(wrong.associateWith { NotAddedReason.OTHER_TIME } + (noTime to NotAddedReason.NO_TIME), reasons(result).toMap())
+        assertEquals(listOf(key(THING, day, "data_1300_02.parquet")), result.added)
+        assertEquals(1, web.store.files.size)
+    }
+
+    @Test
+    fun manyBadFilesOfOneNameTakeNoRoundEach() = runTest {
+        val path = "$THING/" + hive(THING, day, "data_1300.parquet")
+        val bad = List(300) { "$it/$path" to ByteArray(20) { i -> i.toByte() } }
+        val web = Side(this)
+        val archive = Chosen("a.zip", zip(*bad.toTypedArray(), path to at1300, "copy/$path" to at1300))
+        val result = web.import(archive)
+        assertEquals(List(300) { NotAddedReason.DAMAGED }, result.notAdded.map { it.reason })
+        assertEquals(1, result.added.size)
+        assertEquals(1, result.alreadyHere.size)
+        assertTrue(web.index.listings < 20, "${web.index.listings} listings")
+    }
+
+    @Test
+    fun aFailureOfOneSensorLeavesTheOthersAlone() = runTest {
+        val web = Side(this)
+        web.index.failThing = { if (it == THING) IllegalStateException("broken") else null }
+        val result = web.importer.import(listOf(Chosen("data_1300.parquet", at1300), Chosen("data_1300 (1).parquet", recording("2026-10-12T13:00:04Z", thing = OTHER))))
+        assertEquals(listOf(NotAddedReason.STORAGE), result.notAdded.map { it.reason })
+        assertEquals(listOf(key(OTHER, day, "data_1300.parquet")), result.added)
+    }
+
+    @Test
+    fun aFailedCommitIsToldForThatFileAlone() = runTest {
+        val web = Side(this)
+        val failing = key(THING, day, "data_1300.parquet")
+        web.store.failCommit = { if (it == failing) IllegalStateException("cannot move") else null }
+        val files = arrayOf(Chosen("data_1300.parquet", at1300), Chosen("data_1315.parquet", recording("2026-10-12T13:15:04Z")))
+        val result = web.import(*files)
+        assertEquals(listOf(NotAdded("data_1300.parquet", null, NotAddedReason.STORAGE)), result.notAdded)
+        assertEquals(listOf(key(THING, day, "data_1315.parquet")), result.added)
+        assertNull(web.index.get(failing))
+
+        val copies = web.import(*Array(3) { Chosen("data_1300.parquet", at1300) })
+        assertEquals(List(3) { NotAddedReason.STORAGE }, copies.notAdded.map { it.reason }, "a copy of it fails the same way")
+
+        web.store.failCommit = { null }
+        assertEquals(listOf(failing), web.import(*files).added)
+    }
+
+    @Test
     fun aDailyFileAloneIsNamedAsOne() = runTest {
         val result = Side(this).import(Chosen("day=2026-10-12.parquet", recording("2026-10-12T00:00:00Z", footer = mapOf("app_day" to "{}"))))
         assertEquals(listOf(NotAddedReason.DAILY_EXPORT), result.notAdded.map { it.reason })
@@ -441,7 +517,13 @@ class ArchiveImporterTest {
     @Test
     fun aLargeZipIsNeverReadWhole() = runTest {
         val phone = Side(this)
-        phone.hold(*slots(400).map { it to recording("2026-10-12T13:00:04Z", firstSequence = it.hashCode().toLong()) }.toTypedArray())
+        val files = List(400) { i ->
+            val day = "2026-10-${(i / 96 + 1).toString().padStart(2, '0')}"
+            val hour = (i % 96 / 4).toString().padStart(2, '0')
+            val quarter = listOf("00", "15", "30", "45")[i % 4]
+            key(THING, day, "data_$hour$quarter.parquet") to recording("${day}T$hour:$quarter:04Z", firstSequence = i.toLong())
+        }
+        phone.hold(*files.toTypedArray())
         val archive = Chosen("archive.zip", phone.exported())
         assertEquals(400, Side(this).import(archive).added.size)
         // The end of the file, the directory and one recording are the only reads.
@@ -454,21 +536,18 @@ class ArchiveImporterTest {
         val bytes = golden()
         val thing = thingOf(bytes)
         val phone = Side(this)
-        phone.hold(*slots(FILES, thing).map { it to bytes }.toTypedArray())
+        // The names one slot can have, since the rows must agree with them.
+        val names = List(FILES) { "data_1300${if (it == 0) "" else "_" + (it + 1).toString().padStart(2, '0')}.parquet" }
+        phone.hold(*names.map { key(thing, GOLDEN_DAYS[0], it) to bytes }.toTypedArray())
         val archive = Chosen("archive.zip", phone.exported())
         val zip = measureTime { assertEquals(FILES, Side(this).import(archive).added.size) }
-        val singles = List(FILES) { Chosen("$it/data_1300 ($it).parquet".replace(" (0)", ""), bytes) }
-        val single = measureTime { assertEquals(FILES, Side(this).import(*singles.toTypedArray()).let { it.added.size + it.alreadyHere.size }) }
-        println("import speed, $FILES files of ${bytes.size} bytes, from a zip $zip, placing single files $single")
-    }
-
-    private fun slots(count: Int, thing: String = THING): List<ArchiveKey> = List(count) { i ->
-        val name = "data_${(i % 96 / 4).toString().padStart(2, '0')}${listOf("00", "15", "30", "45")[i % 4]}.parquet"
-        key(thing, "2026-10-${(i / 96 + 1).toString().padStart(2, '0')}", name)
+        val singles = names.map { Chosen(it, bytes) }
+        val single = measureTime { assertEquals(FILES, Side(this).import(*singles.toTypedArray()).added.size) }
+        println("import speed, $FILES files of ${bytes.size} bytes, from a zip $zip, single files $single")
     }
 
     private companion object {
-        const val FILES = 300
+        const val FILES = 99
         val GOLDEN_DAYS = listOf("2026-10-24", "2026-11-14", "2026-10-24")
     }
 }

@@ -128,6 +128,10 @@ and page header parsers check every field before it is used.
 - A bounds check that refuses a read throws `ParquetBoundsException`, an `IndexOutOfBoundsException`
   the readers wrap in `ParquetFormatException`. Any other index, arithmetic or allocation error is a
   missing guard.
+- What a file decodes to has limits of its own (`ParquetLimits`), 16 Mi rows and 64 MiB of BYTE_ARRAY values for one column
+  and 64 MiB for one page. A dictionary value is copied for each row that uses it, so the declared sizes
+  say nothing about the values. `ParquetFile.wrap` also takes a `DecodeBudget`, which every read of that file
+  draws on before it allocates or decompresses. The import of chosen files uses one ([sync-engine](sync-engine.md#files-a-person-chooses)).
 - The row counts of the row groups must add up to `FileMetaData.num_rows`, summed with `checkedAdd`.
 - Byte arithmetic goes through `checkedAdd` and `checkedToInt` (`Bytes.kt`). A column chunk whose
   `total_compressed_size` would run past the column data, or wrap, ends at the data end instead

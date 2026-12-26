@@ -34,9 +34,9 @@ internal class StoredZip private constructor(private val source: ImportSource, v
     private class Raw(val name: ByteArray, val size: Long, val crc32: Long, val offset: Long)
 
     companion object {
-        /** About ten years of files of one sensor. */
-        const val MAX_ENTRIES = 400_000
-        private const val MAX_DIRECTORY = 64L * 1024 * 1024
+        /** Almost three years of files of one sensor, whose day has 96 slots. */
+        const val MAX_ENTRIES = 100_000
+        private const val MAX_DIRECTORY = 32L * 1024 * 1024
 
         private const val LOCAL_SIG = 0x04034b50L
         private const val CENTRAL_SIG = 0x02014b50L
@@ -56,12 +56,13 @@ internal class StoredZip private constructor(private val source: ImportSource, v
         fun isZip(head: ByteArray): Boolean = head.size >= 4 && (head.u32(0) == LOCAL_SIG || head.u32(0) == END_SIG)
 
         /** Throws [ZipRefused], or what [source] throws. */
-        suspend fun open(source: ImportSource): StoredZip {
+        suspend fun open(source: ImportSource, pauses: Pauses = Pauses()): StoredZip {
             val directory = directory(source)
             val bytes = source.exactly(directory.start, directory.size.toInt())
             val raw = ArrayList<Raw>(directory.count)
             var at = 0
             repeat(directory.count) {
+                pauses.before(Pauses.ENTRY)
                 if (at + CENTRAL > bytes.size || bytes.u32(at) != CENTRAL_SIG) damaged()
                 val nameAt = at + CENTRAL
                 val extraAt = nameAt + bytes.u16(at + 28)

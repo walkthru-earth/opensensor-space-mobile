@@ -34,16 +34,16 @@ enum class NotAddedReason {
     /** A single file whose name does not say its place, and the file cannot say it alone. */
     NAME_UNKNOWN,
 
-    /** A single file whose first row was measured at another time than its name says. */
+    /** The first row was measured at another time than the name or the path says. */
     OTHER_TIME,
 
-    /** A single file whose first row has no time, so it has no place. */
+    /** The first row has no time, so nothing proves the place under a day. */
     NO_TIME,
 
     /** Its bytes fail a check or do not decode. */
     DAMAGED,
 
-    /** Larger than any recording of a board ([ArchiveImporter.MAX_FILE_BYTES]). */
+    /** Larger than any recording of a board, as a file ([ArchiveImporter.MAX_FILE_BYTES]) or once it is decoded. */
     TOO_LARGE,
 
     /** A different file is already here under that sensor and name. It was kept. */
@@ -68,7 +68,11 @@ enum class NotAddedReason {
 /** One file that was not added. [source] is the chosen file and [path] the name inside it when it is a zip. */
 data class NotAdded(val source: String, val path: String?, val reason: NotAddedReason)
 
-/** What one import did. Every chosen file and every file of a chosen zip is counted in exactly one of the three lists. */
+/**
+ * What one import did. Every chosen file and every file of a chosen zip is counted in exactly one of the three
+ * lists, except what the operating system adds (`__MACOSX`, `.DS_Store`), which is in none. A zip that is
+ * refused as a whole counts as one file.
+ */
 data class ImportResult(
     /** Checked, stored and indexed now. */
     val added: List<ArchiveKey>,

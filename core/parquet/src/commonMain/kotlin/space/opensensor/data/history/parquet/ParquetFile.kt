@@ -29,8 +29,9 @@ class ParquetFile private constructor(
     /** Where the bytes came from, for messages. */
     val source: String,
     codecs: ParquetCodecs,
+    budget: DecodeBudget?,
 ) : AutoCloseable {
-    private val chunks = ColumnChunks(metadata, source, codecs, reader.size)
+    private val chunks = ColumnChunks(metadata, source, codecs, reader.size, budget)
 
     val leaves: List<LeafColumn> get() = metadata.leaves
     val numRows: Long get() = metadata.numRows
@@ -106,12 +107,14 @@ class ParquetFile private constructor(
                 reader.close()
                 throw e
             }
-            return ParquetFile(reader, metadata, source, codecs)
+            return ParquetFile(reader, metadata, source, codecs, budget = null)
         }
 
-        /** For tests and for bytes that were just verified in memory. */
-        fun wrap(bytes: ByteArray, source: String = "bytes", codecs: ParquetCodecs = ParquetCodecs.builtIn): ParquetFile =
-            ParquetFile(ByteArrayReader(bytes), ParquetFooterParser.parse(bytes), source, codecs)
+        /** For tests and for bytes in memory. A [budget] bounds what a file from an unknown writer may cost, its footer included. */
+        fun wrap(bytes: ByteArray, source: String = "bytes", codecs: ParquetCodecs = ParquetCodecs.builtIn, budget: DecodeBudget? = null): ParquetFile {
+            if (budget != null && bytes.size >= 12) budget.charge(ParquetFooterParser.footerLength(bytes, bytes.size - 8, bytes.size.toLong()) * DecodeBudget.FOOTER_FACTOR, "the footer")
+            return ParquetFile(ByteArrayReader(bytes), ParquetFooterParser.parse(bytes), source, codecs, budget)
+        }
     }
 }
 
@@ -127,6 +130,7 @@ internal class ColumnChunks(
     val source: String,
     val codecs: ParquetCodecs,
     fileSize: Long,
+    val budget: DecodeBudget? = null,
 ) {
     /** End of the column data: where the footer starts. */
     val dataEnd: Long = fileSize - 8 - metadata.footerLength
@@ -175,7 +179,7 @@ internal class ColumnChunks(
     ): Int {
         val (rg, chunk) = chunk(leaf, rowGroup)
         val mark = sink.mark()
-        val first = ChunkDecoder(leaf, chunk, rg.numRows, null, sink, scratch, codecs, dataEnd, source)
+        val first = ChunkDecoder(leaf, chunk, rg.numRows, null, sink, scratch, codecs, dataEnd, source, budget)
         return try {
             first.decodeChunk(bytes, range.start)
             first.pages
@@ -183,7 +187,7 @@ internal class ColumnChunks(
             if (range.start + range.length >= dataEnd) throw ParquetFormatException("'${leaf.name}': page at ${e.offset} runs past the end of the file ($source)")
             sink.reset(mark)
             val (wide, more) = wider()
-            val second = ChunkDecoder(leaf, chunk, rg.numRows, null, sink, scratch, codecs, dataEnd, source)
+            val second = ChunkDecoder(leaf, chunk, rg.numRows, null, sink, scratch, codecs, dataEnd, source, budget)
             try {
                 second.decodeChunk(more, wide.start)
             } catch (e: ChunkDecoder.WindowTooShort) {
@@ -202,7 +206,7 @@ internal class ColumnChunks(
         if (rows !in 0..ParquetLimits.MAX_ROWS) throw ParquetFormatException("'${leaf.name}': $rows rows exceed the limit of ${ParquetLimits.MAX_ROWS} per column ($source)")
         var hint = 0L
         if (leaf.type == ParquetType.BYTE_ARRAY) for (rg in rowGroups) hint += chunk(leaf, rg).second.totalUncompressedSize.coerceAtLeast(0)
-        return ColumnSink(leaf, rows.toInt(), hint.coerceAtMost(MAX_BINARY_HINT).toInt(), source)
+        return ColumnSink(leaf, rows.toInt(), hint.coerceAtMost(MAX_BINARY_HINT).toInt(), source, budget)
     }
 
     fun binary(values: ColumnValues, name: String): ColumnValues.Binary =

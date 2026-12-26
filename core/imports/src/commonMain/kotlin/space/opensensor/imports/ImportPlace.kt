@@ -63,22 +63,9 @@ internal object ImportPlace {
         // A folder that still has its path names the file. The file only has to agree.
         val stated = ofPath(name)
         if (stated is Place.Nowhere) return stated
-        if (stated is Place.At) {
-            if (stated.key.thing != owner) return Place.Nowhere(NotAddedReason.OTHER_SENSOR)
-            if (HivePartition.of(stated.key.name) !is HivePartition.Dated) return stated
-        }
+        if (stated is Place.At) return disagreement(stated.key, file)?.let(Place::Nowhere) ?: stated
 
-        val first = firstRowNs(file) ?: return Place.Nowhere(NotAddedReason.NO_TIME)
-        val t = Instant.fromEpochSeconds(first.floorDiv(NS_PER_S), first.mod(NS_PER_S)).toLocalDateTime(TimeZone.UTC)
-        val day = "${pad(t.year, 4)}-${pad(t.month.ordinal + 1)}-${pad(t.day)}"
-        val slot = pad(t.hour) + pad(t.minute / SLOT_MINUTES * SLOT_MINUTES)
-
-        if (stated is Place.At) {
-            val dated = HivePartition.of(stated.key.name) as HivePartition.Dated
-            val agrees = dated.isoDate == day && baseOf(stated.key.name).startsWith("data_$slot")
-            return if (agrees) stated else Place.Nowhere(NotAddedReason.OTHER_TIME)
-        }
-
+        val (day, slot) = firstSlot(file) ?: return Place.Nowhere(NotAddedReason.NO_TIME)
         val match = SINGLE.matchEntire(baseOf(name)) ?: return Place.Nowhere(if (DataFileName.isIgnored(name)) NotAddedReason.OLD_NAME else NotAddedReason.NAME_UNKNOWN)
         val (prefix, stem) = match.destructured
         if (!explains(prefix, owner, day)) {
@@ -86,15 +73,36 @@ internal object ImportPlace {
             return Place.Nowhere(if (explains(prefix, owner, dated.groupValues[1])) NotAddedReason.OTHER_TIME else NotAddedReason.OTHER_SENSOR)
         }
         if (!stem.startsWith("data_$slot")) return Place.Nowhere(NotAddedReason.OTHER_TIME)
-        val (year, month, date) = day.split('-')
-        val key = keyOf(owner, "thing=$owner/year=$year/month=$month/day=$date/$stem.parquet")
+        val key = keyOf(owner, "${folder(owner, day)}$stem.parquet")
         return if (key == null) Place.Nowhere(NotAddedReason.NO_SENSOR) else Place.At(key)
     }
 
-    /** Why [file] must not go under the sensor of [key], or null when its footer names that sensor. */
-    fun disagreement(key: ArchiveKey, file: ParquetFile): NotAddedReason? = when (val origin = origin(file)) {
-        is Origin.None -> origin.reason
-        is Origin.Sensor -> NotAddedReason.OTHER_SENSOR.takeIf { origin.thing != key.thing }
+    /**
+     * Why [file] must not go to [key], or null when its footer names that sensor and, under a dated folder, its first
+     * row lies in the day and the slot of the name. So a date that does not exist is refused as well.
+     */
+    fun disagreement(key: ArchiveKey, file: ParquetFile): NotAddedReason? {
+        when (val origin = origin(file)) {
+            is Origin.None -> return origin.reason
+            is Origin.Sensor -> if (origin.thing != key.thing) return NotAddedReason.OTHER_SENSOR
+        }
+        if (HivePartition.of(key.name) !is HivePartition.Dated) return null
+        val (day, slot) = firstSlot(file) ?: return NotAddedReason.NO_TIME
+        return NotAddedReason.OTHER_TIME.takeIf { !key.name.startsWith("${folder(key.thing, day)}data_$slot") }
+    }
+
+    /** The folder of a [day] as every board writes it, `month=03` and never `month=3`. */
+    private fun folder(thing: String, day: String): String {
+        val (year, month, date) = day.split('-')
+        return "thing=$thing/year=$year/month=$month/day=$date/"
+    }
+
+    /** The UTC day and the slot, `HHMM`, of the first row of [file], or null when it has no time. */
+    private fun firstSlot(file: ParquetFile): Pair<String, String>? {
+        val first = firstRowNs(file) ?: return null
+        val t = Instant.fromEpochSeconds(first.floorDiv(NS_PER_S), first.mod(NS_PER_S)).toLocalDateTime(TimeZone.UTC)
+        val day = "${pad(t.year, 4)}-${pad(t.month.ordinal + 1)}-${pad(t.day)}"
+        return day to pad(t.hour) + pad(t.minute / SLOT_MINUTES * SLOT_MINUTES)
     }
 
     private sealed interface Origin {

@@ -111,7 +111,8 @@ it, and `SyncEngine.storeWhole` the same name check, tombstone check, writer lea
 The bytes are checked in memory for size, CRC-32 and `PAR1` first. Bad bytes never touch a partial that
 Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. They
 take the place of such a partial, so both free space checks count a file without its partial, while the
-progress total counts it whole. The listing never counts as whole, so it forgets no record. Its
+progress total counts it whole. The listing never counts as whole, so it forgets no record. Since
+a file may be refused, a Thing gets its `thing_source` with its first stored file and not with the listing. Its
 callers are `:core:usb` ([transports](transports.md#usb-serial-console)) and `:core:imports`.
 
 ### Files a person chooses
@@ -120,13 +121,16 @@ callers are `:core:usb` ([transports](transports.md#usb-serial-console)) and `:c
 (`ArchiveExport`), single recordings, or a folder of them. It reads each one through `ImportSource`, in slices, first
 finds every recording and its place, then compares and stores them per sensor through `collectWhole` with
 `sourceDevice = "import"`. Every file ends in one list of `ImportResult`, added, already here, or not added with a
-`NotAddedReason`. What the operating system adds (`__MACOSX`, `.DS_Store`) is passed over without a word.
+`NotAddedReason`. Only what the operating system adds (`__MACOSX`, `.DS_Store`) is passed over and in none of them.
 
-- **What a file is** is read from its first bytes, never from its extension.
+- **What a chosen file is** is read from its first bytes, never from its extension. The extension only picks the reason when
+  they are neither a zip nor Parquet. Inside a zip, only an entry that ends in `.parquet` is read.
 - **The zip** (`StoredZip`) must hold stored entries. A compressed or locked one is refused as a whole
   (`ZIP_COMPRESSED`), and so is the daily export (`DAILY_EXPORT`). The numbers in the zip are not trusted. Every
   range must lie in the file, no two entries may share a byte, and each entry's own header must agree.
-- **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on.
+- **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on. The footer
+  must name the same sensor, and the first row must lie in the day and the slot of a dated path, so a date that does not
+  exist is refused too (`OTHER_TIME`).
 - **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
   row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
   or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
@@ -134,11 +138,16 @@ finds every recording and its place, then compares and stores them per sensor th
   row has no time has no place.
 - **The same or another file** is told by size and CRC-32, not by the size alone as for a board. Another file under a taken
   name is `CONFLICT`, and the stored copy stays.
-- **Before the store** the bytes must match their CRC-32, name the sensor they go under and index. A single file has no
-  CRC-32 from anywhere, so all of its columns are decoded, and the second read must match the first.
-- **Memory.** One recording at a time, at most 16 MiB (`MAX_FILE_BYTES`), and the directory of the zip.
+- **Before the store** the bytes must match their CRC-32, belong to their place, decode in every column and index. A
+  single file has no CRC-32 from anywhere, so the second read must match the first.
+- **A failure** of one file or one sensor leaves the others alone. Only a full storage ends the import.
+- **Memory.** One recording at a time, at most 16 MiB (`MAX_FILE_BYTES`), and the directory of the zip, at most 100,000
+  entries. A few kilobytes of Parquet can decode to gigabytes, so one file may cost 32 MiB of pages and values, 100,000 rows
+  and 1,000 columns (`DecodeBudget`, [parquet](parquet.md#corrupt-files)). More is `TOO_LARGE`. The largest of 3,432
+  recordings measured on 2026-12-26 has 88 KB, 180 rows and 74 KB of pages, and the widest has 88 columns.
+- **The page of a browser** gets its turn after every 50,000 values or 5,000 zip entries (`Pauses`).
 
-The checks alone took 1.8 ms for each file of 15 KB from a zip in Chrome on a MacBook Air, 2026-12-26
+The checks alone took 2.2 ms for each file of 15 KB from a zip in Chrome on a MacBook Air, 2026-12-26
 (`speedOfTheChecks`), with an archive in memory. The browser storage took 17.7 ms for each
 (5.3 s for 300 files, [web](web.md)), so most of an import's time goes there and to the database.
 

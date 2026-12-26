@@ -10,6 +10,7 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.ParquetIndexer
+import space.opensensor.data.history.parquet.DecodeBudget
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.ParquetVerify
@@ -27,10 +28,12 @@ import space.opensensor.storage.ioDispatcher
  * It first finds the recordings and their places ([ImportPlace]) and compares them with the archive by size
  * and CRC-32. Then it stores the new ones, one sensor after another, through [ArchiveCollector.collectWhole],
  * so the size, CRC-32 and `PAR1` checks, the lease, the commit and the record are those of any link. A file must
- * also decode before it is stored, because nothing here can fetch it again. A stored file is never replaced.
+ * also decode, every column of it, before it is stored, because nothing here can fetch it again and History reads it
+ * later without a limit of its own. A stored file is never replaced.
  *
- * At most one recording is in memory at a time, and never more than [MAX_FILE_BYTES]. A single file is read
- * once to place it and once to store it, so the bytes of the others are not held meanwhile.
+ * At most one recording is in memory at a time, never more than [MAX_FILE_BYTES] of it, and its columns may
+ * decode to [MAX_DECODED_BYTES]. A single file is read once to place it and once to store it, so the bytes of
+ * the others are not held meanwhile.
  */
 class ArchiveImporter(
     private val collector: ArchiveCollector,
@@ -55,6 +58,7 @@ class ArchiveImporter(
     )
 
     private class Run {
+        val pauses = Pauses()
         val added = ArrayList<ArchiveKey>()
         val alreadyHere = ArrayList<ArchiveKey>()
         val notAdded = ArrayList<NotAdded>()
@@ -79,8 +83,8 @@ class ArchiveImporter(
         val reason = try {
             val head = source.exactly(0, minOf(source.size, MAGIC_BYTES).toInt())
             when {
-                StoredZip.isZip(head) -> return findInZip(source, StoredZip.open(source), found, run)
-                ParquetVerify.hasMagic(head, head) -> findSingle(source.name, null, source.name, source.size, { source.exactly(0, source.size.toInt()) }, found)
+                StoredZip.isZip(head) -> return findInZip(source, StoredZip.open(source, run.pauses), found, run)
+                ParquetVerify.hasMagic(head, head) -> findSingle(source.name, null, source.name, source.size, { source.exactly(0, source.size.toInt()) }, found, run.pauses)
                 source.name.endsWith(ZIP, ignoreCase = true) -> NotAddedReason.ZIP_DAMAGED
                 source.name.endsWith(PARQUET, ignoreCase = true) -> NotAddedReason.DAMAGED
                 else -> NotAddedReason.NOT_A_RECORDING
@@ -110,6 +114,7 @@ class ArchiveImporter(
         }
         for (entry in entries) {
             currentCoroutineContext().ensureActive()
+            run.pauses.before(Pauses.ENTRY)
             val place = when {
                 !entry.path.endsWith(PARQUET) -> Place.Nowhere(NotAddedReason.NOT_A_RECORDING)
                 ImportPlace.isDaily(entry.path) -> Place.Nowhere(NotAddedReason.DAILY_EXPORT)
@@ -123,7 +128,7 @@ class ArchiveImporter(
                     null
                 }
                 // Single files that a person zipped.
-                null -> findSingle(source.name, entry.path, entry.path, entry.size, { zip.read(entry) }, found, entry.crc32)
+                null -> findSingle(source.name, entry.path, entry.path, entry.size, { zip.read(entry) }, found, run.pauses, entry.crc32)
             }
             reason?.let { run.notAdded += NotAdded(source.name, entry.path, it) }
         }
@@ -140,6 +145,7 @@ class ArchiveImporter(
         size: Long,
         read: suspend () -> ByteArray,
         found: MutableList<Found>,
+        pauses: Pauses,
         statedCrc32: Long? = null,
     ): NotAddedReason? {
         if (size > MAX_FILE_BYTES) return NotAddedReason.TOO_LARGE
@@ -156,27 +162,40 @@ class ArchiveImporter(
         }
         val crc32 = ParquetVerify.crc32(bytes)
         if (statedCrc32 != null && statedCrc32 != crc32) return NotAddedReason.DAMAGED
-        val place = try {
-            ParquetFile.wrap(bytes, SOURCE).use { file ->
-                ImportPlace.ofSingle(name, file).also { place ->
-                    if (place is Place.At) {
-                        for (leaf in file.metadata.leaves) file.readColumn(leaf)
-                        ParquetIndexer.index(file, templates)
-                    }
-                }
+        var key: ArchiveKey? = null
+        refusal(bytes, pauses) { file ->
+            when (val place = ImportPlace.ofSingle(name, file)) {
+                is Place.Nowhere -> place.reason
+                is Place.At -> null.also { key = place.key }
             }
+        }?.let { return it }
+        found += Found(source, path, checkNotNull(key), size, crc32, undecoded = false, read)
+        return null
+    }
+
+    /**
+     * Why the recording in [bytes] is not taken, or null. [misplaced] looks at its place first. Then every
+     * column is decoded and the file is indexed, within the limits below, whatever its sizes claim.
+     */
+    private suspend fun refusal(bytes: ByteArray, pauses: Pauses, misplaced: (ParquetFile) -> NotAddedReason?): NotAddedReason? {
+        val budget = DecodeBudget(MAX_DECODED_BYTES)
+        return try {
+            ParquetFile.wrap(bytes, SOURCE, budget = budget).use { file ->
+                if (file.numRows > MAX_ROWS || file.leaves.size > MAX_COLUMNS) return NotAddedReason.TOO_LARGE
+                misplaced(file)?.let { return it }
+                for (leaf in file.leaves) {
+                    pauses.before(file.numRows)
+                    file.readColumn(leaf)
+                }
+                ParquetIndexer.index(file, templates)
+            }
+            // The index goes on without a column it could not read.
+            NotAddedReason.TOO_LARGE.takeIf { budget.exhausted }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed("chosen file does not decode", e)
-            return NotAddedReason.DAMAGED
-        }
-        return when (place) {
-            is Place.Nowhere -> place.reason
-            is Place.At -> {
-                found += Found(source, path, place.key, size, crc32, undecoded = false, read)
-                null
-            }
+            if (budget.exhausted) NotAddedReason.TOO_LARGE else NotAddedReason.DAMAGED
         }
     }
 
@@ -185,7 +204,7 @@ class ArchiveImporter(
         onDone(0)
         var stop: NotAddedReason? = null
         for ((thing, files) in found.groupBy { it.key.thing }) {
-            val fates = Fates(files) { onDone(done + it) }
+            val fates = Fates(files, run.pauses) { onDone(done + it) }
             stop = storeThing(thing, fates, stop) ?: stop
             fates.tell(run)
             done += files.size
@@ -193,7 +212,7 @@ class ArchiveImporter(
     }
 
     /** What became of the files of one sensor. */
-    private class Fates(val files: List<Found>, private val onSettled: (Int) -> Unit) {
+    private class Fates(val files: List<Found>, val pauses: Pauses, private val onSettled: (Int) -> Unit) {
         private val fates = HashMap<Found, Fate>()
 
         /** [reason] is null for a file that is in the archive now, [added] by this import or not. */
@@ -202,6 +221,8 @@ class ArchiveImporter(
         fun added(file: Found) = settle(file, Fate(null, added = true))
         fun alreadyHere(file: Found) = settle(file, Fate(null, added = false))
         fun notAdded(file: Found, reason: NotAddedReason) = settle(file, Fate(reason, added = false))
+
+        fun reasonOf(file: Found): NotAddedReason? = fates[file]?.reason
 
         /** The files without a fate. */
         fun open(): List<Found> = files.filter { it !in fates }
@@ -232,9 +253,11 @@ class ArchiveImporter(
 
     /**
      * Stores the new files of [thing], one per name in each round. A second file of a name waits until the
-     * first has its fate. If the first was stored, the second is the same or a conflict, and if it was
-     * bad, the second gets its chance. With [stop], the reason that ended the import, it only tells which
-     * files are here already. Returns the reason that also ends the import for the other sensors, or null.
+     * first has its fate. If the first was stored, the second is the same or a conflict. If it was bad, the
+     * others are checked one after another until a good one is found, so many bad files of one name do not take
+     * a round each. With [stop], the full disk that ended the import, it only tells which files are here
+     * already. Returns the reason that also ends the import for the other sensors, or null. Any other failure
+     * is one of this sensor.
      */
     private suspend fun storeThing(thing: String, fates: Fates, stop: NotAddedReason?): NotAddedReason? {
         val coordinator = collector.coordinator
@@ -243,11 +266,17 @@ class ArchiveImporter(
             return null
         }
         try {
+            var first = true
             while (true) {
                 val waiting = compare(thing, fates)
                 if (stop != null) fates.rest(stop)
                 if (stop != null || waiting.isEmpty()) return null
-                storeRound(thing, waiting, fates)
+                val next = LinkedHashMap<String, Found>()
+                for ((name, files) in waiting) (if (first || files.size == 1) files[0] else firstGood(files, fates))?.let { next[name] = it }
+                first = false
+                if (next.isNotEmpty()) storeRound(thing, next, fates)
+                // The storage refused a good file, so another copy of it would fail the same way.
+                for ((name, file) in next) if (fates.reasonOf(file) == NotAddedReason.STORAGE) fates.rest(NotAddedReason.STORAGE, waiting.getValue(name))
             }
         } catch (e: CancellationException) {
             throw e
@@ -257,10 +286,24 @@ class ArchiveImporter(
             if (reason == NotAddedReason.NO_SPACE) fates.full()
             tellWhatIsHere(thing, fates)
             fates.rest(reason)
-            return reason
+            return reason.takeIf { it == NotAddedReason.NO_SPACE }
         } finally {
             coordinator.release(thing)
         }
+    }
+
+    /** The first of [files] that passes its check. The ones before it have their fate afterwards. */
+    private suspend fun firstGood(files: List<Found>, fates: Fates): Found? {
+        for (file in files) {
+            currentCoroutineContext().ensureActive()
+            try {
+                checkedBytes(file, fates.pauses)
+                return file
+            } catch (e: FileRefused) {
+                fates.notAdded(file, e.reason)
+            }
+        }
+        return null
     }
 
     /** After a stop, a second copy of a stored file is still here. An archive that cannot be read says nothing more. */
@@ -296,7 +339,7 @@ class ArchiveImporter(
             currentCoroutineContext().ensureActive()
             val file = waiting.getValue(entry.name)
             val bytes = try {
-                checkedBytes(file)
+                checkedBytes(file, fates.pauses)
             } catch (e: FileRefused) {
                 refused[entry.name] = e.reason
                 return@collectWhole WholeRead.Refused("the chosen file failed its check")
@@ -312,19 +355,20 @@ class ArchiveImporter(
 
     /**
      * Sorts out what the archive holds. The plan of the collector counts an equal size as the same file, which
-     * is right for a board whose files never change. Here only the CRC-32 says so. Returns the first
-     * file of each name that is not here, by name.
+     * is right for a board whose files never change. Here only the CRC-32 says so. Returns the files that
+     * are not here, by name.
      */
-    private suspend fun compare(thing: String, fates: Fates): Map<String, Found> {
+    private suspend fun compare(thing: String, fates: Fates): Map<String, List<Found>> {
         val here = index.observeThing(thing).first().associateBy { it.name }
         val removed = collector.coordinator.pruned.forThing(thing).mapTo(HashSet()) { it.name to it.bytes }
-        val waiting = LinkedHashMap<String, Found>()
+        val waiting = LinkedHashMap<String, ArrayList<Found>>()
         for (file in fates.open()) {
+            fates.pauses.before(Pauses.ENTRY)
             val record = here[file.key.name]
             when {
                 record != null -> if (record.matches(file.size, file.crc32)) fates.alreadyHere(file) else fates.notAdded(file, NotAddedReason.CONFLICT)
                 (file.key.name to file.size) in removed -> fates.notAdded(file, NotAddedReason.REMOVED)
-                file.key.name !in waiting -> waiting[file.key.name] = file
+                else -> waiting.getOrPut(file.key.name) { ArrayList(1) } += file
             }
         }
         return waiting
@@ -332,8 +376,8 @@ class ArchiveImporter(
 
     private class FileRefused(val reason: NotAddedReason) : Exception("file refused, $reason")
 
-    /** The bytes of [file], which match its CRC-32, belong to its sensor and index. Throws [FileRefused] otherwise. */
-    private suspend fun checkedBytes(file: Found): ByteArray {
+    /** The bytes of [file], which match its CRC-32, belong to its place and decode. Throws [FileRefused] otherwise. */
+    private suspend fun checkedBytes(file: Found, pauses: Pauses): ByteArray {
         val bytes = try {
             file.read()
         } catch (e: CancellationException) {
@@ -346,20 +390,7 @@ class ArchiveImporter(
         }
         // A single file whose bytes are not those of the first read was changed in between.
         if (ParquetVerify.crc32(bytes) != file.crc32) throw FileRefused(if (file.undecoded) NotAddedReason.DAMAGED else NotAddedReason.UNREADABLE)
-        if (!file.undecoded) return bytes
-        try {
-            ParquetFile.wrap(bytes, SOURCE).use { parquet ->
-                ImportPlace.disagreement(file.key, parquet)?.let { throw FileRefused(it) }
-                ParquetIndexer.index(parquet, templates)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: FileRefused) {
-            throw e
-        } catch (e: Exception) {
-            failed("chosen file does not decode", e)
-            throw FileRefused(NotAddedReason.DAMAGED)
-        }
+        if (file.undecoded) refusal(bytes, pauses) { ImportPlace.disagreement(file.key, it) }?.let { throw FileRefused(it) }
         return bytes
     }
 
@@ -371,6 +402,14 @@ class ArchiveImporter(
 
         /** A quarter hour of rows is far below one MiB on every board. */
         const val MAX_FILE_BYTES: Long = 16L * 1024 * 1024
+
+        /**
+         * What reading one recording may cost ([DecodeBudget]). The largest of the 3,432 recordings measured on
+         * 2026-12-26 has 87,654 bytes, 180 rows of 77 columns and 74 KB of pages. Another one has 88 columns.
+         */
+        const val MAX_DECODED_BYTES: Long = 32L * 1024 * 1024
+        const val MAX_ROWS: Long = 100_000
+        const val MAX_COLUMNS: Int = 1_000
 
         private const val MAGIC_BYTES = 4L
         private const val PARQUET = ".parquet"

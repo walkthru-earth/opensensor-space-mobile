@@ -106,7 +106,18 @@ class MemoryArchiveIndex : ArchiveIndex {
 
     override fun observeAll(): Flow<List<ArchiveRecord>> = rows.map { list -> list.sortedBy { it.name } }
 
-    override fun observeThing(thing: String): Flow<List<ArchiveRecord>> = rows.map { list -> list.filter { it.thing == thing }.sortedBy { it.name } }
+    /** Times the files of one sensor were asked for. */
+    var listings: Int = 0
+        private set
+
+    /** A fault to raise when the files of that sensor are asked for. */
+    var failThing: (String) -> Exception? = { null }
+
+    override fun observeThing(thing: String): Flow<List<ArchiveRecord>> {
+        listings++
+        failThing(thing)?.let { throw it }
+        return rows.map { list -> list.filter { it.thing == thing }.sortedBy { it.name } }
+    }
 
     override suspend fun get(key: ArchiveKey): ArchiveRecord? = rows.value.firstOrNull { it.thing == key.thing && it.name == key.name }
 

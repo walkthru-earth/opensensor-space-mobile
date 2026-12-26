@@ -134,7 +134,8 @@ class ArchiveCollector(
     private val cursors: ListCursors = ListCursors.None,
     private val clock: () -> Long = ::nowEpochMs,
     /**
-     * Records the [ThingSource] of a Thing this phone collects, before its first listing. Each app
+     * Records the [ThingSource] of a Thing this phone collects, before its first listing, or with the first
+     * stored file of a link that reads whole files ([collectWhole]). Each app
      * adds the board kind's source to its [ThingSources] unless the Thing has one (#223).
      */
     private val recordSource: suspend (thing: String) -> Unit = {},
@@ -342,13 +343,20 @@ class ArchiveCollector(
         onProgress: (CollectionProgress) -> Unit = {},
         read: suspend (entry: ManifestEntry, onFile: (FileProgress) -> Unit) -> WholeRead,
     ): CollectionSummary {
-        noteSource(thing)
+        // A file may be refused, so a Thing this archive holds nothing of has a source only with its first file.
+        var noted = holdsFiles(thing)
+        if (noted) noteSource(thing)
         val planned = plan(thing, listed, whole = false)
         // The link sends every byte again, whatever partial another link left. The plan keeps the partials
         // for its room checks, since the new bytes take the place of a partial and not room beside it.
         val bytesTotal = planned.plan.toDownload.sumOf { it.bytes }
         return transferEach(planned, bytesTotal, onOutcome, onProgress) { entry, onSettled, onFile ->
-            engine.storeWhole(thing, sourceDevice, entry.name, entry.bytes, onSettled, { report -> read(entry, report) }, onFile)
+            engine.storeWhole(thing, sourceDevice, entry.name, entry.bytes, onSettled, { report -> read(entry, report) }, onFile).also { outcome ->
+                if (!noted && outcome is FileOutcome.Synced) {
+                    noted = true
+                    noteSource(thing)
+                }
+            }
         }
     }
 

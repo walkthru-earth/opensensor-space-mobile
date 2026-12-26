@@ -104,4 +104,26 @@ class ReaderLimitsTest {
         }
         assertFailsWith<ParquetFormatException> { ParquetReader.open(neverOpens, policy = remote) }
     }
+
+    private val text = LeafColumn(0, "note", ParquetType.BYTE_ARRAY, ParquetRepetition.REQUIRED, null)
+
+    @Test
+    fun `one value on many rows fails before the column grows past its limit`() {
+        val value = ByteArray(ParquetLimits.MAX_COLUMN_BYTES / 4)
+        val sink = ColumnSink(text, 5, 0, "test")
+        repeat(4) { sink.putBytes(value, 0, value.size, optional = false) }
+        val e = assertFailsWith<ParquetFormatException> { sink.putBytes(value, 0, value.size, optional = false) }
+        assertTrue(e.message, e.message!!.contains("exceed the limit"))
+    }
+
+    @Test
+    fun `a decode budget covers the footer and the slots and the pages of every read`() {
+        fun read(budget: DecodeBudget) = ParquetFile.wrap(bytes, path, budget = budget).use { file -> file.leaves.forEach { file.readColumn(it) } }
+        read(DecodeBudget(8L shl 20).also { read(it) })
+        for (small in listOf(100L, md.footerLength * DecodeBudget.FOOTER_FACTOR + 100, 200_000L)) {
+            val budget = DecodeBudget(small)
+            assertFailsWith<ParquetFormatException> { repeat(100) { read(budget) } }
+            assertTrue("the caller can tell why", budget.exhausted)
+        }
+    }
 }
