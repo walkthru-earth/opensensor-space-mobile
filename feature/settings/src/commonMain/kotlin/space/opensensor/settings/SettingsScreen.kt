@@ -3,6 +3,7 @@ package space.opensensor.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,6 +65,7 @@ import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
@@ -103,7 +105,6 @@ import space.opensensor.settings.resources.storage_old_files_all_dates
 import space.opensensor.settings.resources.storage_old_files_confirm_body
 import space.opensensor.settings.resources.storage_old_files_confirm_title
 import space.opensensor.settings.resources.storage_old_files_count
-import space.opensensor.settings.resources.storage_old_files_dates
 import space.opensensor.settings.resources.storage_old_files_failed
 import space.opensensor.settings.resources.storage_old_files_find
 import space.opensensor.settings.resources.storage_old_files_find_named
@@ -524,7 +525,7 @@ private fun DateRangePickerState.range(): OldFilesRange? {
 @Composable
 private fun OldFilesChoice.text(): String = when (this) {
     OldFilesChoice.EveryDate -> stringResource(Res.string.storage_old_files_all_dates)
-    is OldFilesChoice.Days -> stringResource(Res.string.storage_old_files_dates, isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
+    is OldFilesChoice.Days -> rangeText(isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
 }
 
 /**
@@ -569,14 +570,19 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
             TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { FitText(stringResource(Res.string.storage_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
-            TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            // Android's date picker dialog lays the content of one slot on top of each other.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
+                TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            }
         },
     ) {
         if (typing) {
             DateRangeEntry(state, draft, format, formatter, title)
         } else {
-            DateRangePicker(state, dateFormatter = formatter, title = title)
+            DateRangePicker(state, dateFormatter = formatter, title = title, headline = {
+                DateRangeHeadline(state.selectedStartDateMillis, state.selectedEndDateMillis, state, formatter, Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp))
+            })
         }
     }
 }

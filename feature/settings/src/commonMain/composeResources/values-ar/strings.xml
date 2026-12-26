@@ -80,7 +80,6 @@
     </plurals>
     <string name="storage_old_files_history_later">يتحدث السجل لاحقًا</string>
     <string name="storage_old_files_all_dates">كل التواريخ</string>
-    <string name="storage_old_files_dates">من %1$s إلى %2$s</string>
     <string name="storage_old_files_pick_dates">اختيار التواريخ</string>
     <string name="storage_date_start">تاريخ البداية</string>
     <string name="storage_date_end">تاريخ النهاية</string>

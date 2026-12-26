@@ -106,7 +106,7 @@ class SettingsRowSemanticsTest {
     /** Find with no chosen dates asks for them, and the question before the removal names what was counted. */
     @Test
     fun theRemovalQuestionNamesTheDatesThatGo() = renderTests {
-        for ((choice, words) in listOf(OldFilesChoice.EveryDate to "All dates", OldFilesChoice.Days(OldFilesRange(20_446, 20_450)) to "2025-12-24 to 2025-12-28")) {
+        for ((choice, words) in listOf(OldFilesChoice.EveryDate to "All dates", OldFilesChoice.Days(OldFilesRange(20_446, 20_450)) to "\u20682025-12-24\u2069 to \u20682025-12-28\u2069")) {
             render {
                 setContent { MaterialTheme { SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }) } }
                 awaitContent()

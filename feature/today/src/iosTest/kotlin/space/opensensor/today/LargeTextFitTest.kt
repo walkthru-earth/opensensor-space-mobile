@@ -101,6 +101,29 @@ class LargeTextFitTest {
         assertTrue(body.right - body.left > (card.right - card.left) * 0.7f, "the reading is squeezed beside the peacock, $body in $card")
     }
 
+    /** The title stays whole. The age stands apart beside it, its dot 14 dp before the text, or below it. */
+    private fun ComposeUiTest.assertTitleApartFromTheDot(age: String) {
+        val title = onNode(hasText("Last reading", ignoreCase = true), useUnmergedTree = true)
+        val at = title.getUnclippedBoundsInRoot()
+        val ageAt = onNode(hasText(age, substring = true, ignoreCase = true), useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(at.right - at.left > 100.dp, "the title is only ${at.right - at.left} wide")
+        assertTrue(ageAt.top >= at.bottom || ageAt.left - at.right >= 22.dp, "the title ends at ${at.right}, the dot starts at ${ageAt.left - 14.dp}")
+    }
+
+    @Test
+    fun theHeroTitleStaysWholeBesideAnyAgeAtDoubleText() {
+        for ((received, age) in listOf(null to "no sample yet", 0L to "stale")) {
+            runComposeUiTest {
+                show { MetricHeroCard(state.airReading, reading, receivedAtEpochMs = received, level = DetailLevel.DETAILED) }
+                assertTitleApartFromTheDot(age)
+            }
+            runComposeUiTest {
+                show { GenericMetricHero(TodayUiState(TodaySnapshot(info = waveshare, live = sample, liveAtEpochMs = received), DetailLevel.DETAILED)) }
+                assertTitleApartFromTheDot(age)
+            }
+        }
+    }
+
     @Test
     fun theParticleCountsWrapInsteadOfOverlappingAtDoubleText() = runComposeUiTest {
         show { ParticlesCard(reading) }

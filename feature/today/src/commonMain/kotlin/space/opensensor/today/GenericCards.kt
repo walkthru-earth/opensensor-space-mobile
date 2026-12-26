@@ -16,9 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
-import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
-import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
@@ -74,10 +72,7 @@ internal fun GenericMetricHero(state: TodayUiState, modifier: Modifier = Modifie
     val quiet = heroQuiet(onCard, MaterialTheme.colorScheme.primaryContainer)
     val column = state.capabilities.thing?.let(::heroColumn)
     BrandCard(modifier = modifier, tone = CardTone.HERO) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CardHeader(stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading), modifier = Modifier.weight(1f), color = quiet)
-            FreshnessLabel(receivedAt, color = quiet)
-        }
+        CardHeaderWithAge(stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading), receivedAt, color = quiet)
         Spacer(Modifier.height(8.dp))
         when {
             state.liveSupport == LiveSupport.PENDING -> BodyText(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.headlineSmall)
@@ -118,10 +113,7 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
 @Composable
 internal fun MetricsCard(state: TodayUiState, modifier: Modifier = Modifier) {
     BrandCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.metrics_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(state.snapshot.liveAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.metrics_title), state.snapshot.liveAtEpochMs)
         Spacer(Modifier.height(8.dp))
         state.presenter.otherReadings(state).forEach { StatLine(it.localLabel(), readingText(state.reading, it)) }
     }

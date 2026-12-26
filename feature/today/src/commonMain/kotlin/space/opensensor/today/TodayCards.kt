@@ -49,6 +49,7 @@ import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
@@ -271,6 +272,22 @@ internal fun FreshnessLabel(receivedAtEpochMs: Long?, color: Color = MaterialThe
     }
 }
 
+/** The title of a card and the age of its reading, which moves below the title when one line has no room for both. */
+@Composable
+internal fun CardHeaderWithAge(title: String, receivedAtEpochMs: Long?, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, info: InfoContent? = null) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(title, color = color, heading = true, modifier = Modifier.weight(1f, fill = false))
+            if (info != null) InfoButton(info, tint = color)
+        }
+        FreshnessLabel(receivedAtEpochMs, color = color)
+    }
+}
+
 /**
  * The hero of Today, PM2.5 now as a peacock, a big number, the mood in words and one line of
  * advice. The number is the NowCast of the last 12 hours when the phone archive has them, else the
@@ -299,16 +316,13 @@ internal fun MetricHeroCard(
         // Large text or a narrow card puts the peacock above the number, so the value keeps the width.
         val stacked = heroStacked(maxWidth, fontScale)
         BrandCard(tone = CardTone.HERO) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val title = stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading)
-                CardHeader(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    info = InfoContent(title, stringResource(averagingNoteRes(averaging, level)), stringResource(nowInfoBodyRes(level)), pm25CorrectionInfo()),
-                    color = quiet,
-                )
-                FreshnessLabel(receivedAtEpochMs, color = quiet)
-            }
+            val title = stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading)
+            CardHeaderWithAge(
+                title,
+                receivedAtEpochMs,
+                color = quiet,
+                info = InfoContent(title, stringResource(averagingNoteRes(averaging, level)), stringResource(nowInfoBodyRes(level)), pm25CorrectionInfo()),
+            )
             Spacer(Modifier.height(4.dp))
             val portrait: @Composable () -> Unit = {
                 PeacockPortrait(
@@ -430,10 +444,7 @@ internal fun EnvironmentCard(
     modifier: Modifier = Modifier,
 ) {
     BrandCard(modifier = modifier, tone = if (hero) CardTone.SOFT else CardTone.PLAIN) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.env_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(receivedAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.env_title), receivedAtEpochMs)
         Spacer(Modifier.height(12.dp))
         when (support) {
             LiveSupport.PENDING -> {
@@ -639,10 +650,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
     val showPm = live != null && (!live.pmGated || live.pmValid)
     val sizes = particleSizes(live).map { it to if (showPm) live?.value(it.name) else null }
     BrandCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.readings_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(receivedAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.readings_title), receivedAtEpochMs)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for ((pm, value) in sizes) {

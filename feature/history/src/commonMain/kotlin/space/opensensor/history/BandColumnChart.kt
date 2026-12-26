@@ -61,6 +61,7 @@ import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
+import space.opensensor.designsystem.appLocale
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
@@ -164,7 +165,7 @@ fun BandColumnChart(
     val guideline = ChartAxes.guidelineOf(metric)?.takeIf { it in axis.min..yMax }
     // Geometry, data and bands stay on the SI values. Ticks are chosen round in the unit shown.
     val yTicks = remember(axis, metric.unit, metric.decimals, units.system) { yAxisTicks(axis, metric.unit, units.system, metric.decimals) }
-    val xTicks = remember(xLabels, range, fromS, toS, zone) { xLabels ?: timeTicks(range, fromS, toS, zone) }
+    val xTicks = remember(xLabels, range, fromS, toS, zone, appLocale()) { xLabels ?: timeTicks(range, fromS, toS, zone) }
     // Every label the canvas draws, measured and placed once, so a large font size never clips one.
     val canvasSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     val labels = remember(canvasSize, axis, fromS, toS, yTicks, xTicks, guideline, guideLabels, labelStyle, capStyle, guideStyle, gapPx, measurer) {

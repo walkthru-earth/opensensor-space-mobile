@@ -107,6 +107,12 @@ android {
         }
     }
 
+    // Only the languages of the app. AndroidX brings its own words in 80 more, and with those in the APK
+    // Android answers a French then Arabic phone in French, which this app shows in English.
+    androidResources {
+        localeFilters += listOf("en", "ar")
+    }
+
     // Every language ships in the base APK. The per-app language picker and AppLanguage (which moves
     // the resolved language to the front) then never meet a language whose resources Play left out.
     bundle {
