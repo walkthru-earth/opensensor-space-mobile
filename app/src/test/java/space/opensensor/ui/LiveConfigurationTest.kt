@@ -1,19 +1,28 @@
 package space.opensensor.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.LocaleList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowActivity
 import space.opensensor.AppLanguage
+import space.opensensor.app.R
 
 /** A theme or language change keeps the activity, whose replacement would show black until its first frame. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,6 +34,7 @@ class LiveConfigurationTest {
     @After
     fun reset() {
         AppLanguage.chosen = null
+        recreated = 0
         LocaleList.setDefault(defaults)
     }
 
@@ -54,5 +64,52 @@ class LiveConfigurationTest {
         assertEquals("ar", now.locales[0].toLanguageTag())
         assertEquals(Configuration.UI_MODE_NIGHT_YES, now.uiMode and Configuration.UI_MODE_NIGHT_MASK)
         assertEquals(1.5f, now.fontScale)
+    }
+
+    /** Attached and never created, so nothing asks Hilt. [recreated] counts what would show black. */
+    private fun attached() = Robolectric.buildActivity(MainActivity::class.java).get()
+
+    @Test
+    @Config(sdk = [31], shadows = [CountsRecreate::class])
+    fun aThemeChangeKeepsTheActivityAndResetsTheWindow() {
+        val activity = attached()
+        activity.window.setBackgroundDrawable(ColorDrawable(Color.MAGENTA))
+        RuntimeEnvironment.setQualifiers("+night")
+        activity.onConfigurationChanged(activity.resources.configuration)
+        assertEquals(activity.getColor(R.color.splash), (shadowOf(activity.window).backgroundDrawable as ColorDrawable).color)
+        assertEquals(0, recreated)
+    }
+
+    @Test
+    @Config(sdk = [31], shadows = [CountsRecreate::class])
+    fun aChangeSetsTheDefaultLocaleBeforeTheScreensReadIt() {
+        AppLanguage.chosen = "ar"
+        val activity = attached()
+        // Android puts the phone's own list back on every change.
+        LocaleList.setDefault(LocaleList.forLanguageTags("en-GB"))
+        activity.onConfigurationChanged(activity.resources.configuration)
+        assertEquals("ar,en-GB", LocaleList.getDefault().toLanguageTags())
+        assertEquals(0, recreated)
+    }
+
+    @Test
+    @Config(sdk = [31], shadows = [CountsRecreate::class])
+    fun anotherLeadReplacesTheActivity() {
+        val activity = attached()
+        AppLanguage.chosen = "ar"
+        activity.onConfigurationChanged(activity.resources.configuration)
+        assertEquals(1, recreated)
+    }
+
+    @Implements(Activity::class)
+    class CountsRecreate : ShadowActivity() {
+        @Implementation
+        override fun recreate() {
+            recreated++
+        }
+    }
+
+    private companion object {
+        var recreated = 0
     }
 }
