@@ -205,6 +205,8 @@ is deployed. `verifyWeb` runs each module's `wasmJsBrowserTest`, the shared `com
 - `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
   is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
   a web app module must set it as well.
+- One `.wasm` links at a time in the whole build (`linkOneWasmAtATime`). A UI module links all of Compose, which takes
+  up to 2 GB of the Kotlin daemon's 3 GB, and several links at once run it out of memory.
 - Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
   one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on.
 - `kotlin-js-store/wasm/yarn.lock` pins the npm packages the modules use, `h3-js` and
