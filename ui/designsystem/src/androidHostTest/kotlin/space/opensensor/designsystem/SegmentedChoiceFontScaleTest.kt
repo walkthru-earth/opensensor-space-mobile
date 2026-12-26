@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,7 +42,8 @@ import kotlin.test.assertTrue
 
 /**
  * The segmented rows under the real non-linear font scale tables of Android 14 and later, where a line of
- * 20 sp grows less than its 14 sp words. A label with room keeps the size the person chose, and the row grows with it.
+ * 20 sp grows less than its 14 sp words. The words keep the size the person chose while
+ * there is room, share one size otherwise, and stack before they get hard to read.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w800dp-h800dp-xhdpi")
@@ -64,7 +67,8 @@ class SegmentedChoiceFontScaleTest {
 
     private data class Case(val words: List<String>, val selected: String, val width: Int, val direction: LayoutDirection, val density: Density)
 
-    private class Label(val text: String, val size: Float, val oneLine: Boolean, val segmentHeight: Int, val room: Float)
+    /** [need] is how wide the segment has to be for this label and a tick in the full size, in px. */
+    private class Label(val text: String, val size: Float, val oneLine: Boolean, val segment: Rect, val label: Rect, val ticked: Boolean, val need: Float)
 
     private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
     private var case by mutableStateOf<Case?>(null)
@@ -85,24 +89,27 @@ class SegmentedChoiceFontScaleTest {
             val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.first()
             val segment = generateSequence(node.parent) { it.parent }.first { SemanticsProperties.Selected in it.config }
             val ticked = segment.config.getOrNull(SemanticsProperties.Selected) == true
-            // The layout reports the size the text asked for, so the drawn size is read from its line, 20 to 14.
-            val size = (layout.getLineBottom(0) - layout.getLineTop(0)) * 14 / 20
             with(shown.density) {
+                val size = layout.layoutInput.style.fontSize.toPx()
                 Label(
                     text = node.words(),
                     size = size,
-                    oneLine = layout.lineCount == 1 && !layout.isLineEllipsized(0),
-                    segmentHeight = segment.size.height,
-                    room = segment.size.width - (if (ticked) 26.dp else 0.dp).toPx() - 10.dp.toPx() - layout.multiParagraph.intrinsics.maxIntrinsicWidth * (14.sp.toPx() / size),
+                    oneLine = layout.lineCount == 1 && !layout.isLineEllipsized(0) && layout.didOverflowHeight.not() && layout.getLineRight(0) - layout.getLineLeft(0) <= node.size.width + 1,
+                    segment = segment.boundsUnclipped(),
+                    label = node.boundsUnclipped(),
+                    ticked = ticked,
+                    need = layout.multiParagraph.intrinsics.maxIntrinsicWidth * (14.sp.toPx() / size) + 30.dp.toPx() + 3,
                 )
             }
         }
     }
 
+    private fun SemanticsNode.boundsUnclipped() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+
     private fun SemanticsNode.words() = config[SemanticsProperties.Text].joinToString()
 
     @Test
-    fun aLabelWithRoomKeepsItsSizeAndTheRowGrowsWithIt() {
+    fun theLabelsShareOneSizeAndStackBeforeTheyGetHardToRead() {
         activity.setContent {
             val shown = case ?: return@setContent
             CompositionLocalProvider(LocalDensity provides shown.density, LocalLayoutDirection provides shown.direction) {
@@ -110,34 +117,60 @@ class SegmentedChoiceFontScaleTest {
             }
         }
         val problems = mutableListOf<String>()
-        var heightAtOne = 0
+        val drawn = mutableMapOf<String, String>()
         for (scale in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) {
             RuntimeEnvironment.setFontScale(scale)
             val density = Density(RuntimeEnvironment.getApplication())
             if (scale > 1f) assertTrue(with(density) { 20.sp.toPx() / 14.sp.toPx() } < 20f / 14 - 0.01f, "the table at $scale is linear")
             for ((direction, choices) in rows) {
                 for (words in choices) {
-                    for (width in listOf(236, 276, 700)) {
-                        for (selected in words) {
-                            val where = "$selected of $words at $width dp and $scale"
-                            val labels = labels(Case(words, selected, width, direction, density))
-                            assertEquals(words.toSet(), labels.map { it.text }.toSet(), where)
-                            val full = with(density) { 14.sp.toPx() }
-                            for (label in labels) {
-                                if (!label.oneLine) problems += "$where, '${label.text}' is not whole on one line"
-                                if (label.room >= 0 && abs(label.size - full) > 1f) problems += "$where, '${label.text}' has ${label.size} px of $full px with ${label.room} px to spare"
-                                if (width == 700) assertTrue(label.room >= 0, "$where has no room, so the test shows nothing")
-                            }
-                            if (labels.map { it.segmentHeight }.distinct().size != 1) problems += "$where has the heights ${labels.map { it.segmentHeight }}"
-                            val needed = with(density) { full * 20 / 14 + 16.dp.toPx() }
-                            if (labels.first().segmentHeight < needed - 1) problems += "$where is ${labels.first().segmentHeight} px high and needs $needed"
-                            if (scale == 1f) heightAtOne = labels.first().segmentHeight
-                            if (scale == 2f) assertTrue(labels.first().segmentHeight > heightAtOne, "$where did not grow")
-                        }
+                    for (width in WIDTHS) {
+                        val frames = words.map { selected -> labels(Case(words, selected, width, direction, density)) }
+                        for ((selected, labels) in words zip frames) problems += problemsOf(labels, words, density).map { "$selected of $words at $width dp and $scale, $it" }
+                        val first = frames.first().associate { it.text to it.segment }
+                        if (frames.any { frame -> frame.associate { it.text to it.segment } != first }) problems += "$words at $width dp and $scale, a selection moves the segments"
+                        val labels = frames.first()
+                        drawn["${words.first()} $width $scale"] = "${if (labels.stacked()) "column" else "row"} ${(labels.first().size / with(density) { 14.sp.toPx() } * 100).toInt()} %"
                     }
                 }
             }
         }
-        assertTrue(problems.isEmpty(), "${problems.size} problems\n${problems.sortedBy { "to spare" !in it }.take(12).joinToString("\n")}")
+        assertTrue(problems.isEmpty(), "${problems.size} problems\n${problems.take(12).joinToString("\n")}")
+        // At the usual text size nothing stacks on a 360 dp phone or wider.
+        val stackedAtOne = drawn.filter { (case, layout) -> case.endsWith(" 1.0") && !case.contains(" 244 ") && layout.startsWith("column") }
+        assertTrue(stackedAtOne.isEmpty(), "$stackedAtOne")
+        // The two rows the phone check found shrinking at the largest text now stack in the full size.
+        for (row in listOf("Simple", "Automatic")) for (width in listOf(284, 335)) assertEquals("column 100 %", drawn["$row $width 2.0"])
+    }
+
+    private fun List<Label>.stacked() = size > 1 && map { it.segment.left }.distinct().size == 1
+
+    private fun problemsOf(labels: List<Label>, words: List<String>, density: Density): List<String> = with(density) {
+        val full = 14.sp.toPx()
+        val margin = 3.dp.toPx()
+        buildList {
+            if (labels.map { it.text }.toSet() != words.toSet()) add("shows ${labels.map { it.text }}")
+            if (labels.map { it.segment.height }.distinct().size != 1) add("has the heights ${labels.map { it.segment.height }}")
+            if (labels.maxOf { it.size } - labels.minOf { it.size } > 0.1f) add("has the sizes ${labels.map { it.size }}")
+            val size = labels.first().size
+            val stacked = labels.stacked()
+            if (stacked && labels.all { it.need * words.size <= labels.first().segment.width }) add("is a column with room for a row")
+            if (labels.all { it.need <= it.segment.width } && abs(size - full) > 1f) add("has $size px of $full px with room to spare")
+            if (!stacked && size < full * 0.74f) add("shrinks to $size px of $full px")
+            for (it in labels) {
+                val tick = if (it.ticked) 20.dp.toPx() else 0f
+                val free = minOf(it.label.left - it.segment.left, it.segment.right - it.label.right)
+                val both = it.segment.width - it.label.width - tick
+                if (!it.oneLine) add("'${it.text}' is not whole on one line")
+                if (free < margin || both < margin * 2) add("'${it.text}' has $free px at an edge")
+                if (abs(it.label.center.y - it.segment.center.y) > 2.dp.toPx()) add("'${it.text}' is not in the middle")
+                if (it.segment.height < it.label.height + 15.dp.toPx()) add("'${it.text}' is ${it.label.height} px high in ${it.segment.height}")
+            }
+        }
+    }
+
+    private companion object {
+        /** Inside a card and on a page of a 320, a 360 and a 411 dp phone, the last the OnePlus of the phone check, and a tablet. */
+        val WIDTHS = listOf(244, 284, 328, 335, 379, 700)
     }
 }

@@ -289,7 +289,7 @@ palette `sensing`. `BrandTokensTest` pins every value and checks text contrast o
   control uses a curved card, never a circle or full pill. `PillButton` (Signal blue with ink
   text and a trailing arrow, the one primary action) and `OutlinePillButton` use
   `FloatingControl.Shape`. Chips, `MoodPill`, small buttons and segmented rows (`SegmentedChoice`) use
-  `FloatingControl.SmallShape` (`FloatingControl.segmentShape`), tags and the transport chip use
+  `FloatingControl.SmallShape`, tags and the transport chip use
   `FloatingControl.BadgeShape`. Selected chips, the active segment, the selected Wi-Fi network
   and the bottom bar indicator use `FloatingControl.chipColors`, `segmentedColors` and
   `FloatingControl.Selected`, Signal blue with ink text (6.5 to 1 contrast). The bottom bar is

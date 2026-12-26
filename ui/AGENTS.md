@@ -28,7 +28,8 @@ copy, permission timing and floating control rules in full.
   touch targets of at least `FloatingControl.Size`.
 - A label stays on one line and shrinks to fit through `FitText`, with a floor at its size at font
   scale 1.0. Body text wraps between words only. A word is never split across lines, in English or
-  Arabic. A row of segments is always `SegmentedChoice`, since Material's own cuts off a selected label.
+  Arabic. A choice out of a few words is always
+  `SegmentedChoice`, one size for all labels in a row that becomes a column before the words get hard to read.
 - Use the reference peacock for live and archived air moods and for welcome, guide, empty,
   progress, unavailable and success states, through `PeacockIcon`, `AirQualityPeacock` and
   `MascotGuide`. Keep the full artwork for welcome and static compact portraits elsewhere, at

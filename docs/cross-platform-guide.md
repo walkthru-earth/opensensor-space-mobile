@@ -268,7 +268,7 @@ The rules for a new screen or component.
    and `InfoButton` apply it directly.
 6. **Text scaling and wrapping.** No text breaks a line inside a word, in English or Arabic.
    `brandTypography` gives every style `Hyphens.None`, `LineBreak.Paragraph` for body styles and
-   `LineBreak.Heading` for the rest. A short label (bottom bar tab, button, segment,
+   `LineBreak.Heading` for the rest. A short label (bottom bar tab, button,
    chip, eyebrow, legend word, caption, screen or thing title) uses `FitText` in `FitText.kt`. It
    keeps the user's size while the label fits on one line, then shrinks on one line no lower than its
    own size at font scale 1.0, then to `FitTextLimits.FloorFraction` (85 percent) of that. The 1.0
@@ -279,7 +279,9 @@ The rules for a new screen or component.
    `LabelMaxLines` (2), because a 48 dp target is a minimum height and the control grows for a second
    line. A word wider than its line even at the floor keeps shrinking until it fits whole, down to
    `MinFraction` (50 percent). Only past that does the label draw on one line at 50 percent with an
-   ellipsis. Its semantics keep the full text, so screen readers read all of it. A hyphen between two
+   ellipsis. Its semantics keep the full text, so screen readers read all of it. The options of a
+   `SegmentedChoice` share one size, down to 75 percent of the user's size and never below that floor.
+   Past it they stand one above the other in the full size. A hyphen between two
    letters or digits (OS-7500, Wi-Fi) joins one word, so no line ends on it. Body text and info sheet
    paragraphs use `BodyText`, which keeps the user's full size and shrinks only when one word is wider
    than the line, down to the same 50 percent. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
