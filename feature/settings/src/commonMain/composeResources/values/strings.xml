@@ -72,7 +72,6 @@
     </plurals>
     <string name="storage_old_files_history_later">History updates later</string>
     <string name="storage_old_files_all_dates">All dates</string>
-    <string name="storage_old_files_dates">%1$s to %2$s</string>
     <string name="storage_old_files_pick_dates">Choose dates</string>
     <string name="storage_date_start">Start date</string>
     <string name="storage_date_end">End date</string>

@@ -51,6 +51,7 @@ import space.opensensor.designsystem.resources.mood_smoky_line
 import space.opensensor.designsystem.resources.mood_strip_selected
 import space.opensensor.designsystem.resources.mood_thick
 import space.opensensor.designsystem.resources.mood_thick_line
+import space.opensensor.designsystem.resources.range_from_to
 import space.opensensor.designsystem.resources.value_not_available
 import space.opensensor.family.air.MoodBlock
 import space.opensensor.family.air.WhoStep
@@ -94,6 +95,13 @@ fun notAvailableText(): String = stringResource(Res.string.value_not_available)
  */
 @Composable
 fun listSeparator(): String = stringResource(Res.string.list_separator)
+
+/**
+ * "[from] to [to]" in the current language. A word has no direction, while an arrow between two dates
+ * points at the earlier one in a line read from right to left.
+ */
+@Composable
+fun rangeText(from: String, to: String): String = stringResource(Res.string.range_from_to, from, to)
 
 /** [items] joined with [separator] and one space, the way a screen reader reads a list. */
 fun spokenList(items: List<String>, separator: String): String = items.joinToString("$separator ")

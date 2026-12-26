@@ -78,6 +78,7 @@ import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
@@ -483,7 +484,7 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
         val slot = when (state.range) {
             HistoryRange.MONTH -> start
             HistoryRange.YEAR -> stringResource(Res.string.history_week_of, start)
-            else -> start + " → " + formatEpoch(c.endS, zone, "HH:mm")
+            else -> rangeText(start, formatEpoch(c.endS, zone, "HH:mm"))
         }
         val m = c.mean
         val unit = state.metric.unit
@@ -612,14 +613,15 @@ private fun rangeLabel(range: HistoryRange): String = stringResource(
 )
 
 /** The visible span as a heading, its last day inclusive. */
+@Composable
 internal fun spanLabel(range: HistoryRange, window: HistoryWindow): String {
     val zone = window.zone
     val from = window.fromS
     val to = window.toS - 1
     return when (range) {
         HistoryRange.DAY -> formatEpoch(from, zone, "EEEE d MMMM")
-        HistoryRange.WEEK, HistoryRange.MONTH -> formatEpoch(from, zone, "d MMM") + " → " + formatEpoch(to, zone, "d MMM")
-        HistoryRange.YEAR -> formatEpoch(from, zone, "MMM yyyy") + " → " + formatEpoch(to, zone, "MMM yyyy")
+        HistoryRange.WEEK, HistoryRange.MONTH -> rangeText(formatEpoch(from, zone, "d MMM"), formatEpoch(to, zone, "d MMM"))
+        HistoryRange.YEAR -> rangeText(formatEpoch(from, zone, "MMM yyyy"), formatEpoch(to, zone, "MMM yyyy"))
     }
 }
 

@@ -66,6 +66,7 @@ import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
@@ -110,7 +111,6 @@ import space.opensensor.settings.resources.storage_old_files_all_dates
 import space.opensensor.settings.resources.storage_old_files_confirm_body
 import space.opensensor.settings.resources.storage_old_files_confirm_title
 import space.opensensor.settings.resources.storage_old_files_count
-import space.opensensor.settings.resources.storage_old_files_dates
 import space.opensensor.settings.resources.storage_old_files_failed
 import space.opensensor.settings.resources.storage_old_files_find
 import space.opensensor.settings.resources.storage_old_files_find_named
@@ -544,7 +544,7 @@ private fun DateRangePickerState.range(): OldFilesRange? {
 @Composable
 private fun OldFilesChoice.text(): String = when (this) {
     OldFilesChoice.EveryDate -> stringResource(Res.string.storage_old_files_all_dates)
-    is OldFilesChoice.Days -> stringResource(Res.string.storage_old_files_dates, isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
+    is OldFilesChoice.Days -> rangeText(isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
 }
 
 /**

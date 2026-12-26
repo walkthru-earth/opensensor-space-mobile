@@ -43,6 +43,7 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.BandColumnChart
 import space.opensensor.strings.resources.chart_touch
@@ -169,7 +170,7 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
     val first = s.firstS
     val last = s.lastS
     val span = if (first != null && last != null) {
-        val range = "${fmt.format(Instant.ofEpochSecond(first))} → ${fmt.format(Instant.ofEpochSecond(last))}"
+        val range = rangeText(fmt.format(Instant.ofEpochSecond(first)), fmt.format(Instant.ofEpochSecond(last)))
         if (s.timedRows == 0) stringResource(R.string.file_chart_estimated, range) else range
     } else {
         stringResource(R.string.file_chart_unplaced)
