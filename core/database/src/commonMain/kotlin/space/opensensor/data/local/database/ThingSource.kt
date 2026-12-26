@@ -1,13 +1,13 @@
 package space.opensensor.data.local.database
 
-import androidx.room.ColumnInfo
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.migration.Migration
+import androidx.room3.ColumnInfo
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
@@ -46,7 +46,7 @@ interface ThingSourceDao {
  * stay fixed here whatever the kind becomes later, as a migration always runs on version 2 data.
  */
 object Migration2To3 : Migration(2, 3) {
-    override fun migrate(connection: SQLiteConnection) {
+    override suspend fun migrate(connection: SQLiteConnection) {
         connection.execSQL(
             "CREATE TABLE IF NOT EXISTS `thing_source` (`thing_uuid` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
                 "`kind_version` INTEGER NOT NULL, `config_json` TEXT NOT NULL, PRIMARY KEY(`thing_uuid`))",

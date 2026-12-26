@@ -1,6 +1,6 @@
 package space.opensensor
 
-import androidx.room.Room
+import androidx.room3.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

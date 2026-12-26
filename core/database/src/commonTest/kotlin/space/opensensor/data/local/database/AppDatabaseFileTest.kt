@@ -1,6 +1,6 @@
 package space.opensensor.data.local.database
 
-import androidx.room.useReaderConnection
+import androidx.room3.useReaderConnection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord

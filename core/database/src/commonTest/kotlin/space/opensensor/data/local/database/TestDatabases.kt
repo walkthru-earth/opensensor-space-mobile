@@ -17,3 +17,6 @@ expect fun deleteTempDir(dir: String)
 
 /** Replaces the file at [path] with [bytes]. */
 expect fun writeFile(path: String, bytes: ByteArray)
+
+/** The file at [path] in `src/commonTest/fixtures`. */
+expect fun fixtureBytes(path: String): ByteArray

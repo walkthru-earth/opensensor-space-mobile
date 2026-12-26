@@ -1,6 +1,6 @@
 package space.opensensor.data.local.database
 
-import androidx.room.useWriterConnection
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.first

@@ -1,7 +1,7 @@
 package space.opensensor.data.local.database
 
-import androidx.room.execSQL
-import androidx.room.useWriterConnection
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +65,7 @@ class ThingEpochForgetTest {
             devices.upsert(device(kitchen, "thing-new"))
             epochs.recordIfAbsent(epoch(kitchen, "thing-old", 1))
             // The epoch delete fails after the row delete ran, as a full disk or an I/O error would.
-            db.useWriterConnection { it.execSQL("CREATE TRIGGER hold_epochs BEFORE DELETE ON thing_epoch BEGIN SELECT RAISE(ABORT, 'held'); END") }
+            db.useWriterConnection { it.executeSQL("CREATE TRIGGER hold_epochs BEFORE DELETE ON thing_epoch BEGIN SELECT RAISE(ABORT, 'held'); END") }
 
             assertFails { devices.forget(kitchen) }
 

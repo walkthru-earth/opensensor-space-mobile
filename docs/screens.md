@@ -719,7 +719,8 @@ Show public sensors and Storage. **Permissions** is one row, and **About and hel
   instead (`browserDetails`), and the address shows after each tap, because a page cannot tell whether
   an email app opened.
 - **About** has the version, a short privacy note, the font licence, *Privacy policy* and *Third-party notices*. The
-  policy is the page of `opensensor.privacyPolicyUrl`, or the bundled draft while none is set. The notices are
+  policy is the page of `opensensor.privacyPolicyUrl`, or the bundled text while none is set, which says that it is
+  a draft while a detail is missing. The notices are
   `NOTICE`, the libraries with their licences ([build-and-release.md](build-and-release.md#third-party-notices)), the
   licence texts, and byte copies of the MIT, BSD and OFL notices kept equal by `BundledNoticesTest`.
 
