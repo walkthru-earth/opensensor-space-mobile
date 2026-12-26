@@ -31,6 +31,7 @@ import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.GatedDaos
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.demo.DemoSensor
 import space.opensensor.family.air.AirFamily

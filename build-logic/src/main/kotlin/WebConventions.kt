@@ -4,6 +4,7 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
@@ -46,6 +47,8 @@ internal fun Project.openSensorWebTarget() {
                         useChromeHeadless()
                         useConfigDirectory(karma.asFile)
                     }
+                    // The short form leaves out the message, and the place it names is a line of the packed script.
+                    testLogging.exceptionFormat = TestExceptionFormat.FULL
                     inputs.dir(karma).withPropertyName("karmaConfig").withPathSensitivity(PathSensitivity.RELATIVE)
                 }
             }

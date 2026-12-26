@@ -14,6 +14,7 @@ import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpoch
 import space.opensensor.data.local.database.ThingEpochDao
+import space.opensensor.data.local.database.configured
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseState
 import kotlin.test.AfterTest

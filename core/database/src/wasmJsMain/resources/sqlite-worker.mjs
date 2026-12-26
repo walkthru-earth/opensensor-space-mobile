@@ -109,7 +109,8 @@ async function whenFree(wait, open) {
 
 const commands = {
     async open({ file, onlyExisting, wait }) {
-        sqlite ??= await sqlite3InitModule();
+        // The texts SQLite gives a failed download differ by browser. SqliteWorker.kt knows this one.
+        sqlite ??= await sqlite3InitModule().catch(() => { throw new Error("the database program did not load"); });
         let database;
         if (file === ":memory:") {
             database = new sqlite.oo1.DB(file, "c");
@@ -126,6 +127,11 @@ const commands = {
         const statement = found(databases, database).prepare(sql);
         statements.set(++last, statement);
         return { handle: last, columns: statement.columnCount ? statement.getColumnNames([]) : [], parameters: statement.parameterCount, writes: !sqlite.capi.sqlite3_stmt_readonly(statement.pointer) };
+    },
+
+    /** Runs many statements without parameters and answers no row. */
+    execute({ database, sql }) {
+        found(databases, database).exec(sql);
     },
 
     /** Runs the whole statement and answers with every row. */
