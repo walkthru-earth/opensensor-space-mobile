@@ -32,6 +32,11 @@ object MapStyles {
     fun paper(color: Color): String =
         "{\"version\":8,\"sources\":{},\"layers\":[{\"id\":\"paper\",\"type\":\"background\",\"paint\":{\"background-color\":\"${hex(color)}\"}}]}"
 
+    private val GROUND = Regex("\"background-color\":\"#([0-9a-fA-F]{6})\"")
+
+    /** The plain background colour of [style], what a map shows before its tiles. Null without one. */
+    fun ground(style: String): Color? = GROUND.find(style)?.let { Color((0xFF shl 24) or it.groupValues[1].toInt(16)) }
+
     private fun hex(color: Color): String {
         fun c(v: Float) = (v * 255).toInt().coerceIn(0, 255)
         return SequentialRamp.hex((0xFF shl 24) or (c(color.red) shl 16) or (c(color.green) shl 8) or c(color.blue))
