@@ -221,8 +221,7 @@ fun FilesScreen(
                     FilesMessage.NoSpace -> getString(Res.string.files_export_no_space)
                     is FilesMessage.Skipped -> getPluralString(Res.plurals.files_export_skipped, m.count, m.count)
                 },
-                // Android's chooser returns at once, so the count stays up while it is open.
-                duration = if (m is FilesMessage.Skipped) SnackbarDuration.Long else SnackbarDuration.Short,
+                duration = m.duration,
             )
         }
     }
@@ -673,3 +672,13 @@ internal fun TrackDialog(question: TrackQuestion, onAnswer: (Boolean) -> Unit) {
         dismissButton = { TextButton(onClick = { onAnswer(false) }) { FitText(stringResource(SharedRes.string.action_cancel)) } },
     )
 }
+
+/**
+ * A failed export is told for longer, since building the daily files can take seconds and the person may
+ * look away. Android's chooser returns at once, so the count of a zip stays up while it is open.
+ */
+internal val FilesMessage.duration: SnackbarDuration
+    get() = when (this) {
+        FilesMessage.NoDaily -> SnackbarDuration.Short
+        FilesMessage.ExportFailed, FilesMessage.NoSpace, is FilesMessage.Skipped -> SnackbarDuration.Long
+    }

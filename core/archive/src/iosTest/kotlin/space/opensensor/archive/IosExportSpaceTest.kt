@@ -4,10 +4,13 @@ package space.opensensor.archive
 
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURLVolumeAvailableCapacityForImportantUsageKey
+import platform.Foundation.NSURLVolumeAvailableCapacityForOpportunisticUsageKey
 import platform.Foundation.NSUUID
 import platform.posix.EIO
 import platform.posix.ENOSPC
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.storage.IosVolumeSpace
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.isOutOfSpace
 import kotlin.test.AfterTest
@@ -58,6 +61,24 @@ class IosExportSpaceTest {
         }
         // The real call, on a descriptor that is not open.
         assertFalse(isOutOfSpace(assertFailsWith<StorageException> { PosixSink(-1).write(ByteArray(3), 0, 3) }))
+    }
+
+    /** A phone can have no space for optional data and plenty for data the person asked for, and an export is the second (#390). */
+    @Test
+    fun anExportIsMeasuredAgainstTheSpaceForDataThePersonAskedFor() {
+        fun free(important: Long?) = IosExportSpace(
+            exports,
+            IosVolumeSpace { _, key ->
+                when (key) {
+                    NSURLVolumeAvailableCapacityForOpportunisticUsageKey -> 0L
+                    NSURLVolumeAvailableCapacityForImportantUsageKey -> important
+                    else -> null
+                }
+            },
+        ).freeBytes()
+        assertEquals(5_000_000_000L, free(important = 5_000_000_000L))
+        assertEquals(0L, free(important = 0L), "a full phone still says so")
+        assertEquals(null, free(important = null), "no figure is not a full phone")
     }
 
     @Test
