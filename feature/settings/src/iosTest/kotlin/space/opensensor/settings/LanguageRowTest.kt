@@ -5,7 +5,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -57,6 +62,16 @@ class LanguageRowTest {
         setContent { OpenSensorTheme { LanguageRow(LanguageControl.InApp("fr") {}) } }
         onNodeWithText("Automatic").performClick()
         onNode(androidx.compose.ui.test.isSelectable() and androidx.compose.ui.test.hasText("Automatic") and androidx.compose.ui.test.isSelected()).assertIsSelected()
+    }
+
+    /** A screen reader says a button, never "Not selected". */
+    @Test
+    fun theRowIsAButtonWithNoSelectedState() = runComposeUiTest {
+        setContent { OpenSensorTheme { LanguageRow(LanguageControl.InApp(null) {}) } }
+        onNodeWithText("Language")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+            .assertHasClickAction()
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
+import space.opensensor.designsystem.InfoButton
+import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.permissions.AccessKind
 import space.opensensor.units.UnitSystem
@@ -86,8 +89,9 @@ class SettingsLargeTextTest {
                     Box(Modifier.width(320.dp)) {
                         // Content rather than Screen, so the Help row shows with an address set.
                         SettingsContent(
-                            controller, "1.0", UnitSystem.METRIC, { "{}" }, Modifier, PrivacyPolicy.Bundled, { _, _, _ -> },
-                            LanguageControl.SystemPage("ar") {},
+                            controller, "1.0", UnitSystem.METRIC, { "{}" }, Modifier, PrivacyPolicy.Bundled,
+                            { title, body, modifier -> InfoButton(InfoContent(title, body), modifier) },
+                            LanguageControl.InApp(null) {},
                             mapOf(AccessKind.BLUETOOTH to true, AccessKind.APPROX_LOCATION to false, AccessKind.NOTIFICATIONS to false),
                             {}, "help@example.org",
                         )
@@ -138,6 +142,20 @@ class SettingsLargeTextTest {
         waitForIdle()
         assertWholeWords("the question before Download again")
     }
+
+    private fun theLanguageDialogKeepsItsWords(language: String, row: String) = runComposeUiTest {
+        show(language)
+        onNodeWithText(row).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithText("العربية").assertExists()
+        assertWholeWords("the language dialog")
+    }
+
+    @Test
+    fun theLanguageDialogKeepsItsWordsInEnglish() = theLanguageDialogKeepsItsWords("en", "Language")
+
+    @Test
+    fun theLanguageDialogKeepsItsWordsInArabic() = theLanguageDialogKeepsItsWords("ar", "اللغة")
 
     @Test
     fun noWordIsSplitInEnglish() = everyRowKeepsItsWords("en", "History cache", "Remove old format files", "Download again, Removed files")

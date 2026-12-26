@@ -170,7 +170,7 @@ class OpenSensorApplication :
         val stored = suspendRunCatching { settings.current().language }.getOrNull() ?: return
         val manager = getSystemService(LocaleManager::class.java)
         val tag = Languages.of(stored)?.tag
-        if (tag != null && manager.applicationLocales.isEmpty) manager.applicationLocales = LocaleList.forLanguageTags(tag)
+        if (tag != null && manager.applicationLocales.isEmpty) manager.applicationLocales = AppLanguage.perApp(tag, manager.systemLocales)
         suspendRunCatching { settings.setLanguage(null) }
     }
 

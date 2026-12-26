@@ -82,5 +82,15 @@ object AppLanguage {
         return base.createConfigurationContext(override)
     }
 
+    /**
+     * The per-app language to hand the system for [tag], empty for Automatic. It keeps the region
+     * the person uses with that language, as [ordered] does on Android 12, so dates keep their order.
+     * [phone] is the phone's own list, not this app's.
+     */
+    fun perApp(tag: String?, phone: LocaleList): LocaleList {
+        if (tag == null) return LocaleList.getEmptyLocaleList()
+        return LocaleList(phone.toList().firstOrNull { it.language == tag } ?: Locale.forLanguageTag(tag))
+    }
+
     private fun LocaleList.toList(): List<Locale> = List(size()) { get(it) }
 }
