@@ -137,7 +137,7 @@ object ArchiveExport {
      * Writes [entries] as one STORED zip into [sink], the writer every zip export shares (#61). Each
      * entry is opened once and closed after its copy. The sink stays open for the caller to close.
      * [checkpoint] runs before each entry and each 64 KiB slice, so a caller can stop a long write
-     * (a coroutine passes `ensureActive`). A full disk fails with [StorageException].
+     * (a coroutine passes `ensureActive`). A full disk fails with a [StorageException] that is [StorageException.outOfSpace].
      *
      * An entry whose file is gone, such as a final the old format cleanup removed after the listing,
      * is left out and the zip still builds (#168). Returns how many were left out. When no Parquet file
@@ -204,7 +204,7 @@ object ArchiveExport {
         val run = space.newRun()
         try {
             val free = space.freeBytes()
-            if (free != null && plannedZipBytes(entries) > free) throw StorageException("not enough free space for the export")
+            if (free != null && plannedZipBytes(entries) > free) throw StorageException("not enough free space for the export", outOfSpace = true)
             val skipped = run.create(name).use { sink -> writeZip(sink, entries, checkpoint) }
             return StagedFile(run.path(name), name, ZIP_MIME, run, skipped)
         } catch (t: Throwable) {

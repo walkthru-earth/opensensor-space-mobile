@@ -16,6 +16,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /**
  * The real worker over the real storage of Chrome. Two [OpfsFiles] with one folder are two tabs, since each has a worker of
@@ -25,7 +26,8 @@ class OpfsFilesTest {
     private val folder = "test-${Random.nextLong()}"
     private val opened = ArrayList<OpfsFiles>()
 
-    private fun tab(url: String = WORKER, silenceMs: Int = 30_000) = OpfsFiles(url, folder, silenceMs).also { opened += it }
+    private fun tab(url: String = WORKER, silenceMs: Int = 30_000, now: Long = Clock.System.now().toEpochMilliseconds()) =
+        OpfsFiles(url, folder, silenceMs, clock = { now }).also { opened += it }
 
     private suspend fun OpfsFiles.put(path: String, bytes: ByteArray) {
         val writer = start(path, "$path.meta", "note", keep = false)
@@ -124,6 +126,89 @@ class OpfsFilesTest {
     }
 
     @Test
+    fun aTabWhoseLockWasStolenStopsWriting() = runTest {
+        val files = tab()
+        val writer = files.start("p", "p.meta", "note", keep = false)
+        writer.write(0, byteArrayOf(1))
+        writer.sync()
+        assertTrue(files.read("p", toCommit = true)!!.isNotEmpty())
+        stealLock(folder).await<JsAny?>()
+        try {
+            // The word of the browser to the old worker can come a moment after the lock went.
+            var problem: WebStorageProblem? = null
+            repeat(100) {
+                if (problem == null) problem = runCatching { writer.sync() }.exceptionOrNull()?.let { (it as WebStorageException).problem }
+                realDelay(10)
+            }
+            assertEquals(WebStorageProblem.CLOSED, problem)
+            assertEquals(WebStorageProblem.CLOSED, problemOf { files.commit("p", "final", "p.meta") })
+            assertEquals(WebStorageProblem.IN_USE, problemOf { files.open() })
+        } finally {
+            giveLockBack()
+        }
+        eventually { assertFalse(files.exists("final")) }
+    }
+
+    @Test
+    fun aCommitNeedsTheWorkerThatReadThePartial() = runTest {
+        val files = tab()
+        files.put("p", byteArrayOf(1))
+        assertContentEquals(byteArrayOf(1), files.read("p", toCommit = true))
+        files.close()
+        // This tab opened again meanwhile, for another file.
+        eventually { files.open() }
+        assertEquals(WebStorageProblem.CLOSED, problemOf { files.commit("p", "final", "p.meta") })
+        assertFalse(files.exists("final"))
+        assertContentEquals(byteArrayOf(1), files.read("p", toCommit = true))
+        assertTrue(files.commit("p", "final", "p.meta"))
+    }
+
+    @Test
+    fun aFaultThatPassesIsNotARefusal() = runTest {
+        val source = webFixtureBytes("opfs-worker.js").decodeToString()
+        fun failing(error: String) = blobUrl("navigator.storage.getDirectory = async () => { throw new DOMException('', '$error'); };$source")
+        assertEquals(WebStorageProblem.FAILED, problemOf { tab(failing("UnknownError")).open() })
+        eventually { assertEquals(WebStorageProblem.REFUSED, problemOf { tab(failing("SecurityError")).open() }) }
+        eventually { tab().open() }
+    }
+
+    @Test
+    fun openingSweepsOldPartialsAndNotesWithoutOne() = runTest {
+        val old = "${OpfsFiles.PARTIALS}/a/old"
+        val noteOld = "${OpfsFiles.PARTIALS}/a/note-old"
+        val fresh = "${OpfsFiles.PARTIALS}/b/fresh"
+        val lone = "${OpfsFiles.PARTIALS}/b/lone"
+        val limit: Long
+        tab().run {
+            put(old, byteArrayOf(1))
+            start(noteOld, "$noteOld.meta", "note", keep = false).close()
+            start(lone, "$lone.meta", "note", keep = false).close()
+            remove(lone)
+            put("final/old", byteArrayOf(1))
+            // Safari tells whole seconds, Chrome milliseconds. Both sides of the limit are far enough for either.
+            realDelay(1_100)
+            limit = Clock.System.now().toEpochMilliseconds()
+            realDelay(1_100)
+            put(fresh, byteArrayOf(1))
+            // The bytes came long after the note.
+            start(noteOld, "$noteOld.meta", "note", keep = true).run {
+                write(0, byteArrayOf(1))
+                sync()
+                close()
+            }
+            close()
+        }
+        val files = tab(now = limit + OpfsFiles.STALE_PARTIAL_MS)
+        assertEquals(setOf("a/note-old", "a/note-old.meta", "b/fresh", "b/fresh.meta"), files.list(OpfsFiles.PARTIALS).keys)
+        assertTrue(files.exists("final/old"), "a file outside the partials is never swept")
+    }
+
+    @Test
+    fun onlyAFullStorageIsOutOfSpace() {
+        for (problem in WebStorageProblem.entries) assertEquals(problem == WebStorageProblem.FULL, isOutOfSpace(WebStorageException(problem, "x")), "$problem")
+    }
+
+    @Test
     fun aBrowserThatRefusesStorageSaysSo() = runTest {
         // The browser gives a worker from a data address an origin of its own, without storage.
         val source = webFixtureBytes("opfs-worker.js").decodeToString()
@@ -206,6 +291,18 @@ private fun sleep(ms: Int): Promise<JsAny?> = js("new Promise((resolve) => setTi
 private fun freezePage(): Unit = js("{ document.dispatchEvent(new Event('freeze')); }")
 
 private fun dataUrl(source: String): String = js("'data:text/javascript,' + encodeURIComponent(source)")
+
+private fun blobUrl(source: String): String = js("URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))")
+
+/** Takes the lock by force, as another page of this site could, and holds it until [giveLockBack]. */
+private fun stealLock(name: String): Promise<JsAny?> = js(
+    """new Promise((resolve) => navigator.locks.request(name, { steal: true }, () => {
+        resolve(null);
+        return new Promise((done) => { globalThis.lockDone = done; });
+    }))""",
+)
+
+private fun giveLockBack(): Unit = js("{ globalThis.lockDone(); }")
 
 private fun clearSite(folder: String): Promise<JsAny?> =
     js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null)")

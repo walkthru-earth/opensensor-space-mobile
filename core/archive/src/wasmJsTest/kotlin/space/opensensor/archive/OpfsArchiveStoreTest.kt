@@ -2,8 +2,10 @@
 
 package space.opensensor.archive
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.storage.OpfsFiles
@@ -17,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
@@ -37,29 +40,91 @@ class OpfsArchiveStoreTest : ArchiveStoreContract() {
     @AfterTest
     fun endWorkers() = opened.forEach { it.close() }
 
-    private suspend fun ArchiveStore.save() {
-        openPartial(key, meta).use { writer ->
+    /** What the engine does for one file. [step] runs each call, so a test can end the tab at any of them. */
+    private suspend fun ArchiveStore.save(step: suspend (suspend () -> Unit) -> Unit = { it() }) {
+        lateinit var writer: PartialWriter
+        step { writer = openPartial(key, meta) }
+        writer.use {
             var at = writer.resumeFrom.toInt()
             while (at < bytes.size) {
                 val end = minOf(at + CHUNK, bytes.size)
-                writer.writeAt(at.toLong(), bytes.copyOfRange(at, end))
+                step { writer.writeAt(at.toLong(), bytes.copyOfRange(at, end)) }
                 at = end
             }
-            writer.sync()
+            step { writer.sync() }
         }
-        check(reader(key, partial = true).use { ArchiveVerifier.verify(it, meta) }.ok)
-        commit(key)
+        step { check(reader(key, partial = true).use { ArchiveVerifier.verify(it, meta) }.ok) }
+        step { commit(key) }
     }
 
+    private enum class Left { NOTHING, BYTES, WHOLE }
+
+    /** Looks at what a dead tab left in [folder], ends with a whole file there, and says what it was. */
+    private suspend fun recover(folder: String, what: String): Left {
+        val files = files(folder)
+        val next = OpfsArchiveStore(files)
+        val left = if (next.exists(key)) {
+            assertEquals(listOf(key), next.listFinal(), what)
+            assertEquals(emptyMap(), next.partialLengths(key.thing), what)
+            Left.WHOLE
+        } else {
+            assertEquals(emptyList(), next.listFinal(), what)
+            if ((next.partialLengths(key.thing)[key.name] ?: 0) > 0) Left.BYTES else Left.NOTHING
+        }
+        if (left != Left.WHOLE) next.save()
+        assertEquals(ParquetVerify.Result.Ok, next.reader(key).use { ArchiveVerifier.verify(it, meta) }, what)
+        files.close()
+        return left
+    }
+
+    /** Ends the tab before and during every single call of a save, so no run depends on how fast the computer is. */
+    @Test
+    fun aTabThatDiesAtAnyStepLeavesNoFinalThatIsNotWhole() = runTest {
+        var steps = 0
+        files(newFolder()).also { OpfsArchiveStore(it).save { call -> call().also { steps++ } } }.close()
+        val writes = (bytes.size + CHUNK - 1) / CHUNK
+        assertEquals(writes + 4, steps, "open, writes, sync, read and commit")
+
+        for (cut in 0 until steps) {
+            for (during in listOf(false, true)) {
+                val folder = newFolder()
+                val files = files(folder)
+                var at = 0
+                val end = runCatching {
+                    OpfsArchiveStore(files).save { call ->
+                        if (at++ != cut) return@save call()
+                        coroutineScope {
+                            val running = if (during) async(start = CoroutineStart.UNDISPATCHED) { runCatching { call() } } else null
+                            files.close()
+                            running?.await()
+                            throw TabDied()
+                        }
+                    }
+                }
+                assertIs<TabDied>(end.exceptionOrNull(), "cut at step $cut")
+                val left = recover(folder, "cut at step $cut, during $during")
+                // A call that was running may have ended or not. Before it, what is left is known.
+                if (cut < steps - 1) assertTrue(left != Left.WHOLE, "in the archive before its commit, step $cut")
+                if (!during) {
+                    if (cut == 0) assertEquals(Left.NOTHING, left)
+                    // The last two steps follow the flush.
+                    if (cut >= steps - 2) assertEquals(Left.BYTES, left)
+                }
+            }
+        }
+        val folder = newFolder()
+        files(folder).also { OpfsArchiveStore(it).save() }.close()
+        assertEquals(Left.WHOLE, recover(folder, "ended after the commit"))
+    }
+
+    /** Moments inside the calls too. Where they fall depends on the computer, so only what is left is checked. */
     @Test
     fun aTabThatDiesAtAnyMomentLeavesNoFinalThatIsNotWhole() = runTest {
-        var cut = 0
-        var whole = 0
-        var resumed = 0
         val start = TimeSource.Monotonic.markNow()
-        OpfsArchiveStore(files(newFolder())).save()
-        // The rounds end from the first moment to a little after a save that nothing disturbs.
+        files(newFolder()).also { OpfsArchiveStore(it).save() }.close()
+        // From the first moment to a little after a save that nothing disturbs.
         val spread = start.elapsedNow().inWholeMilliseconds * 2
+        val found = HashMap<Left, Int>()
         for (round in 0 until ROUNDS) {
             val folder = newFolder()
             val files = files(folder)
@@ -68,23 +133,48 @@ class OpfsArchiveStoreTest : ArchiveStoreContract() {
             sleep((spread * round / ROUNDS).toInt()).await<JsAny?>()
             files.close()
             saving.await()
-
-            val next = OpfsArchiveStore(files(folder))
-            if (next.exists(key)) {
-                whole++
-                assertEquals(listOf(key), next.listFinal())
-                assertEquals(emptyMap(), next.partialLengths(key.thing))
-            } else {
-                cut++
-                assertEquals(emptyList(), next.listFinal())
-                if ((next.partialLengths(key.thing)[key.name] ?: 0) > 0) resumed++
-                next.save()
-            }
-            assertEquals(ParquetVerify.Result.Ok, next.reader(key).use { ArchiveVerifier.verify(it, meta) }, "round $round")
-            opened.removeLast().close()
+            val left = recover(folder, "round $round")
+            found[left] = (found[left] ?: 0) + 1
         }
-        println("killed $ROUNDS tabs, $cut before the commit, $resumed of them with bytes to go on from, $whole after it")
-        assertTrue(cut > 0 && resumed > 0 && whole > 0, "the rounds must end on both sides of the commit, $cut cut, $resumed resumed, $whole whole")
+        println("killed $ROUNDS tabs, $found")
+    }
+
+    /** Tab A checked its partial and slept. Meanwhile tab B took over and left other bytes under that name. */
+    @Test
+    fun aCommitNeverMovesBytesAnotherTabLeft() = runTest {
+        for (stillThere in listOf(false, true)) {
+            val folder = newFolder()
+            val a = files(folder)
+            val store = OpfsArchiveStore(a)
+            val moved = runCatching {
+                var calls = 0
+                store.save { call ->
+                    // The commit is the last call.
+                    if (calls++ == (bytes.size + CHUNK - 1) / CHUNK + 3) {
+                        a.close()
+                        val b = files(folder)
+                        OpfsArchiveStore(b).openPartial(key, PartialMeta(9_000, 7)).writeAt(0, ByteArray(4_000))
+                        // Any answer comes after the write, so its bytes are there.
+                        b.exists("x")
+                        if (!stillThere) b.close()
+                    }
+                    call()
+                }
+            }
+            assertEquals(WebStorageProblem.CLOSED, assertIs<WebStorageException>(moved.exceptionOrNull()).problem)
+            opened.last().close()
+            val next = OpfsArchiveStore(files(folder))
+            assertEquals(emptyList(), next.listFinal())
+            assertEquals(mapOf(key.name to 4_000L), next.partialLengths(key.thing), "the partial stays")
+            next.save()
+            assertContentEquals(bytes, next.reader(key).use { it.read(0, bytes.size) })
+        }
+    }
+
+    @Test
+    fun theSweepKnowsTheNamesOfTheLayout() {
+        assertEquals(ArchiveLayout.PARTIAL, OpfsFiles.PARTIALS)
+        assertEquals(ArchiveLayout.partialMetaPath(key), ArchiveLayout.partialPath(key) + OpfsFiles.NOTE)
     }
 
     @Test
@@ -126,6 +216,8 @@ class OpfsArchiveStoreTest : ArchiveStoreContract() {
         const val ROUNDS = 60
     }
 }
+
+private class TabDied : Exception()
 
 private fun newFolder() = "test-${Random.nextLong()}"
 

@@ -6,6 +6,7 @@ import kotlinx.coroutines.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.js.Promise
+import kotlin.time.Clock
 
 /** Why the browser's storage did not do what was asked, for a screen to say in its own words. */
 enum class WebStorageProblem {
@@ -24,12 +25,12 @@ enum class WebStorageProblem {
     /** The page was put to sleep or its worker ended. What was not committed is a partial. The next call opens again. */
     CLOSED,
 
-    /** Any other error, such as files the browser removed meanwhile. */
+    /** Any other error, such as files the browser removed meanwhile, or a fault while it opened. The next call tries again. */
     FAILED,
 }
 
 /** A call on [OpfsFiles] that failed. The message holds the browser's name of the error and never a path. */
-class WebStorageException(val problem: WebStorageProblem, detail: String) : StorageException("browser storage: $detail")
+class WebStorageException(val problem: WebStorageProblem, detail: String) : StorageException("browser storage: $detail", outOfSpace = problem == WebStorageProblem.FULL)
 
 /**
  * Files that stay in this browser, in its Origin Private File System. A page may write there only from a worker, so each
@@ -41,6 +42,8 @@ class WebStorageException(val problem: WebStorageProblem, detail: String) : Stor
  *   [WebStorageProblem.IN_USE] until the first one is closed, reloaded or dead, and the next call then succeeds.
  * - **A page that sleeps lets go.** When the browser freezes the page or keeps it for the Back button, the worker ends
  *   and gives the lock back. Calls in flight and writers fail with [WebStorageProblem.CLOSED], and later calls open again.
+ * - **A commit belongs to the worker that read the partial.** Another one may find other bytes there, see [commit].
+ * - **Old partials go.** Opening removes a partial untouched for [STALE_PARTIAL_MS], and a note without its partial.
  * - **No call hangs.** A worker that says nothing for [silenceMs] counts as gone.
  *
  * The browser may delete all of it, see [askToKeepStorage].
@@ -51,6 +54,7 @@ class OpfsFiles(
     private val workerUrl: String,
     private val folder: String = FOLDER,
     private val silenceMs: Int = 30_000,
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
     /** What lies beside a final before it is one. [size] and [text] are null when there is no such file. */
     class Partial(val size: Long?, val text: String?)
@@ -58,6 +62,9 @@ class OpfsFiles(
     private val opening = Mutex()
     private var line: WorkerLine? = null
     private var asked = false
+
+    /** The worker that last started or read each partial. A worker holds the lock all its life, so nobody else wrote since. */
+    private val partials = HashMap<String, WorkerLine>()
 
     /** Opens the storage now, for a screen that wants to know. Throws a [WebStorageException] that says why not. */
     suspend fun open() {
@@ -77,25 +84,36 @@ class OpfsFiles(
     /** Opens the partial at [path], emptied unless [keep], with [text] in the file [meta] beside it. */
     suspend fun start(path: String, meta: String, text: String, keep: Boolean): OpfsWriter {
         val line = connected()
+        partials[path] = line
         return OpfsWriter(line, asInt(line.value(startMessage(path, meta, text, keep))!!))
     }
 
-    /** The bytes of the file at [path], or null when nothing is there. */
-    suspend fun read(path: String): ByteArray? {
-        val buffer = connected().value(message("read", path)) ?: return null
+    /** The bytes of the file at [path], or null when nothing is there. [toCommit] lets [commit] move just these bytes. */
+    suspend fun read(path: String, toCommit: Boolean = false): ByteArray? {
+        val line = connected()
+        if (toCommit) partials[path] = line
+        val buffer = line.value(message("read", path)) ?: return null
         val view = bytesOf(buffer)
         return ByteArray(lengthOf(buffer)).also { view.copyBytesInto(it, 0, it.size) }
     }
 
     /**
      * Moves the partial at [path] to [to] in one step and removes [meta]. False when [to] exists, and then nothing changed.
+     *
+     * Only the worker that last read or started the partial does it, and never a new one. In between another tab may have
+     * left other bytes there. Without that worker it fails with [WebStorageProblem.CLOSED] and the partial stays, to be
+     * read and checked again.
      */
-    suspend fun commit(path: String, to: String, meta: String): Boolean = asBoolean(connected().value(commitMessage(path, to, meta))!!)
+    suspend fun commit(path: String, to: String, meta: String): Boolean {
+        val line = partials[path] ?: throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
+        return asBoolean(line.value(commitMessage(path, to, meta))!!).also { moved -> if (moved) partials.remove(path) }
+    }
 
     suspend fun exists(path: String): Boolean = asBoolean(connected().value(message("exists", path))!!)
 
     /** Removes the files at [paths]. No error when one is already gone. */
     suspend fun remove(vararg paths: String) {
+        partials.keys.removeAll(paths.toSet())
         connected().value(removeMessage(paths.joinToString("\n")))
     }
 
@@ -117,7 +135,8 @@ class OpfsFiles(
         var ready = false
         try {
             // Only the first try waits, for the worker of a page that was just reloaded or closed.
-            val state = asString(next.value(openMessage(folder, if (asked) 0 else RELOAD_MS))!!)
+            val before = (clock() - STALE_PARTIAL_MS).toDouble()
+            val state = asString(next.value(openMessage(folder, if (asked) 0 else RELOAD_MS, PARTIALS, NOTE, before))!!)
             asked = true
             if (state == "in-use") throw WebStorageException(WebStorageProblem.IN_USE, "open in another tab")
             if (state != "ready") throw WebStorageException(WebStorageProblem.REFUSED, "not available")
@@ -134,6 +153,13 @@ class OpfsFiles(
 
         /** The file name of the worker, beside the scripts of the page. */
         const val WORKER: String = "opfs-worker.js"
+
+        /** The folder of the partials below [FOLDER], as `ArchiveLayout.PARTIAL`, and what the name of a note adds. */
+        const val PARTIALS: String = "archive-partial"
+        const val NOTE: String = ".meta"
+
+        /** The age at which `StorageJanitor` removes a partial on the phones. */
+        const val STALE_PARTIAL_MS: Long = 30L * 24 * 60 * 60_000
 
         private const val RELOAD_MS = 3_000
     }
@@ -216,6 +242,7 @@ private fun openLine(url: String, silence: Int): WorkerLine = js(
     document.addEventListener("freeze", sleep);
     worker.onerror = (event) => { event.preventDefault(); end("NotLoaded"); };
     worker.onmessage = ({ data }) => {
+        if (data.gone) return end("Closed");
         const answer = waiting.get(data.id);
         waiting.delete(data.id);
         quiet = 0;
@@ -236,7 +263,8 @@ private fun openLine(url: String, silence: Int): WorkerLine = js(
     }""",
 )
 
-private fun openMessage(name: String, wait: Int): JsAny = js("({ op: 'open', name, wait })")
+private fun openMessage(name: String, wait: Int, partials: String, note: String, before: Double): JsAny =
+    js("({ op: 'open', name, wait, partials, note, before })")
 
 private fun message(op: String, path: String): JsAny = js("({ op, path })")
 

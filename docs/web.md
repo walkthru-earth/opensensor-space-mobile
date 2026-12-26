@@ -50,8 +50,8 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 
 Recordings are kept in the browser's Origin Private File System (OPFS), which only this site can read. No screen uses it
 yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine` and `ArchiveCollector` run over it
-unchanged. `StorageJanitor` records a file that has no record there, but does not sweep old partials, since it finds
-them through `StorageTree`, which a browser cannot answer without waiting.
+unchanged. `StorageJanitor` records a file that has no record there. It does not see the partials, so the worker sweeps
+them when it opens, by the same limit.
 
 | Part | Does |
 | --- | --- |
@@ -75,14 +75,24 @@ them through `StorageTree`, which a browser cannot answer without waiting.
 | --- | --- |
 | A tab closed, crashed or reloaded during a write | A partial, never a file in `archive/`. It resumes or starts again |
 | The same between the move and the record | A whole file, which `StorageJanitor` records |
+| A tab that sleeps between the check and the move | `CLOSED`. Only the worker that read the partial for the check may move it, since another tab may have changed it meanwhile. The partial stays, and the next sync checks it again |
+| A partial that nothing touched for 30 days | Removed with its note when the storage opens. So is a note without a partial |
 | A second tab | `IN_USE`. The worker holds the Web Lock `opensensor`. It is taken with the first call that needs a file, so Discover and Settings work in every tab. After the first tab ends the next call succeeds, without a reload |
 | A page the browser freezes or keeps for the Back button | `CLOSED` for open calls. The lock is given back, and the next call opens again |
 | A page the browser discards | As a closed tab |
 | A full storage | `FULL`. The files already there stay |
 | Files the browser cleared | A read says that the file is missing, as on a phone. New files can be written |
-| No storage, as in a private window of Firefox or WebKit | `REFUSED` |
-| The script does not load | `NOT_LOADED` |
+| No storage, as in a private window of Firefox | `REFUSED` |
+| Any other fault while it opens | `FAILED`, and the next call tries again. A private window of WebKit says so too, since its error is the one of a passing fault |
+| Another page takes the lock by force | `CLOSED`. The worker ends itself and writes no more |
+| The script does not load | `NOT_LOADED`. A page open for days gets it once deploys removed the folder of its build, until a reload |
 | A worker that says nothing for 30 seconds | `CLOSED` |
+
+Only `FULL` is out of space (`StorageException.outOfSpace`), so no other case reads as "no space".
+
+A screen that keeps the archive open should call `OpfsFiles.close()` when it has been idle, so another tab can use it. The next
+call opens again. Never rename the lock `opensensor`. During an update two builds are open at once, and with two names
+both would write.
 
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)
 after 7 days of use without a visit, as it does everything a script stored, unless the site is on the Home Screen. `askToKeepStorage` asks the browser not to.

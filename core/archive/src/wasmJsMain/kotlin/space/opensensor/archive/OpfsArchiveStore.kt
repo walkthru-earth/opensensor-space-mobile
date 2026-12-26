@@ -37,10 +37,11 @@ class OpfsArchiveStore(private val files: OpfsFiles) : ArchiveStore {
 
     /** Reads the whole file into memory. The board's files are a few KB up to about 1 MB. */
     override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
-        val bytes = files.read(if (partial) ArchiveLayout.partialPath(key) else ArchiveLayout.finalPath(key))
+        val bytes = if (partial) files.read(ArchiveLayout.partialPath(key), toCommit = true) else files.read(ArchiveLayout.finalPath(key))
         return ByteArrayReader(bytes ?: throw ArchiveFileMissingException("archive entry is gone"))
     }
 
+    /** Fails when the storage was closed since [reader] gave the partial, since another tab may have changed it. */
     override suspend fun commit(key: ArchiveKey) {
         val moved = files.commit(ArchiveLayout.partialPath(key), ArchiveLayout.finalPath(key), ArchiveLayout.partialMetaPath(key))
         if (!moved) throw AlreadyCommitted()

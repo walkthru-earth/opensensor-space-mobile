@@ -1,5 +1,6 @@
 package space.opensensor.archive
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.IosAtomicFiles
@@ -45,6 +47,7 @@ class LegacyReceiptImport(
     private val settled: String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val atomic: AtomicFiles = IosAtomicFiles(IosArchiveStore.tempDirBeside(marker)),
+    private val reader: suspend (ArchiveKey) -> ByteReader = { store.reader(it) },
 ) {
     private val finalRoot = store.finalRoot
     private val prunedRoot = "$finalRoot-pruned"
@@ -104,7 +107,7 @@ class LegacyReceiptImport(
         ArchiveKey(thing, name) to "$finalRoot/$relative"
     }
 
-    /** The receipt's record when its file passes the check, otherwise null, a throw included. */
+    /** The receipt's record when its file passes the check, otherwise null, a throw included, except to cancel. */
     private suspend fun verified(key: ArchiveKey, path: String): ArchiveRecord? = try {
         if (IosFiles.kind(path) != Kind.FILE) {
             null
@@ -113,6 +116,8 @@ class LegacyReceiptImport(
                 ?.let { decode(key.thing, key.name, it) }
                 ?.takeIf { verifies(it) }
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         null
     }
@@ -121,7 +126,7 @@ class LegacyReceiptImport(
         val final = "$finalRoot/${record.thing}/${record.name}"
         IosFiles.checkNoLinks(final, finalRoot)
         if (IosFiles.kind(final) != Kind.FILE) return false
-        return store.reader(record.key).use { ArchiveVerifier.verify(it, record.bytes, record.crc32) } == ParquetVerify.Result.Ok
+        return reader(record.key).use { ArchiveVerifier.verify(it, record.bytes, record.crc32) } == ParquetVerify.Result.Ok
     }
 
     /** The marks of an unreadable file are dropped, as the older build read them as none. */

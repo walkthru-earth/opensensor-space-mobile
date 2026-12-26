@@ -5,7 +5,8 @@
 // archive. The browser gives the lock back when the worker ends, however it ends.
 //
 // A message is { id, op, ... } and its answer { id, value } or { id, error }, where error is only the name of the
-// browser's error, never a path. Messages are answered in order, one at a time.
+// browser's error, never a path. Messages are answered in order, one at a time. A worker that lost its lock says
+// { gone: true } and ends.
 'use strict';
 
 /** The folder everything lies in, and its name. */
@@ -27,8 +28,8 @@ onmessage = ({ data }) => {
 };
 
 const OPS = {
-  /** Takes the lock and opens the folder. The answer is ready, in-use or refused. */
-  async open({ name, wait }) {
+  /** Takes the lock, opens the folder and sweeps it. The answer is ready, in-use or refused, or an error that may pass. */
+  async open({ name, wait, partials, note, before }) {
     const file = globalThis.FileSystemFileHandle && FileSystemFileHandle.prototype;
     if (!navigator.locks || !navigator.storage || !navigator.storage.getDirectory || !file || !file.createSyncAccessHandle || !file.move) return 'refused';
     folder = name;
@@ -36,9 +37,10 @@ const OPS = {
       if (!await owns(name, wait)) return 'in-use';
       root = await openRoot();
     } catch (error) {
-      if (error.name === 'QuotaExceededError') throw error;
-      return 'refused';
+      if (REFUSALS.includes(error.name)) return 'refused';
+      throw error;
     }
+    if (partials) await sweep(partials, note, before);
     return 'ready';
   },
 
@@ -156,14 +158,50 @@ const OPS = {
   },
 };
 
+/** What a browser answers that gives this page no storage. Any other error may be gone at the next try. */
+const REFUSALS = ['SecurityError', 'NotAllowedError', 'NotSupportedError'];
+
+/**
+ * Removes each partial with its note when both were last written before a time, and each note that has no partial. No
+ * other message came yet, so none is in use. What cannot be removed stays for the next time.
+ */
+async function sweep(partials, note, before) {
+  const times = new Map();
+  for (const path of await OPS.list({ path: partials }).catch(() => [])) {
+    const at = `${partials}/${path.slice(path.indexOf(' ') + 1)}`;
+    // A browser that tells no time gives NaN or 0, which counts as new.
+    const file = await fileAt(at).then((it) => it && it.getFile()).catch(() => null);
+    if (file) times.set(at, file.lastModified || Infinity);
+  }
+  for (const [path, time] of times) {
+    if (!path.endsWith(note)) continue;
+    const partial = path.slice(0, -note.length);
+    const written = times.get(partial);
+    if (written !== undefined && !(Math.max(time, written) < before)) continue;
+    // The note goes last, so a sweep cut short is finished by the next one.
+    if (written !== undefined) await remove(partial).then(() => remove(path)).catch(() => {});
+    else if (!await fileAt(partial).catch(() => true)) await remove(path).catch(() => {});
+  }
+}
+
+/** Ends this worker once another page took its lock by force. What it had open is a partial. */
+function leave() {
+  for (const { handle } of writers.values()) handle.close();
+  writers.clear();
+  postMessage({ gone: true });
+  close();
+}
+
 /** Takes the lock for the life of this worker. Waits a moment, since a page that reloads finds its old worker still ending. */
 function owns(name, wait) {
+  let mine = false;
   return new Promise((resolve, reject) => {
     const options = wait ? { signal: AbortSignal.timeout(wait) } : { ifAvailable: true };
     navigator.locks.request(name, options, (lock) => {
-      resolve(!!lock);
+      mine = !!lock;
+      resolve(mine);
       return lock ? new Promise(() => {}) : undefined;
-    }).catch((error) => (error.name === 'TimeoutError' || error.name === 'AbortError' ? resolve(false) : reject(error)));
+    }).catch((error) => (mine ? leave() : error.name === 'TimeoutError' || error.name === 'AbortError' ? resolve(false) : reject(error)));
   });
 }
 

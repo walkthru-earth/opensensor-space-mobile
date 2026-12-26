@@ -18,7 +18,7 @@ class FakeStorageBudget(
     override suspend fun freeBytes(cls: StorageClass): Long = free[cls] ?: 0L
 
     override suspend fun reserve(cls: StorageClass, bytes: Long) {
-        if (bytes > freeBytes(cls)) throw StorageException("not enough free space")
+        if (bytes > freeBytes(cls)) throw StorageException("not enough free space", outOfSpace = true)
         reservations += cls to bytes
     }
 

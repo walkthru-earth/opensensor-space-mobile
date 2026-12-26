@@ -28,6 +28,7 @@ import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.IosAtomicFiles
 import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.posixFailure
 
 /**
  * The iOS [ArchiveStore]. Verified copies stay where the iPhone app always kept them,
@@ -240,7 +241,7 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
             val n = payload.usePinned { pinned ->
                 pwrite(fd, pinned.addressOf(done), (payload.size - done).convert(), (offset + done).convert())
             }
-            check(n > 0) { "cannot write archive partial" }
+            if (n <= 0) throw posixFailure("cannot write archive partial", if (n < 0) errno else 0)
             done += n.toInt()
         }
     }
@@ -252,7 +253,7 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
 
     override suspend fun sync() {
         check(!closed) { "partial closed" }
-        if (fsync(fd) != 0) throw StorageException("cannot sync archive partial (errno $errno)")
+        if (fsync(fd) != 0) throw posixFailure("cannot sync archive partial", errno)
     }
 
     override fun close() {
@@ -260,7 +261,7 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
         closed = true
         val synced = fsync(fd) == 0
         val syncErrno = errno
-        if (platform.posix.close(fd) != 0) throw StorageException("cannot close archive partial (errno $errno)")
-        if (!synced) throw StorageException("cannot sync archive partial (errno $syncErrno)")
+        if (platform.posix.close(fd) != 0) throw posixFailure("cannot close archive partial", errno)
+        if (!synced) throw posixFailure("cannot sync archive partial", syncErrno)
     }
 }

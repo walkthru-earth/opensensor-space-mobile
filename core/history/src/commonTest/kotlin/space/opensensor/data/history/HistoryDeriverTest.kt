@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +210,15 @@ class HistoryDeriverTest {
 
     private fun signatureOf(version: Int, lines: List<String>): String =
         ParquetVerify.sha256Hex(("derive-v$version\n" + lines.sorted().joinToString("") { "$it\n" }).encodeToByteArray())
+
+    /** A run that stops while a file opens must not leave a record that says the file is unreadable. */
+    @Test
+    fun aCancelledReadIsNoIndexError() = runTest {
+        val record = ArchiveRecord("t", "a.parquet", 1, 1, "s", 1, "d")
+        val repair = Rig().repair
+        assertFailsWith<CancellationException> { repair.indexed(record, { throw CancellationException("stopped") }) }
+        assertEquals("I/O: gone", repair.indexed(record, { error("gone") }).indexError)
+    }
 
     @Test
     fun tiersAndDailyCacheOfThePreviousDeriveVersionRebuildWithoutASourceChange() = runTest {

@@ -3,7 +3,9 @@ package space.opensensor.data.sync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.OpfsArchiveStore
+import space.opensensor.archive.PartialMeta
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.storage.MemoryStorageTree
 import space.opensensor.storage.OpfsFiles
@@ -64,6 +66,33 @@ class OpfsSyncTest {
         assertEquals("storage WebStorageException: browser storage: open in another tab", outcome.message)
         assertEquals(0, index.puts)
     }
+
+    /** The tab sleeps after its check, and another one leaves other bytes under that name. */
+    @Test
+    fun aTakeoverBetweenTheCheckAndTheCommitFailsTheFileAndTheNextSyncStoresIt() = runTest {
+        val a = tab()
+        val store = OpfsArchiveStore(a)
+        val slept = object : ArchiveStore by store {
+            override suspend fun commit(key: ArchiveKey) {
+                a.close()
+                val b = tab()
+                OpfsArchiveStore(b).openPartial(key, PartialMeta(9_000, 7)).writeAt(0, ByteArray(4_000))
+                b.exists("x")
+                b.close()
+                store.commit(key)
+            }
+        }
+        val good = parquetLike(15_000, 1)
+        assertTrue(assertIs<FileOutcome.Failed>(SyncEngine(slept, index).store(name(0), good)).storage)
+        assertEquals(0, index.puts)
+        val next = OpfsArchiveStore(tab())
+        assertEquals(emptyList(), next.listFinal())
+        assertIs<FileOutcome.Synced>(SyncEngine(next, index).store(name(0), good))
+        assertContentEquals(good, next.reader(ArchiveKey(THING, name(0))).use { it.read(0, good.size) })
+    }
+
+    @Test
+    fun theSweepHasTheLimitOfTheJanitor() = assertEquals(StorageJanitor.STALE_PARTIAL_AGE_MS, OpfsFiles.STALE_PARTIAL_MS)
 
     /** A tab that dies between the commit and the record leaves a whole file, which the shared janitor records. */
     @Test

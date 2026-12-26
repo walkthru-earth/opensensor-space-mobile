@@ -227,7 +227,7 @@ drains it, then sends the `CLOSE` and consumes `CLOSED` before the next request.
 Before any `OPEN`, a run needs the plan's missing bytes plus 32 MiB headroom in the Durable
 class of `StorageBudget` (#60), through `requireRoom` in `ArchiveRoom.kt`. When they fit, it
 reserves them. If not, it ends with `InsufficientSpaceException` and nothing is opened or
-removed. After a file fails to store, the check runs again for what is left, so a disk that
+removed. Free space that cannot be read also opens nothing, but ends as a storage error and never as "not enough space". After a file fails to store, the check runs again for what is left, so a disk that
 filled mid-run ends the run with its partial kept. Android uses `AndroidStorageBudget` and shows
 "Not enough space on this phone". iOS uses `IosStorageBudget` and ends as `STORAGE_FAILED`.
 

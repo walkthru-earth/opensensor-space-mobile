@@ -15,6 +15,7 @@ import platform.Foundation.NSUUID
 import platform.posix.EEXIST
 import platform.posix.EINTR
 import platform.posix.EINVAL
+import platform.posix.ENOSPC
 import platform.posix.ENOTSUP
 import platform.posix.ENOTTY
 import platform.posix.F_FULLFSYNC
@@ -54,6 +55,9 @@ internal interface PosixCalls {
         override fun errno(): Int = errno
     }
 }
+
+/** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. */
+fun posixFailure(step: String, error: Int): StorageException = StorageException("$step (errno $error)", outOfSpace = error == ENOSPC)
 
 /**
  * [AtomicFiles] for iOS. A Durable file is flushed with `fcntl(F_FULLFSYNC)`, which Apple documents
@@ -186,7 +190,7 @@ class IosAtomicFiles internal constructor(private val tempDir: String, private v
         }
     }
 
-    private fun fail(step: String): Nothing = throw StorageException("$step (errno ${posix.errno()})")
+    private fun fail(step: String): Nothing = throw posixFailure(step, posix.errno())
 
     private companion object {
         /** rw for the app only. */
