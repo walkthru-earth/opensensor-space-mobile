@@ -19,8 +19,8 @@ tracking, and we run no analytics. It connects to no sensor and uploads nothing.
 
 ## What stays in your browser
 
-Your browser keeps your settings and the last view of the map in its local storage for this site. They are not
-sent to us. Clear this site's data in your browser to delete them. The browser may also keep copies of the
+Your browser keeps your settings, the last view of the map, the reading and the time window you chose, and that you
+have seen the first message, in its local storage for this site. They are not sent to us. Clear this site's data in your browser to delete them. The browser may also keep copies of the
 app's files and of the map's lettering and symbols, as it does for any website.
 
 ## Location
@@ -40,9 +40,10 @@ anonymous downloads.
 - Public readings and the background of the map, from data.source.coop.
 - The map's lettering and symbols, from protomaps.github.io.
 
-These hosts are run by others and see your IP address and which browser you use. The requests also show which
-part of the map is being loaded, such as the area around you after you tap Near me. They do not
-carry your location, your settings or the address of this page. The hosts may keep logs under their own policies. We get no copy
+These hosts are run by others and see your IP address and which browser, system and language you use. The requests also show which
+part of the map is being loaded, such as the area around you after you tap Near me. They also tell
+the host that the request comes from app.opensensor.space, but not which part of the app you use. They do not
+carry your location or your settings. The hosts may keep logs under their own policies. We get no copy
 of these requests. The page tells your browser to contact no other host.
 
 Turn off Show public sensors and the app makes none of these downloads. Links you tap open under the rules of
@@ -55,8 +56,8 @@ logs under its own privacy statement. Show public sensors does not control this.
 
 ## Help and feedback
 
-Help and feedback in Settings opens your own email app with a draft that holds the app version and the name
-of your browser and system. You see it, can change it, and decide whether to send it. If you do, we receive
+Help and feedback in Settings opens your own email app with a draft that holds the app version, the name
+and main version of your browser, and the name of your system. You see it, can change it, and decide whether to send it. If you do, we receive
 your email address and what you wrote, and use them to answer you.
 
 ## Children
