@@ -35,6 +35,7 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.units.UnitSystem
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -92,7 +93,12 @@ class SettingsLargeTextTest {
                             controller, "1.0", UnitSystem.METRIC, { "{}" }, Modifier, PrivacyPolicy.Bundled,
                             { title, body, modifier -> InfoButton(InfoContent(title, body), modifier) },
                             LanguageControl.InApp(null) {},
-                            mapOf(AccessKind.BLUETOOTH to true, AccessKind.APPROX_LOCATION to false, AccessKind.NOTIFICATIONS to false),
+                            mapOf(
+                                AccessKind.BLUETOOTH to AccessStatus.RESTRICTED,
+                                AccessKind.APPROX_LOCATION to AccessStatus.NOT_DETERMINED,
+                                AccessKind.NOTIFICATIONS to AccessStatus.DENIED,
+                                AccessKind.LOCAL_NETWORK to AccessStatus.GRANTED,
+                            ),
                             {}, "help@example.org",
                         )
                     }

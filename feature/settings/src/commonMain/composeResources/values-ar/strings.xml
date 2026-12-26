@@ -115,6 +115,10 @@
     <string name="settings_group_permissions">الأذونات</string>
     <string name="settings_group_about">حول التطبيق والمساعدة</string>
     <string name="permission_notifications">الإشعارات</string>
+    <string name="permission_local_network">الشبكة المحلية</string>
+    <string name="permission_not_asked">لم يُطلب بعد</string>
+    <string name="permission_restricted">مقيّد</string>
+    <string name="permission_unknown">غير معروف</string>
     <string name="permission_allowed">مسموح</string>
     <string name="permission_not_allowed">غير مسموح</string>
     <string name="settings_help">المساعدة والملاحظات</string>

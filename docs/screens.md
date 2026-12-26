@@ -700,10 +700,15 @@ Show public sensors and Storage. **Permissions** is one row, and **About and hel
   forgets them, so the next sync downloads those the device still lists. Settings deletes no other sensor file.
 - Old format files and Removed files are left out while the
   [saved sensors cannot open](#when-the-saved-sensors-cannot-open).
-- **Permissions** shows Bluetooth, Location and Notifications as Allowed or Not allowed, and **Open
-  settings** opens the app's page in the phone's settings (`rememberPermissionStates`,
-  `:ui:permissions`). Opening Settings asks for nothing. It reads again on every return. Android 12
-  has no notification permission, so no line for it.
+- **Permissions** shows Bluetooth, Location, Notifications and Local network, each with its state,
+  and **Open settings** for the app's page in the phone's settings (`rememberPermissionStates`,
+  `:ui:permissions`). Opening Settings asks for nothing. It reads again on every return.
+  - iOS tells Allowed, Not allowed, Not asked yet and Restricted apart. It has no Local Network
+    status API (TN3179), so no line for it.
+  - Android tells only Allowed or Not allowed, also for a permission never asked. Android 12 has no
+    notification permission, and Local network is a permission from API 37. Neither has a line before.
+  - **Open settings** shows only when a listed permission can be changed there. Restricted gets no
+    link, and neither does a page where nothing was asked yet, since it may have no switch.
 - **Help and feedback** (About and help) opens the person's email app with a draft of the app version,
   system version and phone model, and nothing else. The address stays on screen when no email app
   opens. The address is `SUPPORT_EMAIL` in `HelpFeedback.kt`, and the row is hidden while it is empty.

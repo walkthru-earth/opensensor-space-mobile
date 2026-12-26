@@ -20,20 +20,20 @@ class ReadOnResumeTest {
     @Test
     fun aReturnReadsAgain() = runComposeUiTest {
         val owner = Owner()
-        var allowed = false
-        var shown = emptyMap<AccessKind, Boolean>()
+        var status = AccessStatus.DENIED
+        var shown = emptyMap<AccessKind, AccessStatus>()
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                shown = readOnResume { it(mapOf(AccessKind.BLUETOOTH to allowed)) }
+                shown = readOnResume { it(mapOf(AccessKind.BLUETOOTH to status)) }
             }
         }
         runOnUiThread { owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
         waitForIdle()
-        assertEquals(mapOf(AccessKind.BLUETOOTH to false), shown)
+        assertEquals(mapOf(AccessKind.BLUETOOTH to AccessStatus.DENIED), shown)
         runOnUiThread { owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
-        allowed = true
+        status = AccessStatus.GRANTED
         runOnUiThread { owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
         waitForIdle()
-        assertEquals(mapOf(AccessKind.BLUETOOTH to true), shown)
+        assertEquals(mapOf(AccessKind.BLUETOOTH to AccessStatus.GRANTED), shown)
     }
 }

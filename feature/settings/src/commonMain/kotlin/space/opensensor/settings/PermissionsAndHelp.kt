@@ -2,7 +2,7 @@ package space.opensensor.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -26,10 +26,15 @@ import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.labelText
 import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.settings.resources.Res
 import space.opensensor.settings.resources.permission_allowed
+import space.opensensor.settings.resources.permission_local_network
 import space.opensensor.settings.resources.permission_not_allowed
+import space.opensensor.settings.resources.permission_not_asked
 import space.opensensor.settings.resources.permission_notifications
+import space.opensensor.settings.resources.permission_restricted
+import space.opensensor.settings.resources.permission_unknown
 import space.opensensor.settings.resources.settings_help
 import space.opensensor.settings.resources.settings_help_body
 import space.opensensor.settings.resources.settings_help_no_mail
@@ -37,30 +42,41 @@ import space.opensensor.strings.resources.perm_open_settings
 import space.opensensor.strings.resources.word_location
 import space.opensensor.strings.resources.Res as SharedRes
 
-/** One row of the permissions this phone has, each with its state, and the way to the phone's settings. */
+/**
+ * One row of the permissions this phone reports, each with its state, and the way to the phone's
+ * settings. The link shows only when one of them can be changed there. A restricted one cannot, and
+ * one never asked for may have no switch yet.
+ */
 @Composable
-internal fun PermissionsRow(states: Map<AccessKind, Boolean>, onOpenSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((kind, allowed) in states) {
+internal fun PermissionsRow(states: Map<AccessKind, AccessStatus>, onOpenSettings: () -> Unit) {
+    // Wraps at large text, and with four permissions.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((kind, status) in states) {
             val name = when (kind) {
                 AccessKind.BLUETOOTH -> TransportKind.BLE.labelText()
                 AccessKind.APPROX_LOCATION -> stringResource(SharedRes.string.word_location)
                 AccessKind.NOTIFICATIONS -> stringResource(Res.string.permission_notifications)
-                AccessKind.LOCAL_NETWORK, AccessKind.CAMERA -> continue
+                AccessKind.LOCAL_NETWORK -> stringResource(Res.string.permission_local_network)
+                AccessKind.CAMERA -> continue
+            }
+            val state = when (status) {
+                AccessStatus.GRANTED -> Res.string.permission_allowed
+                AccessStatus.DENIED -> Res.string.permission_not_allowed
+                AccessStatus.NOT_DETERMINED -> Res.string.permission_not_asked
+                AccessStatus.RESTRICTED -> Res.string.permission_restricted
+                AccessStatus.UNKNOWN -> Res.string.permission_unknown
             }
             // A name and its state read as one.
-            Column(Modifier.weight(1f).cardSemantics()) {
+            Column(Modifier.cardSemantics()) {
                 FitText(name, style = MaterialTheme.typography.bodyLarge)
-                FitText(
-                    stringResource(if (allowed) Res.string.permission_allowed else Res.string.permission_not_allowed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FitText(stringResource(state), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
-    TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = MinTouchTarget)) {
-        FitText(stringResource(SharedRes.string.perm_open_settings))
+    if (states.values.any { it == AccessStatus.GRANTED || it == AccessStatus.DENIED || it == AccessStatus.UNKNOWN }) {
+        TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+            FitText(stringResource(SharedRes.string.perm_open_settings))
+        }
     }
 }
 

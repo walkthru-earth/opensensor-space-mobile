@@ -67,6 +67,7 @@ import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
 import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.resources.Res
 import space.opensensor.settings.resources.info_settings_body1
@@ -157,11 +158,12 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  *
  * [appVersion] is the host's version name. [automaticUnits] is what Automatic resolves to on this
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
- * [libraryList] returns the library list the host app's build generated, shown under About,
+ * [libraryList] returns the library list the host app's build generated, shown under *About and help*,
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
- * under About leads. [permissions] are the states of the Permissions row, empty hides it, and
- * [onOpenPermissions] opens the phone's settings. Both hosts keep the default, the configured value. [infoButton] lets the host reuse its own
- * info affordance. [language] is how this platform changes the app language, null hides the row.
+ * under *About and help* leads. Both hosts keep the default, the configured value. [infoButton] lets the host
+ * reuse its own info affordance. [language] is how this platform changes the app language, null
+ * hides the row. [permissions] are the states of the Permissions row, empty hides it, and
+ * [onOpenPermissions] opens the phone's settings.
  */
 @Composable
 fun SettingsScreen(
@@ -173,7 +175,7 @@ fun SettingsScreen(
     privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
     language: LanguageControl? = null,
-    permissions: Map<AccessKind, Boolean> = emptyMap(),
+    permissions: Map<AccessKind, AccessStatus> = emptyMap(),
     onOpenPermissions: () -> Unit = {},
 ) {
     SettingsContent(controller, appVersion, automaticUnits, libraryList, modifier, privacyPolicy, infoButton, language, permissions, onOpenPermissions, SUPPORT_EMAIL)
@@ -190,7 +192,7 @@ internal fun SettingsContent(
     privacyPolicy: PrivacyPolicy,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit,
     language: LanguageControl?,
-    permissions: Map<AccessKind, Boolean>,
+    permissions: Map<AccessKind, AccessStatus>,
     onOpenPermissions: () -> Unit,
     supportEmail: String,
 ) {

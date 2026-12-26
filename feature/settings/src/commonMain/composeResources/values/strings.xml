@@ -108,6 +108,10 @@
     <string name="settings_group_permissions">Permissions</string>
     <string name="settings_group_about">About and help</string>
     <string name="permission_notifications">Notifications</string>
+    <string name="permission_local_network">Local network</string>
+    <string name="permission_not_asked">Not asked yet</string>
+    <string name="permission_restricted">Restricted</string>
+    <string name="permission_unknown">Unknown</string>
     <string name="permission_allowed">Allowed</string>
     <string name="permission_not_allowed">Not allowed</string>
     <string name="settings_help">Help and feedback</string>

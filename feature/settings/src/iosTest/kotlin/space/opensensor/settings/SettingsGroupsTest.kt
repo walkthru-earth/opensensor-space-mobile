@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -26,6 +28,7 @@ import platform.Foundation.NSArgumentDomain
 import platform.Foundation.NSUserDefaults
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.units.UnitSystem
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -52,7 +55,7 @@ class SettingsGroupsTest {
         defaults.setVolatileDomain(before, NSArgumentDomain)
     }
 
-    private fun ComposeUiTest.show(language: String, email: String, permissions: Map<AccessKind, Boolean>) {
+    private fun ComposeUiTest.show(language: String, email: String, permissions: Map<AccessKind, AccessStatus>) {
         defaults.setVolatileDomain(before + mapOf("AppleLanguages" to listOf(language)), NSArgumentDomain)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides if (language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr) {
@@ -66,7 +69,7 @@ class SettingsGroupsTest {
         waitForIdle()
     }
 
-    private val some = mapOf(AccessKind.BLUETOOTH to true, AccessKind.APPROX_LOCATION to false)
+    private val some = mapOf(AccessKind.BLUETOOTH to AccessStatus.GRANTED, AccessKind.APPROX_LOCATION to AccessStatus.DENIED)
 
     @Test
     fun theRowShowsOnlyThePermissionsItIsGivenAndOpensSettings() = runComposeUiTest {
@@ -75,6 +78,38 @@ class SettingsGroupsTest {
         onNodeWithText("Notifications").assertDoesNotExist()
         onNodeWithText("Open settings").performScrollTo().performClick()
         assertEquals(1, opened)
+    }
+
+    /** A fresh iPhone. Its settings page may have no switch yet, so no link. */
+    @Test
+    fun neverAskedSaysSoAndOffersNoLink() = runComposeUiTest {
+        show("en", "", mapOf(AccessKind.BLUETOOTH to AccessStatus.NOT_DETERMINED, AccessKind.APPROX_LOCATION to AccessStatus.NOT_DETERMINED))
+        onAllNodesWithText("Not asked yet").assertCountEquals(2)
+        onNodeWithText("Not allowed").assertDoesNotExist()
+        onNodeWithText("Open settings").assertDoesNotExist()
+    }
+
+    /** Device management decided, and the phone's settings cannot change it. */
+    @Test
+    fun restrictedSaysSoAndOffersNoLink() = runComposeUiTest {
+        show("en", "", mapOf(AccessKind.BLUETOOTH to AccessStatus.RESTRICTED, AccessKind.APPROX_LOCATION to AccessStatus.NOT_DETERMINED))
+        onNodeWithText("Restricted").assertExists()
+        onNodeWithText("Open settings").assertDoesNotExist()
+    }
+
+    @Test
+    fun everyStateHasItsWordsAndAChangeableOneKeepsTheLink() = runComposeUiTest {
+        show(
+            "en",
+            "",
+            mapOf(
+                AccessKind.BLUETOOTH to AccessStatus.RESTRICTED,
+                AccessKind.APPROX_LOCATION to AccessStatus.DENIED,
+                AccessKind.NOTIFICATIONS to AccessStatus.UNKNOWN,
+                AccessKind.LOCAL_NETWORK to AccessStatus.GRANTED,
+            ),
+        )
+        for (text in listOf("Restricted", "Not allowed", "Unknown", "Local network", "Allowed", "Open settings")) onNodeWithText(text).assertExists()
     }
 
     @Test
@@ -91,7 +126,7 @@ class SettingsGroupsTest {
 
     @Test
     fun theGroupsReadInArabic() = runComposeUiTest {
-        show("ar", "help@example.org", some + (AccessKind.NOTIFICATIONS to true))
+        show("ar", "help@example.org", some + (AccessKind.NOTIFICATIONS to AccessStatus.GRANTED))
         for (text in listOf("العرض", "البيانات", "الأذونات", "حول التطبيق والمساعدة", "الإشعارات", "المساعدة والملاحظات")) onNodeWithText(text).assertExists()
     }
 }
