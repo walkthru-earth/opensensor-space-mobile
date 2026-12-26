@@ -639,7 +639,7 @@ excludes two files, this one and the Rust standard library notice of MapLibre Na
 
 ## Third-party notices
 
-Settings, About, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
+Settings, *About and help*, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
 `:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
 that list names, the own notices of its MIT, BSD and ISC libraries and of the libraries whose binaries
 carry code under other licences, and the two font licences. Each section opens on a tap, so the

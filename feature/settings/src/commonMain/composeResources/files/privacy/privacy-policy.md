@@ -4,14 +4,14 @@ Draft to host at a public URL and link from Google Play, the App Store and the a
 review it before the first public release. Fill the placeholders in square brackets. The app leaves
 out a paragraph that still holds one, and a section with nothing else. Keep it in
 step with [store-compliance.md](store-compliance.md). Until a URL is configured, both apps show the
-sections below under Settings, About, *Privacy policy*, from a byte copy that
+sections below under Settings, *About and help*, *Privacy policy*, from a byte copy that
 `BundledPrivacyPolicyTest` keeps equal to this file. The app shows plain text, so use only
 paragraphs, `-` lists and bold in the sections.
 
 ## Publisher
 
 - Effective date [date].
-- Publisher [legal name].
+- Publisher walkthru.earth.
 
 ## Summary
 
@@ -138,6 +138,13 @@ Readings already collected stay on your phone until you clear the app's storage 
 Settings can also remove old format files and clear the History and map caches. There is no account to
 delete.
 
+## Help and feedback
+
+Help and feedback in Settings opens your own email app with a draft that holds the app
+version, the system version and the phone model. It holds no logs, sensor identifiers, names, location
+or readings. You see all of it and choose whether to send it. The app sends nothing itself. If you send
+it, we receive your email address and what you wrote, and use them to answer you.
+
 ## Children
 
 The app is not directed at children under 13.
@@ -148,4 +155,4 @@ We will update this page and its effective date before the app behaves different
 
 ## Contact
 
-For questions and legal requests, write to [privacy contact email].
+For questions and legal requests, write to hi@walkthru.earth.

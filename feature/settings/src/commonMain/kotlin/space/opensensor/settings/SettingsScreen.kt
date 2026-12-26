@@ -65,15 +65,20 @@ import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.spokenList
+import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.resources.Res
 import space.opensensor.settings.resources.level_detailed
 import space.opensensor.settings.resources.level_developer
 import space.opensensor.settings.resources.level_simple
-import space.opensensor.settings.resources.settings_about
 import space.opensensor.settings.resources.settings_about_body
 import space.opensensor.settings.resources.settings_detail_level
 import space.opensensor.settings.resources.settings_fonts
+import space.opensensor.settings.resources.settings_group_about
+import space.opensensor.settings.resources.settings_group_data
+import space.opensensor.settings.resources.settings_group_display
+import space.opensensor.settings.resources.settings_group_permissions
 import space.opensensor.settings.resources.settings_language_system
 import space.opensensor.settings.resources.settings_level_developer
 import space.opensensor.settings.resources.settings_notices
@@ -144,11 +149,13 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  *
  * [appVersion] is the host's version name. [automaticUnits] is what Automatic resolves to on this
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
- * [libraryList] returns the library list the host app's build generated, shown under About,
+ * [libraryList] returns the library list the host app's build generated, shown under *About and help*,
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
- * under About leads. Both hosts keep the default, the configured value. [detailLevels] are the levels
- * to choose from. A host without the Debug screen leaves out Developer. [infoButton] lets the host reuse its own
- * info affordance. [language] is how this platform changes the app language, null hides the row.
+ * under *About and help* leads. Both phones keep the default, the configured value. [detailLevels] are the
+ * levels to choose from. A host without the Debug screen leaves out Developer. [infoButton] lets the host
+ * reuse its own info affordance. [language] is how this platform changes the app language, null
+ * hides the row. [permissions] are the states of the Permissions row, empty hides it, and
+ * [onOpenPermissions] opens the phone's settings.
  */
 @Composable
 fun SettingsScreen(
@@ -161,6 +168,27 @@ fun SettingsScreen(
     detailLevels: List<DetailLevel> = DetailLevel.entries,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
     language: LanguageControl? = null,
+    permissions: Map<AccessKind, AccessStatus> = emptyMap(),
+    onOpenPermissions: () -> Unit = {},
+) {
+    SettingsContent(controller, appVersion, automaticUnits, libraryList, modifier, privacyPolicy, detailLevels, infoButton, language, permissions, onOpenPermissions, SUPPORT_EMAIL)
+}
+
+/** [SettingsScreen] with the support address as a value, so a test can show both cases. */
+@Composable
+internal fun SettingsContent(
+    controller: SettingsController,
+    appVersion: String,
+    automaticUnits: UnitSystem,
+    libraryList: suspend () -> String,
+    modifier: Modifier,
+    privacyPolicy: PrivacyPolicy,
+    detailLevels: List<DetailLevel>,
+    infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit,
+    language: LanguageControl?,
+    permissions: Map<AccessKind, AccessStatus>,
+    onOpenPermissions: () -> Unit,
+    supportEmail: String,
 ) {
     val stored by controller.prefs.collectAsState()
     val notSaved by controller.notSaved.collectAsState()
@@ -183,16 +211,23 @@ fun SettingsScreen(
                 .padding(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
+            GroupTitle(stringResource(Res.string.settings_group_display))
+            if (language != null) {
+                BrandCard {
+                    LanguageRow(language)
+                    if (notSaved == SettingChoice.LANGUAGE) NotSaved()
+                    if (language is LanguageControl.SystemPage) Caption(stringResource(Res.string.settings_language_system), top = 0.dp)
+                }
+            }
             BrandCard {
                 Choice(
-                    label = stringResource(Res.string.settings_detail_level),
-                    options = detailLevels,
-                    selected = prefs.detailLevel,
-                    optionLabel = { stringResource(levelLabel(it)) },
-                    onSelect = controller::setDetailLevel,
+                    label = stringResource(Res.string.settings_theme),
+                    options = ThemeChoice.entries,
+                    selected = prefs.theme,
+                    optionLabel = { stringResource(themeLabel(it)) },
+                    onSelect = controller::setTheme,
                 )
-                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
-                Caption(stringResource(levelCaption(prefs.detailLevel)))
+                if (notSaved == SettingChoice.THEME) NotSaved()
             }
             BrandCard {
                 Choice(
@@ -209,30 +244,36 @@ fun SettingsScreen(
             }
             BrandCard {
                 Choice(
-                    label = stringResource(Res.string.settings_theme),
-                    options = ThemeChoice.entries,
-                    selected = prefs.theme,
-                    optionLabel = { stringResource(themeLabel(it)) },
-                    onSelect = controller::setTheme,
+                    label = stringResource(Res.string.settings_detail_level),
+                    options = detailLevels,
+                    selected = prefs.detailLevel,
+                    optionLabel = { stringResource(levelLabel(it)) },
+                    onSelect = controller::setDetailLevel,
                 )
-                if (notSaved == SettingChoice.THEME) NotSaved()
+                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
+                Caption(stringResource(levelCaption(prefs.detailLevel)))
             }
-            if (language != null) {
-                BrandCard {
-                    LanguageRow(language)
-                    if (notSaved == SettingChoice.LANGUAGE) NotSaved()
-                    if (language is LanguageControl.SystemPage) Caption(stringResource(Res.string.settings_language_system), top = 0.dp)
-                }
-            }
+            GroupTitle(stringResource(Res.string.settings_group_data))
             BrandCard {
                 PublicSensorsRow(prefs.showPublicSensors, controller::setShowPublicSensors)
                 if (notSaved == SettingChoice.PUBLIC_SENSORS) NotSaved()
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
-            About(appVersion, libraryList, privacyPolicy)
+            if (permissions.isNotEmpty()) {
+                GroupTitle(stringResource(Res.string.settings_group_permissions))
+                BrandCard { PermissionsRow(permissions, onOpenPermissions) }
+            }
+            GroupTitle(stringResource(Res.string.settings_group_about))
+            About(appVersion, libraryList, privacyPolicy, supportEmail)
         }
     }
+}
+
+/** The heading over a group of cards. */
+@Composable
+private fun GroupTitle(text: String) {
+    FitText(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
 }
 
 /** A titled single choice row. */
@@ -577,20 +618,10 @@ private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onCl
 }
 
 @Composable
-private fun About(appVersion: String, libraryList: suspend () -> String, privacyPolicy: PrivacyPolicy) {
+private fun About(appVersion: String, libraryList: suspend () -> String, privacyPolicy: PrivacyPolicy, supportEmail: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val about = stringResource(Res.string.settings_about)
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FitText(
-            about.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = muted,
-            // Read as written, not as capitals a screen reader might spell out.
-            modifier = Modifier.semantics {
-                contentDescription = about
-                heading()
-            },
-        )
+        if (supportEmail.isNotBlank()) HelpRow(supportEmail, appVersion)
         BodyText(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
         BodyText(stringResource(settingsCopy.privacy), style = MaterialTheme.typography.bodySmall, color = muted)
         BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)

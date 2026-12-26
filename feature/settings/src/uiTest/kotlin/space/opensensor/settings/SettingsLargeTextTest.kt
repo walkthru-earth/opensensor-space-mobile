@@ -28,7 +28,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import space.opensensor.designsystem.InfoButton
+import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.uitest.awaitContent
 import space.opensensor.uitest.inLanguage
 import space.opensensor.uitest.render
@@ -79,7 +83,19 @@ class SettingsLargeTextTest {
             ) {
                 OpenSensorTheme {
                     Box(Modifier.width(320.dp)) {
-                        SettingsScreen(controller, appVersion = "1.0", automaticUnits = UnitSystem.METRIC, libraryList = { "{}" }, language = LanguageControl.InApp(null) {})
+                        // Content rather than Screen, so the Help row shows with an address set.
+                        SettingsContent(
+                            controller, "1.0", UnitSystem.METRIC, { "{}" }, Modifier, PrivacyPolicy.Bundled, DetailLevel.entries,
+                            { title, body, modifier -> InfoButton(InfoContent(title, body), modifier) },
+                            LanguageControl.InApp(null) {},
+                            mapOf(
+                                AccessKind.BLUETOOTH to AccessStatus.RESTRICTED,
+                                AccessKind.APPROX_LOCATION to AccessStatus.NOT_DETERMINED,
+                                AccessKind.NOTIFICATIONS to AccessStatus.DENIED,
+                                AccessKind.LOCAL_NETWORK to AccessStatus.GRANTED,
+                            ),
+                            {}, "help@example.org",
+                        )
                     }
                 }
             }
