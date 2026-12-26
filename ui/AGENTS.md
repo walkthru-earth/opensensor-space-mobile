@@ -75,5 +75,6 @@ copy, permission timing and floating control rules in full.
 - The map draws H3 cells, never the coordinates of a device. Basemap tiles, glyphs and sprites are
   anonymous read-only GETs under the Settings network switch, and the styles and the place list
   are bundled (`../tools/AGENTS.md` names their generators).
-- `MapCache` is for the phones only and lives in `map/src/phoneMain`. A browser keeps its own cache, and the web app
-  calls `configureWebMap()` once before the first map.
+- `MapCache` is for the phones only and lives in `map/src/phoneMain`. In a browser the tiles are
+  read with `no-store` and not kept, so a reload reads them again. The web app calls `configureWebMap()` once before the
+  first map.
