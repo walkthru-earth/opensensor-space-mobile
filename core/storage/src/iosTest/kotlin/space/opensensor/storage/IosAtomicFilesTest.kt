@@ -157,6 +157,7 @@ class IosAtomicFilesTest : AtomicFilesContract() {
             }
             val failure = assertFailsWith<StorageException> { IosAtomicFiles("$root/tmp", calls).createTemp() }
             assertEquals(full, isOutOfSpace(failure), "${error.domain} ${error.code}")
+            assertEquals(full, "ENOSPC" in failure.message.orEmpty(), "the text says it too")
         }
     }
 

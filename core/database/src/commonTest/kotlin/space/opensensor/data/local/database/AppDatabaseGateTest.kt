@@ -99,6 +99,7 @@ class AppDatabaseGateTest {
         assertEquals(DatabaseProblem.STORAGE_FULL, problemOf(e, path) { 1024 })
         assertEquals(DatabaseProblem.OTHER, problemOf(e, path) { 1L shl 30 })
         assertEquals(DatabaseProblem.STORAGE_FULL, problemOf(IllegalStateException("Error code: 13, message: database or disk is full"), path) { 1L shl 30 })
+        assertEquals(DatabaseProblem.STORAGE_FULL, problemOf(IllegalStateException("cannot create database directory (ENOSPC, NSCocoaErrorDomain 640)"), path) { 1L shl 30 })
         assertEquals(DatabaseProblem.OTHER, problemOf(IllegalStateException("Error code: 26, message: file is not a database"), path) { 0 })
     }
 

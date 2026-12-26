@@ -56,15 +56,16 @@ private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnecti
 }
 
 /**
- * A full disk by SQLite's own code, or by a volume with less than [NEARLY_FULL_BYTES] left when nothing
- * found damage. The code is only in the message. A newer file is recognised by its stored version.
+ * A full disk by SQLite's own code, by the system's no space error ([isDiskFull]), or by a volume with
+ * less than [NEARLY_FULL_BYTES] left when nothing found damage. The code is only in the message. A newer
+ * file is recognised by its stored version.
  */
 internal fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
     val codes = sqliteCodes(e)
     return when {
         (storedVersion(path) ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
         causes(e).any { it is DatabaseDamagedException } -> DatabaseProblem.OTHER
-        SQLITE_FULL in codes -> DatabaseProblem.STORAGE_FULL
+        SQLITE_FULL in codes || isDiskFull(e) -> DatabaseProblem.STORAGE_FULL
         codes.none { it in DAMAGED } && freeBytes() < NEARLY_FULL_BYTES -> DatabaseProblem.STORAGE_FULL
         else -> DatabaseProblem.OTHER
     }

@@ -27,6 +27,7 @@ import space.opensensor.data.local.database.deleteTempDir
 import space.opensensor.data.local.database.fileBytes
 import space.opensensor.data.local.database.newTempDir
 import space.opensensor.data.local.database.openAppDatabase
+import space.opensensor.data.local.database.prepareDatabaseDirectory
 import space.opensensor.data.local.database.writeFile
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.StorageJanitor
@@ -34,6 +35,7 @@ import space.opensensor.data.sync.ThingPlace
 import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
 import space.opensensor.storage.IosStorageTree
+import space.opensensor.storage.StorageException
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import kotlin.test.AfterTest
@@ -41,6 +43,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -116,6 +119,12 @@ class IosArchiveDatabaseTest {
             assertEquals(DatabaseState.Open, gate.state.value)
             close()
         }
+    }
+
+    @Test
+    fun aDatabaseFolderThatCannotBeMadeIsAStorageError() {
+        write("$dir/file", byteArrayOf(1))
+        assertFailsWith<StorageException> { prepareDatabaseDirectory("$dir/file/below/${AppDatabase.FILE_NAME}") }
     }
 
     @Test

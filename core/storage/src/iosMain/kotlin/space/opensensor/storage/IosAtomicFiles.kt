@@ -81,9 +81,19 @@ internal interface PosixCalls {
 /** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. */
 fun posixFailure(step: String, error: Int): StorageException = StorageException("$step (errno $error)", outOfSpace = error == ENOSPC)
 
-/** A failed Foundation call as a [StorageException], from its [error] and never from `errno`. No path is in the text. */
-internal fun foundationFailure(step: String, error: NSError): StorageException =
-    StorageException("$step (${error.domain} ${error.code})", outOfSpace = generateSequence(error) { it.userInfo[NSUnderlyingErrorKey] as? NSError }.any(::isFullStorage))
+/**
+ * A failed Foundation call as a [StorageException], from its [error] and never from `errno`. A full
+ * storage also says `ENOSPC` in the text, as a system call does. No path is in the text.
+ */
+internal fun foundationFailure(step: String, error: NSError): StorageException {
+    val full = generateSequence(error) { it.userInfo[NSUnderlyingErrorKey] as? NSError }.any(::isFullStorage)
+    return StorageException("$step (${if (full) "ENOSPC, " else ""}${error.domain} ${error.code})", outOfSpace = full)
+}
+
+/** Creates [dir] and its parents with the archive protection class. A failure is a [StorageException] that names [step]. */
+fun createProtectedDirectory(dir: String, step: String) {
+    PosixCalls.System.createDirectory(dir)?.let { throw foundationFailure(step, it) }
+}
 
 private fun isFullStorage(error: NSError): Boolean = when (error.domain) {
     NSCocoaErrorDomain -> error.code == NSFileWriteOutOfSpaceError
