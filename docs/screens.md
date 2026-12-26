@@ -105,7 +105,7 @@ or when the user requests it. Compose recomposition only renders the latest stat
 ### When the saved sensors cannot open
 
 `AppShell` takes the app's `DatabaseGate`. While the database cannot open, `DatabaseProblemScreen` covers the app
-with one message for a full phone, a file from a newer app or anything else, what the person can do, and that
+with one message for a full phone, a file from a newer app, a browser that keeps no data, a web app that did not load fully or anything else, what the person can do, and that
 nothing was deleted. Try again opens it again, and so does one quiet try each time the app returns to the screen.
 There is no button that resets or deletes. See the public map opens Discover and Settings opens Settings, both of
 which work without the user's own sensors, so the network switch is always in reach. Settings leaves out only the

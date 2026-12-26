@@ -26,6 +26,10 @@
     <string name="database_full_body">Remove some photos, videos or apps, then try again.</string>
     <string name="database_newer_title">Update the app</string>
     <string name="database_newer_body">Your saved sensors come from a newer version of this app. Install the latest version, then open the app again.</string>
+    <string name="database_refused_title">This browser keeps no data</string>
+    <string name="database_refused_body">A private window often does this. Open the app in a normal window.</string>
+    <string name="database_not_loaded_title">The app did not load fully</string>
+    <string name="database_not_loaded_body">Check your internet connection, then reload this page.</string>
     <string name="database_other_title">Your saved sensors did not open</string>
     <string name="database_other_body">Try again. If that does not help, restart your phone.</string>
     <string name="database_safe">Nothing was deleted. Your recordings on this phone and on the sensor did not change. Keep the app installed, because removing it also removes what it saved on this phone.</string>

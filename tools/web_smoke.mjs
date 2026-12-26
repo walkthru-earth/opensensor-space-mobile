@@ -342,12 +342,15 @@ const checks = {
     // One file after another, then one that is never done.
     await page.run(`(async () => { ${FILE_WORKER} for (let i = 0; ; i++) { await save('many/' + i, 15000, i); globalThis.saved = i; } })()`);
     await page.until('no file is saved', () => page.run('globalThis.saved > 20'));
+    const saved = await page.run('globalThis.saved');
     await killChrome();
     await startChrome();
     mayEnd = false;
     page = await start();
     const names = (await page.files("return ask('list', { path: 'archive/many' })")).map((it) => Number(it.split(' ')[1]));
-    if (names.length < 21) throw new Error(`${names.length} files are left of over 21`);
+    // Each file the worker said was saved, by its name, and the ones it saved after that.
+    const lost = Array.from({ length: saved + 1 }, (_, i) => i).filter((i) => !names.includes(i));
+    if (lost.length) throw new Error(`the saved files ${lost} are gone`);
     for (const i of names) same(await page.files(`return isWhole('many/${i}', 15000, ${i})`), true, `file ${i} of ${names.length}`);
     await page.run(`(async () => { ${FILE_WORKER}
       const writer = await ask('start', { path: 'archive-partial/cut', meta: 'archive-partial/cut.meta', text: 'note', keep: false });

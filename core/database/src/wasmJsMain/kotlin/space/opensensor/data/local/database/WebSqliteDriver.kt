@@ -19,7 +19,13 @@ import androidx.sqlite.SQLiteStatement
  * It takes the place of `WebWorkerSQLiteDriver` of androidx.sqlite, which sends a `Long` as a JavaScript
  * number. That rounds every integer above 2^53, and the times in nanoseconds of `archived_file` are above it.
  */
-internal class WebSqliteDriver(private val worker: SqliteWorker) : SQLiteDriver {
+internal class WebSqliteDriver(
+    val worker: SqliteWorker,
+    /** A connection opened its file again. Another tab may have written, and Room asks nothing by itself. */
+    val onReopen: () -> Unit = {},
+    /** A write failed that may be saved, see [mayBeSaved]. */
+    val onMaybeSaved: () -> Unit = {},
+) : SQLiteDriver {
     override suspend fun open(fileName: String): SQLiteConnection = checkNotNull(open(fileName, onlyExisting = false))
 
     /** The file as it is, or null when there is none. */
@@ -28,7 +34,7 @@ internal class WebSqliteDriver(private val worker: SqliteWorker) : SQLiteDriver 
     private suspend fun open(fileName: String, onlyExisting: Boolean): SQLiteConnection? {
         val line = worker.line()
         val handle = line.openFile(fileName, onlyExisting)
-        return if (handle == 0) null else WebSqliteConnection(worker, fileName, line, handle)
+        return if (handle == 0) null else WebSqliteConnection(this, fileName, line, handle)
     }
 }
 
@@ -43,7 +49,8 @@ private const val FREE_MS = 3_000
 
 /**
  * True when a write failed with its worker gone, after SQLite may already have saved it. The rows are whole either way,
- * the old ones or the new ones, so read them again before saying that nothing was saved.
+ * the old ones or the new ones. Never send the write again without a look, it could be there twice. [WebDatabase] reads
+ * again by itself, so the open lists show which it was.
  */
 fun mayBeSaved(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(5).any { it is SQLiteException && MAY_BE_SAVED in it.message.orEmpty() }
 
@@ -55,10 +62,13 @@ private const val MAY_BE_SAVED = "the write may be saved"
  *
  * - **A lost transaction stays lost.** SQLite rolls it back, and every statement of it fails until its `ROLLBACK`.
  *   On the new worker each of them would be saved alone.
+ * - **A statement belongs to its worker** and fails with it.
  * - **It never makes a file** and takes only the version of this app, as another tab may have changed the file since.
  * - **It sets the connection up as Room did**, with every table marked as changed.
+ * - **It keeps the triggers of every table**, from the open on. Room takes a table for watched before it makes the
+ *   triggers, so when that fails, a list of that table would hear of no write until a reload.
  */
-private class WebSqliteConnection(private val worker: SqliteWorker, private val file: String, private var line: WorkerLine, private var handle: Int) : SQLiteConnection {
+private class WebSqliteConnection(private val driver: WebSqliteDriver, private val file: String, private var line: WorkerLine, private var handle: Int) : SQLiteConnection {
     private var closed = false
     private var transaction = false
 
@@ -69,59 +79,63 @@ private class WebSqliteConnection(private val worker: SqliteWorker, private val 
 
     override suspend fun prepare(sql: String): SQLiteStatement {
         if (closed) misuse("connection is closed")
+        if (sql.startsWith(DROP_TRIGGER)) return NoStatement
         if (line.lost != null) {
             if (transaction) {
                 if (!isWholeRollback(sql)) throw line.lostException()
                 transaction = false
-                return RolledBack
+                return NoStatement
             }
             reopen()
         }
-        return prepareNow(sql)
+        return prepareOn(line, handle, sql)
     }
 
-    private suspend fun prepareNow(sql: String): WebSqliteStatement {
-        val reply = line.ask { prepareRequest(it, handle, sql) }
+    private suspend fun prepareOn(on: WorkerLine, database: Int, sql: String): WebSqliteStatement {
+        val reply = on.ask { prepareRequest(it, database, sql) }
         val columns = List(reply.columns.length) { reply.columns[it].toString() }
         val writes = reply.writes
-        return WebSqliteStatement(line, reply.handle, reply.parameters, columns) { bound ->
+        return WebSqliteStatement(on, reply.handle, reply.parameters, columns) { bound ->
             // SQLite saves at the end of a transaction, or with each write outside of one.
             val saves = if (transaction) isCommit(sql) else writes
-            val on = line
             val rows = on.ask(
                 // A failed statement can also end a transaction.
-                seen = { transaction = it.inTransaction },
-                ifLost = { if (saves) SQLiteException("$MAY_BE_SAVED. ${on.lostException().message}") else on.lostException() },
+                seen = { if (on === line) transaction = it.inTransaction },
+                ifLost = { if (saves) maybeSaved() else on.lostException() },
                 request = bound,
             ).rows
             if (isSetup(sql)) {
                 setup.remove(sql)
                 setup.add(sql)
             }
+            if (sql.startsWith(CREATE_CHANGES)) on.ask { executeRequest(it, database, watchAllTables()) }
             rows
         }
     }
 
+    private fun maybeSaved(): SQLiteException {
+        driver.onMaybeSaved()
+        return SQLiteException("$MAY_BE_SAVED, its worker ended before the answer")
+    }
+
     private suspend fun reopen() {
         if (file == MEMORY) throw line.lostException()
-        val next = worker.line()
+        val next = driver.worker.line()
         val opened = next.openFile(file, onlyExisting = true)
         if (opened == 0) throw SQLiteException("the database file is gone")
-        val (before, handleBefore) = line to handle
-        line = next
-        handle = opened
         try {
-            val version = prepareNow("PRAGMA user_version").use { it.step(); it.getLong(0) }
+            val version = prepareOn(next, opened, "PRAGMA user_version").use { it.step(); it.getLong(0) }
             if (version != AppDatabase.VERSION.toLong()) throw SQLiteException("the database file has version $version")
-            for (sql in setup.toList()) prepareNow(sql).use { it.step() }
-            if (setup.any { it.startsWith("CREATE TEMP TABLE") }) prepareNow("UPDATE $CHANGES SET invalidated = 1").use { it.step() }
+            val watched = setup.any { it.startsWith(CREATE_CHANGES) }
+            val all = if (watched) setup + watchAllTables() + "UPDATE $CHANGES SET invalidated = 1" else setup
+            if (all.isNotEmpty()) next.ask { executeRequest(it, opened, all.joinToString(";")) }
         } catch (e: Throwable) {
             next.tell { closeRequest(it, "closeDatabase", opened) }
-            line = before
-            handle = handleBefore
-            transaction = false
             throw e
         }
+        line = next
+        handle = opened
+        driver.onReopen()
     }
 
     override fun close() {
@@ -133,23 +147,33 @@ private class WebSqliteConnection(private val worker: SqliteWorker, private val 
 
 private const val MEMORY = ":memory:"
 
-/** The table and the triggers in which Room notes what changed. */
+/** The table in which the triggers of Room note what changed, and the names those start with. */
 private const val CHANGES = "room_table_modification_log"
-private const val TRIGGERS = "room_table_modification_trigger"
+private const val CREATE_CHANGES = "CREATE TEMP TABLE IF NOT EXISTS $CHANGES"
+private const val TRIGGERS = "room_table_modification_trigger_"
+private const val DROP_TRIGGER = "DROP TRIGGER IF EXISTS `$TRIGGERS"
 
-private fun isSetup(sql: String): Boolean = when {
-    sql.startsWith("PRAGMA ") -> "=" in sql && !sql.startsWith("PRAGMA user_version")
-    sql.startsWith("CREATE TEMP ") || sql.startsWith("INSERT ") -> CHANGES in sql
-    sql.startsWith("DROP TRIGGER ") -> TRIGGERS in sql
-    else -> false
+/** The tables in the order of `@Database`, which is their number in Room. */
+private val TABLES = listOf("known_device", "archived_file", "metric_bucket", "derived_day", "thing_epoch", "sensor_installation", "pruned_file", "list_cursor", "thing_source", "thing_place")
+
+/** What Room runs to watch a table, here for all of them (`WebDatabaseTest` compares it with Room). */
+internal fun watchTables(): List<String> = TABLES.flatMapIndexed { id, table ->
+    listOf("INSERT OR IGNORE INTO $CHANGES VALUES($id, 0)") + listOf("INSERT", "UPDATE", "DELETE").map { change ->
+        "CREATE TEMP TRIGGER IF NOT EXISTS `$TRIGGERS${table}_$change` AFTER $change ON `$table` BEGIN " +
+            "UPDATE $CHANGES SET invalidated = 1 WHERE table_id = $id AND invalidated = 0; END"
+    }
 }
+
+private fun watchAllTables(): String = watchTables().joinToString(";")
+
+private fun isSetup(sql: String): Boolean = if (sql.startsWith("PRAGMA ")) "=" in sql && !sql.startsWith("PRAGMA user_version") else sql.startsWith(CREATE_CHANGES)
 
 private fun isCommit(sql: String): Boolean = sql.startsWith("END", ignoreCase = true) || sql.startsWith("COMMIT", ignoreCase = true)
 
 private fun isWholeRollback(sql: String): Boolean = sql.startsWith("ROLLBACK", ignoreCase = true) && !sql.contains(" TO ", ignoreCase = true)
 
-/** The `ROLLBACK` of a transaction that ended with its worker. */
-private object RolledBack : SQLiteStatement {
+/** A statement with nothing left to do, such as the `ROLLBACK` of a transaction that ended with its worker. */
+private object NoStatement : SQLiteStatement {
     override suspend fun step(): Boolean = false
     override fun getColumnCount(): Int = 0
     override fun reset() = Unit
@@ -278,6 +302,7 @@ private const val SQLITE_RANGE = 25
 
 private fun openRequest(id: Int, file: String, onlyExisting: Boolean, wait: Int): JsAny = js("({ id, cmd: 'open', file, onlyExisting, wait })")
 private fun prepareRequest(id: Int, database: Int, sql: String): JsAny = js("({ id, cmd: 'prepare', database, sql })")
+private fun executeRequest(id: Int, database: Int, sql: String): JsAny = js("({ id, cmd: 'execute', database, sql })")
 private fun runRequest(id: Int, statement: Int, values: JsArray<JsAny?>): JsAny = js("({ id, cmd: 'run', statement, values })")
 private fun closeRequest(id: Int, cmd: String, handle: Int): JsAny = js("({ id, cmd, statement: handle, database: handle })")
 
