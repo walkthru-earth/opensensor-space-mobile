@@ -9,7 +9,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
  * a shared UI module.
  *
  * A module asks for it, because a screen joins the web app only when a browser can really do what it
- * shows. The screens that pair, sync or keep files on the phone have no browser version, and a target
+ * shows. The screens that pair and sync have no browser version, and a target
  * for all would need actuals for them that do nothing.
  *
  * - The `wasmJs` target of [openSensorWebTarget], compiled from the same `commonMain`.

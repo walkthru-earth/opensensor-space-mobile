@@ -3,9 +3,7 @@ package space.opensensor.files
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,6 +44,7 @@ import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.sync.FileSyncState
 import space.opensensor.data.sync.ManifestEntry
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.ioDispatcher
 import space.opensensor.storage.isOutOfSpace
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -151,7 +150,7 @@ class FilesController(
     /** Runs the daily listing and zip with the cache quota paused, so no listed day file is evicted. */
     private val holdDaily: suspend (suspend () -> Unit) -> Unit = { it() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
 ) {
     private val exporting = MutableStateFlow(false)
 

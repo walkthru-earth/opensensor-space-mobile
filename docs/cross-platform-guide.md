@@ -356,13 +356,13 @@ in `uiTest` renders bottom bar labels, titles and body text at font scale 1.0, 2
 less than their 1.0 size, all in one size, the one that fits the longest, and body text breaks only between words. It also sweeps a label from 24 to
 360 dp and checks that no line ends inside a word, and that a display numeral wraps at its token floor
 at font scale 2.0 and 3.1. `BandColumnChartSemanticsTest` in
-`:feature:history` `iosTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
+`:feature:history` `uiTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
 that a vertical swipe over it scrolls the page while a sideways drag scrubs and a tap picks one bar,
 `DayRingSemanticsTest` walks the Day ring one hour at a time after its summary, with the WHO step
 only above Simple and every hour node on the ring at font scale 2.0, `ChartNodeBoundsTest` also checks
 that every Month calendar day is a 48 dp target, `ThingChipsSemanticsTest` checks that only Developer
 reads the full thing id, and `WhoCueTest` in `commonTest` pins the WHO step fill share and the 3 to 1
-mark border. `FileRowSemanticsTest` in `:feature:files` `iosTest` checks that a file row has no tap of
+mark border. `FileRowSemanticsTest` in `:feature:files` `uiTest` checks that a file row has no tap of
 its own and offers Share, Sync and Metrics as 48 dp buttons that name the file, `ListFailedCardTest`
 checks that Try again asks the sensor to list again, and `SettingsRowSemanticsTest` in
 `:feature:settings` `uiTest` checks the merged Storage rows, their 48 dp height and the button

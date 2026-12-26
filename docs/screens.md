@@ -576,6 +576,7 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   document.
 - **iOS** shares through `UIActivityViewController` and saves through `UIDocumentPickerViewController`, which
   takes a finished file, so its save is staged.
+- **Browser.** `rememberExportPresenter` gives null there, so the menu and the rows offer no export.
 - **Staging.** Every share and the iOS save copy into a run directory of their own (Android `cacheDir/export`,
   iOS `tmp/opensensor-export`). A run that is staging or shown holds a lease in `ExportRuns` and is never
   swept, so a later export never removes a file an earlier one still offers. iOS removes a run once the sheet

@@ -83,7 +83,6 @@ import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
-import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
@@ -107,7 +106,6 @@ import space.opensensor.history.resources.history_latest
 import space.opensensor.history.resources.history_loading
 import space.opensensor.history.resources.history_loading_short
 import space.opensensor.history.resources.history_low_coverage
-import space.opensensor.history.resources.history_never_connected
 import space.opensensor.history.resources.history_no_readings
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
@@ -299,7 +297,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
 
 @Composable
 internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
-    val archiveTitle = stringResource(Res.string.history_archive)
+    val archiveTitle = stringResource(historyCopy.archive)
     val files = state.files
     SectionCard(
         archiveTitle,
@@ -399,7 +397,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
         )
         Spacer(Modifier.height(8.dp))
         when {
-            state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
+            state.thing == null -> HistoryStateMessage(stringResource(historyCopy.noThing))
             s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
             s.isEmpty -> EmptySpan(state)
             else -> {

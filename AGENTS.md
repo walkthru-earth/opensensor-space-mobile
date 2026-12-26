@@ -84,7 +84,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   Platform adapters stay in `jvmMain`, `iosMain` and `wasmJsMain` (streams, positional file reads, zlib,
   H3, `fetch`). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
   are Compose for Android and iOS (`opensensor.kmp.compose-feature`). The four `:ui` modules, `:feature:discover`,
-  `:feature:settings` and `:feature:shell` also target the browser (`opensensor.kmp.compose-web`). A sensor family (`:family:air`) holds its own science and plugs in through
+  `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell` also target the browser (`opensensor.kmp.compose-web`). A sensor family (`:family:air`) holds its own science and plugs in through
   `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
   `:ios:shared` is iOS only, `:web` browser only. Common code cannot import `java.*`. Platform

@@ -2,8 +2,6 @@ package space.opensensor.files
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +23,7 @@ import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.Wkb
 import space.opensensor.model.BitField
+import space.opensensor.storage.ioDispatcher
 import space.opensensor.units.formatFixed
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
@@ -330,7 +329,7 @@ object FileInspector {
 class FileMetricsController(
     private val scope: CoroutineScope,
     private val store: ArchiveStore,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
     /** Names the status bits of a file from its board template, the served ones and then the bundled ones. */
     private val templates: FileTemplates = FileTemplates.SERVED,
 ) {

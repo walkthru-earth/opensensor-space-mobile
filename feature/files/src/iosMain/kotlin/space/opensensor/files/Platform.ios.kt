@@ -37,7 +37,7 @@ import space.opensensor.units.latinDigits
  * returns when the sheet closed, so the controller removes the run right away.
  */
 @Composable
-actual fun rememberExportPresenter(): ExportPresenter = remember { IosExportPresenter }
+actual fun rememberExportPresenter(): ExportPresenter? = remember { IosExportPresenter }
 
 private object IosExportPresenter : ExportPresenter {
     /** The picker holds its delegate weakly. */
