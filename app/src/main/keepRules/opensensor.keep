@@ -52,3 +52,11 @@
 # (META-INF/native-image/com.uber/h3/jni-config.json), so the package stays intact.
 -keep class com.uber.h3core.** { *; }
 -dontwarn com.uber.h3core.**
+
+# ML Kit, behind the code scanner that reads a sensor's sticker. It makes the registrars that its
+# manifest names through their no-argument constructor. The rule of its firebase-components 16.1.0
+# keeps only the classes, and AGP 9 no longer keeps that constructor with a class. The library names
+# it itself since 18.0.1. tools/check_manifest_constructors.py checks the built APK.
+-keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
+    void <init>();
+}

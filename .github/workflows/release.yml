@@ -275,6 +275,11 @@ jobs:
         shell: bash
         run: python3 tools/check_required_features.py "$APK"
 
+      # Only R8 can take a constructor away, so the debug APK of a pull request cannot show it.
+      - name: Check R8 kept what the manifest makes by name
+        shell: bash
+        run: python3 tools/check_manifest_constructors.py "$APK"
+
       # The demo sensor is debug only (#310). Its classes and addresses must be in neither the dex nor the R8 mapping.
       - name: Check the release build has no demo sensor and no public readings
         shell: bash

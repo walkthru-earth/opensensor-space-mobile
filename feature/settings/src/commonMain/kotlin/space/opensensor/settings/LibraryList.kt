@@ -98,13 +98,37 @@ internal fun parseNoticeIndex(text: String): List<LibraryNotice> = text.lineSequ
  */
 internal fun noticeAsText(path: String, text: String): String {
     if (!path.endsWith(".html", ignoreCase = true)) return text
-    val body = text.replace(Regex("<head>[\\s\\S]*?</head>", RegexOption.IGNORE_CASE), "")
+    val plain = text.replace(Regex("<head>[\\s\\S]*?</head>", RegexOption.IGNORE_CASE), "")
         .replace(Regex("</(p|h[1-6]|li|pre|summary|details|div|ul|table|tr)>|<br\\s*/?>", RegexOption.IGNORE_CASE), "\n\n")
         .replace(Regex("<[^>]*>"), "")
-        .replace(Regex("&#(\\d+);")) { it.groupValues[1].toIntOrNull()?.takeIf { c -> c in 1..0xFFFF }?.toChar()?.toString() ?: it.value }
-        .replace(Regex("&#[xX]([0-9a-fA-F]+);")) { it.groupValues[1].toIntOrNull(16)?.takeIf { c -> c in 1..0xFFFF }?.toChar()?.toString() ?: it.value }
+    val body = decodeNumericReferences(plain)
         .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&nbsp;", " ").replace("&amp;", "&")
     return body.lines().joinToString("\n") { if (it.isBlank()) "" else it.trimEnd() }
         .replace(Regex("\n{3,}"), "\n\n")
         .trim()
 }
+
+/**
+ * `&#34;` and `&#x22;` as the characters they stand for, in one pass. A regex replace with a function
+ * starts a new matcher for every match, and on Android each one copies the whole text. The Rust notices
+ * are 1.5 MB with 5,438 references, so the sheet took 20 seconds to open.
+ */
+private fun decodeNumericReferences(text: String): String = buildString(text.length) {
+    var from = 0
+    while (true) {
+        val start = text.indexOf("&#", from)
+        if (start < 0) break
+        val end = text.indexOf(';', start)
+        if (end < 0) break
+        val digits = text.substring(start + 2, minOf(end, start + 2 + MAX_REFERENCE_DIGITS))
+        val code = if (digits.startsWith('x', ignoreCase = true)) digits.drop(1).toIntOrNull(16) else digits.toIntOrNull()
+        val char = code?.takeIf { it in 1..0xFFFF && end - start - 2 <= MAX_REFERENCE_DIGITS }?.toChar()
+        append(text, from, start)
+        if (char != null) append(char) else append("&#")
+        from = if (char != null) end + 1 else start + 2
+    }
+    append(text, from, text.length)
+}
+
+/** The longest number read as a reference, leading zeros included. */
+private const val MAX_REFERENCE_DIGITS = 8

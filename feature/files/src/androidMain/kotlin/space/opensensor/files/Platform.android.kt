@@ -57,7 +57,7 @@ internal class PendingSave : ViewModel() {
  * a share stays staged since its targets read a finished file by URI after the chooser returns.
  */
 @Composable
-actual fun rememberExportPresenter(): ExportPresenter {
+actual fun rememberExportPresenter(): ExportPresenter? {
     // The application context, since a save can finish after the activity that opened it is gone.
     val context = LocalContext.current
     val app = context.applicationContext

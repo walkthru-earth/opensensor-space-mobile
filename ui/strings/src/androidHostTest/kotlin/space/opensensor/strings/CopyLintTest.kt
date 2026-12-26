@@ -2,6 +2,7 @@ package space.opensensor.strings
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -122,7 +123,13 @@ class CopyLintTest {
         assertTrue(folders.containsAll(listOf("values", "values-ar")), "language folders $folders")
         val drift = folders.flatMap { folder ->
             val catalogues = Catalogues.all().filter { it.parentFile.name == folder }
-                .associate { Catalogues.relative(it).substringBefore("/src/") to Catalogues.parse(it) }
+                // A module may have a second catalogue for the browser, and a key lies in only one of them.
+                .groupBy({ Catalogues.relative(it).substringBefore("/src/") }, { Catalogues.parse(it) })
+                .mapValues { (module, parts) ->
+                    parts.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { (key, texts) ->
+                        assertNotNull(texts.singleOrNull(), "$folder $key lies in two catalogues of $module")
+                    }
+                }
             listedKeys().flatMap { line ->
                 val key = line.substringBefore(' ')
                 val copies = line.split(' ').drop(1).associateWith { module ->

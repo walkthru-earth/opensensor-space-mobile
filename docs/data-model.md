@@ -275,7 +275,7 @@ with it over Wi-Fi, and Bluetooth sync keeps working.
 
 Published builds up to 2026-12 wrote the file with Room 2. Room 3 keeps its tables, version and identity hash, so
 such a file opens as it is, with the rows an update left in `opensensor.db-wal`. `Room2FilesTest` opens real files
-of Room 2 on the Android host and the iOS simulator (`core/database/src/commonTest/fixtures/room2`, invented rows).
+of Room 2 on the Android host and the iOS simulator (`core/database/src/phoneTest/fixtures/room2`, invented rows).
 `AppDatabaseConcurrencyTest` holds what the apps rely on in Room. A cancelled or failed transaction leaves no row and
 no lock, a list never sees half of a transaction, and four opens of one file in one process run its steps once. The
 steps of one start are one transaction, so when one fails the version, the tables and the rows stay as they were, and
@@ -283,6 +283,36 @@ the next start runs them again (`Migration7To8Test`).
 
 WorkManager keeps its own database with Room 2. `:app` holds that Room at `androidxWorkRoom` (`libs.versions.toml`),
 since WorkManager alone asks for an older one than the published builds ran.
+
+In a browser `openAppDatabase` opens the same schema, version and migrations, at `opensensor.db` in the folder
+`opensensor-db/` of the browser's private storage (OPFS). No screen of the web app uses it yet. SQLite is
+the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker.mjs`), in the mode
+`opfs-sahpool`, which needs no COOP and COEP headers. `WebSqliteDriver` talks to it. The driver of androidx.sqlite
+is not used, because it sends a `Long` as a JavaScript number and so rounds the times in nanoseconds of
+`archived_file`.
+
+- No path of ours may delete or empty the database. The npm package does both by itself, the first when its files do
+  not open at the start and the second when a file header is damaged. `sqlite-worker.mjs` turns the first off and
+  checks the headers before the second. A database whose header lost its name is refused as damaged (code 11) and
+  stays as it is.
+- One tab can have the database open. In another one every open is busy (SQLite code 5) until the first closes. The
+  first open of a new worker waits up to 3 seconds for that, as the browser frees the files of an ended worker late.
+- A full storage is SQLite code 13 as on the phones. SQLite itself says 10 or 14 there, so the worker remembers why.
+- A worker that ends, does not load or answers nothing for 60 seconds counts as lost and is terminated. The next open
+  or statement starts a new one. Room never replaces its connection, so `WebSqliteConnection` opens the file again
+  below it and repeats the settings, the change table and the triggers of Room. It does not create a missing file and
+  refuses one of another version. A transaction that was open is rolled back and all its statements fail.
+- A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the caller reads
+  the rows again before it reports a failure.
+- One statement returns all its rows in one message, which are then in memory twice for a moment. A screen that lists
+  many rows needs a `LIMIT` or pages (#466).
+- One connection serves reads and writes, with a rollback journal. A tab that closes inside a transaction
+  leaves the rows before it.
+- The browser may delete the file with the other data of the site.
+- A module that links `:core:database` for the browser copies `sqlite-worker.mjs` into its own resources in
+  `wasmJsProcessResources`. Kotlin does not copy the resources of a library, and webpack then does not find it.
+
+`WebDatabaseTest` holds this in Chrome with a server that sends neither header.
 
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It

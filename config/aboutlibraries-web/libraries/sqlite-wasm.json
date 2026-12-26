@@ -1,0 +1,10 @@
+{
+  "uniqueId": "@sqlite.org/sqlite-wasm",
+  "artifactVersion": "3.55.0-build1",
+  "name": "SQLite for the web",
+  "description": "SQLite in a worker of the browser, called by :core:database.",
+  "website": "https://github.com/sqlite/sqlite-wasm",
+  "licenses": [
+    "Apache-2.0"
+  ]
+}

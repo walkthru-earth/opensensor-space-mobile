@@ -13,7 +13,7 @@ dependency, because `LocalFile` reads the files `:core:storage` keeps in memory 
 
 ```mermaid
 flowchart TB
-  subgraph core["Kotlin core, no Android, Hilt or Log. JVM, iOS and browser, except :core:database (Android and iOS)"]
+  subgraph core["Kotlin core, no Android, Hilt or Log. JVM, iOS and browser, except :core:database (Android, iOS and browser)"]
     MO[":core:model<br/>board templates, app profile, datastreams, scales, thing join, SensorFamily, H3Cell"]
     PR[":core:protocol<br/>wire frames, codec, JSON, names, CRC and PAR1 rules"]
     PQ[":core:parquet<br/>reader and writer, ByteReader, RangeSource, page index, codec SPI, WKB"]
@@ -137,8 +137,8 @@ kotlinx-datetime (daily rows carry a local date). `:core:net` exposes `:core:par
 `DiscoverViewModel` (`OkHttpRangeEngine`) and iOS `AppRoot` (`UrlSessionRangeEngine`) each build one
 `OpenAqAggregatesFeed` per process for Discover. A `:core` class cannot import
 `android.*`, and the build enforces it. Every `:core` module compiles for the JVM, iOS and the browser (Kotlin/Wasm) from
-`src/commonMain`, except `:core:database`, which targets Android and iOS because Room ships
-separate Android and iOS artifacts. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
+`src/commonMain`, except `:core:database`, which targets Android, iOS and the browser because Room ships
+an Android artifact of its own. Platform edges live in `src/jvmMain` (Java files, streams, positional `FileChannel` reads,
 `java.util.zip`, `com.uber:h3`, OkHttp), `src/iosMain` (`pread`, system zlib, H3 C
 cinterop, `NSURLSession`) and `src/wasmJsMain` (files in memory, `h3-js`, `fetch`, `localStorage`).
 `:web` is the web app, a browser only module with the screens a browser can use ([web.md](web.md)).
@@ -170,9 +170,9 @@ bytecode target come from `OpenSensorConventions.kt`.
 | Plugin | Applied by | Sets |
 | --- | --- | --- |
 | `opensensor.kmp.library` | every `:core` module except `:core:database`, and `:family:air` | Kotlin Multiplatform with `jvm`, `iosArm64`, `iosSimulatorArm64` and `wasmJs` for browsers, `kotlin-test` in `commonTest`, a `test` task that runs `jvmTest`. Adds `jvmTest` to `verify`, `iosSimulatorArm64Test` to `verifyIos` and `wasmJsBrowserTest` to `verifyWeb` |
-| `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64`, no Compose and no `jvm` target, for a library that ships separate Android and iOS artifacts (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
+| `opensensor.kmp.android-library` | `:core:database` | the AGP KMP Android library target, `iosArm64`, `iosSimulatorArm64` and `wasmJs`, no Compose and no `jvm` target, for a library that ships an Android artifact of its own (Room). `kotlin-test` in `commonTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify`, `iosSimulatorArm64Test` to `verifyIos` and `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.compose-feature` | every `:ui` and `:feature` module, and `:family:registry` | the AGP KMP Android library target (namespace `space.opensensor.<module>`, Android resources, host tests), `iosArm64`, `iosSimulatorArm64`, Compose runtime, foundation, Material 3, UI and resources, kotlinx-coroutines-core, internal resources class in `<namespace>.resources`, `kotlin-test` and kotlinx-coroutines-test in `commonTest` (runs in the Android host test and on the simulator), Compose UI test in `iosTest`, a `test` task that runs `testAndroidHostTest`. Adds `testAndroidHostTest` to `verify` and `iosSimulatorArm64Test` to `verifyIos` |
-| `opensensor.kmp.compose-web` | every `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`, after `compose-feature` | the `wasmJs` browser target, and `src/uiTest`, the rendered Compose tests that run on the iOS simulator and in the browser. A module asks for it, because the screens that pair, sync or keep files have no browser version. Adds `wasmJsBrowserTest` to `verifyWeb` |
+| `opensensor.kmp.compose-web` | every `:ui` module, `:feature:discover`, `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell`, after `compose-feature` | the `wasmJs` browser target, and `src/uiTest`, the rendered Compose tests that run on the iOS simulator and in the browser. A module asks for it, because the screens that pair and sync have no browser version. Adds `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.kmp.ios-framework` | `:ios:shared` | iOS only Kotlin Multiplatform with the static `OpenSensorShared` framework for each iOS target, the same Compose setup as `compose-feature`, `kotlin-test` and kotlinx-coroutines-test in `commonTest`. Adds `iosSimulatorArm64Test` and `linkDebugFrameworkIosSimulatorArm64` to `verifyIos` |
 | `opensensor.web-app` | `:web` | the `wasmJs` browser target as a program with the script `opensensor.js` and no source maps, the same Compose setup as `compose-feature`, the helpers of `tools/ui-test` in `wasmJsTest`. Adds `wasmJsBrowserTest` to `verifyWeb` |
 | `opensensor.jvm.library` | `:tools:history-benchmark`, `:tools:pins` | Kotlin/JVM with Java and Kotlin bytecode 17, `kotlin-test` for tests. Adds `compileKotlin` and `test` to `verify` |
@@ -193,7 +193,7 @@ directory. `:app` also adds that directory to its unit-test resources.
 ### Gates
 
 The root build registers `verify`, `verifyIos` and `verifyWeb` and lists only the `:app` tasks (`lintDebug`,
-`assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`) and the
+`assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`, `checkBundledFilesShipped`) and the
 `build-logic` tests. `checkLibraryNotices` joins from each app module. Each convention plugin adds its own module's test tasks
 (`build-logic/src/main/kotlin/Gates.kt`), so a new module is gated as soon as it applies a
 convention. On a Mac with an iOS SDK `verify` also runs `verifyIos`. Set `-Popensensor.skipIos=true` to skip
@@ -260,7 +260,7 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `units` | Display units and axis ticks |
 | `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, `ioDispatcher` for blocking file work, and `DatabaseGate`, the state of the phone's database. In the browser rebuildable files live in memory (`MemoryFiles`) and recordings in the browser's storage (`OpfsFiles`, [web.md](web.md#browser-storage)) |
 | `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport`, wasmJsMain `OpfsArchiveStore` |
-| `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`) on the bundled SQLite driver, `RoomArchiveIndex` and `RoomPrunedFiles` for both phones. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
+| `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`), `RoomArchiveIndex` and `RoomPrunedFiles`. `src/phoneMain` has the bundled SQLite driver of both phones, wasmJsMain the driver and worker of the browser. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import, the browser its `localStorage` |
 | `model` | Board templates, the app profile, datastreams, the `SensorFamily` contract, scales, `Thing.join` and the pure `H3Cell` check |

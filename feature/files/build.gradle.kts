@@ -4,8 +4,10 @@
 // only platform code (ExportPresenter, androidMain and iosMain). Android adds the device listing,
 // sync and its own menu items through parameters.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 kotlin {

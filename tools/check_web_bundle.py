@@ -41,7 +41,7 @@ ALLOWED = re.compile(
             r"composeResources/[\w.]+/drawable[\w-]*/\w+\.(xml|webp|png)",
             r"composeResources/space\.opensensor\.web\.resources/files/aboutlibraries\.json",
             r"composeResources/space\.opensensor\.map\.resources/files/basemap/(light|dark)\.json",
-            r"composeResources/space\.opensensor\.map\.resources/files/places/(cities15000\.tsv\.gz|countries\.parquet)",
+            r"composeResources/space\.opensensor\.map\.resources/files/places/(cities15000\.tsv\.gzip|countries\.parquet)",
             r"composeResources/space\.opensensor\.designsystem\.resources/files/licenses/[\w-]+\.txt",
             SETTINGS + r"privacy/privacy-policy(-web)?\.md",
             SETTINGS + r"notices/([\w.-]+/)*([\w.-]+\.(txt|md|html)|[\w-]*(LICENSE|NOTICE|COPYING|COPYRIGHT|PATENTS)|libjpeg-turbo-README\.ijg)",

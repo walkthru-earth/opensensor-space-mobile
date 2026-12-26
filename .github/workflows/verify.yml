@@ -72,6 +72,7 @@ jobs:
         run: |
           python3 -I tools/check_page_size.py --self-test
           python3 -I tools/check_required_features.py --self-test
+          python3 -I tools/check_manifest_constructors.py --self-test
       - name: Save pre-commit environments
         if: github.ref == 'refs/heads/main' && steps.pre-commit-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

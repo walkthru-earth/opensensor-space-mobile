@@ -619,7 +619,7 @@ Android and iOS draw one History from `commonMain`. The module holds the screen,
 band column chart, the day ring, the calendar heatmap, the archive and Developer cards and its
 strings (Compose resources with Arabic). Chart text is drawn with the Compose text measurer, in
 a left to right direction, and values go through `UnitFormatter.formatAverage` from `:core:units`. Date labels
-use one `expect` seam (`formatEpoch`, `DateTimeFormatter` on Android, `NSDateFormatter` on iOS).
+use one `expect` seam (`formatEpoch`, `DateTimeFormatter` on Android, `NSDateFormatter` on iOS, `Intl` in a browser).
 
 `HistoryController` is a plain class (the SettingsController pattern) over four ports. The
 `HistorySeriesReader`, the `HistoryTiers` and the `ArchiveIndex` from `:core:history` and
