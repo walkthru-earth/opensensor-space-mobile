@@ -113,4 +113,7 @@ include(":feature:debug")
 // The app shell: bottom bar, per-tab Navigation 3 back stacks, Back rules (docs/adr/0001-shared-navigation.md).
 include(":feature:shell")
 
+// The web app, Discover and Settings in a browser (docs/web.md).
+include(":web")
+
 include(":ios:shared")

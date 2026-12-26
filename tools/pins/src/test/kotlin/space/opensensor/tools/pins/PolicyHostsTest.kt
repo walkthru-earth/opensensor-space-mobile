@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Ties the hosts in `docs/privacy-policy.md` to the code. The policy must name exactly [REQUESTED], and
+ * Ties the hosts in `docs/privacy-policy.md` and `docs/privacy-policy-web.md` to the code. The policy must name exactly [REQUESTED], and
  * every host written in shipped code must be one of them or stand in a list below that says why the app
  * does not request it. A new host fails until someone puts it in one place or the other.
  */
@@ -18,9 +18,24 @@ class PolicyHostsTest {
 
     @Test
     fun thePolicyNamesEveryRequestedHostAndNoOther() {
-        val section = Repo.text("docs/privacy-policy.md").substringAfter("\n## Internet requests\n").substringBefore("\nYour sensor makes its own requests")
-        val named = Regex("""\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b""").findAll(section).map { it.value }.toSet()
-        assertEquals(REQUESTED, named)
+        assertEquals(REQUESTED, named(Repo.text("docs/privacy-policy.md").substringAfter("\n## Internet requests\n").substringBefore("\nYour sensor makes its own requests")))
+    }
+
+    private fun named(section: String): Set<String> = Regex("""\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b""").findAll(section).map { it.value }.toSet()
+
+    /** The browser refuses any other host, so the page's rule, the policy and the code name the same ones. */
+    @Test
+    fun theWebPageMayContactOnlyTheHostsOfItsPolicy() {
+        val page = Repo.text("web/src/wasmJsMain/resources/index.html")
+        val rule = page.substringAfter("http-equiv=\"Content-Security-Policy\" content=\"").substringBefore('"').split(';').map(String::trim)
+        assertEquals("connect-src 'self' https://data.source.coop https://protomaps.github.io", rule.single { it.startsWith("connect-src") })
+        assertTrue("default-src 'none'" in rule)
+        assertEquals(hosts(rule.joinToString(" ")), hosts(rule.single { it.startsWith("connect-src") }))
+        assertEquals(WEB_REQUESTED, hosts(page))
+        val policy = Repo.text("docs/privacy-policy-web.md").substringAfter("\n## Internet requests\n").substringBefore("\n## ")
+        assertEquals(WEB_REQUESTED, named(policy))
+        // A template address is read from a synced file, and the web app syncs none.
+        assertEquals(REQUESTED - "raw.githubusercontent.com", WEB_REQUESTED)
     }
 
     /** The places that hold the addresses the app downloads from. */
@@ -46,6 +61,9 @@ class PolicyHostsTest {
     private companion object {
         /** Hosts the app itself requests, all under Show public sensors. */
         val REQUESTED = setOf("data.source.coop", "protomaps.github.io", "raw.githubusercontent.com")
+
+        /** The hosts the web app requests besides its own. */
+        val WEB_REQUESTED = setOf("data.source.coop", "protomaps.github.io")
 
         /** Links that open in the browser when tapped. */
         val OPENED_IN_BROWSER = setOf("docs.openaq.org", "doi.org", "github.com", "www.who.int")
@@ -82,7 +100,7 @@ class PolicyHostsTest {
             "{bucket}.s3.{region}.amazonaws.com",
         )
 
-        val SOURCE_ROOTS = listOf("app/src/main", "core", "family", "feature", "ios", "ui")
+        val SOURCE_ROOTS = listOf("app/src/main", "core", "family", "feature", "ios", "ui", "web")
         val SHIPPED = Regex("""/src/(main|[a-zA-Z]+Main)/|/ios/App/""")
         val COMMENT = Regex("""^\s*(\*|//|/\*)""")
     }

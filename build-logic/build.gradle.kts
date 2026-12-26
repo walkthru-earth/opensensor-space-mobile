@@ -45,5 +45,9 @@ gradlePlugin {
             id = "opensensor.kmp.compose-web"
             implementationClass = "ComposeWebConventionPlugin"
         }
+        register("webApp") {
+            id = "opensensor.web-app"
+            implementationClass = "WebAppConventionPlugin"
+        }
     }
 }

@@ -29,6 +29,7 @@ Host scripts and two Gradle modules. None of them ships in an app. See
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
 | `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 1.36 MB, with DuckDB spatial |
 | `ci/requirements.txt` | The pinned `pre-commit` that the hooks job of `verify.yml` installs |
+| `check_web_bundle.py` | Fails when the production files of `:web` hold the demo sensor, public readings or a source map, or miss a file the page names. Runs the two checks above on the folder and prints the sizes. `:web:checkWebBundle` in `verifyWeb` runs it |
 | `web-test/` | The Karma settings, which also serve the Compose resources, the fixture reader and the HTTP range server that every module's browser tests share (`WebConventions.kt` in `build-logic`) |
 | `ui-test/` | The helpers of the rendered Compose tests that run on the iOS simulator and in the browser (`ComposeWebConventionPlugin` in `build-logic`) |
 | `pins/` | `:tools:pins`, tests that the version pins outside the version catalog agree (ktlint, pre-commit, the firmware commit, the vendored H3 and `h3-js`) and that the privacy policy names the hosts the code calls |
