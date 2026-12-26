@@ -25,8 +25,10 @@ internal fun openAppDatabase(driver: SQLiteDriver): AppDatabase = AppDatabase.co
 /** The path inside the storage of SQLite, where every name starts with a slash. */
 const val WEB_DATABASE_PATH: String = "/${AppDatabase.FILE_NAME}"
 
-internal actual suspend fun storedVersion(path: String): Int? = try {
-    pageDriver.openExisting(path)?.let { connection ->
+internal actual suspend fun storedVersion(path: String): Int? = storedVersion(pageDriver, path)
+
+internal suspend fun storedVersion(driver: WebSqliteDriver, path: String): Int? = try {
+    driver.openExisting(path)?.let { connection ->
         try {
             val statement = connection.prepare("PRAGMA user_version")
             try {

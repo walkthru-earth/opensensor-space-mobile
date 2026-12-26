@@ -11,9 +11,6 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteException
 import androidx.sqlite.SQLiteStatement
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 
 /**
  * SQLite in the worker `sqlite-worker.mjs`, which keeps its files in the browser's private storage and
@@ -28,84 +25,157 @@ internal class WebSqliteDriver(private val worker: SqliteWorker) : SQLiteDriver 
     /** The file as it is, or null when there is none. */
     suspend fun openExisting(fileName: String): SQLiteConnection? = open(fileName, onlyExisting = true)
 
-    private suspend fun open(fileName: String, onlyExisting: Boolean): SQLiteConnection? =
-        worker.ask { openRequest(it, fileName, onlyExisting) }.handle.takeIf { it != 0 }?.let { WebSqliteConnection(worker, it) }
-}
-
-/** One worker and the requests that wait for it. */
-internal class SqliteWorker {
-    private val waiting = HashMap<Int, CompletableDeferred<Reply>>()
-    private var last = 0
-    private var failure: SQLiteException? = null
-    private val worker: JsWorker by lazy { startWorker(::onReply, ::onFailure) }
-
-    private fun onReply(reply: Reply) {
-        waiting.remove(reply.id)?.complete(reply)
-    }
-
-    /** The worker did not start or broke. It answers nothing from then on, so every request fails. */
-    private fun onFailure(message: String) {
-        val e = SQLiteException("the database worker failed. $message")
-        failure = e
-        waiting.values.forEach { it.completeExceptionally(e) }
-        waiting.clear()
-    }
-
-    /**
-     * Sends a request and waits for its answer, which [seen] gets also when it is an error. A cancelled caller
-     * waits too. Otherwise a `BEGIN` on its way would start a transaction nobody rolls back, and an open
-     * connection or statement would never be closed.
-     */
-    suspend fun ask(seen: (Reply) -> Unit = {}, request: (Int) -> JsAny): Reply {
-        failure?.let { throw it }
-        val id = ++last
-        val answer = CompletableDeferred<Reply>()
-        waiting[id] = answer
-        worker.postMessage(request(id))
-        val reply = withContext(NonCancellable) { answer.await() }
-        seen(reply)
-        // The text the bundled driver of the phones uses, which `sqliteCodes` and Room read.
-        reply.error?.let { throw SQLiteException(if (reply.code == 0) it else "Error code: ${reply.code}, message: $it") }
-        return reply
-    }
-
-    fun tell(request: (Int) -> JsAny) {
-        if (failure == null) worker.postMessage(request(++last))
-    }
-
-    /** Stops the worker as a closed tab does, so another one can open the files. */
-    fun stop() {
-        worker.terminate()
-        onFailure("It was stopped.")
+    private suspend fun open(fileName: String, onlyExisting: Boolean): SQLiteConnection? {
+        val line = worker.line()
+        val handle = line.openFile(fileName, onlyExisting)
+        return if (handle == 0) null else WebSqliteConnection(worker, fileName, line, handle)
     }
 }
 
-private class WebSqliteConnection(private val worker: SqliteWorker, private val handle: Int) : SQLiteConnection {
+/** The handle of the connection, or 0 when there is no such file. */
+private suspend fun WorkerLine.openFile(file: String, onlyExisting: Boolean): Int {
+    val wait = if (isFresh) FREE_MS else 0
+    return ask { openRequest(it, file, onlyExisting, wait) }.handle
+}
+
+/** How long a new worker waits for the files of the one before it. */
+private const val FREE_MS = 3_000
+
+/**
+ * True when a write failed with its worker gone, after SQLite may already have saved it. The rows are whole either way,
+ * the old ones or the new ones, so read them again before saying that nothing was saved.
+ */
+fun mayBeSaved(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(5).any { it is SQLiteException && MAY_BE_SAVED in it.message.orEmpty() }
+
+private const val MAY_BE_SAVED = "the write may be saved"
+
+/**
+ * A connection that lives longer than its worker, since Room keeps its one connection for ever. After the worker was
+ * lost the next statement opens the file in a new one.
+ *
+ * - **A lost transaction stays lost.** SQLite rolls it back, and every statement of it fails until its `ROLLBACK`.
+ *   On the new worker each of them would be saved alone.
+ * - **It never makes a file** and takes only the version of this app, as another tab may have changed the file since.
+ * - **It sets the connection up as Room did**, with every table marked as changed.
+ */
+private class WebSqliteConnection(private val worker: SqliteWorker, private val file: String, private var line: WorkerLine, private var handle: Int) : SQLiteConnection {
     private var closed = false
     private var transaction = false
+
+    /** What Room set up on this connection and is not in the file, each once and in the order it last ran. */
+    private val setup = LinkedHashSet<String>()
 
     override fun inTransaction(): Boolean = transaction
 
     override suspend fun prepare(sql: String): SQLiteStatement {
         if (closed) misuse("connection is closed")
-        val reply = worker.ask { prepareRequest(it, handle, sql) }
+        if (line.lost != null) {
+            if (transaction) {
+                if (!isWholeRollback(sql)) throw line.lostException()
+                transaction = false
+                return RolledBack
+            }
+            reopen()
+        }
+        return prepareNow(sql)
+    }
+
+    private suspend fun prepareNow(sql: String): WebSqliteStatement {
+        val reply = line.ask { prepareRequest(it, handle, sql) }
         val columns = List(reply.columns.length) { reply.columns[it].toString() }
-        return WebSqliteStatement(worker, reply.handle, reply.parameters, columns) { transaction = it }
+        val writes = reply.writes
+        return WebSqliteStatement(line, reply.handle, reply.parameters, columns) { bound ->
+            // SQLite saves at the end of a transaction, or with each write outside of one.
+            val saves = if (transaction) isCommit(sql) else writes
+            val on = line
+            val rows = on.ask(
+                // A failed statement can also end a transaction.
+                seen = { transaction = it.inTransaction },
+                ifLost = { if (saves) SQLiteException("$MAY_BE_SAVED. ${on.lostException().message}") else on.lostException() },
+                request = bound,
+            ).rows
+            if (isSetup(sql)) {
+                setup.remove(sql)
+                setup.add(sql)
+            }
+            rows
+        }
+    }
+
+    private suspend fun reopen() {
+        if (file == MEMORY) throw line.lostException()
+        val next = worker.line()
+        val opened = next.openFile(file, onlyExisting = true)
+        if (opened == 0) throw SQLiteException("the database file is gone")
+        val (before, handleBefore) = line to handle
+        line = next
+        handle = opened
+        try {
+            val version = prepareNow("PRAGMA user_version").use { it.step(); it.getLong(0) }
+            if (version != AppDatabase.VERSION.toLong()) throw SQLiteException("the database file has version $version")
+            for (sql in setup.toList()) prepareNow(sql).use { it.step() }
+            if (setup.any { it.startsWith("CREATE TEMP TABLE") }) prepareNow("UPDATE $CHANGES SET invalidated = 1").use { it.step() }
+        } catch (e: Throwable) {
+            next.tell { closeRequest(it, "closeDatabase", opened) }
+            line = before
+            handle = handleBefore
+            transaction = false
+            throw e
+        }
     }
 
     override fun close() {
         if (closed) return
         closed = true
-        worker.tell { closeRequest(it, "closeDatabase", handle) }
+        line.tell { closeRequest(it, "closeDatabase", handle) }
     }
 }
 
+private const val MEMORY = ":memory:"
+
+/** The table and the triggers in which Room notes what changed. */
+private const val CHANGES = "room_table_modification_log"
+private const val TRIGGERS = "room_table_modification_trigger"
+
+private fun isSetup(sql: String): Boolean = when {
+    sql.startsWith("PRAGMA ") -> "=" in sql && !sql.startsWith("PRAGMA user_version")
+    sql.startsWith("CREATE TEMP ") || sql.startsWith("INSERT ") -> CHANGES in sql
+    sql.startsWith("DROP TRIGGER ") -> TRIGGERS in sql
+    else -> false
+}
+
+private fun isCommit(sql: String): Boolean = sql.startsWith("END", ignoreCase = true) || sql.startsWith("COMMIT", ignoreCase = true)
+
+private fun isWholeRollback(sql: String): Boolean = sql.startsWith("ROLLBACK", ignoreCase = true) && !sql.contains(" TO ", ignoreCase = true)
+
+/** The `ROLLBACK` of a transaction that ended with its worker. */
+private object RolledBack : SQLiteStatement {
+    override suspend fun step(): Boolean = false
+    override fun getColumnCount(): Int = 0
+    override fun reset() = Unit
+    override fun clearBindings() = Unit
+    override fun close() = Unit
+    override fun bindBlob(index: Int, value: ByteArray) = misuse("no parameter")
+    override fun bindDouble(index: Int, value: Double) = misuse("no parameter")
+    override fun bindLong(index: Int, value: Long) = misuse("no parameter")
+    override fun bindText(index: Int, value: String) = misuse("no parameter")
+    override fun bindNull(index: Int) = misuse("no parameter")
+    override fun getBlob(index: Int): ByteArray = misuse("no row")
+    override fun getDouble(index: Int): Double = misuse("no row")
+    override fun getLong(index: Int): Long = misuse("no row")
+    override fun getText(index: Int): String = misuse("no row")
+    override fun isNull(index: Int): Boolean = misuse("no row")
+    override fun getColumnName(index: Int): String = misuse("no column")
+    override fun getColumnType(index: Int): Int = misuse("no column")
+}
+
 private class WebSqliteStatement(
-    private val worker: SqliteWorker,
+    private val line: WorkerLine,
     private val handle: Int,
     private val parameters: Int,
     private val columns: List<String>,
-    private val inTransaction: (Boolean) -> Unit,
+    /** Sends the request and answers with every row. */
+    private val execute: suspend ((Int) -> JsAny) -> JsArray<JsArray<JsAny?>>,
 ) : SQLiteStatement {
     private var values = arrayOfNulls<JsAny>(parameters)
     private var rows: JsArray<JsArray<JsAny?>>? = null
@@ -179,8 +249,7 @@ private class WebSqliteStatement(
         if (closed) misuse("statement is closed")
         val all = rows ?: run {
             val bound = JsArray<JsAny?>().also { array -> values.forEachIndexed { i, value -> array[i] = value } }
-            // A failed statement can also end a transaction.
-            worker.ask(seen = { inTransaction(it.inTransaction) }) { runRequest(it, handle, bound) }.rows.also { rows = it }
+            execute { runRequest(it, handle, bound) }.also { rows = it }
         }
         if (row < all.length) row++
         return row < all.length
@@ -198,7 +267,7 @@ private class WebSqliteStatement(
     override fun close() {
         if (closed) return
         closed = true
-        worker.tell { closeRequest(it, "closeStatement", handle) }
+        line.tell { closeRequest(it, "closeStatement", handle) }
     }
 }
 
@@ -207,34 +276,7 @@ private fun misuse(message: String): Nothing = throw SQLiteException("Error code
 private const val SQLITE_MISUSE = 21
 private const val SQLITE_RANGE = 25
 
-private external interface JsWorker : JsAny {
-    fun postMessage(message: JsAny)
-    fun terminate()
-}
-
-/** The one answer to a request. Which fields it has depends on the request. */
-internal external interface Reply : JsAny {
-    val id: Int
-    val error: String?
-    val code: Int
-    val handle: Int
-    val parameters: Int
-    val columns: JsArray<JsString>
-    val rows: JsArray<JsArray<JsAny?>>
-    val inTransaction: Boolean
-}
-
-// Webpack finds the worker by this exact form and packs it with SQLite. The file lies beside the compiled Kotlin.
-private fun startWorker(onReply: (Reply) -> Unit, onFailure: (String) -> Unit): JsWorker = js(
-    """{
-    const worker = new Worker(new URL("./sqlite-worker.mjs", import.meta.url), { type: "module" });
-    worker.onmessage = (e) => onReply(e.data);
-    worker.onerror = (e) => onFailure(String(e.message || "It did not load."));
-    return worker;
-}""",
-)
-
-private fun openRequest(id: Int, file: String, onlyExisting: Boolean): JsAny = js("({ id, cmd: 'open', file, onlyExisting })")
+private fun openRequest(id: Int, file: String, onlyExisting: Boolean, wait: Int): JsAny = js("({ id, cmd: 'open', file, onlyExisting, wait })")
 private fun prepareRequest(id: Int, database: Int, sql: String): JsAny = js("({ id, cmd: 'prepare', database, sql })")
 private fun runRequest(id: Int, statement: Int, values: JsArray<JsAny?>): JsAny = js("({ id, cmd: 'run', statement, values })")
 private fun closeRequest(id: Int, cmd: String, handle: Int): JsAny = js("({ id, cmd, statement: handle, database: handle })")

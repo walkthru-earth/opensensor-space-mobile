@@ -289,7 +289,21 @@ the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker
 is not used, because it sends a `Long` as a JavaScript number and so rounds the times in nanoseconds of
 `archived_file`.
 
-- One tab can have the database open. In another one every open is busy (SQLite code 5) until the first closes.
+- No path of ours may delete or empty the database. The npm package does both by itself, the first when its files do
+  not open at the start and the second when a file header is damaged. `sqlite-worker.mjs` turns the first off and
+  checks the headers before the second. A database whose header lost its name is refused as damaged (code 11) and
+  stays as it is.
+- One tab can have the database open. In another one every open is busy (SQLite code 5) until the first closes. The
+  first open of a new worker waits up to 3 seconds for that, as the browser frees the files of an ended worker late.
+- A full storage is SQLite code 13 as on the phones. SQLite itself says 10 or 14 there, so the worker remembers why.
+- A worker that ends, does not load or answers nothing for 60 seconds counts as lost and is terminated. The next open
+  or statement starts a new one. Room never replaces its connection, so `WebSqliteConnection` opens the file again
+  below it and repeats the settings, the change table and the triggers of Room. It does not create a missing file and
+  refuses one of another version. A transaction that was open is rolled back and all its statements fail.
+- A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the caller reads
+  the rows again before it reports a failure.
+- One statement returns all its rows in one message, which are then in memory twice for a moment. A screen that lists
+  many rows needs a `LIMIT` or pages (#466).
 - One connection serves reads and writes, with a rollback journal. A tab that closes inside a transaction
   leaves the rows before it.
 - The browser may delete the file with the other data of the site.

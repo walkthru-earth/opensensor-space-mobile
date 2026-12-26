@@ -19,9 +19,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import space.opensensor.storage.DatabaseFailure
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -33,6 +35,36 @@ class WebDatabaseTest {
         thing = "thing", name = "day=01/data.parquet", bytes = 1, crc32 = 0xFFFFFFFF, sha256 = "a", syncedAtEpochMs = 1, sourceDevice = "s",
         firstUtcNs = 1_790_000_000_123_456_789, lastUtcNs = Long.MAX_VALUE, firstMonoUs = Long.MIN_VALUE,
     )
+
+    private val other = file.copy(name = "day=02/data.parquet", sha256 = "b")
+
+    private val kept = mutableListOf<SqliteWorker>()
+
+    /** Stopped after the test also when it fails, or its files stay busy for the next one. */
+    private fun kept(worker: SqliteWorker) = worker.also { kept += it }
+
+    @AfterTest
+    fun stopWorkers() = kept.forEach { it.stop() }
+
+    /** A tab whose worker has [fault], see `faults.mjs`. */
+    private suspend fun <T> faulty(fault: String, silenceMs: Int = 60_000, block: suspend (WebSqliteDriver, SqliteWorker) -> T): T {
+        val worker = SqliteWorker(silenceMs) { faultyWorker(fault) }
+        try {
+            return block(WebSqliteDriver(worker), worker)
+        } finally {
+            worker.stop()
+        }
+    }
+
+    private suspend fun rows(db: AppDatabase) = db.archivedFileDao().observeAll().first().map { it.name }
+
+    /** Leaves a database with [file] in it and no tab. */
+    private suspend fun oneSavedRow() = tab { driver ->
+        empty(driver)
+        openAppDatabase(driver).archivedFileDao().upsert(file)
+    }
+
+    private suspend fun savedRows() = tab { driver -> whenFree { rows(openAppDatabase(driver)) } }
 
     /** Runs [block] on a worker that is stopped afterwards, as the browser does with a closed tab. */
     private suspend fun <T> tab(block: suspend (WebSqliteDriver) -> T): T {
@@ -123,6 +155,164 @@ class WebDatabaseTest {
             }
             whenFree { second.open(WEB_DATABASE_PATH) }.close()
         }
+    }
+
+    /** The default of the package deletes the whole folder when one file does not open at the start. */
+    @Test
+    fun aFileThatDoesNotOpenAtTheStartLosesNoRow() = runTest {
+        oneSavedRow()
+        var failed = 0
+        // The probe of the package and each file, opened first to look at its header and then by the pool.
+        for (nth in 1..13) {
+            faulty("handle $nth") { driver, _ ->
+                val e = assertFailsWith<SQLiteException>("handle $nth") { driver.open(WEB_DATABASE_PATH) }
+                assertFalse(mayBeSaved(e))
+                failed++
+                assertEquals(listOf(file.name), rows(openAppDatabase(driver)), "the next try in the same worker, handle $nth")
+            }
+            assertEquals(listOf(file.name), savedRows(), "the next tab, handle $nth")
+        }
+        assertEquals(13, failed)
+    }
+
+    @Test
+    fun aBusyOpenLosesNoRow() = runTest {
+        oneSavedRow()
+        tab { first ->
+            val db = whenFree { openAppDatabase(first).also { rows(it) } }
+            tab { second -> assertEquals(DatabaseFailure.BUSY, failureOf(assertFailsWith<SQLiteException> { second.open(WEB_DATABASE_PATH) })) }
+            db.archivedFileDao().upsert(other)
+            assertEquals(listOf(file.name, other.name), rows(db).sorted())
+        }
+        assertEquals(listOf(file.name, other.name), savedRows().sorted())
+    }
+
+    /** The pool empties a file with a damaged header, and the app would go on with a new and empty database. */
+    @Test
+    fun aFileThatLostItsNameIsRefusedAndNotEmptied() = runTest {
+        oneSavedRow()
+        for (fault in listOf("no name", "other name", "delete flag")) {
+            faulty(fault) { driver, _ ->
+                val e = assertFailsWith<SQLiteException>(fault) { driver.open(WEB_DATABASE_PATH) }
+                assertEquals(DatabaseFailure.DAMAGE, failureOf(e), fault)
+                assertNull(storedVersion(driver, WEB_DATABASE_PATH), "asking for the version empties nothing either")
+            }
+            faulty("repair") { driver, _ -> assertEquals(listOf(file.name), rows(openAppDatabase(driver)), fault) }
+        }
+    }
+
+    @Test
+    fun aFirstStartCutShortStillGetsAllItsFiles() = runTest {
+        faulty("wipe") { driver, _ -> assertFailsWith<SQLiteException> { driver.open(WEB_DATABASE_PATH) } }
+        tab { driver ->
+            val db = openAppDatabase(driver)
+            db.archivedFileDao().upsert(file)
+            assertEquals(listOf(file.name), rows(db))
+        }
+    }
+
+    @Test
+    fun aFullStorageIsSaidAsOnThePhonesAndTheRowsStay() = runTest {
+        for (fault in listOf("full", "short")) {
+            oneSavedRow()
+            faulty(fault) { driver, _ ->
+                val db = whenFree { openAppDatabase(driver).also { rows(it) } }
+                val e = assertFails { db.archivedFileDao().upsert(other.copy(indexError = "x".repeat(2_000_000))) }
+                assertTrue(isDiskFull(e), "$fault ${e.message}")
+                assertFalse(mayBeSaved(e))
+                assertEquals(listOf(file.name), rows(db), fault)
+                db.archivedFileDao().upsert(other)
+                assertEquals(listOf(file.name, other.name), rows(db).sorted(), "a small write still fits, $fault")
+            }
+        }
+    }
+
+    /** Room keeps its one connection for ever, so the connection itself has to come back. */
+    @Test
+    fun theGateOpensAgainAfterTheWorkerIsLost() = runTest {
+        oneSavedRow()
+        val worker = kept(SqliteWorker())
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        val gate = databaseGate(db, WEB_DATABASE_PATH, { Long.MAX_VALUE }, {})
+        assertTrue(gate.tryOpen())
+        val seen = Channel<List<String>>(Channel.UNLIMITED)
+        val list = launch { db.archivedFileDao().observeAll().collect { files -> seen.send(files.map { it.name }) } }
+        assertEquals(listOf(file.name), seen.receive())
+
+        worker.stop()
+
+        assertEquals(listOf(file.name), gate.read { db.archivedFileDao().things().let { rows(db) } })
+        db.archivedFileDao().upsert(other)
+        assertEquals(listOf(file.name, other.name), seen.receive().sorted(), "an open list still hears of a write")
+        list.cancelAndJoin()
+    }
+
+    @Test
+    fun aWorkerThatDoesNotStartIsReplacedByTheNextOpen() = runTest {
+        oneSavedRow()
+        var starts = 0
+        val worker = kept(SqliteWorker { if (starts++ == 0) missingWorker() else faultyWorker("none") })
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        assertFails { rows(db) }
+        assertEquals(listOf(file.name), rows(db))
+        assertEquals(2, starts)
+    }
+
+    /** On the new worker each statement left of the transaction would be saved alone. */
+    @Test
+    fun nothingOfALostTransactionIsSaved() = runTest {
+        oneSavedRow()
+        val worker = kept(SqliteWorker())
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        val e = assertFails {
+            db.withWriteTransaction {
+                db.archivedFileDao().upsert(other)
+                worker.stop()
+                // A caller that goes on after an error does not get further.
+                assertFails { db.archivedFileDao().upsert(other.copy(name = "after the loss")) }
+                assertFails { db.archivedFileDao().upsert(other.copy(name = "and again")) }
+            }
+        }
+        assertFalse(mayBeSaved(e), "nothing was, and that is certain")
+        assertEquals(listOf(file.name), rows(db))
+    }
+
+    /** The worker saves the row and never answers. The caller must not hear that nothing was saved. */
+    @Test
+    fun aCommitWithNoAnswerEndsAndIsNotCalledFailed() = runTest {
+        oneSavedRow()
+        var starts = 0
+        val worker = kept(SqliteWorker(silenceMs = 1_000) { faultyWorker(if (starts++ == 0) "silent commit" else "none") })
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        val e = assertFails { db.archivedFileDao().upsert(other) }
+        assertTrue(mayBeSaved(e), e.message)
+        assertFalse(isDiskFull(e))
+        assertEquals(listOf(file.name, other.name), rows(db).sorted(), "it was saved, and the next read shows it")
+    }
+
+    @Test
+    fun aWorkerThatNeverAnswersIsGivenUp() = runTest {
+        oneSavedRow()
+        faulty("silent", silenceMs = 300) { driver, _ ->
+            val e = assertFailsWith<SQLiteException> { driver.open(WEB_DATABASE_PATH) }
+            assertFalse(mayBeSaved(e))
+        }
+        assertEquals(listOf(file.name), savedRows())
+    }
+
+    /** Another tab with a newer app had the file while this one had no worker. */
+    @Test
+    fun aConnectionDoesNotComeBackToANewerFile() = runTest {
+        oneSavedRow()
+        val worker = kept(SqliteWorker())
+        val db = openAppDatabase(WebSqliteDriver(worker))
+        assertEquals(listOf(file.name), rows(db))
+        worker.stop()
+        tab { newer -> whenFree { newer.open(WEB_DATABASE_PATH) }.run("PRAGMA user_version = 99") }
+        assertFails { db.archivedFileDao().upsert(other) }
+        worker.stop()
+        tab { newer -> whenFree { newer.open(WEB_DATABASE_PATH) }.run("PRAGMA user_version = ${AppDatabase.VERSION}") }
+        assertEquals(listOf(file.name), savedRows())
     }
 
     @Test
@@ -232,5 +422,10 @@ class WebDatabaseTest {
         db.close()
     }
 }
+
+private fun faultyWorker(fault: String): JsWorker = js("""new Worker(new URL("./faulty-sqlite-worker.mjs", import.meta.url), { type: "module", name: fault })""")
+
+/** A worker whose file the server does not have, as after an update of the page. */
+private fun missingWorker(): JsWorker = js("""new Worker("/no-such-worker.mjs", { type: "module" })""")
 
 private fun crossOriginIsolated(): Boolean = js("globalThis.crossOriginIsolated === true")
