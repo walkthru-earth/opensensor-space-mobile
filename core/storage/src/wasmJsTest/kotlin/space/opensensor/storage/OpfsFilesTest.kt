@@ -112,6 +112,13 @@ class OpfsFilesTest {
         assertEquals(WebStorageProblem.CLOSED, (inFlight.await().exceptionOrNull() as WebStorageException).problem)
         assertEquals(WebStorageProblem.CLOSED, problemOf { writer.write(2, byteArrayOf(3)) })
         writer.close()
+        // What the calls that failed do next must not take the lock again on the way to sleep.
+        assertEquals(WebStorageProblem.CLOSED, problemOf { files.open() })
+        tab().run {
+            eventually { open() }
+            close()
+        }
+        wakePage()
         eventually { assertEquals(2L, files.peek("p", "p.meta").size) }
     }
 
@@ -178,18 +185,24 @@ class OpfsFilesTest {
         val noteOld = "${OpfsFiles.PARTIALS}/a/note-old"
         val fresh = "${OpfsFiles.PARTIALS}/b/fresh"
         val lone = "${OpfsFiles.PARTIALS}/b/lone"
+        val bareOld = "${OpfsFiles.PARTIALS}/c/bare-old"
+        val bareFresh = "${OpfsFiles.PARTIALS}/c/bare-fresh"
         val limit: Long
         tab().run {
             put(old, byteArrayOf(1))
             start(noteOld, "$noteOld.meta", "note", keep = false).close()
             start(lone, "$lone.meta", "note", keep = false).close()
             remove(lone)
+            put(bareOld, byteArrayOf(1))
+            remove("$bareOld.meta")
             put("final/old", byteArrayOf(1))
             // Safari tells whole seconds, Chrome milliseconds. Both sides of the limit are far enough for either.
             realDelay(1_100)
             limit = Clock.System.now().toEpochMilliseconds()
             realDelay(1_100)
             put(fresh, byteArrayOf(1))
+            put(bareFresh, byteArrayOf(1))
+            remove("$bareFresh.meta")
             // The bytes came long after the note.
             start(noteOld, "$noteOld.meta", "note", keep = true).run {
                 write(0, byteArrayOf(1))
@@ -199,7 +212,7 @@ class OpfsFilesTest {
             close()
         }
         val files = tab(now = limit + OpfsFiles.STALE_PARTIAL_MS)
-        assertEquals(setOf("a/note-old", "a/note-old.meta", "b/fresh", "b/fresh.meta"), files.list(OpfsFiles.PARTIALS).keys)
+        assertEquals(setOf("a/note-old", "a/note-old.meta", "b/fresh", "b/fresh.meta", "c/bare-fresh"), files.list(OpfsFiles.PARTIALS).keys)
         assertTrue(files.exists("final/old"), "a file outside the partials is never swept")
     }
 
@@ -237,6 +250,8 @@ class OpfsFilesTest {
     fun filesTheBrowserClearedAreGoneAndNewOnesCanBeWritten() = runTest {
         val files = tab()
         files.put("a/p", byteArrayOf(1))
+        // A close does not wait, and Chrome refuses to remove a folder with an open file. This answer comes after it.
+        assertTrue(files.exists("a/p"))
         clearSite(folder).await<JsAny?>()
         assertNull(files.read("a/p"))
         assertFalse(files.exists("a/p"))
@@ -290,6 +305,8 @@ private fun sleep(ms: Int): Promise<JsAny?> = js("new Promise((resolve) => setTi
 
 private fun freezePage(): Unit = js("{ document.dispatchEvent(new Event('freeze')); }")
 
+private fun wakePage(): Unit = js("{ document.dispatchEvent(new Event('resume')); }")
+
 private fun dataUrl(source: String): String = js("'data:text/javascript,' + encodeURIComponent(source)")
 
 private fun blobUrl(source: String): String = js("URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))")
@@ -305,4 +322,4 @@ private fun stealLock(name: String): Promise<JsAny?> = js(
 private fun giveLockBack(): Unit = js("{ globalThis.lockDone(); }")
 
 private fun clearSite(folder: String): Promise<JsAny?> =
-    js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null)")
+    js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, (e) => { throw new Error('clearing failed, ' + e.name); })")

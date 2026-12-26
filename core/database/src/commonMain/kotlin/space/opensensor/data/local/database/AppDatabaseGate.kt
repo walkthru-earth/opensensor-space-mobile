@@ -11,16 +11,15 @@ import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.ioDispatcher
 
 /**
- * The [DatabaseGate] of [database], whose file is at [path]. Room opens the same instance again after a
+ * The [DatabaseGate] of [database]. Room opens the same instance again after a
  * failure, so every DAO taken from it works once a later try succeeds. [prepare] runs before each try.
- * [freeBytes] is what the volume has left. [alsoFails] names other errors that mean the rows are not ready,
+ * [problemOf] names a failure for the screen. [alsoFails] names other errors that mean the rows are not ready,
  * and [alsoOpens] tries again what threw one, so an open never claims more than the app can use. It runs
  * while the gate is closed, so it must not go through the gate.
  */
-fun databaseGate(
+internal fun databaseGate(
     database: AppDatabase,
-    path: String,
-    freeBytes: () -> Long,
+    problemOf: suspend (Throwable) -> DatabaseProblem,
     log: (String) -> Unit,
     prepare: () -> Unit = {},
     alsoFails: (Throwable) -> Boolean = { false },
@@ -31,7 +30,7 @@ fun databaseGate(
         database.readOnce(wholeFile)
         alsoOpens()
     },
-    problemOf = { e -> withContext(ioDispatcher) { problemOf(e, path, freeBytes) } },
+    problemOf = { e -> withContext(ioDispatcher) { problemOf(e) } },
     failureOf = { failureOf(it, alsoFails) },
     log = log,
 )
@@ -58,12 +57,12 @@ private suspend fun AppDatabase.readOnce(wholeFile: Boolean) = useReaderConnecti
 
 /**
  * A full disk by SQLite's own code, or by a volume with less than [NEARLY_FULL_BYTES] left when nothing
- * found damage. The code is only in the message. A newer file is recognised by its stored version.
+ * found damage. The code is only in the message. A newer file is recognised by its [storedVersion].
  */
-internal suspend fun problemOf(e: Throwable, path: String, freeBytes: () -> Long): DatabaseProblem {
+internal fun problemOf(e: Throwable, storedVersion: Int?, freeBytes: () -> Long): DatabaseProblem {
     val codes = sqliteCodes(e)
     return when {
-        (storedVersion(path) ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
+        (storedVersion ?: 0) > AppDatabase.VERSION -> DatabaseProblem.NEWER_VERSION
         causes(e).any { it is DatabaseDamagedException } -> DatabaseProblem.OTHER
         SQLITE_FULL in codes -> DatabaseProblem.STORAGE_FULL
         codes.none { it in DAMAGED } && freeBytes() < NEARLY_FULL_BYTES -> DatabaseProblem.STORAGE_FULL
@@ -93,7 +92,7 @@ fun isDiskFull(e: Throwable): Boolean {
     return causes(e).any { "ENOSPC" in it.message.orEmpty() || "No space left on device" in it.message.orEmpty() }
 }
 
-private fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it.cause }.take(CAUSES)
+internal fun causes(e: Throwable): Sequence<Throwable> = generateSequence(e) { it.cause }.take(CAUSES)
 
 /** The primary SQLite codes in the messages of [e] and its causes. */
 private fun sqliteCodes(e: Throwable): List<Int> =

@@ -50,6 +50,8 @@ class DatabaseProblemTest {
         for ((problem, title) in listOf(
             DatabaseProblem.STORAGE_FULL to "This phone is full",
             DatabaseProblem.NEWER_VERSION to "Update the app",
+            DatabaseProblem.STORAGE_REFUSED to "This browser keeps no data",
+            DatabaseProblem.NOT_LOADED to "The app did not load fully",
             DatabaseProblem.OTHER to "Your saved sensors did not open",
         )) {
             render {

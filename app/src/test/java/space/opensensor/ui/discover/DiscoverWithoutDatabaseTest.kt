@@ -30,6 +30,7 @@ import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.GatedDaos
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
