@@ -279,12 +279,13 @@ The rules for a new screen or component.
    `LabelMaxLines` (2), because a 48 dp target is a minimum height and the control grows for a second
    line. A word wider than its line even at the floor keeps shrinking until it fits whole, down to
    `MinFraction` (50 percent). Only past that does the label draw on one line at 50 percent with an
-   ellipsis. Its semantics keep the full text, so screen readers read all of it. The options of a
+   ellipsis. The frame that finds this out draws no text, so no frame shows the word split. Its semantics keep the full text, so screen readers read all of it. The options of a
    `SegmentedChoice` share one size, down to 75 percent of the user's size and never below that floor.
    Past it they stand one above the other in the full size. A hyphen between two
    letters or digits (OS-7500, Wi-Fi) joins one word, so no line ends on it. Body text and info sheet
    paragraphs use `BodyText`, which keeps the user's full size and shrinks only when one word is wider
-   than the line, down to the same 50 percent. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
+   than the line, down to the same 50 percent. A sentence that ticks passes `sentence = true` to
+   `TickingText`. A file name is one long word, so Files draws it at full size with an ellipsis. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
    (`EyebrowMaxLines = 2`, `StatLabelMaxLines = 3`, `StatValueMaxLines = 2`, `TickingMaxLines = 2`).
    `SectionCard`
    and `StatLine` weight their primary text and cap value width so trailing buttons and values stay

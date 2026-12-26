@@ -187,7 +187,7 @@ directory. `:app` also adds that directory to its unit-test resources.
 ### Gates
 
 The root build registers `verify`, `verifyIos` and `verifyWeb` and lists only the `:app` tasks (`lintDebug`,
-`assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`) and the
+`assembleDebug`, `testDebugUnitTest`, `checkNoDemoShipped`, `checkNoCellsFeedShipped`, `checkBundledFilesShipped`) and the
 `build-logic` tests. `checkLibraryNotices` joins from each app module. Each convention plugin adds its own module's test tasks
 (`build-logic/src/main/kotlin/Gates.kt`), so a new module is gated as soon as it applies a
 convention. On a Mac with an iOS SDK `verify` also runs `verifyIos`. Set `-Popensensor.skipIos=true` to skip

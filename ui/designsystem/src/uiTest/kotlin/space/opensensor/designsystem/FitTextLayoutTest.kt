@@ -1,23 +1,34 @@
 package space.opensensor.designsystem
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -30,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import space.opensensor.data.ble.TransportKind
 import space.opensensor.uitest.awaitContent
 import space.opensensor.uitest.render
 import space.opensensor.uitest.renderTests
@@ -298,5 +310,65 @@ class FitTextLayoutTest {
         assertEquals(1, layout.lineCount, "one line, never split across two")
         assertTrue(layout.hasVisualOverflow, "cut, so it ends in an ellipsis")
         onNode(hasText("Synchronisation"), useUnmergedTree = true).assert(hasText("Synchronisation"))
+    }
+
+    @Test
+    fun noFrameShowsACutWordOnTwoLines() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, 1f)) {
+                Box(Modifier.size(24.dp, 40.dp).background(Color.White).testTag("box")) {
+                    FitText("Synchronisation", style = TextStyle(fontSize = 14.sp, color = Color.Black))
+                }
+            }
+        }
+        val rowsOfInk = (0..5).map {
+            val pixels = onNodeWithTag("box").captureToImage().toPixelMap()
+            val inked = (0 until pixels.height).filter { y -> (0 until pixels.width).any { x -> pixels[x, y].luminance() < 0.5f } }
+            mainClock.advanceTimeByFrame()
+            if (inked.isEmpty()) 0 else inked.last() - inked.first() + 1
+        }
+        assertTrue(rowsOfInk.last() > 0, "the cut line is drawn, $rowsOfInk")
+        // The ink of one line is lower than its font size, 14 px here. Two lines are taller.
+        assertTrue(rowsOfInk.all { it <= 14 }, "a frame shows two lines, $rowsOfInk")
+    }
+
+    @Test
+    fun aTickingSentenceKeepsTheUsersFullSize() = renderTests {
+        val line = "Fair, PM2.5 mass concentration 20.5 on 15 Sep, synced 10 h ago"
+        for (scale in listOf(1f, 2f)) {
+            render {
+                setContent { Scene(Setup(scale, 280.dp, arabic = false)) { TickingText({ line }, style = TextStyle(fontSize = 12.sp), sentence = true) } }
+                awaitContent()
+                val layout = layoutOf(line)
+                assertEquals(12f * 2f * scale, layout.fontPx(), 0.5f, "scale $scale")
+                assertFalse(layout.hasVisualOverflow, "the whole line shows at scale $scale")
+            }
+        }
+    }
+
+    /** The Files bar at a large font put its count in a column a few letters wide beside the chip. */
+    @Test
+    fun theSubtitleOfASensorPageKeepsItsWordsWhole() = renderTests {
+        val count = "4 in the archive, 1.0 megabytes"
+        render {
+            setContent {
+                Scene(Setup(2f, 360.dp, arabic = false)) {
+                    ThingTopBar(
+                        title = { Text("Files") },
+                        onBack = {},
+                        backLabel = "Back",
+                        transport = TransportKind.FAKE,
+                        subtitle = { Text(count, style = MaterialTheme.typography.labelSmall) },
+                        actions = { repeat(2) { IconButton(onClick = {}) { Icon(AppIcons.MoreVert, contentDescription = null) } } },
+                    )
+                }
+            }
+            awaitContent()
+            val layout = layoutOf(count)
+            for (line in 0 until layout.lineCount - 1) {
+                assertEquals(' ', count[layout.getLineEnd(line) - 1], "line $line of ${layout.lineCount} ends inside a word")
+            }
+        }
     }
 }

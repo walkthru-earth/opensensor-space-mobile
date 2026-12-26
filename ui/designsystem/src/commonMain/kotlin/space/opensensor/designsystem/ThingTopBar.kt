@@ -2,7 +2,7 @@ package space.opensensor.designsystem
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,7 +27,7 @@ import space.opensensor.designsystem.resources.transport_lan
 /**
  * The top bar of a Thing page (Station, Files, the file inspector, Device settings and Debug).
  * [title] is the page heading, [transport] shows as a [TransportChip] at the start of the subtitle row
- * when set, and [subtitle] follows it. [onBack] null leaves out the back arrow.
+ * when set, and [subtitle] follows it, on a line of its own when both do not fit. [onBack] null leaves out the back arrow.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +52,8 @@ fun ThingTopBar(
             Column {
                 title()
                 if (transport != null || subtitle != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // At a large font the subtitle goes under the chip, not into a column a few letters wide.
+                    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TransportChip(transport)
                         subtitle?.invoke(this)
                     }

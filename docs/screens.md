@@ -740,7 +740,7 @@ the Smart Sync trace card from `IosSyncDiagnostics`, and reads the config on req
 ## The transport chip
 
 Today, History, Files, the file inspector, Device and Debug share one top bar, `ThingTopBar` in
-`:ui:designsystem`, with one container colour on both phones. Its subtitle row starts with
+`:ui:designsystem`, with one container colour on both phones. Its subtitle row wraps at a large font and starts with
 `TransportChip`, **Bluetooth** or **Wi-Fi LAN**, from Detailed on Today, History, Files and Device and always
 on Debug. Simple never names the pipe. On Android the single source is
 `DeviceFacade.activeTransport` (re-evaluated on every session swap *and* connection state change,

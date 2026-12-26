@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -236,16 +237,19 @@ fun FitText(
     val merged = LocalTextStyle.current.merge(style)
     val oneScale = MaterialTheme.typography.oneScaleSize(merged)
     val cut = remember(text, maxLines) { OneLineCut() }
+    val composedAsCut = cut.active
     val autoSize = remember(merged.fontSize, oneScale, cut) { WordSafeAutoSize(merged.fontSize, oneScale, singleLine = true, cut = cut) }
     Text(
         text,
-        modifier = modifier,
+        // The cut is found during layout and the one line comes with the next frame. This frame would
+        // show the word split across two lines, so it draws no text (#154).
+        modifier = modifier.drawWithContent { if (composedAsCut || !cut.active) drawContent() },
         color = color,
         autoSize = autoSize,
         fontWeight = fontWeight,
         fontFamily = fontFamily,
         textAlign = textAlign,
-        maxLines = if (cut.active) 1 else maxLines,
+        maxLines = if (composedAsCut) 1 else maxLines,
         overflow = TextOverflow.Ellipsis,
         style = merged.wordSafe(heading = true),
     )

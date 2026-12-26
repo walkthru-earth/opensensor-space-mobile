@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.LocalReduceMotion
 import space.opensensor.designsystem.listSeparator
@@ -393,7 +394,8 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
         Column(Modifier.weight(0.9f)) {
             FitText(p.shownLabel(), style = MaterialTheme.typography.bodyLarge)
             FitText(unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (stepName != null) FitText(stepName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A step name can be a sentence, so it wraps at the user's full size.
+            if (stepName != null) BodyText(stepName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
         Canvas(Modifier.weight(1.3f).height(24.dp)) {

@@ -78,7 +78,8 @@ fun FileChartCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    // The title wraps at a large font, the info button keeps its size.
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
                     InfoButton(InfoContent(title, stringResource(R.string.info_file_chart_body)))
                 }
                 if (state != null) {

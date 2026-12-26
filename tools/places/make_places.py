@@ -12,7 +12,7 @@ GeoNames (https://www.geonames.org) publishes cities15000, every populated place
 people or more, under CC BY 4.0. The map info credits it. This script keeps only what the search
 needs and writes one gzip file to
 
-    ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz
+    ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip
 
 One UTF-8 line per place, tab separated, sorted by population from largest (ties by GeoNames id)
 
@@ -42,7 +42,7 @@ import zipfile
 from pathlib import Path
 
 SOURCE = "https://download.geonames.org/export/dump/cities15000.zip"
-OUT = Path(__file__).resolve().parents[2] / "ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz"
+OUT = Path(__file__).resolve().parents[2] / "ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip"
 
 # Reviewed Arabic names by GeoNames id, the large cities and the main Ghana cities.
 CURATED_ARABIC: dict[int, str] = {

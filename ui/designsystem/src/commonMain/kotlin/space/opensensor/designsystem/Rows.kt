@@ -196,7 +196,8 @@ fun rememberNowMillis(periodMs: Long = 1000): Long {
  * A leaf text that re-renders with the current time at 1 Hz visually, while quantising its
  * accessibility [contentDescription] to 10 second steps so TalkBack and VoiceOver are not
  * interrupted every second. [spokenText] is what a screen reader gets when it differs from the
- * shown text, such as a unit without its word joiner.
+ * shown text, such as a unit without its word joiner. A [sentence] is [BodyText], which keeps the
+ * user's full size and wraps as long as it needs. Anything else is a label of at most [maxLines] lines.
  */
 @Composable
 fun TickingText(
@@ -205,11 +206,16 @@ fun TickingText(
     style: TextStyle = MaterialTheme.typography.labelSmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = TypographyLimits.TickingMaxLines,
+    sentence: Boolean = false,
     spokenText: (nowMs: Long) -> String = text,
 ) {
     val now = rememberNowMillis()
     val anchor = remember { now }
     val spoken = spokenText(quantiseSpokenMillis(now, anchor))
+    if (sentence) {
+        BodyText(text(now), modifier = modifier.semantics { contentDescription = spoken }, style = style, color = color)
+        return
+    }
     // FitText reruns its size search on every tick because the text changes. That is a few layouts
     // a second on one short leaf, and the size only moves when the digits change width.
     FitText(

@@ -26,9 +26,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.designsystem.rememberBrandTypography
+import space.opensensor.model.LocalizedText
+import space.opensensor.model.Scale
+import space.opensensor.model.ScaleStep
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellStat
 import space.opensensor.publicfeed.FeedProperty
+import space.opensensor.publicfeed.StepScale
 import space.opensensor.uitest.awaitContent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,6 +99,36 @@ class PeekFontScaleTest {
     fun theChartTitleIsNotCut() = runComposeUiTest {
         atLargeFont { ChartTitle(pm25, discoverStrings(), DiscoverUiState()) }
         assertWhole("µg/m³")
+    }
+
+    @Test
+    fun theTitleOfAnAreaKeepsEveryPartOnOneLine() = runComposeUiTest {
+        var strings: DiscoverStrings? = null
+        atLargeFont { ChartTitle(pm25, discoverStrings().also { strings = it }, DiscoverUiState(), trailing = "min 26.1  max 26.1") }
+        val window = "${strings!!.avg}  ${windowLabel(DiscoverUiState().window, strings!!)}"
+        for (part in listOf("µg/m³", window, "min 26.1  max 26.1")) {
+            val layout = layoutOf(part)
+            assertEquals(1, layout.lineCount, "$part is on one line")
+            assertFalse(layout.isLineEllipsized(0), "$part is ellipsized")
+        }
+        val boxes = listOf("µg/m³", window, "min 26.1  max 26.1").map { onNode(hasText(it, substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+        for (i in boxes.indices) for (j in 0 until i) assertFalse(boxes[i].overlaps(boxes[j]), "${boxes[i]} and ${boxes[j]}")
+    }
+
+    /** The step name under a measurement is a sentence. It wraps at the user's size, a label would shrink it to a third. */
+    @Test
+    fun aStepNameKeepsTheUsersFullSize() = runComposeUiTest {
+        val name = "Within interim target 3 of the World Health Organization"
+        val step = ScaleStep(null, LocalizedText(mapOf("en" to name)), "3A7CA5")
+        val steps = checkNotNull(StepScale.of("pm25", Scale("long-name", "https://example.org/scale", listOf(step), unit = "ug/m3", period = "P1D")))
+        val range = MetricRange(pm25, 26.1, min = null, max = null, domain = ChartDomain(0.0, 37.5), color = 0xFF3366CC.toInt(), steps = steps, step = 0)
+        var size = 0f
+        atLargeFont {
+            size = MaterialTheme.typography.bodySmall.fontSize.value
+            RangeRow(range, discoverStrings(), onClick = {})
+        }
+        assertEquals(size, layoutOf(name).layoutInput.style.fontSize.value, 0.01f)
+        assertWraps(name)
     }
 
     @Test

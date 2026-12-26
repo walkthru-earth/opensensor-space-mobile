@@ -24,12 +24,12 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7 and 12 | not run |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
-| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7, 12 and 13 | not run |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-26, see note 13 | not run |
+| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `40de8d37`, daily files of the demo sensor, see note 13 | not run |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `40de8d37`, see notes 11 and 13 | not run |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
-| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
+| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
 | Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-10-10 `bed79491` |
@@ -93,6 +93,20 @@ of a commit is the proof for that commit.
     phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
     where every new language replaces the activity, the question before upload (host test only), a real board's
     files, and an iPhone.
+13. OnePlus run of the open checks, 2026-12-26, debug builds of `40de8d37` and of the fixes on top of it, Android 16.
+    **Rotation** ([#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389)). A first start of
+    Discover in portrait and in landscape fits its region between the controls. Turning the running app both ways keeps
+    the centre and the zoom, also after a pan by swipe, in split screen and at a simulated 320 by 568 dp. A turn in the
+    first 1.8 s after launch fits again. **Large text**
+    ([#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154)). At font scale 2.0 in English and
+    Arabic the Station page, History, Files, Settings and Discover were walked with the **demo sensor**, and a screen
+    recording was read frame by frame. The run found, and the same day fixed, a place search with no places on
+    Android, notices that took 20 s to open, text a few letters wide in the Files bar and in the title of an area, a
+    file name and a day line far below the chosen size, particle counts that touch, and a demo sensor that lost the
+    country of a saved area. After the fixes Accra is found in English and Arabic and the notices open in about 3 s.
+    **Demo sensor.** Live readings, sync, Device settings with no Cloud upload card, History in light and dark, the map
+    credits, a tapped area with its country, and Share daily files, where a second file of a synced day added its rows
+    to that day. Not checked are pinch, a real board's files, Near me, TalkBack and an iPhone.
 
 ## USB cable, bench run on a Mac
 
@@ -152,12 +166,13 @@ The steps for the owner are in
 - [#98](https://github.com/walkthru-earth/opensensor-space-mobile/issues/98), memory of the file inspector
   and of a History rebuild on a 2 GB phone, and READ windows on a weak link.
 - [#114](https://github.com/walkthru-earth/opensensor-space-mobile/issues/114), the screen reader walk.
-- [#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154), large text on Android.
+- [#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154), large text on an iPhone. Android ran on
+  2026-12-26 (note 13).
 - [#264](https://github.com/walkthru-earth/opensensor-space-mobile/issues/264), the phone's res 8
   cell sent to a board.
 - [#300](https://github.com/walkthru-earth/opensensor-space-mobile/issues/300), Wi-Fi speed on an iPhone.
 - [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389), the first fit of the
-  Discover map on a small phone in landscape and after a rotation.
+  Discover map in landscape and after a rotation, on an iPhone. Android ran on 2026-12-26 (note 13).
 - [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228), the phone as a
   Thing, blocked.
 
@@ -244,7 +259,7 @@ the concern docs can replace what it says.
   in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began
   (`HandMoves`, tests in `MapFitTest`). Fits and insets are ordered engine commands, so the camera padding
   workaround of [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389) is gone. Its landscape
-  and rotation check on a small phone stays open. The local release APK is 43,904,438 bytes, and the release of main
+  and rotation check ran on Android (note 13) and stays open on an iPhone. The local release APK is 43,904,438 bytes, and the release of main
   before it 35,947,425. The map ran on the OnePlus 7 Pro on 2026-12-26 (note 11), no iPhone run.
 - 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
   `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat

@@ -48,7 +48,7 @@ Uber H3 core library.
 
 Bundled map data.
 
-  Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz.
+  Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip.
   GeoNames cities15000, (c) GeoNames, https://www.geonames.org, downloaded from
   https://download.geonames.org/export/dump/. Licensed under Creative Commons
   Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.

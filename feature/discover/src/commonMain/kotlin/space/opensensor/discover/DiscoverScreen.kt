@@ -786,13 +786,19 @@ internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, m
     }
 }
 
-/** Label, unit and window over a chart, with an optional [trailing] note. */
+/**
+ * Label, unit and window over a chart, with an optional [trailing] note at the end of the line. A part
+ * with no room beside the others goes to a line of its own, so none is squeezed at large text.
+ */
 @Composable
 internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
     // One heading for the chart below, read as label, unit, window and the trailing note.
-    Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom) {
+    FlowRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.Bottom,
+    ) {
         FitText("${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.width(8.dp))
         Text(
             "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
             style = MaterialTheme.typography.labelMedium,
