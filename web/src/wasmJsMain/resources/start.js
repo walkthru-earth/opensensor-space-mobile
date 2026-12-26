@@ -43,6 +43,11 @@
   // The folder of this build. The page is the only file outside it.
   var files = new URL('.', document.currentScript.src).href;
   var page = document.documentElement;
+  // The theme chosen in Settings, which PageTheme.kt keeps here. A browser that refuses storage follows the system.
+  try {
+    var theme = localStorage.getItem('opensensor.theme');
+    if (theme === 'dark' || theme === 'light') page.dataset.theme = theme;
+  } catch (e) {}
   var start = document.getElementById('start');
   var text = document.getElementById('start-text');
   var reload = document.getElementById('start-reload');

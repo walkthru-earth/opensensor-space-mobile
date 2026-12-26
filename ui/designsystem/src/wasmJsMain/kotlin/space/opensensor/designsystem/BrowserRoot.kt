@@ -14,10 +14,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.FontResource
@@ -30,7 +32,8 @@ import space.opensensor.designsystem.resources.quicksand
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The longest wait for a font that neither arrives nor fails. The page then opens in the engine's own Latin face.
+ * The longest wait for a font that neither arrives nor fails. The page then opens without it, in the engine's own Latin
+ * face, and takes it when it arrives.
  * It starts once the app runs. `start.js` asks for the fonts before the app's files, which are 20 times larger, so on a
  * slow connection they are here by then.
  */
@@ -57,21 +60,27 @@ internal fun BrowserRoot(quicksand: FontResource, cairo: FontResource, content: 
     val latin by rememberUpdatedState(latinDrawn)
     val arabic by rememberUpdatedState(arabicDrawn)
     val resolver = LocalFontFamilyResolver.current
+    // The resolver of the text on the page, which knows the face for letters another one lacks.
+    var faces by remember(resolver) { mutableStateOf(resolver) }
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(resolver) {
-        withTimeoutOrNull(FONT_WAIT) {
-            // Each font on its own, so one that fails never holds back the other or the page.
-            launch { if (fontBytes(quicksand) != null) snapshotFlow { latin }.first { it } }
+        // Each font on its own, so one that fails never holds back the other or the page, and a late one still counts.
+        val fonts = listOf(
+            launch { if (fontBytes(quicksand) != null) snapshotFlow { latin }.first { it } },
             launch {
                 val bytes = fontBytes(cairo) ?: return@launch
-                resolver.preload(FontFamily(Font("Cairo", bytes)))
+                // Text on the page keeps its empty boxes in the resolver it was drawn with, so a late Cairo gets a new one.
+                val target = if (ready) createFontFamilyResolver() else resolver
+                target.preload(FontFamily(Font("Cairo", bytes)))
+                faces = target
                 snapshotFlow { arabic }.first { it }
-            }
-        }
+            },
+        )
+        withTimeoutOrNull(FONT_WAIT) { fonts.joinAll() }
         ready = true
     }
     val direction = if (preferredLanguage() == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
-    if (ready) CompositionLocalProvider(LocalLayoutDirection provides direction, content)
+    if (ready) CompositionLocalProvider(LocalLayoutDirection provides direction, LocalFontFamilyResolver provides faces, content = content)
 }
 
 /** The file of [font], or null when it did not arrive. The browser's own errors are no [Exception]. */

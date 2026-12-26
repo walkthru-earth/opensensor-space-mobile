@@ -23,7 +23,7 @@ class Migration7To8Test {
     @AfterTest
     fun cleanUp() = deleteTempDir(dir)
 
-    private fun <T> raw(block: (SQLiteConnection) -> T): T {
+    private suspend fun <T> raw(block: suspend (SQLiteConnection) -> T): T {
         val connection = BundledSQLiteDriver().open(path)
         try {
             return block(connection)
@@ -63,7 +63,7 @@ class Migration7To8Test {
         execSQL("INSERT INTO sensor_installation $columns VALUES ('a', 'thing-a', 'dev', 'Plantower', 'PMS5003T', 'new-serial', NULL, 200, NULL, 'manual')")
     }
 
-    private fun writeVersion7() = raw { c ->
+    private suspend fun writeVersion7() = raw { c ->
         V7_SCHEMA.forEach { c.execSQL(it) }
         c.device("a", PLAINTEXT, 47390)
         c.device("b", CIPHERTEXT, 47391)
@@ -125,7 +125,7 @@ class Migration7To8Test {
 
     /** The bundled SQLite may start with this setting on, so the byte test above cannot show that the step sets it. */
     @Test
-    fun theStepTurnsOnOverwritingOfFreedBytes() {
+    fun theStepTurnsOnOverwritingOfFreedBytes() = runTest {
         writeVersion7()
 
         val setting = raw { c ->
@@ -149,7 +149,7 @@ class Migration7To8Test {
     }
 
     /** The file as version [version] left it, from the version 1 tables and the steps after them. */
-    private fun writeVersion(version: Int) = raw { c ->
+    private suspend fun writeVersion(version: Int) = raw { c ->
         ThingSourceMigrationTest.V2_SCHEMA.filter { version >= 2 || "list_cursor" !in it }.forEach { c.execSQL(it) }
         c.device("a", PLAINTEXT, 47390)
         c.device("b", CIPHERTEXT, 47391)
@@ -181,6 +181,26 @@ class Migration7To8Test {
                 assertEquals(CURRENT, c.version())
             }
         }
+    }
+
+    /** The step to version 7 runs first. The one to 8 then fails, which takes the first one back too. */
+    @Test
+    fun aStepThatFailsLeavesTheFileAsItWasAndTheNextStartFinishes() = runTest {
+        writeVersion(6)
+        raw { it.execSQL("CREATE TRIGGER stop BEFORE UPDATE ON known_device BEGIN SELECT RAISE(ABORT, 'stopped here'); END") }
+        suspend fun everything() = raw { c -> (TABLES + "sqlite_master").associateWith { c.rows(it) } }
+        val before = everything()
+
+        assertFails { openOnce() }
+
+        assertEquals(6L, raw { it.version() })
+        assertEquals(before, everything())
+
+        // The same file opens without the trigger, so nothing else had stopped it.
+        raw { it.execSQL("DROP TRIGGER stop") }
+        openOnce()
+        assertEquals(CURRENT, raw { it.version() })
+        assertEquals(before["sensor_installation"], everything()["sensor_installation"])
     }
 
     /** No fallback wipes the tables, so a version with no step to the current one fails and keeps its rows. */

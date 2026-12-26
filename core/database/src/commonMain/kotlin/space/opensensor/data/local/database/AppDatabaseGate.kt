@@ -1,6 +1,6 @@
 package space.opensensor.data.local.database
 
-import androidx.room.useReaderConnection
+import androidx.room3.useReaderConnection
 import androidx.sqlite.SQLiteException
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY

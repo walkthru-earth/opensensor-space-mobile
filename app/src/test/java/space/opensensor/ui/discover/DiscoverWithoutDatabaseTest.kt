@@ -2,7 +2,7 @@ package space.opensensor.ui.discover
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
+import androidx.room3.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

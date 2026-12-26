@@ -1,7 +1,7 @@
 package space.opensensor.data.local.database
 
 import android.content.Context
-import androidx.room.Room
+import androidx.room3.Room
 import space.opensensor.storage.DatabaseGate
 
 /** The app's database file in the Android databases directory, the same `opensensor.db` every build used. */

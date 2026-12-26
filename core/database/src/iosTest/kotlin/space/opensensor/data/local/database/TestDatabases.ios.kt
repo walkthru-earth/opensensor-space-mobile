@@ -1,11 +1,12 @@
 package space.opensensor.data.local.database
 
-import androidx.room.Room
+import androidx.room3.Room
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 import platform.Foundation.create
@@ -37,4 +38,11 @@ actual fun deleteTempDir(dir: String) {
 actual fun writeFile(path: String, bytes: ByteArray) {
     val data = if (bytes.isEmpty()) NSData() else bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
     check(data.writeToFile(path, atomically = false))
+}
+
+/** `build.gradle.kts` passes the folder as `SIMCTL_CHILD_DATABASE_FIXTURE_ROOT`. simctl strips the prefix. */
+actual fun fixtureBytes(path: String): ByteArray {
+    val root = NSProcessInfo.processInfo.environment["DATABASE_FIXTURE_ROOT"] as? String
+        ?: error("DATABASE_FIXTURE_ROOT is not set: run through ./gradlew :core:database:iosSimulatorArm64Test")
+    return fileBytes("$root/$path")
 }

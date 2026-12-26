@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -144,15 +145,46 @@ class BrowserRootTest {
         try {
             render {
                 var shown = false
-                val start = TimeSource.Monotonic.markNow()
                 setContent {
                     BrowserRoot(FontResource("font:stuck", setOf(ResourceItem(emptySet(), "composeResources/none/font/stuck.ttf", -1, -1))), Res.font.cairo) { shown = true }
                 }
-                while (!shown && start.elapsedNow() < 8.seconds) {
-                    withContext(Dispatchers.Default) { delay(20) }
-                    waitForIdle()
+                assertTrue(soon { shown }, "nothing shown")
+            }
+        } finally {
+            answerAgain()
+        }
+    }
+
+    private suspend fun ComposeUiTest.soon(condition: () -> Boolean): Boolean {
+        val start = TimeSource.Monotonic.markNow()
+        while (!condition()) {
+            if (start.elapsedNow() > 8.seconds) return false
+            withContext(Dispatchers.Default) { delay(20) }
+            waitForIdle()
+        }
+        return true
+    }
+
+    /** An Arabic place name in an English screen that opened before Cairo was there. */
+    @OptIn(InternalResourceApi::class)
+    @Test
+    fun aLateCairoStillGivesItsLetters() = renderTests {
+        neverAnswerFor("late.ttf")
+        try {
+            render {
+                var kept = 0
+                setContent {
+                    BrowserRoot(Res.font.quicksand, FontResource("font:late", setOf(ResourceItem(emptySet(), "composeResources/none/font/late.ttf", -1, -1)))) {
+                        remember { kept++ }
+                        Letters()
+                    }
                 }
-                assertTrue(shown, "nothing shown after ${start.elapsedNow()}")
+                // Not awaitUntil, which waits for every file.
+                assertTrue(soon { onAllNodesWithTag("ج").fetchSemanticsNodes().isNotEmpty() }, "nothing shown")
+                assertContentEquals(pixels("ج"), pixels("س"), "the test needs a page without Arabic letters")
+                answerWith("space.opensensor.designsystem.resources/font/cairo.ttf")
+                assertTrue(soon { !pixels("ج").contentEquals(pixels("س")) }, "both letters are still the same box")
+                assertEquals(1, kept, "the screen keeps its state")
             }
         } finally {
             answerAgain()
@@ -177,8 +209,13 @@ class BrowserRootTest {
 private fun neverAnswerFor(file: String): Unit = js(
     """{
     window.realFetch = window.fetch;
-    window.fetch = (url, options) => String(url).endsWith(file) ? new Promise(() => {}) : window.realFetch.call(window, url, options);
+    window.unanswered = [];
+    window.fetch = (url, options) => String(url).endsWith(file)
+        ? new Promise((resolve) => { window.unanswered.push(resolve); })
+        : window.realFetch.call(window, url, options);
     }""",
 )
+
+private fun answerWith(file: String): Unit = js("{ for (const resolve of window.unanswered) resolve(window.realFetch.call(window, 'composeResources/' + file)); }")
 
 private fun answerAgain(): Unit = js("{ window.fetch = window.realFetch; delete window.realFetch; }")
