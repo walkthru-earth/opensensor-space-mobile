@@ -18,9 +18,9 @@ name: verify
 on:
   push:
     branches: [main]
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   pull_request:
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   workflow_dispatch:
 
 permissions:

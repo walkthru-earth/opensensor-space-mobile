@@ -13,9 +13,9 @@ import space.opensensor.settings.resources.settings_privacy_copy
 import space.opensensor.settings.resources.settings_privacy_draft
 import space.opensensor.settings.resources.settings_privacy_policy
 
-/** Where *Privacy policy* under Settings, *About and help* leads, the same on both phones. */
+/** Where *Privacy policy* under Settings, *About and help* leads, the same on both phones. The web app has a text of its own ([SettingsCopy.policyFile]). */
 sealed interface PrivacyPolicy {
-    /** Not published yet. The app shows the bundled draft, `files/privacy/privacy-policy.md`. */
+    /** Not published yet. The app shows the bundled draft. */
     data object Bundled : PrivacyPolicy
 
     /** Published at [url], which opens in the browser, or as the bundled text when no app opens it. */
@@ -54,7 +54,7 @@ private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 @Composable
 internal fun PrivacyPolicySheet(published: Boolean, onDismiss: () -> Unit) {
     val sections by produceState<List<DocumentSection>?>(null) {
-        value = withContext(Dispatchers.Default) { policySections(Res.readBytes("files/privacy/privacy-policy.md").decodeToString()) }
+        value = withContext(Dispatchers.Default) { policySections(Res.readBytes(settingsCopy.policyFile).decodeToString()) }
     }
     DocumentSheet(
         title = stringResource(Res.string.settings_privacy_policy),
