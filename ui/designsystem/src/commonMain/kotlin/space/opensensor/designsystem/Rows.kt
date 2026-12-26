@@ -100,7 +100,7 @@ fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueC
                 value,
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor,
-                modifier = Modifier.widthIn(max = maxValueWidth),
+                modifier = Modifier.widthIn(max = maxValueWidth).readsPlainUnit(value),
                 textAlign = TextAlign.End,
                 maxLines = TypographyLimits.StatValueMaxLines,
             )
@@ -135,6 +135,7 @@ fun SwitchRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BigValue(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    val drawn = drawnUnit(unit)
     Column(modifier.cardSemantics(mergeDescendants = true)) {
         Eyebrow(label, uppercase = false)
         FlowRow(
@@ -142,7 +143,7 @@ fun BigValue(label: String, value: String, unit: String, modifier: Modifier = Mo
             verticalArrangement = Arrangement.Bottom,
         ) {
             FitText(value, style = MaterialTheme.typography.displaySmall, modifier = Modifier.alignByBaseline(), maxLines = 1)
-            FitText(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline(), maxLines = 1)
+            FitText(drawn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline().readsPlainUnit(drawn), maxLines = 1)
         }
     }
 }
