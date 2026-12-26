@@ -23,6 +23,7 @@ flowchart TB
     AR[":core:archive<br/>layout, verifier, records, store ports"]
     SY[":core:sync<br/>LinkSession, DeviceSession, SyncEngine, ArchiveCollector, CollectionController"]
     US[":core:usb<br/>serial console port, read only client, SerialCollector"]
+    IM[":core:imports<br/>chosen files and zips, places, ArchiveImporter"]
     HI[":core:history<br/>metrics from board templates, file index, tiers, daily Parquet, calendar windows"]
     TP[":core:templates<br/>served board templates, footer href fetch"]
     DB[":core:database<br/>Room KMP AppDatabase, DAOs, migrations"]
@@ -59,6 +60,7 @@ flowchart TB
   AR --> PQ & PR & ST
   SY --> AR & PR
   US --> SY
+  IM --> SY & HI
   HI --> AR & MO & PQ & PR
   TP --> HI & SY & NT
   DB --> AR & HI & SY
@@ -113,6 +115,10 @@ in `:family:air` fails the gate when a production source under `core/` names an 
 `:core:usb` reads files over a sensor's serial console and hands them to `ArchiveCollector`
 ([transports](transports.md#usb-serial-console)). No app module depends on it yet, since no platform
 opens a serial port.
+
+`:core:imports` takes the files a person chooses, the phone's zip or single recordings, and hands them to
+the same collector ([sync engine](sync-engine.md#files-a-person-chooses)). It sits above `:core:sync` and
+`:core:history`, since it places a file by its footer and rows. No screen uses it yet.
 
 `:core:history` exposes `:core:model`, `:core:parquet`, `:core:protocol` and `:core:archive` as `api`.
 Its production code depends on neither `:core:sync` nor `:core:net`. It takes the writer gates as

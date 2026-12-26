@@ -111,8 +111,36 @@ it, and `SyncEngine.storeWhole` the same name check, tombstone check, writer lea
 The bytes are checked in memory for size, CRC-32 and `PAR1` first. Bad bytes never touch a partial that
 Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. They
 take the place of such a partial, so both free space checks count a file without its partial, while the
-progress total counts it whole. The listing never counts as whole, so it forgets no record. `:core:usb`
-is its only caller ([transports](transports.md#usb-serial-console)).
+progress total counts it whole. The listing never counts as whole, so it forgets no record. Its
+callers are `:core:usb` ([transports](transports.md#usb-serial-console)) and `:core:imports`.
+
+### Files a person chooses
+
+`ArchiveImporter` in `:core:imports` takes any number of chosen files at once, the archive zip of the phone
+(`ArchiveExport`), single recordings, or a folder of them. It reads each one through `ImportSource`, in slices, first
+finds every recording and its place, then compares and stores them per sensor through `collectWhole` with
+`sourceDevice = "import"`. Every file ends in one list of `ImportResult`, added, already here, or not added with a
+`NotAddedReason`. What the operating system adds (`__MACOSX`, `.DS_Store`) is passed over without a word.
+
+- **What a file is** is read from its first bytes, never from its extension.
+- **The zip** (`StoredZip`) must hold stored entries. A compressed or locked one is refused as a whole
+  (`ZIP_COMPRESSED`), and so is the daily export (`DAILY_EXPORT`). The numbers in the zip are not trusted. Every
+  range must lie in the file, no two entries may share a byte, and each entry's own header must agree.
+- **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on.
+- **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
+  row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
+  or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
+  only in the name, so a file under any other name is refused and never placed by a guess. A file whose first
+  row has no time has no place.
+- **The same or another file** is told by size and CRC-32, not by the size alone as for a board. Another file under a taken
+  name is `CONFLICT`, and the stored copy stays.
+- **Before the store** the bytes must match their CRC-32, name the sensor they go under and index. A single file has no
+  CRC-32 from anywhere, so all of its columns are decoded, and the second read must match the first.
+- **Memory.** One recording at a time, at most 16 MiB (`MAX_FILE_BYTES`), and the directory of the zip.
+
+The checks alone took 1.8 ms for each file of 15 KB from a zip in Chrome on a MacBook Air, 2026-12-26
+(`speedOfTheChecks`), with an archive in memory. The browser storage took 17.7 ms for each
+(5.3 s for 300 files, [web](web.md)), so most of an import's time goes there and to the database.
 
 ## Planner (`SyncPlanner`)
 
