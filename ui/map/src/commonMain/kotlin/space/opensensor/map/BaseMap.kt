@@ -137,7 +137,7 @@ fun BaseMap(
                 ClickResult.Consume
             }
         },
-        overlay = {},
+        overlay = { FirstFrameCover(state) },
     )
 }
 

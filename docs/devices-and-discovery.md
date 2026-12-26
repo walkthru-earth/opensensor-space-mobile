@@ -809,6 +809,11 @@ store H3 as strings with a geometry column in one large row group. The phone doe
   covers the map takes `onClick(secondTapGestures = true)`, so a double tap on a cell still zooms. A fit
   that is still pending gives way to a gesture that began since, which the engine names once at its
   start (`HandMoves`).
+- **Opening on Android.** From API 34 the library cuts a hole in the window before the engine's first
+  frame is ready, and an empty hole is black. `FirstFrameCover` draws the background colour of the map's own
+  style over it until the event after the first frame, the next frame or `Idle`. A style that failed has
+  no cover, and touches pass through. The Metal layer of iOS is clear while empty, so iOS has no cover
+  (`mapOpensBlack`).
 - **Fallback.** If a future pin breaks it, wrap MapLibre Native directly behind the same
   composable (`BaseMap` in `:ui:map`).
 - **Cells.** One GeoJSON source built from the loaded rows, with a data-driven fill expression
