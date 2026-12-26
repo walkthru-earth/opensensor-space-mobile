@@ -27,4 +27,12 @@ class PrivacyPolicyTest {
         assertEquals(listOf("Publisher", "End"), sections.map { it.heading })
         assertEquals("• Publisher Acme.", sections[0].body)
     }
+
+    /** The note before the sections has links and speaks of placeholders. The app never shows it. */
+    @Test
+    fun aPolicyIsADraftWhileASectionHasAPlaceholder() {
+        val note = "# Policy\n\nSee [the other policy](other.md). Set the [date].\n\n"
+        assertEquals(true, isDraft("$note## Publisher\n\n- Effective date [date].\n- Publisher Acme.\n"))
+        assertEquals(false, isDraft("$note## Publisher\n\n- Effective date 1 March 2027.\n- Publisher Acme.\n"))
+    }
 }
