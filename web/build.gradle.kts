@@ -73,7 +73,9 @@ checkLibraryNotices(
 
 val tools: Directory = rootProject.layout.projectDirectory.dir("tools")
 
-// The files a static server gets, each build in a folder of its own.
+// The files a static server gets, each build in a folder of its own. OPENSENSOR_WEB_PREVIOUS is the folder of the site
+// that is online, whose build stays (web-publish.yml).
+val previousSite: Provider<String> = providers.environmentVariable("OPENSENSOR_WEB_PREVIOUS").filter { it.isNotBlank() }
 val webSite = tasks.register<Exec>("webSite") {
     group = "build"
     description = "Lays the production files of the web app out for a static server"
@@ -85,6 +87,10 @@ val webSite = tasks.register<Exec>("webSite") {
     inputs.file(script).withPropertyName("script").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(site)
     commandLine("python3", script.asFile, files.get().asFile, site.get().asFile)
+    if (previousSite.isPresent) {
+        inputs.dir(previousSite).withPropertyName("previous").withPathSensitivity(PathSensitivity.RELATIVE)
+        args("--previous", previousSite.get())
+    }
 }
 
 val checkWebBundle = tasks.register<Exec>("checkWebBundle") {
