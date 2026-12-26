@@ -1,15 +1,14 @@
-# opensensor.space web app privacy policy (draft)
+# opensensor.space web app privacy policy
 
-Draft for the owner to approve and have counsel review before the web app goes online. It is apart from the
-[policy of the phone apps](privacy-policy.md), because a browser pairs no sensor and keeps no files. Set the
-effective date on the day the web app goes online. The app leaves out a paragraph that still holds a
+The policy of the web app. It is apart from the [policy of the phone apps](privacy-policy.md), because a browser
+pairs no sensor and keeps no files. The app leaves out a paragraph that still holds a
 placeholder in square brackets. Settings, *About and help*, *Privacy policy* of the web app shows the sections below from a byte copy that
 `BundledPrivacyPolicyTest` keeps equal to this file, so use only paragraphs, `-` lists and bold in them.
 `PolicyHostsTest` compares the hosts with the page and the code.
 
 ## Publisher
 
-- Effective date [date].
+- Effective date 26 December 2026.
 - Publisher walkthru.earth.
 
 ## Summary

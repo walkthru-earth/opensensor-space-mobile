@@ -39,7 +39,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | See why the shell and navigation are shared | [adr/0001-shared-navigation.md](adr/0001-shared-navigation.md) | `feature/shell/` |
 | See the design notes behind the Thing kinds and the metadata-driven app, dated and partly built | [thing plugins](superpowers/specs/2026-10-27-thing-plugins/README.md), [metadata-driven app](superpowers/specs/2026-11-17-metadata-driven-app/README.md) | None |
 | Change the peacock art | [design/peacock](design/peacock/README.md) | `ui/designsystem/` |
-| Read the public privacy policy drafts | [privacy-policy.md](privacy-policy.md), for the web app [privacy-policy-web.md](privacy-policy-web.md) | None |
+| Read the privacy policies | [privacy-policy.md](privacy-policy.md), a draft for the phone apps, and [privacy-policy-web.md](privacy-policy-web.md) for the web app | None |
 | Avoid a mistake that was already made | [lessons-learned.md](lessons-learned.md) | (grouped by the concern above) |
 
 Rules (non-negotiables and AI delegation guidance) live in [`../AGENTS.md`](../AGENTS.md).

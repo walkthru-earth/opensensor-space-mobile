@@ -24,6 +24,7 @@ import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.Wkb
 import space.opensensor.model.BitField
 import space.opensensor.storage.ioDispatcher
+import space.opensensor.storage.letThePageRun
 import space.opensensor.units.formatFixed
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
@@ -130,7 +131,7 @@ object FileInspector {
      * once with [format], with [formatGeometry] in a geometry column, or with [formatBits] in a column
      * the file's template in [templates] gives bit fields.
      */
-    internal fun page(pf: ParquetFile, from: Long, size: Int, templates: FileTemplates = FileTemplates.SERVED, format: (ColumnValues, Int) -> String = ::formatCell): RowPage {
+    internal suspend fun page(pf: ParquetFile, from: Long, size: Int, templates: FileTemplates = FileTemplates.SERVED, format: (ColumnValues, Int) -> String = ::formatCell): RowPage {
         require(size > 0) { "page size must be positive" }
         val total = pf.numRows
         val start = from.coerceIn(0L, maxOf(0L, total - size))
@@ -139,6 +140,7 @@ object FileInspector {
         val geometry = geometryNames(pf)
         val bitfields = bitfields(pf, templates)
         val cells = Array((end - start).toInt()) { arrayOfNulls<String>(leaves.size) }
+        val pauses = Pauses()
         var groupStart = 0L
         pf.metadata.rowGroups.forEachIndexed { g, rg ->
             val groupEnd = groupStart + rg.numRows
@@ -146,6 +148,7 @@ object FileInspector {
             val hi = minOf(end, groupEnd)
             if (lo < hi) {
                 leaves.forEachIndexed { c, leaf ->
+                    pauses.before(rg.numRows)
                     val col = pf.readColumn(leaf, g)
                     val fields = bitfields[leaf.name]
                     val cell: (ColumnValues, Int) -> String = when {
@@ -184,7 +187,9 @@ object FileInspector {
                 }
                 val geometry = geometryNames(pf)
                 val bitfields = bitfields(pf, templates)
+                val pauses = Pauses()
                 val columns = pf.leaves.map { leaf ->
+                    pauses.before(pf.numRows)
                     val col = pf.readColumn(leaf)
                     val stats = md.rowGroups.firstOrNull()?.columns?.get(leaf.index)?.statistics?.takeIf { md.rowGroups.size == 1 && it.hasMinMax }
                     val float = leaf.type == ParquetType.FLOAT
@@ -220,6 +225,28 @@ object FileInspector {
         } catch (e: Exception) {
             // A missing final throws from the store, any other read error lands here too.
             FileMetricsState.Failed(FailReason.UNREADABLE, e.message)
+        }
+    }
+
+    /**
+     * Lets the page of a browser run between columns, after every [VALUES] decoded values. That is about ten
+     * milliseconds, so a usual file of a board has no pause. The count and not the clock decides, so a test
+     * sees the same steps on every machine.
+     */
+    private class Pauses {
+        private var decoded = 0L
+
+        /** Call before a column of [values] is decoded. */
+        suspend fun before(values: Long) {
+            if (decoded > 0 && decoded + values > VALUES) {
+                letThePageRun()
+                decoded = 0
+            }
+            decoded += values
+        }
+
+        private companion object {
+            const val VALUES = 50_000L
         }
     }
 
@@ -325,7 +352,10 @@ object FileInspector {
     }
 }
 
-/** Loads one file's metrics off the main thread. Android wraps it in a ViewModel, iOS holds it in AppRoot. */
+/**
+ * Loads one file's metrics on [ioDispatcher], off the main thread on the phones. A browser has one thread, so
+ * [FileInspector] stops between columns there and the page stays alive. Android wraps it in a ViewModel, iOS holds it in AppRoot.
+ */
 class FileMetricsController(
     private val scope: CoroutineScope,
     private val store: ArchiveStore,
@@ -341,15 +371,18 @@ class FileMetricsController(
     /** The page of rows last asked for with [page]. */
     val rows: StateFlow<RowsState> = _rows.asStateFlow()
     private var loaded: Pair<String, String>? = null
+    private var loading: Job? = null
     private var paging: Job? = null
 
+    /** Describes the file [name] of [thing]. A newer file replaces one still being read. */
     fun load(thing: String, name: String) {
         if (loaded == thing to name) return
         loaded = thing to name
         _state.value = FileMetricsState.Loading
+        loading?.cancel()
         paging?.cancel()
         _rows.value = RowsState.Idle
-        scope.launch {
+        loading = scope.launch {
             _state.value = withContext(io) { FileInspector.describe(store, thing, name, templates) }
         }
     }

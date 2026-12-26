@@ -82,6 +82,7 @@ import space.opensensor.designsystem.Peacock
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
@@ -89,7 +90,7 @@ import space.opensensor.designsystem.moodLine
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.peacockExpressionFor
-import space.opensensor.designsystem.readsPlainUnit
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenAs
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
@@ -675,7 +676,7 @@ private fun InView(
 private fun MeanWithUnit(mean: Double, property: FeedProperty, units: UnitFormatter, say: (String) -> String) {
     val value = formatMean(mean, property, units)
     val unit = unitLabel(property, units)
-    val shown = "$value ${drawnUnit(unit)}"
+    val shown = "${drawnNumbers(value)} ${drawnUnit(unit)}"
     Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, "${say(value)} $unit"))
 }
 
@@ -733,7 +734,7 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
                 if (value != null) {
-                    val shown = line(value, drawnUnit(unit))
+                    val shown = line(drawnNumbers(value), drawnUnit(unit))
                     Text(shown, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(shown, line(say(value), unit)))
                 }
                 if (flags != 0) QcFlagLine(flags, color = muted)
@@ -813,7 +814,7 @@ internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state:
 }
 
 /**
- * [title] may carry a [drawnUnit], which is read without its marks.
+ * [title] may carry a [drawnUnit], which is read without its marks. [trailing] is drawn as given, so its caller marks numbers below zero.
  * The [trailing] note sits at the end of the line while all three parts fit. A part with no room
  * beside the others goes to the start of a line of its own. No part has a weight, because a flow row
  * breaks before a weighted part only when its longest word does not fit, and squeezes it otherwise.
@@ -834,7 +835,7 @@ internal fun ChartTitleLine(title: String, window: String, trailing: String?, tr
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.Bottom,
         ) {
-            FitText(title, Modifier.readsPlainUnit(title), style = MaterialTheme.typography.titleSmall)
+            FitText(title, Modifier.readsPlain(title), style = MaterialTheme.typography.titleSmall)
             Text(window, style = style, color = color)
         }
         if (trailing != null) Text(trailing, style = style, color = color, modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing))
@@ -866,7 +867,7 @@ private fun CellDetail(
             val max = stat.max
             fun span(value: (String) -> String) =
                 if (min != null && max != null) "${strings.min} ${value(formatMean(min, property, units))}  ${strings.max} ${value(formatMean(max, property, units))}" else null
-            ChartTitle(property, strings, state, span { it }, span(say))
+            ChartTitle(property, strings, state, span { it }?.let { drawnNumbers(it) }, span(say))
             Spacer(Modifier.height(8.dp))
             SpreadChart(
                 state.rows.mapNotNull { it.mean(property.id) },
@@ -890,7 +891,7 @@ private fun CellDetail(
                     heading()
                 },
             ) {
-                Text(formatMean(headline, property, units), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+                Text(drawnNumbers(formatMean(headline, property, units)), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(6.dp))
                 Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(10.dp))
@@ -969,7 +970,7 @@ private fun SimpleCellDetail(
                 Column {
                     if (word != null) Text(word, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Row {
-                        Text(shown, style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
+                        Text(drawnNumbers(shown), style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
                         if (value != null) {
                             Spacer(Modifier.width(6.dp))
                             Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())

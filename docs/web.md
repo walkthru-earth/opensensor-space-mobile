@@ -1,8 +1,8 @@
 # Web app
 
 `:web` shows Discover and Settings in a browser, from the same shared modules as the phone apps. A browser pairs no
-sensor and keeps no files, so there is no My devices tab and no Developer level. It is not published yet, see
-[Publish](#publish).
+sensor and keeps no files, so there is no My devices tab and no Developer level. It is online at
+[app.opensensor.space](https://app.opensensor.space) since 2026-12-27, 00:02 UTC+2, see [Publish](#publish).
 
 ## What the host does
 
@@ -191,11 +191,11 @@ gh workflow run web-publish.yml --ref main
 
 ### The first publish
 
-1. Once the policy is approved, take the word draft and the request for approval out of the title and the first paragraph of
-   [privacy-policy-web.md](privacy-policy-web.md), set its effective date, and copy the file to
-   `feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`. Merge that to `main`.
-2. Wait until `verifyWeb` is green for that commit on `main`.
-3. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
+The [policy](privacy-policy-web.md) is approved and has its effective date. When it changes, copy the file to
+`feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`.
+
+1. Wait until `verifyWeb` is green for the newest commit on `main`.
+2. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
 
 ### Go back
 
@@ -216,6 +216,32 @@ python3 tools/web_publish.py live 0.0.12-1-1a2b3c4d
 The job also compares `index.html` with the one `site` checked. By hand that takes `--page` and its SHA-256.
 
 Try way 1 once after the second publish, when there is a run to go back to, and then publish again.
+
+## Size and time to the first map
+
+Measured on the live site on 2026-12-27, 00:07 to 00:43 UTC+2, version `0.0.1-1-71bc40f9`, in headless Chrome 159 on a Mac with a window of
+1000 by 900. Cold is a new browser profile. Warm is a second visit right after it. The first screen is when the loading page goes, the first map
+when the coast and borders are drawn.
+
+| | Own files | From the two other hosts |
+| --- | --- | --- |
+| Cold | 8.8 MB | 1.7 to 1.9 MB |
+| Warm | up to 0.15 MB | 1.2 to 1.5 MB |
+
+The line from this Mac to GitHub Pages changed a lot from minute to minute, so each cold visit has its own speed, taken from its first two
+`.wasm` files. Cloudflare answered with 2 to 3.9 MB/s before and after.
+
+| Speed of GitHub Pages in that visit | First screen, cold | First map, cold |
+| --- | --- | --- |
+| 3.4 MB/s | 3.6 s | 8.6 s |
+| 1.9 MB/s | 6.3 s | 10.3 s |
+| 0.8 MB/s | 9.8 s | 12.4 s |
+| 0.05 MB/s, two visits, with Chrome also held to 5 Mbit/s | 121 and 114 s | 164 and 133 s |
+| 0.02 MB/s | 345 s | not within 400 s |
+
+The five warm visits after a whole cold one showed the first screen after 0.8 to 4.0 s and the first map after 2.7 to 7.2 s, the slowest with
+Chrome held to 5 Mbit/s. GitHub Pages lets the
+browser keep a file for 10 minutes. After that it asks again whether the file changed. That case was not measured, and neither was a phone.
 
 ## Known limits
 

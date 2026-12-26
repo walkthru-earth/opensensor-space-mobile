@@ -116,11 +116,13 @@ class WebPublishTest {
 
     @Test
     fun aPolicyThatWaitsForApprovalIsRefused() {
-        val now = Repo.text("docs/privacy-policy-web.md").substringBefore("\n## ")
-        for (head in listOf("# Policy (draft)\n\nText.", "# Policy\n\nFor the owner to approve.", "# Policy\n\nWaits for approval.", now.takeIf { "(draft)" in it } ?: "# Draft")) {
+        for (head in listOf("# Policy (draft)\n\nText.", "# Policy\n\nFor the owner to approve.", "# Policy\n\nWaits for approval.", "# Draft")) {
             assertRefused("still a draft", gate(head = head))
         }
     }
+
+    @Test
+    fun theIntroductionOfThePolicyIsNotRefused() = assertEquals(0, gate(head = Repo.text("docs/privacy-policy-web.md").substringBefore("\n## ")).first)
 
     @Test
     fun onlyMainIsPublished() = assertRefused("only main", gate(ref = "refs/heads/other"))
