@@ -711,7 +711,8 @@ Show public sensors and Storage. **Permissions** is one row, and **About and hel
     link, and neither does a page where nothing was asked yet, since it may have no switch.
 - **Help and feedback** (About and help) opens the person's email app with a draft of the app version,
   system version and phone model, and nothing else. The address stays on screen when no email app
-  opens. The address is `SUPPORT_EMAIL` in `HelpFeedback.kt`, and the row is hidden while it is empty.
+  opens. The address is `SUPPORT_EMAIL` in `HelpFeedback.kt`, the public contact that the privacy policy also
+  names. An empty address hides the row.
 - **About** has the version, a short privacy note, the font licence, *Privacy policy* and *Third-party notices*. The
   policy is the page of `opensensor.privacyPolicyUrl`, or the bundled draft while none is set. The notices are
   `NOTICE`, the libraries with their licences ([build-and-release.md](build-and-release.md#third-party-notices)), the

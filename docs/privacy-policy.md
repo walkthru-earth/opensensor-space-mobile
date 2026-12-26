@@ -11,7 +11,7 @@ paragraphs, `-` lists and bold in the sections.
 ## Publisher
 
 - Effective date [date].
-- Publisher [legal name].
+- Publisher walkthru.earth.
 
 ## Summary
 
@@ -140,7 +140,7 @@ delete.
 
 ## Help and feedback
 
-When Settings shows Help and feedback, it opens your own email app with a draft that holds the app
+Help and feedback in Settings opens your own email app with a draft that holds the app
 version, the system version and the phone model. It holds no logs, sensor identifiers, names, location
 or readings. You see all of it and choose whether to send it. The app sends nothing itself. If you send
 it, we receive your email address and what you wrote, and use them to answer you.
@@ -155,4 +155,4 @@ We will update this page and its effective date before the app behaves different
 
 ## Contact
 
-For questions and legal requests, write to [privacy contact email].
+For questions and legal requests, write to hi@walkthru.earth.

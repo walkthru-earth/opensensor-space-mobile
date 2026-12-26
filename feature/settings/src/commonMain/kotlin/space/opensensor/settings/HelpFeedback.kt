@@ -3,10 +3,10 @@ package space.opensensor.settings
 import androidx.compose.runtime.Composable
 
 /**
- * Where *Help and feedback* writes to. The one place for the address. Empty until the owner gives it,
- * and the row is hidden while it is (HelpFeedbackTest).
+ * The public contact address. *Help and feedback* writes to it, and this is its one place in code.
+ * The privacy policy names the same one (BundledPrivacyPolicyTest). Empty hides the row.
  */
-internal const val SUPPORT_EMAIL: String = ""
+internal const val SUPPORT_EMAIL: String = "hi@walkthru.earth"
 
 /** The system version and phone model the draft names. */
 internal data class PhoneDetails(val system: String, val model: String)

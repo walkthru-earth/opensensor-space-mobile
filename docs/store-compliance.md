@@ -20,11 +20,20 @@ Re-check the linked store pages before each submission. They change yearly.
   UserDefaults, which hold sensor peripheral ids and sync times.
 - A sensor nickname from the Add sensor wizard stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
   is not sent to the sensor, and leaves the phone only inside the settings backup above.
-- **Help and feedback** in Settings opens the person's own email app with a draft of the app version,
-  system version and phone model. The app sends nothing, so this is not collection by the app (Apple's
-  optional disclosure for feedback and Play's user initiated transfer). Recheck both answers before the
-  support address is set. The row is hidden while it is empty (`SUPPORT_EMAIL`,
-  `feature/settings`).
+- **Help and feedback** in Settings opens the person's own email app with a draft to
+  `hi@walkthru.earth` holding the app version, system version and phone model. The person sees it and
+  sends it from that app, or not. The app transmits nothing. Checked again on 2026-12-26 with the row
+  shown, **owner or counsel to confirm**.
+  - Play Data safety. Collection is data the app transmits off the device, so the draft adds none.
+    Handing data to another app counts as sharing unless the person starts that transfer and expects
+    it, which is the case here ([Data safety help](https://support.google.com/googleplay/android-developer/answer/10787469)).
+    No answer in the form changes.
+  - App Store label. We read a mail the person sends from their own mail app as not collected by the
+    app. Apple's optional disclosure does not cover it for certain, since it asks for data entered in
+    the app's interface with the person's name shown
+    ([App privacy details](https://developer.apple.com/app-store/app-privacy-details/)). If that
+    reading is not accepted, declare "Email Address" and "Customer Support", linked to the user, for
+    App functionality, no tracking.
 - No account, no analytics or crash reporting of our own, no ads. The Android sticker scanner brings
   Google's ML Kit usage logging with it, see [Google code scanner](#google-code-scanner). The only location permission is
   approximate, asked from Discover Near me or the area map's Use phone location.
@@ -231,8 +240,8 @@ Have counsel read the privacy policy before the first public release.
    `ITSAppUsesNonExemptEncryption` stays false.
 5. **Privacy policy.** [privacy-policy.md](privacy-policy.md) is the draft to host at a public URL
    and link in Play Console, App Store Connect and the app. The owner commits to it at publish time,
-   not before. Still open are the effective date, the publisher's legal name, the privacy contact and
-   the host. Until `opensensor.privacyPolicyUrl` in `gradle.properties` holds the public https address,
+   not before. The publisher is walkthru.earth and the contact is `hi@walkthru.earth`
+   (`SUPPORT_EMAIL`, `feature/settings`). Still open are the effective date and the host. Until `opensensor.privacyPolicyUrl` in `gradle.properties` holds the public https address,
    Settings, *About and help*, *Privacy policy* shows the bundled draft on both phones. `checkStorePrivacyPolicy`
    then fails `:app:bundleRelease`, a non-Debug Xcode archive and the APK of a `v*` GitHub release. The rolling
    release and plain Xcode builds do not run it.
@@ -267,9 +276,10 @@ an issue or a chat.
 
 1. Decide who publishes, a person or an organisation. Apple and Google show that name. Both ask an
    organisation for a [D-U-N-S number](https://support.google.com/googleplay/android-developer/answer/13628312),
-   which can take 30 days, so start here. A personal Play account opened now needs a closed test with
+   which can take 30 days, so start here. The publisher is walkthru.earth, and `hi@walkthru.earth`
+   is the contact email of each store listing. A personal Play account opened now needs a closed test with
    [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465) before production.
-2. Fill the open points of [privacy-policy.md](privacy-policy.md) (publisher, contact, date), have it
+2. Fill the open point of [privacy-policy.md](privacy-policy.md), the effective date, have it
    read by counsel, host it, and set `opensensor.privacyPolicyUrl`. Until then every `v*` tag fails.
 3. Decide the Android signing key before the first upload to any store. We recommend the present release
    key everywhere, so an install from GitHub, Play or AppGallery can update from the others. Play signs a
@@ -326,6 +336,7 @@ Play and AppGallery need no secret while uploads are by hand.
 - [ ] Xcode Organizer privacy report of the archive matches `PrivacyInfo.xcprivacy`.
 - [ ] Data safety form and App privacy answers match this page.
 - [ ] At publish time, the privacy policy URL is live, set in `opensensor.privacyPolicyUrl`, has no placeholder left and matches what the release does.
+- [ ] The publisher name walkthru.earth matches the registered company name and the Google and Apple developer accounts.
 - [ ] Health apps declaration is filled in Play Console, with the owner's answer.
 - [ ] ML Kit disclosure page is read again and the Data safety answers match it.
 - [ ] At publish time, the Play foreground service declaration has its video.

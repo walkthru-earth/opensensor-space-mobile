@@ -4,9 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class HelpFeedbackTest {
-    /** The owner has not given an address. Set it in HelpFeedback.kt and change this line with it. */
+    /** The one public contact address the owner gave. */
     @Test
-    fun noAddressIsSetYet() = assertEquals("", SUPPORT_EMAIL)
+    fun theAddressIsThePublicOne() = assertEquals("hi@walkthru.earth", SUPPORT_EMAIL)
 
     @Test
     fun theDraftHoldsOnlyTheVersionsAndTheModel() {
