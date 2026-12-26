@@ -19,6 +19,7 @@ PAGE = "index.html"
 MISSING = "404.html"
 BUILDS = "builds"
 VERSION = re.compile(r'<meta name="app-version" content="([^"]*)">')
+MADE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}")
 SAFE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
 ADDRESS = re.compile(r'(?<= src=")[^"#?:]+(?=")|(?<= href=")[^"#?:]+(?=")')
 OPENS = re.compile(rf'"{BUILDS}/([^/"]+)/')
@@ -52,11 +53,20 @@ def build_of(site):
 
 
 def clear(site):
-    """Makes room for the new site. It removes only what an earlier run made."""
-    if os.path.isdir(site) and os.listdir(site):
-        if not (os.path.isfile(os.path.join(site, PAGE)) and os.path.isdir(os.path.join(site, BUILDS))):
-            raise SystemExit(f"::error::{site} holds something else")
-        shutil.rmtree(site)
+    """Makes room for the new site. It removes only what an earlier run made, and refuses a folder with anything else."""
+    if os.path.islink(site) or (os.path.exists(site) and not os.path.isdir(site)):
+        raise SystemExit(f"::error::{site} is no folder")
+    if not os.path.isdir(site) or not os.listdir(site):
+        return
+    builds = os.path.join(site, BUILDS)
+    other = set(os.listdir(site)) - {PAGE, MISSING, BUILDS}
+    if os.path.isdir(builds) and not os.path.islink(builds):
+        other |= {f"{BUILDS}/{name}" for name in os.listdir(builds) if not MADE.fullmatch(name)}
+    else:
+        other.add(f"no {BUILDS}/")
+    if other:
+        raise SystemExit(f"::error::{site} is not a site this script made ({', '.join(sorted(other))}), give an empty folder")
+    shutil.rmtree(site)
 
 
 def keep_previous(previous, site, build):

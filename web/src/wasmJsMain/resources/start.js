@@ -1,9 +1,21 @@
 // Runs before the app's large files load. It sets the language, says so in plain words when this browser
 // cannot run the app, and otherwise shows a loading state until the app calls openSensorReady() and the words
-// and letters of the first screen are there.
+// and letters of every screen are there.
 (function () {
   'use strict';
   var SLOW_MS = 20000;
+  // Every string file of the app. check_web_bundle.py fails when a build has another one.
+  var WORDS = [
+    'org.maplibre.compose.generated/strings.commonMain.cvr',
+    'space.opensensor.designsystem.resources/strings.commonMain.cvr',
+    'space.opensensor.discover.resources/strings.commonMain.cvr',
+    'space.opensensor.map.resources/strings.commonMain.cvr',
+    'space.opensensor.settings.resources/strings.commonMain.cvr',
+    'space.opensensor.settings.resources/strings.wasmJsMain.cvr',
+    'space.opensensor.strings.resources/strings.commonMain.cvr',
+    'space.opensensor.web.resources/strings.commonMain.cvr',
+  ];
+  var FONTS = 'space.opensensor.designsystem.resources/font/';
   var words = {
     en: {
       loading: 'Loading',
@@ -12,6 +24,9 @@
       graphics: 'This browser cannot draw the map. Turn on hardware acceleration in its settings, or use another browser.',
       failed: 'opensensor.space did not load. Check your connection and try again.',
       reload: 'Try again',
+      lost: 'Some files did not load.',
+      again: 'Reload',
+      close: 'Close',
     },
     ar: {
       loading: 'جارٍ التحميل',
@@ -20,6 +35,9 @@
       graphics: 'لا يستطيع هذا المتصفح رسم الخريطة. فعّل تسريع العتاد في إعداداته، أو استخدم متصفحًا آخر.',
       failed: 'لم يتم تحميل opensensor.space. تحقق من اتصالك وحاول مرة أخرى.',
       reload: 'حاول مرة أخرى',
+      lost: 'لم يتم تحميل بعض الملفات.',
+      again: 'أعد التحميل',
+      close: 'إغلاق',
     },
   };
   // The folder of this build. The page is the only file outside it.
@@ -28,12 +46,18 @@
   var start = document.getElementById('start');
   var text = document.getElementById('start-text');
   var reload = document.getElementById('start-reload');
+  var lost = document.getElementById('lost');
+  var lostText = document.getElementById('lost-text');
+  var lostReload = document.getElementById('lost-reload');
+  var lostClose = document.getElementById('lost-close');
   var send = window.fetch;
   var shown = 'loading';
   var drawn = false;
   var ready = false;
-  var wordless = false;
   var waiting = 0;
+  var held = {};
+  var fonts = {};
+  var gone = {};
 
   // The same first language the app reads.
   function language() {
@@ -70,36 +94,83 @@
     if (!ready && (shown === 'loading' || shown === 'slow')) show(error && error.name === 'CompileError' ? 'old' : 'failed');
   }
   function settle() {
-    if (!drawn || waiting || wordless) return;
+    if (!drawn || waiting || !hasLetters()) return;
     ready = true;
     start.hidden = true;
-    window.fetch = send;
   }
-  // Compose shows an empty text for a string file or font it could not load and tells nobody.
-  function carriesWords(url) {
-    return typeof url === 'string' && url.indexOf(files + 'composeResources/') === 0 && /\.(cvr|ttf)$/.test(url);
+  // Compose shows an empty text for a string file it could not load and tells nobody, and each screen asks for its
+  // strings when it first opens. So the strings of every screen load now and stay in memory, where neither a deploy nor a
+  // lost connection reaches them. Both languages, since the browser's language can change while the page is open.
+  function hold(path) {
+    var url = files + 'composeResources/' + path;
+    held[url] = send.call(window, url).then(function (response) {
+      if (!response.ok) throw new Error(response.status + ' ' + url);
+      return response.arrayBuffer();
+    });
+    return held[url];
   }
-  function watchWords() {
-    window.fetch = function (url, options) {
-      var answer = send.call(window, url, options);
-      if (!carriesWords(url)) return answer;
-      waiting++;
-      answer.then(function (response) {
-        if (!response.ok) throw response;
-        return response.clone().arrayBuffer();
-      }).catch(function (error) {
-        if (ready || (error && error.name === 'AbortError')) return;
-        wordless = true;
-        failed(null);
-      }).then(function () {
-        waiting--;
-        settle();
+  function holdWords() {
+    WORDS.forEach(function (path) {
+      ['values', 'values-ar'].forEach(function (folder) {
+        waiting++;
+        hold(path.replace('/', '/' + folder + '/')).then(function () {
+          waiting--;
+          settle();
+        }, wordless);
       });
+    });
+  }
+  // Cairo has every letter of both languages. Quicksand has none of Arabic. The app opens without the other one.
+  function holdFonts() {
+    ['quicksand', 'cairo'].forEach(function (name) {
+      hold(FONTS + name + '.ttf').then(function () {
+        fonts[name] = 'here';
+        settle();
+      }, function () {
+        fonts[name] = 'lost';
+        delete held[files + 'composeResources/' + FONTS + name + '.ttf'];
+        if (fonts.cairo === 'lost' && (language() === 'ar' || fonts.quicksand === 'lost')) wordless();
+      });
+    });
+  }
+  function hasLetters() {
+    return fonts.cairo === 'here' || (language() === 'en' && fonts.quicksand === 'here');
+  }
+  function wordless() {
+    waiting = Infinity;
+    failed(null);
+  }
+  // Other files of this build load when a sheet or the search asks for them. One that is missing is said over the app.
+  function answerFromMemory() {
+    window.fetch = function (url, options) {
+      if (typeof url === 'string' && held[url]) return held[url].then(function (bytes) { return new Response(bytes); });
+      var answer = send.call(window, url, options);
+      if (typeof url === 'string' && url.indexOf(files + 'composeResources/') === 0 && url.indexOf('/files/') > 0) {
+        // Whole or not at all, so a connection that breaks halfway counts as a missing file for the app too.
+        answer = answer.then(function (response) {
+          return response.ok ? response.arrayBuffer().then(function (bytes) { return new Response(bytes); }) : response;
+        });
+        answer.then(function (response) { tellLost(url, !response.ok); }, function (error) {
+          if (!error || error.name !== 'AbortError') tellLost(url, true);
+        });
+      }
       return answer;
     };
   }
+  // The line stays until every file that failed has arrived, or the reader closes it.
+  function tellLost(url, is) {
+    if (is) gone[url] = true;
+    else if (gone[url]) delete gone[url];
+    else return;
+    if (!ready) return;
+    lost.hidden = !Object.keys(gone).length;
+    lostText.textContent = lost.hidden ? '' : words[language()].lost;
+    lostReload.textContent = words[language()].again;
+    lostClose.textContent = words[language()].close;
+  }
 
-  reload.addEventListener('click', function () { location.reload(); });
+  [reload, lostReload].forEach(function (button) { button.addEventListener('click', function () { location.reload(); }); });
+  lostClose.addEventListener('click', function () { lost.hidden = true; });
   window.addEventListener('languagechange', function () { show(shown); });
   window.addEventListener('error', function (event) { failed(event.error); });
   window.addEventListener('unhandledrejection', function (event) { failed(event.reason); });
@@ -113,7 +184,9 @@
   if (!draws()) return show('graphics');
   show('loading');
   setTimeout(function () { if (!ready && shown === 'loading') show('slow'); }, SLOW_MS);
-  watchWords();
+  holdWords();
+  holdFonts();
+  answerFromMemory();
   var app = document.createElement('script');
   app.src = files + 'opensensor.js';
   app.onerror = function () { failed(null); };

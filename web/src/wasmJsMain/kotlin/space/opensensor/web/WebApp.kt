@@ -88,7 +88,7 @@ internal fun WebApp(
     val choices = prefs ?: return@BrowserRoot
     LaunchedEffect(Unit) {
         withFrameNanos {}
-        // A picture that never arrives must not keep the loading page up. start.js holds it for words and fonts.
+        // A picture that never arrives must not keep the loading page up. start.js holds it for the words and fonts.
         withTimeoutOrNull(WordsWait) { awaitPendingResourceStateLoads() }
         withFrameNanos {}
         onReady()

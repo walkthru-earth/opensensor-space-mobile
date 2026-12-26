@@ -13,7 +13,7 @@ class WebSiteTest {
     private val temp: File = createTempDirectory("web-site").toFile()
 
     private val resources = "web/src/wasmJsMain/resources"
-    private val words = "composeResources/space.opensensor.shell.resources/values/strings.commonMain.cvr"
+    private val words = "composeResources/space.opensensor.discover.resources/values/strings.commonMain.cvr"
     private val places = "composeResources/space.opensensor.map.resources/files/places/countries.parquet"
 
     @AfterTest
@@ -25,7 +25,8 @@ class WebSiteTest {
     private fun build(version: String, change: File.() -> Unit = {}): File = File(temp, "files-$version-${temp.list().size}").apply {
         write("index.html", Repo.text("$resources/index.html").replace("@VERSION@", version))
         write("404.html", Repo.text("$resources/404.html"))
-        for (name in listOf("start.js", "start.css", "icon.png", "opensensor.js", "574.js", words)) write(name, name)
+        for (name in listOf("start.css", "icon.png", "opensensor.js", "574.js", words)) write(name, name)
+        write("start.js", Repo.text("$resources/start.js"))
         write(places, "PAR1 outlines PAR1")
         write(APP, "WebDiscoverPrefs of $version")
         for (other in 1..3) write("${other}123456789abcdef0123.wasm", "wasm $other")
@@ -143,6 +144,36 @@ class WebSiteTest {
     @Test
     fun aChangedScriptOf404NeedsItsHash() =
         assertRefused("the hash is sha256-", site(build("1") { write("404.html", Repo.text("$resources/404.html").replace("var name", "let name")) }))
+
+    @Test
+    fun aScriptIsFoundHoweverItIsWritten() {
+        for (tag in listOf("<script type=\"module\">", "<SCRIPT>", "<script\n>", "<Script defer >")) {
+            val page = Repo.text("$resources/404.html")
+            assertRefused("the hash is sha256-", site(build("1") { write("404.html", page.replace("</body>", "${tag}alert(1)</script ></body>")) }))
+            assertRefused("a script in the page", site(build("1") { write("index.html", Repo.text("$resources/index.html").replace("@VERSION@", "1").replace("</body>", "${tag}alert(1)</SCRIPT></body>")) }))
+        }
+        assertRefused("loads a script", site(build("1") { write("404.html", Repo.text("$resources/404.html").replace("</body>", "<script SRC='x.js'></script></body>")) }))
+    }
+
+    @Test
+    fun stringsThatStartJsDoesNotLoadAreRefused() =
+        assertRefused("Add them to WORDS", site(build("1") { write("composeResources/space.opensensor.fresh.resources/values-ar/strings.commonMain.cvr", "x") }))
+
+    @Test
+    fun onlyASiteThisScriptMadeIsReplaced() {
+        val files = build("2")
+        fun again(target: File) = run(Repo.file("tools/web_site.py").path, files.path, target.path)
+        assertEquals(0, again(site(build("1"))).first)
+        for (other in listOf(".git/HEAD", "CNAME", "notes.txt", "builds/mine/x")) {
+            val target = site(build("1")).apply { write(other, "keep") }
+            val (code, said) = again(target)
+            assertTrue(code != 0 && "not a site this script made" in said, "$code $said")
+            assertEquals("keep", File(target, other).readText())
+        }
+        val folder = File(temp, "mine").apply { write("index.html", "mine") }
+        assertTrue(again(folder).first != 0)
+        assertEquals("mine", File(folder, "index.html").readText())
+    }
 
     private companion object {
         /** The wasm file of the app itself. */

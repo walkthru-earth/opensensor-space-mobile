@@ -18,6 +18,7 @@ import hashlib
 import os
 import re
 import sys
+from html.parser import HTMLParser
 
 import check_no_cells_feed
 import check_no_demo
@@ -50,7 +51,34 @@ AT_ROOT = {PAGE, MISSING, ".nojekyll", "CNAME"}
 # Homes in third party files, the build machines of Skia and MapLibre and the home Emscripten makes up.
 LOCAL = re.compile(rb"(?:/Users|/home)/(?!runner/|web_user\b)[\w.-]+/[\w./-]*|[A-Z]:\\+Users\\+[\w.-]+")
 OWN = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))).encode(), os.path.expanduser("~/.gradle").encode()]
-SCRIPT = re.compile(r"<script>(.*?)</script>", re.S)
+SCREEN_WORDS = re.compile(r"composeResources/([\w.]+)/values(?:-ar)?/(strings\.\w+\.cvr)")
+
+
+class Scripts(HTMLParser):
+    """The scripts of a page as a browser reads them, in any case and with any attribute."""
+
+    def __init__(self, page):
+        super().__init__(convert_charrefs=False)
+        self.inline, self.linked, self.inside = [], [], False
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            address = dict(attrs).get("src")
+            self.inside = address is None
+            if self.inside:
+                self.inline.append("")
+            else:
+                self.linked.append(address or "")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.inside = False
+
+    def handle_data(self, data):
+        if self.inside:
+            self.inline[-1] += data
 
 
 def problems_of(site, publish):
@@ -67,7 +95,12 @@ def problems_of(site, publish):
         if address != "./" and not (address.startswith(f"{BUILDS}/{build}/") and os.path.isfile(os.path.join(site, address))):
             yield f"{PAGE} needs {address}, which is not a file of its build"
     missing = read_text(site, MISSING)
-    for script in SCRIPT.findall(missing):
+    scripts = Scripts(missing)
+    if scripts.linked:
+        yield f"{MISSING} loads a script, which its own rule refuses"
+    if Scripts(page).inline:
+        yield f"{PAGE} has a script in the page, which its own rule refuses"
+    for script in scripts.inline:
         proof = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         if f"'sha256-{proof}'" not in missing:
             yield f"{MISSING} has a script its own rule refuses, the hash is sha256-{proof}"
@@ -87,6 +120,10 @@ def problems_of_build(folder, build):
             yield f"has the source map {name}"
         elif not ALLOWED.fullmatch(name):
             yield f"has {name}, which no web app file is called. Add it to ALLOWED if it belongs there"
+    start = read(folder, "start.js").decode() if "start.js" in names else ""
+    for package, file in {found.groups() for name in names if (found := SCREEN_WORDS.fullmatch(name))}:
+        if f"'{package}/{file}'" not in start:
+            yield f"has the strings {package}/{file}, which start.js does not load. Add them to WORDS"
     wasm = [name for name in names if name.endswith(".wasm")]
     if len(wasm) != WASM_FILES:
         yield f"has {len(wasm)} wasm files, not {WASM_FILES}"
