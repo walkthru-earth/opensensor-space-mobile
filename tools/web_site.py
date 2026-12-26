@@ -18,6 +18,8 @@ import sys
 PAGE = "index.html"
 MISSING = "404.html"
 BUILDS = "builds"
+# In each build, the SHA-256 of its files as `sha256sum -c` reads them. The name of the folder is the hash of this file.
+LIST = "files.sha256"
 # Finder on a Mac puts it into any folder it shows.
 FINDER = ".DS_Store"
 VERSION = re.compile(r'<meta name="app-version" content="([^"]*)">')
@@ -31,14 +33,22 @@ def files_under(folder):
     return sorted(os.path.relpath(os.path.join(root, name), folder).replace(os.sep, "/") for root, _dirs, names in os.walk(folder) for name in names)
 
 
+def list_of(folder, leave_out=()):
+    lines = []
+    for name in files_under(folder):
+        if name != LIST and name not in leave_out:
+            with open(os.path.join(folder, name), "rb") as file:
+                lines.append(f"{hashlib.sha256(file.read()).hexdigest()}  {name}\n")
+    return "".join(lines)
+
+
 def digest_of(folder, leave_out=()):
     """A hash of the names and the content of every file in folder."""
-    whole = hashlib.sha256()
-    for name in files_under(folder):
-        if name not in leave_out:
-            with open(os.path.join(folder, name), "rb") as file:
-                whole.update(f"{name}\0{hashlib.sha256(file.read()).hexdigest()}\n".encode())
-    return whole.hexdigest()[:12]
+    return hash_of(list_of(folder, leave_out).encode())
+
+
+def hash_of(listing):
+    return hashlib.sha256(listing).hexdigest()[:12]
 
 
 def read_text(*path):
@@ -93,6 +103,8 @@ def lay_out(files, site, previous=None):
     build = f"{version[1]}-{digest_of(files, fixed)}"
     clear(site)
     shutil.copytree(files, os.path.join(site, BUILDS, build), ignore=lambda folder, _names: fixed if os.path.samefile(folder, files) else ())
+    with open(os.path.join(site, BUILDS, build, LIST), "w", encoding="utf-8", newline="\n") as file:
+        file.write(list_of(files, fixed))
     shutil.copyfile(os.path.join(files, MISSING), os.path.join(site, MISSING))
     own = set(files_under(files))
     with open(os.path.join(site, PAGE), "w", encoding="utf-8") as file:
