@@ -190,11 +190,11 @@ gh workflow run web-publish.yml --ref main
 
 ### The first publish
 
-1. Once the policy is approved, take the word draft and the request for approval out of the title and the first paragraph of
-   [privacy-policy-web.md](privacy-policy-web.md), set its effective date, and copy the file to
-   `feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`. Merge that to `main`.
-2. Wait until `verifyWeb` is green for that commit on `main`.
-3. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
+The [policy](privacy-policy-web.md) is approved and has its effective date. When it changes, copy the file to
+`feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`.
+
+1. Wait until `verifyWeb` is green for the newest commit on `main`.
+2. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
 
 ### Go back
 
