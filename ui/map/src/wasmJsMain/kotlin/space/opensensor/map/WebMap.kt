@@ -10,6 +10,7 @@ import space.opensensor.net.BodyLimit
 import space.opensensor.net.FetchRangeEngine
 import space.opensensor.net.HttpRangeEngine
 import space.opensensor.net.HttpRangeException
+import space.opensensor.net.HttpRangeResponse
 
 /**
  * Sets up the map engine of the web app, as `MapCache.configure` does on the phones. Call it once at
@@ -46,7 +47,11 @@ internal suspend fun HttpRangeEngine.loadRange(url: String, range: LongRange?): 
     if (range == null || length !in 1..MAX_RANGE_BYTES) return MapResourceLoad.Failed(MapResourceError.Other, "no usable range")
     return try {
         val answer = get(url, "bytes=${range.first}-${range.last}", ifRange = null, ifNoneMatch = null, limit = BodyLimit(length, whole = 0))
-        if (answer.status == 206) MapResourceLoad.Bytes(answer.body, etag = answer.etag) else failed(answer.status)
+        when {
+            answer.status != 206 -> failed(answer.status)
+            !answer.holds(range) -> MapResourceLoad.Failed(MapResourceError.Other, "another range")
+            else -> MapResourceLoad.Bytes(answer.body, etag = answer.etag)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpRangeException) {
@@ -54,6 +59,16 @@ internal suspend fun HttpRangeEngine.loadRange(url: String, range: LongRange?): 
     } catch (_: Exception) {
         MapResourceLoad.Failed(MapResourceError.Connection, "no answer")
     }
+}
+
+private val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""")
+
+/** Whether this 206 carries [range], all of it or up to the end of the file. */
+private fun HttpRangeResponse.holds(range: LongRange): Boolean {
+    val (first, last, total) = CONTENT_RANGE.matchEntire(contentRange.orEmpty())?.destructured ?: return false
+    val end = last.toLongOrNull() ?: return false
+    val whole = end == range.last || (end < range.last && total.toLongOrNull() == end + 1)
+    return first.toLongOrNull() == range.first && whole && body.size.toLong() == end - range.first + 1
 }
 
 private fun failed(status: Int): MapResourceLoad {

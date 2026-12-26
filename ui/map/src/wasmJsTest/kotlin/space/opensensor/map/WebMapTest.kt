@@ -26,13 +26,13 @@ class WebMapTest {
         override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse = answer(Asked(url, range, limit).also { asked += it })
     }
 
-    private fun answers(status: Int, body: ByteArray = ByteArray(0)) = FakeEngine { HttpRangeResponse(status, "\"e1\"", null, null, body) }
+    private fun answers(status: Int, body: ByteArray = ByteArray(0), contentRange: String? = null) = FakeEngine { HttpRangeResponse(status, "\"e1\"", contentRange, null, body) }
 
     private suspend fun reasonOf(engine: HttpRangeEngine, range: LongRange? = 0L..9L) = assertIs<MapResourceLoad.Failed>(engine.loadRange(BASEMAP_ARCHIVE, range)).reason
 
     @Test
     fun aTileIsOneRangeOfTheArchive() = runTest {
-        val engine = answers(206, byteArrayOf(1, 2, 3))
+        val engine = answers(206, byteArrayOf(1, 2, 3), "bytes 134000000000-134000000002/134812420554")
         val load = assertIs<MapResourceLoad.Bytes>(engine.loadRange(BASEMAP_ARCHIVE, 134_000_000_000..134_000_000_002))
         assertContentEquals(byteArrayOf(1, 2, 3), load.bytes)
         val asked = engine.asked.single()
@@ -50,6 +50,23 @@ class WebMapTest {
         assertEquals(MapResourceError.Server, reasonOf(answers(503)))
         assertEquals(MapResourceError.Other, reasonOf(FakeEngine { throw HttpRangeException(200, it.url) }))
         assertEquals(MapResourceError.Connection, reasonOf(FakeEngine { throw HttpTransportException("offline") }))
+    }
+
+    @Test
+    fun aRangeNobodyAskedForIsNoTile() = runTest {
+        val ten = ByteArray(10)
+        assertIs<MapResourceLoad.Bytes>(answers(206, ten, "bytes 0-9/500").loadRange(BASEMAP_ARCHIVE, 0L..9L))
+        // The file ends inside the range.
+        assertIs<MapResourceLoad.Bytes>(answers(206, ten, "bytes 0-9/10").loadRange(BASEMAP_ARCHIVE, 0L..99L))
+        val wrong = mapOf(
+            null to ten,
+            "bytes 5-14/500" to ten,
+            "bytes 0-8/500" to ByteArray(9),
+            "bytes 0-9/500" to ByteArray(8),
+            "bytes */500" to ten,
+            "0-9/500" to ten,
+        )
+        for ((header, body) in wrong) assertEquals(MapResourceError.Other, reasonOf(answers(206, body, header)), "$header with ${body.size} bytes")
     }
 
     @Test
