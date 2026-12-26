@@ -250,6 +250,8 @@ class OpfsFilesTest {
     fun filesTheBrowserClearedAreGoneAndNewOnesCanBeWritten() = runTest {
         val files = tab()
         files.put("a/p", byteArrayOf(1))
+        // A close does not wait, and Chrome refuses to remove a folder with an open file. This answer comes after it.
+        assertTrue(files.exists("a/p"))
         clearSite(folder).await<JsAny?>()
         assertNull(files.read("a/p"))
         assertFalse(files.exists("a/p"))
@@ -320,4 +322,4 @@ private fun stealLock(name: String): Promise<JsAny?> = js(
 private fun giveLockBack(): Unit = js("{ globalThis.lockDone(); }")
 
 private fun clearSite(folder: String): Promise<JsAny?> =
-    js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null)")
+    js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, (e) => { throw new Error('clearing failed, ' + e.name); })")
