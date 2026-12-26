@@ -31,6 +31,7 @@ import space.opensensor.archive.StagedFile
 import space.opensensor.data.history.DailyManifest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
+import space.opensensor.storage.StorageException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -57,7 +58,7 @@ class FilesControllerTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("exports never write the archive")
         override suspend fun discardPartial(key: ArchiveKey) = error("exports never write the archive")
         override suspend fun exists(key: ArchiveKey): Boolean = key in finals
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             check(!partial)
             reads++
             onFirstRead?.also { onFirstRead = null }?.invoke()
@@ -723,6 +724,19 @@ class FilesControllerTest {
         advanceUntilIdle()
         assertEquals(listOf<FilesMessage>(FilesMessage.NoSpace, FilesMessage.NoSpace), messages)
         assertFalse(f.controller.state.value.exporting)
+    }
+
+    @Test
+    fun onlyAFullStorageSaysNoSpace() = runTest {
+        val f = fixture()
+        val messages = mutableListOf<FilesMessage>()
+        collectMessages(f.controller, messages)
+        advanceUntilIdle()
+        for (full in listOf(true, false)) {
+            f.controller.saveZip(Presenter(streams = true, onWrite = { throw StorageException("cannot write", outOfSpace = full) }))
+            advanceUntilIdle()
+        }
+        assertEquals(listOf(FilesMessage.NoSpace, FilesMessage.ExportFailed), messages)
     }
 
     @Test

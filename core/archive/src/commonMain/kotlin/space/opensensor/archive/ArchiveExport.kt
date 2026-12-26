@@ -13,7 +13,7 @@ class ExportEntry(
     val path: String,
     val modifiedEpochMs: Long,
     /** Opens the bytes. Called once per copy, never to write. */
-    val open: () -> ByteReader,
+    val open: suspend () -> ByteReader,
 ) {
     val name: String get() = path.substringAfterLast('/')
 }
@@ -137,14 +137,14 @@ object ArchiveExport {
      * Writes [entries] as one STORED zip into [sink], the writer every zip export shares (#61). Each
      * entry is opened once and closed after its copy. The sink stays open for the caller to close.
      * [checkpoint] runs before each entry and each 64 KiB slice, so a caller can stop a long write
-     * (a coroutine passes `ensureActive`). A full disk fails with [StorageException].
+     * (a coroutine passes `ensureActive`). A full disk fails with a [StorageException] that is [StorageException.outOfSpace].
      *
      * An entry whose file is gone, such as a final the old format cleanup removed after the listing,
      * is left out and the zip still builds (#168). Returns how many were left out. When no Parquet file
      * is left to write, the first of those failures is thrown instead, so a zip never holds manifests
      * alone. Any other failure to open or read an entry still fails the zip.
      */
-    fun writeZip(sink: ExportSink, entries: List<ExportEntry>, checkpoint: () -> Unit = {}): Int = mappingNoSpace {
+    suspend fun writeZip(sink: ExportSink, entries: List<ExportEntry>, checkpoint: () -> Unit = {}): Int = mappingNoSpace {
         val zip = StoredZipWriter(sink, checkpoint = checkpoint)
         var skipped = 0
         var finals = 0
@@ -181,7 +181,7 @@ object ArchiveExport {
      * An upper bound of the zip [writeZip] writes for [entries]: the bytes, both headers with their
      * zip64 fields per entry, and the end records.
      */
-    fun plannedZipBytes(entries: List<ExportEntry>): Long = entries.sumOf { e ->
+    suspend fun plannedZipBytes(entries: List<ExportEntry>): Long = entries.sumOf { e ->
         val name = e.path.encodeToByteArray().size.toLong()
         // An entry whose file is gone is left out of the zip, so it adds nothing here either.
         val size = try {
@@ -199,12 +199,12 @@ object ArchiveExport {
      * is deleted on failure. On success it stays leased, and the caller releases or deletes it.
      * [checkpoint] is passed to [writeZip], and the entries it left out are [StagedFile.skipped].
      */
-    fun stageZip(space: ExportSpace, entries: List<ExportEntry>, name: String, checkpoint: () -> Unit = {}): StagedFile {
+    suspend fun stageZip(space: ExportSpace, entries: List<ExportEntry>, name: String, checkpoint: () -> Unit = {}): StagedFile {
         require(entries.isNotEmpty()) { "nothing to export" }
         val run = space.newRun()
         try {
             val free = space.freeBytes()
-            if (free != null && plannedZipBytes(entries) > free) throw StorageException("not enough free space for the export")
+            if (free != null && plannedZipBytes(entries) > free) throw StorageException("not enough free space for the export", outOfSpace = true)
             val skipped = run.create(name).use { sink -> writeZip(sink, entries, checkpoint) }
             return StagedFile(run.path(name), name, ZIP_MIME, run, skipped)
         } catch (t: Throwable) {
@@ -219,7 +219,7 @@ object ArchiveExport {
      * back every day, its UTC date too. The run is deleted on failure,
      * and on success it stays leased until the caller releases or deletes it.
      */
-    fun stageCopies(space: ExportSpace, entries: List<ExportEntry>): List<StagedFile> {
+    suspend fun stageCopies(space: ExportSpace, entries: List<ExportEntry>): List<StagedFile> {
         require(entries.isNotEmpty()) { "nothing to export" }
         val run = space.newRun()
         try {

@@ -25,3 +25,6 @@ kotlin {
         iosTest { kotlin.srcDir("src/threadedTest/kotlin") }
     }
 }
+
+// The browser tests start the file worker of :core:storage.
+webTestFixtures(rootProject.layout.projectDirectory.dir("core/storage/worker"))

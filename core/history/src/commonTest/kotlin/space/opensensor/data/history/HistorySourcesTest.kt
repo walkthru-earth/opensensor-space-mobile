@@ -58,7 +58,7 @@ class HistorySourcesTest {
         /** Thrown by every later open, or by every later close, to stand in for a failing file. */
         var openFailure: Throwable? = null
         var closeFailure: Throwable? = null
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             onFirstRead?.also { onFirstRead = null }?.invoke()
             openFailure?.let { throw it }
             val bytes = ByteArrayReader(files[key] ?: throw NoSuchElementException(key.name))

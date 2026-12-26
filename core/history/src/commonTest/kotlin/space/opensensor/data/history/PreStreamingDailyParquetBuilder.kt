@@ -19,7 +19,7 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * layout of firmware decision 0008 was taken in, its row key and no estimated time.
  */
 object PreStreamingDailyParquetBuilder {
-    fun build(
+    suspend fun build(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -39,7 +39,7 @@ object PreStreamingDailyParquetBuilder {
      * The shared pass. [strict] throws the first source or schema failure, as the daily builder always
      * did. Otherwise a failing source is skipped for the tiers and recorded, and the daily file is dropped.
      */
-    internal fun pass(
+    internal suspend fun pass(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,

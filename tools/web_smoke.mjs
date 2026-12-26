@@ -1,6 +1,8 @@
 // Opens the finished site of the web app in headless Chrome and fails when a screen has no words, a file is asked for
 // outside its build, or a missing file is not said. The site is served in a folder, since that is the harder case, and
-// every other host is out of reach, so a run needs no internet and never reads the public feed.
+// every other host is out of reach, so a run needs no internet and never reads the public feed. It also drives the file
+// worker of the archive (core/storage/worker/opfs-worker.js) as the site serves it, through a reload, two tabs, a full
+// storage and a Chrome killed in the middle of a write.
 //
 // Usage, node tools/web_smoke.mjs <site> [report]   (Chrome from CHROME_BIN or its usual place)
 import { spawn } from 'node:child_process';
@@ -71,12 +73,19 @@ const answers = new Map();
 let count = 0;
 
 async function startChrome() {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'web-smoke-'));
-  chrome = spawn(chromePath(), [
+  profile ??= fs.mkdtempSync(path.join(os.tmpdir(), 'web-smoke-'));
+  const mine = chrome = spawn(chromePath(), [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
     ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  /** Chrome is not there any more. No open call gets its answer. One that a later Chrome replaced ends nothing. */
+  const gone = (error) => {
+    if (chrome !== mine) return;
+    for (const { reject } of answers.values()) reject(error);
+    answers.clear();
+    if (!mayEnd) end(error);
+  };
   let said = '';
   const debug = await Promise.race([over, new Promise((resolve) => {
     chrome.stderr.on('data', (data) => {
@@ -102,11 +111,12 @@ async function startChrome() {
   };
 }
 
-/** Chrome is not there any more. No open call gets its answer. */
-function gone(error) {
-  for (const { reject } of answers.values()) reject(error);
-  answers.clear();
-  if (!mayEnd) end(error);
+/** Kills Chrome as a crash would and waits until it is gone. */
+async function killChrome() {
+  const exited = new Promise((resolve) => chrome.once('exit', resolve));
+  mayEnd = true;
+  chrome.kill('SIGKILL');
+  await exited;
 }
 
 async function cleanUp() {
@@ -132,7 +142,12 @@ const send = (method, params = {}, sessionId) => new Promise((resolve, reject) =
 /** Runs [steps] in a page of its own, with nothing kept from another. */
 async function withPage(language, steps) {
   const { browserContextId } = await send('Target.createBrowserContext');
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, width: 400, height: 800 });
+  try { await steps(await newPage(language, browserContextId, { width: 400, height: 800 })); } finally { await send('Target.disposeBrowserContext', { browserContextId }); }
+}
+
+/** A tab. Without a [browserContextId] it uses the profile, which outlives this Chrome. Only the first tab of a window takes a [size]. */
+async function newPage(language, browserContextId, size = {}) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId, ...size });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   const { userAgent } = await call('Browser.getVersion').catch(() => send('Browser.getVersion'));
@@ -140,6 +155,16 @@ async function withPage(language, steps) {
   const run = async (expression) => (await call('Runtime.evaluate', { expression, returnByValue: true })).result.value;
   const page = {
     run,
+    call,
+    /** Another tab of the same browser. */
+    another: () => newPage(language, browserContextId),
+    close: () => send('Target.closeTarget', { targetId }),
+    /** Runs the body of an async function with `ask`, which sends the file worker of the site one message. */
+    async files(body) {
+      const { result, exceptionDetails } = await call('Runtime.evaluate', { expression: `(async () => { ${FILE_WORKER}\n${body} })()`, returnByValue: true, awaitPromise: true });
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    },
     theme: (value) => call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] }),
     open: (address) => call('Page.navigate', { url: home + address }),
     /** What a screen reader finds, which is the only text of a page that draws on a canvas. */
@@ -156,8 +181,37 @@ async function withPage(language, steps) {
     says: (text) => page.until(`the page does not say "${text}"`, async () => (await page.words()).some((it) => it.includes(text))),
   };
   await page.theme('light');
-  try { await steps(page); } finally { await send('Target.disposeBrowserContext', { browserContextId }); }
+  return page;
 }
+
+/** What OpfsFiles.kt does with the worker, in a few lines. It starts from the folder of the build, under the rule of the page. */
+const FILE_WORKER = `
+  const files = globalThis.testFiles ??= (() => {
+    const worker = new Worker(globalThis.openSensorFiles + 'opfs-worker.js');
+    const waiting = new Map();
+    let last = 0;
+    worker.onerror = () => waiting.forEach((answer) => answer({ error: 'NotLoaded' }));
+    worker.onmessage = ({ data }) => { waiting.get(data.id)(data); waiting.delete(data.id); };
+    return { ask: (op, message = {}) => new Promise((resolve) => { waiting.set(++last, resolve); worker.postMessage({ ...message, op, id: last }); }) };
+  })();
+  const ask = async (op, message) => { const { value, error } = await files.ask(op, message); if (error) throw new Error(error); return value; };
+  const open = (wait) => ask('open', { name: 'opensensor', wait });
+  const bytesOf = (size, seed) => Uint8Array.from({ length: size }, (_, i) => (i * 31 + seed) & 255);
+  const save = async (name, size, seed) => {
+    const [path, meta] = ['archive-partial/' + name, 'archive-partial/' + name + '.meta'];
+    const writer = await ask('start', { path, meta, text: 'note', keep: false });
+    await ask('write', { writer, offset: 0, bytes: bytesOf(size, seed).buffer });
+    await ask('sync', { writer });
+    await ask('close', { writer });
+    return ask('commit', { path, to: 'archive/' + name, meta });
+  };
+  const isWhole = async (name, size, seed) => {
+    const found = await ask('read', { path: 'archive/' + name });
+    return !!found && found.byteLength === size && new Uint8Array(found).every((it, i) => it === ((i * 31 + seed) & 255));
+  };
+`;
+
+const same = (found, wanted, what) => { if (JSON.stringify(found) !== JSON.stringify(wanted)) throw new Error(`${what} is ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`); };
 
 /** The addresses of the map engine. The app's own wasm file names the engine too. */
 const maps = new Set([...files].filter(([name, file]) => {
@@ -247,6 +301,65 @@ const checks = {
       await page.open('no/such/page');
       await page.until('the link does not lead to the app', async () => await page.run("document.querySelector('a')?.href") === home);
     });
+  },
+  async 'the file worker keeps files over a reload and lets one tab in at a time'() {
+    await withPage('en', async (page) => {
+      await page.open('');
+      await page.started();
+      same(await page.files("return [await open(0), await save('a/one', 15000, 1), await save('a/one', 15000, 2)]"), ['ready', true, false], 'the first tab');
+      const other = await page.another();
+      await other.open('#settings');
+      await other.started();
+      await other.says('Show public sensors');
+      same(await other.files('return open(0)'), 'in-use', 'the second tab');
+      await page.call('Page.reload');
+      await page.until('the reloaded page has no app', () => page.run('!globalThis.testFiles && !!globalThis.openSensorFiles'));
+      same(await page.files("return [await open(3000), await isWhole('a/one', 15000, 1)]"), ['ready', true], 'the page after a reload');
+      await page.close();
+      same(await other.files("return open(3000)"), 'ready', 'the second tab after the first closed');
+      same(await other.files("return isWhole('a/one', 15000, 1)"), true, 'its file');
+    });
+  },
+  async 'a full storage refuses a file and keeps the others'() {
+    await withPage('en', async (page) => {
+      await page.open('');
+      await page.started();
+      same(await page.files("return [await open(0), await save('a/one', 15000, 1)]"), ['ready', true], 'the first file');
+      await page.call('Storage.overrideQuotaForOrigin', { origin: new URL(home).origin, quotaSize: 200_000 });
+      same(await page.files("return save('a/two', 1048576, 2).catch((error) => error.message)"), 'QuotaExceededError', 'a file over the quota');
+      same(await page.files("return [await isWhole('a/one', 15000, 1), await ask('list', { path: 'archive' })]"), [true, ['15000 a/one']], 'the archive');
+    });
+  },
+  async 'a Chrome killed in the middle of its writes leaves only whole files'() {
+    const start = async () => {
+      const page = await newPage('en');
+      await page.open('');
+      await page.started();
+      same(await page.files('return open(3000)'), 'ready', 'the storage');
+      return page;
+    };
+    let page = await start();
+    // One file after another, then one that is never done.
+    await page.run(`(async () => { ${FILE_WORKER} for (let i = 0; ; i++) { await save('many/' + i, 15000, i); globalThis.saved = i; } })()`);
+    await page.until('no file is saved', () => page.run('globalThis.saved > 20'));
+    await killChrome();
+    await startChrome();
+    mayEnd = false;
+    page = await start();
+    const names = (await page.files("return ask('list', { path: 'archive/many' })")).map((it) => Number(it.split(' ')[1]));
+    if (names.length < 21) throw new Error(`${names.length} files are left of over 21`);
+    for (const i of names) same(await page.files(`return isWhole('many/${i}', 15000, ${i})`), true, `file ${i} of ${names.length}`);
+    await page.run(`(async () => { ${FILE_WORKER}
+      const writer = await ask('start', { path: 'archive-partial/cut', meta: 'archive-partial/cut.meta', text: 'note', keep: false });
+      for (let i = 0; ; i++) { await ask('write', { writer, offset: i * 65536, bytes: bytesOf(65536, 0).buffer }); globalThis.wrote = i; if (i > 800) i = 0; } })()`);
+    await page.until('nothing is written', () => page.run('globalThis.wrote > 20'));
+    await killChrome();
+    await startChrome();
+    mayEnd = false;
+    page = await start();
+    const cut = await page.files("return [await ask('exists', { path: 'archive/cut' }), (await ask('peek', { path: 'archive-partial/cut', meta: 'archive-partial/cut.meta' })).size > 0]");
+    same(cut, [false, true], 'in the archive and among the partials, the cut file');
+    await page.close();
   },
   // The last one, since no check can follow it.
   async 'a Chrome that dies ends every wait'() {

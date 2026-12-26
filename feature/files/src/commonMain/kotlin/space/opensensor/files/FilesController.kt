@@ -43,7 +43,6 @@ import space.opensensor.data.history.footer
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.sync.FileSyncState
 import space.opensensor.data.sync.ManifestEntry
-import space.opensensor.storage.StorageException
 import space.opensensor.storage.ioDispatcher
 import space.opensensor.storage.isOutOfSpace
 import kotlin.coroutines.cancellation.CancellationException
@@ -227,7 +226,7 @@ class FilesController(
         }
     }
 
-    private fun trackQuestion(key: ArchiveKey, gone: TrackQuestion?): TrackQuestion? = try {
+    private suspend fun trackQuestion(key: ArchiveKey, gone: TrackQuestion?): TrackQuestion? = try {
         when (ParquetFile.open(store.reader(key), key.name).use { it.metadata.footer?.mobility }) {
             OpenSensorFooter.Mobility.FIXED -> null
             OpenSensorFooter.Mobility.MOVING -> TrackQuestion.HOLDS
@@ -330,7 +329,7 @@ class FilesController(
      * Stages on [io]. A run staged just as this export is cancelled is removed, since nothing will
      * show it and nothing else would end its lease.
      */
-    private suspend fun stage(block: () -> List<StagedFile>): List<StagedFile> {
+    private suspend fun stage(block: suspend () -> List<StagedFile>): List<StagedFile> {
         var staged: List<StagedFile> = emptyList()
         try {
             return withContext(io) { block().also { staged = it } }
@@ -370,10 +369,8 @@ class FilesController(
                 block(presenter)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: StorageException) {
-                _messages.tryEmit(FilesMessage.NoSpace)
             } catch (e: Exception) {
-                // A full disk while the platform flushes or closes the document is a plain I/O error.
+                // Only a full disk says so. It can also be a plain I/O error, while the platform closes the document.
                 _messages.tryEmit(if (isOutOfSpace(e)) FilesMessage.NoSpace else FilesMessage.ExportFailed)
             } finally {
                 exporting.value = false
