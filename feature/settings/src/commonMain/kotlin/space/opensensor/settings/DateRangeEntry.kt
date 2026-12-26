@@ -19,6 +19,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -126,31 +127,39 @@ internal fun typedDates(format: TypedDateFormat, start: String, end: String, all
     return TypedDates(OldFilesRange(from, to), null, null)
 }
 
-/** The digits of the two typed dates. They start as the selection of the picker when its typed mode opens. */
+/** The digits of the two typed dates in the order of [format]. They start as the selection of the picker when its typed mode opens. */
 @Stable
-internal class DateRangeDraft(start: String, end: String) {
+internal class DateRangeDraft(private var format: TypedDateFormat, start: String, end: String) {
     var start by mutableStateOf(start)
     var end by mutableStateOf(end)
 
+    /** Moves the digits to the order of [new] after a change of language. A whole date stays the same day, and half a date goes. */
+    fun follow(new: TypedDateFormat) {
+        if (new.pattern == format.pattern) return
+        fun read(typed: String) = format.epochDay(typed)?.let(new::typed).orEmpty()
+        start = read(start)
+        end = read(end)
+        format = new
+    }
+
     companion object {
-        /** Keeps the digits with their order. After a change of language a whole date moves to the order of [format], and half a date goes. */
-        fun saver(format: TypedDateFormat) = listSaver<DateRangeDraft, String>(
-            save = { listOf(format.pattern, it.start, it.end) },
-            restore = { (pattern, start, end) ->
-                fun read(typed: String) = if (pattern == format.pattern) typed else TypedDateFormat.of(pattern).epochDay(typed)?.let(format::typed).orEmpty()
-                DateRangeDraft(read(start), read(end))
-            },
+        /** Keeps the digits with their order. */
+        val Saver = listSaver<DateRangeDraft, String>(
+            save = { listOf(it.format.pattern, it.start, it.end) },
+            restore = { (pattern, start, end) -> DateRangeDraft(TypedDateFormat.of(pattern), start, end) },
         )
     }
 }
 
-/** The draft of [state], new each time [typing] starts. */
+/** The draft of [state], new each time [typing] starts. It follows [format], which changes with the app's language. */
 @Composable
-internal fun rememberDateRangeDraft(state: DateRangePickerState, format: TypedDateFormat, typing: Boolean): DateRangeDraft =
-    rememberSaveable(typing, format.pattern, saver = DateRangeDraft.saver(format)) {
+internal fun rememberDateRangeDraft(state: DateRangePickerState, format: TypedDateFormat, typing: Boolean): DateRangeDraft {
+    val draft = rememberSaveable(typing, saver = DateRangeDraft.Saver) {
         fun typed(millis: Long?) = millis?.let { format.typed(it.floorDiv(DAY_MS)) }.orEmpty()
-        DateRangeDraft(typed(state.selectedStartDateMillis), typed(state.selectedEndDateMillis))
+        DateRangeDraft(format, typed(state.selectedStartDateMillis), typed(state.selectedEndDateMillis))
     }
+    return remember(draft, format.pattern) { draft.apply { follow(format) } }
+}
 
 /** Whether the picker of this state offers [epochDay]. */
 internal fun DateRangePickerState.offers(epochDay: Long): Boolean = yearOf(epochDay) in yearRange && selectableDates.isSelectableDate(epochDay * DAY_MS)
