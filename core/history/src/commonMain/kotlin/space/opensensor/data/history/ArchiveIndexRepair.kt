@@ -118,6 +118,8 @@ class ArchiveIndexRepair(
                 templateSha256 = index.templateSha256,
             )
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: ParquetFormatException) {
         record.copy(indexedAtEpochMs = nowEpochMs, indexError = e.message ?: "unreadable Parquet")
     } catch (e: Exception) {
