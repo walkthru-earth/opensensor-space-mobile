@@ -1,0 +1,76 @@
+// Faults of a browser and of its files, for WebDatabaseTest. The name of the worker chooses one.
+const fault = globalThis.name;
+const files = FileSystemSyncAccessHandle.prototype;
+const { read, write } = files;
+const create = FileSystemFileHandle.prototype.createSyncAccessHandle;
+const HEADER = 4096;
+const NAME = "/opensensor.db";
+
+function failing(nth) {
+    let count = 0;
+    FileSystemFileHandle.prototype.createSyncAccessHandle = function (...args) {
+        if (++count === nth) return Promise.reject(new DOMException("", "InvalidStateError"));
+        return create.apply(this, args);
+    };
+}
+
+/** Changes the header of the file that holds a database, before the worker sees it for the first time. */
+function header(change) {
+    let done = false;
+    FileSystemFileHandle.prototype.createSyncAccessHandle = async function (...args) {
+        const handle = await create.apply(this, args);
+        const bytes = new Uint8Array(HEADER + 16);
+        if (!done && read.call(handle, bytes, { at: 0 }) === bytes.length && new TextDecoder().decode(bytes.subarray(HEADER, HEADER + 15)) === "SQLite format 3") {
+            done = true;
+            change(bytes);
+            write.call(handle, bytes.subarray(0, HEADER), { at: 0 });
+        }
+        return handle;
+    };
+}
+
+const set = (bytes, name) => new TextEncoder().encodeInto(`${name}\0`, bytes);
+
+/** One big page more than this does not fit. */
+const LIMIT = HEADER + 1_000_000;
+
+if (fault.startsWith("handle ")) failing(Number(fault.slice(7)));
+if (fault === "no name") header((bytes) => bytes.fill(0, 0, 512));
+if (fault === "other name") header((bytes) => set(bytes, "/opensensor.dX"));
+if (fault === "delete flag") header((bytes) => { bytes[515] |= 8; });
+if (fault === "repair") header((bytes) => { set(bytes, NAME); bytes[515] &= ~8; });
+if (fault === "wipe") {
+    // No files at all, and the start ends after the first one, which leaves none for the journal.
+    const root = navigator.storage.getDirectory();
+    const directory = StorageManager.prototype.getDirectory;
+    let wiped;
+    StorageManager.prototype.getDirectory = async function () {
+        wiped ??= (await root).removeEntry("opensensor-db", { recursive: true }).catch(() => {});
+        await wiped;
+        return directory.apply(this);
+    };
+    failing(2);
+}
+if (fault === "full" || fault === "short") {
+    files.write = function (bytes, options) {
+        if (options.at < LIMIT) return write.call(this, bytes, options);
+        if (fault === "full") throw new DOMException("", "QuotaExceededError");
+        return 0;
+    };
+}
+if (fault === "silent") addEventListener("message", (e) => e.stopImmediatePropagation());
+if (fault === "silent commit") {
+    let commits = new Set(), prepared = new Set();
+    addEventListener("message", ({ data }) => {
+        if (data.cmd === "prepare" && data.sql.startsWith("END") && armed) prepared.add(data.id);
+        if (data.cmd === "prepare" && data.sql.includes("archived_file") && data.sql.startsWith("INSERT")) armed = true;
+        if (data.cmd === "run" && commits.has(data.statement)) silent.add(data.id);
+    });
+    let armed = false;
+    const silent = new Set();
+    const post = globalThis.postMessage;
+    globalThis.postMessage = (reply) => {
+        if (prepared.has(reply.id)) commits.add(reply.handle);
+        if (!silent.has(reply.id)) post.call(globalThis, reply);
+    };
+}

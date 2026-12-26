@@ -194,8 +194,8 @@ Bump `libs.versions.toml` only to versions you have verified build.
 
 ## Web build
 
-`opensensor.kmp.library` gives every `:core` module but `:core:database`, and `:family:air`, a `wasmJs`
-browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
+`opensensor.kmp.library` gives every `:core` module and `:family:air`, and `opensensor.kmp.android-library` gives
+`:core:database`, a `wasmJs` browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
 `:ui` module, `:feature:discover`, `:feature:settings` and `:feature:shell`. The web app is `:web`
 ([web.md](web.md)), which `web-publish.yml` puts online by hand. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
 `wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.

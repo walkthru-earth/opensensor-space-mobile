@@ -87,7 +87,7 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
 Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
-`:family:registry`, `:ui` and `:feature` target Android and iOS. `:ui`, `:feature:discover`, `:feature:settings` and
+`:family:registry`, `:ui` and `:feature` target Android and iOS. `:core:database`, `:ui`, `:feature:discover`, `:feature:settings` and
 `:feature:shell` also target the browser. `:web` is the web app, Discover and Settings, not published yet ([docs/web.md](docs/web.md)).
 
 ```
@@ -106,7 +106,7 @@ core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, 
 core/usb/         read only client for files over a sensor's USB serial console, no platform port yet
 core/history/     metrics from board templates, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
-core/database/    the Room KMP database of both phones
+core/database/    the Room KMP database
 core/publicfeed/  Discover feed port, OpenAQ feed, H3
 core/units/       display units
 core/settings/    DataStore preferences, detail level
