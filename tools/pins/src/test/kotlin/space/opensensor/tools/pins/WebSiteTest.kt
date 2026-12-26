@@ -130,6 +130,27 @@ class WebSiteTest {
     }
 
     @Test
+    fun theBuildBeforeIsJudgedByItsChecksumsAndNotByTheRulesOfToday() {
+        // Made when the rules were others. It has a file ALLOWED does not name, one wasm file less, and no icon.
+        val old = build("1") {
+            write("engine.dat", "x")
+            File(this, "1123456789abcdef0123.wasm").delete()
+            File(this, "icon.png").delete()
+        }
+        val site = site(build("2"), previous = site(old))
+        assertEquals(0, check(site).first, check(site).second)
+        val before = File(site, "builds/${builds(site).single { it.startsWith("1-") }}")
+        File(before, "engine.dat").writeText("y")
+        assertRefused("is not the build it was", site)
+    }
+
+    @Test
+    fun theBuildBeforeShipsNoDemoAndNoReadings() {
+        assertRefused("carries the demo sensor", site(build("2"), previous = site(build("1") { write("574.js", "DemoSensor") })))
+        assertRefused("cells file", site(build("2"), previous = site(build("1") { write("cells.parquet", "PAR1 h3_index PAR1") })))
+    }
+
+    @Test
     fun aResourcePathIsNotProofThatTheAppIsReadable() =
         assertRefused("so the demo scan sees nothing", site(build("1") { write(APP, "composeResources/space.opensensor.web.resources/values") }))
 
