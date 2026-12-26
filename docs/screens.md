@@ -361,7 +361,7 @@ flips once when a reading goes stale.
 | **Files** | The files of a sensor or of the phone archive, by local day. See [Files page](#files-page) | `FilesController` (`:feature:files`), `SyncPlanner`, repository `sync` state |
 | **Export** (from Files) | From the Files menu, share or save. See [Export](#export) | `FilesController` over `ArchiveExport` (`:core:archive`), `ExportPresenter` per platform |
 | **Device** | Auto-sync, the cards the board template declares and Cloud upload. See [Device settings page](#device-settings-page) and [Cloud upload card](#cloud-upload-card) | `DeviceSession.getConfig/setConfig/wifiScan/reboot/getToken` via repository |
-| **Settings** (tab) | Detail level, units, theme, language, the public network switch, storage and About. See [Settings page](#settings-page) | `SettingsController` over `SettingsRepository` (`:core:settings`) and `StorageControls` (Android `AppStorageControls`, iOS `IosArchive.storageControls`), old format cleanup in `LegacyFileCleanup` (`:core:history`), removed files in `PrunedFiles` (`:core:archive`) |
+| **Settings** (tab) | Display (language, theme, units, detail level), Data (the public network switch, storage), Permissions, and About and help. See [Settings page](#settings-page) | `SettingsController` over `SettingsRepository` (`:core:settings`) and `StorageControls` (Android `AppStorageControls`, iOS `IosArchive.storageControls`), old format cleanup in `LegacyFileCleanup` (`:core:history`), removed files in `PrunedFiles` (`:core:archive`) |
 | **Metrics** (Detailed) | Shared on both apps (`:feature:files`). One archived file through the app's own reader: rows, row groups, schema/writer version, codec, footer size, UTC/uptime span, sequence range, valid rows of the headline metric, per-row-group spans from footer statistics, every column decoded (nulls/min/max/first/last/"footer agrees", only the first and last value formatted), key/value metadata. A geometry cell shows a point as `lon` and `lat` to five decimals, the H3 cell centre the file holds, and any other shape by its type. A status column with `classification:bitfields` in the file's board template shows in place of min and max what it had set in any row, in the template's words, and a set bit the template does not declare as its number (#350). A field longer than one bit shows its value, also a 0 the template names, and one that held only its `nodata` value shows as missing. After six lines it says how many more there are. A floating point value is read as bits only when it is a whole number. The template has these words in one language, so Arabic shows them as written. At Developer level a Rows card pages through the rows by row index, 20 at a time, decoding only the row groups that hold the page and formatting only its rows (#98), with the short template names in a status cell. A page that cannot be read shows "Rows could not be read" with a retry button instead of a spinner. The archive copy is never touched. | `FileInspector` over `ParquetFile` (`:core:parquet`) |
 | **Debug** (Developer) | Active transport + endpoint + `payload_max`; Smart Sync decision trace and archive time accounting (real / same-boot estimate / unplaceable); live `status` JSON; last 200 raw frames (dir, type, len, first 16 bytes; `TOKEN` and `SET_CONFIG` redacted); **Device log** (`LOG_TAIL`, up to 65535 bytes, `DeviceSession.LOG_RING_BYTES`); **Raw command** (hex → decoded frames; refuses `REBOOT` and `SET_CONFIG`, which need the Device screen's confirmation). | `FrameRecorder`, `DeviceSession.rawCommand`, `DeviceFacade` diagnostics |
 
@@ -674,6 +674,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Settings page
 
+The page has four groups. **Display** holds Language, Theme, Units and Detail level. **Data** holds
+Show public sensors and Storage. **Permissions** is one row, and **About and help** ends the page.
+
 - **Theme** is System (the default, follows the phone), Light or Dark ([Theme](#theme)). **Language** is
   in [Languages](#languages).
 - **Detail level** and **Units**. Units are Automatic (default, the phone's measurement system), Metric or Imperial.
@@ -697,6 +700,19 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   forgets them, so the next sync downloads those the device still lists. Settings deletes no other sensor file.
 - Old format files and Removed files are left out while the
   [saved sensors cannot open](#when-the-saved-sensors-cannot-open).
+- **Permissions** shows Bluetooth, Location, Notifications and Local network, each with its state,
+  and **Open settings** for the app's page in the phone's settings (`rememberPermissionStates`,
+  `:ui:permissions`). Opening Settings asks for nothing. It reads again on every return.
+  - iOS tells Allowed, Not allowed, Not asked yet and Restricted apart. It has no Local Network
+    status API (TN3179), so no line for it.
+  - Android tells only Allowed or Not allowed, also for a permission never asked. Android 12 has no
+    notification permission, and Local network is a permission from API 37. Neither has a line before.
+  - **Open settings** shows only when a listed permission can be changed there. Restricted gets no
+    link, and neither does a page where nothing was asked yet, since it may have no switch.
+- **Help and feedback** (About and help) opens the person's email app with a draft of the app version,
+  system version and phone model, and nothing else. The address stays on screen when no email app
+  opens. The address is `SUPPORT_EMAIL` in `HelpFeedback.kt`, the public contact that the privacy policy also
+  names. An empty address hides the row.
 - **About** has the version, a short privacy note, the font licence, *Privacy policy* and *Third-party notices*. The
   policy is the page of `opensensor.privacyPolicyUrl`, or the bundled draft while none is set. The notices are
   `NOTICE`, the libraries with their licences ([build-and-release.md](build-and-release.md#third-party-notices)), the

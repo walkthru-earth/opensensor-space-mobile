@@ -13,6 +13,8 @@ kotlin {
         commonMain.dependencies {
             // The dialog button labels a caller leaves out come from the shared catalogue.
             implementation(project(":ui:strings"))
+            // The Permissions row reads again on resume.
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
     }
 }

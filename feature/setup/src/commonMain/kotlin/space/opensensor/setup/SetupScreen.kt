@@ -100,7 +100,6 @@ import space.opensensor.setup.resources.setup_leave
 import space.opensensor.setup.resources.setup_leave_body
 import space.opensensor.setup.resources.setup_leave_title
 import space.opensensor.setup.resources.setup_location_needed
-import space.opensensor.setup.resources.setup_location_title
 import space.opensensor.setup.resources.setup_name_info
 import space.opensensor.setup.resources.setup_name_label
 import space.opensensor.setup.resources.setup_name_title
@@ -116,6 +115,7 @@ import space.opensensor.setup.resources.setup_waiting
 import space.opensensor.setup.resources.setup_wifi_title
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.setting_not_saved
+import space.opensensor.strings.resources.word_location
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -210,7 +210,7 @@ private fun pageTitleRes(s: SetupUiState): StringResource = when (val page = s.p
         s.step?.kind == PlanStepKind.GENERIC -> Res.string.setup_board_title
         else -> when (page.id) {
             StepId.NAME -> Res.string.setup_name_title
-            StepId.LOCATION, StepId.MOBILITY -> Res.string.setup_location_title
+            StepId.LOCATION, StepId.MOBILITY -> SharedRes.string.word_location
             StepId.SITE -> Res.string.setup_site_title
             StepId.WIFI -> Res.string.setup_wifi_title
             StepId.PAIRING -> Res.string.setup_pairing

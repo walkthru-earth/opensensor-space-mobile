@@ -19,7 +19,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
 /**
- * The licence rules for the library list both apps show under Settings, About, *Third-party
+ * The licence rules for the library list both apps show under Settings, *About and help*, *Third-party
  * notices*. The AboutLibraries Gradle plugin writes the list from the resolved runtime dependencies
  * of `:app` (Android) and `:ios:shared` (the iOS framework) at build time, and its strict mode fails
  * the build for a dependency with no licence or with one outside these lists

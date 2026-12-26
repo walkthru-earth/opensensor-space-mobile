@@ -262,4 +262,6 @@
     </plurals>
     <string name="perm_bt_body">Bluetooth finds your sensors and copies their readings. It never uses your location.</string>
     <string name="perm_lan_body">Finds your sensor on your Wi-Fi so syncing is faster. Bluetooth works without it.</string>
+    <!-- The location step of setup and the Permissions row of Settings. -->
+    <string name="word_location">Location</string>
 </resources>

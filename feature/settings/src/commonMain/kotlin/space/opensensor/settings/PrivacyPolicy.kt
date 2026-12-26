@@ -13,7 +13,7 @@ import space.opensensor.settings.resources.settings_privacy_copy
 import space.opensensor.settings.resources.settings_privacy_draft
 import space.opensensor.settings.resources.settings_privacy_policy
 
-/** Where *Privacy policy* under Settings, About leads, the same on both phones. */
+/** Where *Privacy policy* under Settings, *About and help* leads, the same on both phones. */
 sealed interface PrivacyPolicy {
     /** Not published yet. The app shows the bundled draft, `files/privacy/privacy-policy.md`. */
     data object Bundled : PrivacyPolicy

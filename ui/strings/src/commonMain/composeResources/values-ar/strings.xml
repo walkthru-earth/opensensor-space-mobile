@@ -301,4 +301,6 @@
     </plurals>
     <string name="perm_bt_body">يعثر Bluetooth على مستشعراتك وينسخ قراءاتها. ولا يستخدم موقعك أبدًا.</string>
     <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
+    <!-- The location step of setup and the Permissions row of Settings. -->
+    <string name="word_location">الموقع</string>
 </resources>
