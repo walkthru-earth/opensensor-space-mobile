@@ -24,7 +24,7 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `285f7f22`, demo sensor only, see notes 7 and 12 | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7 and 12 | not run |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `c71acdef`, the map only, see note 11 | not run |
@@ -82,7 +82,9 @@ of a commit is the proof for that commit.
     frame and replace no activity. A language list of French then English, or French then Arabic, still
     replaces the activity each time. 10 such changes each showed no black frame. On the same build, seen in English
     and Arabic, are the ranges of Settings and History with the **demo sensor**, and typed dates that stay
-    through a language change. Earlier builds of that day showed the Choose dates dialog at 360 dp and
+    through a language change. At `5efa72e3` the question before
+    old files go names its dates the same way, asked of a staged file and cancelled, the coverage of a chart stands below
+    its unit at 1.5 and 2.0, and Moving shows as chosen for the demo sensor. Earlier builds of that day showed the Choose dates dialog at 360 dp and
     2.0 text, the My devices title at 1.0, 1.5 and 2.0, the file chart and the file details of the demo sensor,
     all of Settings at 1.0 and 2.0, a range that breaks between its dates and Last reading above its age. The
     phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
