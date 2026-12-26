@@ -16,8 +16,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 if (!fs.existsSync(path.join(site, 'index.html'))) throw new Error(`${site} has no index.html`);
 
-/** Files the server does not give, by a pattern of their address. */
+/** Every file of the site by its address, so no path is made from a request. */
+const files = new Map(fs.readdirSync(site, { recursive: true, withFileTypes: true }).filter((it) => it.isFile()).map((it) => {
+  const file = path.join(it.parentPath, it.name);
+  return [path.relative(site, file).split(path.sep).join('/'), file];
+}));
+
+const everything = () => true;
+/** Says by its address whether the server keeps a file back, or null. A case in which it kept none back proves nothing. */
 let missing = null;
+let refused = 0;
 /** Whether the connection breaks before an answer. */
 let cut = false;
 let asked = [];
@@ -25,11 +33,13 @@ const server = http.createServer((request, response) => {
   if (cut) return request.socket.destroy();
   const address = decodeURIComponent(new URL(request.url, 'http://host').pathname);
   const name = address.startsWith(BASE) ? address.slice(BASE.length) || 'index.html' : null;
-  const file = name === null ? null : path.join(site, path.normalize('/' + name));
-  const found = file !== null && !missing?.test(name) && fs.existsSync(file) && fs.statSync(file).isFile();
+  const file = files.get(name);
+  const kept = file !== undefined && missing !== null && missing(name);
+  if (kept) refused++;
+  const found = file !== undefined && !kept;
   asked.push({ name: name ?? address, found });
-  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? file : '404.html')] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-  response.end(fs.readFileSync(found ? file : path.join(site, '404.html')));
+  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? name : '404.html')] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  response.end(fs.readFileSync(found ? file : files.get('404.html')));
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const home = `http://127.0.0.1:${server.address().port}${BASE}`;
@@ -104,9 +114,12 @@ async function withPage(language, steps) {
   try { await steps(page); } finally { await send('Target.disposeBrowserContext', { browserContextId }); }
 }
 
-const wasm = fs.readdirSync(path.join(site, 'builds')).flatMap((build) => fs.readdirSync(path.join(site, 'builds', build)).filter((it) => it.endsWith('.wasm')).map((it) => path.join(site, 'builds', build, it)));
-// The app's own wasm file names the engine too.
-const maps = wasm.filter((it) => { const bytes = fs.readFileSync(it); return bytes.includes('maplibre_native') && !bytes.includes('WebDiscoverPrefs'); }).map((it) => path.basename(it));
+/** The addresses of the map engine. The app's own wasm file names the engine too. */
+const maps = new Set([...files].filter(([name, file]) => {
+  if (!name.endsWith('.wasm')) return false;
+  const bytes = fs.readFileSync(file);
+  return bytes.includes('maplibre_native') && !bytes.includes('WebDiscoverPrefs');
+}).map(([name]) => name));
 
 const checks = {
   async 'both screens open and every file comes from the folder of the build'() {
@@ -127,7 +140,7 @@ const checks = {
     await withPage('en', async (page) => {
       await page.open('');
       await page.started();
-      missing = /./;
+      missing = everything;
       await page.run("location.hash = '#settings'");
       await page.says('Show public sensors');
       await page.says('Help and feedback');
@@ -146,7 +159,7 @@ const checks = {
     });
   },
   async 'a missing string file is a failure with Try again'() {
-    missing = /settings\.resources\/values\/.*\.cvr$/;
+    missing = (name) => name.includes('settings.resources/values/') && name.endsWith('.cvr');
     await withPage('en', async (page) => {
       await page.open('');
       await page.says('opensensor.space did not load');
@@ -154,7 +167,7 @@ const checks = {
     });
   },
   async 'one missing font does not stop the page'() {
-    missing = /quicksand\.ttf$/;
+    missing = (name) => name.endsWith('/quicksand.ttf');
     await withPage('en', async (page) => {
       await page.open('#settings');
       await page.started();
@@ -162,18 +175,17 @@ const checks = {
     });
   },
   async 'a map engine that does not arrive is said, with Reload'() {
-    if (!maps.length) throw new Error('no wasm file is the map engine');
-    missing = new RegExp(maps.join('|'));
+    if (!maps.size) throw new Error('no wasm file is the map engine');
+    missing = (name) => maps.has(name);
     await withPage('en', async (page) => {
       await page.open('');
       await page.started();
       await page.says('Could not load the map');
       await page.says('Reload');
-      missing = null;
     });
   },
   async 'the page has words of its own without start.js'() {
-    missing = /start\.js$/;
+    missing = (name) => name.endsWith('/start.js');
     await withPage('en', async (page) => {
       await page.open('');
       await page.until('no words are to be seen', () => page.run("document.getElementById('start-text')?.checkVisibility({ visibilityProperty: true }) && document.body.innerText.includes('try again')"));
@@ -195,10 +207,12 @@ let failures = 0;
 const report = [];
 for (const [name, check] of Object.entries(checks)) {
   missing = null;
+  refused = 0;
   cut = false;
   const start = Date.now();
   try {
     await check();
+    if (missing !== null && missing !== everything && !refused) throw new Error('the page never asked for the file that is missing');
     report.push(`passed, ${name} (${Date.now() - start} ms)`);
     console.log(report.at(-1));
   } catch (error) {
