@@ -20,11 +20,12 @@ import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.preferredLanguage
-import space.opensensor.designsystem.readsPlainUnit
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
 import space.opensensor.strings.resources.now_waiting
@@ -92,10 +93,11 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
     // Label, value and unit read as one element ("Soil moisture, 31, %").
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         FitText(column.localLabel(), style = MaterialTheme.typography.titleMedium, color = quiet)
-        FitText(formatReading(raw, column, units) ?: notAvailableText(), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
+        val value = drawnNumbers(formatReading(raw, column, units) ?: notAvailableText())
+        FitText(value, Modifier.readsPlain(value), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
         column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let {
             val unit = drawnUnit(units.unit(it))
-            FitText(unit, Modifier.readsPlainUnit(unit), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
+            FitText(unit, Modifier.readsPlain(unit), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
         }
     }
     val step = raw?.let { column.scale?.stepOf(it) }

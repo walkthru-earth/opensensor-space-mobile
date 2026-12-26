@@ -82,6 +82,7 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Int = 10) {
 /** Two-column key/value line for compact stat rows, read as one element ("Battery, 80 %"). */
 @Composable
 fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    val drawn = drawnNumbers(value)
     BoxWithConstraints(modifier.fillMaxWidth().cardSemantics(mergeDescendants = true)) {
         val maxValueWidth = maxWidth * 0.55f
         Row(
@@ -97,10 +98,10 @@ fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueC
                 maxLines = TypographyLimits.StatLabelMaxLines,
             )
             FitText(
-                value,
+                drawn,
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor,
-                modifier = Modifier.widthIn(max = maxValueWidth).readsPlainUnit(value),
+                modifier = Modifier.widthIn(max = maxValueWidth).readsPlain(drawn),
                 textAlign = TextAlign.End,
                 maxLines = TypographyLimits.StatValueMaxLines,
             )
@@ -131,10 +132,11 @@ fun SwitchRow(
     }
 }
 
-/** A labelled number with its unit, for the secondary measurements on a metric card, read as one element. */
+/** A labelled number with its unit, both as plain text, for the secondary measurements on a metric card, read as one element. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BigValue(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    val number = drawnNumbers(value)
     val drawn = drawnUnit(unit)
     Column(modifier.cardSemantics(mergeDescendants = true)) {
         Eyebrow(label, uppercase = false)
@@ -142,8 +144,8 @@ fun BigValue(label: String, value: String, unit: String, modifier: Modifier = Mo
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            FitText(value, style = MaterialTheme.typography.displaySmall, modifier = Modifier.alignByBaseline(), maxLines = 1)
-            FitText(drawn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline().readsPlainUnit(drawn), maxLines = 1)
+            FitText(number, style = MaterialTheme.typography.displaySmall, modifier = Modifier.alignByBaseline().readsPlain(number), maxLines = 1)
+            FitText(drawn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline().readsPlain(drawn), maxLines = 1)
         }
     }
 }

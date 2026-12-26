@@ -47,10 +47,12 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.rangeText
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.files.resources.Res
 import space.opensensor.files.resources.fm_benchmark
@@ -281,8 +283,8 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
             if (bits != null) {
                 StatusLines(bits, Modifier.weight(2.8f))
             } else {
-                Cell(c.min, 1.4f)
-                Cell(c.max, 1.4f)
+                Cell(drawnNumbers(c.min), 1.4f)
+                Cell(drawnNumbers(c.max), 1.4f)
             }
         }
         if (developer) {
@@ -298,7 +300,8 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
                     null
                 },
             )
-            BodyText(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val line = drawnNumbers(parts.joinToString(" · "))
+            BodyText(line, Modifier.readsPlain(line), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -361,8 +364,10 @@ private fun RowsCard(state: RowsState, onPage: (Long) -> Unit) {
         Text(page.columns.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         page.rows.forEachIndexed { k, cells ->
+            val line = drawnNumbers("#${page.from + k}  " + cells.joinToString(" · "))
             Text(
-                "#${page.from + k}  " + cells.joinToString(" · "),
+                line,
+                Modifier.readsPlain(line),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = MonoFamily,
                 maxLines = 2,
