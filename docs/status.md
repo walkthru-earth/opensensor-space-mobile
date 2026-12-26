@@ -108,6 +108,12 @@ of a commit is the proof for that commit.
     credits, a tapped area with its country, and Share daily files, where a second file of a synced day added its rows
     to that day. Not checked are pinch, a real board's files, Near me, TalkBack and an iPhone.
 
+## Web app
+
+Online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27, 00:02 UTC+2, version `0.0.1-1-71bc40f9`
+([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52014626691)). The live site was opened in headless Chrome on a Mac the
+same night, with [size and times](web.md#size-and-time-to-the-first-map). Safari and phones were not checked.
+
 ## USB cable, bench run on a Mac
 
 2026-12-26, 00:42 to 01:23 UTC, `:core:usb` at `3ce9bbec` against CoreS3 OS-6b40 with firmware
