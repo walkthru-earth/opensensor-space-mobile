@@ -27,6 +27,9 @@ internal expect fun latinPickerStates(yearRange: IntRange, selectableDates: Sele
  */
 internal expect fun latinDatePickerFormatter(): DatePickerFormatter
 
+/** [millis] by [formatter] in the locale of this state, [spoken] for a screen reader, or null without a date. */
+internal expect fun DateRangePickerState.dateText(formatter: DatePickerFormatter, millis: Long?, spoken: Boolean): String?
+
 /** The picker state shown now, replaced by a copy in the new language when the app's language changes under it. */
 private class HeldPickerState(var state: DateRangePickerState, var language: String)
 

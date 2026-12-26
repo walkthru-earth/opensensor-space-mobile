@@ -599,7 +599,9 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
         if (typing) {
             DateRangeEntry(state, draft, format, formatter, title)
         } else {
-            DateRangePicker(state, dateFormatter = formatter, title = title)
+            DateRangePicker(state, dateFormatter = formatter, title = title, headline = {
+                DateRangeHeadline(state.selectedStartDateMillis, state.selectedEndDateMillis, state, formatter, Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp))
+            })
         }
     }
 }

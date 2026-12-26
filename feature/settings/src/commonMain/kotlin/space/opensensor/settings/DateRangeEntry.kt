@@ -8,20 +8,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePickerFormatter
-import androidx.compose.material3.DateRangePickerDefaults
 import androidx.compose.material3.DateRangePickerState
 import androidx.compose.material3.DisplayMode
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +37,10 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
 import space.opensensor.settings.resources.Res
 import space.opensensor.settings.resources.storage_date_calendar
@@ -161,13 +165,7 @@ internal fun DateRangeEntry(state: DateRangePickerState, draft: DateRangeDraft, 
     val dates = typedDates(format, draft.start, draft.end, state::offers)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title()
-        DateRangePickerDefaults.DateRangePickerHeadline(
-            selectedStartDateMillis = dates.range?.let { it.fromEpochDay * DAY_MS },
-            selectedEndDateMillis = dates.range?.let { it.toEpochDay * DAY_MS },
-            displayMode = DisplayMode.Input,
-            dateFormatter = formatter,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+        DateRangeHeadline(dates.range?.let { it.fromEpochDay * DAY_MS }, dates.range?.let { it.toEpochDay * DAY_MS }, state, formatter, Modifier.padding(horizontal = 24.dp))
         DateField(stringResource(Res.string.storage_date_start), draft.start, format, dates.startProblem) { draft.start = it }
         DateField(stringResource(Res.string.storage_date_end), draft.end, format, dates.endProblem) { draft.end = it }
         TextButton(
@@ -179,6 +177,30 @@ internal fun DateRangeEntry(state: DateRangePickerState, draft: DateRangeDraft, 
         ) {
             FitText(stringResource(Res.string.storage_date_calendar))
         }
+    }
+}
+
+/**
+ * The chosen range, or the names of the dates still to choose, in one text that wraps between words. Material's
+ * own headline is one row, which breaks End date letter by letter at large text.
+ */
+@Composable
+internal fun DateRangeHeadline(startMillis: Long?, endMillis: Long?, state: DateRangePickerState, formatter: DatePickerFormatter, modifier: Modifier = Modifier) {
+    val start = stringResource(Res.string.storage_date_start)
+    val end = stringResource(Res.string.storage_date_end)
+    fun date(millis: Long?, spoken: Boolean) = state.dateText(formatter, millis, spoken)
+    val spoken = rangeText(date(startMillis, true) ?: start, date(endMillis, true) ?: end)
+    // An open dialog lays the new words out before it turns to the other side, and the text keeps that side.
+    key(LocalLayoutDirection.current) {
+        BodyText(
+            rangeText(date(startMillis, false) ?: start, date(endMillis, false) ?: end),
+            modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = spoken
+            },
+            style = MaterialTheme.typography.titleLarge,
+            heading = true,
+        )
     }
 }
 
