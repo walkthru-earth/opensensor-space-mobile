@@ -94,7 +94,7 @@ class AppDatabaseGateTest {
     }
 
     @Test
-    fun almostNoFreeSpaceIsAFullPhone() {
+    fun almostNoFreeSpaceIsAFullPhone() = runTest {
         val e = IllegalStateException("open failed")
         assertEquals(DatabaseProblem.STORAGE_FULL, problemOf(e, path) { 1024 })
         assertEquals(DatabaseProblem.OTHER, problemOf(e, path) { 1L shl 30 })

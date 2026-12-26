@@ -68,8 +68,11 @@ class PlaceIndex internal constructor(val places: List<Place>) {
     }
 
     companion object {
-        /** The bundled file, written by tools/places/make_places.py. */
-        const val FILE = "files/places/cities15000.tsv.gz"
+        /**
+         * The bundled file, written by tools/places/make_places.py. It does not end in `.gz`, as the Android
+         * build unzips such an asset and drops the ending (`:app:checkBundledFilesShipped`).
+         */
+        const val FILE = "files/places/cities15000.tsv.gzip"
 
         /** Parses the tab separated lines of [FILE]. A malformed line is skipped. */
         fun parse(text: String): PlaceIndex = PlaceIndex(

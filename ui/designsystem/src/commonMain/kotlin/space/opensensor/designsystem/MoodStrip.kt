@@ -105,8 +105,7 @@ fun listSeparator(): String = stringResource(Res.string.list_separator)
 @Composable
 fun rangeText(from: String, to: String): String = stringResource(Res.string.range_from_to, rangeEnd(from), rangeEnd(to))
 
-/** U+2068 to U+2069 give [text] a direction of its own, from its first letter. */
-private fun rangeEnd(text: String): String = "\u2068" + text.replace(' ', '\u00A0') + "\u2069"
+private fun rangeEnd(text: String): String = "$ISOLATE${text.replace(' ', '\u00A0')}$END_ISOLATE"
 
 /** [items] joined with [separator] and one space, the way a screen reader reads a list. */
 fun spokenList(items: List<String>, separator: String): String = items.joinToString("$separator ")

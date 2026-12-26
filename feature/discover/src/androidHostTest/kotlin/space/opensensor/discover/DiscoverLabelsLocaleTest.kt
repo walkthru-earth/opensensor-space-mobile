@@ -126,6 +126,12 @@ class DiscoverLabelsLocaleTest {
     }
 
     @Test
+    fun theArabicChartTitleIsTheTextTheFontScaleTestRenders() {
+        val words = listOf("pm25_raw", "discover_avg", "discover_window_latest_day", "discover_min", "discover_max").map { ar.getValue(it) }
+        assertEquals(listOf("PM2.5 خام", "متوسط", "آخر يوم", "أدنى", "أعلى"), words)
+    }
+
+    @Test
     fun theArabicTimeWindowNamesAreTheTextTheStopTestRenders() {
         // MapOverlayLayoutTest renders these in the time pill.
         val names = listOf("short_hour", "short_day", "short_week", "short_latest_day").map { ar.getValue("discover_window_$it") }

@@ -3,6 +3,7 @@ package space.opensensor.files
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,7 +68,6 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.MascotGuide
-import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
@@ -464,9 +464,8 @@ private fun ago(epochMs: Long): String = rememberAgoFormatter()(rememberNowMilli
 @Composable
 private fun GroupHeader(group: PartitionGroup, level: DetailLevel) {
     Column(Modifier.padding(top = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(groupTitle(group.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.weight(1f))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(groupTitle(group.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 12.dp).semantics { heading() })
             Text(
                 stringResource(Res.string.files_group_count, group.synced, group.entries.size, formatBytes(group.bytes)),
                 style = MaterialTheme.typography.labelMedium,
@@ -587,12 +586,13 @@ internal fun FileRow(entry: ManifestEntry, localTime: String?, showName: Boolean
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                FitText(
-                    if (showName) entry.name.substringAfterLast('/') else localTime.orEmpty(),
-                    style = if (showName) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
-                    fontFamily = if (showName) MonoFamily else null,
-                    maxLines = 1,
-                )
+                if (showName) {
+                    // One long word. It keeps its size and ends in an ellipsis, a fitted label would halve it first.
+                    // The end stays cut, because on iOS Compose 1.13 draws TextOverflow.MiddleEllipsis as an ellipsis at the end.
+                    Text(entry.name.substringAfterLast('/'), style = MaterialTheme.typography.bodyMedium.mono(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    FitText(localTime.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                }
                 // The name's HHMM is the UTC window start. The phone's local time goes first so the two never get confused.
                 BodyText(
                     (localTime?.takeIf { showName }?.let { "$it · " } ?: "") + "${formatBytes(entry.bytes)} · $label",

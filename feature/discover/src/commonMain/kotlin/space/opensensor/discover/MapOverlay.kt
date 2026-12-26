@@ -96,6 +96,7 @@ import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.MoodLegend
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.SwatchShape
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.labelFloorWidth
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.moodLegendText
@@ -606,7 +607,7 @@ private fun Legend(
     val units = LocalDiscoverUnits.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val unit = unitLabel(property, units)
-    val title = "${property.shownLabel()}  $unit"
+    val title = "${property.shownLabel()}  ${drawnUnit(unit)}"
     when (scale) {
         is CellScale.Steps -> {
             val steps = scale.scale

@@ -20,9 +20,11 @@ import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlainUnit
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
 import space.opensensor.strings.resources.now_waiting
@@ -49,13 +51,13 @@ internal fun formatReading(value: Double?, column: ThingDatastream, units: UnitF
     return units.format(value!!, unit, column.decimals)
 }
 
-/** The value of [column] in [reading] with its unit, or the words for a missing one. */
+/** The value of [column] in [reading] with its unit as drawn ([drawnUnit]), or the words for a missing one. */
 @Composable
 internal fun readingText(reading: LiveReading?, column: ThingDatastream): String {
     val units = LocalTodayUnits.current
     val value = formatReading(reading?.value(column.name), column, units) ?: return notAvailableText()
     val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
-    return if (unit == null) value else "$value $unit"
+    return if (unit == null) value else "$value ${drawnUnit(unit)}"
 }
 
 /**
@@ -92,7 +94,8 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
         FitText(column.localLabel(), style = MaterialTheme.typography.titleMedium, color = quiet)
         FitText(formatReading(raw, column, units) ?: notAvailableText(), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
         column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let {
-            FitText(units.unit(it), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
+            val unit = drawnUnit(units.unit(it))
+            FitText(unit, Modifier.readsPlainUnit(unit), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
         }
     }
     val step = raw?.let { column.scale?.stepOf(it) }

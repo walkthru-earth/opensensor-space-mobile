@@ -75,6 +75,8 @@ class LibraryListParseTest {
     fun anHtmlNoticeIsReadAsText() {
         assertEquals("a \"b\" <c> & d", noticeAsText("x.html", "<head><title>t</title></head><p>a &#34;b&quot; &lt;c&gt; &amp; d</p>"))
         assertEquals("one\n\ntwo", noticeAsText("x.HTML", "<h2 id=\"a\">one</h2>\n\n\n<pre>two</pre>"))
+        assertEquals("'a' \"b\" <c>", noticeAsText("x.html", "<p>&#39;a&#x27; &#x22;b&#X22; &#60;c&#0062;</p>"))
+        assertEquals("&#; &#x; &#zz; &#99999999; & &#34", noticeAsText("x.html", "<p>&#; &#x; &#zz; &#99999999; &#38; &#34</p>"))
         assertEquals("plain <p>", noticeAsText("x.txt", "plain <p>"))
     }
 }

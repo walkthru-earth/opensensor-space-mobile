@@ -10,7 +10,7 @@
 
 Every `:core` module compiles for the JVM, `iosArm64` and `iosSimulatorArm64` from `commonMain`, with
 platform adapters in `jvmMain` and `iosMain`. `:core:database` is the exception, it targets Android
-and iOS because Room ships separate artifacts for each. On iOS, `core:parquet` reads with positional `pread`
+instead of the JVM because Room ships an Android artifact of its own. On iOS, `core:parquet` reads with positional `pread`
 and inflates GZIP with the system zlib, and H3 is the vendored C library through cinterop.
 
 The UI is Compose Multiplatform. `ios/shared` (iOS only) holds `AppRoot.kt`, the bridges and `SensorSync`, and builds the static `OpenSensorShared` framework that Xcode links directly. The
