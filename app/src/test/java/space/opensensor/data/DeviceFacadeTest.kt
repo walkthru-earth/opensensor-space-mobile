@@ -1040,7 +1040,7 @@ class DeviceFacadeTest {
     }
 
     @Test
-    fun `a connection over the Wi-Fi saves no name and one over Bluetooth saves its own`() = harnessTest { h ->
+    fun `only a Bluetooth connection saves a name, and the scanned one wins over the cached one`() = harnessTest { h ->
         h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = null))
         h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
         h.factory.lanOpens = true
@@ -1050,9 +1050,19 @@ class DeviceFacadeTest {
         assertNull(h.knownDao.get(ADDRESS)?.name)
 
         h.repo.disconnectNow()
-        h.repo.connect(ADDRESS, "chosen on the Wi-Fi", demo = true)
+        h.repo.connect(ADDRESS, null, demo = true)
         h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
-        assertEquals("OS-6b40", h.knownDao.get(ADDRESS)?.name)
+        assertEquals("the name Android holds fills a missing one", "OS-6b40", h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, "OS-9f9f", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the scan heard the new name", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the older name Android holds does not come back", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
     }
 
     @Test
