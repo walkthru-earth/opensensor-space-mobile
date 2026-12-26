@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ class HistoryDeriverTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             val bytes = ByteArrayReader(files[key] ?: throw ArchiveFileMissingException("gone"))
             if (key.name != failsOnClose) return bytes
             return object : ByteReader by bytes {
@@ -209,6 +210,15 @@ class HistoryDeriverTest {
 
     private fun signatureOf(version: Int, lines: List<String>): String =
         ParquetVerify.sha256Hex(("derive-v$version\n" + lines.sorted().joinToString("") { "$it\n" }).encodeToByteArray())
+
+    /** A run that stops while a file opens must not leave a record that says the file is unreadable. */
+    @Test
+    fun aCancelledReadIsNoIndexError() = runTest {
+        val record = ArchiveRecord("t", "a.parquet", 1, 1, "s", 1, "d")
+        val repair = Rig().repair
+        assertFailsWith<CancellationException> { repair.indexed(record, { throw CancellationException("stopped") }) }
+        assertEquals("I/O: gone", repair.indexed(record, { error("gone") }).indexError)
+    }
 
     @Test
     fun tiersAndDailyCacheOfThePreviousDeriveVersionRebuildWithoutASourceChange() = runTest {

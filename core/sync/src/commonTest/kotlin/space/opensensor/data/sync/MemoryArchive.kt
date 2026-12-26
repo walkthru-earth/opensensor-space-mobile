@@ -53,7 +53,7 @@ class MemoryArchiveStore : ArchiveStore {
         return object : PartialWriter {
             private var closed = false
             override val resumeFrom: Long = resumeFrom
-            override fun writeAt(offset: Long, payload: ByteArray) {
+            override suspend fun writeAt(offset: Long, payload: ByteArray) {
                 failWrite(key)?.let { throw it }
                 val old = files.getValue(path)
                 val end = maxOf(old.size, offset.toInt() + payload.size)
@@ -62,7 +62,7 @@ class MemoryArchiveStore : ArchiveStore {
                 files[path] = grown
             }
             override fun length(): Long = files.getValue(path).size.toLong()
-            override fun sync() = Unit
+            override suspend fun sync() = Unit
             override fun close() {
                 if (!closed) openWriters--
                 closed = true
@@ -77,7 +77,7 @@ class MemoryArchiveStore : ArchiveStore {
 
     override suspend fun exists(key: ArchiveKey): Boolean = ArchiveLayout.finalPath(key) in files
 
-    override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
         val path = if (partial) ArchiveLayout.partialPath(key) else ArchiveLayout.finalPath(key)
         failRead(key)?.let { throw it }
         return ByteArrayReader(files[path] ?: throw ArchiveFileMissingException("gone"))

@@ -62,7 +62,7 @@ class MemoryTiers(
         out
     }
 
-    private fun decode(thing: String, epochDay: Long, files: List<ArchiveRecord>, sig: String): Day {
+    private suspend fun decode(thing: String, epochDay: Long, files: List<ArchiveRecord>, sig: String): Day {
         decodedDays++
         val sources = files.map { src -> DailyParquetSource(src) { ParquetFile.open(store.reader(src.key), src.name) } }
         val pass = DayPass.run(thing, epochDay, sources, sink = null, nowEpochS = 0, templates = templates)

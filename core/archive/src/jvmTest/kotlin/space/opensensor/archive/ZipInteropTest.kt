@@ -1,5 +1,6 @@
 package space.opensensor.archive
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import java.io.File
 import java.nio.file.Files
@@ -78,7 +79,7 @@ class ZipInteropTest {
     }
 
     @Test
-    fun writeZipStreamsIntoAForwardOnlyStream() {
+    fun writeZipStreamsIntoAForwardOnlyStream() = runTest {
         // A Storage Access Framework document is a plain OutputStream with no seek, as here.
         val out = java.io.ByteArrayOutputStream()
         val sink = object : ExportSink {

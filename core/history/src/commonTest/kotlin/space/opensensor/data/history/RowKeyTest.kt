@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -42,7 +43,7 @@ class RowKeyTest {
         return agg.buckets().sumOf { it.rows }
     }
 
-    private fun dayRows(vararg files: ParquetFile): Int {
+    private suspend fun dayRows(vararg files: ParquetFile): Int {
         val sources = files.mapIndexed { n, f ->
             DailyParquetSource(ArchiveRecord("thing", "f$n.parquet", 1, 1, "sha-$n", 1, "d", utcRows = f.numRows, firstUtcNs = t0 * 1_000, lastUtcNs = t0 * 1_000)) { f }
         }
@@ -59,9 +60,9 @@ class RowKeyTest {
 
     /** Firmware decision 0008. Two boots may use the same numbers, and one file synced twice counts once. */
     @Test
-    fun `two boots with the same sequence keep all rows and the same file twice gives each row once`() {
+    fun `two boots with the same sequence keep all rows and the same file twice gives each row once`() = runTest {
         val seq = arrayOf<Int?>(1, 2, 3)
-        for (rows in listOf<(Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
+        for (rows in listOf<suspend (Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
             assertEquals(6, rows(arrayOf(file(threeRows, seq, boot = 1L), file(threeRows, seq, boot = 2L))))
             assertEquals(3, rows(arrayOf(file(threeRows, seq), file(threeRows, seq))))
         }
@@ -82,9 +83,9 @@ class RowKeyTest {
 
     /** Without a boot nothing says two rows are one, so every row stays, also at equal numbers and times. */
     @Test
-    fun `a file with no boot_id loses no row`() {
+    fun `a file with no boot_id loses no row`() = runTest {
         val seq = arrayOf<Int?>(1, 2, 3)
-        for (rows in listOf<(Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
+        for (rows in listOf<suspend (Array<out ParquetFile>) -> Int>({ hourRows(*it) }, { dayRows(*it) })) {
             assertEquals(6, rows(arrayOf(file(threeRows, seq, boot = null), file(threeRows, seq, boot = null))))
             assertEquals(6, rows(arrayOf(file(threeRows, seq), file(threeRows, seq, boot = null))))
         }

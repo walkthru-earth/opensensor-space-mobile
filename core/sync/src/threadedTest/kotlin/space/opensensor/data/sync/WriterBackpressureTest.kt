@@ -44,7 +44,7 @@ class WriterBackpressureTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter {
             val writer = inner.openPartial(key, meta)
             return object : PartialWriter by writer {
-                override fun writeAt(offset: Long, payload: ByteArray) {
+                override suspend fun writeAt(offset: Long, payload: ByteArray) {
                     entered.incrementAndFetch()
                     // A disk that does not answer until the test lets a write through.
                     runBlocking { withTimeoutOrNull(10.seconds) { passes.receiveCatching() } } ?: error("the gate never opened")
