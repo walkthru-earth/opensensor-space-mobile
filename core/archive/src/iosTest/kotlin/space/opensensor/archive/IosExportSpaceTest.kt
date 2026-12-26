@@ -5,10 +5,16 @@ package space.opensensor.archive
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
+import platform.posix.EIO
+import platform.posix.ENOSPC
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.storage.StorageException
+import space.opensensor.storage.isOutOfSpace
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Export runs coexist, leased runs survive the age sweep, and released runs age out from the hand over (#161). */
@@ -42,6 +48,17 @@ class IosExportSpaceTest {
     /** The file system keeps the time as a double of seconds, so allow a millisecond of rounding. */
     private fun assertNear(expected: Long, actual: Long?) =
         assertTrue(actual != null && kotlin.math.abs(actual - expected) <= 1, "time $actual, expected $expected")
+
+    @Test
+    fun onlyAFullDiskWhileWritingTheExportIsOutOfSpace() {
+        for ((errno, full) in listOf(ENOSPC to true, EIO to false)) {
+            val sink = PosixSink(-1) { _, _, _ -> -errno.toLong() }
+            val failure = assertFailsWith<StorageException> { sink.write(ByteArray(3), 0, 3) }
+            assertEquals(full, isOutOfSpace(failure), "errno $errno")
+        }
+        // The real call, on a descriptor that is not open.
+        assertFalse(isOutOfSpace(assertFailsWith<StorageException> { PosixSink(-1).write(ByteArray(3), 0, 3) }))
+    }
 
     @Test
     fun aSecondRunKeepsTheFirstRunsStagedFile() {

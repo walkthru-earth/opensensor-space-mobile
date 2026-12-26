@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -83,7 +84,7 @@ class HistoryGoldenTest {
     }
 
     @Test
-    fun theSinglePassGivesTheSameTiersAndDailyRowsAsTheTwoPasses() {
+    fun theSinglePassGivesTheSameTiersAndDailyRowsAsTheTwoPasses() = runTest {
         val things = archive()
         var days = 0
         var rows = 0
@@ -130,7 +131,7 @@ class HistoryGoldenTest {
      * held every column of the day ([PreStreamingDailyParquetBuilder]).
      */
     @Test
-    fun theStreamingBuilderWritesTheSameBytesAsTheOneThatHeldTheWholeDay() {
+    fun theStreamingBuilderWritesTheSameBytesAsTheOneThatHeldTheWholeDay() = runTest {
         val things = archive()
         var days = 0
         var groups = 0
@@ -168,7 +169,7 @@ class HistoryGoldenTest {
     }
 
     @Test
-    fun aTiersOnlyPassGivesTheSameTiersWithoutADailyFile() {
+    fun aTiersOnlyPassGivesTheSameTiersWithoutADailyFile() = runTest {
         val things = archive()
         val (thing, entries) = things.entries.first { (_, list) -> list.any { it.record.hasUtc && it.record.rows!! > 100 } }
         val day = ThingDays.of(entries.map { it.record })[thing]!!.first()

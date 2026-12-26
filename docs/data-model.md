@@ -20,6 +20,8 @@ thing/Hive paths. Partial downloads are not exported. The original archive stays
 export is available without connecting a sensor. See [ios.md](ios.md)
 for lifecycle and validation limits.
 
+The web app has the same layout in the storage of the browser, see [web.md](web.md#browser-storage). No screen uses it yet.
+
 ## Room schema (`opensensor.db`)
 
 One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on Room 3 and the bundled SQLite driver. Android

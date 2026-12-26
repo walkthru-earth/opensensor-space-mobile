@@ -22,7 +22,7 @@ class ArchiveWriterTest {
         var synced = false
         var closed = false
 
-        override fun writeAt(offset: Long, payload: ByteArray) {
+        override suspend fun writeAt(offset: Long, payload: ByteArray) {
             check(!closed) { "write after close" }
             if (offsets.size == failAt) error("disk full")
             offsets += offset
@@ -30,7 +30,7 @@ class ArchiveWriterTest {
 
         override fun length() = offsets.size * CHUNK.toLong()
 
-        override fun sync() {
+        override suspend fun sync() {
             synced = true
         }
 

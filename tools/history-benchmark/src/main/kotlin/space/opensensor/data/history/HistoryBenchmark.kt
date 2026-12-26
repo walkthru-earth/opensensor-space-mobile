@@ -85,7 +85,7 @@ open class HistoryBenchmark {
             override fun observeMetricsWithData(thing: String): Flow<Set<String>> = flowOf(emptySet())
         }
         val daily = Sink()
-        DailyParquetBuilder.build(thing, day, sources, daily, nowEpochS = (day + 2) * 86_400)
+        runBlocking { DailyParquetBuilder.build(thing, day, sources, daily, nowEpochS = (day + 2) * 86_400) }
         val derivedBytes = daily.bytes()
         raw = HistorySeriesReader(store, index, tiers, io = Dispatchers.Unconfined)
         derived = HistorySeriesReader(
@@ -103,22 +103,22 @@ open class HistoryBenchmark {
     }
 
     @Benchmark
-    open fun aggregatorBefore(): Any = LegacyAggregator(thing).also { agg -> sources.forEach { it.open().use { file -> agg.add(file) } } }.buckets()
+    open fun aggregatorBefore(): Any = runBlocking { LegacyAggregator(thing).also { agg -> sources.forEach { it.open().use { file -> agg.add(file) } } }.buckets() }
 
     @Benchmark
-    open fun aggregatorAfter(): Any = Aggregator(thing).also { agg -> sources.forEach { it.open().use { file -> agg.add(file) } } }.buckets()
+    open fun aggregatorAfter(): Any = runBlocking { Aggregator(thing).also { agg -> sources.forEach { it.open().use { file -> agg.add(file) } } }.buckets() }
 
     @Benchmark
-    open fun dailyBefore(): Any? = LegacyDailyParquetBuilder.build(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400)
+    open fun dailyBefore(): Any? = runBlocking { LegacyDailyParquetBuilder.build(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400) }
 
     @Benchmark
-    open fun dailyAfter(): Any? = DailyParquetBuilder.build(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400)
+    open fun dailyAfter(): Any? = runBlocking { DailyParquetBuilder.build(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400) }
 
     @Benchmark
     open fun deriveBefore(): Any = aggregatorBefore() to dailyBefore()
 
     @Benchmark
-    open fun deriveAfter(): Any = DayPass.run(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400)
+    open fun deriveAfter(): Any = runBlocking { DayPass.run(thing, day, sources, Sink(), nowEpochS = (day + 2) * 86_400) }
 
     @Benchmark
     open fun fromRaw(): Any = runBlocking { raw.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window).first() }
@@ -137,7 +137,7 @@ open class HistoryBenchmark {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in data
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(data.getValue(key))
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(data.getValue(key))
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = data.keys.filter { thing == null || it.thing == thing }
     }

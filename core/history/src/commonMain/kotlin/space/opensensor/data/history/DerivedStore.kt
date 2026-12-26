@@ -90,7 +90,7 @@ class DerivedStore(
          * The archive files the daily Parquet files in [entries] were built from, as their manifests say. Null
          * when a daily file has no manifest that reads, so its sources are not known.
          */
-        fun sourcesOf(entries: List<ExportEntry>): Set<ArchiveKey>? {
+        suspend fun sourcesOf(entries: List<ExportEntry>): Set<ArchiveKey>? {
             val byPath = entries.associateBy { it.path }
             return try {
                 entries.filter { it.path.endsWith(PARQUET_SUFFIX) }.flatMapTo(HashSet()) { day ->

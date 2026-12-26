@@ -1,5 +1,6 @@
 package space.opensensor.archive
 
+import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.AccessDeniedException
@@ -28,7 +29,7 @@ class MissingFileTest {
     private fun entry(f: File) = ExportEntry("A/${f.name}", 0) { openArchiveFile(f) }
 
     @Test
-    fun aFinalDeletedAfterTheListingIsLeftOut() {
+    fun aFinalDeletedAfterTheListingIsLeftOut() = runTest {
         val kept = file("a.parquet")
         val gone = file("b.parquet")
         val entries = listOf(entry(kept), entry(gone))
@@ -38,25 +39,25 @@ class MissingFileTest {
     }
 
     @Test
-    fun aFinalThatCannotBeReadFailsTheExport() {
+    fun aFinalThatCannotBeReadFailsTheExport() = runTest {
         val kept = file("a.parquet")
         val denied = file("b.parquet")
         assertTrue(denied.setReadable(false))
         // A user that reads everything, such as root, cannot see EACCES here.
-        if (denied.canRead()) return
+        if (denied.canRead()) return@runTest
         val entries = listOf(entry(kept), entry(denied))
         assertFailsWith<AccessDeniedException> { ArchiveExport.writeZip(MemorySink(), entries) }
         assertFailsWith<AccessDeniedException> { ArchiveExport.plannedZipBytes(entries) }
     }
 
     @Test
-    fun aFinalUnderAFolderThatCannotBeSearchedFailsTheExport() {
+    fun aFinalUnderAFolderThatCannotBeSearchedFailsTheExport() = runTest {
         val kept = file("a.parquet")
         val dir = File(root, "locked").apply { mkdirs() }
         val hidden = File(dir, "b.parquet").apply { writeBytes("PAR1 b".encodeToByteArray()) }
         assertTrue(dir.setExecutable(false) && dir.setReadable(false))
         // A user that reads everything, such as root, still sees the file here.
-        if (hidden.isFile) return
+        if (hidden.isFile) return@runTest
         val entries = listOf(entry(kept), entry(hidden))
         val failure = assertFailsWith<FileNotFoundException> { ArchiveExport.writeZip(MemorySink(), entries) }
         assertFalse(isMissingFile(failure))

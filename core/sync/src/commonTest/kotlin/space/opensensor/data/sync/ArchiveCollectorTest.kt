@@ -33,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The whole collection both phones run on top of the per-file engine, over in-memory ports. */
@@ -387,11 +388,24 @@ class ArchiveCollectorTest {
             override suspend fun freeBytes(cls: StorageClass): Long = throw StorageException("statfs failed")
         }
 
-        val e = assertFailsWith<InsufficientSpaceException> { collect(fake, budget = unreadable) }
+        val e = assertFailsWith<StorageException> { collect(fake, budget = unreadable) }
 
-        assertEquals(0L, e.available)
+        assertFalse(e.outOfSpace, "nobody knows that it is full")
         assertTrue(fake.requests.none { it == Opcode.OPEN }, "no OPEN when the free space is unknown")
         assertTrue(index.records.isEmpty())
+    }
+
+    @Test
+    fun onlyAReservationTheDiskIsTooFullForIsNotEnoughSpace() = runTest {
+        for (full in listOf(true, false)) {
+            val fake = FakeArchiveDevice(backgroundScope)
+            val refusing = object : StorageBudget by FakeStorageBudget() {
+                override suspend fun reserve(cls: StorageClass, bytes: Long): Unit = throw StorageException("refused", outOfSpace = full)
+            }
+            val e = assertFailsWith<Exception> { collect(fake, budget = refusing) }
+            assertEquals(full, e is InsufficientSpaceException)
+            assertTrue(fake.requests.none { it == Opcode.OPEN })
+        }
     }
 
     @Test
@@ -451,7 +465,7 @@ class ArchiveCollectorTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter {
             val writer = inner.openPartial(key, meta)
             return object : PartialWriter by writer {
-                override fun writeAt(offset: Long, payload: ByteArray) {
+                override suspend fun writeAt(offset: Long, payload: ByteArray) {
                     if (armed && written + payload.size > limit) {
                         onFull()
                         throw IllegalStateException("No space left on device")

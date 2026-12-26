@@ -252,8 +252,8 @@ for iOS-specific guidance. SwiftUI review rules apply only if native SwiftUI vie
 | `history` | Metrics built from board templates, indexing, aggregation, calendars, grouped `DayPass`, daily output and persistent tiers |
 | `publicfeed` | Discover feed port, the OpenAQ feed, H3 and viewport cover |
 | `units` | Display units and axis ticks |
-| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, `ioDispatcher` for blocking file work, and `DatabaseGate`, the state of the phone's database. In the browser files live in memory (`MemoryFiles`) |
-| `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport` |
+| `storage` | Durable/Derived/Scratch roots, atomic no-replace commits, free-space budget, quota and memory pressure, `ioDispatcher` for blocking file work, and `DatabaseGate`, the state of the phone's database. In the browser rebuildable files live in memory (`MemoryFiles`) and recordings in the browser's storage (`OpfsFiles`, [web.md](web.md#browser-storage)) |
+| `archive` | Layout, verifier, records, `HivePartition`, the `ArchiveWriters` writer and thing gates, and store/index ports. Android uses file adapters, iosMain supplies `IosArchiveStore` and `LegacyReceiptImport`, wasmJsMain `OpfsArchiveStore` |
 | `database` | The Room KMP schema (`AppDatabase`, entities, DAOs, migrations, exported schemas in `core/database/schemas/`), `RoomArchiveIndex` and `RoomPrunedFiles`. `src/phoneMain` has the bundled SQLite driver of both phones, wasmJsMain the driver and worker of the browser. iosMain opens `Application Support/database/opensensor.db` through `IosArchiveDatabase` |
 | `sync` | `LinkSession`, typed `DeviceSession` views, `SyncEngine`, `ArchiveCollector`, `CollectionController`, policies, progress and `StorageJanitor` |
 | `settings` | Shared DataStore preferences, keys and detail level. iOS supplies its Application Support path and one-time UserDefaults import, the browser its `localStorage` |

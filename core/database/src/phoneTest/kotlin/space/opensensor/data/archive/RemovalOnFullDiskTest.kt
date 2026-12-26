@@ -86,7 +86,7 @@ class RemovalOnFullDiskTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = bytes != null
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(checkNotNull(bytes))
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(checkNotNull(bytes))
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = listOfNotNull(key.takeIf { full })
         override fun list(dir: String): List<StorageEntry> = emptyList()

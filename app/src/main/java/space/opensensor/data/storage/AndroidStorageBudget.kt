@@ -34,7 +34,7 @@ class AndroidStorageBudget(
         try {
             storage.allocateBytes(storage.getUuidForPath(existingAncestor(File(dir))), bytes)
         } catch (e: IOException) {
-            throw StorageException("not enough free space", e)
+            throw StorageException("not enough free space", e, outOfSpace = true)
         }
     }
 }
