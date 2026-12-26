@@ -1,14 +1,14 @@
 package space.opensensor.data.local.database
 
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.Upsert
-import androidx.room.migration.Migration
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.Upsert
+import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
@@ -151,7 +151,7 @@ interface KnownDeviceDao {
  * fixed here, as a migration always runs on version 7 data.
  */
 object Migration7To8 : Migration(7, 8) {
-    override fun migrate(connection: SQLiteConnection) {
+    override suspend fun migrate(connection: SQLiteConnection) {
         connection.execSQL("PRAGMA secure_delete = ON")
         connection.execSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
     }

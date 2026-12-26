@@ -2,8 +2,8 @@
 
 package space.opensensor.data.local.database
 
-import androidx.room.Room
-import androidx.room.useWriterConnection
+import androidx.room3.Room
+import androidx.room3.useWriterConnection
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey

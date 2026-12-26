@@ -22,7 +22,7 @@ for lifecycle and validation limits.
 
 ## Room schema (`opensensor.db`)
 
-One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on the bundled SQLite driver. Android
+One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on Room 3 and the bundled SQLite driver. Android
 keeps the file in its app database directory. iOS keeps it at
 `Application Support/database/opensensor.db`, excluded from backup, and uses every table but
 `sensor_installation`, which only the Android Device screen writes. Its
@@ -270,6 +270,13 @@ with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (
 `lanToken` that is not `enc1` ciphertext, with its `lanPort`, and overwrites the freed bytes. No other row changes.
 The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
 with it over Wi-Fi, and Bluetooth sync keeps working.
+
+Published builds up to 2026-12 wrote the file with Room 2. Room 3 keeps its tables, version and identity hash, so
+such a file opens as it is, with the rows an update left in `opensensor.db-wal`. `Room2FilesTest` opens real files
+of Room 2 on the Android host and the iOS simulator (`core/database/src/commonTest/fixtures/room2`, invented rows).
+`AppDatabaseConcurrencyTest` holds what the apps rely on in Room. A cancelled or failed transaction leaves no row and
+no lock, a list never sees half of a transaction, and several opens of one file run its steps once, behind the lock
+file `opensensor.db.lck`.
 
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It

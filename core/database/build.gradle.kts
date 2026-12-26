@@ -32,7 +32,7 @@ kotlin {
     }
 }
 
-room {
+room3 {
     schemaDirectory("$projectDir/schemas")
 }
 
@@ -40,4 +40,17 @@ dependencies {
     add("kspAndroid", libs.androidx.room.compiler)
     add("kspIosArm64", libs.androidx.room.compiler)
     add("kspIosSimulatorArm64", libs.androidx.room.compiler)
+}
+
+// Database files the app wrote with Room 2 (src/commonTest/fixtures/room2). The host tests read them from
+// here, and so does the simulator, which sees the host file system. `SIMCTL_CHILD_` variables reach it
+// without the prefix.
+val databaseFixtures = layout.projectDirectory.dir("src/commonTest/fixtures")
+tasks.withType<Test>().configureEach {
+    systemProperty("database.fixture.root", databaseFixtures.asFile.absolutePath)
+    inputs.dir(databaseFixtures).withPropertyName("databaseFixtures")
+}
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    environment("SIMCTL_CHILD_DATABASE_FIXTURE_ROOT", databaseFixtures.asFile.absolutePath)
+    inputs.dir(databaseFixtures).withPropertyName("databaseFixtures")
 }

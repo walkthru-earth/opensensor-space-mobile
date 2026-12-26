@@ -9,9 +9,9 @@ androidxActivity = "1.13.0"
 # Compose 1.13 and material3 1.5.0, the Jetpack line CMP 1.13.0 is based on. Move it with composeMultiplatform.
 androidxComposeBom = "2026.12.00"
 androidxHilt = "1.4.0"
-androidxRoom = "2.8.5"
-# The androidx.sqlite that Room 2.8.5 requires. 2.7 waits for a stable Room that names it.
-androidxSqlite = "2.6.2"
+androidxRoom = "3.0.3"
+# The androidx.sqlite that Room 3.0.3 names. Move the two together.
+androidxSqlite = "2.7.1"
 coroutines = "1.11.0"
 hilt = "2.61"
 junit = "4.13.2"
@@ -85,11 +85,11 @@ androidx-hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifec
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidxLifecycle" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidxLifecycle" }
-androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "androidxRoom" }
-androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "androidxRoom" }
+androidx-room-runtime = { module = "androidx.room3:room3-runtime", version.ref = "androidxRoom" }
+androidx-room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "androidxRoom" }
 # The bundled SQLite driver both phones open the shared database with (:core:database).
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "androidxSqlite" }
-# Room's bundled SQLite for in-memory DAO tests on the host JVM. Same line as Room 2.8.5's androidx.sqlite.
+# Room's bundled SQLite for in-memory DAO tests on the host JVM. Same line as Room's androidx.sqlite.
 androidx-sqlite-bundled-jvm = { module = "androidx.sqlite:sqlite-bundled-jvm", version.ref = "androidxSqlite" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
@@ -146,7 +146,7 @@ android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp"}
 # Exports the shared database schema of every target to core/database/schemas.
-androidx-room = { id = "androidx.room", version.ref = "androidxRoom" }
+androidx-room = { id = "androidx.room3", version.ref = "androidxRoom" }
 hilt-gradle = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

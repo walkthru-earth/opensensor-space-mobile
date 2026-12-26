@@ -161,11 +161,14 @@ The steps for the owner are in
 - [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228), the phone as a
   Thing, blocked.
 
-Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ran on a phone.
+Checks owed by the changes merged from 2026-12-22 to 2026-12-26. None of them ran on a phone.
 
 - Update of a real install to database version 8 with the archive kept. A LAN token still stored as plain
   text is cleared and read again over paired Bluetooth. Then Clear History cache, and note how long History takes to
   rebuild ([#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)).
+- Update of a real install from a build with Room 2 to one with Room 3, on an Android phone and an iPhone. The sensors,
+  files, History, module records and removed files stay, and a sync still works
+  ([#464](https://github.com/walkthru-earth/opensensor-space-mobile/issues/464)).
 - A file with the lean columns, written by a real board, in Files, History and Today
   ([#423](https://github.com/walkthru-earth/opensensor-space-mobile/pull/423)).
 - A sync over a weak Bluetooth link. Read the READ window lines of the logcat tag `SyncEngine`, and see that a sync
