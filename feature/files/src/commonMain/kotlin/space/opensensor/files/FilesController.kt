@@ -331,7 +331,7 @@ class FilesController(
      * Stages on [io]. A run staged just as this export is cancelled is removed, since nothing will
      * show it and nothing else would end its lease.
      */
-    private suspend fun stage(block: () -> List<StagedFile>): List<StagedFile> {
+    private suspend fun stage(block: suspend () -> List<StagedFile>): List<StagedFile> {
         var staged: List<StagedFile> = emptyList()
         try {
             return withContext(io) { block().also { staged = it } }

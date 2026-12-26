@@ -4,6 +4,7 @@ package space.opensensor.archive
 
 import kotlinx.cinterop.convert
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
@@ -45,7 +46,7 @@ class IosMissingFileTest {
     }
 
     @Test
-    fun aFinalRemovedAfterTheListingIsLeftOut() {
+    fun aFinalRemovedAfterTheListingIsLeftOut() = runTest {
         val kept = record(17)
         val gone = record(18)
         val entries = ArchiveExport.archiveEntries(store, listOf(kept, gone))
@@ -55,7 +56,7 @@ class IosMissingFileTest {
     }
 
     @Test
-    fun aFinalThatCannotBeOpenedFailsTheExport() {
+    fun aFinalThatCannotBeOpenedFailsTheExport() = runTest {
         val kept = record(17)
         val denied = record(18)
         lock(pathOf(denied))
@@ -65,7 +66,7 @@ class IosMissingFileTest {
     }
 
     @Test
-    fun aFolderThatCannotBeSearchedIsNotAGoneFinal() {
+    fun aFolderThatCannotBeSearchedIsNotAGoneFinal() = runTest {
         val kept = record(17)
         val hidden = record(18)
         val dir = pathOf(hidden).substringBeforeLast('/')

@@ -105,7 +105,7 @@ class LegacyReceiptImport(
     }
 
     /** The receipt's record when its file passes the check, otherwise null, a throw included. */
-    private fun verified(key: ArchiveKey, path: String): ArchiveRecord? = try {
+    private suspend fun verified(key: ArchiveKey, path: String): ArchiveRecord? = try {
         if (IosFiles.kind(path) != Kind.FILE) {
             null
         } else {
