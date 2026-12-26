@@ -164,7 +164,12 @@ class WebSiteTest {
         val files = build("2")
         fun again(target: File) = run(Repo.file("tools/web_site.py").path, files.path, target.path)
         assertEquals(0, again(site(build("1"))).first)
-        for (other in listOf(".git/HEAD", "CNAME", "notes.txt", "builds/mine/x")) {
+        val seen = site(build("1")).apply {
+            write(".DS_Store", "Finder")
+            write("builds/.DS_Store", "Finder")
+        }
+        assertEquals(0 to "", again(seen).let { (code, said) -> code to said.takeIf { code != 0 }.orEmpty() })
+        for (other in listOf(".git/HEAD", "CNAME", "notes.txt", ".DS_Store2", "builds/mine/x")) {
             val target = site(build("1")).apply { write(other, "keep") }
             val (code, said) = again(target)
             assertTrue(code != 0 && "not a site this script made" in said, "$code $said")

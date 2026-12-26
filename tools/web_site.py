@@ -18,6 +18,8 @@ import sys
 PAGE = "index.html"
 MISSING = "404.html"
 BUILDS = "builds"
+# Finder on a Mac puts it into any folder it shows.
+FINDER = ".DS_Store"
 VERSION = re.compile(r'<meta name="app-version" content="([^"]*)">')
 MADE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*-[0-9a-f]{12}")
 SAFE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]*")
@@ -59,9 +61,9 @@ def clear(site):
     if not os.path.isdir(site) or not os.listdir(site):
         return
     builds = os.path.join(site, BUILDS)
-    other = set(os.listdir(site)) - {PAGE, MISSING, BUILDS}
+    other = set(os.listdir(site)) - {PAGE, MISSING, BUILDS, FINDER}
     if os.path.isdir(builds) and not os.path.islink(builds):
-        other |= {f"{BUILDS}/{name}" for name in os.listdir(builds) if not MADE.fullmatch(name)}
+        other |= {f"{BUILDS}/{name}" for name in os.listdir(builds) if name != FINDER and not MADE.fullmatch(name)}
     else:
         other.add(f"no {BUILDS}/")
     if other:
