@@ -83,7 +83,8 @@ of a commit is the proof for that commit.
     builds of the same branch. Map, system bars, dates and channel names follow, and a rotation keeps
     the screen. Also seen in English and Arabic are that dialog at 360 dp and 2.0 text, the My devices
     title at 1.0, 1.5 and 2.0, History, the file chart and the file details of the **demo sensor**, and
-    all of Settings at 1.0 and 2.0. The phone has no email app, so Help and feedback showed its fallback line and no
+    all of Settings at 1.0 and 2.0. At `3d967e9c` a range at 2.0 breaks between its dates, and Last reading stays whole
+    above its age. The phone has no email app, so Help and feedback showed its fallback line and no
     draft. Not checked are Android 12, where a new language still replaces the activity, the question before upload
     (host test only), a real board's files, and an iPhone.
 
