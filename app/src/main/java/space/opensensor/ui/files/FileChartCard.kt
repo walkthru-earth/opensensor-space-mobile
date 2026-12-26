@@ -41,6 +41,7 @@ import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.appLocale
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.rangeText
@@ -115,10 +116,10 @@ fun FileChartCard(
         }
         val columns = remember(state.page, state.metric) { state.page.mapIndexed { i, s -> s.column(i, state.metric) } }
         var selected by remember(state.page, state.metric) { mutableStateOf<HistoryColumn?>(null) }
-        val fmt = remember(zone) { DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(zone) }
+        val fmt = remember(zone, appLocale()) { DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(zone) }
         // X labels: the first file of the page, then every ~quarter, by the file's first row.
         val noTime = stringResource(R.string.chart_no_time)
-        val labels = remember(state.page, zone, noTime) {
+        val labels = remember(state.page, fmt, noTime) {
             val n = state.page.size
             val step = maxOf(1, n / 4)
             (0 until n step step).map { i -> i.toLong() to (state.page[i].firstS?.let { fmt.format(Instant.ofEpochSecond(it)) } ?: noTime) }

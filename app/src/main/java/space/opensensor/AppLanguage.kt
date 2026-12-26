@@ -69,17 +69,28 @@ object AppLanguage {
         if (ordered != LocaleList.getDefault().toList()) LocaleList.setDefault(LocaleList(*ordered.toTypedArray()))
     }
 
+    /** The locales to put in front of [base]'s own, null when its list already leads with the app's language. */
+    fun lead(base: Context): LocaleList? {
+        val current = base.resources.configuration.locales.toList()
+        val ordered = if (chosen == null) reorder(current, resolved(base)) else ordered(current, chosen, resolved(base))
+        return ordered?.let { LocaleList(*it.toTypedArray()) }
+    }
+
     /**
      * [base] with its configuration's locales reordered, so the activity's layout direction and
-     * `LocalConfiguration` follow the app's language. Returns [base] when nothing changes.
+     * `LocalConfiguration` follow the app's language. Returns [base] when nothing changes. Only the
+     * locales are fixed. Light, dark and the rest keep following the phone, because MainActivity
+     * lives through a theme change.
      */
     fun wrap(base: Context): Context {
         alignDefault(base)
-        val config = base.resources.configuration
-        val current = config.locales.toList()
-        val ordered = if (chosen == null) reorder(current, resolved(base)) ?: return base else ordered(current, chosen, resolved(base))
-        val override = Configuration(config).apply { setLocales(LocaleList(*ordered.toTypedArray())) }
-        return base.createConfigurationContext(override)
+        val lead = lead(base) ?: return base
+        // Zero leaves the text size to the phone. A new Configuration would set it to 1.
+        val locales = Configuration().apply {
+            fontScale = 0f
+            setLocales(lead)
+        }
+        return base.createConfigurationContext(locales)
     }
 
     /**

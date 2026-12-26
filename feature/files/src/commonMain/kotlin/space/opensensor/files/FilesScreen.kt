@@ -73,6 +73,7 @@ import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.appLocale
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
@@ -632,7 +633,7 @@ private fun RowAction(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 @Composable
 private fun groupTitle(title: GroupTitle): String = when (title) {
-    is GroupTitle.LocalDay -> remember(title.date) { formatLocalDay(title.date) }
+    is GroupTitle.LocalDay -> remember(title.date, appLocale()) { formatLocalDay(title.date) }
     is GroupTitle.UtcDay -> stringResource(Res.string.files_group_utc_day, title.isoDate)
     GroupTitle.Unsynced -> stringResource(Res.string.files_group_unsynced)
     GroupTitle.Benchmarks -> stringResource(Res.string.files_group_benchmarks)
