@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -18,12 +19,14 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import org.maplibre.compose.map.MapEvent
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.style.StyleLoadState
 
 internal const val FIRST_FRAME_COVER = "map-first-frame-cover"
+private const val IDLE_FRAMES = 2
 
 /**
  * Hides the black hole of a map with no frame yet ([mapOpensBlack]). The library's `loadColor` ends when
@@ -32,27 +35,29 @@ internal const val FIRST_FRAME_COVER = "map-first-frame-cover"
  */
 @Composable
 internal fun FirstFrameCover(map: MapState) {
-    if (!mapOpensBlack || map.style.loadState is StyleLoadState.Failed) return
+    if (!mapOpensBlack) return
     val style = (map.style.baseStyle as? BaseStyle.Json)?.json
     val ground = remember(style) { style?.let(MapStyles::ground) } ?: MaterialTheme.colorScheme.surface
     val shown = remember(map) { shown(map.events, { it is MapEvent.FrameRendered }, { it is MapEvent.Idle }) }
-    FirstFrameCover(map, shown, ground)
+    FirstFrameCover(map, shown, ground, failed = map.style.loadState is StyleLoadState.Failed)
 }
 
 /**
- * Emits once the first frame is on its way to the screen. The engine reports a frame just before it hands it
- * over, so this waits for what comes after it, the next [frame], or [idle] when there is nothing more to draw.
+ * Emits when the first frame should be on the screen. No event says so, the engine reports a frame before it
+ * hands it over. This waits for the next [frame], or for [idle] when there is nothing more to draw. The engine
+ * sends [idle] together with the frame itself, so [IDLE_FRAMES] drawn frames of the app follow it.
  */
 internal fun <T> shown(events: Flow<T>, frame: (T) -> Boolean, idle: (T) -> Boolean): Flow<T> =
     events.dropWhile { !frame(it) }.drop(1).filter { frame(it) || idle(it) }
+        .onEach { if (idle(it)) repeat(IDLE_FRAMES) { withFrameNanos {} } }
 
-/** [ground] over the whole of [map] until [shown] emits. It takes no touches. */
+/** [ground] over the whole of [map] until [shown] emits, and not while its style has [failed]. It takes no touches. */
 @Composable
-internal fun FirstFrameCover(map: Any, shown: Flow<Any>, ground: Color) {
+internal fun FirstFrameCover(map: Any, shown: Flow<Any>, ground: Color, failed: Boolean) {
     var covered by remember(map) { mutableStateOf(true) }
     LaunchedEffect(map) {
         shown.first()
         covered = false
     }
-    if (covered) Box(Modifier.fillMaxSize().background(ground).testTag(FIRST_FRAME_COVER))
+    if (covered && !failed) Box(Modifier.fillMaxSize().background(ground).testTag(FIRST_FRAME_COVER))
 }
