@@ -6,8 +6,8 @@ gate      Refuses unless this is main, verifyWeb of verify.yml passed for this v
 previous  Copies the build that is online, for pages that are still open. The live site is the one copy that never
           expires. Every file is compared with the list of the build, and that list with the name of its folder.
           Without such a build it refuses, unless ALLOW_NO_PREVIOUS is true, as for the first publish.
-live      Asks the live address for the page, its list, its script, a wasm file and an unknown address, until they are
-          those of the given version or the time is over.
+live      Asks the live address for the page, every file of its build and an unknown address, until they are those of the
+          given version or the time is over.
 
 Usage, python3 tools/web_publish.py gate [policy ...]   (reads the GITHUB_ variables of the run and calls gh)
        python3 tools/web_publish.py previous <new folder> [--address https://host/]
@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from web_site import BUILDS, LIST, MADE, MISSING, OPENS, PAGE
+from web_site import BUILDS, LIST, MADE, MISSING, OPENS, PAGE, hash_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADDRESS = "https://app.opensensor.space/"
@@ -137,7 +137,7 @@ def online(address):
     if len(builds) != 1 or not MADE.fullmatch(build := builds.pop()):
         raise Refused(f"{address} opens no build of the web app")
     listing = get(f"{address}{BUILDS}/{build}/{LIST}")[1]
-    if hashlib.sha256(listing).hexdigest()[:12] != build.rpartition("-")[2]:
+    if hash_of(listing) != build.rpartition("-")[2]:
         raise Refused(f"the list of {build} is not the one its folder is named after")
     files = {}
     for line in listing.decode().splitlines():
@@ -185,10 +185,10 @@ def look(address, version):
     _page, build, files = online(address)
     if build.rpartition("-")[0] != version:
         raise Refused(f"{address} opens {build}, not version {version}")
-    get_file(address, build, "start.js", files.get("start.js"))
-    wasm = next((name for name in sorted(files) if name.endswith(".wasm")), None)
-    if not wasm or get_file(address, build, wasm, files[wasm])[0] != "application/wasm":
-        raise Refused(f"{wasm} of {build} is not served as application/wasm")
+    for name, checksum in files.items():
+        kind, _body = get_file(address, build, name, checksum)
+        if name.endswith(".wasm") and kind != "application/wasm":
+            raise Refused(f"{name} of {build} is served as {kind} and not as application/wasm")
     status, _kind, body = fetch(f"{address}no/such/page")
     with open(os.path.join(ROOT, "web/src/wasmJsMain/resources", MISSING), "rb") as file:
         if status != 404 or body != file.read():

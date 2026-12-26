@@ -102,7 +102,7 @@ gh workflow run web-publish.yml --ref main
 | --- | --- |
 | `site` | Refuses with `tools/web_publish.py gate`, fetches the build that is online, runs `checkWebBundle` and `smokeWebSite` on the site with both builds and uploads that folder |
 | `deploy` | Hands the artifact to Pages. It runs no code of this repository and is the only job that may write to Pages |
-| `live` | Asks the public address for the page, `files.sha256`, `start.js`, a `.wasm` file and an unknown address, for up to 11 minutes, since Pages lets a copy live for 10 |
+| `live` | Asks the public address for the page, every file of its build and an unknown address, for up to 11 minutes, since Pages lets a copy live for 10 |
 
 - **When it refuses.** On another branch than `main`. When the newest `verify.yml` run of this very commit on `main` has no green
   `verifyWeb`, also while it still runs. A change of documents starts no such run, so start it with

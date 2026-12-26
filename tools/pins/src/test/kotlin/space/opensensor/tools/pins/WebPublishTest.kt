@@ -212,14 +212,14 @@ class WebPublishTest {
         assertEquals(0, live("1").first, live("1").second)
         assertRefused("not version 2", live("2"))
         wasmType = "application/octet-stream"
-        assertRefused("not served as application/wasm", live("1"))
+        assertRefused("not as application/wasm", live("1"))
         wasmType = "application/wasm"
         missingStatus = 200
         assertRefused("an unknown address answers 200", live("1"))
         missingStatus = 404
         File(online, "404.html").writeText("the page of the host")
         assertRefused("not with 404.html", live("1"))
-        online = site("1").also { File(builds(it).single(), "start.js").appendText("x") }
-        assertRefused("start.js of", live("1"))
+        online = site("1").also { File(builds(it).single(), "a folder/words+1.cvr").appendText("x") }
+        assertRefused("words+1.cvr of", live("1"))
     }
 }
