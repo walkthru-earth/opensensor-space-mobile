@@ -145,7 +145,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(row.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleLarge)
+                Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(2.dp))
                 // Tags wrap to a new line at large text instead of squeezing each other.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +175,7 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(row.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
+                    Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                 }
                 row.lastSeenMs?.let { seen ->

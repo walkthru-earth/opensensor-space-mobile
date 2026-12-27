@@ -19,6 +19,8 @@
     <string name="conn_disconnected">غير متصل</string>
     <string name="action_not_now">ليس الآن</string>
     <string name="action_back">رجوع</string>
+    <!-- A sensor without a name of its own. -->
+    <string name="sensor_unnamed">مستشعر</string>
     <string name="action_try_again">حاول مجددًا</string>
     <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
     <string name="database_full_title">مساحة الهاتف ممتلئة</string>

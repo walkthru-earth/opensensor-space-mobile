@@ -15,6 +15,8 @@ import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.create
 import platform.Foundation.writeToFile
+import platform.posix.EIO
+import platform.posix.ENOSPC
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.ArchiveRecord
@@ -25,8 +27,10 @@ import space.opensensor.data.local.database.ThingPlaceEntity
 import space.opensensor.data.local.database.checkpointDurably
 import space.opensensor.data.local.database.deleteTempDir
 import space.opensensor.data.local.database.fileBytes
+import space.opensensor.data.local.database.isDiskFull
 import space.opensensor.data.local.database.newTempDir
 import space.opensensor.data.local.database.openAppDatabase
+import space.opensensor.data.local.database.prepareDatabaseDirectory
 import space.opensensor.data.local.database.writeFile
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.sync.StorageJanitor
@@ -34,13 +38,16 @@ import space.opensensor.data.sync.ThingPlace
 import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
 import space.opensensor.storage.IosStorageTree
+import space.opensensor.storage.StorageException
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
+import space.opensensor.storage.posixFailure
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -116,6 +123,19 @@ class IosArchiveDatabaseTest {
             assertEquals(DatabaseState.Open, gate.state.value)
             close()
         }
+    }
+
+    @Test
+    fun aDatabaseFolderThatCannotBeMadeIsAStorageError() {
+        write("$dir/file", byteArrayOf(1))
+        assertFailsWith<StorageException> { prepareDatabaseDirectory("$dir/file/below/${AppDatabase.FILE_NAME}") }
+    }
+
+    /** The text is all [isDiskFull] reads, so a failed system call has to say it there. */
+    @Test
+    fun aSystemCallWithoutSpaceIsAFullDisk() {
+        assertTrue(isDiskFull(posixFailure("cannot write", ENOSPC)))
+        assertFalse(isDiskFull(posixFailure("cannot write", EIO)))
     }
 
     @Test

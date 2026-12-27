@@ -33,7 +33,6 @@ import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.archive.IosExportSpace
 import space.opensensor.data.ble.TransportKind
-import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.debug.DebugController
 import space.opensensor.debug.DebugScreen
@@ -60,10 +59,8 @@ import space.opensensor.files.FileMetricsScreen
 import space.opensensor.files.FilesController
 import space.opensensor.files.FilesScreen
 import space.opensensor.files.filesTitle
-import space.opensensor.history.HistoryController
 import space.opensensor.history.HistoryScreen
 import space.opensensor.history.HistoryTopBar
-import space.opensensor.history.archiveThings
 import space.opensensor.history.historyTitle
 import space.opensensor.ios.resources.Res
 import space.opensensor.map.LocalMapNetwork
@@ -496,32 +493,13 @@ private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: Uni
     )
 }
 
-/**
- * History reads the same offline index the sync runner writes. A sensor entry offers only that
- * sensor's thing generations; the My devices shortcut offers the whole phone archive.
- */
+/** Keeps the History of one entry, wired in [historyController]. */
 private class HistoryHolder(address: String, devices: DevicesBridge) : ViewModel() {
-    private val wholePhone = address == PHONE_ARCHIVE
-    private val things = if (wholePhone) {
-        IosArchive.index.observeAll().map(::archiveThings)
-    } else {
-        devices.known.map { devices.thingsFor(address).asReversed() }
-    }
-    val controller = HistoryController(
-        scope = viewModelScope,
-        reader = IosArchive.reader,
-        tiers = IosArchive.tiers,
-        index = IosArchive.index,
-        catalog = MetricCatalog.shared,
-        templates = FileTemplates.SERVED,
-        currentThing = if (wholePhone) things.map { it.lastOrNull() } else devices.known.map { devices.thingFor(address) },
-        things = things,
-        trackWindow = IosArchive.tracks::observeWindow,
-    )
+    val controller = historyController(address, devices, viewModelScope, IosArchive.reader, IosArchive.tiers, IosArchive.index, IosArchive.tracks)
 }
 
 /** A separate key for the whole phone archive, reached from My devices. */
-private const val PHONE_ARCHIVE = "archive"
+internal const val PHONE_ARCHIVE = "archive"
 
 /** Offline History. Index repair runs from launch ([sharedSensorSync]) and is started here too. */
 @Composable

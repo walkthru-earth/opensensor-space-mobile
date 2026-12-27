@@ -20,6 +20,8 @@
     <string name="conn_disconnected">Not connected</string>
     <string name="action_not_now">Not now</string>
     <string name="action_back">Back</string>
+    <!-- A sensor without a name of its own. -->
+    <string name="sensor_unnamed">Sensor</string>
     <string name="action_try_again">Try again</string>
     <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
     <string name="database_full_title">This phone is full</string>
