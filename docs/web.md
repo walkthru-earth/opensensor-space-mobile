@@ -208,8 +208,7 @@ every file in the folder, so a folder never changes and files of two builds cann
 by their place in the file, so a string file of another build would show wrong words. Only `index.html` can be old in
 a browser's cache, and it then opens the build before, which `--previous` keeps.
 
-With `OPENSENSOR_VERSION_NAME=1.2.3` the build is one to publish. `checkWebBundle` then also asks for a version and refuses a
-path of the computer that built it. With `OPENSENSOR_WEB_PREVIOUS=<site online now>` the site keeps the build of that one too.
+With `OPENSENSOR_VERSION_NAME=1.2.3` the build is one to publish. `checkWebBundle` then also asks for a version. With `OPENSENSOR_WEB_PREVIOUS=<site online now>` the site keeps the build of that one too.
 The version is under Settings, About and help.
 
 `--previous` refuses a version that is already online with other files. A page left open over two deployments keeps
@@ -222,10 +221,10 @@ the file worker of the site through a reload, two tabs, a full storage and a Chr
 A run ends after 8 minutes at most, and stops its Chrome and removes its profile however it ends.
 
 `checkWebBundle` and `smokeWebSite` are part of `verifyWeb`. `checkWebBundle` fails on the demo sensor, on a missing
-or changed file, on a source map and on any file whose name is not in the list of `check_web_bundle.py`, which keeps
+or changed file, on a source map, on a path of the computer that built it and on any file whose name is not in the list of `check_web_bundle.py`, which keeps
 readings out in any format. It writes the sizes to `web/build/reports/checkWebBundle.txt`. CI runs it with a
-version. Without one, a local build keeps the paths of the checkout in the names of private functions, so checkouts
-can share the build cache (`WebConventions.kt`).
+version. Without one, a wasm file keeps the paths of the checkout in the names of private functions, so checkouts
+can share the build cache (`WebConventions.kt`), and only those names may hold one.
 
 ## Publish
 

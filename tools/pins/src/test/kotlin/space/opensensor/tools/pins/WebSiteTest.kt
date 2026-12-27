@@ -117,6 +117,13 @@ class WebSiteTest {
         for (path in listOf("/Users/someone/code/Main.kt", "/home/someone/code/Main.kt", "${Repo.file("web")}/src/Main.kt")) {
             assertRefused("paths of the computer", site(build("1") { write("574.js", "File '<web>$path'") }))
         }
+        // A gate without a version refuses them too, so none passes here and fails on CI. Only the names of private functions
+        // hold them then, in a wasm file.
+        val own = "<walkthru-earth.core:storage>${Repo.file("web")}/src/Main.kt"
+        for (text in listOf("file://${Repo.file("web")}/x.mjs", own)) assertEquals(1, check(site(build("dev") { write("574.js", text) }), publish = false).first, text)
+        val named = { version: String -> site(build(version) { write("0123456789abcdef0123.wasm", own) }) }
+        assertTrue("paths of" !in check(named("dev"), publish = false).second)
+        assertRefused("paths of the computer", named("1"))
         // The build machines of Skia and MapLibre, in their published files.
         val site = site(build("1") { write("574.js", "/home/runner/.cargo/registry/x.rs /Users/runner/_work/mln/x.cpp /home/web_user") })
         assertEquals(0, check(site).first, check(site).second)

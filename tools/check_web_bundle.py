@@ -7,7 +7,9 @@ opens one of them. That build holds only the kinds of file listed in ALLOWED, so
 source map. Every build holds exactly the files it was made of. The build before is only compared with its checksums and
 scanned by the two scripts, since it was made under the rules of its day and a new rule must not stop every publish.
 
-With --publish the build also needs a version of its own and no path of the computer that made it.
+No build holds a path of the computer that made it, except that a wasm file of one without a version keeps the path of a source
+file in the name of each private function (WebConventions.kt). With --publish the build also needs a version of its own, and
+those names count too.
 
 Usage, python3 tools/check_web_bundle.py <site> [--publish] [--report file]
 """
@@ -52,6 +54,8 @@ AT_ROOT = {PAGE, MISSING, ".nojekyll", "CNAME"}
 # Homes in third party files, the build machines of Skia and MapLibre and the home Emscripten makes up.
 LOCAL = re.compile(rb"(?:/Users|/home)/(?!runner/|web_user\b)[\w.-]+/[\w./-]*|[A-Z]:\\+Users\\+[\w.-]+")
 OWN = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))).encode(), os.path.expanduser("~/.gradle").encode()]
+# How the compiler names a private function, by its module and file.
+PRIVATE_NAME = re.compile(rb"<[\w.:-]+>/[\w./-]*")
 SCREEN_WORDS = re.compile(r"composeResources/([\w.]+)/values(?:-ar)?/(strings\.\w+\.cvr)")
 
 
@@ -109,8 +113,9 @@ def problems_of(site, publish):
     for name in os.listdir(os.path.join(site, BUILDS)):
         if changed(os.path.join(site, BUILDS, name), name):
             yield f"{BUILDS}/{name} is not the build it was, its files changed"
+    yield from paths_in(os.path.join(site, BUILDS, build), publish)
     if publish:
-        yield from publish_problems_of(os.path.join(site, BUILDS, build), build)
+        yield from version_problems_of(build)
 
 
 def changed(folder, build):
@@ -139,12 +144,17 @@ def problems_of_build(folder):
         yield f"names {CANARY.decode()} in no wasm file, so the demo scan sees nothing"
 
 
-def publish_problems_of(folder, build):
+def version_problems_of(build):
     version = build.rpartition("-")[0]
     if version == "dev" or not any(letter.isdigit() for letter in version):
         yield f"version {version} does not tell this build from another, set OPENSENSOR_VERSION_NAME"
+
+
+def paths_in(folder, publish):
     for name in files_under(folder):
         blob = read(folder, name)
+        if name.endswith(".wasm") and not publish:
+            blob = PRIVATE_NAME.sub(b"", blob)
         found = [path for path in OWN if path in blob] or LOCAL.findall(blob)
         if found:
             yield f"{name} holds {len(found)} paths of the computer that built it, such as {found[0].decode(errors='replace')}"
@@ -165,7 +175,7 @@ def sizes_of(folder):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
     parser.add_argument("site")
-    parser.add_argument("--publish", action="store_true", help="also ask for a version and refuse paths of this computer")
+    parser.add_argument("--publish", action="store_true", help="also ask for a version, and refuse paths in the names of private functions")
     parser.add_argument("--report")
     args = parser.parse_args(argv)
     problems = list(problems_of(args.site, args.publish)) if os.path.isdir(args.site) else [f"{args.site} is no folder"]
