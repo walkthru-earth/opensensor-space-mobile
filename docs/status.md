@@ -24,15 +24,15 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, demo sensor only, see notes 7, 12, 13 and 16 | 2026-12-27 `151db829`, see notes 14 and 15 |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `3774e862`, see note 16 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `7ef9c1ff`, demo sensor only, see notes 7, 12, 13, 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `40de8d37`, see notes 11 and 13 | 2026-12-26 `6a1bdea3`, see note 14 |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-27 `7ef9c1ff`, see notes 11, 13 and 17 | 2026-12-26 `6a1bdea3`, see note 14 |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `3774e862`, see note 16 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
 
 ### What the phone cells cover
 
@@ -153,6 +153,20 @@ of a commit is the proof for that commit.
     Not checked are a connection or sync with a real sensor and its files, History and Device settings, since opening one connects and
     may set its clock, a typed number below zero, since the demo sensor has no number field, a temperature below zero, and a
     coordinate south or west.
+17. OnePlus night run, 2026-12-27, the minified release build of `7ef9c1ff` from note 16, in Metric. A release build has no
+    demo mode, so the demo sensor is the remembered one with its stored files.
+    **Screens.** Settings, My devices, the station page, History, Files, Metrics, Device settings and Discover in Arabic
+    light at Developer, Arabic dark at Simple, English light at Simple and English dark at Detailed. No text was cut or
+    out of order and nothing overlapped, except an age in My devices that broke between its number and its unit, and the
+    guideline label in History drawn over a bar. Both are fixed after this build, with tests and no phone run.
+    **Discover memory.** 266 to 289 MB (PSS) before, 276 to 342 MB over ten rounds of moving and zooming, 311 MB after the
+    last one and 249 MB 30 seconds after leaving the map. 4 of 7,701 frames were janky, the 50th percentile was 10 ms
+    and the 99th 15 ms.
+    **Background.** With the screen off and auto-sync off, the app used 0.2 s of processor time in the first half hour
+    and none that the system counted from 03:58 to 07:30. It kept the same process, with no crash and no job or alarm.
+    The battery stayed at 100 percent on USB power, so this says nothing about drain.
+    Not checked are real sensors, auto-sync in the background, and the chips in History, which show only
+    for a device that holds data of more than one sensor.
 
 ## Web app
 
