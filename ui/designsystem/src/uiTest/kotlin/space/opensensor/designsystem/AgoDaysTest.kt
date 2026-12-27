@@ -9,7 +9,7 @@ import space.opensensor.uitest.renderTests
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** "N d ago" with the real resources, so each count shows the plural form of its language. */
+/** "N d ago" with the real resources, so each count shows the plural form of its language, held together on a wrap. */
 @OptIn(ExperimentalTestApi::class)
 class AgoDaysTest {
     private val counts = listOf(1L, 2, 3, 26, 100)
@@ -23,7 +23,7 @@ class AgoDaysTest {
                     shown = counts.map { ago(it * 86_400_000L) }
                 }
                 awaitContent()
-                assertEquals(expected.toList(), shown)
+                assertEquals(expected.map { it.replace(' ', '\u00A0') }, shown)
             }
         }
     }

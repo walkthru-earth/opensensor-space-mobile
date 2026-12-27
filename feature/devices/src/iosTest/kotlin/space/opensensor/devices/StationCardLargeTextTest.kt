@@ -116,14 +116,14 @@ class StationCardLargeTextTest {
     fun aKnownCardKeepsItsDayLineAndSetupChipWholeAtDoubleText() = runComposeUiTest {
         show { KnownRow(row.copy(rssi = null, needsSetup = true), DetailLevel.DETAILED, onClick = {}) }
         // The seen line and the day line that ends with the synced age are both on the card.
-        onAllNodes(hasTextMatching(Regex("""\d+ min ago""")), useUnmergedTree = true).assertCountEquals(2)
+        onAllNodes(hasTextMatching(Regex("\\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(2)
         assertEveryTextFits(minTexts = 5)
     }
 
     @Test
     fun aNearbyCardKeepsItsTagsAndDayLineWholeAtDoubleText() = runComposeUiTest {
         show { NearbyRow(row, DetailLevel.DETAILED, onClick = {}) }
-        onAllNodes(hasTextMatching(Regex("""synced \d+ min ago""")), useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(hasTextMatching(Regex("synced \\d+\u00A0min\u00A0ago")), useUnmergedTree = true).assertCountEquals(1)
         assertEveryTextFits(minTexts = 4)
     }
 

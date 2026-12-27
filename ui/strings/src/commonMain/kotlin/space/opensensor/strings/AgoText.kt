@@ -47,6 +47,8 @@ fun pluralSample(n: Long): Int = when {
     else -> 100
 }
 
+private const val NO_BREAK_SPACE = '\u00A0'
+
 /** Puts [count] into a template's first positional slot, `%1$d` or `%1$s`. */
 fun fillCount(template: String, count: Long): String =
     template.replace("%1\$d", count.toString()).replace("%1\$s", count.toString())
@@ -55,7 +57,8 @@ fun fillCount(template: String, count: Long): String =
  * "12 s ago" as a plain function bound to the current language, for ticking leaf lambdas. The
  * templates are read once per composition and the lambda only fills in the number, so every screen
  * that shows an age words it the same on both phones. Without [seconds], as on a map where minutes
- * are the finest step, an age under a minute reads just now.
+ * are the finest step, an age under a minute reads just now. The words are held together with no-break
+ * spaces, so a wrapping line never leaves the number at its end and the unit on the next.
  */
 @Composable
 fun rememberAgoFormatter(seconds: Boolean = true): (Long) -> String {
@@ -67,13 +70,14 @@ fun rememberAgoFormatter(seconds: Boolean = true): (Long) -> String {
     return remember(seconds, justNow, secondsAgo, minutes, hours, days) {
         { ageMs ->
             val (unit, n) = agoParts(ageMs, seconds)
-            when (unit) {
+            val text = when (unit) {
                 AgoUnit.JUST_NOW -> justNow
                 AgoUnit.SECONDS -> fillCount(secondsAgo, n)
                 AgoUnit.MINUTES -> fillCount(minutes, n)
                 AgoUnit.HOURS -> fillCount(hours, n)
                 AgoUnit.DAYS -> fillCount(days.getValue(pluralSample(n)), n)
             }
+            text.replace(' ', NO_BREAK_SPACE)
         }
     }
 }

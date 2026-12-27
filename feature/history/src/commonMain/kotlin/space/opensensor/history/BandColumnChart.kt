@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,7 +119,8 @@ import kotlin.math.roundToLong
  * outliers are clipped to a small cap that states their value. Touch or drag to inspect a slot.
  * Axis margins are measured from the labels, so large font sizes never clip them, labels that would
  * touch are thinned out ([placeAxisLabels]), and the guideline label wraps to two lines or falls back
- * to a shorter one ([fitGuideLabel]) so it never leaves the canvas.
+ * to a shorter one ([fitGuideLabel]) so it never leaves the canvas. An outline in the surface colour keeps
+ * it readable where it crosses a bar.
  *
  * Screen readers get a summary, then one node per bar with a reading, in time order, naming the
  * slot, the mean with its unit, its step in words ([stepWords]) and estimated time. Activating a bar selects it, as a touch does.
@@ -313,7 +315,10 @@ fun BandColumnChart(
         guideline?.let { g ->
             val yy = y(g)
             drawLine(onSurface.copy(alpha = 0.75f), Offset(plot.left, yy), Offset(plot.right, yy), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-            labels.guide?.let(::put)
+            labels.guide?.let { label ->
+                drawText(label.layout, surface, label.at, drawStyle = Stroke(gapPx, join = StrokeJoin.Round))
+                put(label)
+            }
         }
         selected?.let { s ->
             val cx = (x(s.startS) + x(s.endS)) / 2
