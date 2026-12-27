@@ -54,6 +54,25 @@ class DeviceListMergeTest {
     }
 
     @Test
+    fun aKnownSensorSavedWithoutANameShowsItsWifiNameAndNeverPassesItOn() {
+        val unnamed = KnownSensor("D", null, "st-d", lastSeenMs = null, hasWifiAccess = true)
+        val wifi = listOf(WifiSensor("OS-1a2b", "st-d"), WifiSensor("OS-3c4d", "st-a"))
+        val away = DeviceListMerge.merge(emptyList(), listOf(a, unnamed, c), wifi, emptyList(), emptyMap())
+        val row = away.known.first { it.id == "D" }
+        assertEquals("OS-1a2b", row.shownName)
+        assertNull(row.name, "a name from the Wi-Fi goes to no action")
+        val kitchen = away.known.first { it.id == "A" }
+        assertEquals("Kitchen", kitchen.shownName, "a saved name wins")
+        assertNull(kitchen.wifiName)
+        assertNull(away.known.first { it.id == "C" }.shownName, "no thing, so no Wi-Fi name is its own")
+        val near = DeviceListMerge.merge(listOf(NearbySensor("D", null, -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
+        assertEquals("OS-1a2b", near.shownName)
+        assertNull(near.name)
+        val heard = DeviceListMerge.merge(listOf(NearbySensor("D", "OS-9f9f", -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
+        assertEquals("OS-9f9f", heard.shownName, "the Bluetooth name wins")
+    }
+
+    @Test
     fun aKnownSensorOffTheWifiHasNoTag() {
         val list = DeviceListMerge.merge(emptyList(), listOf(a), listOf(WifiSensor("aq-z", "st-z")), emptyList(), emptyMap())
         assertNull(list.known.single().wifi)

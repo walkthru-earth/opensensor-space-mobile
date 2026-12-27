@@ -370,7 +370,7 @@ What a person would lose with the database file, and where it comes back from:
 | --- | --- |
 | The list of recordings, History and daily files | By itself at the next app start, from the files on the phone |
 | Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
-| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain. On Android the recordings of a sensor have no page until then |
+| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain, and shows the name it announces on the Wi-Fi while it is there, else Unnamed sensor. That name is never saved, since any device on the network can choose it. On Android the recordings of a sensor have no page until then |
 | Auto-sync and wake when nearby on Android | Set them again. iOS keeps Auto-sync in its settings |
 | LAN tokens on Android | The next bonded Bluetooth session |
 | Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |

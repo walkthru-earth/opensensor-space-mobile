@@ -25,7 +25,7 @@ class WebSiteTest {
     private fun build(version: String, change: File.() -> Unit = {}): File = File(temp, "files-$version-${temp.list().size}").apply {
         write("index.html", Repo.text("$resources/index.html").replace("@VERSION@", version))
         write("404.html", Repo.text("$resources/404.html"))
-        for (name in listOf("start.css", "icon.png", "opensensor.js", "opfs-worker.js", "574.js", words)) write(name, name)
+        for (name in listOf("start.css", "icon.png", "opensensor.js", "opfs-worker.js", "map-worker.js", "38.js", words)) write(name, name)
         write("start.js", Repo.text("$resources/start.js"))
         write(places, "PAR1 outlines PAR1")
         write(APP, "WebDiscoverPrefs of $version")
@@ -62,7 +62,7 @@ class WebSiteTest {
         assertEquals(setOf("index.html", "404.html", "builds"), site.list().toSet())
         assertTrue(opened(site).startsWith("1.2.3-"), opened(site))
         val folder = File(site, "builds/${opened(site)}")
-        assertTrue(File(folder, words).isFile && File(folder, "574.js").isFile)
+        assertTrue(File(folder, words).isFile && File(folder, "38.js").isFile)
         assertEquals(0, check(site).first, check(site).second)
     }
 

@@ -1040,6 +1040,53 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `only a Bluetooth connection saves a name, and the scanned one wins over the cached one`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = null))
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+        h.factory.lanOpens = true
+        h.repo.connect(ADDRESS, "chosen on the Wi-Fi", preference = TransportPreference.LAN_ONLY)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals(TransportKind.LAN, h.repo.activeTransport.value)
+        assertNull(h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the name Android holds fills a missing one", "OS-6b40", h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, "OS-9f9f", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the scan heard the new name", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
+
+        h.repo.disconnectNow()
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the older name Android holds does not come back", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
+    fun `a name scanned while a sensor connects is not replaced by the saved one`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = "OS-9f9f"))
+        h.rawKnown.beforeRecord = { h.knownDao.touch(ADDRESS, "Kitchen", 1) }
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertNull("the scan ran", h.rawKnown.beforeRecord)
+        assertEquals("Kitchen", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
+    fun `a lost link reconnects without the name it was opened with`() = harnessTest { h ->
+        h.repo.connect(ADDRESS, "OS-9f9f", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        h.knownDao.touch(ADDRESS, "Kitchen", 1)
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.repo.reconnecting.value == null && h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the scan heard it after the link opened", "Kitchen", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
     fun `a new sensor enrolls with Auto-sync off and no companion`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.connectionState.value.isReady }
@@ -2155,7 +2202,12 @@ class DeviceFacadeTest {
             replace(row.copy(lanToken = null, lanPort = null))
             return 1
         }
+
+        /** Runs once just before the next connection is recorded, as a scan at the same time would. */
+        var beforeRecord: (suspend () -> Unit)? = null
+
         override suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) {
+            beforeRecord?.also { beforeRecord = null }?.invoke()
             get(address)?.let {
                 replace(it.copy(name = name ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
             }

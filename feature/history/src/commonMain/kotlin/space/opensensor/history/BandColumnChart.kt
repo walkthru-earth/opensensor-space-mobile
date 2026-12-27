@@ -253,27 +253,14 @@ fun BandColumnChart(
         }
         labels.y.forEach(::put)
 
-        // Off-scale columns: label only the tallest of each contiguous run, or the labels pile up.
-        val labelCap = BooleanArray(columns.size)
-        run {
-            fun peak(k: Int) = columns[k].max?.takeIf(Float::isFinite) ?: columns[k].mean?.takeIf(Float::isFinite) ?: 0f
-            fun over(k: Int) = peak(k) > yMax
-            var i = 0
-            while (i < columns.size) {
-                if (!over(i)) {
-                    i++
-                    continue
-                }
-                var j = i
-                var best = i
-                while (j < columns.size && over(j)) {
-                    if (peak(j) > peak(best)) best = j
-                    j++
-                }
-                labelCap[best] = true
-                i = j
-            }
-        }
+        // Off-scale columns: the tallest of each contiguous run is labelled where its label has room.
+        val caps = offScalePeaks(columns, yMax).associateWith { measurer.measure(metric.valueText(peakOf(columns[it]), units), capStyle) }
+        val capAt = placeCapLabels(
+            caps.map { (i, layout) -> CapLabel(i, peakOf(columns[i]), (x(columns[i].startS) + x(columns[i].endS)) / 2, layout.size.width.toFloat()) },
+            plot.left,
+            plot.right,
+            gapPx,
+        )
         val slotW = if (columns.isNotEmpty()) x(columns[0].endS) - x(columns[0].startS) else 0f
         val gap = (slotW * 0.18f).coerceIn(1f, 6f)
         val radius = CornerRadius((slotW * 0.3f).coerceAtMost(8f))
@@ -312,11 +299,7 @@ fun BandColumnChart(
                     close()
                 }
                 drawPath(cap, color)
-                if (labelCap[ci]) {
-                    val layout = measurer.measure(metric.valueText(peak ?: m, units), capStyle)
-                    val tw = layout.size.width.toFloat()
-                    put(DrawnLabel(LabelKind.CAP, layout, Offset((x0 + w / 2 - tw / 2).coerceIn(plot.left, max(plot.left, plot.right - tw)), 0f)))
-                }
+                capAt[ci]?.let { left -> put(DrawnLabel(LabelKind.CAP, caps.getValue(ci), Offset(left, 0f))) }
             }
             if (isSel) {
                 drawRoundRect(onSurface, Offset(x0 - 1f, topY - 1f), Size(w + 2f, barHeight + 2f), radius, style = Stroke(2f))
@@ -448,6 +431,44 @@ internal fun placeAxisLabels(
         Offset(max(plot.left, plot.right - w), top)
     }
     return AxisLabels(y, x, guide)
+}
+
+/** The highest reading of a column, 0 when it has none. */
+private fun peakOf(c: HistoryColumn): Float = c.max?.takeIf(Float::isFinite) ?: c.mean?.takeIf(Float::isFinite) ?: 0f
+
+/** The tallest column of each run of neighbours above [yMax], as indices. */
+private fun offScalePeaks(columns: List<HistoryColumn>, yMax: Float): List<Int> = buildList {
+    var best = -1
+    for ((i, c) in columns.withIndex()) {
+        // A column with no mean draws no bar, so it takes no label.
+        if (c.mean?.isFinite() == true && peakOf(c) > yMax) {
+            if (best < 0 || peakOf(c) > peakOf(columns[best])) best = i
+        } else if (best >= 0) {
+            add(best)
+            best = -1
+        }
+    }
+    if (best >= 0) add(best)
+}
+
+/** The value label of the off-scale column [index], [width] px wide around [center]. */
+internal class CapLabel(val index: Int, val peak: Float, val center: Float, val width: Float)
+
+/**
+ * The left edge of each label kept, by column index. All of them share one line above the plot, so the
+ * highest reading is placed first and a lower one that would come closer than [gap] to it is left out.
+ * Its column keeps the off-scale mark, and a tap on it still reads the value.
+ */
+internal fun placeCapLabels(labels: List<CapLabel>, left: Float, right: Float, gap: Float): Map<Int, Float> {
+    val kept = LinkedHashMap<Int, Float>()
+    val taken = ArrayList<ClosedFloatingPointRange<Float>>()
+    for (l in labels.sortedByDescending { it.peak }) {
+        val at = (l.center - l.width / 2).coerceIn(left, max(left, right - l.width))
+        if (taken.any { at < it.endInclusive + gap && at + l.width + gap > it.start }) continue
+        taken += at..(at + l.width)
+        kept[l.index] = at
+    }
+    return kept
 }
 
 /** What a label is on the chart. */

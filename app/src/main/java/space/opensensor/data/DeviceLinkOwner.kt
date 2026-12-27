@@ -418,7 +418,9 @@ class DeviceLinkOwner @Inject constructor(
      * reason fall back to BLE and say so. [preference] = [TransportPreference.BLE_ONLY] skips LAN
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
-     * holds the device or a forget runs and the connect was refused. An accepted connect clears the last failure.
+     * holds the device or a forget runs and the connect was refused. [name] is saved. A tap in My devices or the wizard
+     * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
+     * reconnect passes null. An accepted connect clears the last failure.
      */
     fun connect(address: String, name: String?, demo: Boolean = false, preference: TransportPreference = TransportPreference.AUTO): Boolean {
         check(boundAddress == null || boundAddress == address) { "controller belongs to another device" }
@@ -478,7 +480,7 @@ class DeviceLinkOwner @Inject constructor(
             // the existing link watcher the new claim so future loss still reconnects it. A link a
             // collection opened now belongs to the UI too and stays open after the collection.
             lendOwned = null
-            watchLink(existing, address, name, demo, claim, preference)
+            watchLink(existing, address, demo, claim, preference)
             return true
         }
         closeSessionLocked()
@@ -766,7 +768,10 @@ class DeviceLinkOwner @Inject constructor(
             }
             // Enrollment writes identity fields only. Auto-sync, the companion association and the
             // credential keep whatever the row holds now, never the snapshot read above (#106).
-            val displayName = name ?: transport.displayName
+            // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
+            // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
+            // Android holds can be from before a rename, so it only fills a missing one.
+            val displayName = if (authenticatedBle) name ?: transport.displayName.takeIf { previous?.name == null } else null
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
@@ -821,7 +826,7 @@ class DeviceLinkOwner @Inject constructor(
         setupDone.complete(Unit)
         // Verification and enrollment must finish before link loss can start an automatic
         // reconnect. A rejected or half-open session must never re-enroll itself later.
-        if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, name, demo, claim, preference)
+        if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, demo, claim, preference)
         return true
     }
 
@@ -1071,7 +1076,7 @@ class DeviceLinkOwner @Inject constructor(
             }
         }
         val opened = try {
-            openSession(link, address, name, demo = transportFactory.isDemo(link), watch = false)
+            openSession(link, address, name = null, demo = transportFactory.isDemo(link), watch = false)
         } catch (e: CancellationException) {
             withContext(NonCancellable) { closeSessionLocked() }
             throw e
@@ -1095,7 +1100,7 @@ class DeviceLinkOwner @Inject constructor(
                     if (lendOwned === session) {
                         closeSessionLocked()
                     } else if (uiConnectionWanted.get() && session.isUsable && connectionIntent.owns(uiClaim)) {
-                        watchLink(session, session.address, session.transport.displayName, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
+                        watchLink(session, session.address, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
                     }
                 }
             }
@@ -1121,7 +1126,7 @@ class DeviceLinkOwner @Inject constructor(
      * AUTO uses LAN when discovered and Bluetooth otherwise; LAN_ONLY cannot use Bluetooth.
      * An active collection owns reconnect and resume itself, so its loss is never retried here.
      */
-    private fun watchLink(session: DeviceSession, address: String, name: String?, demo: Boolean, claim: Long, preference: TransportPreference = TransportPreference.AUTO) {
+    private fun watchLink(session: DeviceSession, address: String, demo: Boolean, claim: Long, preference: TransportPreference = TransportPreference.AUTO) {
         val watch = scope.launch(start = CoroutineStart.LAZY) {
             // A link that closed on its own counts as lost even while the transport still says Ready.
             val lost = combine(session.connectionState, session.link.state) { transport, link ->
@@ -1139,7 +1144,7 @@ class DeviceLinkOwner @Inject constructor(
             }
             if (collectionActive.value) return@launch
             Log.w(TAG, "link lost ($reason); idle auto-reconnect starts")
-            val reconnect = scope.launch(start = CoroutineStart.LAZY) { reconnectLoop(address, name, demo, reason, claim, preference) }
+            val reconnect = scope.launch(start = CoroutineStart.LAZY) { reconnectLoop(address, demo, reason, claim, preference) }
             val me = coroutineContext[Job]
             val start = stateLock.withLock {
                 // A close replaced this watcher, or a Stop arrived after the loss was seen: no reconnect.
@@ -1170,7 +1175,7 @@ class DeviceLinkOwner @Inject constructor(
         if (published) watch.start() else watch.cancel()
     }
 
-    private suspend fun reconnectLoop(address: String, name: String?, demo: Boolean, reason: String, claim: Long, preference: TransportPreference) {
+    private suspend fun reconnectLoop(address: String, demo: Boolean, reason: String, claim: Long, preference: TransportPreference) {
         try {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
                 val allowed = stateLock.withLock {
@@ -1190,7 +1195,7 @@ class DeviceLinkOwner @Inject constructor(
                     val cur = _session.value
                     if (cur != null && cur.isUsable) return@withLock true
                     lastOpenFailure = null
-                    val opened = connectLocked(address, name, demo, preference, claim, listAfter = true)
+                    val opened = connectLocked(address, name = null, demo, preference, claim, listAfter = true)
                     if (!connectionIntent.owns(claim)) {
                         closeSessionLocked()
                         null
@@ -1369,7 +1374,7 @@ class DeviceLinkOwner @Inject constructor(
                         // or the device stays "owned" and every background worker skips it.
                         closeSessionLocked()
                     } else if (uiConnectionWanted.get() && connectionIntent.owns(uiClaim)) {
-                        watchLink(session, session.address, session.transport.displayName, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
+                        watchLink(session, session.address, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
                     }
                 }
             }
@@ -1738,7 +1743,6 @@ class DeviceLinkOwner @Inject constructor(
         }
         if (!tryBeginCommand()) return refuseBusy()
         val address = session.address
-        val name = session.transport.displayName
         val demo = isDemo
         val claim = connectionIntent.claim()
         uiClaim = claim
@@ -1756,7 +1760,7 @@ class DeviceLinkOwner @Inject constructor(
                 delay(REBOOT_RECONNECT_DELAY_MS)
                 connectMutex.withLock {
                     if (!connectionIntent.owns(claim)) return@withLock
-                    connectLocked(address, name, demo, TransportPreference.AUTO, claim)
+                    connectLocked(address, name = null, demo, TransportPreference.AUTO, claim)
                     if (!connectionIntent.owns(claim)) closeSessionLocked()
                 }
             } catch (e: DeviceErrorException) {
@@ -1770,7 +1774,7 @@ class DeviceLinkOwner @Inject constructor(
             } finally {
                 // A rejected reboot keeps the original session. The new explicit intent invalidated
                 // its old link watcher, so re-arm it if that session still belongs to this action.
-                if (connectionIntent.owns(claim) && _session.value === session) watchLink(session, address, name, demo, claim)
+                if (connectionIntent.owns(claim) && _session.value === session) watchLink(session, address, demo, claim)
                 endCommand()
             }
         }

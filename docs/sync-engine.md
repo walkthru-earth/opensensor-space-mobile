@@ -229,7 +229,7 @@ class of `StorageBudget` (#60), through `requireRoom` in `ArchiveRoom.kt`. When 
 reserves them. If not, it ends with `InsufficientSpaceException` and nothing is opened or
 removed. Free space that cannot be read also opens nothing, but ends as a storage error and never as "not enough space". After a file fails to store, the check runs again for what is left, so a disk that
 filled mid-run ends the run with its partial kept. Android uses `AndroidStorageBudget` and shows
-"Not enough space on this phone". iOS uses `IosStorageBudget` and ends as `STORAGE_FAILED`.
+"Not enough space on this phone". iOS uses `IosStorageBudget`, which takes the larger of the important usage figure and the plain free space (`IosVolumeSpace`), and ends as `STORAGE_FAILED`.
 
 ## Concurrent archive safety
 

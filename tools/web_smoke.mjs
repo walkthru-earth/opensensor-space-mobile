@@ -14,7 +14,7 @@ import path from 'node:path';
 const site = path.resolve(process.argv[2] ?? '');
 const BASE = '/some/folder/';
 const WAIT_MS = 60_000;
-const RUN_MS = 5 * 60_000;
+const RUN_MS = 8 * 60_000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.wasm': 'application/wasm' };
 
 if (!fs.existsSync(path.join(site, 'index.html'))) throw new Error(`${site} has no index.html`);
@@ -31,6 +31,9 @@ let missing = null;
 let refused = 0;
 /** Whether the connection breaks before an answer. */
 let cut = false;
+/** Breaks the first [times] answers for each file whose address [breaks] holds. `cut` ends the connection halfway through the
+ * file, `drop` before the answer and `busy` answers 503. */
+let broken = null;
 let asked = [];
 const server = http.createServer((request, response) => {
   if (cut) return request.socket.destroy();
@@ -40,8 +43,21 @@ const server = http.createServer((request, response) => {
   const kept = file !== undefined && missing !== null && missing(name);
   if (kept) refused++;
   const found = file !== undefined && !kept;
-  asked.push({ name: name ?? address, found });
-  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? name : '404.html')] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  if (found && broken?.breaks(name) && request.method === 'GET') {
+    const before = broken.count.get(name) ?? 0;
+    broken.count.set(name, before + 1);
+    if (before < broken.times) {
+      // A worker that does not get its script is dead, and the other ones hide it.
+      if (request.headers['sec-fetch-dest'] === 'worker') broken.dead = true;
+      if (broken.how === 'drop') return request.socket.destroy();
+      if (broken.how === 'busy') return response.writeHead(503, { 'cache-control': 'no-store' }).end();
+      const bytes = fs.readFileSync(file);
+      response.writeHead(200, { 'content-type': TYPES[path.extname(name)] ?? 'application/octet-stream', 'content-length': bytes.length, 'cache-control': 'no-store' });
+      return response.write(bytes.subarray(0, bytes.length >> 1), () => setTimeout(() => request.socket.destroy(), 50));
+    }
+  }
+  asked.push({ name: name ?? address, found, method: request.method });
+  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? name : '404.html')] ?? 'application/octet-stream', 'cache-control': found && name.endsWith('/map-worker.js') ? 'max-age=600' : 'no-store' });
   response.end(fs.readFileSync(found ? file : files.get('404.html')));
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -158,6 +174,8 @@ async function newPage(language, browserContextId, size = {}) {
     call,
     /** Another tab of the same browser. */
     another: () => newPage(language, browserContextId),
+    /** Whether the map asked for the script of a worker, after start.js did. */
+    workers: () => run("performance.getEntriesByType('resource').filter((it) => it.name.endsWith('/map-worker.js') && it.initiatorType !== 'fetch').length > 0"),
     close: () => send('Target.closeTarget', { targetId }),
     /** Runs the body of an async function with `ask`, which sends the file worker of the site one message. */
     async files(body) {
@@ -220,6 +238,21 @@ const maps = new Set([...files].filter(([name, file]) => {
   return bytes.includes('maplibre_native') && !bytes.includes('WebDiscoverPrefs');
 }).map(([name]) => name));
 
+/** The files a start needs, by what they are. start.js must get each of them again. */
+const wasm = (name, holds) => name.endsWith('.wasm') && holds(fs.readFileSync(files.get(name)));
+const KINDS = {
+  strings: (name) => /composeResources\/.*\.cvr$/.test(name),
+  fonts: (name) => name.endsWith('.ttf'),
+  'the script of the app': (name) => name.endsWith('/opensensor.js'),
+  'the .wasm file of the app': (name) => wasm(name, (bytes) => bytes.includes('WebDiscoverPrefs')),
+  'the .wasm file of Skia': (name) => wasm(name, (bytes) => bytes.includes('SkSL') && !bytes.includes('WebDiscoverPrefs')),
+  'the map engine': (name) => maps.has(name),
+  'the script of the map workers': (name) => name.endsWith('/map-worker.js'),
+};
+/** What the page does without when it does not arrive, and says over the map. */
+const OF_THE_MAP = ['the map engine', 'the script of the map workers'];
+for (const [kind, holds] of Object.entries(KINDS)) if (![...files.keys()].some(holds)) throw new Error(`no file is ${kind}`);
+
 const checks = {
   async 'both screens open and every file comes from the folder of the build'() {
     for (const [language, discover, theme] of [['en', 'Show more', 'Privacy policy'], ['ar', 'عرض المزيد', 'سياسة الخصوصية']]) {
@@ -258,6 +291,54 @@ const checks = {
       await page.run("location.hash = '#settings'");
       await page.says('Show public sensors');
     });
+  },
+  async 'every file of the start may fail twice'() {
+    const needed = (name) => Object.values(KINDS).some((holds) => holds(name));
+    for (const [how, times] of [['cut', 1], ['cut', 2], ['drop', 2], ['busy', 1]]) {
+      broken = { breaks: needed, how, times, count: new Map() };
+      await withPage('en', async (page) => {
+        await page.open('');
+        await page.started();
+        await page.until(`${how} ${times}, the map engine is not asked for again`, async () => [...maps].some((name) => (broken.count.get(name) ?? 0) > times));
+        await page.says('Show more');
+        // The workers take their script from the cache, as they do on GitHub Pages.
+        await page.until('the map starts no worker', () => page.workers());
+        const script = [...broken.count].find(([name]) => name.endsWith('/map-worker.js'));
+        if (broken.dead) throw new Error(`${how} ${times}, a map worker got a broken script`);
+        if (script[1] !== times + 1) throw new Error(`the map workers asked for their script again, ${script[1]} requests`);
+        if ((await page.words()).some((it) => it.includes('Could not load the map'))) throw new Error(`${how} ${times}, no map`);
+      });
+      for (const [kind, holds] of Object.entries(KINDS)) {
+        const counts = [...broken.count].filter(([name]) => holds(name)).map(([, count]) => count);
+        if (!counts.length || counts.some((it) => it < times + 1)) throw new Error(`${how} ${times}, ${kind} came after ${JSON.stringify(counts)} requests`);
+      }
+    }
+  },
+  async 'a file of the start that always fails is said after three tries'() {
+    for (const [kind, holds] of Object.entries(KINDS)) {
+      broken = { breaks: holds, how: 'cut', times: Infinity, count: new Map() };
+      await withPage('en', async (page) => {
+        await page.open('');
+        await page.says(OF_THE_MAP.includes(kind) ? 'Could not load the map' : 'opensensor.space did not load');
+        await page.says(OF_THE_MAP.includes(kind) ? 'Reload' : 'Try again');
+      });
+      // The page gives up with the first file that has no try left. The others may still wait for theirs.
+      if (!(Math.max(...broken.count.values()) >= 3)) throw new Error(`${kind} was asked for ${JSON.stringify([...broken.count.values()])} times`);
+    }
+  },
+  async 'a file that is gone is asked for once'() {
+    for (const kind of ['strings', 'the script of the app']) {
+      missing = KINDS[kind];
+      asked = [];
+      await withPage('en', async (page) => {
+        await page.open('');
+        await page.says('opensensor.space did not load');
+        // Longer than both waits.
+        await new Promise((resolve) => setTimeout(resolve, 4_500));
+      });
+      const names = asked.filter(({ name, method }) => method === 'GET' && KINDS[kind](name)).map(({ name }) => name);
+      if (!names.length || new Set(names).size !== names.length) throw new Error(`${kind} was asked for again`);
+    }
   },
   async 'a missing string file is a failure with Try again'() {
     missing = (name) => name.includes('settings.resources/values/') && name.endsWith('.cvr');
@@ -383,6 +464,7 @@ async function runChecks() {
     missing = null;
     refused = 0;
     cut = false;
+    broken = null;
     const start = Date.now();
     try {
       await Promise.race([over, check()]);

@@ -149,6 +149,56 @@ class BandColumnChartFontScaleTest {
         assertEquals(emptyList(), found)
     }
 
+    /** The week the iPhone showed on 2026-12-26, two peaks far above the scale with a few low columns between them. */
+    @Test
+    fun theLabelsOfTwoPeaksCloseTogetherAreNotDrawnOverEachOther() = runComposeUiTest {
+        val slot = 7 * DAY / 84
+        val week = (0 until 84).map { i ->
+            val peak = when (i) {
+                60 -> 184f
+                63 -> 140f
+                10 -> 160f
+                else -> 12f
+            }
+            HistoryColumn(startS = i * slot, endS = (i + 1) * slot, mean = 12f, max = peak, coverage = 1f, estimatedShare = 0f)
+        }
+        var at by mutableStateOf(0)
+        var frame: ChartDrawing? = null
+        var gap = 0f
+        val views = locales.flatMap { l -> listOf(1f, 2f, 3.1f).map { l to it } }
+        setContent {
+            val (locale, scale) = views[at]
+            val base = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(base.density, scale),
+                LocalLayoutDirection provides locale.direction,
+                LocalChartDrawRecorder provides { frame = it },
+            ) {
+                gap = with(LocalDensity.current) { LABEL_GAP.toPx() }
+                MaterialTheme {
+                    BandColumnChart(
+                        week, AirMetrics.PM25, HistoryRange.WEEK, 0, 7 * DAY, selected = null, onSelect = {},
+                        modifier = Modifier.width(320.dp), zone = TimeZone.UTC, guideLabels = locale.labels(DetailLevel.DETAILED),
+                    )
+                }
+            }
+        }
+        awaitContent()
+        for (i in views.indices) {
+            if (i > 0) {
+                frame = null
+                at = i
+                awaitContent()
+            }
+            val name = "${views[i].first.name}, font ${views[i].second}x"
+            val caps = checkNotNull(frame) { "$name: nothing was drawn" }.labels.filter { it.kind == LabelKind.CAP }.sortedBy { it.rect.left }
+            caps.zipWithNext().forEach { (a, b) ->
+                assertTrue(a.rect.right + gap <= b.rect.left + 0.5f, "$name: ${b.layout.layoutInput.text} at ${b.rect} is drawn over ${a.layout.layoutInput.text} at ${a.rect}")
+            }
+            assertEquals(listOf("160", "184"), caps.map { it.layout.layoutInput.text.text }, "$name: the highest peak and the one with room keep their labels")
+        }
+    }
+
     @Test
     fun theLabelsReallyGrowWithTheFontSize() = runComposeUiTest {
         // Guards the test above, the labels it checks are measured at the scaled size, not a fixed px size.
