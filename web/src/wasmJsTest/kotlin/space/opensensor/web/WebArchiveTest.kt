@@ -7,11 +7,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.family.air.AirFamily
 import space.opensensor.imports.ImportResult
@@ -34,7 +38,10 @@ class WebArchiveTest {
     fun install() = AirFamily.install()
 
     @AfterTest
-    fun closeAll() = pages.forEach { (archive, _) -> closePage(archive) }
+    fun closeAll() = pages.forEach { (archive, scope) ->
+        scope.cancel()
+        archive.close()
+    }
 
     /** A tab that shows My files. */
     private fun page(): WebArchive {
@@ -45,9 +52,19 @@ class WebArchiveTest {
         }
     }
 
-    private fun closePage(archive: WebArchive) {
-        pages.first { it.first === archive }.second.cancel()
-        archive.close()
+    /**
+     * All of a closed tab ends at once. Here Room goes on for a moment to end the lists nobody reads any more, and each of its
+     * statements opens the files again, so they are closed until that is over.
+     */
+    private suspend fun closePage(archive: WebArchive) {
+        val job = pages.first { it.first === archive }.second.coroutineContext.job
+        soon {
+            job.cancelAndJoin()
+            repeat(20) {
+                archive.close()
+                delay(50)
+            }
+        }
     }
 
     private suspend fun <T> soon(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(30.seconds) { block() } }
@@ -86,7 +103,7 @@ class WebArchiveTest {
         assertEquals(result.added.map { it.thing }.toSet(), shown.things.toSet())
         assertEquals(result.added.map { it.thing }.toSet(), shown.boards?.keys)
         assertTrue(shown.boards.orEmpty().values.all { it != null && " with " !in it }, "${shown.boards}")
-        assertEquals(Here(3, 3), soon { first.index.here().first { it.recordings == 3 } })
+        assertEquals(3, soon { first.index.here().first { here -> here.recordings == 3 && here.sensors.all { it.board != null } } }.sensors.size)
         // A sensor chosen in History gives way to the next import, also when all of it is here already.
         first.history.selectThing(result.added[1].thing)
         soon { first.history.state.first { it.thing == result.added[1].thing } }
@@ -101,7 +118,7 @@ class WebArchiveTest {
         val again = soon { second.history.state.first { it.thing != null && it.series != null && it.days.firstDayS != null } }
         assertEquals(shown.things, again.things)
         assertEquals(again.things.last(), again.thing, "the sensor with the newest reading")
-        assertEquals(Here(3, 3), soon { second.index.here().first() })
+        assertEquals(listOf(1, 1, 1), soon { second.index.here().first() }.sensors.map { it.recordings })
     }
 
     /** The tab ended after the file was stored and before its record. */
@@ -118,6 +135,51 @@ class WebArchiveTest {
         second.open()
         val record = soon { second.index.observeAll().first { records -> records.any { it.key == key && it.isIndexed } } }.single()
         assertEquals("adopted", record.sourceDevice)
+    }
+
+    /** BUSY while the janitor of the start runs, so a deletion is asked for again, as a person would. */
+    private suspend fun WebArchive.deleteSoon(thing: String?): DeleteResult = soon {
+        var result = delete(thing)
+        while (result == DeleteResult.BUSY) {
+            delay(50)
+            result = delete(thing)
+        }
+        result
+    }
+
+    @Test
+    fun deletedFilesAreGoneAfterAReloadAndCanBeAddedAgain() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val added = soon { first.import(boards()) }.added
+        first.showInHistory(ImportResult(added.take(1), emptyList(), emptyList()))
+        soon { first.history.state.first { it.thing == added[0].thing } }
+        assertEquals(DeleteResult.DONE, first.deleteSoon(added[0].thing))
+        assertEquals(added.drop(1).map { it.thing }.toSet(), soon { first.index.here().first { it.recordings == 2 } }.sensors.map { it.thing }.toSet())
+        soon { first.history.state.first { it.thing != null && it.thing != added[0].thing } }
+        assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
+
+        assertEquals(DeleteResult.DONE, first.deleteSoon(null))
+        assertEquals(0, soon { first.index.here().first { it.recordings == 0 } }.sensors.size)
+        assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
+        assertEquals(DeleteResult.DONE, first.deleteSoon(null))
+        closePage(first)
+
+        val second = page()
+        second.open()
+        assertEquals(0, soon { second.index.here().first() }.recordings)
+    }
+
+    @Test
+    fun anImportThatFindsTheFilesInAnotherTabDidNotStart() = runTest(timeout = 90.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val second = page()
+        soon { second.door.first { it == ArchiveDoor.InUse } }
+        assertFailsWith<ImportNotStarted> { soon { second.import(boards().take(1)) } }
+        assertEquals(DeleteResult.IN_USE, soon { second.delete(null) })
     }
 
     @Test

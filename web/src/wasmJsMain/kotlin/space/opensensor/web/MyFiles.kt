@@ -23,6 +23,9 @@ internal sealed interface AddState {
 
     data class Done(val result: ImportResult) : AddState
 
+    /** It could not begin, so nothing was added. */
+    data object NotStarted : AddState
+
     /** It ended with an error before it had a result. What was stored until then stays. */
     data object Failed : AddState
 }
@@ -56,6 +59,8 @@ internal class MyFiles(
                 end = AddState.Done(result)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: ImportNotStarted) {
+                end = AddState.NotStarted
             } catch (_: Exception) {
                 end = AddState.Failed
             } finally {

@@ -19,6 +19,23 @@
     <string name="web_keep_ask">اطلب من المتصفح الاحتفاظ بها</string>
     <string name="web_keep_refused">لم يوافق المتصفح. احتفظ بملف zip المصدّر.</string>
     <string name="web_keep_agreed">وافق المتصفح على الاحتفاظ بهذه الملفات.</string>
+    <string name="web_add_not_started">لم يُضف شيء. ملفاتك غير مفتوحة، أو لم يكتمل حذف سابق. أعد تحميل هذه الصفحة ثم أضفها مرة أخرى.</string>
+    <string name="web_delete_title">حذف الملفات</string>
+    <string name="web_delete">حذف</string>
+    <string name="web_delete_of">حذف ملفات %1$s</string>
+    <string name="web_delete_all">حذف كل الملفات</string>
+    <string name="web_delete_one_title">هل تريد حذف ملفات %1$s من هذا المتصفح؟</string>
+    <string name="web_delete_all_title">هل تريد حذف كل الملفات من هذا المتصفح؟</string>
+    <string name="web_delete_body">لا يمكن التراجع عن هذا. تبقى الملفات على هاتفك وعلى مستشعرك، ويبقى ملف zip الذي صدّرته.</string>
+    <string name="web_delete_all_body">تبقى أيضًا إعداداتك والمظهر واللغة وآخر مكان على الخريطة في هذا المتصفح.</string>
+    <string name="web_deleting">جارٍ الحذف. قد يستغرق هذا بعض الوقت.</string>
+    <string name="web_delete_done">حُذفت الملفات.</string>
+    <string name="web_delete_traces">حُذفت الملفات من التطبيق. قد يبقى اسم المستشعر وبعض متوسطاته على هذا الجهاز، ويمكن أن يجدها من يبحث عنها. لإزالتها أيضًا امسح بيانات هذا الموقع في متصفحك. يزيل ذلك إعداداتك أيضًا.</string>
+    <string name="web_delete_busy">لم يُحذف شيء، لأن ملفات تُضاف أو تُفحص الآن. حاول مرة أخرى بعد قليل.</string>
+    <string name="web_delete_in_use">لم يُحذف شيء الآن، لأن ملفاتك مفتوحة في علامة تبويب أخرى. أغلقها ثم حاول مرة أخرى.</string>
+    <string name="web_delete_not_open">لم يُحذف شيء الآن، لأن ملفاتك لم تُفتح. قد يستمر حذف بدأته سابقًا. أعد تحميل هذه الصفحة.</string>
+    <string name="web_delete_unfinished">انقطع الحذف. ربما حُذفت بعض الملفات وبقي بعضها هنا. أعد تحميل هذه الصفحة لترى ما بقي.</string>
+    <string name="web_delete_failed">لم يستطع المتصفح بدء الحذف. لم يُحذف شيء.</string>
     <string name="web_door_opening">جارٍ فتح ملفاتك</string>
     <string name="web_door_in_use">ملفاتك مفتوحة في علامة تبويب أخرى</string>
     <string name="web_door_in_use_body">أغلق علامة التبويب الأخرى. ثم تتابع هذه الصفحة من تلقاء نفسها.</string>
@@ -79,5 +96,13 @@
         <item quantity="few">%1$d تسجيلات. المستشعرات %2$d</item>
         <item quantity="many">%1$d تسجيلًا. المستشعرات %2$d</item>
         <item quantity="other">%1$d تسجيل. المستشعرات %2$d</item>
+    </plurals>
+    <plurals name="web_recordings">
+        <item quantity="zero">%1$d تسجيل</item>
+        <item quantity="one">تسجيل واحد (%1$d)</item>
+        <item quantity="two">تسجيلان (%1$d)</item>
+        <item quantity="few">%1$d تسجيلات</item>
+        <item quantity="many">%1$d تسجيلًا</item>
+        <item quantity="other">%1$d تسجيل</item>
     </plurals>
 </resources>

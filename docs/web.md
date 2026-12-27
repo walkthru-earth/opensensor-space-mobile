@@ -1,7 +1,7 @@
 # Web app
 
-`:web` shows Discover and Settings in a browser, from the same shared modules as the phone apps. A browser pairs no
-sensor and keeps no files, so there is no My devices tab and no Developer level. It is online at
+`:web` shows Discover, My files and Settings in a browser, from the same shared modules as the phone apps. A browser pairs no
+sensor, so there is no My devices tab and no Developer level. [My files](#my-files) opens what the phone app exported. It is online at
 [app.opensensor.space](https://app.opensensor.space) since 2026-12-27, 00:02 UTC+2, see [Publish](#publish).
 
 ## What the host does
@@ -12,7 +12,8 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 | Language, browser check, loading and error text | `start.js` and `start.css` beside it |
 | Unknown address | `404.html` beside it |
 | Entry | `Main.kt`. It installs the air family, sets the map up (`configureWebMap`), opens the settings and makes the two controllers |
-| Screen | `WebApp.kt`, the shared `AppShell` with two tabs inside `BrowserRoot` |
+| Screen | `WebApp.kt`, the shared `AppShell` with three tabs inside `BrowserRoot` |
+| My files | `MyFilesScreen.kt` with `MyFiles.kt` (adding) and `Deleting.kt`. `WebArchive.kt` wires the archive, the database, History and Files, `BrowserFile.kt` reads a chosen or dropped file |
 | Addresses, title, Back and Forward | `WebRoute.kt` |
 | Pinch zoom of the page | `PageZoom.kt` |
 | Map view, reading and window kept for the next visit | `WebDiscoverPrefs.kt`, in `localStorage` |
@@ -43,7 +44,7 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
   it, offers Reload and Close.
 - **Map engine.** When it does not open, or takes over 20 seconds, the Discover sheet says so and offers Reload
   (`MapOpening.kt` in `:ui:map`). The phones show the message without the button, since a restart is theirs.
-- **Addresses.** `#discover` and `#settings`, so a plain server needs no rule for them and any folder works. A tab is
+- **Addresses.** `#discover`, `#files` and `#settings`, so a plain server needs no rule for them and any folder works. A tab is
   one entry of the browser's history. An unknown address after the `#` is Discover. For an unknown path `404.html` looks for the
   app in the folders above and links to it. `/settings` and `/discover` open their tab.
 - **Links.** Open in a new tab without a way back to this page (`NewTab.kt`).
@@ -55,12 +56,28 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
 - **Privacy policy and notices.** The app shows its own policy from a byte copy and its own library list. Gradle knows no
   npm package and no C code inside a klib, so `config/aboutlibraries-web/` names those. `WebNoticesTest` compares it with `yarn.lock`.
 
+## My files
+
+A person chooses or drops the zip or the recordings that the phone app exported. `ArchiveImporter` ([sync-engine.md](sync-engine.md)) checks each
+file, and the page says for each reason which files were left out. History and Files are the shared screens over the whole archive. Nothing
+leaves the browser, and there is no export.
+
+- **Opening.** `WebArchive` opens nothing before a page that needs the recordings is shown, so Discover and Settings keep no other tab
+  out. While another tab has them the page says so and goes on by itself once that one closes. It asks every second.
+- **Start.** After the files and the database open, `finish` ends a deletion that was cut short, and only then a list shows. Then
+  `HistoryStartup` runs as on the phones, the janitor first. `clearTraces` follows when the list is there and the janitor has ended, and
+  waits for an import.
+- **Which sensor.** History opens on the sensor of the last import, else on the one with the newest reading. Its chips and the list for
+  deleting name a sensor by its board, and by the start of its id where two have the same one.
+- **Averages.** The day files lie in memory, 16 MiB at most, and are built again after a reload. The hourly averages are in the database.
+- **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
+  begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
+- **Keeping.** The page says that the browser may delete the files, and asks it not to only when the person taps the button.
+
 ## Browser storage
 
-Recordings are kept in the browser's Origin Private File System (OPFS), which only this site can read. No screen uses it
-yet. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine` and `ArchiveCollector` run over it
-unchanged. `StorageJanitor` can record a file that has no record there, but the start of the web app does not run it yet. The first screen
-that uses the archive has to (#466). It does not see the partials, so the worker sweeps them when it opens, by the same limit.
+Recordings are kept in the browser's Origin Private File System (OPFS), which only this site can read. `OpfsArchiveStore` in `:core:archive` is the `ArchiveStore` of the web, so `SyncEngine` and `ArchiveCollector` run over it
+unchanged. `StorageJanitor` runs at the start and records a file that has no record. It does not see the partials, so the worker sweeps them when it opens, by the same limit.
 
 | Part | Does |
 | --- | --- |
@@ -83,7 +100,7 @@ that uses the archive has to (#466). It does not see the partials, so the worker
 | Case | Result |
 | --- | --- |
 | A tab closed, crashed or reloaded during a write | A partial, never a file in `archive/`. It resumes or starts again |
-| The same between the move and the record | A whole file without a record, until the web app runs `StorageJanitor` at its start (#466) |
+| The same between the move and the record | A whole file without a record, until `StorageJanitor` runs when My files is opened next |
 | A tab that sleeps between the check and the move | `CLOSED`. Only the worker that read the partial for the check may move it, since another tab may have changed it meanwhile. The partial stays, and the next sync checks it again |
 | A partial that nothing touched for 30 days | Removed with its note when the storage opens, also when it never got one. A note without a partial goes at any age |
 | A second tab | `IN_USE`. The worker holds the Web Lock `opensensor`. It is taken with the first call that needs a file, so Discover and Settings work in every tab. After the first tab ends the next call succeeds, without a reload |
@@ -112,7 +129,7 @@ Call it from a button, since Firefox asks the person.
 ### Deleting
 
 `WebArchiveDeleter` in `:core:database` deletes one sensor or everything. It exists only for the browser. The phones have no way to
-remove a whole sensor, and `ArchiveStore` has no call that removes a file. No screen uses it yet (#466).
+remove a whole sensor, and `ArchiveStore` has no call that removes a file.
 
 - **The page gets its store and its index from the deleter.** Both refuse a new file or record outside `whileWriting`, so an
   import that forgets it adds nothing. While something is written there a deletion answers `BUSY`. It waits for a pass of History,

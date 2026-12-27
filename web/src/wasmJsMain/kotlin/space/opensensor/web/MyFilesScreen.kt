@@ -4,16 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,18 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import space.opensensor.archive.ArchiveIndex
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
+import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.Peacock
@@ -49,6 +51,7 @@ import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.files.filesTitle
 import space.opensensor.history.historyTitle
+import space.opensensor.history.sensorLabel
 import space.opensensor.imports.ImportProgress
 import space.opensensor.imports.ImportResult
 import space.opensensor.imports.ImportSource
@@ -56,9 +59,11 @@ import space.opensensor.imports.NotAddedReason
 import space.opensensor.storage.askToKeepStorage
 import space.opensensor.storage.isStorageKept
 import space.opensensor.strings.resources.action_back
+import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.database_web_newer_body
 import space.opensensor.strings.resources.database_web_other_title
+import space.opensensor.strings.resources.sensor_unnamed
 import space.opensensor.web.resources.Res
 import space.opensensor.web.resources.web_add_adding
 import space.opensensor.web.resources.web_add_already
@@ -70,9 +75,19 @@ import space.opensensor.web.resources.web_add_drop
 import space.opensensor.web.resources.web_add_failed
 import space.opensensor.web.resources.web_add_left_out
 import space.opensensor.web.resources.web_add_more
+import space.opensensor.web.resources.web_add_not_started
 import space.opensensor.web.resources.web_add_stop
 import space.opensensor.web.resources.web_add_stopped
 import space.opensensor.web.resources.web_add_title
+import space.opensensor.web.resources.web_delete
+import space.opensensor.web.resources.web_delete_all
+import space.opensensor.web.resources.web_delete_all_body
+import space.opensensor.web.resources.web_delete_all_title
+import space.opensensor.web.resources.web_delete_body
+import space.opensensor.web.resources.web_delete_of
+import space.opensensor.web.resources.web_delete_one_title
+import space.opensensor.web.resources.web_delete_title
+import space.opensensor.web.resources.web_deleting
 import space.opensensor.web.resources.web_door_full
 import space.opensensor.web.resources.web_door_in_use
 import space.opensensor.web.resources.web_door_in_use_body
@@ -109,6 +124,7 @@ import space.opensensor.web.resources.web_not_zip_compressed
 import space.opensensor.web.resources.web_not_zip_damaged
 import space.opensensor.web.resources.web_not_zip_empty
 import space.opensensor.web.resources.web_not_zip_large
+import space.opensensor.web.resources.web_recordings
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** The names shown under one reason. A zip can hold thousands. */
@@ -160,15 +176,11 @@ private val ArchiveProblem.words: StringResource
         ArchiveProblem.OTHER -> Res.string.web_door_other
     }
 
-/** How much this browser holds. */
-internal data class Here(val recordings: Int, val sensors: Int)
-
-internal fun ArchiveIndex.here(): Flow<Here> = observeAll().map { records -> Here(records.size, records.distinctBy { it.thing }.size) }
-
-/** The page "My files". Add files, what became of them, and the way to History and Files. */
+/** The page "My files". Add files, what became of them, the way to History and Files, and how to delete them. */
 @Composable
 internal fun MyFilesScreen(
     adding: MyFiles,
+    deleting: Deleting,
     here: Here?,
     onChoose: () -> Unit,
     onHistory: () -> Unit,
@@ -177,9 +189,16 @@ internal fun MyFilesScreen(
     drops: (onOver: (Boolean) -> Unit, onDropped: (List<ImportSource>) -> Unit) -> (() -> Unit) = { over, dropped -> DropArea(over, dropped)::close },
 ) = Page(onBack = null) {
     val state by adding.state.collectAsState()
+    val deletion by deleting.state.collectAsState()
+    val add = remember(adding, deleting) {
+        { files: List<ImportSource> ->
+            deleting.forget()
+            adding.add(files)
+        }
+    }
     var over by remember { mutableStateOf(false) }
     DisposableEffect(adding) {
-        val stop = drops({ over = it }, adding::add)
+        val stop = drops({ over = it }, add)
         onDispose(stop)
     }
     SectionCard(stringResource(Res.string.web_add_title)) {
@@ -192,23 +211,83 @@ internal fun MyFilesScreen(
                 when (val s = state) {
                     is AddState.Done -> Result(s.result)
                     AddState.Stopped -> BodyText(stringResource(Res.string.web_add_stopped))
+                    AddState.NotStarted -> BodyText(stringResource(Res.string.web_add_not_started))
                     AddState.Failed -> BodyText(stringResource(Res.string.web_add_failed))
                     AddState.Idle, is AddState.Running -> Unit
                 }
             }
         }
     }
-    if (here != null && here.recordings > 0) {
+    // The words of a deletion stay after the last file is gone.
+    if (here != null && (here.recordings > 0 || deletion != DeleteState.Idle)) {
         SectionCard(stringResource(Res.string.web_here)) {
-            BodyText(pluralStringResource(Res.plurals.web_here_count, here.recordings, here.recordings, here.sensors))
+            Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                when (val s = deletion) {
+                    DeleteState.Idle -> Unit
+                    DeleteState.Running -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
+                    }
+                    is DeleteState.Ended -> BodyText(stringResource(s.result.words), Modifier.padding(bottom = 12.dp))
+                }
+            }
+            if (here.recordings == 0) return@SectionCard
+            BodyText(pluralStringResource(Res.plurals.web_here_count, here.recordings, here.recordings, here.sensors.size))
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinePillButton(historyTitle(), onHistory)
                 OutlinePillButton(filesTitle(), onFiles)
             }
             Keep(keeping)
+            Delete(here, enabled = state !is AddState.Running && deletion != DeleteState.Running, deleting::start)
         }
     }
 }
+
+/** What a dialog asks about, one sensor or all of them. */
+private data class Doomed(val thing: String?, val name: String?)
+
+@Composable
+private fun Delete(here: Here, enabled: Boolean, onDelete: (thing: String?) -> Unit) {
+    var asked by remember { mutableStateOf<Doomed?>(null) }
+    val boards = here.sensors.associate { it.thing to it.board }
+    val unnamed = stringResource(SharedRes.string.sensor_unnamed)
+    Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BodyText(stringResource(Res.string.web_delete_title), Modifier.headingSemantics(), style = MaterialTheme.typography.titleSmall, heading = true)
+        for (sensor in here.sensors) {
+            val name = sensorLabel(sensor.thing, boards.keys.toList(), boards, unnamed)
+            val description = stringResource(Res.string.web_delete_of, name)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BodyText(name)
+                    InfoNote(pluralStringResource(Res.plurals.web_recordings, sensor.recordings, sensor.recordings))
+                }
+                TextButton({ asked = Doomed(sensor.thing, name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
+            }
+        }
+        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = Doomed(null, null) }, enabled = enabled)
+    }
+    asked?.let { doomed ->
+        DeleteDialog(doomed.name) { yes ->
+            asked = null
+            if (yes) onDelete(doomed.thing)
+        }
+    }
+}
+
+/** [name] is the sensor, null for everything. */
+@Composable
+private fun DeleteDialog(name: String?, onAnswer: (Boolean) -> Unit) = AlertDialog(
+    onDismissRequest = { onAnswer(false) },
+    title = { BodyText(if (name == null) stringResource(Res.string.web_delete_all_title) else stringResource(Res.string.web_delete_one_title, name), Modifier.headingSemantics()) },
+    text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BodyText(stringResource(Res.string.web_delete_body))
+            if (name == null) BodyText(stringResource(Res.string.web_delete_all_body))
+        }
+    },
+    confirmButton = { TextButton({ onAnswer(true) }) { FitText(stringResource(Res.string.web_delete)) } },
+    dismissButton = { TextButton({ onAnswer(false) }) { FitText(stringResource(SharedRes.string.action_cancel)) } },
+)
 
 /** What the browser says about deleting files on its own, and how to ask it not to. */
 internal class Keeping(val isKept: suspend () -> Boolean = ::isStorageKept, val ask: suspend () -> Boolean = ::askToKeepStorage)

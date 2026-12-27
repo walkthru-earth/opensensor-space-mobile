@@ -64,7 +64,7 @@ class WebAppTest {
         val settings = SettingsController(scope, openWebSettings("opensensor.settings.test").repository)
         val archive = WebArchive("/fixtures/opfs-worker.js", scope)
         val adding = MyFiles(scope, { _, _ -> error("nothing is added here") })
-        setContent { WebApp(settings, discover, archive, adding, flowOf(false), kept, "1.2.3", { ready++ }) }
+        setContent { WebApp(settings, discover, archive, adding, Deleting(scope, archive::delete), flowOf(false), kept, "1.2.3", { ready++ }) }
     }
 
     /** Keeps the test clock going while files load. The page waits on it too, which `awaitUntil` does not allow for. */

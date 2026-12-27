@@ -1,12 +1,22 @@
 package space.opensensor.web
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +24,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import org.jetbrains.compose.resources.getString
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.imports.ImportProgress
 import space.opensensor.imports.ImportResult
@@ -47,8 +58,8 @@ class MyFilesScreenTest {
     private fun ComposeUiTest.words(): String =
         onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().joinToString("\n") { it.config[SemanticsProperties.Text].joinToString() }
 
-    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, keeping: Keeping = Keeping({ true }, { true }), drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
-        setContent { OpenSensorTheme { MyFilesScreen(mine, here, {}, onHistory, {}, keeping, drops) } }
+    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, deleting: Deleting = Deleting(scope, { DeleteResult.DONE }), keeping: Keeping = Keeping({ true }, { true }), drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
+        setContent { OpenSensorTheme { MyFilesScreen(mine, deleting, here, {}, onHistory, {}, keeping, drops) } }
 
     private val everyReason = ImportResult(
         listOf(ArchiveKey("t1", "year=2026/month=10/day=24/data_1300.parquet")),
@@ -56,11 +67,74 @@ class MyFilesScreenTest {
         NotAddedReason.entries.map { NotAdded("$it.parquet", null, it) },
     )
 
+    private val two = Here(listOf(HereSensor("aaaaaaaa-1", "Board A", 2), HereSensor("bbbbbbbb-2", null, 1)))
+
+    @Test
+    fun aDeletionIsConfirmedFirstAndItsWordsStay() = renderTests {
+        render {
+            val asked = ArrayList<String?>()
+            val go = CompletableDeferred<Unit>()
+            val deleting = Deleting(scope, { asked += it; go.await(); DeleteResult.TRACES_LEFT })
+            var here by mutableStateOf(two)
+            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+            awaitContent()
+            onNodeWithContentDescription("Delete the files of Board A").performScrollTo().performClick()
+            awaitUntil { "Delete the files of Board A from this browser?" in words() }
+            onNodeWithText("Cancel").performClick()
+            awaitUntil { "from this browser?" !in words() }
+            assertEquals(emptyList(), asked)
+
+            onNodeWithText("Delete all files").performScrollTo().performClick()
+            awaitUntil { "Your settings, theme, language and the last place on the map stay" in words() }
+            onNodeWithText("Cancel").performClick()
+            awaitUntil { "from this browser?" !in words() }
+
+            onNodeWithContentDescription("Delete the files of Board A").performScrollTo().performClick()
+            awaitUntil { "from this browser?" in words() }
+            onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            awaitUntil { "Deleting. This can take a while." in words() }
+            onNodeWithText("Delete all files").assertIsNotEnabled()
+            here = Here(emptyList())
+            go.complete(Unit)
+            awaitUntil { "some of its averages may still be found on this device" in words() }
+            assertEquals(listOf<String?>("aaaaaaaa-1"), asked)
+        }
+    }
+
+    @Test
+    fun everyEndOfADeletionHasItsOwnWordsInBothLanguages() = renderTests {
+        assertEquals(DeleteResult.entries.size, DeleteResult.entries.map { it.words.key }.toSet().size)
+        for (language in listOf("en", "ar")) {
+            inLanguage(language) {
+                for (result in DeleteResult.entries) {
+                    render {
+                        val deleting = Deleting(scope, { result })
+                        show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
+                        deleting.start(null)
+                        awaitUntil { deleting.state.value == DeleteState.Ended(result) }
+                        awaitContent()
+                        assertTrue(getString(result.words) in words(), "$language $result")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anImportThatCouldNotBeginSaysThatNothingWasAdded() = renderTests {
+        render {
+            val mine = MyFiles(scope, { _, _ -> throw ImportNotStarted(IllegalStateException()) })
+            show(mine)
+            mine.add(listOf(NoBytes("a.zip")))
+            awaitUntil { "Nothing was added." in words() }
+        }
+    }
+
     @Test
     fun theBrowserIsAskedToKeepTheFilesOnlyByTheButton() = renderTests {
         render {
             var asked = 0
-            show(MyFiles(scope, { _, _ -> everyReason }), Here(2, 1), keeping = Keeping({ false }, { ++asked == 2 }))
+            show(MyFiles(scope, { _, _ -> everyReason }), two, keeping = Keeping({ false }, { ++asked == 2 }))
             awaitContent()
             assertEquals(0, asked)
             assertTrue("may delete these files" in words())
@@ -120,7 +194,7 @@ class MyFilesScreenTest {
             lateinit var over: (Boolean) -> Unit
             lateinit var drop: (List<ImportSource>) -> Unit
             val mine = MyFiles(scope, { files, _ -> everyReason.also { got += files.map { file -> file.name } } })
-            show(mine, Here(1_200, 2), { opened++ }) { onOver, onDropped ->
+            show(mine, Here(listOf(HereSensor("t1", null, 1_200))), { opened++ }) { onOver, onDropped ->
                 over = onOver
                 drop = onDropped
                 {}
@@ -135,7 +209,7 @@ class MyFilesScreenTest {
             assertEquals(1, opened)
         }
         render {
-            show(MyFiles(scope, { _, _ -> everyReason }), Here(0, 0))
+            show(MyFiles(scope, { _, _ -> everyReason }), Here(emptyList()))
             awaitContent()
             assertFalse("History" in words())
         }

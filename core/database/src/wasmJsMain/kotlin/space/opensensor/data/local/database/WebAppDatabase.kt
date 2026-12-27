@@ -157,7 +157,8 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
         }
     }
 
-    internal fun close() {
+    /** Ends the worker, and nothing here reads again by itself, which would take the lock back. */
+    fun close() {
         scope.cancel()
         worker.stop()
     }

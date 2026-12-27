@@ -1,0 +1,81 @@
+package space.opensensor.web
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import space.opensensor.archive.ArchiveIndex
+import space.opensensor.data.local.database.DeleteResult
+import space.opensensor.history.observeBoards
+import space.opensensor.web.resources.Res
+import space.opensensor.web.resources.web_delete_busy
+import space.opensensor.web.resources.web_delete_done
+import space.opensensor.web.resources.web_delete_failed
+import space.opensensor.web.resources.web_delete_in_use
+import space.opensensor.web.resources.web_delete_not_open
+import space.opensensor.web.resources.web_delete_traces
+import space.opensensor.web.resources.web_delete_unfinished
+
+/** One sensor whose files this browser holds. [board] is null while no template names it. */
+internal data class HereSensor(val thing: String, val board: String?, val recordings: Int)
+
+/** What this browser holds. */
+internal data class Here(val sensors: List<HereSensor>) {
+    val recordings: Int get() = sensors.sumOf { it.recordings }
+}
+
+internal fun ArchiveIndex.here(): Flow<Here> = combine(observeAll(), observeBoards(this)) { records, boards ->
+    Here(records.groupBy { it.thing }.map { (thing, own) -> HereSensor(thing, boards[thing], own.size) }.sortedWith(compareBy(nullsLast<String>()) { sensor: HereSensor -> sensor.board }.thenBy { it.thing }))
+}
+
+internal sealed interface DeleteState {
+    data object Idle : DeleteState
+
+    data object Running : DeleteState
+
+    data class Ended(val result: DeleteResult) : DeleteState
+}
+
+/** Deletes for a person who confirmed it, one deletion at a time. It lives as long as the page, as [MyFiles] does. */
+internal class Deleting(private val scope: CoroutineScope, private val delete: suspend (thing: String?) -> DeleteResult) {
+    private val _state = MutableStateFlow<DeleteState>(DeleteState.Idle)
+    val state: StateFlow<DeleteState> = _state.asStateFlow()
+
+    /** The files of [thing], or all when it is null. */
+    fun start(thing: String?) {
+        if (_state.value == DeleteState.Running) return
+        _state.value = DeleteState.Running
+        scope.launch {
+            val result = try {
+                delete(thing)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Nobody knows how far it came.
+                DeleteResult.UNFINISHED
+            }
+            _state.value = DeleteState.Ended(result)
+        }
+    }
+
+    /** The answer was read, or new files make it old. */
+    fun forget() {
+        if (_state.value is DeleteState.Ended) _state.value = DeleteState.Idle
+    }
+}
+
+internal val DeleteResult.words: StringResource
+    get() = when (this) {
+        DeleteResult.DONE -> Res.string.web_delete_done
+        DeleteResult.TRACES_LEFT -> Res.string.web_delete_traces
+        DeleteResult.BUSY -> Res.string.web_delete_busy
+        DeleteResult.IN_USE -> Res.string.web_delete_in_use
+        DeleteResult.NOT_OPEN -> Res.string.web_delete_not_open
+        DeleteResult.UNFINISHED -> Res.string.web_delete_unfinished
+        DeleteResult.FAILED -> Res.string.web_delete_failed
+    }

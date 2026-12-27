@@ -19,6 +19,23 @@
     <string name="web_keep_ask">Ask the browser to keep them</string>
     <string name="web_keep_refused">The browser did not agree. Keep the exported zip.</string>
     <string name="web_keep_agreed">The browser agreed to keep these files.</string>
+    <string name="web_add_not_started">Nothing was added. Your files are not open, or an earlier deletion is not finished. Reload this page, then add them again.</string>
+    <string name="web_delete_title">Delete files</string>
+    <string name="web_delete">Delete</string>
+    <string name="web_delete_of">Delete the files of %1$s</string>
+    <string name="web_delete_all">Delete all files</string>
+    <string name="web_delete_one_title">Delete the files of %1$s from this browser?</string>
+    <string name="web_delete_all_title">Delete all files from this browser?</string>
+    <string name="web_delete_body">You cannot undo this. The files on your phone and your sensor and the zip you exported stay.</string>
+    <string name="web_delete_all_body">Your settings, theme, language and the last place on the map stay in this browser too.</string>
+    <string name="web_deleting">Deleting. This can take a while.</string>
+    <string name="web_delete_done">The files are deleted.</string>
+    <string name="web_delete_traces">The files are deleted from the app. The name of the sensor and some of its averages may still be found on this device by someone who searches for them. To remove these too, clear the data of this site in your browser. That also removes your settings.</string>
+    <string name="web_delete_busy">Nothing was deleted, because files are being added or checked right now. Try again in a moment.</string>
+    <string name="web_delete_in_use">Nothing was deleted now, because your files are open in another tab. Close that tab, then try again.</string>
+    <string name="web_delete_not_open">Nothing was deleted now, because your files did not open. A deletion you started earlier may still go on. Reload this page.</string>
+    <string name="web_delete_unfinished">The deletion was cut short. Some files may be gone and some may still be here. Reload this page to see what is left.</string>
+    <string name="web_delete_failed">The browser could not start the deletion. Nothing was deleted.</string>
     <string name="web_door_opening">Opening your files</string>
     <string name="web_door_in_use">Your files are open in another tab</string>
     <string name="web_door_in_use_body">Close the other tab. This page then goes on by itself.</string>
@@ -63,5 +80,9 @@
     <plurals name="web_here_count">
         <item quantity="one">%1$d recording. Sensors %2$d</item>
         <item quantity="other">%1$d recordings. Sensors %2$d</item>
+    </plurals>
+    <plurals name="web_recordings">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
     </plurals>
 </resources>

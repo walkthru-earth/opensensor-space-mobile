@@ -92,6 +92,7 @@ internal fun WebApp(
     discover: DiscoverController,
     archive: WebArchive,
     adding: MyFiles,
+    deleting: Deleting,
     publicSensors: Flow<Boolean>,
     kept: Boolean,
     version: String,
@@ -120,7 +121,12 @@ internal fun WebApp(
                     entry<ScanKey> {
                         WhenOpen(archive, onBack = null) {
                             val here by remember(archive) { archive.index.here() }.collectAsState(null)
-                            MyFilesScreen(adding, here, onChoose = { chooseFiles(adding::add) }, onHistory = { nav.push(HistoryKey(ALL)) }, onFiles = { nav.push(FilesKey(ALL)) })
+                            MyFilesScreen(adding, deleting, here, onChoose = {
+                                chooseFiles { files ->
+                                    deleting.forget()
+                                    adding.add(files)
+                                }
+                            }, onHistory = { nav.push(HistoryKey(ALL)) }, onFiles = { nav.push(FilesKey(ALL)) })
                         }
                     }
                     entry<HistoryKey> {

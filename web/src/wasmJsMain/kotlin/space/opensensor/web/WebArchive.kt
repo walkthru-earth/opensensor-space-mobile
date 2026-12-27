@@ -1,8 +1,10 @@
 package space.opensensor.web
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import space.opensensor.archive.ArchiveIndex
@@ -19,8 +22,6 @@ import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ClockAnchorStore
 import space.opensensor.archive.ExportRun
 import space.opensensor.archive.ExportSpace
-import space.opensensor.archive.OpfsArchiveStore
-import space.opensensor.data.archive.RoomArchiveIndex
 import space.opensensor.data.archive.RoomDerivedDays
 import space.opensensor.data.archive.RoomHistoryTiers
 import space.opensensor.data.history.ArchiveIndexRepair
@@ -33,6 +34,8 @@ import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistorySeriesReader
 import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.local.database.DeleteResult
+import space.opensensor.data.local.database.WebArchiveDeleter
 import space.opensensor.data.local.database.WebDatabase
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.ArchiveRecordIndexer
@@ -54,6 +57,7 @@ import space.opensensor.storage.MemoryStorageTree
 import space.opensensor.storage.OpfsFiles
 import space.opensensor.storage.QuotaEnforcer
 import space.opensensor.storage.StorageClass
+import space.opensensor.storage.StorageException
 import space.opensensor.storage.StorageRole
 import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.WebStorageBudget
@@ -83,8 +87,9 @@ internal enum class ArchiveProblem { FULL, REFUSED, NOT_LOADED, NEWER_VERSION, O
 internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, private val log: (String) -> Unit = {}) {
     private val files = OpfsFiles(workerUrl)
     private val database = WebDatabase(files, log)
-    private val store = OpfsArchiveStore(files)
-    val index: ArchiveIndex = RoomArchiveIndex(database.daos.archivedFiles)
+    private val deleter: WebArchiveDeleter = WebArchiveDeleter(files, database, "/${ArchiveLayout.DERIVED}", { orchestrator }, log)
+    private val store = deleter.store
+    val index: ArchiveIndex = deleter.index
     private val tiers = RoomHistoryTiers(database.daos.metricBuckets)
     private val days = RoomDerivedDays(database.daos.metricBuckets, database.daos.derivedDays)
     private val coordinator = DeviceCoordinator()
@@ -93,12 +98,13 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     private val roots = StorageRoots(mapOf(StorageRole.Derived to "/${ArchiveLayout.DERIVED}"))
     private val derived = DerivedStore.of(roots, MemoryAtomicFiles("/tmp"))
     private val quota = DerivedQuota(QuotaEnforcer(roots, MemoryStorageTree(), log)) { DAY_FILES_BYTES }
-    private val orchestrator = HistoryOrchestrator(repair, index, log)
+    private val orchestrator: HistoryOrchestrator = HistoryOrchestrator(repair, index, log)
     private val deriver = HistoryDeriver(store, index, days, derived, repair, NoAnchors, quota, orchestrator, log = log)
 
     // The worker of OpfsFiles removes old partials itself, so the janitor is given no folder of theirs.
     private val janitor = StorageJanitor(roots, MemoryStorageTree(), store, index, Dispatchers.Default, indexer = indexer, log = log, quota = quota, coordinator = coordinator, keepDays = deriver::keepDaysOf)
-    private val startup = HistoryStartup(orchestrator, { whileWriting { janitor.run() } }, {}, log)
+    private val janitorEnded = CompletableDeferred<Unit>()
+    private val startup = HistoryStartup(orchestrator, ::runJanitor, {}, log)
 
     private val importer: ArchiveImporter by lazy {
         val budget = WebStorageBudget(files, mapOf(ArchiveLayout.ARCHIVE to StorageClass.Durable))
@@ -125,7 +131,29 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
 
     fun metricsIn(scope: CoroutineScope): FileMetricsController = FileMetricsController(scope, store)
 
-    suspend fun import(chosen: List<ImportSource>, onProgress: (ImportProgress) -> Unit = {}): ImportResult = whileWriting { importer.import(chosen, onProgress) }
+    /** Throws an [ImportNotStarted] when the files are not open or an earlier deletion cannot be finished. */
+    suspend fun import(chosen: List<ImportSource>, onProgress: (ImportProgress) -> Unit = {}): ImportResult {
+        var began = false
+        return try {
+            deleter.whileWriting {
+                began = true
+                importer.import(chosen, onProgress)
+            }
+        } catch (e: StorageException) {
+            throw if (began) e else ImportNotStarted(e)
+        }
+    }
+
+    /** Deletes the files of [thing] and all that was made from them, or of every sensor when it is null. */
+    suspend fun delete(thing: String?): DeleteResult {
+        val result = if (thing == null) deleter.deleteEverything() else deleter.deleteThing(thing)
+        if (result == DeleteResult.DONE || result == DeleteResult.TRACES_LEFT || result == DeleteResult.UNFINISHED) {
+            // The sensor History shows may be gone.
+            imported.value = emptySet()
+            history.selectThing(null)
+        }
+        return result
+    }
 
     /** History shows a sensor of [result] next, also when all of it was here before and another sensor was chosen there. */
     fun showInHistory(result: ImportResult) {
@@ -135,11 +163,31 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         history.selectThing(null)
     }
 
-    /** Whatever adds a recording runs in here, the import and the janitor, so that a deletion can keep apart from it. */
-    private suspend fun <T> whileWriting(block: suspend () -> T): T = block()
+    private suspend fun runJanitor() {
+        try {
+            deleter.whileWriting { janitor.run() }
+        } finally {
+            janitorEnded.complete(Unit)
+        }
+    }
 
-    /** Ends a deletion that was cut short, after the files opened and before a list is shown. Nothing deletes yet. */
-    private suspend fun finishDeletion() = Unit
+    /**
+     * Ends what an earlier deletion left in the file of the database. It can take much memory, so it waits until the list is
+     * there and the janitor is done, and goes on after an import. The deleter counts the tries.
+     */
+    private fun clearTraces() {
+        if (clearing?.isActive == true) return
+        clearing = scope.launch {
+            janitorEnded.await()
+            index.observeAll().first()
+            while (deleter.clearTraces() == DeleteResult.BUSY) delay(BUSY_AGAIN_MS)
+        }
+    }
+
+    private var clearing: Job? = null
+
+    /** True when [ask] found traces of a deletion. */
+    private var traces = false
 
     private val _door = MutableStateFlow<ArchiveDoor>(ArchiveDoor.Opening)
     val door: StateFlow<ArchiveDoor> = _door.asStateFlow()
@@ -151,7 +199,11 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     suspend fun watch() {
         while (true) {
             _door.value = ask()
-            if (_door.value == ArchiveDoor.Open) start()
+            if (_door.value == ArchiveDoor.Open) {
+                start()
+                if (traces) clearTraces()
+                traces = false
+            }
             delay(ASK_AGAIN_MS)
         }
     }
@@ -183,7 +235,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         if (again || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
         return when (val state = database.gate.state.value) {
             DatabaseState.Open -> {
-                if (before != ArchiveDoor.Open) finishDeletion()
+                // Before a list is shown, so that nothing of it comes back for a moment.
+                if (before != ArchiveDoor.Open) traces = deleter.finish() == DeleteResult.TRACES_LEFT
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
@@ -218,15 +271,22 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 
     /** Ends the workers and gives the files back, as a closed tab does. */
-    internal fun close() = files.close()
+    internal fun close() {
+        files.close()
+        database.close()
+    }
 
     private companion object {
         const val ASK_AGAIN_MS = 1_000L
+        const val BUSY_AGAIN_MS = 5_000L
 
         /** They lie in memory here, so fewer than on a phone. A day that was dropped is read from its recordings. */
         const val DAY_FILES_BYTES = 16L * 1024 * 1024
     }
 }
+
+/** Nothing of an import was added, since the archive could not take anything. */
+internal class ImportNotStarted(cause: Throwable) : Exception(cause)
 
 /** The sensor History opens on, the one with the newest reading, which is the last of [things]. One of [imported] goes first. */
 internal fun currentThing(imported: Set<String>, things: List<String>): String? = things.lastOrNull { it in imported } ?: things.lastOrNull()
