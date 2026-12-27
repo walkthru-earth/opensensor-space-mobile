@@ -26,13 +26,22 @@ internal class WebSqliteDriver(
     /** A write failed that may be saved, see [mayBeSaved]. */
     val onMaybeSaved: () -> Unit = {},
 ) : SQLiteDriver {
+    /** While true nothing opens the file here, as if another tab had it. */
+    var isHeld: Boolean = false
+
+    /** The worker to open the file on. Asked again behind the wait for it, since that may be long. */
+    suspend fun line(): WorkerLine {
+        if (!isHeld) worker.line().let { if (!isHeld) return it }
+        throw SQLiteException("Error code: 5, message: the database is being deleted")
+    }
+
     override suspend fun open(fileName: String): SQLiteConnection = checkNotNull(open(fileName, onlyExisting = false))
 
     /** The file as it is, or null when there is none. */
     suspend fun openExisting(fileName: String): SQLiteConnection? = open(fileName, onlyExisting = true)
 
     private suspend fun open(fileName: String, onlyExisting: Boolean): SQLiteConnection? {
-        val line = worker.line()
+        val line = line()
         val handle = line.openFile(fileName, onlyExisting)
         return if (handle == 0) null else WebSqliteConnection(this, fileName, line, handle)
     }
@@ -120,7 +129,7 @@ private class WebSqliteConnection(private val driver: WebSqliteDriver, private v
 
     private suspend fun reopen() {
         if (file == MEMORY) throw line.lostException()
-        val next = driver.worker.line()
+        val next = driver.line()
         val opened = next.openFile(file, onlyExisting = true)
         if (opened == 0) throw SQLiteException("the database file is gone")
         try {
@@ -153,11 +162,25 @@ private const val CREATE_CHANGES = "CREATE TEMP TABLE IF NOT EXISTS $CHANGES"
 private const val TRIGGERS = "room_table_modification_trigger_"
 private const val DROP_TRIGGER = "DROP TRIGGER IF EXISTS `$TRIGGERS"
 
-/** The tables in the order of `@Database`, which is their number in Room. */
-private val TABLES = listOf("known_device", "archived_file", "metric_bucket", "derived_day", "thing_epoch", "sensor_installation", "pruned_file", "list_cursor", "thing_source", "thing_place")
+/**
+ * The tables in the order of `@Database`, which is their number in Room, each with the column that names the sensor of a row.
+ * `WebDatabaseTest` compares both with the database.
+ */
+internal val TABLES: Map<String, String> = linkedMapOf(
+    "known_device" to "thing",
+    "archived_file" to "thing",
+    "metric_bucket" to "thing",
+    "derived_day" to "thing",
+    "thing_epoch" to "thing",
+    "sensor_installation" to "thing",
+    "pruned_file" to "thing",
+    "list_cursor" to "thing",
+    "thing_source" to "thing_uuid",
+    "thing_place" to "thing_uuid",
+)
 
 /** What Room runs to watch a table, here for all of them (`WebDatabaseTest` compares it with Room). */
-internal fun watchTables(): List<String> = TABLES.flatMapIndexed { id, table ->
+internal fun watchTables(): List<String> = TABLES.keys.flatMapIndexed { id, table ->
     listOf("INSERT OR IGNORE INTO $CHANGES VALUES($id, 0)") + listOf("INSERT", "UPDATE", "DELETE").map { change ->
         "CREATE TEMP TRIGGER IF NOT EXISTS `$TRIGGERS${table}_$change` AFTER $change ON `$table` BEGIN " +
             "UPDATE $CHANGES SET invalidated = 1 WHERE table_id = $id AND invalidated = 0; END"

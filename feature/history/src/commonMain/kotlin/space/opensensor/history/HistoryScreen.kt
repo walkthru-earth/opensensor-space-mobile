@@ -3,6 +3,7 @@ package space.opensensor.history
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -48,6 +50,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.ChartAxes
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
@@ -145,6 +148,7 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.chart_touch
 import space.opensensor.strings.resources.history_of
+import space.opensensor.strings.resources.sensor_unnamed
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -275,24 +279,29 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
 /**
  * Thing generations as chips. The newest is "Current", older ones "Earlier", and Developer adds
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
+ * Chips of different sensors ([HistoryUiState.boards]) name the sensor instead ([thingLabel]). A chip is
+ * never wider than the row, so the end of a long name, which can be all that tells two apart, stays in view.
  */
 @Composable
-internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) {
+internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) = BoxWithConstraints {
+    val rowWidth = maxWidth
     Column {
         Text(stringResource(Res.string.history_from), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.things.forEach { thing ->
                 val current = thing == state.things.last()
-                val base = stringResource(if (current) Res.string.history_current else Res.string.history_earlier)
-                val label = if (level.developer) "$base · ${thing.take(8)}" else base
+                val earlier = stringResource(Res.string.history_earlier)
+                val generation = if (current) stringResource(Res.string.history_current) else earlier
+                val label = thingLabel(thing, state, stringResource(SharedRes.string.sensor_unnamed), earlier, generation, withId = level.developer)
                 val chipDescription = if (level.developer) stringResource(Res.string.history_thing_chip, label, thing) else null
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
-                    label = { Text(label) },
+                    label = { FitText(label) },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
-                    modifier = if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier,
+                    modifier = Modifier.widthIn(max = rowWidth)
+                        .then(if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier),
                 )
             }
         }
@@ -461,7 +470,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                SelectedColumn(selected, state, units, level.detailed)
+                SelectedColumn(selected, columns, state, units, level.detailed)
                 Spacer(Modifier.height(8.dp))
                 Summary(s, units, level.detailed)
                 if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
@@ -470,9 +479,12 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     }
 }
 
-/** What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not. */
+/**
+ * What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not.
+ * The peak shows when it is far from the value, or above the axis of [columns], where the chart can have left its label out.
+ */
 @Composable
-internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
+internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
     val zone = state.zone
     val say = spokenValues()
     // The shown line, and the same line for a screen reader, which gets a word for a sign beside a bound.
@@ -498,7 +510,8 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
             (slot + " · " + stringResource(Res.string.history_no_readings_short)).let { it to it }
         } else {
             val value = state.metric.valueText(m, units)
-            val peak = c.max?.takeIf { it > m * 1.15f }?.let { state.metric.valueText(it, units) }
+            val axisMax = remember(columns, state.metric) { ChartAxes.of(columns, state.metric).max }
+            val peak = c.max?.takeIf { it > m * 1.15f || it > axisMax }?.let { state.metric.valueText(it, units) }?.takeIf { it != value }
             val rest = listOfNotNull(
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,

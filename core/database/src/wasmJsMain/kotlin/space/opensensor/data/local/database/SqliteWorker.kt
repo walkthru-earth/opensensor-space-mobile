@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * The worker `sqlite-worker.mjs`, started when it is first needed and again after it was lost.
  *
  * @param silenceMs how long a request may wait while the worker says nothing. Then the worker counts as lost.
- * @param loadMs the same until its first answer, since the browser may still download it and SQLite on a slow line.
+ * @param loadMs the same until SQLite is here, since the browser may still download it on a slow line.
  * @param before runs before each start and throws when none may start now.
  * @param mayStart is asked in the same step as the start, so what [before] made sure of still holds.
  * @param start makes the worker.
@@ -54,7 +54,7 @@ internal const val NOT_LOADED = "the database program did not load"
 internal class WorkerLine(private val worker: JsWorker, silenceMs: Int, loadMs: Int) {
     private val waiting = HashMap<Int, CompletableDeferred<Reply?>>()
     private var last = 0
-    private val silence = watch(worker, silenceMs, loadMs, ::onReply) { end(if (isFresh) NOT_LOADED else it) }
+    private val silence = watch(worker, silenceMs, loadMs, ::onReply, ::end)
 
     /** Why it was lost, as the text of the error, or null while it works. */
     var lost: String? = null
@@ -134,23 +134,26 @@ internal fun startWorker(): JsWorker = js("""new Worker(new URL("./sqlite-worker
 /**
  * Listens to a worker. A timer that is late because the computer slept runs before the answer that waits behind it, so
  * silence is only believed the second time.
+ *
+ * A file that did not arrive is an error without a text, and a worker that crashed has one. A worker the browser ended for
+ * its memory says nothing at all. Before SQLite is here that looks like a slow line, and it is called one.
  */
 private fun watch(worker: JsWorker, silence: Int, load: Int, onReply: (Reply) -> Unit, onLost: (String) -> Unit): Silence = js(
     """{
     const waiting = new Set();
-    let timer = 0, quiet = 0, limit = load;
+    let timer = 0, quiet = 0, limit = load, loaded = false;
     const listen = () => {
         clearTimeout(timer);
-        if (waiting.size) timer = setTimeout(() => { if (++quiet > 1) onLost("the database worker does not answer"); else listen(); }, limit / 2);
+        if (waiting.size) timer = setTimeout(() => { if (++quiet > 1) onLost(loaded ? "the database worker does not answer" : "$NOT_LOADED"); else listen(); }, limit / 2);
     };
     worker.onmessage = ({ data }) => {
         waiting.delete(data.id);
         quiet = 0;
-        limit = silence;
+        if (data.id === 0) { loaded = true; limit = silence; }
         listen();
-        onReply(data);
+        if (data.id !== 0) onReply(data);
     };
-    worker.onerror = (e) => { e.preventDefault(); onLost("the database worker failed"); };
+    worker.onerror = (e) => { e.preventDefault(); onLost(e.message ? "the database worker failed" : "$NOT_LOADED"); };
     return {
         expect: (id) => { if (waiting.add(id).size === 1) { quiet = 0; listen(); } },
         stop: () => { waiting.clear(); clearTimeout(timer); },

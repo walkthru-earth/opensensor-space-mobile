@@ -24,15 +24,15 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7, 12 and 13 | not run |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-26, see note 13 | not run |
-| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `40de8d37`, daily files of the demo sensor, see note 13 | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `40de8d37`, see notes 11 and 13 | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7, 12 and 13 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-26, see note 13 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `40de8d37`, daily files of the demo sensor, see note 13 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `40de8d37`, see notes 11 and 13 | 2026-12-26 `6a1bdea3`, see note 14 |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-10-10 `bed79491` |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-12-27 `151db829`, see notes 14 and 15 |
 
 ### What the phone cells cover
 
@@ -65,7 +65,7 @@ of a commit is the proof for that commit.
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
 10. Install rows. The OnePlus installed over its stored data on 2026-10-27. The iPhone installed
-    and launched `bed79491` on 2026-10-10. The iPad installed and launched `5604fb3e` on
+    and launched `bed79491` on 2026-10-10, and note 14 has its newest run. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
 11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
     cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
@@ -107,6 +107,33 @@ of a commit is the proof for that commit.
     **Demo sensor.** Live readings, sync, Device settings with no Cloud upload card, History in light and dark, the map
     credits, a tapped area with its country, and Share daily files, where a second file of a synced day added its rows
     to that day. Not checked are pinch, a real board's files, Near me, TalkBack and an iPhone.
+14. iPhone 16 Pro, 2026-12-26, iOS 27.3, Debug builds over the stored data. The builds were installed and opened in
+    the order `0316c947` (Room 2), `6a1bdea3` (Room 3), a restart, `0316c947` and `6a1bdea3`. After each step the
+    integrity check passed, version 8 and the row counts of all tables were the same (228 archived files, 3 derived
+    days, 3,419 metric buckets), and the database and its 4.6 MB `-wal` file were the same byte for byte. The
+    app log had no database error. Later that day the owner synced with `6a1bdea3`, which made 691 archived files,
+    8 derived days and 13,423 metric buckets. The integrity check passed, and every row has its file on disk
+    with the same size. A step back to Room 2 after a write is not checked. At `0316c947` the map and
+    the screen followed a change of the system theme in both directions. At `6a1bdea3`, driven through iPhone
+    Mirroring, Files and History (Day and Week) opened, a tap on a Discover cell showed its details, and
+    Settings changed the theme to Light, Dark and System. The notices sheet listed every skiko entry and opened one.
+    The Language row opened the page of the app in iPhone Settings, and the app came back in Arabic, right to left, with
+    joined map labels, and in English after the default was chosen again. Clear History cache removed the 8 daily
+    files, History still drew, and Share daily files built them again with the same total size. That export
+    then **failed** with "Not enough free space on this phone for the export", and three tries showed no share sheet. The
+    export now asks iOS for the space for important usage. The free space figures were not read at the
+    time of the failure, so the cause is not proven (note 15). Rotation,
+    the first fit of the map and VoiceOver were not checked.
+15. The same iPhone, 2026-12-27, a Debug build of `151db829` with extra log lines for the free space, installed over
+    the stored data and driven through iPhone Mirroring. iOS gave 1,330,604,976 bytes for opportunistic usage,
+    10,459,756,000 for important usage and 7,127,040,000 plain, the same for the temporary, cache and support folders.
+    The export used the important figure. Share daily files opened the share sheet at the first try with a zip of
+    4.1 MB, and it was cancelled. The content of the zip was not checked. The check of `6a1bdea3` used the
+    opportunistic figure, which would also have allowed this zip on that day. So the run shows that the export works,
+    not why it failed on 2026-12-26. History of the whole phone opened with two sensors, but named them "Earlier" and
+    "Current" instead of by their names. The peak labels in Week did not touch for either. The sensor that was
+    unnamed on 2026-12-26 was in Bluetooth range, so its name from the Wi-Fi was not checked. The orientation command
+    of `devicectl` left the phone upright, so rotation was not checked.
 
 ## Web app
 
@@ -254,7 +281,8 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- Arabic map labels on an iPhone set to Arabic.
+- On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
+  range and never connected over Bluetooth (note 15).
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
@@ -453,7 +481,7 @@ Host and CI records, none of them a phone run.
 
 - OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` is refused on this ROM, so inspect
   through logcat and the app UI.
-- iPhone 16 Pro, iOS 26.6.2 at the last recorded run.
+- iPhone 16 Pro, iOS 27.3 at the last recorded run.
 - iPad Air 13-inch M2, iPadOS 27.0.1 at the last recorded run.
 
 ## How to record a run

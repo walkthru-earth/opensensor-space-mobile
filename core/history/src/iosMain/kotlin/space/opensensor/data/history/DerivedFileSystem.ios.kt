@@ -5,8 +5,6 @@ package space.opensensor.data.history
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
-import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileType
 import platform.Foundation.NSFileTypeRegular
@@ -25,6 +23,7 @@ import space.opensensor.data.history.parquet.LocalFile
 import space.opensensor.data.history.parquet.LocalFileReader
 import space.opensensor.data.history.parquet.LocalRangeSource
 import space.opensensor.data.history.parquet.RangeSource
+import space.opensensor.storage.createProtectedDirectory
 
 actual fun derivedFileSystem(root: String): DerivedFileSystem = IosDerivedFileSystem(root)
 
@@ -36,7 +35,6 @@ actual fun derivedFileSystem(root: String): DerivedFileSystem = IosDerivedFileSy
 internal class IosDerivedFileSystem(root: String) : DerivedFileSystem {
     private val root = root.trimEnd('/')
     private val fm get() = NSFileManager.defaultManager
-    private val protection = mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication)
 
     override fun isFile(path: String): Boolean = type(checked(path)) == NSFileTypeRegular
 
@@ -54,7 +52,7 @@ internal class IosDerivedFileSystem(root: String) : DerivedFileSystem {
     }
 
     override fun makeDirs(dir: String) {
-        check(fm.createDirectoryAtPath(checked(dir), true, protection, null)) { "cannot create derived directory" }
+        createProtectedDirectory(checked(dir), "cannot create derived directory")
     }
 
     override fun delete(path: String): Boolean {

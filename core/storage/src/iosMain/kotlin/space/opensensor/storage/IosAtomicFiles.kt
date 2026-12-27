@@ -1,17 +1,29 @@
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 
 package space.opensensor.storage
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import platform.Foundation.NSCocoaErrorDomain
+import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSFileProtectionKey
+import platform.Foundation.NSFileWriteOutOfSpaceError
+import platform.Foundation.NSFileWriteUnknownError
+import platform.Foundation.NSPOSIXErrorDomain
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUUID
+import platform.Foundation.NSUnderlyingErrorKey
 import platform.posix.EEXIST
 import platform.posix.EINTR
 import platform.posix.EINVAL
@@ -31,7 +43,8 @@ import platform.posix.renamex_np
 
 /**
  * The system calls [IosAtomicFiles] makes, so a test can fail one. Each returns what the call
- * returns, and [errno] the error of the last failed one.
+ * returns, and [errno] the error of the last failed one. [createDirectory] is a Foundation call, which
+ * says why it failed in its [NSError] and leaves `errno` as it was.
  */
 internal interface PosixCalls {
     fun open(path: String, flags: Int, mode: Int = 0): Int
@@ -43,6 +56,9 @@ internal interface PosixCalls {
     fun rename(from: String, to: String): Int
     fun errno(): Int
 
+    /** Creates [path] and its parents with the archive protection class. Null when it worked. */
+    fun createDirectory(path: String): NSError?
+
     object System : PosixCalls {
         override fun open(path: String, flags: Int, mode: Int): Int = platform.posix.open(path, flags, mode.convert<UShort>())
         override fun write(fd: Int, bytes: ByteArray, offset: Int, count: Int): Long =
@@ -53,11 +69,40 @@ internal interface PosixCalls {
         override fun renameExclusive(from: String, to: String): Int = renamex_np(from, to, RENAME_EXCL.convert())
         override fun rename(from: String, to: String): Int = platform.posix.rename(from, to)
         override fun errno(): Int = errno
+        override fun createDirectory(path: String): NSError? = memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            val protection = mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication)
+            if (NSFileManager.defaultManager.createDirectoryAtPath(path, true, protection, error.ptr)) return null
+            error.value ?: NSError(NSCocoaErrorDomain, NSFileWriteUnknownError, null)
+        }
     }
 }
 
-/** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. */
-fun posixFailure(step: String, error: Int): StorageException = StorageException("$step (errno $error)", outOfSpace = error == ENOSPC)
+/** A failed system call as a [StorageException]. Take [error] from `errno` right after the call. A full storage says `ENOSPC` in the text. */
+fun posixFailure(step: String, error: Int): StorageException {
+    val full = error == ENOSPC
+    return StorageException("$step (${if (full) "ENOSPC, " else ""}errno $error)", outOfSpace = full)
+}
+
+/**
+ * A failed Foundation call as a [StorageException], from its [error] and never from `errno`. A full
+ * storage also says `ENOSPC` in the text, as a system call does. No path is in the text.
+ */
+internal fun foundationFailure(step: String, error: NSError): StorageException {
+    val full = generateSequence(error) { it.userInfo[NSUnderlyingErrorKey] as? NSError }.any(::isFullStorage)
+    return StorageException("$step (${if (full) "ENOSPC, " else ""}${error.domain} ${error.code})", outOfSpace = full)
+}
+
+/** Creates [dir] and its parents with the archive protection class. A failure is a [StorageException] that names [step]. */
+fun createProtectedDirectory(dir: String, step: String) {
+    PosixCalls.System.createDirectory(dir)?.let { throw foundationFailure(step, it) }
+}
+
+private fun isFullStorage(error: NSError): Boolean = when (error.domain) {
+    NSCocoaErrorDomain -> error.code == NSFileWriteOutOfSpaceError
+    NSPOSIXErrorDomain -> error.code == ENOSPC.toLong()
+    else -> false
+}
 
 /**
  * [AtomicFiles] for iOS. A Durable file is flushed with `fcntl(F_FULLFSYNC)`, which Apple documents
@@ -183,11 +228,8 @@ class IosAtomicFiles internal constructor(private val tempDir: String, private v
     }
 
     private fun mkdirs(dir: String) {
-        val fm = NSFileManager.defaultManager
-        if (fm.fileExistsAtPath(dir)) return
-        if (!fm.createDirectoryAtPath(dir, true, mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication), null)) {
-            fail("cannot create directory")
-        }
+        if (NSFileManager.defaultManager.fileExistsAtPath(dir)) return
+        posix.createDirectory(dir)?.let { throw foundationFailure("cannot create directory", it) }
     }
 
     private fun fail(step: String): Nothing = throw posixFailure(step, posix.errno())

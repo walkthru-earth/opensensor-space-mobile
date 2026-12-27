@@ -172,7 +172,7 @@ class DeviceViewModel @AssistedInject constructor(
     private val companionBusy = MutableStateFlow(false)
 
     /** Set while a companion setup dropped a Bluetooth session that should come back afterwards. */
-    private var reconnectAfterCompanion: Pair<String, String?>? = null
+    private var reconnectAfterCompanion: String? = null
 
     /**
      * Repository snackbar events plus local validation errors. A secret refused on LAN goes to the
@@ -336,7 +336,7 @@ class DeviceViewModel @AssistedInject constructor(
         companionBusy.value = true
         viewModelScope.launch {
             if (s.overBle && s.connection != ConnectionState.Disconnected) {
-                reconnectAfterCompanion = addr to s.name
+                reconnectAfterCompanion = addr
                 repository.disconnectNow()
             }
             companionPresence.associate(
@@ -357,7 +357,7 @@ class DeviceViewModel @AssistedInject constructor(
 
     /** The system confirm dialog returned; [approved] when the user accepted the association. */
     fun onCompanionResult(approved: Boolean) {
-        val addr = uiState.value.address ?: reconnectAfterCompanion?.first ?: return
+        val addr = uiState.value.address ?: reconnectAfterCompanion ?: return
         viewModelScope.launch {
             if (!approved) {
                 finishCompanion(addr, context.getString(R.string.msg_wake_cancelled))
@@ -402,9 +402,9 @@ class DeviceViewModel @AssistedInject constructor(
     private fun finishCompanion(addr: String, message: String, ok: Boolean = false) {
         companionBusy.value = false
         localEvents.tryEmit(ScreenMessage.Text(message, isError = !ok))
-        reconnectAfterCompanion?.let { (address, name) ->
+        reconnectAfterCompanion?.let { address ->
             reconnectAfterCompanion = null
-            if (address == addr) repository.connect(address, name, demo = false, preference = TransportPreference.BLE_ONLY)
+            if (address == addr) repository.connect(address, name = null, demo = false, preference = TransportPreference.BLE_ONLY)
         }
     }
 
@@ -414,17 +414,15 @@ class DeviceViewModel @AssistedInject constructor(
         val s = uiState.value
         val addr = s.address ?: return
         repository.disconnect()
-        repository.connect(addr, s.name, demo = s.isDemo, preference = TransportPreference.BLE_ONLY)
+        repository.connect(addr, name = null, demo = s.isDemo, preference = TransportPreference.BLE_ONLY)
     }
 
     fun reconnect() {
-        val s = uiState.value
-        repository.connect(deviceAddress, s.name, demo = demoEndpoint)
+        repository.connect(deviceAddress, name = null, demo = demoEndpoint)
     }
 
     fun reconnectLanOnly() {
-        val s = uiState.value
-        repository.connect(deviceAddress, s.name, preference = TransportPreference.LAN_ONLY)
+        repository.connect(deviceAddress, name = null, preference = TransportPreference.LAN_ONLY)
     }
 }
 

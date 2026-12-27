@@ -219,7 +219,7 @@ class OtherScaleRenderTest {
                     BandColumnChart(hours, pm, HistoryRange.DAY, 0, DAY, null, {}, zone = TimeZone.UTC)
                     DayRing(hours, pm, 0, DAY, near, 0.1f, null, null, TimeZone.UTC, UnitFormatter.Metric)
                     CalendarHeatmap(listOf(HistoryColumn(0, DAY, near, near, 1f, 0f)), pm, 0, 7 * DAY, {}, TimeZone.UTC)
-                    SelectedColumn(hours.first(), HistoryUiState(metric = pm, range = HistoryRange.DAY, zone = TimeZone.UTC), UnitFormatter.Metric, stepNamed = true)
+                    SelectedColumn(hours.first(), hours, HistoryUiState(metric = pm, range = HistoryRange.DAY, zone = TimeZone.UTC), UnitFormatter.Metric, stepNamed = true)
                     Summary(series, UnitFormatter.Metric, stepNamed = true)
                 }
             }

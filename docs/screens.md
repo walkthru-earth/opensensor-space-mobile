@@ -143,7 +143,7 @@ Detailed and Developer on both.
 | Device | Device name and link in words and wake when nearby (Android), Auto-sync one line, Wi-Fi state, scan and join. The pairing card only when it needs attention (default PIN, pending restart). Wi-Fi sync stays on and its token renews by itself | Firmware and protocol, sensor sticker card, pairing mode and Restart, paired phones and Clear, Bluetooth reachability line, network name, passphrase state, IP address, phone installation record (Android). Cloud upload host fields and uploaded count | Display flag, RSSI, MAC, access point security and channel. Cloud upload error detail, plain HTTP and CA. The Sync over Wi-Fi card with its switch, server line, mDNS host, port, clients, discovered address, discovery errors, token held, Get token and Replace token. The Wi-Fi token line on Auto-sync and the no-token tag on My devices. IDs, endpoint, settings read age |
 | Files | Local time per file, friendly size, state, Sync all, peacock when all synced, file count | Chart by file (Android), Metrics inspector, transfer rate, current file progress | LIST failure reason, file names, UTC folder subtitles, partial and microSD counts, FILE frame mismatch, resumed offsets, recovered windows |
 | Metrics (Detailed only) | n/a | Size, rows, columns, UTC first and last, valid particle rows, column min and max | Footer, codec, schema, writer, statistics, index source, decode time, uptime span, sequence, boot, row groups, column types and footer agreement, key value metadata |
-| History | Chart, range, chips of the primary metrics, archive summary, mood in words, Current and Earlier thing chips when there is more than one | Chips of every metric with data, WHO wording and step names, flagged rows with their reasons, scale sources | Thing ID on chips, UTC span of the archive, Developer source card |
+| History | Chart, range, chips of the primary metrics, archive summary, mood in words, Current and Earlier thing chips when a sensor has more than one identity, in the History of the whole phone on iOS the own name of each sensor, else its board, with Earlier on an identity a saved sensor had before and the start of the Thing ID where names are the same | Chips of every metric with data, WHO wording and step names, flagged rows with their reasons, scale sources | Thing ID on chips, UTC span of the archive, Developer source card |
 | Debug | Not reachable | Not reachable | Whole screen (pops itself when the level drops) |
 
 ## Copy and the info affordance
@@ -585,7 +585,8 @@ zip of the derived daily files. Every level has it. Exports only read the archiv
   swept, so a later export never removes a file an earlier one still offers. iOS removes a run once the sheet
   closes. An Android share has no close signal, so its run goes one hour after the chooser opened, at the next
   export or the next start. A staged zip that would not fit in the free space says so before anything is
-  written. Loose copies and the streamed save have no such check.
+  written. iOS refuses it only when both its space for important usage, since the person asked for the
+  zip, and the plain free space are too small (`IosVolumeSpace`). When iOS gives no figure the write itself finds a full phone. Loose copies and the streamed save have no such check.
 
 ### Device settings page
 

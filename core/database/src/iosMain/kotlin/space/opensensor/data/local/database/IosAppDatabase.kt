@@ -5,13 +5,12 @@ package space.opensensor.data.local.database
 import androidx.room3.Room
 import androidx.room3.useWriterConnection
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSFileProtectionCompleteUntilFirstUserAuthentication
-import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLIsExcludedFromBackupKey
+import space.opensensor.storage.createProtectedDirectory
 
 /** The database file at [path]. [prepareDatabaseDirectory] must run before the first read. */
 internal fun buildAppDatabase(path: String): AppDatabase = AppDatabase.configured(Room.databaseBuilder<AppDatabase>(name = path))
@@ -31,11 +30,7 @@ fun openAppDatabase(path: String): AppDatabase {
 internal fun prepareDatabaseDirectory(path: String) {
     val dir = path.substringBeforeLast('/', missingDelimiterValue = "")
     if (dir.isNotEmpty()) {
-        val fm = NSFileManager.defaultManager
-        val protection = mapOf<Any?, Any?>(NSFileProtectionKey to NSFileProtectionCompleteUntilFirstUserAuthentication)
-        check(fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = protection, error = null)) {
-            "database directory unavailable"
-        }
+        createProtectedDirectory(dir, "cannot create database directory")
         NSURL.fileURLWithPath(dir, isDirectory = true).setResourceValue(true, NSURLIsExcludedFromBackupKey, null)
     }
 }

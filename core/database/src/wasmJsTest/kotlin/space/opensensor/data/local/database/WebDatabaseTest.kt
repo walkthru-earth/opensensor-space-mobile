@@ -2,6 +2,7 @@
 
 package space.opensensor.data.local.database
 
+import androidx.room3.useReaderConnection
 import androidx.room3.withWriteTransaction
 import androidx.sqlite.SQLITE_DATA_BLOB
 import androidx.sqlite.SQLITE_DATA_FLOAT
@@ -306,6 +307,20 @@ class WebDatabaseTest {
         assertEquals(listOf(file.name), savedRows())
     }
 
+    /** Only a missing file is a matter of the line. "Check your internet" helps nobody whose browser has no memory left. */
+    @Test
+    fun aCrashOrNoMemoryIsNoFailedDownload() = runTest {
+        suspend fun messageOf(silenceMs: Int = 60_000, loadMs: Int = 60_000, start: () -> JsWorker): String {
+            val worker = kept(SqliteWorker(silenceMs, loadMs, start = start))
+            return assertFailsWith<SQLiteException> { WebSqliteDriver(worker).open(WEB_DATABASE_PATH) }.message.orEmpty().also { worker.stop() }
+        }
+        assertTrue(NOT_LOADED in messageOf { missingWorker() })
+        assertTrue(NOT_LOADED in messageOf { faultyWorker("no download") })
+        assertTrue(NOT_LOADED in messageOf(loadMs = 300) { faultyWorker("silent") }, "nothing arrived in time")
+        for (fault in listOf("crash", "no memory", "no memory for the code")) assertFalse(NOT_LOADED in messageOf { faultyWorker(fault) }, fault)
+        assertFalse(NOT_LOADED in messageOf(silenceMs = 1_000) { faultyWorker("silent open") }, "silent after the program arrived")
+    }
+
     /** On a slow line the download of SQLite takes longer than any statement may. */
     @Test
     fun aSlowDownloadIsWaitedFor() = runTest {
@@ -364,6 +379,22 @@ class WebDatabaseTest {
         val tables = watchTables().mapNotNull { Regex("ON `(\\w+)`").find(it)?.groupValues?.get(1) }.distinct()
         whenFree { db.invalidationTracker.createFlow(*tables.toTypedArray()).first() }
         assertEquals(watchTables(), ran.filter { "room_table_modification_log" in it && (it.startsWith("INSERT") || it.startsWith("CREATE TEMP TRIGGER")) }.takeLast(watchTables().size))
+    }
+
+    /** Read from the database, so a new table that is missing in the list fails here. */
+    @Test
+    fun everyTableIsWatchedAndNamesItsSensor() = runTest {
+        val db = inMemoryAppDatabase()
+        val tables = LinkedHashMap<String, String>()
+        db.useReaderConnection { connection ->
+            val names = connection.usePrepared("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'room_%'") { buildList { while (it.step()) add(it.getText(0)) } }
+            for (name in names) {
+                val columns = connection.usePrepared("SELECT name FROM pragma_table_info('$name')") { buildList { while (it.step()) add(it.getText(0)) } }
+                tables[name] = columns.singleOrNull { it == "thing" || it == "thing_uuid" }.orEmpty()
+            }
+        }
+        db.close()
+        assertEquals(tables.toList().sortedBy { it.first }, TABLES.toList().sortedBy { it.first })
     }
 
     /** Room takes the table for watched before the trigger is there, and never makes it again. */

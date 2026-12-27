@@ -7,11 +7,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSDate
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSNumber
 import platform.Foundation.NSTemporaryDirectory
-import platform.Foundation.NSURL
-import platform.Foundation.NSURLVolumeAvailableCapacityForOpportunisticUsageKey
 import platform.Foundation.NSUUID
 import platform.Foundation.timeIntervalSince1970
 import platform.posix.O_CREAT
@@ -21,6 +17,8 @@ import platform.posix.errno
 import platform.posix.open
 import platform.posix.write
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.storage.IosSpaceUse
+import space.opensensor.storage.IosVolumeSpace
 import space.opensensor.storage.posixFailure
 
 /**
@@ -29,7 +27,11 @@ import space.opensensor.storage.posixFailure
  * [ExportRuns]. The screen removes its run when the sheet closes, and a run it could not remove ages
  * out after [ExportRuns.MAX_AGE_MS].
  */
-class IosExportSpace(private val root: String, private val clock: () -> Long = ::wallClockMs) : ExportSpace {
+class IosExportSpace(
+    private val root: String,
+    private val space: IosVolumeSpace = IosVolumeSpace(),
+    private val clock: () -> Long = ::wallClockMs,
+) : ExportSpace {
     override fun newRun(): ExportRun {
         sweepExpired()
         val name = ExportRuns.PREFIX + NSUUID().UUIDString
@@ -56,13 +58,8 @@ class IosExportSpace(private val root: String, private val clock: () -> Long = :
         }
     }
 
-    /** Scratch capacity, the "opportunistic usage" figure that excludes what iOS would purge (#61). */
-    override fun freeBytes(): Long? {
-        var dir = root
-        while (dir.length > 1 && !NSFileManager.defaultManager.fileExistsAtPath(dir)) dir = dir.substringBeforeLast('/').ifEmpty { "/" }
-        val key = NSURLVolumeAvailableCapacityForOpportunisticUsageKey
-        return (NSURL.fileURLWithPath(dir, true).resourceValuesForKeys(listOf(key), null)?.get(key) as? NSNumber)?.longLongValue
-    }
+    /** The space for data the person asked for, which an export is. Null when iOS gives no figure, and then the write itself finds a full phone. */
+    override fun freeBytes(): Long? = space.freeBytes(root, IosSpaceUse.IMPORTANT)
 
     companion object {
         /** The default space, `NSTemporaryDirectory()/opensensor-export`. */

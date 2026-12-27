@@ -334,7 +334,9 @@ The rules for a new screen or component.
    label inside the canvas and skips one closer than the gap to its neighbour (its gridline stays).
    The guideline label wraps to two lines at the plot width or falls back to a shorter label
    (`fitGuideLabel`), and goes unlabelled only when none fits, since the note under the chart names
-   the line. `BandColumnChartFontScaleTest` renders the chart and records every label it draws, at
+   the line. `placeCapLabels` labels the highest
+   off-scale peak first and leaves out a lower one that would touch it.
+   `BandColumnChartFontScaleTest` renders the chart and records every label it draws, at
    font scale 2.0 and 3.1, on 280 and 320 dp, in English and in Arabic right to left, at Simple and
    Detailed. The map container says what it shows, and the list beside
    it is the accessible way through the same cells.

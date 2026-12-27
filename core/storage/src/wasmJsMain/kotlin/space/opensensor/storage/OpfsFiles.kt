@@ -46,15 +46,18 @@ class WebStorageException(val problem: WebStorageProblem, detail: String) : Stor
  * - **The lock is the one of the whole page.** What else may run in one tab only ends in [follow], before the lock goes.
  * - **A commit belongs to the worker that read the partial.** Another one may find other bytes there, see [commit].
  * - **Old partials go.** Opening removes a partial untouched for [STALE_PARTIAL_MS], and a note without its partial.
+ * - **A deletion that was cut short is finished.** [removeEverything] is noted first, and the next open ends what it began.
  * - **No call hangs.** A worker that says nothing for [silenceMs] counts as gone.
  *
  * The browser may delete all of it, see [askToKeepStorage].
  *
  * @param workerUrl the address of `opfs-worker.js`, on the origin of the page.
+ * @param databaseFolder the folder beside [folder] that goes with it in [removeEverything].
  */
 class OpfsFiles(
     private val workerUrl: String,
     private val folder: String = FOLDER,
+    private val databaseFolder: String = DATABASE_FOLDER,
     private val silenceMs: Int = 30_000,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
@@ -136,6 +139,40 @@ class OpfsFiles(
         connected().value(removeMessage(paths.joinToString("\n")))
     }
 
+    /**
+     * Removes the folders at [paths] with all they hold. The [deletion] is noted first and stays in [deletions], and the caller
+     * calls [endDeletion] once the rest of it is done. False when it is surely not noted, and then nothing was removed and nothing
+     * goes later. After an error it may be noted.
+     */
+    suspend fun removeFolders(deletion: String, vararg paths: String): Boolean {
+        partials.keys.removeAll { path -> paths.any { path.startsWith("$it/") } }
+        return asBoolean(connected().value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
+    }
+
+    /** The names that [endDeletion] did not end yet. Fails while the browser does not store them safely. */
+    suspend fun deletions(): List<String> = connected().value(deletionsMessage())!!.unsafeCast<JsArray<JsString>>().toList().map { it.toString() }
+
+    /** Strikes [deletions] out and notes [instead] in the same step. After an error they may still be noted. */
+    suspend fun endDeletion(vararg deletions: String, instead: String? = null) {
+        connected().value(endDeletionMessage(deletions.joinToString("\n"), instead.orEmpty()))
+    }
+
+    /**
+     * Removes the folder of the archive and the one of the database, whose worker must have ended. False when it surely did not
+     * begin, and then nothing was removed and nothing goes later. After a failure this worker ends, so that nobody reads what is left. The next open ends the
+     * deletion first, in this tab or another one.
+     */
+    suspend fun removeEverything(): Boolean {
+        val line = connected()
+        partials.clear()
+        var answered = false
+        try {
+            return asBoolean(line.value(removeEverythingMessage(databaseFolder))!!).also { answered = true }
+        } finally {
+            if (!answered) line.end(CLOSED)
+        }
+    }
+
     /** Path and size of every file below [path]. */
     suspend fun list(path: String): Map<String, Long> {
         val found = connected().value(message("list", path))!!.unsafeCast<JsArray<JsString>>()
@@ -156,7 +193,7 @@ class OpfsFiles(
         try {
             // Only the first try waits, for the worker of a page that was just reloaded or closed.
             val before = (clock() - STALE_PARTIAL_MS).toDouble()
-            val state = asString(next.value(openMessage(folder, if (asked) 0 else RELOAD_MS, PARTIALS, NOTE, before))!!)
+            val state = asString(next.value(openMessage(folder, databaseFolder, if (asked) 0 else RELOAD_MS, PARTIALS, NOTE, before))!!)
             asked = true
             if (state == "in-use") throw WebStorageException(WebStorageProblem.IN_USE, "open in another tab")
             if (state != "ready") throw WebStorageException(WebStorageProblem.REFUSED, "not available")
@@ -171,6 +208,9 @@ class OpfsFiles(
     companion object {
         /** The folder of the archive in this site's storage, and the name of its lock. */
         const val FOLDER: String = "opensensor"
+
+        /** Where `sqlite-worker.mjs` keeps the database. */
+        const val DATABASE_FOLDER: String = "opensensor-db"
 
         /** The file name of the worker, beside the scripts of the page. */
         const val WORKER: String = "opfs-worker.js"
@@ -302,8 +342,8 @@ private fun pageState(onWake: () -> Unit): PageState = js(
     }""",
 )
 
-private fun openMessage(name: String, wait: Int, partials: String, note: String, before: Double): JsAny =
-    js("({ op: 'open', name, wait, partials, note, before })")
+private fun openMessage(name: String, database: String, wait: Int, partials: String, note: String, before: Double): JsAny =
+    js("({ op: 'open', name, database, wait, partials, note, before })")
 
 private fun message(op: String, path: String): JsAny = js("({ op, path })")
 
@@ -314,6 +354,15 @@ private fun startMessage(path: String, meta: String, text: String, keep: Boolean
 private fun commitMessage(path: String, to: String, meta: String): JsAny = js("({ op: 'commit', path, to, meta })")
 
 private fun removeMessage(paths: String): JsAny = js("({ op: 'remove', paths: paths.split('\\n') })")
+
+private fun deletionsMessage(): JsAny = js("({ op: 'deletions' })")
+
+private fun endDeletionMessage(names: String, instead: String): JsAny =
+    js("({ op: 'endDeletion', names: names.split('\\n'), instead: instead ? [instead] : [] })")
+
+private fun removeFoldersMessage(name: String, paths: String): JsAny = js("({ op: 'removeFolders', name, paths: paths.split('\\n') })")
+
+private fun removeEverythingMessage(database: String): JsAny = js("({ op: 'removeEverything', database })")
 
 private fun writeMessage(writer: Int, offset: Double, bytes: JsAny): JsAny = js("({ op: 'write', writer, offset, bytes })")
 

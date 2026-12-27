@@ -92,6 +92,7 @@ that uses the archive has to (#466). It does not see the partials, so the worker
 | A full storage | `FULL`. The files already there stay |
 | Files the browser cleared | A read says that the file is missing, as on a phone. New files can be written |
 | No storage, as in a private window of Firefox | `REFUSED` |
+| A deletion that was cut short | It is finished, the one of everything at the next open and the one of a sensor by `finish` ([Deleting](#deleting)) |
 | Any other fault while it opens | `FAILED`, and the next call tries again. A private window of WebKit says so too, since its error is the one of a passing fault |
 | Another page takes the lock by force | `CLOSED`. The worker ends itself and writes no more |
 | The script does not load | `NOT_LOADED`. A page open for days gets it once deploys removed the folder of its build, until a reload |
@@ -107,6 +108,41 @@ both would write.
 A browser may delete all of it when space runs low. [Safari deletes it](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/)
 after 7 days of use without a visit, as it does everything a script stored, unless the site is on the Home Screen. `askToKeepStorage` asks the browser not to.
 Call it from a button, since Firefox asks the person.
+
+### Deleting
+
+`WebArchiveDeleter` in `:core:database` deletes one sensor or everything. It exists only for the browser. The phones have no way to
+remove a whole sensor, and `ArchiveStore` has no call that removes a file. No screen uses it yet (#466).
+
+- **The page gets its store and its index from the deleter.** Both refuse a new file or record outside `whileWriting`, so an
+  import that forgets it adds nothing. While something is written there a deletion answers `BUSY`. It waits for a pass of History,
+  which could write averages back. The lifelong part of `HistoryStartup` does not go into `whileWriting`, only its janitor.
+- **One sensor.** The files go first, then its rows in every table in one transaction, then `VACUUM` writes the database anew, since
+  SQLite leaves deleted rows readable in the free part of its pages. The "removed" marks go too, so the same file can be added again.
+- **Traces.** `VACUUM` needs about as much room, and as much memory, as the rows that stay. A phone may end the page for that memory. So
+  the deletion ends before it, the name goes from the note, and only the `VACUUM` stays noted with the number of tries. Until it worked
+  the answer is `TRACES_LEFT`. The files and rows are gone from the app, but the name of the sensor and some of its averages can still be
+  read in the file of the database by somebody who searches the computer for them. That stops no import. `finish` never runs `VACUUM`.
+  The page calls `clearTraces` after its list is shown, which tries until three tries are noted. A full storage does not count as one.
+  After that only the next deletion of a sensor or of everything clears them.
+- **No room at all.** Removing the rows needs a little room too, less than the files usually free. Without that the answer is `UNFINISHED` and imports,
+  which would find no room either, wait until there is some. Other sensors, and everything, can still be deleted.
+- **Everything.** The worker of the database ends, and the one of the archive, which holds the lock, removes both folders. The page
+  goes on without a reload. Room keeps its one connection for ever and that one makes no file, so another Room makes the new one.
+- **What stays after everything.** The app's settings, with language and theme (`opensensor.settings` and `opensensor.theme` in
+  `localStorage`), and the last map position with the chosen reading and window (`opensensor.discover`). The file `opensensor-deletions`
+  stays too, without a name in it. So do the parts of the app and of the map that the browser cached. Only clearing the site's data in
+  the browser removes these.
+- **Not sure.** `FAILED` means that nothing changed and nothing goes later. `NOT_OPEN` means that this call changed nothing, but files that do
+  not open cannot say whether an earlier deletion is noted. When a write or flush of the note fails, the worker takes the
+  note back, flushes and reads it again. If that fails too the answer is `UNFINISHED`, since the next page may find the note.
+- **Cut short.** A deletion is noted first and struck out last, in the file `opensensor-deletions` beside the folders. It has two slots with
+  a checksum, so a note that is written halfway names no other sensor. That file is made
+  at the first open and never changes its size, because Chrome makes no new file when the storage is full, not even an empty one,
+  and that is when a person deletes. The worker finishes a deletion of everything before it answers its next open. `finish` does it for
+  a sensor, and `whileWriting` calls it. The page calls it once the files are open and before it shows a list.
+
+### Speed
 
 Measured on 2026-12-26 on a busy Mac with the unoptimized test build in headless Chrome 159. The time to store has the CRC-32, the SHA-256, the
 flushes and the reading back in it.

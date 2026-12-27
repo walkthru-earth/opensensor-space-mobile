@@ -90,8 +90,16 @@ data class DeviceRow(
     val archive: ArchiveGlance?,
     /** The sensor asks for setup (#272). A known row shows Finish setup, a new one a tag. */
     val needsSetup: Boolean = false,
+    /**
+     * The name announced on the Wi-Fi, only when [name] is null. Any device on the network can choose
+     * it, so it is shown and never handed to an action or saved.
+     */
+    val wifiName: String? = null,
 ) {
     val nearby: Boolean get() = rssi != null
+
+    /** The name the row shows. */
+    val shownName: String? get() = name ?: wifiName
 }
 
 /**
