@@ -209,6 +209,28 @@ class WebArchiveTest {
         assertEquals(null, second.left.value)
     }
 
+    /** The first try at the opening fails, and the janitor of the same start finishes the deletion. */
+    @Test
+    fun aDeletionTheJanitorFinishedIsNoLongerSaid() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val thing = soon { first.import(boards()) }.added.first().thing
+        closePage(first)
+        note(thing)
+        val second = page(failingOnceWorker())
+        val said = ArrayList<DeleteResult?>()
+        val listening = CoroutineScope(Dispatchers.Default).launch { second.left.collect { said += it } }
+        second.open()
+        assertEquals(DeleteResult.UNFINISHED, soon { second.left.first { it != null } })
+        soon { second.left.first { it == null } }
+        assertEquals(2, soon { second.index.here().first { it.recordings == 2 } }.sensors.size)
+        // Nothing of it is said again once the traces were cleared.
+        soon { delay(3_000) }
+        listening.cancel()
+        assertEquals(listOf(null, DeleteResult.UNFINISHED, null), said)
+    }
+
     /** Nothing tells this from a program that is still on its way, so the page offers another try and goes on waiting. */
     @Test
     fun aDatabaseWorkerThatSaysNothingLeavesAWayOut() = runTest(timeout = 120.seconds) {
@@ -371,6 +393,16 @@ private fun halfDeletingWorker(): String = js(
         "  return navigator.locks.query().then(({ held }) => {" +
         "    if (held.some((it) => it.name === 'room')) return real.call(this, name, options);" +
         "    throw new DOMException('no', 'UnknownError'); }); };" +
+        "importScripts('" + location.origin + "/fixtures/opfs-worker.js');"], { type: "text/javascript" }))""",
+)
+
+/** The file worker, in which the first removal of a whole folder fails. */
+private fun failingOnceWorker(): String = js(
+    """URL.createObjectURL(new Blob([
+        "const real = FileSystemDirectoryHandle.prototype.removeEntry; let folders = 0;" +
+        "FileSystemDirectoryHandle.prototype.removeEntry = function (name, options) {" +
+        "  if (options && options.recursive && folders++ === 0) return Promise.reject(new DOMException('no', 'UnknownError'));" +
+        "  return real.call(this, name, options); };" +
         "importScripts('" + location.origin + "/fixtures/opfs-worker.js');"], { type: "text/javascript" }))""",
 )
 

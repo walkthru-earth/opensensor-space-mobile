@@ -143,11 +143,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         return try {
             deleter.whileWriting {
                 began = true
-                // It finished the deletion before this ran.
-                if (_left.value == DeleteResult.UNFINISHED) {
-                    _left.value = null
-                    clearTraces()
-                }
+                deletionFinished()
                 importer.import(chosen, onProgress)
             }
         } catch (e: StorageException) {
@@ -187,9 +183,19 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         history.selectThing(null)
     }
 
+    /** Called first in each [WebArchiveDeleter.whileWriting], which finishes a deletion before it runs anything. */
+    private fun deletionFinished() {
+        if (_left.value != DeleteResult.UNFINISHED) return
+        _left.value = null
+        clearTraces()
+    }
+
     private suspend fun runJanitor() {
         try {
-            deleter.whileWriting { janitor.run() }
+            deleter.whileWriting {
+                deletionFinished()
+                janitor.run()
+            }
         } finally {
             janitorEnded.complete(Unit)
         }
