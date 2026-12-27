@@ -47,6 +47,8 @@ const server = http.createServer((request, response) => {
     const before = broken.count.get(name) ?? 0;
     broken.count.set(name, before + 1);
     if (before < broken.times) {
+      // A worker that does not get its script is dead, and the other ones hide it.
+      if (request.headers['sec-fetch-dest'] === 'worker') broken.dead = true;
       if (broken.how === 'drop') return request.socket.destroy();
       if (broken.how === 'busy') return response.writeHead(503, { 'cache-control': 'no-store' }).end();
       const bytes = fs.readFileSync(file);
@@ -55,7 +57,7 @@ const server = http.createServer((request, response) => {
     }
   }
   asked.push({ name: name ?? address, found, method: request.method });
-  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? name : '404.html')] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  response.writeHead(found ? 200 : 404, { 'content-type': TYPES[path.extname(found ? name : '404.html')] ?? 'application/octet-stream', 'cache-control': found && name.endsWith('/map-worker.js') ? 'max-age=600' : 'no-store' });
   response.end(fs.readFileSync(found ? file : files.get('404.html')));
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -172,6 +174,8 @@ async function newPage(language, browserContextId, size = {}) {
     call,
     /** Another tab of the same browser. */
     another: () => newPage(language, browserContextId),
+    /** Whether the map asked for the script of a worker, after start.js did. */
+    workers: () => run("performance.getEntriesByType('resource').filter((it) => it.name.endsWith('/map-worker.js') && it.initiatorType !== 'fetch').length > 0"),
     close: () => send('Target.closeTarget', { targetId }),
     /** Runs the body of an async function with `ask`, which sends the file worker of the site one message. */
     async files(body) {
@@ -243,7 +247,10 @@ const KINDS = {
   'the .wasm file of the app': (name) => wasm(name, (bytes) => bytes.includes('WebDiscoverPrefs')),
   'the .wasm file of Skia': (name) => wasm(name, (bytes) => bytes.includes('SkSL') && !bytes.includes('WebDiscoverPrefs')),
   'the map engine': (name) => maps.has(name),
+  'the script of the map workers': (name) => name.endsWith('/map-worker.js'),
 };
+/** What the page does without when it does not arrive, and says over the map. */
+const OF_THE_MAP = ['the map engine', 'the script of the map workers'];
 for (const [kind, holds] of Object.entries(KINDS)) if (![...files.keys()].some(holds)) throw new Error(`no file is ${kind}`);
 
 const checks = {
@@ -294,6 +301,11 @@ const checks = {
         await page.started();
         await page.until(`${how} ${times}, the map engine is not asked for again`, async () => [...maps].some((name) => (broken.count.get(name) ?? 0) > times));
         await page.says('Show more');
+        // The workers take their script from the cache, as they do on GitHub Pages.
+        await page.until('the map starts no worker', () => page.workers());
+        const script = [...broken.count].find(([name]) => name.endsWith('/map-worker.js'));
+        if (broken.dead) throw new Error(`${how} ${times}, a map worker got a broken script`);
+        if (script[1] !== times + 1) throw new Error(`the map workers asked for their script again, ${script[1]} requests`);
         if ((await page.words()).some((it) => it.includes('Could not load the map'))) throw new Error(`${how} ${times}, no map`);
       });
       for (const [kind, holds] of Object.entries(KINDS)) {
@@ -307,8 +319,8 @@ const checks = {
       broken = { breaks: holds, how: 'cut', times: Infinity, count: new Map() };
       await withPage('en', async (page) => {
         await page.open('');
-        await page.says(kind === 'the map engine' ? 'Could not load the map' : 'opensensor.space did not load');
-        await page.says(kind === 'the map engine' ? 'Reload' : 'Try again');
+        await page.says(OF_THE_MAP.includes(kind) ? 'Could not load the map' : 'opensensor.space did not load');
+        await page.says(OF_THE_MAP.includes(kind) ? 'Reload' : 'Try again');
       });
       // The page gives up with the first file that has no try left. The others may still wait for theirs.
       if (!(Math.max(...broken.count.values()) >= 3)) throw new Error(`${kind} was asked for ${JSON.stringify([...broken.count.values()])} times`);

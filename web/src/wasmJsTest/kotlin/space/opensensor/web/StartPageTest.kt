@@ -157,6 +157,25 @@ class StartPageTest {
         }
     }
 
+    /** A worker without its script says nothing, and the map would stay empty. */
+    @Test
+    fun theMapEngineStartsOnlyWithTheScriptOfItsWorkers() = runTest {
+        for (status in listOf(200, 404, BROKEN)) {
+            val page = start()
+            page.isMapEngine()
+            val engine = page.instantiate("${FILES}map.wasm")
+            page.answer("map.wasm", 200)
+            page.settled().await<JsAny?>()
+            assertEquals(0, page.instances(), "the script is on its way")
+            page.failAll("/map-worker.js", status)
+            assertEquals(if (status == 200) 1 else 0, page.instances(), "$status")
+            assertEquals(status == 200, engine.await<JsString>().toString() == "started", "$status")
+            page.ready()
+            page.arrive()
+            assertTrue(page.hidden(), "the app opens without a map, $status")
+        }
+    }
+
     @Test
     fun aWasmFileThatIsGoneIsAskedForOnceAndOneThatDoesNotCompileThreeTimes() = runTest {
         for ((status, error, times) in listOf(Triple(404, "TypeError", 1), Triple(299, "CompileError", 3))) {
@@ -362,6 +381,9 @@ private external interface StartPage : JsAny {
     /** Starts a .wasm file as the app does, `started` or the name of the error. An answer of 299 is no WebAssembly. */
     fun instantiate(url: String): Promise<JsString>
     fun instances(): Int
+
+    /** From now on a .wasm file is the map engine, which starts workers. */
+    fun isMapEngine()
     fun asked(): Int
     fun settled(): Promise<JsAny?>
 }
@@ -374,7 +396,7 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     for (const id of ['start', 'start-text', 'start-reload', 'lost', 'lost-text', 'lost-reload', 'lost-close']) parts[id] = element();
     parts['lost'].hidden = true;
     const scripts = [];
-    let timers = [], open = [], asked = 0, clock = 0, instances = 0;
+    let timers = [], open = [], asked = 0, clock = 0, instances = 0, mapEngine = false;
     const named = (name) => Object.assign(new Error(name), { name });
     const assembly = {
         validate: () => runs,
@@ -385,6 +407,7 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
             return 'module';
         },
         instantiate: async (module) => { instances++; return module; },
+        Module: { exports: () => [{ name: mapEngine ? 'mlnWebConfigureTileWorkers' : 'other' }] },
     };
     // A Response made by hand has no address.
     const from = (url, response) => Object.defineProperty(response, 'url', { value: url });
@@ -431,6 +454,7 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
         open: (part = '') => open.filter((it) => it.url.includes(part)).length,
         instantiate: (url) => assembly.instantiateStreaming(window.fetch(url), {}).then(({ instance }) => instance === 'module' ? 'started' : 'other', (error) => error.name),
         instances: () => instances,
+        isMapEngine: () => { mapEngine = true; },
         asked: () => asked,
         settled: () => new Promise((resolve) => setTimeout(() => resolve(null), 20)),
     };

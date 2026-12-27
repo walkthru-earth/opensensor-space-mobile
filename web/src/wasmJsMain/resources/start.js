@@ -200,10 +200,23 @@
       return answer;
     };
   }
+  // The map engine starts workers from this script. A worker that does not get it says nothing and the map stays empty.
+  // So the engine waits until the script is in the browser's cache, and does not open without it, which the map says.
+  function loadMapWorker() {
+    var arrived = whole(WAITS_MS.slice(), files + 'map-worker.js').then(function (response) {
+      if (!response.ok) throw new Error(response.status + ' map-worker.js');
+    });
+    // Without the map the rest of the app still works.
+    arrived.catch(function () {});
+    return arrived;
+  }
+  function startsWorkers(module) {
+    return WebAssembly.Module.exports(module).some(function (it) { return it.name === 'mlnWebConfigureTileWorkers'; });
+  }
   // The app, Skia and the map each hand the answer for their .wasm file over here while it still arrives. Only the
   // download and the compiling are tried again, never the start of a module, so none runs twice. Firefox tells no broken
   // connection from the end of a file over HTTP/1 and compiles the half of it, so a file that does not compile counts too.
-  function compileAgain() {
+  function compileAgain(mapWorker) {
     var compile = WebAssembly.compileStreaming;
     WebAssembly.instantiateStreaming = function (source, imports, options) {
       function compiled(answer) {
@@ -216,7 +229,9 @@
         });
       }
       return compiled(source).then(function (module) {
-        return WebAssembly.instantiate(module, imports).then(function (instance) { return { module: module, instance: instance }; });
+        return Promise.resolve(startsWorkers(module) && mapWorker).then(function () {
+          return WebAssembly.instantiate(module, imports);
+        }).then(function (instance) { return { module: module, instance: instance }; });
       });
     };
   }
@@ -268,6 +283,6 @@
   holdWords();
   holdFonts();
   answerFromMemory();
-  compileAgain();
+  compileAgain(loadMapWorker());
   loadApp(WAITS_MS.slice());
 })();

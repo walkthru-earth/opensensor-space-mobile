@@ -24,10 +24,12 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
   seconds at most. `index.html` has words and a link of its
   own for the case that `start.js` is missing.
 - **A file that fails during the start.** `start.js` asks for it again after 1 second and once more after 3. This holds for the
-  strings, the fonts, `opensensor.js`, the `.wasm` files of the app, Skia and the map engine, the pictures and the look of the map. No answer, a
+  strings, the fonts, `opensensor.js`, the `.wasm` files of the app, Skia and the map engine, `map-worker.js`, the pictures and the look of the map. No answer, a
   connection that breaks halfway, a `.wasm` file that does not compile and an answer of 408, 429 or 500 and above count as failed. A 404 is final, since a page of an
   old build gets it after a deploy. A `.wasm` file is only loaded and compiled again and a script that failed has not run, so nothing starts twice. After the third try
-  the page shows Try again. The 20 seconds above run on meanwhile. `index.html`, `start.js`, `start.css` and what the workers of the map load themselves have one try.
+  the page says that it did not load and shows Try again, and so it does at once for a file that is gone after a deploy. Without the map engine or
+  `map-worker.js` only the map is missing. The engine starts its workers from that script in the browser's cache, and does not open without it, because a worker without its
+  script leaves the map empty and says nothing. The 20 seconds above run on meanwhile. `index.html`, `start.js`, `start.css` and the text shaper of the map have one try.
 - **Strings.** Each screen asks for its strings when it first opens, and Compose shows an empty text for a file that does
   not arrive and reports nothing. So `start.js` loads all of them, 97 KB in both languages, before the app opens and
   answers the app from memory. A deploy or a lost connection cannot take them away. `checkWebBundle` fails when a build
@@ -133,7 +135,7 @@ own except `application/wasm` for `.wasm`.
 ```text
 index.html                       names the one build it opens
 404.html                         for a host that answers an unknown address with it, as GitHub Pages does
-builds/<version>-<hash>/         start.js, start.css, icon.png, opfs-worker.js, opensensor.js, its chunks, the .wasm files
+builds/<version>-<hash>/         start.js, start.css, icon.png, opfs-worker.js, map-worker.js, opensensor.js, its chunks, the .wasm files
 builds/<version>-<hash>/composeResources/
 builds/<version>-<hash>/files.sha256         the checksum of every file of the folder
 ```
