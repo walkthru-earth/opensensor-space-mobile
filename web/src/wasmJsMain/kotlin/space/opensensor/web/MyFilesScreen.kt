@@ -341,6 +341,8 @@ private fun Keep(keeping: Keeping) {
     // Null until the browser said how it stands.
     var kept by remember { mutableStateOf<Boolean?>(null) }
     var refused by remember { mutableStateOf(false) }
+    // A second question while the first one is open is answered with no.
+    var asking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(keeping) { kept = keeping.isKept() }
     val agreed = kept ?: return
@@ -355,8 +357,15 @@ private fun Keep(keeping: Keeping) {
         InfoNote(stringResource(words), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         if (!agreed) {
             OutlinePillButton(stringResource(Res.string.web_keep_ask), {
-                scope.launch { keeping.ask().let { yes -> kept = yes; refused = !yes } }
-            })
+                asking = true
+                scope.launch {
+                    try {
+                        keeping.ask().let { yes -> kept = yes; refused = !yes }
+                    } finally {
+                        asking = false
+                    }
+                }
+            }, enabled = !asking)
         }
     }
 }
