@@ -1,0 +1,244 @@
+package space.opensensor.web
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveLayout
+import space.opensensor.archive.ClockAnchor
+import space.opensensor.archive.ClockAnchorStore
+import space.opensensor.archive.ExportRun
+import space.opensensor.archive.ExportSpace
+import space.opensensor.archive.OpfsArchiveStore
+import space.opensensor.data.archive.RoomArchiveIndex
+import space.opensensor.data.archive.RoomDerivedDays
+import space.opensensor.data.archive.RoomHistoryTiers
+import space.opensensor.data.history.ArchiveIndexRepair
+import space.opensensor.data.history.CellTrackReader
+import space.opensensor.data.history.DerivedDayReader
+import space.opensensor.data.history.DerivedStore
+import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.HistoryDeriver
+import space.opensensor.data.history.HistoryOrchestrator
+import space.opensensor.data.history.HistorySeriesReader
+import space.opensensor.data.history.HistoryStartup
+import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.local.database.WebDatabase
+import space.opensensor.data.sync.ArchiveCollector
+import space.opensensor.data.sync.ArchiveRecordIndexer
+import space.opensensor.data.sync.DeviceCoordinator
+import space.opensensor.data.sync.StorageJanitor
+import space.opensensor.data.sync.SyncEngine
+import space.opensensor.files.FileMetricsController
+import space.opensensor.files.FilesController
+import space.opensensor.history.HistoryController
+import space.opensensor.imports.ArchiveImporter
+import space.opensensor.imports.ImportProgress
+import space.opensensor.imports.ImportResult
+import space.opensensor.imports.ImportSource
+import space.opensensor.storage.DatabaseProblem
+import space.opensensor.storage.DatabaseState
+import space.opensensor.storage.DerivedQuota
+import space.opensensor.storage.MemoryAtomicFiles
+import space.opensensor.storage.MemoryStorageTree
+import space.opensensor.storage.OpfsFiles
+import space.opensensor.storage.QuotaEnforcer
+import space.opensensor.storage.StorageClass
+import space.opensensor.storage.StorageRole
+import space.opensensor.storage.StorageRoots
+import space.opensensor.storage.WebStorageBudget
+import space.opensensor.storage.WebStorageException
+import space.opensensor.storage.WebStorageProblem
+
+/** Whether this page can use the recordings, and why not. */
+internal sealed interface ArchiveDoor {
+    data object Opening : ArchiveDoor
+
+    data object Open : ArchiveDoor
+
+    /** Another tab of the app has them. This page asks again by itself. */
+    data object InUse : ArchiveDoor
+
+    data class Failed(val problem: ArchiveProblem) : ArchiveDoor
+}
+
+internal enum class ArchiveProblem { FULL, REFUSED, NOT_LOADED, NEWER_VERSION, OTHER }
+
+/**
+ * The recordings of this browser, wired from the parts the phones use. Make one for the page. Making it opens nothing, and
+ * so does everything else here until [watch] runs, so a tab that only shows Discover keeps no other tab out.
+ *
+ * Files come in only through [importer], which checks each one. The day files lie in memory and are built again after a reload.
+ */
+internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, private val log: (String) -> Unit = {}) {
+    private val files = OpfsFiles(workerUrl)
+    private val database = WebDatabase(files, log)
+    private val store = OpfsArchiveStore(files)
+    val index: ArchiveIndex = RoomArchiveIndex(database.daos.archivedFiles)
+    private val tiers = RoomHistoryTiers(database.daos.metricBuckets)
+    private val days = RoomDerivedDays(database.daos.metricBuckets, database.daos.derivedDays)
+    private val coordinator = DeviceCoordinator()
+    private val repair = ArchiveIndexRepair(store, index, log = log, writers = coordinator)
+    private val indexer = ArchiveRecordIndexer { record -> repair.indexed(record, { store.reader(record.key) }) }
+    private val roots = StorageRoots(mapOf(StorageRole.Derived to "/${ArchiveLayout.DERIVED}"))
+    private val derived = DerivedStore.of(roots, MemoryAtomicFiles("/tmp"))
+    private val quota = DerivedQuota(QuotaEnforcer(roots, MemoryStorageTree(), log)) { DAY_FILES_BYTES }
+    private val orchestrator = HistoryOrchestrator(repair, index, log)
+    private val deriver = HistoryDeriver(store, index, days, derived, repair, NoAnchors, quota, orchestrator, log = log)
+
+    // The worker of OpfsFiles removes old partials itself, so the janitor is given no folder of theirs.
+    private val janitor = StorageJanitor(roots, MemoryStorageTree(), store, index, Dispatchers.Default, indexer = indexer, log = log, quota = quota, coordinator = coordinator, keepDays = deriver::keepDaysOf)
+    private val startup = HistoryStartup(orchestrator, { whileWriting { janitor.run() } }, {}, log)
+
+    private val importer: ArchiveImporter by lazy {
+        val budget = WebStorageBudget(files, mapOf(ArchiveLayout.ARCHIVE to StorageClass.Durable))
+        ArchiveImporter(ArchiveCollector(store, index, SyncEngine(store, index, indexer, coordinator = coordinator, log = log), budget), index, log = log)
+    }
+
+    /** The sensors of the last import. */
+    private val imported = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The one with the newest reading last, where History looks for the current one. */
+    private val things: Flow<List<String>> get() = combine(index.observeAll(), index.observeLatestTimed()) { records, latest ->
+        records.map { it.thing }.distinct().sortedWith(compareBy(nullsFirst()) { latest[it] })
+    }.distinctUntilChanged()
+
+    /** No sensor is connected here, so History opens on the one with the newest reading, of the last import when there was one. */
+    private val currentThing: Flow<String?> get() = combine(imported, things, ::currentThing)
+
+    val history: HistoryController by lazy {
+        val reader = HistorySeriesReader(store, index, tiers, derived = DerivedDayReader(derived, days), gate = database.gate)
+        val tracks = CellTrackReader(store, index, gate = database.gate)
+        HistoryController(scope, reader, tiers, index, MetricCatalog.shared, FileTemplates.SERVED, currentThing, things, trackWindow = tracks::observeWindow, severalSensors = true)
+    }
+    val filesOfAll: FilesController by lazy { FilesController(scope, store, index, NoExports, owner = flowOf(null)) }
+
+    fun metricsIn(scope: CoroutineScope): FileMetricsController = FileMetricsController(scope, store)
+
+    suspend fun import(chosen: List<ImportSource>, onProgress: (ImportProgress) -> Unit = {}): ImportResult = whileWriting { importer.import(chosen, onProgress) }
+
+    /** History shows a sensor of [result] next, also when all of it was here before and another sensor was chosen there. */
+    fun showInHistory(result: ImportResult) {
+        val things = (result.added + result.alreadyHere).mapTo(HashSet()) { it.thing }
+        if (things.isEmpty()) return
+        imported.value = things
+        history.selectThing(null)
+    }
+
+    /** Whatever adds a recording runs in here, the import and the janitor, so that a deletion can keep apart from it. */
+    private suspend fun <T> whileWriting(block: suspend () -> T): T = block()
+
+    /** Ends a deletion that was cut short, after the files opened and before a list is shown. Nothing deletes yet. */
+    private suspend fun finishDeletion() = Unit
+
+    private val _door = MutableStateFlow<ArchiveDoor>(ArchiveDoor.Opening)
+    val door: StateFlow<ArchiveDoor> = _door.asStateFlow()
+
+    /**
+     * Opens the recordings and keeps [door] right, while a page that needs them is shown. A page that slept gave them back, so
+     * it asks again when it wakes, and one that waits for another tab gets them once that one closes.
+     */
+    suspend fun watch() {
+        while (true) {
+            _door.value = ask()
+            if (_door.value == ArchiveDoor.Open) start()
+            delay(ASK_AGAIN_MS)
+        }
+    }
+
+    /** The person asked for another try after a failure, which [watch] does not repeat by itself. */
+    fun tryAgain() {
+        retry = true
+    }
+
+    private var retry = false
+
+    private suspend fun ask(): ArchiveDoor {
+        val before = _door.value
+        if (before is ArchiveDoor.Failed && !retry) return before
+        val again = retry
+        retry = false
+        try {
+            files.open()
+        } catch (e: WebStorageException) {
+            return when (e.problem) {
+                WebStorageProblem.IN_USE -> ArchiveDoor.InUse
+                WebStorageProblem.CLOSED -> if (before is ArchiveDoor.Failed) ArchiveDoor.Opening else before
+                WebStorageProblem.FULL -> ArchiveDoor.Failed(ArchiveProblem.FULL)
+                WebStorageProblem.REFUSED -> ArchiveDoor.Failed(ArchiveProblem.REFUSED)
+                WebStorageProblem.NOT_LOADED -> ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED)
+                WebStorageProblem.FAILED -> ArchiveDoor.Failed(ArchiveProblem.OTHER)
+            }
+        }
+        if (again || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
+        return when (val state = database.gate.state.value) {
+            DatabaseState.Open -> {
+                if (before != ArchiveDoor.Open) finishDeletion()
+                ArchiveDoor.Open
+            }
+            DatabaseState.Opening -> ArchiveDoor.Opening
+            is DatabaseState.Failed -> ArchiveDoor.Failed(
+                when (state.problem) {
+                    DatabaseProblem.STORAGE_FULL -> ArchiveProblem.FULL
+                    DatabaseProblem.NEWER_VERSION -> ArchiveProblem.NEWER_VERSION
+                    DatabaseProblem.STORAGE_REFUSED -> ArchiveProblem.REFUSED
+                    DatabaseProblem.NOT_LOADED -> ArchiveProblem.NOT_LOADED
+                    DatabaseProblem.OTHER -> ArchiveProblem.OTHER
+                },
+            )
+        }
+    }
+
+    /** The start of the phones, once for the page. The janitor first, then the index and the averages, and again after each change. */
+    private fun start() {
+        if (startup.started) return
+        startup.start(scope, deriveThings = { deriver.deriveStale(it) }) { deriver.deriveStale() }
+        scope.launch {
+            index.observeAll().conflate().collect {
+                try {
+                    deriver.deriveStale()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The recordings are untouched. The next change or start tries again.
+                    log("averages wait, ${e::class.simpleName}")
+                }
+            }
+        }
+    }
+
+    /** Ends the workers and gives the files back, as a closed tab does. */
+    internal fun close() = files.close()
+
+    private companion object {
+        const val ASK_AGAIN_MS = 1_000L
+
+        /** They lie in memory here, so fewer than on a phone. A day that was dropped is read from its recordings. */
+        const val DAY_FILES_BYTES = 16L * 1024 * 1024
+    }
+}
+
+/** The sensor History opens on, the one with the newest reading, which is the last of [things]. One of [imported] goes first. */
+internal fun currentThing(imported: Set<String>, things: List<String>): String? = things.lastOrNull { it in imported } ?: things.lastOrNull()
+
+/** Clock receipts come from a connected sensor, and none connects here. */
+private object NoAnchors : ClockAnchorStore {
+    override suspend fun anchors(thing: String): List<ClockAnchor> = emptyList()
+    override suspend fun put(anchor: ClockAnchor) = Unit
+}
+
+/** The browser offers no export, so nothing asks for a run (`rememberExportPresenter`). */
+private object NoExports : ExportSpace {
+    override fun freeBytes(): Long = 0
+    override fun newRun(): ExportRun = error("the web app exports nothing")
+}

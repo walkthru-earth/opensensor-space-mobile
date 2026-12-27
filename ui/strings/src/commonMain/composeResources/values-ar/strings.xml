@@ -31,6 +31,8 @@
     <string name="database_refused_body">يحدث هذا غالبًا في نافذة التصفح الخاص. افتح التطبيق في نافذة عادية.</string>
     <string name="database_not_loaded_title">لم يكتمل تحميل التطبيق</string>
     <string name="database_not_loaded_body">تحقق من اتصالك بالإنترنت، ثم أعد تحميل هذه الصفحة.</string>
+    <string name="database_web_newer_body">حُفظت ملفاتك بإصدار أحدث من هذا التطبيق. أعد تحميل هذه الصفحة للحصول عليه.</string>
+    <string name="database_web_other_title">تعذر فتح ملفاتك</string>
     <string name="database_other_title">تعذر فتح المستشعرات المحفوظة</string>
     <string name="database_other_body">حاول مجددًا. إذا لم ينجح ذلك، فأعد تشغيل هاتفك.</string>
     <string name="database_safe">لم يُحذف أي شيء. لم تتغير تسجيلاتك على هذا الهاتف ولا على المستشعر. لا تحذف التطبيق، لأن حذفه يحذف ما حفظه على هذا الهاتف.</string>

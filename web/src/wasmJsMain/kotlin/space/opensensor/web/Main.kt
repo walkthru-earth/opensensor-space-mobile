@@ -43,9 +43,11 @@ fun main() {
         savePublicSensorsOn = { stored.repository.setShowPublicSensors(true) },
     )
     stored.repository.showPublicSensors.onEach(discover::onPublicSensors).launchIn(scope)
+    val archive = WebArchive(files + "opfs-worker.js", scope)
+    val adding = MyFiles(scope, archive::import, archive::showInHistory)
     // Without this Compose fetches a face from Google for a letter the bundled fonts lack.
     ComposeViewport("app", configure = { fontFallbackUrl = null }) {
-        WebApp(settings, discover, stored.repository.showPublicSensors, stored.kept, appVersion(), ::ready)
+        WebApp(settings, discover, archive, adding, stored.repository.showPublicSensors, stored.kept, appVersion(), ::ready)
     }
 }
 

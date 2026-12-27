@@ -242,7 +242,8 @@ class HistoryController(
         )
     }.stateIn(scope, SharingStarted.Eagerly, HistoryUiState(metric = metric.value, zone = zone, toS = toS.value, nowToS = nowToS.value))
 
-    fun selectThing(thing: String) {
+    /** Null goes back to the sensor History opens on. */
+    fun selectThing(thing: String?) {
         selectedThing.value = thing
     }
 

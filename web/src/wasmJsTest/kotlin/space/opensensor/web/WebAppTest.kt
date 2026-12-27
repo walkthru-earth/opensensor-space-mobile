@@ -62,7 +62,9 @@ class WebAppTest {
     private fun ComposeUiTest.show(kept: Boolean = true) {
         val discover = DiscoverController(scope, OpenAqAggregatesFeed(FetchRangeEngine()), platformH3Grid(), WebDiscoverPrefs("opensensor.discover.test"), "UTC", now = { 0 })
         val settings = SettingsController(scope, openWebSettings("opensensor.settings.test").repository)
-        setContent { WebApp(settings, discover, flowOf(false), kept, "1.2.3", { ready++ }) }
+        val archive = WebArchive("/fixtures/opfs-worker.js", scope)
+        val adding = MyFiles(scope, { _, _ -> error("nothing is added here") })
+        setContent { WebApp(settings, discover, archive, adding, flowOf(false), kept, "1.2.3", { ready++ }) }
     }
 
     /** Keeps the test clock going while files load. The page waits on it too, which `awaitUntil` does not allow for. */
@@ -91,6 +93,7 @@ class WebAppTest {
             assertEquals(0, count("Developer"))
             assertEquals(0, count("Language"))
             assertEquals(0, count("My devices"))
+            assertEquals(1, count("My files"))
         }
     }
 

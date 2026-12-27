@@ -1,0 +1,148 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
+package space.opensensor.web
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.await
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import space.opensensor.data.protocol.ParquetVerify
+import space.opensensor.family.air.AirFamily
+import space.opensensor.imports.ImportResult
+import space.opensensor.imports.NotAddedReason
+import kotlin.js.Promise
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/** What real boards wrote, through the file objects of the browser into its storage, its database and History. */
+class WebArchiveTest {
+    private val pages = ArrayList<Pair<WebArchive, CoroutineScope>>()
+
+    @BeforeTest
+    fun install() = AirFamily.install()
+
+    @AfterTest
+    fun closeAll() = pages.forEach { (archive, _) -> closePage(archive) }
+
+    /** A tab that shows My files. */
+    private fun page(): WebArchive {
+        val scope = CoroutineScope(Job() + Dispatchers.Default)
+        return WebArchive("/fixtures/opfs-worker.js", scope).also { archive ->
+            pages += archive to scope
+            scope.launch { archive.watch() }
+        }
+    }
+
+    private fun closePage(archive: WebArchive) {
+        pages.first { it.first === archive }.second.cancel()
+        archive.close()
+    }
+
+    private suspend fun <T> soon(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(30.seconds) { block() } }
+
+    private suspend fun fresh() {
+        for (folder in listOf("opensensor", "opensensor-db")) soon { clear(folder).await<JsAny?>() }
+    }
+
+    private suspend fun WebArchive.open() = soon { door.first { it == ArchiveDoor.Open } }
+
+    private suspend fun chosen(path: String, name: String = path.substringAfterLast('/')) = BrowserFile(fileOf("/fixtures/golden/$path", name).await<JsAny>())
+
+    private suspend fun boards() = listOf(chosen("m5stack-cores3/data_1300.parquet"), chosen("elecrow-crowpanel-epaper-42/data_0900.parquet"), chosen("waveshare-esp32-s3-sim7670g/data_0815.parquet"))
+
+    @Test
+    fun aFileOfTheBrowserIsReadInSlices() = runTest {
+        val file = chosen("m5stack-cores3/data_1300.parquet")
+        val all = file.read(0, file.size.toInt())
+        assertEquals(file.size, all.size.toLong())
+        assertTrue(ParquetVerify.hasMagic(all.copyOf(4), all.copyOfRange(all.size - 4, all.size)))
+        assertContentEquals(all.copyOfRange(5, 18), file.read(5, 13))
+        assertEquals("data_1300.parquet", file.name)
+    }
+
+    @Test
+    fun addedRecordingsShowInHistoryAndAreStillThereAfterAReload() = runTest(timeout = 90.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val result: ImportResult = soon { first.import(boards() + chosen("m5stack-cores3/data_1300.json")) }
+        assertEquals(listOf(NotAddedReason.NOT_A_RECORDING), result.notAdded.map { it.reason })
+        assertEquals(3, result.added.size)
+        first.showInHistory(result.copy(added = result.added.take(1)))
+        val shown = soon { first.history.state.first { it.thing != null && it.series != null && it.days.firstDayS != null } }
+        assertEquals(result.added.first().thing, shown.thing)
+        assertEquals(result.added.map { it.thing }.toSet(), shown.things.toSet())
+        assertEquals(result.added.map { it.thing }.toSet(), shown.boards?.keys)
+        assertTrue(shown.boards.orEmpty().values.all { it != null && " with " !in it }, "${shown.boards}")
+        assertEquals(Here(3, 3), soon { first.index.here().first { it.recordings == 3 } })
+        // A sensor chosen in History gives way to the next import, also when all of it is here already.
+        first.history.selectThing(result.added[1].thing)
+        soon { first.history.state.first { it.thing == result.added[1].thing } }
+        val repeated = soon { first.import(boards().takeLast(1)) }
+        assertEquals(1, repeated.alreadyHere.size)
+        first.showInHistory(repeated)
+        soon { first.history.state.first { it.thing == result.added[2].thing } }
+        closePage(first)
+
+        val second = page()
+        second.open()
+        val again = soon { second.history.state.first { it.thing != null && it.series != null && it.days.firstDayS != null } }
+        assertEquals(shown.things, again.things)
+        assertEquals(again.things.last(), again.thing, "the sensor with the newest reading")
+        assertEquals(Here(3, 3), soon { second.index.here().first() })
+    }
+
+    /** The tab ended after the file was stored and before its record. */
+    @Test
+    fun theStartRecordsAFileThatHasNoRecord() = runTest(timeout = 90.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val key = soon { first.import(boards().take(1)) }.added.single()
+        soon { first.index.remove(key) }
+        closePage(first)
+
+        val second = page()
+        second.open()
+        val record = soon { second.index.observeAll().first { records -> records.any { it.key == key && it.isIndexed } } }.single()
+        assertEquals("adopted", record.sourceDevice)
+    }
+
+    @Test
+    fun aSecondTabWaitsAndGoesOnWithoutAReload() = runTest(timeout = 90.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val second = page()
+        soon { second.door.first { it == ArchiveDoor.InUse } }
+        closePage(first)
+        second.open()
+        assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
+    }
+
+    @Test
+    fun aFileTheBrowserCannotReadIsAnExceptionOfKotlin() = runTest {
+        assertFailsWith<IllegalStateException> { BrowserFile(brokenFile()).read(0, 4) }
+        Unit
+    }
+}
+
+private fun clear(folder: String): Promise<JsAny?> =
+    js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, () => null)")
+
+private fun fileOf(address: String, name: String): Promise<JsAny> =
+    js("fetch(address).then((answer) => { if (!answer.ok) throw new Error('no fixture ' + address); return answer.blob(); }).then((blob) => new File([blob], name))")
+
+private fun brokenFile(): JsAny = js("({ name: 'x', size: 4, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) }) })")

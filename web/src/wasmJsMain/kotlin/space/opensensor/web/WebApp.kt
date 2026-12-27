@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,12 +31,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.awaitPendingResourceStateLoads
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BodyText
+import space.opensensor.designsystem.BottomBarTab
 import space.opensensor.designsystem.BrowserRoot
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverScreen
+import space.opensensor.files.FileMetricsScreen
+import space.opensensor.files.FilesScreen
+import space.opensensor.history.HistoryScreen
+import space.opensensor.history.HistoryTopBar
 import space.opensensor.map.LocalMapNetwork
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.PrivacyPolicy
@@ -43,13 +50,19 @@ import space.opensensor.settings.SettingsController
 import space.opensensor.settings.SettingsScreen
 import space.opensensor.shell.AppShell
 import space.opensensor.shell.DiscoverKey
+import space.opensensor.shell.FileMetricsKey
+import space.opensensor.shell.FilesKey
+import space.opensensor.shell.HistoryKey
 import space.opensensor.shell.ScanKey
 import space.opensensor.shell.SettingsKey
 import space.opensensor.shell.ShellBottomBar
 import space.opensensor.shell.TopTab
 import space.opensensor.storage.DatabaseGate
+import space.opensensor.units.UnitFormatter
+import space.opensensor.units.UnitSystem
 import space.opensensor.units.systemUnitSystem
 import space.opensensor.web.resources.Res
+import space.opensensor.web.resources.web_my_files
 import space.opensensor.web.resources.web_not_kept
 import kotlin.time.Duration.Companion.seconds
 
@@ -63,12 +76,11 @@ private val VisibleFocus = RippleConfiguration(rippleAlpha = RippleAlpha(dragged
 /** The longest the loading page waits for the words of the first screen. */
 private val WordsWait = 5.seconds
 
-/** What this page shows. A browser pairs no sensor, so My devices and the Developer level stay out. */
-private val WebTabs = listOf(TopTab.DISCOVER, TopTab.SETTINGS)
+/** A browser pairs no sensor, so the Developer level stays out. */
 private val WebLevels = listOf(DetailLevel.SIMPLE, DetailLevel.DETAILED)
 
 /**
- * The web app, the shared shell with Discover and Settings. Nothing shows before the settings are read,
+ * The web app, the shared shell with Discover, My files in the place of My devices, and Settings. Nothing shows before the settings are read,
  * and [onReady] is called once the first screen has its words.
  *
  * [kept] is false when the browser keeps no settings. A line above the bottom bar then says so.
@@ -78,6 +90,8 @@ private val WebLevels = listOf(DetailLevel.SIMPLE, DetailLevel.DETAILED)
 internal fun WebApp(
     settings: SettingsController,
     discover: DiscoverController,
+    archive: WebArchive,
+    adding: MyFiles,
     publicSensors: Flow<Boolean>,
     kept: Boolean,
     version: String,
@@ -94,15 +108,40 @@ internal fun WebApp(
         onReady()
     }
     PageTheme(choices.theme)
+    // My files says itself when the recordings do not open. Discover and Settings never ask for them.
     val database = remember { DatabaseGate(open = {}) }
+    val units = remember(choices.unitSystem) { UnitFormatter(if (choices.unitSystem == UnitSystem.AUTO) systemUnitSystem() else choices.unitSystem) }
     CompositionLocalProvider(LocalMapNetwork provides network, LocalUriHandler provides NewTab, LocalRippleConfiguration provides VisibleFocus) {
         OpenSensorTheme(darkTheme = choices.theme.isDark(isSystemInDarkTheme())) {
             AppShell(
                 database = database,
-                entries = {
+                entries = { nav ->
                     entry<DiscoverKey> { DiscoverScreen(discover, choices.detailLevel, onAddSensor = null, onReload = ::reloadPage) }
-                    // The shell keeps a stack for each tab. No bar item, link or button leads here.
-                    entry<ScanKey> {}
+                    entry<ScanKey> {
+                        WhenOpen(archive, onBack = null) {
+                            val here by remember(archive) { archive.index.here() }.collectAsState(null)
+                            MyFilesScreen(adding, here, onChoose = { chooseFiles(adding::add) }, onHistory = { nav.push(HistoryKey(ALL)) }, onFiles = { nav.push(FilesKey(ALL)) })
+                        }
+                    }
+                    entry<HistoryKey> {
+                        val back = { nav.popIfTop { it is HistoryKey } }
+                        WhenOpen(archive, back) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar(back) } }
+                    }
+                    entry<FilesKey> {
+                        val back = { nav.popIfTop { it is FilesKey } }
+                        WhenOpen(archive, back) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) }, onBack = back) }
+                    }
+                    entry<FileMetricsKey> { key ->
+                        val back = { nav.popIfTop { it is FileMetricsKey } }
+                        WhenOpen(archive, back) {
+                            val scope = rememberCoroutineScope()
+                            val metrics = remember(key) { archive.metricsIn(scope) }
+                            LaunchedEffect(metrics) { metrics.load(key.thing, key.name) }
+                            val state by metrics.state.collectAsState()
+                            val rows by metrics.rows.collectAsState()
+                            FileMetricsScreen(state, choices.detailLevel, key.name, rows, metrics::page, back)
+                        }
+                    }
                     entry<SettingsKey> {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
                             SettingsScreen(
@@ -124,13 +163,16 @@ internal fun WebApp(
                     PageZoom(allowed = nav.tab != TopTab.DISCOVER)
                     Column {
                         if (!kept) NotKept()
-                        ShellBottomBar(nav, tabs = WebTabs)
+                        ShellBottomBar(nav, middle = BottomBarTab(TopTab.MY_DEVICES, stringResource(Res.string.web_my_files), AppIcons.Storage))
                     }
                 },
             )
         }
     }
 }
+
+/** History and Files show the whole archive, not the one of a device. */
+private const val ALL = "archive"
 
 @Composable
 private fun NotKept() = BodyText(

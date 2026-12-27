@@ -2,4 +2,78 @@
 <!-- Copy of the web app alone. Copy rules as in ui/strings. No em or en dashes, no colons or semicolons. -->
 <resources>
     <string name="web_not_kept">متصفحك لا يحتفظ بالإعدادات. تبقى حتى تغلق هذه الصفحة.</string>
+    <!-- The page My files. Its name is this one string. -->
+    <string name="web_my_files">ملفاتي</string>
+    <string name="web_add_title">إضافة ملفات</string>
+    <string name="web_add_body">اختر ملف zip أو التسجيلات التي صدّرتها من تطبيق الهاتف، أو أفلتها هنا. تبقى في هذا المتصفح.</string>
+    <string name="web_add_drop">أفلت لإضافة هذه الملفات.</string>
+    <string name="web_add_choose">اختيار ملفات</string>
+    <string name="web_add_checking">جارٍ التحقق من %1$d من %2$d</string>
+    <string name="web_add_adding">جارٍ إضافة %1$d من %2$d</string>
+    <string name="web_add_stop">إيقاف</string>
+    <string name="web_add_stopped">توقفت الإضافة. تبقى الملفات التي أُضيفت قبل ذلك.</string>
+    <string name="web_add_failed">توقفت الإضافة بسبب خطأ. الملفات التي أُضيفت قبل ذلك محفوظة. أضف الباقي مرة أخرى.</string>
+    <string name="web_add_more">و%1$d غيرها</string>
+    <string name="web_here">في هذا المتصفح</string>
+    <string name="web_door_opening">جارٍ فتح ملفاتك</string>
+    <string name="web_door_in_use">ملفاتك مفتوحة في علامة تبويب أخرى</string>
+    <string name="web_door_in_use_body">أغلق علامة التبويب الأخرى. ثم تتابع هذه الصفحة من تلقاء نفسها.</string>
+    <string name="web_door_full">لا توجد مساحة على هذا الجهاز. وفّر بعض المساحة ثم حاول مرة أخرى.</string>
+    <string name="web_door_refused">هذا المتصفح لا يحتفظ بأي بيانات. يحدث هذا غالبًا في نافذة خاصة. افتح التطبيق في نافذة عادية.</string>
+    <string name="web_door_not_loaded">لم يُحمَّل التطبيق كاملًا. تحقق من اتصالك بالإنترنت ثم أعد تحميل هذه الصفحة.</string>
+    <string name="web_door_other">أعطى تخزين هذا المتصفح خطأ. إذا كنت تستخدم نافذة خاصة فافتح التطبيق في نافذة عادية.</string>
+    <string name="web_door_safe">لم يُحذف شيء.</string>
+    <string name="web_door_reload">إعادة التحميل</string>
+    <string name="web_not_zip_compressed">ملف zip هذا مضغوط أو مقفل. فُك ضغطه أولًا ثم اختر الملفات.</string>
+    <string name="web_not_zip_damaged">ملف zip هذا تالف أو غير مكتمل. صدّره مرة أخرى.</string>
+    <string name="web_not_zip_large">يحتوي ملف zip هذا على ملفات كثيرة جدًا. صدّر عددًا أقل في كل مرة.</string>
+    <string name="web_not_zip_empty">لا يحتوي ملف zip هذا على تسجيلات.</string>
+    <string name="web_not_daily">هذه ملفات يومية. صدّر التسجيلات بدلًا منها.</string>
+    <string name="web_not_recording">ليس تسجيلًا.</string>
+    <string name="web_not_no_sensor">لا يذكر الملف أي مستشعر كتبه.</string>
+    <string name="web_not_other_sensor">يذكر الاسم مستشعرًا غير الذي في الملف.</string>
+    <string name="web_not_old_name">تسجيل بتنسيق قديم لم يعد التطبيق يقرؤه.</string>
+    <string name="web_not_name">تغيّر الاسم. استخدم الاسم الأصلي من التصدير.</string>
+    <string name="web_not_other_time">يذكر الاسم وقتًا غير الذي في الملف، أو تفصل أيام بين قراءاته.</string>
+    <string name="web_not_no_time">التسجيل بلا وقت.</string>
+    <string name="web_not_damaged">الملف تالف.</string>
+    <string name="web_not_too_large">الملف أكبر من أن يكون تسجيلًا.</string>
+    <string name="web_not_conflict">يوجد هنا تسجيل آخر بهذا الاسم. احتُفظ به.</string>
+    <string name="web_not_removed">أزلت هذا الملف سابقًا.</string>
+    <string name="web_not_unreadable">لم يستطع المتصفح قراءة هذا الملف. اختره مرة أخرى.</string>
+    <string name="web_not_busy">تُضاف ملفات هذا المستشعر الآن. حاول لاحقًا.</string>
+    <string name="web_not_no_space">لا توجد مساحة على هذا الجهاز.</string>
+    <string name="web_not_storage">لم يستطع المتصفح حفظ هذا الملف. أضفه مرة أخرى.</string>
+    <plurals name="web_add_done">
+        <item quantity="zero">تمت إضافة %1$d تسجيل والتحقق منه</item>
+        <item quantity="one">تمت إضافة تسجيل واحد (%1$d) والتحقق منه</item>
+        <item quantity="two">تمت إضافة تسجيلين (%1$d) والتحقق منهما</item>
+        <item quantity="few">تمت إضافة %1$d تسجيلات والتحقق منها</item>
+        <item quantity="many">تمت إضافة %1$d تسجيلًا والتحقق منها</item>
+        <item quantity="other">تمت إضافة %1$d تسجيل والتحقق منها</item>
+    </plurals>
+    <plurals name="web_add_already">
+        <item quantity="zero">%1$d تسجيل موجود هنا من قبل</item>
+        <item quantity="one">تسجيل واحد (%1$d) موجود هنا من قبل</item>
+        <item quantity="two">تسجيلان (%1$d) موجودان هنا من قبل</item>
+        <item quantity="few">%1$d تسجيلات موجودة هنا من قبل</item>
+        <item quantity="many">%1$d تسجيلًا موجودة هنا من قبل</item>
+        <item quantity="other">%1$d تسجيل موجودة هنا من قبل</item>
+    </plurals>
+    <plurals name="web_add_left_out">
+        <item quantity="zero">لم يُضف %1$d ملف</item>
+        <item quantity="one">لم يُضف ملف واحد (%1$d)</item>
+        <item quantity="two">لم يُضف ملفان (%1$d)</item>
+        <item quantity="few">لم تُضف %1$d ملفات</item>
+        <item quantity="many">لم يُضف %1$d ملفًا</item>
+        <item quantity="other">لم يُضف %1$d ملف</item>
+    </plurals>
+    <plurals name="web_here_count">
+        <item quantity="zero">%1$d تسجيل. المستشعرات %2$d</item>
+        <item quantity="one">تسجيل واحد (%1$d). المستشعرات %2$d</item>
+        <item quantity="two">تسجيلان (%1$d). المستشعرات %2$d</item>
+        <item quantity="few">%1$d تسجيلات. المستشعرات %2$d</item>
+        <item quantity="many">%1$d تسجيلًا. المستشعرات %2$d</item>
+        <item quantity="other">%1$d تسجيل. المستشعرات %2$d</item>
+    </plurals>
 </resources>
