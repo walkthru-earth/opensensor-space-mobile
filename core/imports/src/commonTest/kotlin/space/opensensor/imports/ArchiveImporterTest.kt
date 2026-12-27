@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlin.time.measureTime
 
 class ArchiveImporterTest {
@@ -231,6 +232,30 @@ class ArchiveImporterTest {
         )
         assertEquals(listOf(NotAddedReason.OTHER_TIME, NotAddedReason.OTHER_TIME), result.notAdded.map { it.reason })
         assertEquals(listOf(key(THING, day, "data_2345.parquet")), result.added)
+    }
+
+    /** [bytes] with the time [from] in its footer, where the statistics are, turned into [to]. The rows stay. */
+    private fun withFooterTime(bytes: ByteArray, from: String, to: String): ByteArray {
+        fun le(time: String) = (Instant.parse(time).toEpochMilliseconds() * 1000).let { us -> ByteArray(8) { (us shr (8 * it)).toByte() } }
+        val out = bytes.copyOf()
+        val length = (0..3).sumOf { (bytes[bytes.size - 8 + it].toInt() and 0xFF) shl (8 * it) }
+        val old = le(from)
+        val at = (bytes.size - 8 - length..bytes.size - 16).filter { at -> old.indices.all { bytes[at + it] == old[it] } }
+        assertTrue(at.isNotEmpty(), "the footer holds $from")
+        at.forEach { le(to).copyInto(out, it) }
+        return out
+    }
+
+    @Test
+    fun aFooterThatLiesAboutTheTimesDoesNotPass() = runTest {
+        val first = "2026-10-12T13:00:00Z"
+        val hidden = withFooterTime(recording(first, "2026-10-14T13:00:00Z"), "2026-10-14T13:00:00Z", first)
+        val moved = withFooterTime(recording(first, "2026-10-12T13:10:00Z"), "2026-10-12T13:10:00Z", "2030-10-12T13:10:00Z")
+        val path = hive(THING, day, "data_1300.parquet")
+        for ((bytes, reason) in listOf(hidden to NotAddedReason.OTHER_TIME, moved to NotAddedReason.DAMAGED)) {
+            assertEquals(listOf(reason), Side(this).import(Chosen("data_1300.parquet", bytes)).notAdded.map { it.reason })
+            assertEquals(listOf(path to reason), reasons(Side(this).import(Chosen("a.zip", zip(path to bytes)))))
+        }
     }
 
     @Test
@@ -452,11 +477,15 @@ class ArchiveImporterTest {
             "thing=other/data_1300.parquet" to NotAddedReason.OTHER_SENSOR,
             "thing=$THING/year=2026/month=100/day=12/data_1300.parquet" to NotAddedReason.OTHER_TIME,
             "thing=$THING/year=2026/month=10/day=13/data_1300 (1).parquet" to NotAddedReason.OTHER_TIME,
+            "thing=$THING/year=2026/month=10/day=13/data_1300-1.parquet" to NotAddedReason.OTHER_TIME,
+            "thing=$THING/year=2026/month=10/day=12/data_1315-1.parquet" to NotAddedReason.OTHER_TIME,
+            "thing=$OTHER/year=2026/month=10/day=12/data_1300-1.parquet" to NotAddedReason.OTHER_SENSOR,
+            "thing=$THING/year=2026/month=10/day=12/data_1300_1.parquet" to NotAddedReason.OLD_NAME,
         )
         for ((path, reason) in entries) {
             assertEquals(listOf(path to reason), reasons(Side(this).import(Chosen("a.zip", zip(path to at1300)))))
         }
-        for (path in listOf("thing=$THING/data_1300.parquet", hive(THING, day, "data_1300 (1).parquet"))) {
+        for (path in listOf("thing=$THING/data_1300.parquet", hive(THING, day, "data_1300 (1).parquet"), hive(THING, day, "data_1300-1.parquet"))) {
             assertEquals(listOf(key(THING, day, "data_1300.parquet")), Side(this).import(Chosen("a.zip", zip(path to at1300))).added, path)
         }
     }

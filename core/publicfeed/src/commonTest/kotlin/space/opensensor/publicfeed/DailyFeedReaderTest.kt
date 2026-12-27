@@ -2,7 +2,11 @@ package space.opensensor.publicfeed
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
+import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.MemoryRangeSource
+import space.opensensor.data.history.parquet.ParquetSink
+import space.opensensor.data.history.parquet.ParquetType
+import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.publicfeed.OpenAqFixture.ACCRA
 import space.opensensor.publicfeed.OpenAqFixture.CAIRO
 import space.opensensor.publicfeed.OpenAqFixture.LAGOS
@@ -11,6 +15,7 @@ import space.opensensor.publicfeed.OpenAqFixture.endOf
 import space.opensensor.publicfeed.OpenAqFixture.oct
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** [ParquetFeedReader] over the daily layout of the OpenAQ aggregates, through a [MemoryRangeSource]. */
@@ -55,5 +60,44 @@ class DailyFeedReaderTest {
         val table = ParquetFeedReader().readCells(source(), ranges = listOf(CAIRO..CAIRO, NAIROBI..NAIROBI))
         assertEquals(setOf(CAIRO, NAIROBI), table.rows.map { it.h3 }.toSet())
         assertEquals(8, table.rows.size)
+    }
+
+    @Test
+    fun `a column that is no number is refused by its name`() = runTest {
+        val dictionary = """{"properties":[{"id":"pm25","label":"PM2.5","unit":"µg/m³","category":"Air"}]}"""
+        val numbers = listOf("h3_index" to ParquetType.INT64, "date" to ParquetType.INT32, "devices" to ParquetType.INT32, "pm25__n" to ParquetType.INT32) +
+            listOf("mean", "min", "max").map { "pm25__$it" to ParquetType.DOUBLE }
+
+        fun file(text: String?): ByteArray {
+            val parts = ArrayList<ByteArray>()
+            val sink = object : ParquetSink {
+                override fun write(bytes: ByteArray) {
+                    parts += bytes.copyOf()
+                }
+            }
+            val columns = numbers.map { (name, type) -> ParquetWriter.Column(name, if (name == text) ParquetType.BYTE_ARRAY else type) }
+            ParquetWriter(sink, columns, keyValueMetadata = mapOf("dictionary" to dictionary)).apply {
+                begin()
+                rowGroup(
+                    columns.map {
+                        when (it.type) {
+                            ParquetType.INT64 -> ColumnValues.Int64(longArrayOf(CAIRO), null)
+                            ParquetType.INT32 -> ColumnValues.Int32(intArrayOf(3), null)
+                            ParquetType.DOUBLE -> ColumnValues.Float64(doubleArrayOf(1.5), null)
+                            else -> ColumnValues.Binary(intArrayOf(0, 1), byteArrayOf(0x33), null)
+                        }
+                    },
+                )
+                finish()
+            }
+            return parts.reduce(ByteArray::plus)
+        }
+
+        suspend fun read(text: String?) = ParquetFeedReader().readCells(MemoryRangeSource(file(text), "cells"), ranges = null)
+        assertEquals(mapOf("pm25" to CellStat(3, 1.5, 1.5, 1.5)), read(null).rows.single().stats)
+        for (name in listOf("devices", "pm25__n", "pm25__mean", "pm25__min", "pm25__max")) {
+            val e = assertFailsWith<IllegalStateException> { read(name) }
+            assertTrue(e.message!!.startsWith("$name is BYTE_ARRAY"), e.message)
+        }
     }
 }

@@ -35,6 +35,9 @@ class ParquetFile private constructor(
 
     val leaves: List<LeafColumn> get() = metadata.leaves
     val numRows: Long get() = metadata.numRows
+
+    /** [numRows] for a loop over the rows. Throws above the most rows a column can be read with. */
+    val rowCount: Int get() = if (numRows <= ParquetLimits.MAX_ROWS) numRows.toInt() else throw ParquetFormatException("$numRows rows exceed the limit of ${ParquetLimits.MAX_ROWS} ($source)")
     val rowGroupCount: Int get() = metadata.rowGroups.size
 
     fun leaf(name: String): LeafColumn = chunks.leaf(name)
@@ -205,7 +208,13 @@ internal class ColumnChunks(
     fun sink(leaf: LeafColumn, rows: Long, rowGroups: Iterable<Int>): ColumnSink {
         if (rows !in 0..ParquetLimits.MAX_ROWS) throw ParquetFormatException("'${leaf.name}': $rows rows exceed the limit of ${ParquetLimits.MAX_ROWS} per column ($source)")
         var hint = 0L
-        if (leaf.type == ParquetType.BYTE_ARRAY) for (rg in rowGroups) hint += chunk(leaf, rg).second.totalUncompressedSize.coerceAtLeast(0)
+        if (leaf.type == ParquetType.BYTE_ARRAY) {
+            for (rg in rowGroups) {
+                // Each size is capped before it is added, since two of them could overflow a Long.
+                hint += chunk(leaf, rg).second.totalUncompressedSize.coerceIn(0, MAX_BINARY_HINT)
+                if (hint >= MAX_BINARY_HINT) break
+            }
+        }
         return ColumnSink(leaf, rows.toInt(), hint.coerceAtMost(MAX_BINARY_HINT).toInt(), source, budget)
     }
 

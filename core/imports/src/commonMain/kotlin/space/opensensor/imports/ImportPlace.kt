@@ -37,7 +37,8 @@ internal object ImportPlace {
 
     /**
      * The place a [path] states, `<thing>/<archive name>` as the phone's zip has it, or a path of the
-     * microSD card, which starts at `thing=…`. Folders above it do not matter. Null when it states none.
+     * microSD card, which starts at `thing=…`. Folders above it do not matter. Null when it states none, or
+     * when its name has the number of a second copy, `data_1300-1.parquet`, so [ofSingle] has to look at it.
      */
     fun ofPath(path: String): Place? {
         val hive = hiveName(path)
@@ -51,6 +52,7 @@ internal object ImportPlace {
             // Without `thing=` only the phone's own folder says the sensor, the one above `benchmarks/` or `legacy-parquet/`.
             WITHOUT_THING.matchEntire(path)?.destructured?.let { (thing, name) -> keyOf(thing, name) }
         } ?: return null
+        if (hive != null && isNumberedCopy(hive)) return null
         return if (DataFileName.isIgnored(key.name)) Place.Nowhere(NotAddedReason.OLD_NAME) else Place.At(key)
     }
 
@@ -146,6 +148,9 @@ internal object ImportPlace {
 
     private fun keyOf(thing: String, name: String): ArchiveKey? =
         if (ArchiveLayout.isSafeThing(thing) && ArchiveLayout.isArchiveName(name)) ArchiveKey(thing, name) else null
+
+    /** Whether the name of [path] is a slot name with the number of a second copy behind it and nothing before it. */
+    private fun isNumberedCopy(path: String): Boolean = DataFileName.isIgnored(path) && SINGLE.matchEntire(baseOf(path))?.groupValues?.get(1) == ""
 
     private fun baseOf(path: String): String = path.substringAfterLast('/')
 

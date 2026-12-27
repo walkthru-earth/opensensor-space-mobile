@@ -130,13 +130,15 @@ finds every recording and its place, then compares and stores them per sensor th
   range must lie in the file, no two entries may share a byte, and each entry's own header must agree.
 - **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on. The footer
   must name the same sensor, and the first row must lie in the day and the slot of a dated path, so a date that does not
-  exist is refused too (`OTHER_TIME`). So is a file with more than 24 hours between its first and its last row. The longest
-  real one spans 1,790 s.
+  exist is refused too (`OTHER_TIME`). So is a file with more than 24 hours between its earliest and its latest row, told
+  from the decoded rows. The longest real one spans 1,790 s. The index takes its times from the footer, so a file whose
+  footer states other times than its rows have is `DAMAGED`.
 - **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
   row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
   or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
   only in the name, so a file under any other name is refused and never placed by a guess. A file whose first
-  row has no time has no place. Folders from `thing=` on that are no archive path must still be those of the sensor and the day.
+  row has no time has no place. Folders from `thing=` on that are no archive path, or
+  that hold a second copy such as `data_1300-1.parquet`, must still be those of the sensor and the day.
 - **The same or another file** is told by size and CRC-32, not by the size alone as for a board. Another file under a taken
   name is `CONFLICT`, and the stored copy stays. For a zip it is the CRC-32 its directory states, so a second import of a
   large zip reads none of the files that are here. An import that finds only such files writes a missing `thing_source`.

@@ -249,7 +249,7 @@ class HistoryDeriver(
                     // cache miss, rebuilt when the export reads it, not here, so eviction never churns.
                     // A day over the limits is current too, so its files are not read again at every start.
                     val sig = signature(sources)
-                    if (cached != null && ((cached.sourceSignature == sig && cached.dailyFile != null) || staysRefused(cached, sig, sources))) continue
+                    if (cached != null && ((isBuilt(cached, sig, sources) && cached.dailyFile != null) || staysRefused(cached, sig, sources))) continue
                     if (touched != null && day !in touched.getValue(thing)) {
                         deferred++
                         continue
@@ -301,7 +301,7 @@ class HistoryDeriver(
                     val day = known[epochDay]
                     when {
                         day != null && staysRefused(day, sig, sources) -> null
-                        day == null || day.sourceSignature != sig -> DayWork(epochDay, sources, sig, stale = true)
+                        day == null || !isBuilt(day, sig, sources) -> DayWork(epochDay, sources, sig, stale = true)
                         day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, epochDay)) -> DayWork(epochDay, sources, sig, stale = false)
                         else -> null
                     }
@@ -319,6 +319,9 @@ class HistoryDeriver(
                         }
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (e: DayTooLargeException) {
+                        // Built before a limit it is over. It is recorded as refused, or every export would read it again.
+                        buildDay(s, w.epochDay, w.sources)
                     } catch (e: Exception) {
                         log("daily file retry needed (${e::class.simpleName})")
                     }
@@ -328,6 +331,13 @@ class HistoryDeriver(
             rebuilt
         }
     }
+
+    /**
+     * Whether [day] was built from [sources]. A day with too many rows never counts as built, so one from before that limit is
+     * refused by the next pass, which opens none of its files. All other days stay as they are.
+     */
+    private fun isBuilt(day: DerivedDayRecord, signature: String, sources: List<ArchiveRecord>): Boolean =
+        day.sourceSignature == signature && !DayLimits.tooManyRows(sources)
 
     /** A refused day is not read again, only the sources of it that could not be read. One that reads now brings the day back. */
     private suspend fun staysRefused(day: DerivedDayRecord, signature: String, sources: List<ArchiveRecord>): Boolean {

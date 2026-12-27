@@ -9,6 +9,13 @@ object ThingDays {
     /** The UTC epoch day of an instant in nanoseconds, rounding down before 1970 too. */
     fun dayOf(ns: Long): Long = ns.floorDiv(DAY_NS)
 
+    /** The first instant of [day], or the end of what a Long holds when the day starts outside it. */
+    fun startOf(day: Long): Long = when {
+        day <= dayOf(Long.MIN_VALUE) -> Long.MIN_VALUE
+        day > dayOf(Long.MAX_VALUE) -> Long.MAX_VALUE
+        else -> day * DAY_NS
+    }
+
     /** The days [file] spans when [daysOf] gives only its two ends, null when it gives all of them. */
     fun leftOut(file: ArchiveRecord): Long? {
         if (!file.hasHistoryTime) return null

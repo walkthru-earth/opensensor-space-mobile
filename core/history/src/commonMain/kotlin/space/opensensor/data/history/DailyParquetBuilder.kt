@@ -153,7 +153,7 @@ object DailyParquetBuilder {
         seen: RowKeys = RowKeys(),
     ): DayPassResult {
         require(ArchiveLayout.isSafeThing(thing)) { "unsafe thing id" }
-        DayLimits.checkRows(sources.sumOf { it.record.rows ?: 0L })
+        DayLimits.checkRows(DayLimits.rowsOf(sources.map { it.record }))
         val first = read(thing, epochDay, sources, sink, nowEpochS, tiers, strict, templates, checks, seen)
         if (!first.spoiled) return first.result
         // The tiers cannot give rows back, and the keys of the failed source hid their copies in the later
@@ -220,7 +220,7 @@ object DailyParquetBuilder {
                     val md = pf.metadata
                     val footer = md.footer
                     require(footer == null || footer.thingId == thing) { "Parquet source belongs to another thing" }
-                    rowsRead += pf.numRows
+                    rowsRead += DayLimits.counted(pf.numRows)
                     val cache = HashMap<String, ColumnValues?>()
                     fun col(name: String): ColumnValues? = cache.getOrPut(name) { md.leaf(name)?.let { pf.readColumn(it) } }
                     val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use null

@@ -58,7 +58,7 @@ data class FileSummary(
         ): FileSummary {
             val md = file.metadata
             fun col(colName: String): ColumnValues? = md.leaf(colName)?.let { file.readColumn(it) }
-            val rows = file.numRows.toInt()
+            val rows = file.rowCount
             val utc = UtcColumns.readEventNs(file)
             var timed = 0
             var first = Long.MAX_VALUE

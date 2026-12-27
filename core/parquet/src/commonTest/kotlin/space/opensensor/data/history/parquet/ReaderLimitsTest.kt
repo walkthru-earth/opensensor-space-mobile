@@ -185,4 +185,75 @@ class ReaderLimitsTest {
         assertFailsWith<ParquetFormatException> { scratch.page(1_001) }
         assertTrue("goes over", budget.exhausted)
     }
+
+    /** Two sizes whose sum wraps, once to -2 GiB and once to a number whose low half is +2 GiB. */
+    private val wrapping = listOf(Long.MAX_VALUE to Long.MAX_VALUE - 2_147_483_646, Long.MAX_VALUE to Long.MAX_VALUE - 2_147_483_647)
+
+    /** Two row groups of one text each. */
+    private val texts by lazy {
+        val sink = MemorySink()
+        ParquetWriter(sink, listOf(ParquetWriter.Column("note", ParquetType.BYTE_ARRAY, utf8 = true)), ParquetCodec.UNCOMPRESSED).apply {
+            begin()
+            repeat(2) { rowGroup(listOf(ColumnValues.Binary(intArrayOf(0, 2), "ab".encodeToByteArray(), null))) }
+            finish()
+        }
+        sink.toByteArray()
+    }
+
+    /** The footer of [texts] with [sizes] for its two row groups. */
+    private fun stating(sizes: Pair<Long, Long>): ParquetFileMetadata {
+        val footer = ParquetFile.wrap(texts).metadata
+        return footer.copy(rowGroups = footer.rowGroups.zip(sizes.toList()) { rg, size -> rg.copy(columns = rg.columns.map { it.copy(totalUncompressedSize = size) }) })
+    }
+
+    @Test
+    fun `sizes that overflow neither give a budget bytes back nor ask for gigabytes`() {
+        val most = 16L shl 20
+        for (sizes in wrapping) {
+            fun sink(budget: DecodeBudget?) = stating(sizes).let { ColumnChunks(it, "test", ParquetCodecs.builtIn, texts.size.toLong(), budget).sink(it.leaves[0], 2, 0..1) }
+            assertEquals(0, sink(null).count)
+
+            // The hint and two slots of five bytes.
+            val budget = DecodeBudget(most + 10 + 5)
+            sink(budget)
+            budget.charge(5, "the rest")
+            assertFailsWith<ParquetFormatException> { budget.charge(1, "one more") }
+
+            val small = DecodeBudget(most)
+            assertFailsWith<ParquetFormatException> { sink(small) }
+            assertTrue("goes over", small.exhausted)
+        }
+    }
+
+    /** The public feed reads through this one, without a budget. */
+    @Test
+    fun `a scan takes sizes that overflow`() = runTest {
+        for (sizes in wrapping) {
+            val cache = FooterCache()
+            val source = MemoryRangeSource(texts, "texts")
+            cache.put(source.id(), stating(sizes))
+            val batch = ParquetReader.open(source, footerCache = cache).use { it.scan(ScanRequest(listOf("note"))) }
+            assertEquals(2, batch.rowCount)
+        }
+    }
+
+    @Test
+    fun `a budget never grows`() {
+        val budget = DecodeBudget(100)
+        assertFailsWith<ParquetFormatException> { budget.charge(-1, "a size") }
+        assertTrue(budget.exhausted)
+        assertFailsWith<ParquetFormatException> { budget.charge(0, "the next read") }
+    }
+
+    @Test
+    fun `an LZ4 length that would overflow is refused`() {
+        // 15, then 8,421,504 times 255 and 200 more is just above what an Int holds.
+        val literals = ByteArray(8_421_506) { -1 }
+        literals[0] = 0xF0.toByte()
+        literals[literals.size - 1] = 200.toByte()
+        assertFailsWith<ParquetFormatException> { Lz4Block.decompress(literals, 16) }
+        // One literal, a match at offset 1 and the same length.
+        val match = byteArrayOf(0x1F, 7, 1, 0) + literals.copyOfRange(1, literals.size)
+        assertFailsWith<ParquetFormatException> { Lz4Block.decompress(match, 16) }
+    }
 }

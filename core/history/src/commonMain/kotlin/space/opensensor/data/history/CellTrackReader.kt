@@ -33,14 +33,25 @@ class CellTrackReader(
     /** Reads inside a flow restart after a failed database opens again. Null reads without it. */
     private val gate: DatabaseGate? = null,
 ) {
-    /** The track of the rows in `[fromNs, toNs)`. A file that cannot be read costs only its own rows, and a day over the [DayLimits] gives none. */
+    /**
+     * The track of the rows in `[fromNs, toNs)`, from the days History has. A file that cannot be read costs only its own
+     * rows. A day with too many rows ([DayLimits]) gives none, told from all files of its UTC day, and neither
+     * do the days between the two ends of a file that is too long ([ThingDays.daysOf]).
+     */
     suspend fun read(thing: String, fromNs: Long, toNs: Long): CellTrack {
         if (toNs <= fromNs) return CellTrack.EMPTY
         val rows = ArrayList<TrackRow>()
-        for (f in DayLimits.readable(index.timeline(thing, fromNs, toNs))) {
+        val firstDay = ThingDays.dayOf(fromNs)
+        val lastDay = ThingDays.dayOf(toNs - 1)
+        val files = index.timeline(thing, ThingDays.startOf(firstDay), ThingDays.startOf(lastDay + 1))
+        val refused = ThingDays.sourcesByDay(files) { it }.filterValues(DayLimits::tooManyRows).keys
+        for (f in files) {
+            if (!f.onTimeline(fromNs, toNs)) continue
+            val days = ThingDays.daysOf(f.timelineFirstNs!!, f.timelineLastNs!!).filterTo(HashSet()) { it in firstDay..lastDay && it !in refused }
+            if (days.isEmpty()) continue
             // A superseded read (mapLatest) stops between files instead of reading to the end.
             currentCoroutineContext().ensureActive()
-            readFile(f, fromNs, toNs, rows)
+            readFile(f, fromNs, toNs, days, rows)
         }
         return CellTrack.of(rows)
     }
@@ -92,7 +103,7 @@ class CellTrackReader(
         .map { files -> files.filter { it.isIndexed }.map { Triple(it.name, it.crc32, it.timelineFirstNs) } }
         .distinctUntilChanged()
 
-    private suspend fun readFile(f: ArchiveRecord, fromNs: Long, toNs: Long, into: MutableList<TrackRow>) {
+    private suspend fun readFile(f: ArchiveRecord, fromNs: Long, toNs: Long, days: Set<Long>, into: MutableList<TrackRow>) {
         try {
             ParquetFile.open(store.reader(f.key), f.name).use { pf ->
                 val md = pf.metadata
@@ -102,7 +113,7 @@ class CellTrackReader(
                 for (i in 0 until utc.size) {
                     if (!utc.has(i)) continue
                     val ns = utc.values[i]
-                    if (ns < fromNs || ns >= toNs) continue
+                    if (ns < fromNs || ns >= toNs || ThingDays.dayOf(ns) !in days) continue
                     val c = if (cell != null && cell.has(i)) cell.values[i] else null
                     val s = if (source != null && source.has(i)) source.values[i].toInt() else null
                     into += TrackRow(ns, c, s)

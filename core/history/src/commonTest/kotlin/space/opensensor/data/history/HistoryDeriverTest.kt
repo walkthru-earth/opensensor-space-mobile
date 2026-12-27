@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -1301,6 +1302,53 @@ class HistoryDeriverTest {
             assertTrue(days.buckets.none { it.startEpochS < SEP_17 * DAY_S })
             assertTrue(isDayFile(SEP_17))
             assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun countsThatOverflowDoNotHideATooLargeDay() = runTest {
+        withRig(Rig()) {
+            for (name in listOf("a.parquet", "b.parquet")) index.put(put(name, board, bytes = plainFile(SEP_08, rows = 5, columns = 1)).copy(rows = Long.MAX_VALUE))
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** The limits came without a new derive version, so only a day above them is looked at again. */
+    @Test
+    fun aDayBuiltBeforeTheRowLimitIsRefusedWithoutReadingAFile() = runTest {
+        for (export in listOf(false, true)) {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                val large = put("a.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+                assertEquals(2, deriver.deriveStale().daysRebuilt)
+                val other = days.get(thing, SEP_17)
+                // The count is not part of the signature, so the record stays that of a built day.
+                index.put(large.copy(rows = DayLimits.MAX_ROWS + 1))
+                store.failsOnClose = large.name
+                if (export) deriver.ensureDailyFiles() else assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+                assertFalse(isDayFile(SEP_08))
+                assertTrue(days.buckets.none { it.startEpochS < SEP_17 * DAY_S })
+                assertEquals("the other day stays as it was", other, days.get(thing, SEP_17))
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun aDayBuiltBeforeAnotherLimitIsRefusedOnceItsFileIsGone() = runTest {
+        withRig(Rig()) {
+            put("a.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = DayLimits.MAX_COLUMNS + 1, lastSecond = 1))
+            deriver.deriveStale()
+            val refused = days.get(thing, SEP_08)!!
+            if (!refused.isTooLarge) error("the test needs a day over a limit")
+            // As an app without the limits left it, and the file evicted since.
+            val sources = index.observeThing(thing).first()
+            days.upsert(refused.copy(sourceSignature = deriver.signature(sources), dailyFile = "derived/v1/$thing/day=2026-09-08.parquet"))
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
         }
     }
 

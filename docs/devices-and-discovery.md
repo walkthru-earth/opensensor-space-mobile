@@ -793,7 +793,8 @@ the other metrics are neutral.
 **What we do not copy from the website.** The EOX Sentinel-2 cloudless basemap, whose licence
 restricts commercial use, and the deck.gl globe view. Some current website datasets also still
 store H3 as strings with a geometry column in one large row group. The phone does not read them, since
-`ParquetFeedReader` needs an INT64 `h3_index`.
+`ParquetFeedReader` needs an INT64 `h3_index`, and numbers (INT32, INT64, FLOAT or DOUBLE) in every other column it
+reads. It refuses any other type from the schema, before the scan.
 
 ### Map technology
 

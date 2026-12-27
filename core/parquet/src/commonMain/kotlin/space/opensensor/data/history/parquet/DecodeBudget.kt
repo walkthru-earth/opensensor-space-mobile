@@ -12,8 +12,9 @@ class DecodeBudget(private var left: Long) {
     var exhausted: Boolean = false
         private set
 
+    /** Takes [bytes] off. A negative number is a size that overflowed, so it ends the budget and never adds to it. */
     internal fun charge(bytes: Long, what: String) {
-        if (exhausted || bytes > left) {
+        if (exhausted || bytes < 0 || bytes > left) {
             exhausted = true
             throw ParquetFormatException("$what goes over the decode budget of this file")
         }

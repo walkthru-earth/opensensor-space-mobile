@@ -14,8 +14,9 @@ class DayTooLargeException(what: String) : Exception("day too large, $what")
  *
  * The busiest of 75 real days measured on 2026-12-27 has 8,640 rows, the most files on one day are 130 and
  * the most columns of all its files together 81. A board samples once a second at most (`kMinSampleIntervalMs` of
- * the firmware), which is 86,400 rows a day and 3,600 an hour. A lowered or raised limit needs a new
- * [DeriveSignature.VERSION], since a refused day is not tried again under the same signature.
+ * the firmware), which is 86,400 rows a day and 3,600 an hour. A raised limit needs a new
+ * [DeriveSignature.VERSION], since a refused day is not tried again under the same signature. [MAX_ROWS] also holds for
+ * a day that was built before it, found from the index. The other limits only stop a build, so a day file that exists stays.
  */
 object DayLimits {
     /** Rows of all files of a day, repeats included. More gives the day no averages either. */
@@ -41,14 +42,13 @@ object DayLimits {
     private const val PAGE_COPIES = 4L
 
     /** Whether the files of one day hold too many rows, told from the index alone. */
-    fun tooManyRows(sources: List<ArchiveRecord>): Boolean = sources.sumOf { it.rows ?: 0L } > MAX_ROWS
+    fun tooManyRows(sources: List<ArchiveRecord>): Boolean = rowsOf(sources) > MAX_ROWS
 
-    /** [files] of any days without those that lie in a day with too many rows. */
-    fun readable(files: List<ArchiveRecord>): List<ArchiveRecord> {
-        if (!tooManyRows(files)) return files
-        val refused = ThingDays.sourcesByDay(files) { it }.values.filter(::tooManyRows).flatMapTo(HashSet()) { day -> day.map { it.key } }
-        return files.filter { it.key !in refused }
-    }
+    /** The rows of [sources] by the index, right up to [MAX_ROWS] and above it only more than that. */
+    internal fun rowsOf(sources: List<ArchiveRecord>): Long = sources.sumOf { counted(it.rows ?: 0L) }
+
+    /** A count of [rows] a footer states, capped so that no number of files can overflow the sum. */
+    internal fun counted(rows: Long): Long = rows.coerceIn(0, MAX_ROWS + 1)
 
     internal fun checkRows(rows: Long) {
         if (rows > MAX_ROWS) throw DayTooLargeException("$rows rows")

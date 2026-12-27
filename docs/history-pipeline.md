@@ -475,10 +475,12 @@ checked before the hour is allocated. The smallest and largest texts kept for th
 The busiest of 75 real days measured on 2026-12-27 has 8,640 rows, the most columns are 81, and a board that samples once a
 second, the shortest interval the firmware takes, writes 86,400 rows. The rows are counted from the index before a file is
 opened. A day over a limit is recorded under its signature with `:too-large` behind it. It has no daily file, and no tiers
-when it has too many rows, the other days go on, and it is tried again only when its files or their templates change. The names
+when it has too many rows, the other days go on, and it is tried again only when its files or their templates change. A day
+built before the limit of rows is refused by the next pass, from the counts in the index and with no file opened, so the limit needs no
+new `DeriveSignature.VERSION`. The other limits only stop a build, so a day file from before them stays until it is evicted. The names
 of its files that could not be read stand before the mark. Only these are read again, and the day is built again once one reads.
-History counts such days in the "On this phone" card, the chart of the day and the track leave out the files of a day with too
-many rows, and the files stay in Files. The phones have no way to delete one file. A real board stays far below the limits and the
+History counts such days in the "On this phone" card, the chart of the day and the track leave out the rows of a UTC day with too
+many, and the files stay in Files. A file over midnight still gives the track its rows of the other day. The phones have no way to delete one file. A real board stays far below the limits and the
 phones cannot import, so any import on the phones first needs a way to delete the files it added.
 
 **A file longer than 31 days** counts only for the day of its first and of its last row (`ThingDays.daysOf`). One wrong time

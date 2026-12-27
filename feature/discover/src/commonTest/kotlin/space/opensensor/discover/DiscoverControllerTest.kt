@@ -13,6 +13,7 @@ import kotlinx.datetime.LocalDate
 import space.opensensor.data.history.CellTrack
 import space.opensensor.data.history.LatestReading
 import space.opensensor.data.history.TrackRow
+import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.family.air.WhoStep
@@ -759,6 +760,35 @@ class DiscoverControllerTest {
         assertTrue(c.state.value.loadFailed)
         assertNothingPublic(c.state.value)
         assertEquals(SheetBody.LOAD_FAILED, c.state.value.sheetBody(showAll = false, simple = true))
+    }
+
+    /** Serves one manifest and [cells] for every resolution. */
+    private class CellsEngine(private val cells: ByteArray) : HttpRangeEngine {
+        override suspend fun get(url: String, range: String?, ifRange: String?, ifNoneMatch: String?, limit: BodyLimit): HttpRangeResponse {
+            val bytes = when {
+                url.endsWith("manifest.json") -> """{"as_of":"2026-10-08","generation":"g"}""".encodeToByteArray()
+                url.endsWith(".parquet") -> cells
+                else -> return HttpRangeResponse(404, null, null, null, ByteArray(0))
+            }
+            return HttpRangeResponse(200, "\"e\"", null, null, bytes)
+        }
+    }
+
+    @Test
+    fun aCellsFileWithTextWhereNumbersBelongIsAnErrorWithRetry() = runTest {
+        val day = LocalDate(2026, 10, 8).toEpochDays().toInt()
+        // The two sums overflow, one to -2 GiB and one to a number whose low half is +2 GiB.
+        for (second in listOf(Long.MAX_VALUE - 2_147_483_646, Long.MAX_VALUE - 2_147_483_647)) {
+            val file = cellsWithTextDevices(cellA, day, listOf(Long.MAX_VALUE, second))
+            assertEquals(listOf(Long.MAX_VALUE, second), ParquetFile.wrap(file).metadata.rowGroups.map { it.columns[2].totalUncompressedSize })
+            val c = controller(OpenAqAggregatesFeed(CellsEngine(file)))
+            assertTrue(c.state.value.loadFailed)
+            assertFalse(c.state.value.loading)
+            assertEquals(LocalDate(2026, 10, 8), c.state.value.dataDate, "the index was read, the cells were not")
+            assertTrue(c.state.value.rows.isEmpty())
+            assertEquals(DiscoverUiState.EMPTY_GEOJSON, c.state.value.geoJson)
+            assertEquals(SheetBody.LOAD_FAILED, c.state.value.sheetBody(showAll = false, simple = true))
+        }
     }
 
     @Test

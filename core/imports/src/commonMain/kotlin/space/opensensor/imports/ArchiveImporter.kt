@@ -11,6 +11,7 @@ import space.opensensor.archive.ArchiveKey
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.ParquetIndexer
 import space.opensensor.data.history.ThingDays
+import space.opensensor.data.history.UtcColumns
 import space.opensensor.data.history.parquet.DecodeBudget
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.protocol.Frame
@@ -187,18 +188,23 @@ class ArchiveImporter(
             ParquetFile.wrap(bytes, SOURCE, budget = budget).use { file ->
                 if (file.numRows > MAX_ROWS || file.leaves.size > MAX_COLUMNS) return NotAddedReason.TOO_LARGE
                 misplaced(file)?.let { return it }
+                val eventTime = UtcColumns.eventLeaf(file.metadata)
+                var times: ParquetIndexer.Range? = null
                 for (leaf in file.leaves) {
                     pauses.before(file.numRows)
-                    file.readColumn(leaf)
+                    val values = file.readColumn(leaf)
+                    if (leaf == eventTime) times = ParquetIndexer.rangeByDecoding(UtcColumns.toNs(values, UtcColumns.nanosPerUnit(leaf)))
                 }
+                val first = times?.min
+                val last = times?.max
                 val index = ParquetIndexer.index(file, templates)
-                val first = index.firstUtcNs
-                val last = index.lastUtcNs
                 when {
                     // The index goes on without a column it could not read.
                     budget.exhausted -> NotAddedReason.TOO_LARGE
                     // The rows of one recording lie minutes apart. History builds each day from the first to the last.
                     first != null && last != null && ThingDays.moreThanADay(first, last) -> NotAddedReason.OTHER_TIME
+                    // The index takes the times of the footer, so a footer that lies would put the rows on other days.
+                    index.firstUtcNs != first || index.lastUtcNs != last -> NotAddedReason.DAMAGED
                     else -> null
                 }
             }
