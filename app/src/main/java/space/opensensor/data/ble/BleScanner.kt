@@ -24,7 +24,9 @@ import space.opensensor.data.protocol.DeviceUuids
 
 /**
  * One advertiser seen during a scan. [advertFlags] is the flags byte of its service data under the
- * opensensor service, null when the advert carried none or an unknown version (#272).
+ * opensensor service, null when the advert carried none or an unknown version (#272). [name] is the one the advert
+ * carried, null when it had none, so only a name just heard is saved. [heldName] is the one Android keeps, which can be
+ * from before a rename, so it is only shown, and only where no name is saved.
  */
 data class ScannedDevice(
     val address: String,
@@ -33,7 +35,11 @@ data class ScannedDevice(
     val bonded: Boolean,
     val lastSeenEpochMs: Long,
     val advertFlags: Int? = null,
-)
+    val heldName: String? = null,
+) {
+    /** The name for a list, with [saved] as the one this phone keeps for the sensor. */
+    fun shownName(saved: String?): String? = name ?: saved ?: heldName
+}
 
 /**
  * The timebox of one scan session. The radio starts in [ScanMode.LOW_LATENCY], restarts in
@@ -100,11 +106,12 @@ object BleScanner {
                         Event.Seen(
                             ScannedDevice(
                                 address = dev.address,
-                                name = r.scanRecord?.deviceName ?: runCatching { dev.name }.getOrNull(),
+                                name = r.scanRecord?.deviceName,
                                 rssi = r.rssi,
                                 bonded = dev.bondState == BluetoothDevice.BOND_BONDED,
                                 lastSeenEpochMs = System.currentTimeMillis(),
                                 advertFlags = advertFlags(r.scanRecord?.getServiceData(serviceUuid)),
+                                heldName = runCatching { dev.name }.getOrNull(),
                             )
                         )
                     )

@@ -140,7 +140,10 @@ class ScanViewModel @Inject constructor(
     }
 
     private val radio = object : DeviceRadio {
-        override val nearby: Flow<List<NearbySensor>> = seen.map { m -> m.values.map(ScannedDevice::toNearbySensor) }
+        override val nearby: Flow<List<NearbySensor>> = combine(seen, knownDeviceDao.observeAll()) { m, known ->
+            val saved = known.associate { it.address to it.name }
+            m.values.map { it.toNearbySensor(saved[it.address]) }
+        }
         override val scanning: Flow<Boolean> = this@ScanViewModel.scanning
         override val scanProblem: Flow<ScanProblem?> = this@ScanViewModel.scanProblem
         override val wifi: Flow<List<WifiSensor>> = manager.lanServices.map { list -> list.map { WifiSensor(it.serviceName, it.thing) } }
@@ -304,5 +307,5 @@ private fun DeviceSnapshot.toActiveLink(): ActiveLink = ActiveLink(
     background = ownership == DeviceOwnership.BACKGROUND,
 )
 
-/** One scan result as a My devices row input, with its advert flags and when it was heard (#272). */
-internal fun ScannedDevice.toNearbySensor(): NearbySensor = NearbySensor(address, name, rssi, bonded, advertFlags, lastSeenEpochMs)
+/** One scan result as a My devices row input, with its advert flags and when it was heard (#272), and the name to show. */
+internal fun ScannedDevice.toNearbySensor(savedName: String?): NearbySensor = NearbySensor(address, shownName(savedName), rssi, bonded, advertFlags, lastSeenEpochMs)

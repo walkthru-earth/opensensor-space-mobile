@@ -75,8 +75,8 @@ class SetupViewModel @AssistedInject constructor(
 
     private val port = object : SetupPort {
         override val nearby: Flow<List<SetupCandidate>> = combine(adverts.seen, knownDeviceDao.observeAll()) { seen, known ->
-            val added = known.mapTo(HashSet()) { it.address }
-            seen.values.sortedByDescending { it.rssi }.map { SetupCandidate(it.address, it.name, added = it.address in added) }
+            val saved = known.associate { it.address to it.name }
+            seen.values.sortedByDescending { it.rssi }.map { SetupCandidate(it.address, it.shownName(saved[it.address]), added = it.address in saved) }
         }
 
         override fun startFind() {

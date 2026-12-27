@@ -93,4 +93,19 @@ class NearbyAdvertsTest {
         adverts.collect(events)
         assertEquals(mapOf("AA:BB" to "OS-89ab", "CC:DD" to "SL-0001", "EE:FF" to null), adverts.seen.value.mapValues { it.value.name })
     }
+
+    @Test
+    fun `only a heard name is saved, once it comes, and it stays between adverts`() = runTest {
+        val saved = mutableListOf<String?>()
+        val adverts = NearbyAdverts(touch = { saved += it.name }, nowMs = { testScheduler.currentTime })
+        val silent = ScannedDevice("AA:BB", null, -50, true, 0, heldName = "Old name")
+        val events = flow {
+            repeat(2) { emit(BleScanner.Event.Seen(silent)) }
+            emit(BleScanner.Event.Seen(silent.copy(name = "Kitchen")))
+            repeat(2) { emit(BleScanner.Event.Seen(silent)) }
+        }
+        adverts.collect(events)
+        assertEquals(listOf(null, "Kitchen"), saved)
+        assertEquals("Kitchen", adverts.seen.value.getValue("AA:BB").name)
+    }
 }
