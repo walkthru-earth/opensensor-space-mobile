@@ -15,6 +15,16 @@ val generatePrivacyPolicyUrl = tasks.register<GeneratePrivacyPolicyUrl>("generat
     output.set(layout.buildDirectory.dir("generated/privacyPolicy/commonMain/kotlin"))
 }
 
+// BundledPrivacyPolicyTest reads the policies and their copies as files, so a changed text alone has to run it.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        rootProject.file("docs/privacy-policy.md"),
+        rootProject.file("docs/privacy-policy-web.md"),
+        file("src/commonMain/composeResources/files/privacy/privacy-policy.md"),
+        file("src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md"),
+    ).withPropertyName("privacyPolicies").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 kotlin {
     compilerOptions {
         optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
