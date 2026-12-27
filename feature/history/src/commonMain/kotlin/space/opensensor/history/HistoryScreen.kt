@@ -85,6 +85,7 @@ import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnParts
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
@@ -324,7 +325,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
-                    label = { FitText(label) },
+                    label = { drawnParts(label).let { FitText(it, Modifier.readsPlain(it)) } },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
                     modifier = Modifier.widthIn(max = rowWidth)

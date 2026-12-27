@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,9 @@ import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.drawnParts
 import space.opensensor.designsystem.headingSemantics
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.files.filesTitle
 import space.opensensor.history.historyTitle
 import space.opensensor.history.sensorLabel
@@ -314,7 +317,7 @@ private fun Delete(here: Here, enabled: Boolean, onDelete: (thing: String?) -> U
             val description = stringResource(Res.string.web_delete_of, name)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    BodyText(name)
+                    drawnParts(name).let { BodyText(it, Modifier.readsPlain(it)) }
                     InfoNote(pluralStringResource(Res.plurals.web_recordings, sensor.recordings, sensor.recordings))
                 }
                 TextButton({ asked = Doomed(sensor.thing, name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
@@ -334,7 +337,11 @@ private fun Delete(here: Here, enabled: Boolean, onDelete: (thing: String?) -> U
 @Composable
 private fun DeleteDialog(name: String?, onAnswer: (Boolean) -> Unit) = AlertDialog(
     onDismissRequest = { onAnswer(false) },
-    title = { BodyText(if (name == null) stringResource(Res.string.web_delete_all_title) else stringResource(Res.string.web_delete_one_title, name), Modifier.headingSemantics()) },
+    title = {
+        val title = if (name == null) stringResource(Res.string.web_delete_all_title) else stringResource(Res.string.web_delete_one_title, drawnParts(name))
+        // The heading is around the text, whose own semantics [readsPlain] replaces.
+        Box(Modifier.semantics(mergeDescendants = true) { heading() }) { BodyText(title, Modifier.readsPlain(title), heading = true) }
+    },
     text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BodyText(stringResource(Res.string.web_delete_body))
