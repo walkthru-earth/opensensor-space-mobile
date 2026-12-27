@@ -15,6 +15,10 @@
     <string name="web_add_failed">توقفت الإضافة بسبب خطأ. الملفات التي أُضيفت قبل ذلك محفوظة. أضف الباقي مرة أخرى.</string>
     <string name="web_add_more">و%1$d غيرها</string>
     <string name="web_here">في هذا المتصفح</string>
+    <string name="web_keep_body">قد يحذف متصفحك هذه الملفات عندما تقل المساحة، وقد يحذفها Safari بعد 7 أيام من الاستخدام دون زيارة هذا الموقع. احتفظ بملف zip المصدّر.</string>
+    <string name="web_keep_ask">اطلب من المتصفح الاحتفاظ بها</string>
+    <string name="web_keep_refused">لم يوافق المتصفح. احتفظ بملف zip المصدّر.</string>
+    <string name="web_keep_agreed">وافق المتصفح على الاحتفاظ بهذه الملفات.</string>
     <string name="web_door_opening">جارٍ فتح ملفاتك</string>
     <string name="web_door_in_use">ملفاتك مفتوحة في علامة تبويب أخرى</string>
     <string name="web_door_in_use_body">أغلق علامة التبويب الأخرى. ثم تتابع هذه الصفحة من تلقاء نفسها.</string>
@@ -24,7 +28,7 @@
     <string name="web_door_other">أعطى تخزين هذا المتصفح خطأ. إذا كنت تستخدم نافذة خاصة فافتح التطبيق في نافذة عادية.</string>
     <string name="web_door_safe">لم يُحذف شيء.</string>
     <string name="web_door_reload">إعادة التحميل</string>
-    <string name="web_not_zip_compressed">ملف zip هذا مضغوط أو مقفل. فُك ضغطه أولًا ثم اختر الملفات.</string>
+    <string name="web_not_zip_compressed">ملف zip هذا مضغوط أو مقفل. اختر ملف zip كما صدّره تطبيق الهاتف، أو فُك ضغطه واختر الملفات نفسها.</string>
     <string name="web_not_zip_damaged">ملف zip هذا تالف أو غير مكتمل. صدّره مرة أخرى.</string>
     <string name="web_not_zip_large">يحتوي ملف zip هذا على ملفات كثيرة جدًا. صدّر عددًا أقل في كل مرة.</string>
     <string name="web_not_zip_empty">لا يحتوي ملف zip هذا على تسجيلات.</string>

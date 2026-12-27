@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -51,6 +53,8 @@ import space.opensensor.imports.ImportProgress
 import space.opensensor.imports.ImportResult
 import space.opensensor.imports.ImportSource
 import space.opensensor.imports.NotAddedReason
+import space.opensensor.storage.askToKeepStorage
+import space.opensensor.storage.isStorageKept
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.database_web_newer_body
@@ -80,6 +84,10 @@ import space.opensensor.web.resources.web_door_reload
 import space.opensensor.web.resources.web_door_safe
 import space.opensensor.web.resources.web_here
 import space.opensensor.web.resources.web_here_count
+import space.opensensor.web.resources.web_keep_agreed
+import space.opensensor.web.resources.web_keep_ask
+import space.opensensor.web.resources.web_keep_body
+import space.opensensor.web.resources.web_keep_refused
 import space.opensensor.web.resources.web_my_files
 import space.opensensor.web.resources.web_not_busy
 import space.opensensor.web.resources.web_not_conflict
@@ -165,6 +173,7 @@ internal fun MyFilesScreen(
     onChoose: () -> Unit,
     onHistory: () -> Unit,
     onFiles: () -> Unit,
+    keeping: Keeping = Keeping(),
     drops: (onOver: (Boolean) -> Unit, onDropped: (List<ImportSource>) -> Unit) -> (() -> Unit) = { over, dropped -> DropArea(over, dropped)::close },
 ) = Page(onBack = null) {
     val state by adding.state.collectAsState()
@@ -196,6 +205,36 @@ internal fun MyFilesScreen(
                 OutlinePillButton(historyTitle(), onHistory)
                 OutlinePillButton(filesTitle(), onFiles)
             }
+            Keep(keeping)
+        }
+    }
+}
+
+/** What the browser says about deleting files on its own, and how to ask it not to. */
+internal class Keeping(val isKept: suspend () -> Boolean = ::isStorageKept, val ask: suspend () -> Boolean = ::askToKeepStorage)
+
+/** Firefox asks the person, so the browser is asked only by the button. */
+@Composable
+private fun Keep(keeping: Keeping) {
+    // Null until the browser said how it stands.
+    var kept by remember { mutableStateOf<Boolean?>(null) }
+    var refused by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(keeping) { kept = keeping.isKept() }
+    val agreed = kept ?: return
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val words = if (agreed) {
+            Res.string.web_keep_agreed
+        } else if (refused) {
+            Res.string.web_keep_refused
+        } else {
+            Res.string.web_keep_body
+        }
+        InfoNote(stringResource(words), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (!agreed) {
+            OutlinePillButton(stringResource(Res.string.web_keep_ask), {
+                scope.launch { keeping.ask().let { yes -> kept = yes; refused = !yes } }
+            })
         }
     }
 }

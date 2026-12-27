@@ -18,6 +18,7 @@
     'space.opensensor.map.resources/strings.commonMain.cvr',
     'space.opensensor.settings.resources/strings.commonMain.cvr',
     'space.opensensor.settings.resources/strings.wasmJsMain.cvr',
+    'space.opensensor.shell.resources/strings.wasmJsMain.cvr',
     'space.opensensor.strings.resources/strings.commonMain.cvr',
     'space.opensensor.web.resources/strings.commonMain.cvr',
   ];

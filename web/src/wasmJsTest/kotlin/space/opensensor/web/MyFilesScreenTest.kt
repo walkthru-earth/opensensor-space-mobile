@@ -47,14 +47,30 @@ class MyFilesScreenTest {
     private fun ComposeUiTest.words(): String =
         onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().joinToString("\n") { it.config[SemanticsProperties.Text].joinToString() }
 
-    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
-        setContent { OpenSensorTheme { MyFilesScreen(mine, here, {}, onHistory, {}, drops) } }
+    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, keeping: Keeping = Keeping({ true }, { true }), drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
+        setContent { OpenSensorTheme { MyFilesScreen(mine, here, {}, onHistory, {}, keeping, drops) } }
 
     private val everyReason = ImportResult(
         listOf(ArchiveKey("t1", "year=2026/month=10/day=24/data_1300.parquet")),
         listOf(ArchiveKey("t1", "year=2026/month=10/day=24/data_1330.parquet")),
         NotAddedReason.entries.map { NotAdded("$it.parquet", null, it) },
     )
+
+    @Test
+    fun theBrowserIsAskedToKeepTheFilesOnlyByTheButton() = renderTests {
+        render {
+            var asked = 0
+            show(MyFiles(scope, { _, _ -> everyReason }), Here(2, 1), keeping = Keeping({ false }, { ++asked == 2 }))
+            awaitContent()
+            assertEquals(0, asked)
+            assertTrue("may delete these files" in words())
+            onNodeWithText("Ask the browser to keep them").performScrollTo().performClick()
+            awaitUntil { "The browser did not agree. Keep the exported zip." in words() }
+            onNodeWithText("Ask the browser to keep them").performScrollTo().performClick()
+            awaitUntil { "The browser agreed to keep these files." in words() }
+            assertFalse("Ask the browser" in words())
+        }
+    }
 
     @Test
     fun everyReasonHasItsOwnWordsInBothLanguages() = renderTests {
@@ -74,7 +90,7 @@ class MyFilesScreenTest {
             }
             words
         }
-        assertTrue("Unzip it first, then choose the files." in shown[0])
+        assertTrue("Choose the zip as the phone app exported it, or unzip it and choose the single files." in shown[0])
         assertTrue("1 recording added and checked" in shown[0], shown[0])
         assertTrue("20 files were not added" in shown[0], shown[0])
     }
