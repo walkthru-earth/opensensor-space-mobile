@@ -314,14 +314,17 @@ class HistoryDeriver(
                             buildDay(s, w.epochDay, w.sources)
                             if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
                         } else {
-                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, nowEpochMs() / 1000) } ?: continue
-                            rebuilt++
+                            val built = try {
+                                withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, nowEpochMs() / 1000) }
+                            } catch (e: DayTooLargeException) {
+                                // Built before a limit it is over. It is recorded as refused, or every export would read it again.
+                                buildDay(s, w.epochDay, w.sources)
+                                null
+                            }
+                            if (built != null) rebuilt++
                         }
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: DayTooLargeException) {
-                        // Built before a limit it is over. It is recorded as refused, or every export would read it again.
-                        buildDay(s, w.epochDay, w.sources)
                     } catch (e: Exception) {
                         log("daily file retry needed (${e::class.simpleName})")
                     }

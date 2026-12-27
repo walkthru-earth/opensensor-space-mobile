@@ -121,10 +121,14 @@ class HistoryDeriverTest {
     private class Days : DerivedDays {
         val rows = mutableListOf<DerivedDayRecord>()
         val buckets = mutableListOf<Bucket>()
+
+        /** The day whose tiers cannot be stored, as with a database error. */
+        var failsOnReplace: Long? = null
         override suspend fun things() = rows.map { it.thing }.distinct()
         override suspend fun forThing(thing: String) = rows.filter { it.thing == thing }
         override suspend fun get(thing: String, epochDay: Long) = rows.firstOrNull { it.thing == thing && it.epochDay == epochDay }
         override suspend fun replace(day: DerivedDayRecord, buckets: List<Bucket>) {
+            if (day.epochDay == failsOnReplace) error("the database failed")
             dropBuckets(day.thing, day.epochDay)
             this.buckets += buckets
             upsert(day)
@@ -1340,13 +1344,23 @@ class HistoryDeriverTest {
     @Test
     fun aDayBuiltBeforeAnotherLimitIsRefusedOnceItsFileIsGone() = runTest {
         withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
             put("a.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = DayLimits.MAX_COLUMNS + 1, lastSecond = 1))
             deriver.deriveStale()
             val refused = days.get(thing, SEP_08)!!
             if (!refused.isTooLarge) error("the test needs a day over a limit")
-            // As an app without the limits left it, and the file evicted since.
-            val sources = index.observeThing(thing).first()
+            // As an app without the limits left it, and the files of both days evicted since.
+            assertTrue(derived.files.delete(derived.dayFile(thing, SEP_17)))
+            val sources = index.observeThing(thing).first().filter { it.name == "a.parquet" }
             days.upsert(refused.copy(sourceSignature = deriver.signature(sources), dailyFile = "derived/v1/$thing/day=2026-09-08.parquet"))
+            // A database error on that day is logged, and the export goes on with the next one.
+            days.failsOnReplace = SEP_08
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_17))
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertTrue(lines.any { it.startsWith("daily file retry needed") })
+
+            days.failsOnReplace = null
             assertEquals(0, deriver.ensureDailyFiles())
             assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
         }
