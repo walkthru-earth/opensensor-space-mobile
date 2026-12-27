@@ -80,8 +80,8 @@
         <item quantity="one">تسجيل واحد (%1$d) موجود هنا من قبل</item>
         <item quantity="two">تسجيلان (%1$d) موجودان هنا من قبل</item>
         <item quantity="few">%1$d تسجيلات موجودة هنا من قبل</item>
-        <item quantity="many">%1$d تسجيلًا موجودة هنا من قبل</item>
-        <item quantity="other">%1$d تسجيل موجودة هنا من قبل</item>
+        <item quantity="many">%1$d تسجيلًا موجودًا هنا من قبل</item>
+        <item quantity="other">%1$d تسجيل موجود هنا من قبل</item>
     </plurals>
     <plurals name="web_add_left_out">
         <item quantity="zero">لم يُضف %1$d ملف</item>
