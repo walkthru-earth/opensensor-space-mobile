@@ -76,9 +76,12 @@ class PolicyHostsTest {
             "example.invalid",
             "proj.org",
             "schemas.portolan-sdi.org",
+            // The host and source links that the sensor writes in the Collection of a Thing hosted by Walkthru.Earth.
+            "source.coop",
             "stac-extensions.github.io",
             "vocab.nerc.ac.uk",
             "walkthru-earth.github.io",
+            "walkthru.earth",
         )
 
         /**
