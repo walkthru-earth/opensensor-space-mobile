@@ -665,6 +665,10 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   reason, and a site save reads page 11 again.
 - **Storage.** *Set up storage* or *Change storage* starts with a provider (`UploadPreset`), which fills the store
   values and links its guide. Values are checked as typed (`UploadRules`) and never trimmed.
+- **Hosted by Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. Every value follows from the
+  Thing UUID, so the form shows them and takes the key only. It is not offered while the UUID is not known. A stored
+  target reads as this preset only when it holds exactly these values, never overwrite aside. Any other source.coop
+  target reads as source.coop.
 - **Keys.** They are masked with no Show button, enabled only on Bluetooth with pairing random or fixed, and dropped
   when the request leaves, on Cancel and when the card goes. A stored key shows only as stored, with *Replace* and
   *Keep stored*. A new kind or S3 flavour starts fresh and asks for every key again.

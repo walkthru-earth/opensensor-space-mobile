@@ -55,6 +55,8 @@ internal class DeviceUploadController(
     private val _state = MutableStateFlow(DeviceUploadState())
     val state: StateFlow<DeviceUploadState> = _state.asStateFlow()
 
+    private fun thing(): String? = ui().snapshot.info?.thing
+
     private var testJob: Job? = null
     private val jobs = mutableListOf<Job>()
 
@@ -134,7 +136,7 @@ internal class DeviceUploadController(
             }
             if (gen == generation) showedPages = true
             val status = source.readWhenFree { source.readUploadStatus() }
-            update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()) }
+            update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), thing = thing(), nowEpochS = nowEpochS()) }
             return uploadIsOff(target, status)
         } catch (_: Exception) {
             // A read that timed out by itself ends here too. Only a cancel of this job goes on.
@@ -150,26 +152,30 @@ internal class DeviceUploadController(
         val s = _state.value
         if (s.supported != true || s.working || s.form != null) return
         val stored = s.stored?.takeIf { it.hasTarget }
-        val preset = UploadPreset.of(stored)
+        val thing = thing()
+        val preset = UploadPreset.of(stored, thing)
         val draft = if (preset == null) null else stored?.let(UploadDraft::of)
-        _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), nowEpochS = nowEpochS()).keepingSourceAsked()
+        _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), thing = thing, nowEpochS = nowEpochS()).keepingSourceAsked()
     }
 
     fun choosePreset(preset: UploadPreset) {
         val s = _state.value
         val form = s.form ?: return
         if (s.working || preset == form.preset) return
-        var draft = preset.applyTo(form.draft, s.stored)
+        var draft = preset.applyTo(form.draft, s.stored, s.thing) ?: return
         if (preset == UploadPreset.AWS && '.' in draft.bucket) draft = draft.copy(style = S3Style.PATH)
         _state.value = s.copy(form = form.copy(preset = preset, draft = draft), rejected = null)
     }
 
-    /** Drafts one value as typed. Nothing is trimmed, a stray space shows as a problem instead. */
+    /**
+     * Drafts one value as typed. Nothing is trimmed, a stray space shows as a problem instead. The values of
+     * [UploadPreset.HOSTED] are fixed.
+     */
     fun edit(field: UploadField, value: String) {
         val s = _state.value
         val form = s.form ?: return
         val draft = form.draft ?: return
-        if (s.working) return
+        if (s.working || (form.preset == UploadPreset.HOSTED && field != UploadField.CREATE_ONLY)) return
         var next = draft.with(field, value)
         // AWS takes the virtual style unless a dot in the bucket name breaks its certificate.
         if (form.preset == UploadPreset.AWS && field == UploadField.BUCKET) next = next.copy(style = if ('.' in value) S3Style.PATH else S3Style.VIRTUAL)
@@ -214,7 +220,7 @@ internal class DeviceUploadController(
         }
         val now = nowEpochS()
         val provider = ownerProvider()
-        val plan = UploadRequests.plan(secrets.applyTo(base), s.stored, provider, now)
+        val plan = UploadRequests.plan(secrets.applyTo(base), s.storedForForm, provider, now)
         if (plan is UploadPlan.Invalid) {
             _state.value = s.copy(form = form.copy(checked = true), ownerProvider = provider, nowEpochS = now)
             return false

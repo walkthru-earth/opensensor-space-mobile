@@ -33,12 +33,16 @@ import space.opensensor.data.protocol.ProtocolError
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.SourceCoopTarget
 import space.opensensor.data.protocol.ThingConfig
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadProblem
+import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadRules
 import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
@@ -58,6 +62,8 @@ import kotlin.test.assertTrue
 // Placeholders only, never a real key.
 private const val KEY_ID = "EXAMPLEKEYID"
 private const val SECRET = "example-secret-placeholder"
+private const val SC_KEY = "sck_EXAMPLEKEYEXAMPLEKEYEXAMPLE00003Kr3e"
+private const val THING = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13"
 private const val NOW_S = 1_900_000_000L
 
 private val info = DeviceInfo(proto = 3, schema = "waveshare-sim7670g-telemetry-v5", dict = "af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c")
@@ -270,7 +276,7 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     /** The target a commit of [v] stores, its keys set. */
     private fun committed(v: Map<String, String>, gen: Long) = UploadTarget(
         on = false,
-        kind = UploadKind.S3,
+        kind = UploadKind.of(v[ConfigFields.UP_KIND]) ?: UploadKind.S3,
         complete = true,
         gen = gen,
         createOnly = CreateOnly.of(v[ConfigFields.UP_CREATE_ONLY]),
@@ -284,7 +290,13 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
             httpLan = v[ConfigFields.UP_S3_HTTP_LAN] == "1",
             keyIdSet = true,
             secretSet = true,
-        ),
+        ).takeIf { v[ConfigFields.UP_KIND] != UploadKind.SOURCE_COOP.wire },
+        sourceCoop = SourceCoopTarget(
+            account = v[ConfigFields.UP_SC_ACCOUNT],
+            product = v[ConfigFields.UP_SC_PRODUCT],
+            serviceAccount = v[ConfigFields.UP_SC_SERVICE_ACCOUNT],
+            keySet = true,
+        ).takeIf { v[ConfigFields.UP_KIND] == UploadKind.SOURCE_COOP.wire },
         endpoint = v[ConfigFields.UP_ENDPOINT],
         prefix = v[ConfigFields.UP_PREFIX],
         sourceUrl = v[ConfigFields.UP_SOURCE_URL],
@@ -1419,9 +1431,158 @@ class DeviceUploadControllerTest {
     @Test
     fun presetsReadBackFromTheEndpointHost() {
         val r2 = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.GENERIC), endpoint = "https://example0.r2.cloudflarestorage.com")
-        assertEquals(UploadPreset.R2, UploadPreset.of(r2))
-        assertEquals(UploadPreset.CUSTOM, UploadPreset.of(r2.copy(endpoint = "https://s3.example.org")))
-        assertEquals(UploadPreset.AZURE, UploadPreset.of(UploadTarget(kind = UploadKind.AZURE_SAS)))
-        assertNull(UploadPreset.of(UploadTarget(kindText = "future")))
+        assertEquals(UploadPreset.R2, UploadPreset.of(r2, null))
+        assertEquals(UploadPreset.CUSTOM, UploadPreset.of(r2.copy(endpoint = "https://s3.example.org"), null))
+        assertEquals(UploadPreset.AZURE, UploadPreset.of(UploadTarget(kind = UploadKind.AZURE_SAS), null))
+        assertNull(UploadPreset.of(UploadTarget(kindText = "future"), null))
+    }
+
+    private fun hostedSource(thing: String? = THING) = UploadSource().apply { snapshot.value = snapshot.value.copy(info = info.copy(thing = thing)) }
+
+    /** The target the board reports for the place Walkthru.Earth gives [THING]. */
+    private val hostedTarget = UploadTarget(
+        on = false,
+        kind = UploadKind.SOURCE_COOP,
+        complete = true,
+        gen = 1,
+        createOnly = CreateOnly.AUTO,
+        sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = THING, serviceAccount = "walkthru-earth--$THING", keySet = true),
+        endpoint = "",
+        prefix = "",
+        sourceUrl = "https://source.coop/walkthru-earth/$THING",
+        hostName = "Walkthru.Earth",
+        hostUrl = "https://walkthru.earth",
+    )
+
+    /** A source.coop product of the owner. */
+    private val ownProduct = hostedTarget.copy(
+        sourceCoop = SourceCoopTarget(account = "example", product = "intake", serviceAccount = "example--board", keySet = true),
+        prefix = "dev",
+        sourceUrl = "",
+        hostName = "",
+        hostUrl = "",
+    )
+
+    @Test
+    fun theHostedPlaceNeedsOnlyTheKeyAndReadsBack() = runTest {
+        val source = hostedSource()
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        assertFalse(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(mapOf(UploadField.SC_KEY to UploadProblem.REQUIRED), c.state.value.upload.problems(UploadSecrets.NONE))
+        assertTrue(source.sent.isEmpty())
+
+        assertTrue(c.saveUpload(UploadSecrets(scKey = SC_KEY)))
+        assertEquals(
+            mapOf(
+                "up.kind" to "sourcecoop",
+                "up.sc.account" to "walkthru-earth",
+                "up.sc.product" to THING,
+                "up.sc.service_account" to "walkthru-earth--$THING",
+                "up.prefix" to "",
+                "up.create_only" to "auto",
+                "up.source_url" to "https://source.coop/walkthru-earth/$THING",
+                "up.host_name" to "Walkthru.Earth",
+                "up.host_url" to "https://walkthru.earth",
+                "up.sc.key" to SC_KEY,
+                "up.commit" to "1",
+            ),
+            source.sent.fold(emptyMap<String, String>()) { all, request -> all + request },
+        )
+        assertTrue(source.bluetoothOnly.all { it })
+        val upload = c.state.value.upload
+        assertEquals(DeviceUploadResult.SAVED, upload.result)
+        assertFalse(upload.toString().contains(SC_KEY))
+        c.openUploadForm()
+        assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
+        assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
+    }
+
+    @Test
+    fun onlyExactlyTheHostedValuesReadAsHosted() {
+        assertEquals(UploadPreset.HOSTED, UploadPreset.of(hostedTarget, THING))
+        assertEquals(UploadPreset.HOSTED, UploadPreset.of(hostedTarget.copy(createOnly = CreateOnly.OFF), THING), "turned off after a test")
+        val sc = checkNotNull(hostedTarget.sourceCoop)
+        listOf(
+            hostedTarget.copy(sourceCoop = sc.copy(account = "example")),
+            hostedTarget.copy(sourceCoop = sc.copy(product = "intake")),
+            hostedTarget.copy(sourceCoop = sc.copy(serviceAccount = "walkthru-earth--board")),
+            hostedTarget.copy(prefix = "dev"),
+            hostedTarget.copy(prefix = null),
+            hostedTarget.copy(hostName = ""),
+            hostedTarget.copy(hostUrl = "https://example.org"),
+            hostedTarget.copy(sourceUrl = null),
+            ownProduct,
+        ).forEach { assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(it, THING), "$it") }
+        assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(hostedTarget, THING.replace('3', '4')), "the place of another Thing")
+        assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(hostedTarget, null))
+    }
+
+    @Test
+    fun withoutTheThingUuidTheHostedPlaceIsNotOffered() = runTest {
+        assertEquals(UploadPreset.entries.toList(), UploadPreset.offered(THING))
+        for (thing in listOf(null, "", "fixture", THING.uppercase(), "$THING-1")) {
+            assertEquals(UploadPreset.entries - UploadPreset.HOSTED, UploadPreset.offered(thing), "$thing")
+            val c = controller(hostedSource(thing))
+            c.openUploadForm()
+            c.chooseUploadPreset(UploadPreset.HOSTED)
+            assertNull(c.state.value.upload.form?.preset, "$thing")
+            assertNull(c.state.value.upload.form?.draft, "$thing")
+        }
+    }
+
+    @Test
+    fun theHostedValuesFitTheLimitsOfTheBoard() {
+        val draft = checkNotNull(UploadPreset.hostedDraft(THING))
+        // The limits of the Upload target keys in the firmware's ble-sync-protocol.md.
+        listOf(draft.scAccount to 40, draft.scProduct to 64, draft.scServiceAccount to 82, draft.hostName to 64, draft.hostUrl to 96, draft.sourceUrl to 96)
+            .forEach { (value, max) -> assertTrue(value.encodeToByteArray().size in 1..max, value) }
+        assertNull(UploadRules.scServiceAccount(draft.scServiceAccount))
+        val plan = UploadRequests.plan(draft.copy(scKey = SC_KEY), stored = null, ownerProvider = "Osu school", nowEpochS = NOW_S)
+        assertTrue(plan is UploadPlan.Ready, "$plan")
+        plan.requests.forEach { assertTrue(it.encode().encodeToByteArray().size <= UploadRequests.BODY_MAX) }
+    }
+
+    @Test
+    fun theHostedValuesAreFixedAndLeaveWithTheirPreset() = runTest {
+        val c = controller(hostedSource())
+        val draft = { c.state.value.upload.form?.draft }
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        c.editUpload(UploadField.PREFIX, "dev")
+        c.editUpload(UploadField.SC_PRODUCT, "intake")
+        assertEquals(UploadPreset.hostedDraft(THING), draft())
+        c.editUpload(UploadField.CREATE_ONLY, "off")
+        c.chooseUploadPreset(UploadPreset.SOURCE_COOP)
+        assertEquals("", draft()?.scProduct)
+        assertEquals("", draft()?.hostName, "Simple does not show this field, so it must not stay")
+        assertEquals("", draft()?.sourceUrl)
+    }
+
+    @Test
+    fun betweenTheHostedPlaceAndAnotherProductTheKeyIsEnteredAgain() = runTest {
+        for ((stored, own) in listOf(ownProduct to UploadPreset.SOURCE_COOP, hostedTarget to UploadPreset.HOSTED)) {
+            val source = hostedSource().apply { target = stored }
+            val c = controller(source)
+            c.openUploadForm()
+            val before = c.state.value.upload.form
+            assertEquals(own, before?.preset)
+            assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
+            c.chooseUploadPreset(if (own == UploadPreset.HOSTED) UploadPreset.SOURCE_COOP else UploadPreset.HOSTED)
+            assertFalse(c.state.value.upload.secretStored(UploadField.SC_KEY))
+            assertFalse(c.saveUpload(UploadSecrets.NONE))
+            assertEquals(UploadProblem.REQUIRED, c.state.value.upload.problems(UploadSecrets.NONE)[UploadField.SC_KEY])
+            assertTrue(source.sent.isEmpty())
+            c.chooseUploadPreset(own)
+            assertEquals(before?.draft, c.state.value.upload.form?.draft, "the stored values come back")
+            assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
+        }
+    }
+
+    @Test
+    fun eachPresetLinksItsGuide() {
+        assertEquals("https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/hosting.md", UploadPreset.HOSTED.guideUrl)
+        assertEquals("${UploadPreset.GUIDE}#sourcecoop", UploadPreset.SOURCE_COOP.guideUrl)
     }
 }

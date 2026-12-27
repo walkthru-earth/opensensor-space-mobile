@@ -17,7 +17,7 @@ import space.opensensor.data.protocol.UploadTest
 /**
  * A storage provider the form fills in, from the firmware's upload provider guide and the mobile
  * preset table. [endpointPattern] is a placeholder the owner completes, never sent as it is. [region]
- * is the first value, empty when the owner picks one. [guide] is the section of the guide.
+ * is the first value, empty when the owner picks one. [guide] is the section of the guide, or a whole link.
  */
 enum class UploadPreset(
     val label: String?,
@@ -42,14 +42,20 @@ enum class UploadPreset(
     SEAWEEDFS("SeaweedFS", UploadKind.S3, endpointPattern = "https://seaweedfs.example.org", region = UploadDraft.DEFAULT_REGION, guide = "seaweedfs"),
     GCS("Google Cloud Storage", UploadKind.S3, S3Flavor.GCS, region = "auto", guide = "google-cloud-storage"),
     AZURE("Azure Blob", UploadKind.AZURE_SAS, guide = "azure-blob-storage"),
+
+    /**
+     * The place Walkthru.Earth gives a Thing on source.coop. Every value follows from the Thing UUID
+     * ([hostedDraft]), so the owner types the key only. Its name is translated.
+     */
+    HOSTED(null, UploadKind.SOURCE_COOP, guide = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/hosting.md"),
     SOURCE_COOP("source.coop", UploadKind.SOURCE_COOP, guide = "sourcecoop"),
 
     /** Any other S3 compatible store. Every S3 value stays editable. Its name is translated. */
     CUSTOM(null, UploadKind.S3, endpointPattern = "https://s3.example.org", region = UploadDraft.DEFAULT_REGION, guide = "what-a-key-needs"),
     ;
 
-    /** The guide section, on the firmware repository's main branch. */
-    val guideUrl: String get() = "$GUIDE#$guide"
+    /** The guide section on the firmware repository's main branch, or the guide of [HOSTED]. */
+    val guideUrl: String get() = if ("://" in guide) guide else "$GUIDE#$guide"
 
     /** Whether the owner may change the style and the create only mode, which the preset otherwise fixes. */
     val editableStore: Boolean get() = this == CUSTOM
@@ -57,11 +63,15 @@ enum class UploadPreset(
     /**
      * The draft after picking this preset. A change of kind or S3 flavour starts a new target, every
      * value resets and the keys are entered again, as the board resets them. A change between two
-     * generic S3 presets keeps the bucket, prefix and host values and takes the store values.
+     * generic S3 presets keeps the bucket, prefix and host values and takes the store values. No value of
+     * [HOSTED] stays when the owner leaves it. Null for [HOSTED] while [thing] is not known.
      */
-    fun applyTo(current: UploadDraft?, stored: UploadTarget?): UploadDraft {
+    fun applyTo(current: UploadDraft?, stored: UploadTarget?, thing: String?): UploadDraft? {
+        val held = stored?.takeIf { of(it, thing) == this }?.let(UploadDraft::of)
+        if (this == HOSTED) return held ?: hostedDraft(thing)
         val base = UploadDraft(kind, flavor, region = region, style = style, createOnly = createOnly)
         if (current == null) return if (stored?.kind == kind && stored.flavor == flavor) (UploadDraft.of(stored) ?: base).withStore(this) else base
+        if (current.copy(createOnly = CreateOnly.AUTO) == hostedDraft(thing)) return held ?: base
         if (current.kind != kind || (kind == UploadKind.S3 && current.flavor != flavor)) return base
         return current.withStore(this).copy(endpoint = "")
     }
@@ -71,12 +81,43 @@ enum class UploadPreset(
     companion object {
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
-        /** The preset a stored target reads as, by kind, flavour and endpoint host. */
-        fun of(target: UploadTarget?): UploadPreset? {
+        private const val HOST_ACCOUNT = "walkthru-earth"
+        private val THING_UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+        /** The presets the owner may pick, without [HOSTED] while [thing] is not known. */
+        fun offered(thing: String?): List<UploadPreset> = entries.filter { it != HOSTED || hostedDraft(thing) != null }
+
+        /**
+         * The [HOSTED] target of [thing], the `INFO` Thing UUID, as `settingsOf` in `scripts/host-thing.mjs` of
+         * walkthru-earth/opensensor-registry lists it. Null when [thing] is not a UUID in lower case.
+         */
+        fun hostedDraft(thing: String?): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
+            UploadDraft(
+                UploadKind.SOURCE_COOP,
+                scAccount = HOST_ACCOUNT,
+                scProduct = id,
+                scServiceAccount = "$HOST_ACCOUNT--$id",
+                hostName = "Walkthru.Earth",
+                hostUrl = "https://walkthru.earth",
+                sourceUrl = "https://source.coop/$HOST_ACCOUNT/$id",
+            )
+        }
+
+        /**
+         * Whether [target] holds exactly the values of [hostedDraft]. Create only is not one of them, as the
+         * owner may turn it off after a test. An unread prefix is not an empty one.
+         */
+        private fun isHosted(target: UploadTarget, thing: String?): Boolean {
+            val hosted = hostedDraft(thing) ?: return false
+            return target.prefix != null && target.holds(hosted.copy(createOnly = target.createOnly ?: CreateOnly.AUTO))
+        }
+
+        /** The preset a stored target reads as, by kind, flavour and endpoint host, and by [thing] for [HOSTED]. */
+        fun of(target: UploadTarget?, thing: String?): UploadPreset? {
             target ?: return null
             return when (target.kind) {
                 UploadKind.AZURE_SAS -> AZURE
-                UploadKind.SOURCE_COOP -> SOURCE_COOP
+                UploadKind.SOURCE_COOP -> if (isHosted(target, thing)) HOSTED else SOURCE_COOP
                 UploadKind.S3 -> when (target.flavor) {
                     S3Flavor.AWS -> AWS
                     S3Flavor.GCS -> GCS
@@ -186,6 +227,8 @@ data class DeviceUploadState(
     val test: UploadTest? = null,
     /** The owner provider from the site, to tell a mirror from the first host. */
     val ownerProvider: String? = null,
+    /** The Thing UUID of `INFO`, which [UploadPreset.HOSTED] needs. Null until known. */
+    val thing: String? = null,
     /** The time the form's checks use, taken at refresh, open and Save. Shown ages tick on their own. */
     val nowEpochS: Long? = null,
     /**
@@ -222,10 +265,19 @@ data class DeviceUploadState(
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
     val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)
 
+    /**
+     * [stored] as the form's checks read it. A source.coop key belongs to one service account, so between
+     * [UploadPreset.HOSTED] and another product the stored key counts as not set and is entered again.
+     */
+    val storedForForm: UploadTarget? get() {
+        val moves = form?.preset?.kind == UploadKind.SOURCE_COOP && form.preset != UploadPreset.of(stored, thing)
+        return if (moves) stored?.copy(sourceCoop = stored.sourceCoop?.copy(keySet = false)) else stored
+    }
+
     /** Every problem of the form with the typed [secrets], the same check Save runs. */
     fun problems(secrets: UploadSecrets): Map<UploadField, UploadProblem> {
         val draft = form?.draft ?: return emptyMap()
-        return UploadRequests.problems(secrets.applyTo(draft), stored, ownerProvider, nowEpochS)
+        return UploadRequests.problems(secrets.applyTo(draft), storedForForm, ownerProvider, nowEpochS)
     }
 
     /** Whether the form starts a new target, so every key is entered again. */
@@ -241,7 +293,7 @@ data class DeviceUploadState(
     fun secretStored(field: UploadField): Boolean = !keysRenewed && when (field) {
         UploadField.KEY_ID -> stored?.s3?.keyIdSet == true
         UploadField.SECRET -> stored?.s3?.secretSet == true
-        UploadField.SC_KEY -> stored?.sourceCoop?.keySet == true
+        UploadField.SC_KEY -> storedForForm?.sourceCoop?.keySet == true
         UploadField.AZ_SAS -> stored?.azure?.sasSet == true
         else -> false
     }

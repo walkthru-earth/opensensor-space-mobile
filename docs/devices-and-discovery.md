@@ -661,7 +661,11 @@ goes alone, never in the request that drops the keys.
 refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
-scoped to one Thing prefix.
+scoped to one Thing prefix. The preset *Hosted by Walkthru.Earth* links to `docs/hosting.md` of
+walkthru-earth/opensensor-registry instead. It fills in the product that Walkthru.Earth makes for one Thing on
+source.coop, as `settingsOf` in that repository's `scripts/host-thing.mjs` lists it (`UploadPreset.hostedDraft`).
+A source.coop key belongs to one service account, so a change between this product and another one asks for the
+key again.
 
 ### Reading the feed on the phone
 

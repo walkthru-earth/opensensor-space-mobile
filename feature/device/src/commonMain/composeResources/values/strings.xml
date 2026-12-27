@@ -224,6 +224,9 @@
     <string name="upload_provider_choose">Choose a provider</string>
     <string name="upload_provider_custom">Other S3 storage</string>
     <string name="upload_provider_guide">How to make a key for this provider</string>
+    <string name="upload_provider_hosted">Hosted by Walkthru.Earth</string>
+    <string name="upload_hosted_guide">How to ask for a place and a key</string>
+    <string name="upload_hosted_note">You only enter the API key. The other values come from the Thing ID of this sensor.</string>
     <string name="upload_queued">Files waiting</string>
     <string name="upload_done">Files uploaded</string>
     <string name="upload_last_ok">Last upload</string>

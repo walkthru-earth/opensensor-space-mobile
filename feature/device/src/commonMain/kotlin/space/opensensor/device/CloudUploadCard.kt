@@ -70,6 +70,7 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.drawnValue
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
@@ -134,6 +135,8 @@ import space.opensensor.device.resources.upload_field_style
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
 import space.opensensor.device.resources.upload_gap_effect
+import space.opensensor.device.resources.upload_hosted_guide
+import space.opensensor.device.resources.upload_hosted_note
 import space.opensensor.device.resources.upload_key_advice
 import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
@@ -165,6 +168,7 @@ import space.opensensor.device.resources.upload_provider
 import space.opensensor.device.resources.upload_provider_choose
 import space.opensensor.device.resources.upload_provider_custom
 import space.opensensor.device.resources.upload_provider_guide
+import space.opensensor.device.resources.upload_provider_hosted
 import space.opensensor.device.resources.upload_queued
 import space.opensensor.device.resources.upload_read_failed
 import space.opensensor.device.resources.upload_result_draft_held
@@ -269,7 +273,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (upload.hasTarget) {
-            val preset = UploadPreset.of(stored)
+            val preset = UploadPreset.of(stored, upload.thing)
             StatLine(stringResource(Res.string.upload_provider), preset?.let { presetName(it) } ?: stored?.kindText ?: NO_VALUE)
             uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), drawnValue(it)) }
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
@@ -402,7 +406,8 @@ private fun uploadPlace(upload: DeviceUploadState): String? {
 }
 
 @Composable
-private fun presetName(preset: UploadPreset): String = preset.label ?: stringResource(Res.string.upload_provider_custom)
+private fun presetName(preset: UploadPreset): String =
+    preset.label ?: stringResource(if (preset == UploadPreset.HOSTED) Res.string.upload_provider_hosted else Res.string.upload_provider_custom)
 
 /** The steps of the test this screen started, each as the board reports it. */
 @Composable
@@ -531,16 +536,22 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
     BrandCard(tone = CardTone.SOFT, contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PresetPicker(form.preset, enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
+            PresetPicker(form.preset, UploadPreset.offered(upload.thing), enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
             val preset = form.preset
             val draft = form.draft
             if (preset == null || draft == null) {
                 TextButton(onClick = { onAction(DeviceConfigAction.UploadClose) }) { Text(stringResource(SharedRes.string.action_cancel)) }
                 return@Column
             }
-            TextButton(onClick = { runCatching { uriHandler.openUri(preset.guideUrl) } }) { Text(stringResource(Res.string.upload_provider_guide)) }
-            if (upload.startsFresh && upload.stored?.hasTarget == true) InfoNote(stringResource(Res.string.upload_fresh_note))
-            InfoNote(stringResource(Res.string.upload_key_advice))
+            // Its values follow from the Thing UUID, so they are shown and not typed.
+            val hosted = preset == UploadPreset.HOSTED
+            TextButton(onClick = { runCatching { uriHandler.openUri(preset.guideUrl) } }) { Text(stringResource(if (hosted) Res.string.upload_hosted_guide else Res.string.upload_provider_guide)) }
+            if (hosted) {
+                InfoNote(stringResource(Res.string.upload_hosted_note))
+            } else {
+                if (upload.startsFresh && upload.stored?.hasTarget == true) InfoNote(stringResource(Res.string.upload_fresh_note))
+                InfoNote(stringResource(Res.string.upload_key_advice))
+            }
 
             val problems = upload.problems(secrets)
             val fields = draft.fields
@@ -550,6 +561,10 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             @Composable
             fun text(field: UploadField, value: String, placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text) {
                 if (field !in fields) return
+                if (hosted) {
+                    FixedValue(field, value)
+                    return
+                }
                 UploadTextField(
                     field,
                     value,
@@ -686,7 +701,7 @@ private val HIDEABLE = setOf(
 )
 
 @Composable
-private fun PresetPicker(preset: UploadPreset?, enabled: Boolean, onPick: (UploadPreset) -> Unit) {
+private fun PresetPicker(preset: UploadPreset?, offered: List<UploadPreset>, enabled: Boolean, onPick: (UploadPreset) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         FitText(stringResource(Res.string.upload_provider), style = MaterialTheme.typography.labelSmall)
@@ -694,7 +709,7 @@ private fun PresetPicker(preset: UploadPreset?, enabled: Boolean, onPick: (Uploa
             FitText(preset?.let { presetName(it) } ?: stringResource(Res.string.upload_provider_choose))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            UploadPreset.entries.forEach { p ->
+            offered.forEach { p ->
                 DropdownMenuItem(text = { Text(presetName(p)) }, onClick = {
                     open = false
                     onPick(p)
@@ -722,6 +737,16 @@ private fun <T> ChoiceRow(label: StringResource, choices: List<Pair<T, StringRes
                 },
             )
         }
+    }
+}
+
+/** A value the owner does not type. It stands under its label at the full width, as an id or a link is long. */
+@Composable
+private fun FixedValue(field: UploadField, value: String) {
+    val shown = drawnValue(value.ifEmpty { NO_VALUE })
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        FitText(stringResource(fieldLabel(field)), style = MaterialTheme.typography.labelMedium)
+        Text(shown, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.readsPlain(shown))
     }
 }
 

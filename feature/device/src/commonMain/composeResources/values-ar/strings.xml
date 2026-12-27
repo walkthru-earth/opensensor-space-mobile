@@ -232,6 +232,9 @@
     <string name="upload_provider_choose">اختر مزوّدًا</string>
     <string name="upload_provider_custom">تخزين S3 آخر</string>
     <string name="upload_provider_guide">كيف تنشئ مفتاحًا لهذا المزوّد</string>
+    <string name="upload_provider_hosted">استضافة Walkthru.Earth</string>
+    <string name="upload_hosted_guide">إزاي تطلب مكان ومفتاح</string>
+    <string name="upload_hosted_note">اكتب مفتاح API بس. باقي القيم بتيجي لوحدها من معرّف Thing للمستشعر ده.</string>
     <string name="upload_queued">ملفات في الانتظار</string>
     <string name="upload_done">ملفات مرفوعة</string>
     <string name="upload_last_ok">آخر رفع</string>
