@@ -29,7 +29,7 @@ internal object Lz4Block {
     fun decompressInto(src: ByteArray, srcOffset: Int, srcLength: Int, dst: ByteArray, dstOffset: Int, dstLength: Int): Int {
         if (dstLength < 0) throw ParquetFormatException("LZ4 negative output size")
         val end = srcOffset + srcLength
-        if (srcOffset < 0 || srcLength < 0 || end > src.size) throw ParquetFormatException("LZ4 input window outside the buffer")
+        if (srcOffset < 0 || srcLength < 0 || srcLength > src.size - srcOffset) throw ParquetFormatException("LZ4 input window outside the buffer")
         if (dstOffset < 0 || dstOffset.toLong() + dstLength > dst.size) throw ParquetFormatException("LZ4 output window outside the buffer")
         val dstEnd = dstOffset + dstLength
         var op = dstOffset
@@ -38,14 +38,16 @@ internal object Lz4Block {
             if (i >= end) throw ParquetFormatException("LZ4 block truncated")
             return src[i].toInt() and 0xFF
         }
+
+        // No length may pass the output, so none can overflow either.
         fun readLength(base: Int): Int {
             var length = base
             if (base == 15) {
                 while (true) {
                     val b = byteAt(ip++)
+                    if (b > dstLength - length) throw ParquetFormatException("LZ4 length exceeds output")
                     length += b
                     if (b != 255) break
-                    if (length < 0) throw ParquetFormatException("LZ4 length overflow")
                 }
             }
             return length
@@ -53,7 +55,7 @@ internal object Lz4Block {
         while (ip < end) {
             val token = byteAt(ip++)
             val literalLength = readLength(token ushr 4)
-            if (ip + literalLength > end || op + literalLength > dstEnd) throw ParquetFormatException("LZ4 literals exceed bounds")
+            if (literalLength > end - ip || literalLength > dstEnd - op) throw ParquetFormatException("LZ4 literals exceed bounds")
             src.copyInto(dst, op, ip, ip + literalLength)
             ip += literalLength
             op += literalLength
@@ -61,8 +63,9 @@ internal object Lz4Block {
             val offset = byteAt(ip) or (byteAt(ip + 1) shl 8)
             ip += 2
             if (offset == 0 || offset > op - dstOffset) throw ParquetFormatException("LZ4 match offset $offset out of range at ${op - dstOffset}")
-            val matchLength = readLength(token and 0x0F) + 4
-            if (op + matchLength > dstEnd) throw ParquetFormatException("LZ4 match exceeds output")
+            val matchRest = readLength(token and 0x0F)
+            if (matchRest > dstEnd - op - 4) throw ParquetFormatException("LZ4 match exceeds output")
+            val matchLength = matchRest + 4
             var from = op - offset
             // Byte-by-byte on purpose: overlapping matches (offset < length) must replicate.
             repeat(matchLength) { dst[op++] = dst[from++] }

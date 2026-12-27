@@ -185,8 +185,8 @@ lists in whole because the phone holds no file of it.
 `thing_source` says where each Thing's data comes from, keyed by its UUID (#223). Its `kind` and
 `kind_version` name the `ThingKind` that records it, and `config_json` holds that kind's settings,
 never a PIN, a Wi-Fi password, a LAN token or a location. `known_device` stays the Bluetooth
-adapter row of a board, so forgetting a board keeps its source. Every listing records the board's
-source once through `ArchiveCollector`, behind the `ThingSources` port in `:core:sync`
+adapter row of a board, so forgetting a board keeps its source. Every listing over Bluetooth or
+Wi-Fi, or the first stored file of a link that reads whole files, records the board's source once through `ArchiveCollector`, behind the `ThingSources` port in `:core:sync`
 (`RoomThingSources`), and a failed write never stops the run. In code a collection, a keep alive
 lease and the iOS bridges name the Thing they reach by a `ThingId` (`:core:model`), a
 `BleAddress` for a board or a `PhoneInstall` for this phone's own install.

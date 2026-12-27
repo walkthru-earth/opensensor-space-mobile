@@ -117,6 +117,7 @@ private class GatedMetricBucketDao(private val dao: MetricBucketDao, private val
     override fun observeFirstDay(thing: String): Flow<Long?> = gate.whileOpen(dao.observeFirstDay(thing))
     override fun observeLastDay(thing: String): Flow<Long?> = gate.whileOpen(dao.observeLastDay(thing))
     override fun observeDayCount(thing: String): Flow<Int> = gate.whileOpen(dao.observeDayCount(thing))
+    override fun observeTooLargeDays(thing: String): Flow<Int> = gate.whileOpen(dao.observeTooLargeDays(thing))
     override fun observeAllDays(metricId: String): Flow<List<MetricBucket>> = gate.whileOpen(dao.observeAllDays(metricId))
     override suspend fun deleteBetween(thing: String, fromS: Long, toS: Long) = gate.write { dao.deleteBetween(thing, fromS, toS) }
     override suspend fun insertAll(rows: List<MetricBucket>) = gate.write { dao.insertAll(rows) }

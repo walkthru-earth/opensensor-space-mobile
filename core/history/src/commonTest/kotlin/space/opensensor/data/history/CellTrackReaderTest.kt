@@ -187,7 +187,55 @@ class CellTrackReaderTest {
         assertEquals(1, opened.size)
     }
 
+    /** One file with rows at [seconds] and its record, which states [rows]. */
+    private suspend fun putAt(store: Store, index: Index, name: String, cell: Long, seconds: List<Long>, rows: Long = seconds.size.toLong()) {
+        val sink = MemorySink()
+        val columns = listOf(
+            ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS),
+            ParquetWriter.Column(CellTrackReader.CELL, ParquetType.INT64),
+            ParquetWriter.Column(CellTrackReader.SOURCE, ParquetType.INT32),
+        )
+        ParquetWriter(sink, columns, ParquetCodec.UNCOMPRESSED).apply {
+            val n = seconds.size
+            begin()
+            rowGroup(listOf(ColumnValues.Int64(LongArray(n) { seconds[it] * 1_000_000L }, null), ColumnValues.Int64(LongArray(n) { cell }, null), ColumnValues.Int32(IntArray(n) { LocationSource.GNSS.wire }, null)))
+            finish()
+        }
+        put(store, index, name, sink.toByteArray(), seconds.first(), seconds.size)
+        val record = index.rows.value.first { it.name == name }
+        index.put(record.copy(lastUtcNs = seconds.last() * NS_PER_S, rows = rows))
+    }
+
+    @Test
+    fun aDayWithTooManyRowsIsLeftOutWhateverTheWindowAndItsNeighbourStays() = runTest {
+        val store = Store()
+        val index = Index()
+        val day = startS / DAY_S * DAY_S
+        // The rows that make the day too large lie before the window.
+        putAt(store, index, "early.parquet", home, listOf(day + 60), rows = DayLimits.MAX_ROWS)
+        putAt(store, index, "late.parquet", home, listOf(day + 80_000))
+        putAt(store, index, "midnight.parquet", away, listOf(day + DAY_S - 5, day + DAY_S + 5))
+        val reader = CellTrackReader(store, index)
+        val track = reader.read(thing, (day + 70_000) * NS_PER_S, (day + DAY_S + 100) * NS_PER_S)
+        assertEquals(listOf(away), track.cells)
+        assertEquals(1, track.spans.sumOf { it.rows })
+        assertTrue(reader.read(thing, (day + 70_000) * NS_PER_S, (day + DAY_S) * NS_PER_S).spans.isEmpty())
+        // Any window that fits a Long.
+        assertEquals(1, reader.read(thing, Long.MIN_VALUE, Long.MAX_VALUE).spans.sumOf { it.rows })
+    }
+
+    @Test
+    fun aFileThatIsTooLongGivesOnlyTheRowsOfItsTwoEnds() = runTest {
+        val store = Store()
+        val index = Index()
+        putAt(store, index, "long.parquet", home, listOf(startS, startS + DAY_S, startS + 32 * DAY_S))
+        val reader = CellTrackReader(store, index)
+        suspend fun rows(day: Long) = reader.read(thing, (startS + day * DAY_S) * NS_PER_S, (startS + day * DAY_S + 1) * NS_PER_S).spans.sumOf { it.rows }
+        assertEquals(listOf(1, 0, 1), listOf(rows(0), rows(1), rows(32)))
+    }
+
     private companion object {
         const val NS_PER_S = 1_000_000_000L
+        const val DAY_S = 86_400L
     }
 }

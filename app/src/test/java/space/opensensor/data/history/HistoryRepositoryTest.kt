@@ -225,6 +225,7 @@ class HistoryRepositoryTest {
         override fun observeFirstDay(thing: String): Flow<Long?> = flowOf(null)
         override fun observeLastDay(thing: String): Flow<Long?> = flowOf(null)
         override fun observeDayCount(thing: String): Flow<Int> = flowOf(0)
+        override fun observeTooLargeDays(thing: String): Flow<Int> = flowOf(0)
         override fun observeAllDays(metricId: String): Flow<List<MetricBucket>> = flowOf(rows.filter { it.resolution == 86_400L && it.metricId == metricId })
         override suspend fun deleteBetween(thing: String, fromS: Long, toS: Long) { rows.removeAll { it.startEpochS >= fromS && it.startEpochS < toS } }
         override suspend fun insertAll(rows: List<MetricBucket>) { this.rows += rows }

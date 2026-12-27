@@ -60,6 +60,11 @@ class ParquetFeedReader(
         val timeColumn = if (updatedLeaf != null) UPDATED_COLUMN else DATE_COLUMN
         val statNames = properties.associate { p -> p.id to STATS.map { s -> "${p.id}__$s" } }
         val columns = listOf(h3Leaf.name, "devices", timeColumn) + statNames.values.flatten()
+        // Told from the schema, since the scan makes room for a column before it reads it.
+        for (name in columns) {
+            val leaf = meta.leaf(name) ?: continue
+            if (leaf.type !in NUMERIC) throw IllegalStateException("$name is ${leaf.type}, not a number, in $source")
+        }
         val batch = file.scan(ScanRequest(columns, filterColumn = H3_COLUMN, filterRanges = ranges ?: listOf(Long.MIN_VALUE..Long.MAX_VALUE)))
         val h3 = batch[H3_COLUMN] as? PrimitiveColumn.I64 ?: throw IllegalStateException("h3_index is not INT64 in $source")
         val devices = batch["devices"]!!
@@ -112,6 +117,7 @@ class ParquetFeedReader(
         const val UPDATED_COLUMN = "updated"
         const val DATE_COLUMN = "date"
         const val DAY_MS = 86_400_000L
+        val NUMERIC = setOf(ParquetType.INT32, ParquetType.INT64, ParquetType.FLOAT, ParquetType.DOUBLE)
         val STATS = listOf("n", "mean", "min", "max")
     }
 }

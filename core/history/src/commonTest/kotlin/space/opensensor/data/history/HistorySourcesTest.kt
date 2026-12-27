@@ -437,6 +437,15 @@ class HistorySourcesTest {
     }
 
     @Test
+    fun aDayWithTooManyRowsIsNotReadForTheChart() = runTest {
+        val (store, index) = archive("thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
+        index.put(index.observeThing(thing).first().single().copy(rows = DayLimits.MAX_ROWS + 1))
+        val refused = day(store, index, AirMetrics.PM25)
+        assertTrue(refused.isEmpty)
+        assertEquals(1, refused.unreadableSources)
+    }
+
+    @Test
     fun aFileThatFailsToCloseLeavesNoRowsBehind() = runTest {
         val (store, index) = archive("thing=$thing/year=2026/month=09/day=17/data_0930.parquet")
         store.closeFailure = IllegalStateException("close failed")

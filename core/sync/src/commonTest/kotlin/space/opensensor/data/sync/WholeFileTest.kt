@@ -128,6 +128,19 @@ class WholeFileTest {
     }
 
     @Test
+    fun aThingHasASourceOnlyWithItsFirstFile() = runTest {
+        val sources = ArrayList<String>()
+        val collector = ArchiveCollector(store, index, engine(), FakeStorageBudget(), testTimeSource, recordSource = { sources += it })
+        val listed = listOf(Frame.File(bytes.size.toLong(), name), Frame.File(bytes.size.toLong(), "thing=t/data_1015.parquet"))
+        collector.collectWhole("t", "import", listed) { _, _ -> WholeRead.Refused("not a file of this sensor") }
+        assertEquals(emptyList(), sources)
+        collector.collectWhole("t", "import", listed) { _, _ -> whole }
+        assertEquals(listOf("t"), sources, "once for both files")
+        collector.collectWhole("t", "usb", listed) { _, _ -> error("nothing to read") }
+        assertEquals(listOf("t", "t"), sources, "a run with nothing new still notes it, as a radio link does")
+    }
+
+    @Test
     fun aStorageFailureChecksRoomByTheSameRuleAsThePlan() = runTest {
         val names = listOf("thing=t/data_1000.parquet", "thing=t/data_1015.parquet")
         val listed = names.map { Frame.File(bytes.size.toLong(), it) }

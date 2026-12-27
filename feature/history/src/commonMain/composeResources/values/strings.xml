@@ -29,6 +29,10 @@
         <item quantity="one">%1$d copy belongs to another sensor</item>
         <item quantity="other">%1$d copies belong to another sensor</item>
     </plurals>
+    <plurals name="history_too_large_days">
+        <item quantity="one">%1$d day has too many readings to process. Its files stay in Files.</item>
+        <item quantity="other">%1$d days have too many readings to process. Their files stay in Files.</item>
+    </plurals>
     <plurals name="history_untimed_files">
         <item quantity="one">%1$d file has no time</item>
         <item quantity="other">%1$d files have no time</item>

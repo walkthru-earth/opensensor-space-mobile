@@ -22,8 +22,13 @@ class RoomHistoryTiers(private val bucketDao: MetricBucketDao) : HistoryTiers {
         }
 
     override fun observeDays(thing: String): Flow<DaySpan> =
-        combine(bucketDao.observeDayCount(thing), bucketDao.observeFirstDay(thing), bucketDao.observeLastDay(thing)) { n, first, last ->
-            DaySpan(n, first, last)
+        combine(
+            bucketDao.observeDayCount(thing),
+            bucketDao.observeFirstDay(thing),
+            bucketDao.observeLastDay(thing),
+            bucketDao.observeTooLargeDays(thing),
+        ) { n, first, last, tooLarge ->
+            DaySpan(n, first, last, tooLarge)
         }.distinctUntilChanged()
 
     /** The ids of [MetricCatalog.shared] with valid day rows of [thing], read again as the catalog grows. */

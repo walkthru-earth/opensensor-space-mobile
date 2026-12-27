@@ -1,8 +1,10 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import space.opensensor.archive.ArchiveRecord
@@ -10,7 +12,9 @@ import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
+import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetSink
+import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.RowCheck
@@ -223,6 +227,45 @@ class DailyParquetMemoryTest {
         assertEquals(96 * rowsPerFile, flags.size)
         assertTrue("every row was read by the check", (0 until flags.size).none { flags.isNull(it) })
         assertTrue("before ${old.peakBytes}, checked ${checked.peakBytes}", checked.peakBytes * 2 < old.peakBytes)
+    }
+
+    /** The most rows an hour takes with every column of the board, which is the most memory a day may ask for. */
+    @Test
+    fun theLargestDayThatIsStillBuiltStaysNearItsLimit() = runTest(timeout = 5.minutes) {
+        val epochDay = 20_000L
+        suspend fun peak(rowsPerFile: Int): Long? = try {
+            measure(day(epochDay, rowsPerFile), epochDay, streaming = true, probed = true, checks = RowChecks.INSTALLED).peakBytes
+        } catch (e: DayTooLargeException) {
+            null
+        }
+        var largest = 900
+        var bytes = checkNotNull(peak(largest))
+        for (rows in listOf(1_800, 2_700, 3_600, 4_500, 5_200)) bytes = peak(rows)?.also { largest = rows } ?: break
+        println("DailyParquetMemoryTest largest day, 96 files × $largest rows: peak ${bytes / 1024} KiB")
+        assertTrue("$largest", largest > 900)
+        assertTrue("$bytes", bytes < 3 * DayLimits.MAX_HOUR_BYTES)
+    }
+
+    /** A crafted day at the limits of the rows and of an hour, 23 hours of bare rows and one with many columns. */
+    @Test
+    fun aCraftedDayAtTheLimitsStaysNearThem() = runTest(timeout = 5.minutes) {
+        val epochDay = 20_000L
+        val time = ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS)
+        fun file(hour: Int, rows: Int, columns: Int): Pair<ArchiveRecord, ByteArray> {
+            val sink = MemorySink()
+            val writer = ParquetWriter(sink, listOf(time) + List(columns) { ParquetWriter.Column("c$it", ParquetType.FLOAT) }, keyValueMetadata = coreS3Footer())
+            val one = ColumnValues.Float32(FloatArray(rows), null)
+            writer.begin()
+            writer.rowGroup(listOf(ColumnValues.Int64(LongArray(rows) { (epochDay * 86_400L + hour * 3_600L + it % 3_600) * 1_000_000L }, null)) + List(columns) { one })
+            writer.finish()
+            val bytes = sink.toByteArray()
+            return ArchiveRecord("thing-a", "memory/$hour.parquet", bytes.size.toLong(), hour.toLong(), "sha-$hour", 1, "fixture", indexedAtEpochMs = 1, rows = rows.toLong()) to bytes
+        }
+        suspend fun peak(wideRows: Int): Long = measure(List(23) { file(it, 21_000, 0) } + file(23, wideRows, 280), epochDay, streaming = true, probed = true).peakBytes
+        val bytes = peak(11_000)
+        println("DailyParquetMemoryTest crafted day at the limits: peak ${bytes / 1024} KiB")
+        assertTrue("$bytes", bytes < 3 * DayLimits.MAX_HOUR_BYTES)
+        assertThrows(DayTooLargeException::class.java) { runBlocking { peak(13_000) } }
     }
 
     @Test

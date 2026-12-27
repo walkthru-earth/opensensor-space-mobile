@@ -133,6 +133,7 @@ import space.opensensor.history.resources.history_tap_day
 import space.opensensor.history.resources.history_thing_chip
 import space.opensensor.history.resources.history_title
 import space.opensensor.history.resources.history_today
+import space.opensensor.history.resources.history_too_large_days
 import space.opensensor.history.resources.history_untimed
 import space.opensensor.history.resources.history_untimed_files
 import space.opensensor.history.resources.history_waiting_index
@@ -338,6 +339,8 @@ internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
         if (unreadable > 0) StatLine(stringResource(Res.string.history_read_failed), unreadable.toString())
         if (files.estimated > 0) StatLine(stringResource(Res.string.history_estimated), files.estimated.toString())
         if (files.otherThing > 0) InfoNote(pluralStringResource(Res.plurals.history_other_thing, files.otherThing, files.otherThing))
+        val tooLarge = state.days.tooLarge
+        if (tooLarge > 0) InfoNote(pluralStringResource(Res.plurals.history_too_large_days, tooLarge, tooLarge))
         if (files.untimed > 0) InfoNote(pluralStringResource(Res.plurals.history_untimed_files, files.untimed, files.untimed))
     }
 }

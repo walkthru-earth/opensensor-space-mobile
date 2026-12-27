@@ -104,6 +104,7 @@ core/storage/     storage classes, atomic files, budget, retention
 core/archive/     archive layout, verifier, ArchiveStore and ArchiveIndex ports
 core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, clock and token policy
 core/usb/         read only client for files over a sensor's USB serial console, no platform port yet
+core/imports/     takes the phone's zip or single recordings a person chooses into the archive, no screen yet
 core/history/     metrics from board templates, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
 core/database/    the Room KMP database
