@@ -18,7 +18,8 @@ enum class IosSpaceUse(internal val key: NSURLResourceKey) {
 
     /**
      * Data the person "is likely to want but does not expect to be present", and that is "non-essential
-     * and replaceable" (Apple's documentation of the key), such as a cache.
+     * and replaceable" (Apple's documentation of the key), such as a cache. It can be far below the plain
+     * free space. An iPhone 16 Pro gave 1.33 GB here on 2026-12-27, with 7.13 GB plain and 10.46 GB important.
      */
     OPPORTUNISTIC(NSURLVolumeAvailableCapacityForOpportunisticUsageKey),
 }
