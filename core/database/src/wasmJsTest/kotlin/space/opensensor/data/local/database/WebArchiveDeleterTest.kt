@@ -43,7 +43,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Deletions over the real files and the real database of Chrome. A tab that is cut short here loses a worker in the middle of
@@ -181,7 +181,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun oneSensorGoesAndTheOtherStaysByteForByte() = runTest(timeout = 2.minutes) {
+    fun oneSensorGoesAndTheOtherStaysByteForByte() = runTest(timeout = LIMIT) {
         val tab = full()
         tab.assertHolds(GONE)
         val before = tab.stored(STAYS) to tab.rows(STAYS)
@@ -195,7 +195,7 @@ class WebArchiveDeleterTest {
 
     /** Rows that were written anew many times leave older copies in the file, which no later statement would reach. */
     @Test
-    fun noByteOfADeletedSensorIsLeftInTheFilesOfTheDatabase() = runTest(timeout = 2.minutes) {
+    fun noByteOfADeletedSensorIsLeftInTheFilesOfTheDatabase() = runTest(timeout = LIMIT) {
         val tab = full()
         val rows = tab.database.daos.metricBuckets
         for (round in 1..3) {
@@ -210,7 +210,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun everythingGoesAndThePageGoesOnWithoutAReload() = runTest(timeout = 2.minutes) {
+    fun everythingGoesAndThePageGoesOnWithoutAReload() = runTest(timeout = LIMIT) {
         val tab = full()
         val seen = Channel<Int>(Channel.UNLIMITED)
         val list = launch { tab.deleter.index.observeAll().collect { seen.send(it.size) } }
@@ -229,7 +229,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun theSameFileCanBeAddedAgain() = runTest(timeout = 3.minutes) {
+    fun theSameFileCanBeAddedAgain() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {
             val tab = full()
             // A file the person once removed is refused, and the deletion takes that note too.
@@ -247,10 +247,11 @@ class WebArchiveDeleterTest {
 
     /**
      * Runs [delete] cut short at its first step, then at its second, until it runs through. Each time another tab goes on. The
-     * first [whileWhole] cuts come before it is noted, so nothing may be missing after them.
+     * first [whileWhole] cuts come before it is noted, so nothing may be missing after them. Where there are too many steps for the
+     * time of one test, each of [parts] tests takes every so many of them, from [first] on.
      */
-    private suspend fun cutEverywhere(whileWhole: Int, of: suspend (cut: Int) -> Tab, delete: suspend (Tab) -> DeleteResult, check: suspend (Tab, String) -> Unit): Int {
-        var cut = 1
+    private suspend fun cutEverywhere(whileWhole: Int, of: suspend (cut: Int) -> Tab, delete: suspend (Tab) -> DeleteResult, check: suspend (Tab, String) -> Unit, first: Int = 1, parts: Int = 1): Int {
+        var cut = first
         while (true) {
             full().die()
             val tab = of(cut).whenOpen()
@@ -264,7 +265,7 @@ class WebArchiveDeleterTest {
             if (cut <= whileWhole) for (thing in listOf(GONE, STAYS)) next.assertHolds(thing) else check(next, message)
             next.die()
             if (result == DeleteResult.DONE) return cut - 1
-            cut++
+            cut += parts
         }
     }
 
@@ -285,28 +286,44 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun aSensorIsGoneAfterACutAtAnyStepOfTheFiles() = runTest(timeout = 5.minutes) {
+    fun aSensorIsGoneAfterACutAtAnyStepOfTheFiles() = runTest(timeout = LIMIT) {
         cutEverywhere(1, cutFiles, { it.deleter.deleteThing(GONE) }, sensorIsGone).let { cuts -> assertTrue(cuts >= 5, "$cuts cuts") }
     }
 
-    @Test
-    fun aSensorIsGoneAfterACutAtAnyStepOfTheDatabase() = runTest(timeout = 5.minutes) {
-        cutEverywhere(0, cutDatabase, { it.deleter.deleteThing(GONE) }, sensorIsGone).let { cuts -> assertTrue(cuts >= 20, "$cuts cuts") }
+    private suspend fun cutSensor(first: Int) {
+        cutEverywhere(0, cutDatabase, { it.deleter.deleteThing(GONE) }, sensorIsGone, first, parts = 2).let { cuts -> assertTrue(cuts >= 20, "$cuts cuts") }
     }
 
     @Test
-    fun everythingIsGoneAfterACutAtAnyStepOfTheFiles() = runTest(timeout = 5.minutes) {
+    fun aSensorIsGoneAfterACutAtAnyStepOfTheDatabase1Of2() = runTest(timeout = LIMIT) { cutSensor(first = 1) }
+
+    @Test
+    fun aSensorIsGoneAfterACutAtAnyStepOfTheDatabase2Of2() = runTest(timeout = LIMIT) { cutSensor(first = 2) }
+
+    @Test
+    fun everythingIsGoneAfterACutAtAnyStepOfTheFiles() = runTest(timeout = LIMIT) {
         cutEverywhere(1, cutFiles, { it.deleter.deleteEverything() }, allIsGone).let { cuts -> assertTrue(cuts >= 5, "$cuts cuts") }
     }
 
-    @Test
-    fun everythingIsGoneAfterACutAtAnyStepOfTheDatabase() = runTest(timeout = 5.minutes) {
-        cutEverywhere(0, cutDatabase, { it.deleter.deleteEverything() }, allIsGone).let { cuts -> assertTrue(cuts >= 5, "$cuts cuts") }
+    private suspend fun cutEverything(first: Int) {
+        cutEverywhere(0, cutDatabase, { it.deleter.deleteEverything() }, allIsGone, first, parts = 4).let { cuts -> assertTrue(cuts >= 5, "$cuts cuts") }
     }
+
+    @Test
+    fun everythingIsGoneAfterACutAtAnyStepOfTheDatabase1Of4() = runTest(timeout = LIMIT) { cutEverything(first = 1) }
+
+    @Test
+    fun everythingIsGoneAfterACutAtAnyStepOfTheDatabase2Of4() = runTest(timeout = LIMIT) { cutEverything(first = 2) }
+
+    @Test
+    fun everythingIsGoneAfterACutAtAnyStepOfTheDatabase3Of4() = runTest(timeout = LIMIT) { cutEverything(first = 3) }
+
+    @Test
+    fun everythingIsGoneAfterACutAtAnyStepOfTheDatabase4Of4() = runTest(timeout = LIMIT) { cutEverything(first = 4) }
 
     /** Every page of the file is written anew then, the ones of the other sensor too. */
     @Test
-    fun aCutInTheMiddleOfVacuumLosesNoRowOfTheOtherSensor() = runTest(timeout = 5.minutes) {
+    fun aCutInTheMiddleOfVacuumLosesNoRowOfTheOtherSensor() = runTest(timeout = LIMIT) {
         var cuts = 0
         for (ms in listOf(0, 2, 5, 10, 20, 40, 80)) {
             full().apply {
@@ -330,7 +347,7 @@ class WebArchiveDeleterTest {
 
     /** The first tab began, another one finished it and got new recordings. They are not part of that deletion. */
     @Test
-    fun aDeletionThatAnotherTabFinishedTakesNothingNew() = runTest(timeout = 2.minutes) {
+    fun aDeletionThatAnotherTabFinishedTakesNothingNew() = runTest(timeout = LIMIT) {
         full().die()
         val first = cutFiles(2).whenOpen()
         assertEquals(DeleteResult.UNFINISHED, first.deleter.deleteEverything())
@@ -343,7 +360,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun theSamePageFinishesByItsNextWrite() = runTest(timeout = 2.minutes) {
+    fun theSamePageFinishesByItsNextWrite() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {
             full().die()
             val tab = cutFiles(3).whenOpen()
@@ -356,7 +373,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun aSecondTabGetsNothingDuringADeletion() = runTest(timeout = 2.minutes) {
+    fun aSecondTabGetsNothingDuringADeletion() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {
             val first = full()
             val second = tab()
@@ -389,7 +406,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun aDeletionDuringAnImportIsRefusedAndAnImportWaitsForADeletion() = runTest(timeout = 2.minutes) {
+    fun aDeletionDuringAnImportIsRefusedAndAnImportWaitsForADeletion() = runTest(timeout = LIMIT) {
         val tab = full()
         val goOn = CompletableDeferred<Unit>()
         val runs = CompletableDeferred<Unit>()
@@ -418,7 +435,7 @@ class WebArchiveDeleterTest {
 
     /** A list that asks at the wrong moment would open the database again, before its folder is gone or while the new one is made. */
     @Test
-    fun aPageThatReadsAllTheTimeDisturbsNoDeletion() = runTest(timeout = 2.minutes) {
+    fun aPageThatReadsAllTheTimeDisturbsNoDeletion() = runTest(timeout = LIMIT) {
         val tab = full()
         var reading = true
         val seen = HashSet<String>()
@@ -444,7 +461,7 @@ class WebArchiveDeleterTest {
 
     /** Chrome refuses to remove a folder with an open file, and frees the files of an ended worker late. */
     @Test
-    fun aFileThatIsFreedLateIsWaitedFor() = runTest(timeout = 2.minutes) {
+    fun aFileThatIsFreedLateIsWaitedFor() = runTest(timeout = LIMIT) {
         val tab = full()
         for (path in listOf("opensensor/archive/$GONE/held", "opensensor-db/held")) {
             holdFile(path, 700).await<JsAny?>()
@@ -455,7 +472,7 @@ class WebArchiveDeleterTest {
 
     /** Averages it still has in memory would come back after the deletion. */
     @Test
-    fun aDeletionWaitsForAPassOfHistory() = runTest(timeout = 2.minutes) {
+    fun aDeletionWaitsForAPassOfHistory() = runTest(timeout = LIMIT) {
         val tab = full()
         for (delete in listOf(suspend { tab.deleter.deleteThing(GONE) }, suspend { tab.deleter.deleteEverything() })) {
             val goOn = CompletableDeferred<Unit>()
@@ -473,7 +490,7 @@ class WebArchiveDeleterTest {
 
     /** So a page that forgets [WebArchiveDeleter.whileWriting] adds nothing at all, which its first import shows. */
     @Test
-    fun aWriteThatGoesAroundIsRefused() = runTest(timeout = 2.minutes) {
+    fun aWriteThatGoesAroundIsRefused() = runTest(timeout = LIMIT) {
         val tab = full()
         val key = ArchiveKey(GONE, OTHER_NAME)
         val record = ArchiveRecord(GONE, OTHER_NAME, 1, 1, "a", 1, "s")
@@ -488,7 +505,7 @@ class WebArchiveDeleterTest {
 
     /** Chrome then makes no file, not even an empty one, and refuses each write that needs more room. */
     @Test
-    fun aFullStorageCanBeEmptied() = runTest(timeout = 2.minutes) {
+    fun aFullStorageCanBeEmptied() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {
             full().die()
             val tab = tab(fullWorker(webFixtureBytes("opfs-worker.js").decodeToString())).whenOpen()
@@ -504,7 +521,7 @@ class WebArchiveDeleterTest {
      * tab goes by them.
      */
     @Test
-    fun theAnswerIsTrueWhenTheNoteOfADeletionCannotBeStored() = runTest(timeout = 9.minutes) {
+    fun theAnswerIsTrueWhenTheNoteOfADeletionCannotBeStored() = runTest(timeout = LIMIT) {
         val source = webFixtureBytes("opfs-worker.js").decodeToString()
         for (all in listOf(false, true)) {
             val results = HashSet<DeleteResult>()
@@ -541,7 +558,7 @@ class WebArchiveDeleterTest {
 
     /** A second try that cannot be noted is no reason to say that nothing changed. */
     @Test
-    fun aDeletionThatBeganIsNeverSaidToHaveFailed() = runTest(timeout = 2.minutes) {
+    fun aDeletionThatBeganIsNeverSaidToHaveFailed() = runTest(timeout = LIMIT) {
         full().die()
         val first = cutFiles(3).whenOpen()
         assertEquals(DeleteResult.UNFINISHED, first.deleter.deleteThing(GONE))
@@ -556,7 +573,7 @@ class WebArchiveDeleterTest {
 
     /** Written halfway, a name can be the one of another sensor. */
     @Test
-    fun aNoteWrittenHalfwayNamesNoOtherSensor() = runTest(timeout = 5.minutes) {
+    fun aNoteWrittenHalfwayNamesNoOtherSensor() = runTest(timeout = LIMIT) {
         val source = webFixtureBytes("opfs-worker.js").decodeToString()
         full().die()
         val seen = HashSet<List<String>>()
@@ -575,7 +592,7 @@ class WebArchiveDeleterTest {
 
     /** Whichever part of the note is lost later, what was added after the deletion stays. */
     @Test
-    fun aDeletionThatEndedNeverCountsAgain() = runTest(timeout = 2.minutes) {
+    fun aDeletionThatEndedNeverCountsAgain() = runTest(timeout = LIMIT) {
         for (slot in 0..1) {
             val tab = full()
             assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE))
@@ -591,7 +608,7 @@ class WebArchiveDeleterTest {
 
     /** With too little room for `VACUUM` the sensor is gone for the app and everything else goes on. */
     @Test
-    fun littleRoomLeavesTracesAndStopsNoImport() = runTest(timeout = 5.minutes) {
+    fun littleRoomLeavesTracesAndStopsNoImport() = runTest(timeout = LIMIT) {
         val results = ArrayList<DeleteResult>()
         for (room in listOf(0, 200_000, 800_000, 1_000_000, 100_000_000)) {
             full().apply {
@@ -624,7 +641,7 @@ class WebArchiveDeleterTest {
 
     /** The next deletion writes the file anew too, and so ends what the first one left. */
     @Test
-    fun theNextDeletionClearsTheTraces() = runTest(timeout = 2.minutes) {
+    fun theNextDeletionClearsTheTraces() = runTest(timeout = LIMIT) {
         full().apply {
             fillMany(STAYS, 20_000)
             die()
@@ -640,7 +657,7 @@ class WebArchiveDeleterTest {
 
     /** A phone may end the page for the memory of `VACUUM`. That must not keep the name, and not come back at every start. */
     @Test
-    fun aPageThatAlwaysEndsInVacuumIsLeftAloneAfterThreeTries() = runTest(timeout = 3.minutes) {
+    fun aPageThatAlwaysEndsInVacuumIsLeftAloneAfterThreeTries() = runTest(timeout = LIMIT) {
         full().die()
         var tries = 0
         suspend fun phone() = tab {
@@ -676,7 +693,7 @@ class WebArchiveDeleterTest {
 
     /** The start of a page ends a deletion that was cut short, but leaves the long step for later. */
     @Test
-    fun theStartOfAPageWritesNoDatabaseAnew() = runTest(timeout = 2.minutes) {
+    fun theStartOfAPageWritesNoDatabaseAnew() = runTest(timeout = LIMIT) {
         full().die()
         cutFiles(3).whenOpen().run {
             assertEquals(DeleteResult.UNFINISHED, deleter.deleteThing(GONE))
@@ -695,7 +712,7 @@ class WebArchiveDeleterTest {
 
     /** An earlier deletion may be noted there, so "nothing goes later" would be wrong. */
     @Test
-    fun filesThatDoNotOpenSayNothingAboutAnEarlierDeletion() = runTest(timeout = 2.minutes) {
+    fun filesThatDoNotOpenSayNothingAboutAnEarlierDeletion() = runTest(timeout = LIMIT) {
         full().die()
         cutFiles(3).whenOpen().run {
             assertEquals(DeleteResult.UNFINISHED, deleter.deleteThing(GONE))
@@ -713,7 +730,7 @@ class WebArchiveDeleterTest {
 
     /** Two bytes that make one letter must not move the second slot. The open would miss that everything has to go. */
     @Test
-    fun aDamagedSlotLeavesTheOtherOneReadable() = runTest(timeout = 2.minutes) {
+    fun aDamagedSlotLeavesTheOtherOneReadable() = runTest(timeout = LIMIT) {
         full().run {
             // An ended deletion, so that the next note goes to the second slot.
             assertTrue(files.removeFolders("one", "no/such/folder"))
@@ -732,7 +749,7 @@ class WebArchiveDeleterTest {
     }
 
     @Test
-    fun aDatabaseThatDoesNotOpenKeepsTheFilesOfASensorButNotEverything() = runTest(timeout = 2.minutes) {
+    fun aDatabaseThatDoesNotOpenKeepsTheFilesOfASensorButNotEverything() = runTest(timeout = LIMIT) {
         full().die()
         var broken = true
         val tab = tab { if (broken) missingWorker() else startWorker() }
@@ -750,6 +767,9 @@ class WebArchiveDeleterTest {
 
     private companion object {
         const val WORKER = "/fixtures/opfs-worker.js"
+
+        /** Below the 120 seconds of `tools/web-test`. A test that Mocha gives up runs on and takes the lock from the next one. */
+        val LIMIT = 110.seconds
         const val DERIVED = "/derived/v1"
         const val GONE = "53315f5f-cb85-4d8d-b623-d56266084189"
         const val OTHER = "never-seen"
