@@ -6,6 +6,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import space.opensensor.designsystem.LocalDarkTheme
 import space.opensensor.map.resources.Res
 import space.opensensor.publicfeed.SequentialRamp
@@ -23,10 +25,16 @@ object MapStyles {
 
     /**
      * The style to draw. With [networkAllowed] off it is [paper] and [basemap] is never called, so
-     * no style or tile URL is read. On it is the basemap, or [paper] when that fails.
+     * no style or tile URL is read. On it is the basemap, or [paper] when that fails. A cancelled read gives
+     * no style, since the one that replaces it still loads.
      */
-    suspend fun choose(networkAllowed: Boolean, paper: () -> String, basemap: suspend () -> String): String =
-        if (networkAllowed) catchingNonCancel { basemap() }.getOrNull() ?: paper() else paper()
+    suspend fun choose(networkAllowed: Boolean, paper: () -> String, basemap: suspend () -> String): String {
+        if (!networkAllowed) return paper()
+        val style = catchingNonCancel { basemap() }.getOrNull()
+        // In a browser Compose reports a cancelled read as a missing file.
+        currentCoroutineContext().ensureActive()
+        return style ?: paper()
+    }
 
     /** A style with no network sources, one background of [color]. */
     fun paper(color: Color): String =
