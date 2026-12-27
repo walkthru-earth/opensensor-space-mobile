@@ -63,12 +63,14 @@ if (iosBuildsEnabled) {
                 val outDir = out.get().asFile
                 val src = h3Source.asFile
                 doFirst { outDir.mkdirs() }
+                // libtool writes the time of each object file into the library. With dates of zero the same
+                // sources give the same bytes, so the modules above this one can come from the build cache.
                 commandLine(
                     "sh",
                     "-c",
                     "set -e; for f in \"$src\"/lib/*.c; do " +
                         "xcrun --sdk $sdk clang -c -O2 -fPIC -target $triple -DH3_HAVE_VLA -I \"$src/include\" \"\$f\" -o \"$outDir/\$(basename \"\$f\" .c).o\"; " +
-                        "done; rm -f \"$outDir/libh3.a\"; xcrun libtool -static -o \"$outDir/libh3.a\" \"$outDir\"/*.o",
+                        "done; rm -f \"$outDir/libh3.a\"; ZERO_AR_DATE=1 xcrun libtool -static -o \"$outDir/libh3.a\" \"$outDir\"/*.o",
                 )
             }
             compilations.getByName("main").cinterops.create("h3c") {
@@ -76,7 +78,10 @@ if (iosBuildsEnabled) {
                 includeDirs(h3Source.dir("include").asFile)
                 extraOpts("-libraryPath", out.get().asFile.absolutePath)
             }
-            tasks.named("cinteropH3c${name.replaceFirstChar { it.uppercase() }}") { dependsOn(buildH3) }
+            // The klib embeds the library, and cinterop finds it by a path that Gradle does not follow.
+            tasks.named("cinteropH3c${name.replaceFirstChar { it.uppercase() }}") {
+                inputs.files(buildH3).withPropertyName("h3Library")
+            }
         }
     }
 }
