@@ -216,6 +216,37 @@ class MyFilesScreenTest {
     }
 
     @Test
+    fun aDamagedDatabaseOffersToDeleteEverything() = renderTests {
+        render {
+            val asked = ArrayList<String?>()
+            val go = CompletableDeferred<Unit>()
+            val deleting = Deleting(scope, { asked += it; go.await(); DeleteResult.UNFINISHED })
+            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting) } }
+            awaitContent()
+            assertTrue("Nothing was deleted." in words())
+            onNodeWithText("Delete all files").performScrollTo().performClick()
+            awaitUntil { "Delete all files from this browser?" in words() }
+            assertEquals(emptyList(), asked)
+            onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            awaitUntil { "Deleting. This can take a while." in words() }
+            onNodeWithText("Try again").assertIsNotEnabled()
+            onNodeWithText("Delete all files").assertIsNotEnabled()
+            go.complete(Unit)
+            awaitUntil { "The deletion was cut short." in words() }
+            // It would no longer be true.
+            assertFalse("Nothing was deleted." in words())
+            assertEquals(listOf<String?>(null), asked)
+        }
+        for (door in listOf(ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED), ArchiveDoor.InUse)) {
+            render {
+                setContent { OpenSensorTheme { DoorScreen(door, null, {}, Deleting(scope, { DeleteResult.DONE })) } }
+                awaitContent()
+                assertFalse("Delete all files" in words(), "$door")
+            }
+        }
+    }
+
+    @Test
     fun eachDoorSaysWhatToDo() = renderTests {
         for (language in listOf("en", "ar")) {
             inLanguage(language) {

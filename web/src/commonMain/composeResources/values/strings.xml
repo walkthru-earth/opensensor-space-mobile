@@ -43,6 +43,7 @@
     <string name="web_door_refused">This browser keeps no data. A private window often does this. Open the app in a normal window.</string>
     <string name="web_door_not_loaded">The app did not load fully. Check your internet connection, then reload this page.</string>
     <string name="web_door_other">The storage of this browser gave an error. If you use a private window, open the app in a normal one.</string>
+    <string name="web_door_delete">If trying again does not help, you can delete all files here and add them again from your export.</string>
     <string name="web_door_safe">Nothing was deleted.</string>
     <string name="web_door_reload">Reload this page</string>
     <string name="web_not_zip_compressed">This zip is compressed or locked. Choose the zip as the phone app exported it, or unzip it and choose the single files.</string>

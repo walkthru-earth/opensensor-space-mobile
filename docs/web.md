@@ -72,6 +72,8 @@ leaves the browser, and there is no export.
 - **Averages.** The day files lie in memory, 16 MiB at most, and are built again after a reload. The hourly averages are in the database.
 - **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
+- **A damaged database.** The files still open then, so the page offers to delete everything, which makes a new database. One sensor cannot be
+  deleted without its rows.
 - **Keeping.** The page says that the browser may delete the files, and asks it not to only when the person taps the button.
 
 ## Browser storage

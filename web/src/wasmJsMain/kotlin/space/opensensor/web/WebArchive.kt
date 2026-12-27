@@ -73,7 +73,8 @@ internal sealed interface ArchiveDoor {
     /** Another tab of the app has them. This page asks again by itself. */
     data object InUse : ArchiveDoor
 
-    data class Failed(val problem: ArchiveProblem) : ArchiveDoor
+    /** [mayDelete] when only the database does not open. Then everything can still be deleted, which makes a new one. */
+    data class Failed(val problem: ArchiveProblem, val mayDelete: Boolean = false) : ArchiveDoor
 }
 
 internal enum class ArchiveProblem { FULL, REFUSED, NOT_LOADED, NEWER_VERSION, OTHER }
@@ -151,6 +152,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             // The sensor History shows may be gone.
             imported.value = emptySet()
             history.selectThing(null)
+            // A database that did not open may be a new one now.
+            tryAgain()
         }
         return result
     }
@@ -233,6 +236,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             }
         }
         if (again || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
+        // A deletion of everything may have ended before it made the new database.
+        if (again && database.gate.state.value is DatabaseState.Failed) deleter.finish()
         return when (val state = database.gate.state.value) {
             DatabaseState.Open -> {
                 // Before a list is shown, so that nothing of it comes back for a moment.
@@ -240,15 +245,17 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
-            is DatabaseState.Failed -> ArchiveDoor.Failed(
-                when (state.problem) {
+            is DatabaseState.Failed -> {
+                val problem = when (state.problem) {
                     DatabaseProblem.STORAGE_FULL -> ArchiveProblem.FULL
                     DatabaseProblem.NEWER_VERSION -> ArchiveProblem.NEWER_VERSION
                     DatabaseProblem.STORAGE_REFUSED -> ArchiveProblem.REFUSED
                     DatabaseProblem.NOT_LOADED -> ArchiveProblem.NOT_LOADED
                     DatabaseProblem.OTHER -> ArchiveProblem.OTHER
-                },
-            )
+                }
+                // The others go away with a reload or a normal window, and nothing is wrong with the files.
+                ArchiveDoor.Failed(problem, mayDelete = problem == ArchiveProblem.FULL || problem == ArchiveProblem.OTHER)
+            }
         }
     }
 

@@ -88,6 +88,7 @@ import space.opensensor.web.resources.web_delete_of
 import space.opensensor.web.resources.web_delete_one_title
 import space.opensensor.web.resources.web_delete_title
 import space.opensensor.web.resources.web_deleting
+import space.opensensor.web.resources.web_door_delete
 import space.opensensor.web.resources.web_door_full
 import space.opensensor.web.resources.web_door_in_use
 import space.opensensor.web.resources.web_door_in_use_body
@@ -134,17 +135,18 @@ private val PageWidth = 720.dp
 
 /**
  * [content] once this page has the recordings, and before that why not. The bar stays, so Back works. Leaving the page
- * keeps the files open, since an import may still run.
+ * keeps the files open, since an import may still run. With [deleting] a damaged database offers to delete everything.
  */
 @Composable
-internal fun WhenOpen(archive: WebArchive, onBack: (() -> Unit)?, content: @Composable () -> Unit) {
+internal fun WhenOpen(archive: WebArchive, onBack: (() -> Unit)?, deleting: Deleting? = null, content: @Composable () -> Unit) {
     LaunchedEffect(archive) { archive.watch() }
     val door by archive.door.collectAsState()
-    if (door == ArchiveDoor.Open) content() else DoorScreen(door, onBack, archive::tryAgain)
+    if (door == ArchiveDoor.Open) content() else DoorScreen(door, onBack, archive::tryAgain, deleting)
 }
 
 @Composable
-internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: () -> Unit) = Page(onBack) {
+internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: () -> Unit, deleting: Deleting? = null) = Page(onBack) {
+    val deletion = deleting?.state?.collectAsState()?.value ?: DeleteState.Idle
     Peacock(size = 96.dp, expression = if (door is ArchiveDoor.Failed) PeacockExpression.CONFUSED else PeacockExpression.WORKING)
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (door) {
@@ -156,14 +158,44 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
             is ArchiveDoor.Failed -> {
                 BodyText(stringResource(SharedRes.string.database_web_other_title), Modifier.headingSemantics(), style = MaterialTheme.typography.titleLarge, heading = true)
                 BodyText(stringResource(door.problem.words))
-                InfoNote(stringResource(Res.string.web_door_safe))
+                if (deletion == DeleteState.Idle) InfoNote(stringResource(Res.string.web_door_safe))
             }
         }
     }
     if (door is ArchiveDoor.Failed) {
         // Neither a page without its files nor one from before an update is helped by asking again.
         val reload = door.problem == ArchiveProblem.NOT_LOADED || door.problem == ArchiveProblem.NEWER_VERSION
-        PillButton(stringResource(if (reload) Res.string.web_door_reload else SharedRes.string.action_try_again), onClick = if (reload) ::reloadPage else onTryAgain, arrow = false)
+        PillButton(stringResource(if (reload) Res.string.web_door_reload else SharedRes.string.action_try_again), onClick = if (reload) ::reloadPage else onTryAgain, enabled = deletion != DeleteState.Running, arrow = false)
+        if (door.mayDelete && deleting != null) DeleteAtTheDoor(deletion) { deleting.start(null) }
+    }
+}
+
+@Composable
+private fun DeleteAtTheDoor(deletion: DeleteState, onDelete: () -> Unit) {
+    var asked by remember { mutableStateOf(false) }
+    SectionCard(stringResource(Res.string.web_delete_title)) {
+        BodyText(stringResource(Res.string.web_door_delete))
+        Deletion(deletion)
+        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = true }, Modifier.padding(top = 12.dp), enabled = deletion != DeleteState.Running)
+    }
+    if (asked) {
+        DeleteDialog(name = null) { yes ->
+            asked = false
+            if (yes) onDelete()
+        }
+    }
+}
+
+/** What a deletion does or did. The region stays while its words change, so a screen reader hears the end. */
+@Composable
+private fun Deletion(state: DeleteState) = Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+    when (state) {
+        DeleteState.Idle -> Unit
+        DeleteState.Running -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
+        }
+        is DeleteState.Ended -> BodyText(stringResource(state.result.words), Modifier.padding(bottom = 12.dp))
     }
 }
 
@@ -221,16 +253,7 @@ internal fun MyFilesScreen(
     // The words of a deletion stay after the last file is gone.
     if (here != null && (here.recordings > 0 || deletion != DeleteState.Idle)) {
         SectionCard(stringResource(Res.string.web_here)) {
-            Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                when (val s = deletion) {
-                    DeleteState.Idle -> Unit
-                    DeleteState.Running -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
-                    }
-                    is DeleteState.Ended -> BodyText(stringResource(s.result.words), Modifier.padding(bottom = 12.dp))
-                }
-            }
+            Deletion(deletion)
             if (here.recordings == 0) return@SectionCard
             BodyText(pluralStringResource(Res.plurals.web_here_count, here.recordings, here.recordings, here.sensors.size))
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

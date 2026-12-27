@@ -172,6 +172,24 @@ class WebArchiveTest {
     }
 
     @Test
+    fun withADamagedDatabaseEverythingCanBeDeletedAndThePageGoesOn() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        soon { first.import(boards()) }
+        closePage(first)
+        // A worker that ended can still hold a file for a moment.
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+
+        val second = page()
+        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { second.door.first { it is ArchiveDoor.Failed } })
+        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        second.open()
+        assertEquals(0, soon { second.index.here().first() }.recordings)
+        assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
+    }
+
+    @Test
     fun anImportThatFindsTheFilesInAnotherTabDidNotStart() = runTest(timeout = 90.seconds) {
         fresh()
         val first = page()
@@ -203,6 +221,25 @@ class WebArchiveTest {
 
 private fun clear(folder: String): Promise<JsAny?> =
     js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, () => null)")
+
+/** Writes over the first page of the database, behind the header its pool keeps and the name of the format. False while a file is held or none was found. */
+private fun damageDatabase(): Promise<JsBoolean> = js(
+    """(async () => {
+        const root = await navigator.storage.getDirectory();
+        const folder = await (await root.getDirectoryHandle("opensensor-db")).getDirectoryHandle(".opaque");
+        let found = 0;
+        for await (const file of folder.values()) {
+            if ((await file.getFile()).size <= 4096) continue;
+            try {
+                const writer = await file.createWritable({ keepExistingData: true });
+                await writer.write({ type: "write", position: 4112, data: new Uint8Array(4000).fill(238) });
+                await writer.close();
+                found++;
+            } catch (e) { return false; }
+        }
+        return found > 0;
+    })()""",
+)
 
 private fun fileOf(address: String, name: String): Promise<JsAny> =
     js("fetch(address).then((answer) => { if (!answer.ok) throw new Error('no fixture ' + address); return answer.blob(); }).then((blob) => new File([blob], name))")

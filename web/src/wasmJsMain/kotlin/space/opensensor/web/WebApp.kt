@@ -119,7 +119,7 @@ internal fun WebApp(
                 entries = { nav ->
                     entry<DiscoverKey> { DiscoverScreen(discover, choices.detailLevel, onAddSensor = null, onReload = ::reloadPage) }
                     entry<ScanKey> {
-                        WhenOpen(archive, onBack = null) {
+                        WhenOpen(archive, onBack = null, deleting) {
                             val here by remember(archive) { archive.index.here() }.collectAsState(null)
                             MyFilesScreen(adding, deleting, here, onChoose = {
                                 chooseFiles { files ->

@@ -43,6 +43,7 @@
     <string name="web_door_refused">هذا المتصفح لا يحتفظ بأي بيانات. يحدث هذا غالبًا في نافذة خاصة. افتح التطبيق في نافذة عادية.</string>
     <string name="web_door_not_loaded">لم يُحمَّل التطبيق كاملًا. تحقق من اتصالك بالإنترنت ثم أعد تحميل هذه الصفحة.</string>
     <string name="web_door_other">أعطى تخزين هذا المتصفح خطأ. إذا كنت تستخدم نافذة خاصة فافتح التطبيق في نافذة عادية.</string>
+    <string name="web_door_delete">إذا لم تنفع المحاولة مرة أخرى فيمكنك حذف كل الملفات هنا ثم إضافتها من جديد من التصدير.</string>
     <string name="web_door_safe">لم يُحذف شيء.</string>
     <string name="web_door_reload">إعادة التحميل</string>
     <string name="web_not_zip_compressed">ملف zip هذا مضغوط أو مقفل. اختر ملف zip كما صدّره تطبيق الهاتف، أو فُك ضغطه واختر الملفات نفسها.</string>
