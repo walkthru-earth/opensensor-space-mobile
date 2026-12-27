@@ -4,17 +4,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
@@ -66,6 +73,31 @@ class SeveralSensorsChipsTest {
         val name = checkNotNull(boardName(board.title))
         for (level in listOf(DetailLevel.SIMPLE, DetailLevel.DEVELOPER)) {
             assertEquals(listOf("$name · aaaaaaaa", "$name · bbbbbbbb"), chips(level, record("aaaaaaaa1111", 1), record("bbbbbbbb2222", 2)))
+        }
+    }
+
+    /** A narrow screen shows two of the eight chips. */
+    @Test
+    fun theSelectedChipIsInViewAtTheStartAndAfterAChange() = renderTests {
+        val things = List(8) { "$it-sensor" }
+        val boards = things.associateWith { "Board number $it" }
+        for (direction in LayoutDirection.entries) {
+            render {
+                var state by mutableStateOf(HistoryUiState(metric = MetricCatalog.shared.union.value.first(), thing = things.last(), things = things, boards = boards))
+                setContent {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        MaterialTheme { Box(Modifier.width(360.dp)) { ThingChips(state, DetailLevel.SIMPLE, onSelect = {}) } }
+                    }
+                }
+                awaitContent()
+                for (thing in listOf(things.last(), things.first(), things[4])) {
+                    state = state.copy(thing = thing)
+                    waitForIdle()
+                    onNodeWithText("Board number $thing").assertIsDisplayed()
+                    val shown = onNodeWithText("Board number $thing").getBoundsInRoot()
+                    assertTrue(shown.left >= 0.dp && shown.right <= 361.dp && shown.width > 100.dp, "$direction $thing $shown")
+                }
+            }
         }
     }
 

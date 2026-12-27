@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.FilledTonalButton
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -282,10 +285,18 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
  * Chips of different sensors ([HistoryUiState.boards]) name the sensor instead ([thingLabel]). A chip is
  * never wider than the row, so the end of a long name, which can be all that tells two apart, stays in view.
+ *
+ * The selected chip comes into view when the row is first shown, and again when another one is selected or the names change its width.
  */
 @Composable
 internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) = BoxWithConstraints {
     val rowWidth = maxWidth
+    val chosen = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.thing, state.things, state.boards, state.sensorNames) {
+        // The chips have no place before their first frame.
+        withFrameNanos {}
+        chosen.bringIntoView()
+    }
     Column {
         Text(stringResource(Res.string.history_from), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -295,6 +306,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
                 val generation = if (current) stringResource(Res.string.history_current) else earlier
                 val label = thingLabel(thing, state, stringResource(SharedRes.string.sensor_unnamed), earlier, generation, withId = level.developer)
                 val chipDescription = if (level.developer) stringResource(Res.string.history_thing_chip, label, thing) else null
+                val spoken = if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
@@ -302,7 +314,7 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
                     modifier = Modifier.widthIn(max = rowWidth)
-                        .then(if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier),
+                        .then(if (state.thing == thing) spoken.bringIntoViewRequester(chosen) else spoken),
                 )
             }
         }
