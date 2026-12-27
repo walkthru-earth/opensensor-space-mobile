@@ -29,7 +29,7 @@ class WebSiteTest {
         write("start.js", Repo.text("$resources/start.js"))
         write(places, "PAR1 outlines PAR1")
         write(APP, "WebDiscoverPrefs of $version")
-        for (other in 1..3) write("${other}123456789abcdef0123.wasm", "wasm $other")
+        for (other in 1..4) write("${other}123456789abcdef0123.wasm", "wasm $other")
         change()
     }
 
@@ -157,7 +157,7 @@ class WebSiteTest {
     @Test
     fun aMissingFileASourceMapAndTheDemoAreRefused() {
         assertRefused("has no icon.png", site(build("1") { File(this, "icon.png").delete() }))
-        assertRefused("has 3 wasm files", site(build("1") { File(this, "1123456789abcdef0123.wasm").delete() }))
+        assertRefused("has 4 wasm files", site(build("1") { File(this, "1123456789abcdef0123.wasm").delete() }))
         assertRefused("source map", site(build("1") { write("opensensor.js.map", "{}") }))
         assertRefused("carries the demo sensor", site(build("1") { write("574.js", "DemoSensor") }))
     }

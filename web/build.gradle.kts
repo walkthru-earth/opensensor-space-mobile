@@ -54,6 +54,9 @@ val testFiles = tasks.register<Sync>("webTestFiles") {
 webTestFixtures(layout.buildDirectory.dir("webTestFiles").get())
 tasks.withType<KotlinJsTest>().configureEach { dependsOn(testFiles) }
 
+// Webpack packed it, so the site needs no copy.
+tasks.named<Sync>("wasmJsBrowserDistribution") { exclude("sqlite-worker.mjs") }
+
 // The version under Settings, About, and in the folder name of the build. Without one the build is a local one.
 val givenVersion: Provider<String> = webVersionName()
 val webVersion: Provider<String> = givenVersion.orElse("dev")

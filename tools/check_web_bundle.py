@@ -28,14 +28,14 @@ from web_site import ADDRESS, BUILDS, LIST, MISSING, PAGE, build_of, digest_of, 
 # A class of :web. Compiled code holds its name apart from its package, as it would hold DemoSensor, and no resource
 # path contains it.
 CANARY = b"WebDiscoverPrefs"
-# The app, Skia, the map and its text shaper. Webpack drops one without an error when it cannot resolve its address.
-WASM_FILES = 4
+# The app, Skia, the map, its text shaper and SQLite. Webpack drops one without an error when it cannot resolve its address.
+WASM_FILES = 5
 NEEDED = ("start.js", "start.css", "icon.png", "opensensor.js", "map-worker.js", "opfs-worker.js")
 SETTINGS = r"composeResources/space\.opensensor\.settings\.resources/files/"
 ALLOWED = re.compile(
     "|".join(
         (
-            r"files\.sha256|start\.(js|css)|(opfs|map)-worker\.js|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.wasm",
+            r"files\.sha256|start\.(js|css)|(opfs|map)-worker\.js|icon\.png|opensensor\.js(\.LICENSE\.txt)?|\d+\.js(\.LICENSE\.txt)?|[0-9a-f]{20}\.(wasm|js(\.LICENSE\.txt)?)",
             r"composeResources/[\w.]+/values[\w+-]*/strings\.\w+\.cvr",
             r"composeResources/[\w.]+/font/\w+\.ttf",
             r"composeResources/[\w.]+/drawable[\w-]*/\w+\.(xml|webp|png)",

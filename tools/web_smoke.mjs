@@ -254,13 +254,15 @@ const OF_THE_MAP = ['the map engine', 'the script of the map workers'];
 for (const [kind, holds] of Object.entries(KINDS)) if (![...files.keys()].some(holds)) throw new Error(`no file is ${kind}`);
 
 const checks = {
-  async 'both screens open and every file comes from the folder of the build'() {
-    for (const [language, discover, theme] of [['en', 'Show more', 'Privacy policy'], ['ar', 'عرض المزيد', 'سياسة الخصوصية']]) {
+  async 'every screen opens and every file comes from the folder of the build'() {
+    for (const [language, discover, files, theme] of [['en', 'Show more', 'Choose files', 'Privacy policy'], ['ar', 'عرض المزيد', 'اختيار ملفات', 'سياسة الخصوصية']]) {
       asked = [];
       await withPage(language, async (page) => {
         await page.open('');
         await page.started();
         await page.says(discover);
+        await page.run("location.hash = '#files'");
+        await page.says(files);
         await page.run("location.hash = '#settings'");
         await page.says(theme);
       });
