@@ -203,8 +203,8 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
             SectionCard(stringResource(Res.string.fm_time)) {
                 if (idx.hasUtc) {
                     StatLine(stringResource(Res.string.fm_utc_rows), stringResource(SharedRes.string.history_of, idx.utcRows, idx.rows))
-                    StatLine(stringResource(Res.string.fm_first), idx.firstUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
-                    StatLine(stringResource(Res.string.fm_last), idx.lastUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_first), utcText(idx.firstUtcNs))
+                    StatLine(stringResource(Res.string.fm_last), utcText(idx.lastUtcNs))
                 } else {
                     StatLine(stringResource(Res.string.fm_utc), stringResource(Res.string.fm_utc_none))
                 }
@@ -263,6 +263,10 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
         }
     }
 }
+
+/** [ns] in UTC as drawn, its date before its clock in Arabic too. */
+@Composable
+internal fun utcText(ns: Long?): String = ns?.let { drawnValue(formatUtcNs(it)) } ?: NO_VALUE
 
 /**
  * One decoded column. A status column shows in place of its lowest and highest number what it had set in

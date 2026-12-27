@@ -635,8 +635,10 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
             Text(stringResource(Res.string.clock_generation, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         live?.utc?.let { instant ->
+            val shown = stringResource(Res.string.clock_last_sample, drawnValue(instant.toString()))
             Text(
-                stringResource(Res.string.clock_last_sample, instant.toString()),
+                shown,
+                Modifier.readsPlain(shown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = MonoFamily,
