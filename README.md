@@ -87,8 +87,8 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
 Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
-`:family:registry`, `:ui` and `:feature` target Android and iOS. `:core:database`, `:ui`, `:feature:discover`, `:feature:settings` and
-`:feature:shell` also target the browser. `:web` is the web app, Discover and Settings, online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27 ([docs/web.md](docs/web.md)).
+`:family:registry`, `:ui` and `:feature` target Android and iOS. `:core:database`, `:ui`, `:feature:discover`, `:feature:files`,
+`:feature:history`, `:feature:settings` and `:feature:shell` also target the browser. `:web` is the web app, Discover and Settings, online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27 ([docs/web.md](docs/web.md)).
 
 ```
 app/              Android app · data/{ble,lan,background,history,archive,sync,storage,settings,local,coroutines,demo,di} · ui/ screen hosts (Routes, ViewModels)

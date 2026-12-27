@@ -15,6 +15,8 @@ private const val FILES = "https://host.test/app/builds/1.2.3-abc/"
 private const val DISCOVER = "${FILES}composeResources/space.opensensor.discover.resources/"
 private const val SETTINGS = "${FILES}composeResources/space.opensensor.settings.resources/"
 private const val BROKEN = -1
+private const val BUSY = 503
+private const val APP = "${FILES}opensensor.js"
 private const val FAILED = "opensensor.space did not load. Check your connection and try again."
 
 /** `start.js` on a stand-in page. The test answers its downloads and moves its clock. */
@@ -58,11 +60,142 @@ class StartPageTest {
         }
     }
 
+    /** Every try of the files whose address holds [part] ends with [status]. */
+    private suspend fun StartPage.failAll(part: String, status: Int) {
+        for (wait in listOf(1_000, 3_000, 0)) {
+            answer(part, status)
+            settled().await<JsAny?>()
+            passTime(wait)
+            settled().await<JsAny?>()
+        }
+    }
+
     @Test
-    fun aDownloadThatFailsLateIsStillSaid() {
+    fun aFileOfTheStartIsAskedForThreeTimesWithAGrowingWait() = runTest {
+        for (status in listOf(0, BROKEN, BUSY)) {
+            for (file in listOf("${SETTINGS}values-ar/strings.wasmJsMain.cvr", "/cairo.ttf")) {
+                val page = start("ar")
+                for (wait in listOf(1_000, 3_000)) {
+                    page.answer(file, status)
+                    page.settled().await<JsAny?>()
+                    page.passTime(wait - 1)
+                    page.settled().await<JsAny?>()
+                    assertEquals(0, page.open(file), "$status $file waits $wait ms")
+                    page.passTime(1)
+                    page.settled().await<JsAny?>()
+                    assertEquals(1, page.open(file), "$status $file after $wait ms")
+                    assertEquals("جارٍ التحميل", page.text())
+                }
+                page.ready()
+                page.arrive()
+                assertTrue(page.hidden(), "$status $file")
+            }
+        }
+    }
+
+    @Test
+    fun theSlowMessageDoesNotWaitForTheTries() = runTest {
+        val page = start()
+        page.answer("/values/", 0)
+        page.settled().await<JsAny?>()
+        page.passTime(19_999)
+        assertEquals("Loading", page.text())
+        page.passTime(1)
+        assertTrue("Still loading" in page.text(), page.text())
+    }
+
+    @Test
+    fun theAppIsLoadedAgainWithAnElementOfItsOwn() = runTest {
+        for (status in listOf(200, 0, BUSY)) {
+            val page = start()
+            for ((failures, wait) in listOf(1_000, 3_000).withIndex()) {
+                page.scriptFails()
+                page.answer(APP, status)
+                page.settled().await<JsAny?>()
+                page.passTime(wait - 1)
+                page.settled().await<JsAny?>()
+                assertEquals(failures + 1, page.scripts(), "$status")
+                page.passTime(1)
+                page.settled().await<JsAny?>()
+                assertEquals(failures + 2, page.scripts(), "$status")
+                assertEquals(APP, page.script())
+                assertEquals("Loading", page.text())
+            }
+            page.scriptFails()
+            assertEquals(FAILED, page.text(), "$status")
+            assertEquals(3, page.scripts())
+        }
+    }
+
+    @Test
+    fun anAppThatIsGoneIsNotAskedForAgain() = runTest {
+        val page = start()
+        page.scriptFails()
+        page.answer(APP, 404)
+        page.settled().await<JsAny?>()
+        assertEquals(FAILED, page.text())
+        page.passTime()
+        assertEquals(1, page.scripts())
+    }
+
+    @Test
+    fun aWasmFileThatBreaksOffIsCompiledAgainAndStartedOnce() = runTest {
+        for (failures in 0..3) {
+            val page = start()
+            val opened = page.open()
+            val module = page.instantiate("${FILES}map.wasm")
+            repeat(failures) { failure ->
+                page.answer("map.wasm", if (failure == 0) BROKEN else 0)
+                page.settled().await<JsAny?>()
+                page.passTime(3_000)
+                page.settled().await<JsAny?>()
+            }
+            page.answer("map.wasm", 200)
+            assertEquals(if (failures < 3) "started" else "TypeError", module.await<JsString>().toString(), "$failures")
+            assertEquals(if (failures < 3) 1 else 0, page.instances(), "$failures")
+            assertEquals(opened, page.open())
+        }
+    }
+
+    /** A worker without its script says nothing, and the map would stay empty. */
+    @Test
+    fun theMapEngineStartsOnlyWithTheScriptOfItsWorkers() = runTest {
+        for (status in listOf(200, 404, BROKEN)) {
+            val page = start()
+            page.isMapEngine()
+            val engine = page.instantiate("${FILES}map.wasm")
+            page.answer("map.wasm", 200)
+            page.settled().await<JsAny?>()
+            assertEquals(0, page.instances(), "the script is on its way")
+            page.failAll("/map-worker.js", status)
+            assertEquals(if (status == 200) 1 else 0, page.instances(), "$status")
+            assertEquals(status == 200, engine.await<JsString>().toString() == "started", "$status")
+            page.ready()
+            page.arrive()
+            assertTrue(page.hidden(), "the app opens without a map, $status")
+        }
+    }
+
+    @Test
+    fun aWasmFileThatIsGoneIsAskedForOnceAndOneThatDoesNotCompileThreeTimes() = runTest {
+        for ((status, error, times) in listOf(Triple(404, "TypeError", 1), Triple(299, "CompileError", 3))) {
+            val page = start()
+            val asked = page.asked()
+            val module = page.instantiate("${FILES}map.wasm")
+            page.failAll("map.wasm", status)
+            assertEquals(error, module.await<JsString>().toString())
+            assertEquals(asked + times, page.asked())
+            assertEquals(0, page.instances())
+        }
+    }
+
+    @Test
+    fun aDownloadThatFailsLateIsStillSaid() = runTest {
         val page = start()
         page.passTime()
         page.scriptFails()
+        page.answer(APP, 404)
+        page.settled().await<JsAny?>()
         assertEquals(FAILED, page.text())
         assertTrue(page.offersReload())
     }
@@ -103,10 +236,12 @@ class StartPageTest {
 
     @Test
     fun missingWordsAreAFailureAndNeverAScreenWithoutText() = runTest {
-        for (status in listOf(404, 0)) {
+        for (status in listOf(404, 0, BROKEN, BUSY)) {
             for (file in listOf("${DISCOVER}values/", "${SETTINGS}values-ar/strings.wasmJsMain.cvr")) {
                 val page = start()
-                page.answer(file, status)
+                val asked = page.asked()
+                page.failAll(file, status)
+                assertEquals(if (status == 404) 0 else 2, page.asked() - asked, "$status $file")
                 page.ready()
                 page.arrive()
                 assertFalse(page.hidden(), "$status $file")
@@ -155,6 +290,23 @@ class StartPageTest {
     }
 
     @Test
+    fun theLookOfTheMapAndThePicturesAreTriedAgain() = runTest {
+        for (path in listOf("${FILES}composeResources/space.opensensor.map.resources/files/basemap/dark.json", "${DISCOVER}drawable/peacock.webp")) {
+            val page = start()
+            page.arrive()
+            page.ready()
+            val read = page.read(path)
+            page.answer(path, BROKEN)
+            page.settled().await<JsAny?>()
+            page.passTime(1_000)
+            page.settled().await<JsAny?>()
+            page.answer(path, 200)
+            assertEquals("200 x", read.await<JsString>().toString(), path)
+            assertEquals("", page.lost())
+        }
+    }
+
+    @Test
     fun aFileLostDuringTheStartIsSaidOnceTheAppIsThere() = runTest {
         val page = start()
         val style = page.read("${FILES}composeResources/space.opensensor.map.resources/files/basemap/light.json")
@@ -173,7 +325,7 @@ class StartPageTest {
         val page = start()
         page.arrive()
         page.ready()
-        for ((file, status) in listOf("basemap/dark.json" to 0, "places/countries.parquet" to 200)) {
+        for ((file, status) in listOf("basemap/dark.json" to 404, "places/countries.parquet" to 200)) {
             val read = page.read("${FILES}composeResources/space.opensensor.map.resources/files/$file")
             page.answer(file, status)
             read.await<JsString>()
@@ -201,7 +353,9 @@ class StartPageTest {
 }
 
 private external interface StartPage : JsAny {
+    /** The address of the newest script element, and how many there were. */
     fun script(): String
+    fun scripts(): Int
     fun files(): String
     fun theme(): String
     fun text(): String
@@ -209,7 +363,9 @@ private external interface StartPage : JsAny {
     fun close()
     fun offersReload(): Boolean
     fun hidden(): Boolean
-    fun passTime()
+
+    /** Moves the clock and runs what is due by then. */
+    fun passTime(ms: Int = definedExternally)
     fun ready()
     fun scriptFails()
 
@@ -218,6 +374,16 @@ private external interface StartPage : JsAny {
 
     /** Answers every open request whose address holds [part]. A status of 0 is no connection, [BROKEN] one that broke halfway. */
     fun answer(part: String, status: Int)
+
+    /** The open requests whose address holds [part]. */
+    fun open(part: String = definedExternally): Int
+
+    /** Starts a .wasm file as the app does, `started` or the name of the error. An answer of 299 is no WebAssembly. */
+    fun instantiate(url: String): Promise<JsString>
+    fun instances(): Int
+
+    /** From now on a .wasm file is the map engine, which starts workers. */
+    fun isMapEngine()
     fun asked(): Int
     fun settled(): Promise<JsAny?>
 }
@@ -229,12 +395,26 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     const parts = {};
     for (const id of ['start', 'start-text', 'start-reload', 'lost', 'lost-text', 'lost-reload', 'lost-close']) parts[id] = element();
     parts['lost'].hidden = true;
-    const scripts = [], timers = [];
-    let open = [], asked = 0;
+    const scripts = [];
+    let timers = [], open = [], asked = 0, clock = 0, instances = 0, mapEngine = false;
+    const named = (name) => Object.assign(new Error(name), { name });
+    const assembly = {
+        validate: () => runs,
+        compileStreaming: async (response) => {
+            if (!response.ok) throw new TypeError('status');
+            await response.arrayBuffer();
+            if (response.status === 299) throw named('CompileError');
+            return 'module';
+        },
+        instantiate: async (module) => { instances++; return module; },
+        Module: { exports: () => [{ name: mapEngine ? 'mlnWebConfigureTileWorkers' : 'other' }] },
+    };
+    // A Response made by hand has no address.
+    const from = (url, response) => Object.defineProperty(response, 'url', { value: url });
     const send = (url) => new Promise((resolve, reject) => {
         asked++;
-        open.push({ url, answer: (status) => status === -1 ? resolve(new Response(new ReadableStream({ start: (it) => it.error(new TypeError('broken')) })))
-            : status ? resolve(new Response('x', { status })) : reject(new TypeError('no connection')) });
+        open.push({ url, answer: (status) => status === -1 ? resolve(from(url, new Response(new ReadableStream({ start: (it) => it.error(new TypeError('broken')) }))))
+            : status ? resolve(from(url, new Response('x', { status }))) : reject(new TypeError('no connection')) });
     });
     const document = {
         currentScript: { src: address },
@@ -246,9 +426,10 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     const window = { addEventListener() {}, fetch: send };
     const localStorage = { getItem: (key) => { if (theme === null) throw new Error('refused'); return key === 'opensensor.theme' && theme ? theme : null; } };
     new Function('document', 'window', 'navigator', 'location', 'setTimeout', 'WebAssembly', 'localStorage', code)(
-        document, window, { languages: [language] }, {}, (run) => timers.push(run), { validate: () => runs }, localStorage);
+        document, window, { languages: [language] }, {}, (run, ms) => timers.push({ run, at: clock + ms }), assembly, localStorage);
     return {
-        script: () => scripts[0].src,
+        script: () => scripts.at(-1).src,
+        scripts: () => scripts.length,
         files: () => window.openSensorFiles,
         theme: () => document.documentElement.dataset.theme ?? 'system',
         text: () => parts['start-text'].textContent,
@@ -256,15 +437,24 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
         close: () => parts['lost-close'].click(),
         offersReload: () => !parts['start-reload'].hidden,
         hidden: () => parts['start'].hidden,
-        passTime: () => timers.forEach((run) => run()),
+        passTime: (ms = 20000) => {
+            clock += ms;
+            const due = timers.filter((it) => it.at <= clock);
+            timers = timers.filter((it) => it.at > clock);
+            due.forEach((it) => it.run());
+        },
         ready: () => window.openSensorReady(),
-        scriptFails: () => scripts[0].onerror(),
+        scriptFails: () => scripts.at(-1).onerror(),
         read: (url) => window.fetch(url, {}).then(async (it) => it.status + ' ' + await it.text(), () => 'lost'),
         answer: (part, status) => {
             const now = open.filter((it) => it.url.includes(part));
             open = open.filter((it) => !it.url.includes(part));
             now.forEach((it) => it.answer(status));
         },
+        open: (part = '') => open.filter((it) => it.url.includes(part)).length,
+        instantiate: (url) => assembly.instantiateStreaming(window.fetch(url), {}).then(({ instance }) => instance === 'module' ? 'started' : 'other', (error) => error.name),
+        instances: () => instances,
+        isMapEngine: () => { mapEngine = true; },
         asked: () => asked,
         settled: () => new Promise((resolve) => setTimeout(() => resolve(null), 20)),
     };

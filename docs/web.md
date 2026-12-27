@@ -23,6 +23,14 @@ sensor and keeps no files, so there is no My devices tab and no Developer level.
   first screen is drawn and `start.js` holds the strings of every screen and the fonts in memory. A picture holds it for 5
   seconds at most. `index.html` has words and a link of its
   own for the case that `start.js` is missing.
+- **A file that fails during the start.** `start.js` asks for it again after 1 second and once more after 3. This holds for the
+  strings, the fonts, `opensensor.js`, the `.wasm` files of the app, Skia and the map engine, `map-worker.js`, the pictures and the look of the map. No answer, a
+  connection that breaks halfway, a `.wasm` file that does not compile and an answer of 408, 429 or 500 and above count as failed. A 404 is final, since a page of an
+  old build gets it after a deploy. A `.wasm` file is only loaded and compiled again and a script that failed has not run, so nothing starts twice. After the third try
+  the page says that it did not load and shows Try again, and so it does at once for a file that is gone after a deploy. Without the map engine or
+  `map-worker.js` only the map is missing. The engine opens only after that script has arrived whole once, because a worker without its
+  script leaves the map empty and says nothing. The workers then read it from the browser's cache. A worker that asks for it again after the cached copy is gone or older
+  than 10 minutes has one try, and if that breaks, the map stays empty without a message. The 20 seconds above run on meanwhile. `index.html`, `start.js`, `start.css` and the text shaper of the map have one try.
 - **Strings.** Each screen asks for its strings when it first opens, and Compose shows an empty text for a file that does
   not arrive and reports nothing. So `start.js` loads all of them, 97 KB in both languages, before the app opens and
   answers the app from memory. A deploy or a lost connection cannot take them away. `checkWebBundle` fails when a build
@@ -128,7 +136,7 @@ own except `application/wasm` for `.wasm`.
 ```text
 index.html                       names the one build it opens
 404.html                         for a host that answers an unknown address with it, as GitHub Pages does
-builds/<version>-<hash>/         start.js, start.css, icon.png, opfs-worker.js, opensensor.js, its chunks, the .wasm files
+builds/<version>-<hash>/         start.js, start.css, icon.png, opfs-worker.js, map-worker.js, opensensor.js, its chunks, the .wasm files
 builds/<version>-<hash>/composeResources/
 builds/<version>-<hash>/files.sha256         the checksum of every file of the folder
 ```
@@ -147,9 +155,9 @@ its words. It can miss another file it has not loaded yet, and then offers Reloa
 
 `smokeWebSite` opens the site in a folder of a local server, in headless Chrome and without internet
 (`tools/web_smoke.mjs`). It fails when a screen has no words, when a file is asked for outside the folder of its
-build, and when a missing string file, font, map engine or `start.js` is not said. It also follows `404.html`, and drives
+build, and when a missing string file, font, map engine or `start.js` is not said. Its server also breaks every file of the start once, twice and always. It also follows `404.html`, and drives
 the file worker of the site through a reload, two tabs, a full storage and a Chrome killed during its writes.
-A run ends after 5 minutes at most, and stops its Chrome and removes its profile however it ends.
+A run ends after 8 minutes at most, and stops its Chrome and removes its profile however it ends.
 
 `checkWebBundle` and `smokeWebSite` are part of `verifyWeb`. `checkWebBundle` fails on the demo sensor, on a missing
 or changed file, on a source map and on any file whose name is not in the list of `check_web_bundle.py`, which keeps

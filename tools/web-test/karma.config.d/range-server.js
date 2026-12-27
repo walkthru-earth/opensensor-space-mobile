@@ -2,8 +2,12 @@
 // below /range-server/<test id>/, and `log` lists the requests of that id.
 const logs = new Map();
 
+// The bytes repeat after 256. One by one, a body of 50 MB kept the whole Karma process busy for seconds before its
+// headers left, and on a loaded machine for longer than the 15 s after which the engine gives up.
+const pattern = Buffer.from(Uint8Array.from({ length: 256 }, (_, i) => (i * 31 + 7) & 0xff));
+
 function payload(size) {
-    return Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * 31 + 7) & 0xff));
+    return Buffer.alloc(size, pattern);
 }
 
 function rangeServer() {
