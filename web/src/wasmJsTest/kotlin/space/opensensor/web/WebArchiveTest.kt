@@ -20,6 +20,8 @@ import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.family.air.AirFamily
 import space.opensensor.imports.ImportResult
 import space.opensensor.imports.NotAddedReason
+import space.opensensor.storage.DatabaseProblem
+import space.opensensor.storage.OpfsFiles
 import kotlin.js.Promise
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -44,9 +46,9 @@ class WebArchiveTest {
     }
 
     /** A tab that shows My files. */
-    private fun page(): WebArchive {
+    private fun page(worker: String = WORKER): WebArchive {
         val scope = CoroutineScope(Job() + Dispatchers.Default)
-        return WebArchive("/fixtures/opfs-worker.js", scope).also { archive ->
+        return WebArchive(worker, scope).also { archive ->
             pages += archive to scope
             scope.launch { archive.watch() }
         }
@@ -189,6 +191,75 @@ class WebArchiveTest {
         assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
     }
 
+    /** The first folder goes and the rest fails, now and at each open. */
+    @Test
+    fun aDeletionCutShortIsKnownAtTheFailedDoorAndEndsInTheNextPage() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page(halfDeletingWorker())
+        first.open()
+        soon { first.import(boards()) }
+        assertEquals(DeleteResult.UNFINISHED, first.deleteSoon(null))
+        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER), soon { first.door.first { it is ArchiveDoor.Failed } })
+        assertEquals(DeleteResult.UNFINISHED, first.left.value)
+        closePage(first)
+
+        val second = page()
+        second.open()
+        assertEquals(0, soon { second.index.here().first() }.recordings)
+        assertEquals(null, second.left.value)
+    }
+
+    /** Notes what an earlier page left. */
+    private suspend fun note(deletion: String) = soon {
+        val files = OpfsFiles(WORKER)
+        files.open()
+        files.endDeletion("none", instead = deletion)
+        files.close()
+    }
+
+    @Test
+    fun tracesOfAnEarlierPageAreClearedOrSaid() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        soon { first.import(boards().take(1)) }
+        closePage(first)
+        // As after three tries, which the deleter does not go over.
+        note("~3")
+        val second = page()
+        second.open()
+        soon { second.left.first { it == DeleteResult.TRACES_LEFT } }
+        assertEquals(1, soon { second.index.here().first() }.recordings)
+        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        assertEquals(null, second.left.value)
+        closePage(second)
+    }
+
+    @Test
+    fun aDamagedDatabaseThatKeepsADeletionFromEndingIsSaid() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val thing = soon { first.import(boards()) }.added.first().thing
+        closePage(first)
+        note(thing)
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        val second = page()
+        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { second.door.first { it is ArchiveDoor.Failed } })
+        assertEquals(DeleteResult.UNFINISHED, second.left.value)
+        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        second.open()
+        assertEquals(null, second.left.value)
+    }
+
+    @Test
+    fun onlyProvenDamageOffersToDeleteEverything() {
+        for (problem in DatabaseProblem.entries) {
+            assertEquals(false, failedDoor(problem, isDamaged = false).mayDelete, "$problem")
+            assertEquals(problem == DatabaseProblem.OTHER, failedDoor(problem, isDamaged = true).mayDelete, "$problem")
+        }
+    }
+
     @Test
     fun anImportThatFindsTheFilesInAnotherTabDidNotStart() = runTest(timeout = 90.seconds) {
         fresh()
@@ -221,6 +292,18 @@ class WebArchiveTest {
 
 private fun clear(folder: String): Promise<JsAny?> =
     js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, () => null)")
+
+private const val WORKER = "/fixtures/opfs-worker.js"
+
+/** The file worker, in which only the first removal of a whole folder works. */
+private fun halfDeletingWorker(): String = js(
+    """URL.createObjectURL(new Blob([
+        "const real = FileSystemDirectoryHandle.prototype.removeEntry; let folders = 0;" +
+        "FileSystemDirectoryHandle.prototype.removeEntry = function (name, options) {" +
+        "  if (options && options.recursive && folders++ > 0) return Promise.reject(new DOMException('no', 'UnknownError'));" +
+        "  return real.call(this, name, options); };" +
+        "importScripts('" + location.origin + "/fixtures/opfs-worker.js');"], { type: "text/javascript" }))""",
+)
 
 /** Writes over the first page of the database, behind the header its pool keeps and the name of the format. False while a file is held or none was found. */
 private fun damageDatabase(): Promise<JsBoolean> = js(

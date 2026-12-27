@@ -73,7 +73,7 @@ internal sealed interface ArchiveDoor {
     /** Another tab of the app has them. This page asks again by itself. */
     data object InUse : ArchiveDoor
 
-    /** [mayDelete] when only the database does not open. Then everything can still be deleted, which makes a new one. */
+    /** [mayDelete] when the database is proven to be damaged. Then only a new one helps, which deleting everything makes. */
     data class Failed(val problem: ArchiveProblem, val mayDelete: Boolean = false) : ArchiveDoor
 }
 
@@ -138,10 +138,15 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         return try {
             deleter.whileWriting {
                 began = true
+                // It finished the deletion before this ran.
+                if (_left.value == DeleteResult.UNFINISHED) {
+                    _left.value = null
+                    clearTraces()
+                }
                 importer.import(chosen, onProgress)
             }
         } catch (e: StorageException) {
-            throw if (began) e else ImportNotStarted(e)
+            throw if (began) e else ImportNotStarted(e, unfinished = e !is WebStorageException)
         }
     }
 
@@ -149,6 +154,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     suspend fun delete(thing: String?): DeleteResult {
         val result = if (thing == null) deleter.deleteEverything() else deleter.deleteThing(thing)
         if (result == DeleteResult.DONE || result == DeleteResult.TRACES_LEFT || result == DeleteResult.UNFINISHED) {
+            _left.value = result.takeIf { it != DeleteResult.DONE }
             // The sensor History shows may be gone.
             imported.value = emptySet()
             history.selectThing(null)
@@ -183,14 +189,38 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         clearing = scope.launch {
             janitorEnded.await()
             index.observeAll().first()
-            while (deleter.clearTraces() == DeleteResult.BUSY) delay(BUSY_AGAIN_MS)
+            var result = deleter.clearTraces()
+            while (result == DeleteResult.BUSY) {
+                delay(BUSY_AGAIN_MS)
+                result = deleter.clearTraces()
+            }
+            _left.value = when (result) {
+                DeleteResult.DONE -> null
+                DeleteResult.UNFINISHED -> result
+                else -> DeleteResult.TRACES_LEFT
+            }
         }
     }
 
     private var clearing: Job? = null
 
-    /** True when [ask] found traces of a deletion. */
+    private val _left = MutableStateFlow<DeleteResult?>(null)
+
+    /**
+     * What a deletion left behind, of this visit or an earlier one. [DeleteResult.UNFINISHED] or [DeleteResult.TRACES_LEFT], and null
+     * when nothing is known to be left. While the files do not open nobody can tell about an earlier visit.
+     */
+    val left: StateFlow<DeleteResult?> = _left.asStateFlow()
+
+    /** True when [finishDeletion] found traces of a deletion, which [clearTraces] tries to clear before [left] names them. */
     private var traces = false
+
+    private suspend fun finishDeletion() {
+        val result = deleter.finish()
+        traces = result == DeleteResult.TRACES_LEFT
+        if (result == DeleteResult.UNFINISHED) _left.value = result
+        if (result == DeleteResult.DONE || (traces && _left.value == DeleteResult.UNFINISHED)) _left.value = null
+    }
 
     private val _door = MutableStateFlow<ArchiveDoor>(ArchiveDoor.Opening)
     val door: StateFlow<ArchiveDoor> = _door.asStateFlow()
@@ -236,26 +266,16 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             }
         }
         if (again || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
-        // A deletion of everything may have ended before it made the new database.
-        if (again && database.gate.state.value is DatabaseState.Failed) deleter.finish()
+        // It can make the new database after a deletion of everything, and else tells whether a deletion is not finished.
+        if (database.gate.state.value is DatabaseState.Failed) finishDeletion()
         return when (val state = database.gate.state.value) {
             DatabaseState.Open -> {
                 // Before a list is shown, so that nothing of it comes back for a moment.
-                if (before != ArchiveDoor.Open) traces = deleter.finish() == DeleteResult.TRACES_LEFT
+                if (before != ArchiveDoor.Open) finishDeletion()
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
-            is DatabaseState.Failed -> {
-                val problem = when (state.problem) {
-                    DatabaseProblem.STORAGE_FULL -> ArchiveProblem.FULL
-                    DatabaseProblem.NEWER_VERSION -> ArchiveProblem.NEWER_VERSION
-                    DatabaseProblem.STORAGE_REFUSED -> ArchiveProblem.REFUSED
-                    DatabaseProblem.NOT_LOADED -> ArchiveProblem.NOT_LOADED
-                    DatabaseProblem.OTHER -> ArchiveProblem.OTHER
-                }
-                // The others go away with a reload or a normal window, and nothing is wrong with the files.
-                ArchiveDoor.Failed(problem, mayDelete = problem == ArchiveProblem.FULL || problem == ArchiveProblem.OTHER)
-            }
+            is DatabaseState.Failed -> failedDoor(state.problem, database.gate.isDamaged)
         }
     }
 
@@ -292,8 +312,17 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 }
 
-/** Nothing of an import was added, since the archive could not take anything. */
-internal class ImportNotStarted(cause: Throwable) : Exception(cause)
+/** Every other failure can pass, and the recordings are there again. So nothing but damage offers to delete them. */
+internal fun failedDoor(problem: DatabaseProblem, isDamaged: Boolean): ArchiveDoor.Failed = when (problem) {
+    DatabaseProblem.STORAGE_FULL -> ArchiveDoor.Failed(ArchiveProblem.FULL)
+    DatabaseProblem.NEWER_VERSION -> ArchiveDoor.Failed(ArchiveProblem.NEWER_VERSION)
+    DatabaseProblem.STORAGE_REFUSED -> ArchiveDoor.Failed(ArchiveProblem.REFUSED)
+    DatabaseProblem.NOT_LOADED -> ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED)
+    DatabaseProblem.OTHER -> ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = isDamaged)
+}
+
+/** Nothing of an import was added, since an earlier deletion cannot be finished ([unfinished]) or the files are not open. */
+internal class ImportNotStarted(cause: Throwable, val unfinished: Boolean) : Exception(cause)
 
 /** The sensor History opens on, the one with the newest reading, which is the last of [things]. One of [imported] goes first. */
 internal fun currentThing(imported: Set<String>, things: List<String>): String? = things.lastOrNull { it in imported } ?: things.lastOrNull()

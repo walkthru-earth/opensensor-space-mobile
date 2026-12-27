@@ -24,7 +24,7 @@ internal sealed interface AddState {
     data class Done(val result: ImportResult) : AddState
 
     /** It could not begin, so nothing was added. */
-    data object NotStarted : AddState
+    data class NotStarted(val unfinishedDeletion: Boolean) : AddState
 
     /** It ended with an error before it had a result. What was stored until then stays. */
     data object Failed : AddState
@@ -59,14 +59,19 @@ internal class MyFiles(
                 end = AddState.Done(result)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: ImportNotStarted) {
-                end = AddState.NotStarted
+            } catch (e: ImportNotStarted) {
+                end = AddState.NotStarted(e.unfinished)
             } catch (_: Exception) {
                 end = AddState.Failed
             } finally {
                 _state.value = end
             }
         }
+    }
+
+    /** The result of the last import, once a deletion makes it old. */
+    fun forget() {
+        if (_state.value !is AddState.Running) _state.value = AddState.Idle
     }
 
     fun stop() {

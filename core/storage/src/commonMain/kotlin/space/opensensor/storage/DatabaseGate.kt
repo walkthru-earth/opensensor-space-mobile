@@ -92,6 +92,11 @@ class DatabaseGate(
     private val _state = MutableStateFlow<DatabaseState>(DatabaseState.Opening)
     val state: StateFlow<DatabaseState> = _state.asStateFlow()
 
+    /** True when the last failure proved that the file is damaged or no database. An error that may pass is never enough. */
+    @Volatile
+    var isDamaged: Boolean = false
+        private set
+
     private val opening = Mutex()
 
     /** Counts the opens, so a read that failed before the last one does not close the gate again. */
@@ -247,7 +252,9 @@ class DatabaseGate(
 
     private suspend fun fail(e: Throwable) {
         log("database not open, ${e::class.simpleName}")
-        _state.value = DatabaseState.Failed(problemOf(e))
+        val problem = problemOf(e)
+        isDamaged = failureOf(e) == DatabaseFailure.DAMAGE
+        _state.value = DatabaseState.Failed(problem)
     }
 
     private companion object {

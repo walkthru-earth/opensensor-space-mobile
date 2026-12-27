@@ -121,7 +121,8 @@ internal fun WebApp(
                     entry<ScanKey> {
                         WhenOpen(archive, onBack = null, deleting) {
                             val here by remember(archive) { archive.index.here() }.collectAsState(null)
-                            MyFilesScreen(adding, deleting, here, onChoose = {
+                            val left by archive.left.collectAsState()
+                            MyFilesScreen(adding, deleting, left, here, onChoose = {
                                 chooseFiles { files ->
                                     deleting.forget()
                                     adding.add(files)
@@ -131,15 +132,15 @@ internal fun WebApp(
                     }
                     entry<HistoryKey> {
                         val back = { nav.popIfTop { it is HistoryKey } }
-                        WhenOpen(archive, back) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar(back) } }
+                        WhenOpen(archive, back, deleting) { HistoryScreen(archive.history, units, choices.detailLevel) { HistoryTopBar(back) } }
                     }
                     entry<FilesKey> {
                         val back = { nav.popIfTop { it is FilesKey } }
-                        WhenOpen(archive, back) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) }, onBack = back) }
+                        WhenOpen(archive, back, deleting) { FilesScreen(archive.filesOfAll, choices.detailLevel, onOpenFileMetrics = { thing, name -> nav.push(FileMetricsKey(thing, name)) }, onBack = back) }
                     }
                     entry<FileMetricsKey> { key ->
                         val back = { nav.popIfTop { it is FileMetricsKey } }
-                        WhenOpen(archive, back) {
+                        WhenOpen(archive, back, deleting) {
                             val scope = rememberCoroutineScope()
                             val metrics = remember(key) { archive.metricsIn(scope) }
                             LaunchedEffect(metrics) { metrics.load(key.thing, key.name) }

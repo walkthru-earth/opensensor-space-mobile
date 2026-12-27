@@ -42,7 +42,7 @@ internal sealed interface DeleteState {
 }
 
 /** Deletes for a person who confirmed it, one deletion at a time. It lives as long as the page, as [MyFiles] does. */
-internal class Deleting(private val scope: CoroutineScope, private val delete: suspend (thing: String?) -> DeleteResult) {
+internal class Deleting(private val scope: CoroutineScope, private val onStart: () -> Unit = {}, private val delete: suspend (thing: String?) -> DeleteResult) {
     private val _state = MutableStateFlow<DeleteState>(DeleteState.Idle)
     val state: StateFlow<DeleteState> = _state.asStateFlow()
 
@@ -50,6 +50,7 @@ internal class Deleting(private val scope: CoroutineScope, private val delete: s
     fun start(thing: String?) {
         if (_state.value == DeleteState.Running) return
         _state.value = DeleteState.Running
+        onStart()
         scope.launch {
             val result = try {
                 delete(thing)
@@ -67,6 +68,13 @@ internal class Deleting(private val scope: CoroutineScope, private val delete: s
     fun forget() {
         if (_state.value is DeleteState.Ended) _state.value = DeleteState.Idle
     }
+}
+
+/** What to say about the last deletion, else about what an earlier one [left]. */
+internal fun DeleteState.endOr(left: DeleteResult?): DeleteResult? = when (this) {
+    DeleteState.Idle -> left
+    DeleteState.Running -> null
+    is DeleteState.Ended -> result
 }
 
 internal val DeleteResult.words: StringResource

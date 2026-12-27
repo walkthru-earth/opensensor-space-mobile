@@ -72,8 +72,10 @@ leaves the browser, and there is no export.
 - **Averages.** The day files lie in memory, 16 MiB at most, and are built again after a reload. The hourly averages are in the database.
 - **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
-- **A damaged database.** The files still open then, so the page offers to delete everything, which makes a new database. One sensor cannot be
-  deleted without its rows.
+- **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
+  offers to delete everything, which makes a new database. Every other failure can pass, so it offers no deletion.
+- **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. My files says it, and a
+  door that does not open says that a deletion is not finished. No door says that nothing was deleted, since it cannot know.
 - **Keeping.** The page says that the browser may delete the files, and asks it not to only when the person taps the button.
 
 ## Browser storage

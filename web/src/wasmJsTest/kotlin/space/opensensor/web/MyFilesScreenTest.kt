@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -58,8 +59,8 @@ class MyFilesScreenTest {
     private fun ComposeUiTest.words(): String =
         onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().joinToString("\n") { it.config[SemanticsProperties.Text].joinToString() }
 
-    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, deleting: Deleting = Deleting(scope, { DeleteResult.DONE }), keeping: Keeping = Keeping({ true }, { true }), drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
-        setContent { OpenSensorTheme { MyFilesScreen(mine, deleting, here, {}, onHistory, {}, keeping, drops) } }
+    private fun ComposeUiTest.show(mine: MyFiles, here: Here? = null, onHistory: () -> Unit = {}, deleting: Deleting = Deleting(scope) { DeleteResult.DONE }, left: DeleteResult? = null, keeping: Keeping = Keeping({ true }, { true }), drops: ((Boolean) -> Unit, (List<ImportSource>) -> Unit) -> (() -> Unit) = { _, _ -> {} }) =
+        setContent { OpenSensorTheme { MyFilesScreen(mine, deleting, left, here, {}, onHistory, {}, keeping, drops) } }
 
     private val everyReason = ImportResult(
         listOf(ArchiveKey("t1", "year=2026/month=10/day=24/data_1300.parquet")),
@@ -74,9 +75,9 @@ class MyFilesScreenTest {
         render {
             val asked = ArrayList<String?>()
             val go = CompletableDeferred<Unit>()
-            val deleting = Deleting(scope, { asked += it; go.await(); DeleteResult.TRACES_LEFT })
+            val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.TRACES_LEFT }
             var here by mutableStateOf(two)
-            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
             awaitContent()
             onNodeWithContentDescription("Delete the files of Board A").performScrollTo().performClick()
             awaitUntil { "Delete the files of Board A from this browser?" in words() }
@@ -108,7 +109,7 @@ class MyFilesScreenTest {
             inLanguage(language) {
                 for (result in DeleteResult.entries) {
                     render {
-                        val deleting = Deleting(scope, { result })
+                        val deleting = Deleting(scope) { result }
                         show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
                         deleting.start(null)
                         awaitUntil { deleting.state.value == DeleteState.Ended(result) }
@@ -120,13 +121,62 @@ class MyFilesScreenTest {
         }
     }
 
+    /** Also what a deletion of an earlier visit left, and with no file here any more the button its words name. */
     @Test
-    fun anImportThatCouldNotBeginSaysThatNothingWasAdded() = renderTests {
+    fun whatADeletionLeftIsSaidUntilItIsGone() = renderTests {
+        for (left in listOf(DeleteResult.UNFINISHED, DeleteResult.TRACES_LEFT)) {
+            for (here in listOf(two, Here(emptyList()))) {
+                render {
+                    show(MyFiles(scope, { _, _ -> everyReason }), here, left = left)
+                    awaitContent()
+                    assertTrue(getString(left.words) in words(), "$left")
+                    onNodeWithText("Delete all files").performScrollTo().assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    /** A door never says that nothing was deleted, since it cannot know. In History and Files it offers no deletion. */
+    @Test
+    fun aFailedDoorSaysThatADeletionIsNotFinished() = renderTests {
+        val doors = ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true) + ArchiveDoor.InUse
+        val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(null) }
+        for (door in doors) {
+            for ((deleting, left) in listOf(ended to null, Deleting(scope) { DeleteResult.DONE } to DeleteResult.UNFINISHED, Deleting(scope) { DeleteResult.DONE } to null)) {
+                render {
+                    setContent { OpenSensorTheme { DoorScreen(door, {}, {}, deleting, left) } }
+                    awaitContent()
+                    assertEquals(deleting === ended || left != null, UNFINISHED_AT_THE_DOOR in words(), "$door $left")
+                    assertFalse("Nothing was deleted" in words(), "$door")
+                    assertFalse("Delete all files" in words(), "$door")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aDeletionClearsTheResultOfTheImport() = renderTests {
         render {
-            val mine = MyFiles(scope, { _, _ -> throw ImportNotStarted(IllegalStateException()) })
-            show(mine)
+            val mine = MyFiles(scope, { _, _ -> everyReason })
+            val deleting = Deleting(scope, mine::forget) { DeleteResult.DONE }
+            show(mine, two, deleting = deleting)
             mine.add(listOf(NoBytes("a.zip")))
-            awaitUntil { "Nothing was added." in words() }
+            awaitUntil { "1 recording added and checked" in words() }
+            deleting.start(null)
+            awaitUntil { "The files are deleted." in words() }
+            assertFalse("added and checked" in words())
+        }
+    }
+
+    @Test
+    fun anImportThatCouldNotBeginSaysWhatHelps() = renderTests {
+        for ((unfinished, helps) in listOf(false to "Reload this page", true to "Make room on this device")) {
+            render {
+                val mine = MyFiles(scope, { _, _ -> throw ImportNotStarted(IllegalStateException(), unfinished) })
+                show(mine)
+                mine.add(listOf(NoBytes("a.zip")))
+                awaitUntil { "Nothing was added" in words() && helps in words() }
+            }
         }
     }
 
@@ -220,10 +270,9 @@ class MyFilesScreenTest {
         render {
             val asked = ArrayList<String?>()
             val go = CompletableDeferred<Unit>()
-            val deleting = Deleting(scope, { asked += it; go.await(); DeleteResult.UNFINISHED })
-            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting) } }
+            val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.UNFINISHED }
+            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting, null) } }
             awaitContent()
-            assertTrue("Nothing was deleted." in words())
             onNodeWithText("Delete all files").performScrollTo().performClick()
             awaitUntil { "Delete all files from this browser?" in words() }
             assertEquals(emptyList(), asked)
@@ -232,14 +281,12 @@ class MyFilesScreenTest {
             onNodeWithText("Try again").assertIsNotEnabled()
             onNodeWithText("Delete all files").assertIsNotEnabled()
             go.complete(Unit)
-            awaitUntil { "The deletion was cut short." in words() }
-            // It would no longer be true.
-            assertFalse("Nothing was deleted." in words())
+            awaitUntil { UNFINISHED_AT_THE_DOOR in words() }
             assertEquals(listOf<String?>(null), asked)
         }
-        for (door in listOf(ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED), ArchiveDoor.InUse)) {
+        for (door in ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.InUse) {
             render {
-                setContent { OpenSensorTheme { DoorScreen(door, null, {}, Deleting(scope, { DeleteResult.DONE })) } }
+                setContent { OpenSensorTheme { DoorScreen(door, null, {}, Deleting(scope) { DeleteResult.DONE }, null) } }
                 awaitContent()
                 assertFalse("Delete all files" in words(), "$door")
             }
@@ -251,7 +298,7 @@ class MyFilesScreenTest {
         for (language in listOf("en", "ar")) {
             inLanguage(language) {
                 render {
-                    setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.InUse, null, {}) } }
+                    setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.InUse, null, {}, Deleting(scope) { DeleteResult.DONE }, null) } }
                     awaitContent()
                     assertTrue(getString(Res.string.web_door_in_use) in words())
                     assertTrue(getString(Res.string.web_my_files) in words())
@@ -260,7 +307,7 @@ class MyFilesScreenTest {
                 for (problem in ArchiveProblem.entries) {
                     var again = 0
                     render {
-                        setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(problem), null, { again++ }) } }
+                        setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(problem), null, { again++ }, Deleting(scope) { DeleteResult.DONE }, null) } }
                         awaitContent()
                         if (language == "ar") return@render
                         val reloads = problem == ArchiveProblem.NOT_LOADED || problem == ArchiveProblem.NEWER_VERSION
@@ -275,5 +322,9 @@ class MyFilesScreenTest {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val UNFINISHED_AT_THE_DOOR = "A deletion is not finished."
     }
 }
