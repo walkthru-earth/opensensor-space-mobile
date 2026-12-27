@@ -340,6 +340,24 @@ class MyFilesScreenTest {
     }
 
     @Test
+    fun filesAddedDuringADeletionAreNotSaidToBeDeleted() = renderTests {
+        for ((result, end) in listOf(DeleteResult.DONE to DeleteState.Idle, DeleteResult.FAILED to DeleteState.Ended(DeleteResult.FAILED))) {
+            val go = CompletableDeferred<Unit>()
+            val deleting = Deleting(scope) { go.await(); result }
+            render {
+                show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
+                deleting.start(null)
+                deleting.forget()
+                assertEquals(DeleteState.Running, deleting.state.value)
+                go.complete(Unit)
+                awaitUntil { deleting.state.value == end }
+                deleting.start(null)
+                awaitUntil { deleting.state.value == DeleteState.Ended(result) }
+            }
+        }
+    }
+
+    @Test
     fun droppedFilesAreAddedAndHistoryIsOfferedOnceThereIsSomething() = renderTests {
         render {
             val got = ArrayList<String>()

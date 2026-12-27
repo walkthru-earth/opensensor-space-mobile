@@ -50,6 +50,7 @@ internal class Deleting(private val scope: CoroutineScope, private val onStart: 
     fun start(thing: String?) {
         if (_state.value == DeleteState.Running) return
         _state.value = DeleteState.Running
+        isOld = false
         onStart()
         scope.launch {
             val result = try {
@@ -60,12 +61,16 @@ internal class Deleting(private val scope: CoroutineScope, private val onStart: 
                 // Nobody knows how far it came.
                 DeleteResult.UNFINISHED
             }
-            _state.value = DeleteState.Ended(result)
+            _state.value = if (isOld && result == DeleteResult.DONE) DeleteState.Idle else DeleteState.Ended(result)
         }
     }
 
+    /** New files came while it ran, and "deleted" above them would be wrong. */
+    private var isOld = false
+
     /** The answer was read, or new files make it old. */
     fun forget() {
+        if (_state.value == DeleteState.Running) isOld = true
         if (_state.value is DeleteState.Ended) _state.value = DeleteState.Idle
     }
 }
