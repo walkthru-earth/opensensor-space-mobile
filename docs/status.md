@@ -24,7 +24,7 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `7ef9c1ff`, demo sensor only, see notes 7, 12, 13, 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `8eee49e3`, demo sensor only, see notes 7, 12, 13 and 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-27 `7ef9c1ff`, see notes 11, 13 and 17 | 2026-12-26 `6a1bdea3`, see note 14 |
@@ -32,7 +32,7 @@ of a commit is the proof for that commit.
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `8eee49e3`, see notes 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
 
 ### What the phone cells cover
 
@@ -64,7 +64,7 @@ of a commit is the proof for that commit.
 9. OnePlus permissions, 2026-10-08. With Bluetooth and notification permissions revoked, launch
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
-10. Install rows. The OnePlus installed over its stored data on 2026-10-27 and again on 2026-12-27 (note 16). The iPhone installed
+10. Install rows. The OnePlus installed over its stored data on 2026-10-27 and again on 2026-12-27 (notes 16 and 18). The iPhone installed
     and launched `bed79491` on 2026-10-10, and note 14 has its newest run. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
 11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
@@ -158,7 +158,7 @@ of a commit is the proof for that commit.
     **Screens.** Settings, My devices, the station page, History, Files, Metrics, Device settings and Discover in Arabic
     light at Developer, Arabic dark at Simple, English light at Simple and English dark at Detailed. No text was cut or
     out of order and nothing overlapped, except an age in My devices that broke between its number and its unit, and the
-    guideline label in History drawn over a bar. Both are fixed after this build, with tests and no phone run.
+    guideline label in History drawn over a bar. Both are fixed after this build and seen on this phone (note 18).
     **Discover memory.** 266 to 289 MB (PSS) before, 276 to 342 MB over ten rounds of moving and zooming, 311 MB after the
     last one and 249 MB 30 seconds after leaving the map. 4 of 7,701 frames were janky, the 50th percentile was 10 ms
     and the 99th 15 ms.
@@ -167,6 +167,19 @@ of a commit is the proof for that commit.
     The battery stayed at 100 percent on USB power, so this says nothing about drain.
     Not checked are real sensors, auto-sync in the background, and the chips in History, which show only
     for a sensor that has had more than one Thing ID, as after its stored settings were erased.
+18. OnePlus check of the fixes after note 17, 2026-12-27, minified release builds signed with the debug key, installed
+    over the old app with its data kept. Settings and the storage sizes were the same before and after, with no crash.
+    **`d87597a5`.** Ages stay on one line and codes stay in order in English and Arabic, and the peak of a selected
+    column is right in English. The guideline label could not be read. Its new outline
+    ([#500](https://github.com/walkthru-earth/opensensor-space-mobile/pull/500)) had been looked at only in the iOS
+    simulator. In Arabic the chart columns were missing from the accessibility tree.
+    **`8eee49e3`**, the head of [#505](https://github.com/walkthru-earth/opensensor-space-mobile/pull/505), merged as
+    `f855e044`, fixes both. The guideline label is clear in light and dark, in English and Arabic, also over a bar. In
+    Arabic the chart columns (Day and Week), the hours of the day ring and the days of the calendar are in the
+    accessibility tree at the right place, and the peak of a selected column reads in the right order.
+    Not checked are TalkBack itself, charts with many bars, since the stored files of the demo sensor give one bar per
+    chart, Wi-Fi names and codes in Device settings, which need a connection, and "Updated ... ago" on Discover, since
+    the public data was from 8 October. No real sensor was connected and nothing was synced.
 
 ## Web app
 
