@@ -291,7 +291,8 @@ the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker
 is not used, because it sends a `Long` as a JavaScript number and so rounds the times in nanoseconds of
 `archived_file`.
 
-- No path of ours may delete or empty the database. The npm package does both by itself, the first when its files do
+- Only `WebArchiveDeleter` deletes the database, for a person who asked for it ([web.md](web.md#deleting)). No other path of ours
+  may delete or empty it. The npm package does both by itself, the first when its files do
   not open at the start and the second when a file header is damaged. `sqlite-worker.mjs` turns the first off and
   checks the headers before the second. A database whose header lost its name is refused as damaged (code 11) and
   stays as it is.
@@ -304,9 +305,10 @@ is not used, because it sends a `Long` as a JavaScript number and so rounds the 
 - The browser frees the files of an ended worker late, so the first open of a new one waits up to 3 seconds for them.
 - A full storage is SQLite code 13 as on the phones. SQLite itself says 10 or 14 there, so the worker remembers why.
   `DatabaseProblem` has two more values for the web, `STORAGE_REFUSED` for a browser that gives no storage and `NOT_LOADED` when a
-  worker or SQLite did not arrive.
-- A worker that ends or answers nothing for 60 seconds counts as lost and is terminated, 5 minutes until its first
-  answer because of the download. The next open or statement starts a new one. So no migration may hold one single statement
+  worker or SQLite did not arrive. A worker that crashed or a browser without memory is `OTHER`. Only a browser that ends the
+  worker without a word before SQLite is there looks like a slow line, and is called `NOT_LOADED` too.
+- A worker that ends or answers nothing for 60 seconds counts as lost and is terminated, 5 minutes until it says
+  that SQLite is there because of the download. The next open or statement starts a new one. So no migration may hold one single statement
   that can take 60 seconds, as it would be ended and rolled back at every start. Split it into steps.
 - Room never replaces its connection, so `WebSqliteConnection` opens the file again below it and repeats the settings and the
   change table of Room. It does not create a missing file and refuses one of another version. A transaction that was

@@ -29,12 +29,15 @@ onmessage = ({ data }) => {
 
 const OPS = {
   /** Takes the lock, opens the folder and sweeps it. The answer is ready, in-use or refused, or an error that may pass. */
-  async open({ name, wait, partials, note, before }) {
+  async open({ name, database, wait, partials, note, before }) {
     const file = globalThis.FileSystemFileHandle && FileSystemFileHandle.prototype;
     if (!navigator.locks || !navigator.storage || !navigator.storage.getDirectory || !file || !file.createSyncAccessHandle || !file.move) return 'refused';
     folder = name;
     try {
       if (!await owns(name, wait)) return 'in-use';
+      // A deletion of everything that was cut short ends here, before anybody can read what is left.
+      await makeDeletions();
+      if ((await deletions()).includes(EVERYTHING)) await emptyAll(database);
       root = await openRoot();
     } catch (error) {
       if (REFUSALS.includes(error.name)) return 'refused';
@@ -139,6 +142,46 @@ const OPS = {
     }
   },
 
+  /**
+   * Removes whole folders. The name of the deletion is noted first and stays, so one that was cut short is known. False when
+   * it is surely not noted, and then nothing was removed and nothing goes later.
+   */
+  async removeFolders({ name: deletion, paths }) {
+    if (!await begin(deletion)) return false;
+    for (const path of paths) {
+      for (const open of [...writers.values()]) if (open.path.startsWith(`${path}/`)) release(open.path);
+      const parts = path.split('/');
+      const name = parts.pop();
+      const parent = await folderAt(parts);
+      if (parent) await removeFolder(parent, name);
+    }
+    return true;
+  },
+
+  /** The deletions that began and were not ended. Fails while the storage does not keep that answer. */
+  async deletions() {
+    if (!await settle()) throw new DOMException('', 'NotReadableError');
+    return deletions();
+  },
+
+  /** Strikes names out, and notes another one in the same step. */
+  async endDeletion({ names: ended, instead }) {
+    const change = (names) => [...names.filter((it) => !ended.includes(it)), ...instead];
+    if (!await note(change) || !await settle()) throw new DOMException('', 'NotReadableError');
+  },
+
+  /**
+   * Removes everything, the folder of the database too. Its worker has ended before. The next open goes on when this is cut
+   * short. False when it is surely not noted, and then nothing was removed and nothing goes later.
+   */
+  async removeEverything({ database }) {
+    if (!await begin(EVERYTHING)) return false;
+    for (const open of [...writers.values()]) release(open.path);
+    await emptyAll(database);
+    root = await openRoot();
+    return true;
+  },
+
   /** Every file below a folder, as "<size> <path from there>". */
   async list({ path }) {
     const found = [];
@@ -148,11 +191,7 @@ const OPS = {
         else found.push(`${(await entry.getFile()).size} ${before}${name}`);
       }
     };
-    const dir = await orNull(async () => {
-      let at = root;
-      for (const part of path.split('/')) at = await at.getDirectoryHandle(part);
-      return at;
-    });
+    const dir = await folderAt(path.split('/'));
     if (dir) await walk(dir, '');
     return found;
   },
@@ -185,6 +224,141 @@ async function sweep(partials, note, before) {
     // The note goes last, so a sweep cut short is finished by the next one.
     if (written !== undefined) await remove(partial).then(() => remove(path)).catch(() => {});
     else if (!await fileAt(partial).catch(() => true)) await remove(path).catch(() => {});
+  }
+}
+
+/** The name of a deletion of everything. No sensor has it. */
+const EVERYTHING = '*';
+
+/**
+ * The file with the names of the deletions that began. It lies beside the folder and always has this size. A browser whose storage
+ * is full makes no file any more, not even an empty one, but it still changes the bytes of one.
+ *
+ * It has two slots, and each change goes to the older one. A slot is a checksum, a number and the names, one in each line, and then
+ * zeros. The whole slot with the higher number counts. So a write that ends in the middle names no other sensor and loses nothing.
+ */
+const SLOT = 4096;
+
+const deletionsFile = async (options) => {
+  const home = await navigator.storage.getDirectory();
+  return orNull(() => home.getFileHandle(`${folder}-deletions`, options));
+};
+
+/** The file at its full size, made when it is missing. Null without room, and then no name was ever noted. Only a deletion needs it. */
+async function makeDeletions() {
+  try {
+    const file = await deletionsFile() || await deletionsFile({ create: true });
+    const { size } = await file.getFile();
+    if (size < 2 * SLOT) {
+      const handle = await file.createSyncAccessHandle();
+      try {
+        writeAll(handle, new Uint8Array(2 * SLOT - size), size);
+        handle.flush();
+      } finally {
+        handle.close();
+      }
+    }
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+const checksum = (text) => String([...text].reduce((sum, letter) => Math.imul(sum ^ letter.codePointAt(0), 16777619), 2166136261));
+
+/** Both slots, null for one that is not whole. Each is read from its own bytes, so damage in one moves nothing in the other. */
+async function slotsOf(file) {
+  const bytes = file ? new Uint8Array(await (await file.getFile()).arrayBuffer()) : new Uint8Array();
+  return [0, SLOT].map((at) => {
+    const [, sum, body] = /^(-?\d+)\n([^\0]*)\0/.exec(new TextDecoder().decode(bytes.subarray(at, at + SLOT))) || [];
+    if (!sum || checksum(body) !== sum) return null;
+    const [number, ...names] = body.split('\n');
+    return { number: Number(number), names: names.filter(Boolean) };
+  });
+}
+
+const newest = ([a, b]) => (a && b ? (a.number > b.number ? a : b) : a || b || { number: 0, names: [] });
+
+const deletions = async () => newest(await slotsOf(await deletionsFile())).names;
+
+/** Stores a slot and reads it back. */
+function putSlot(handle, at, bytes) {
+  writeAll(handle, bytes, at);
+  handle.flush();
+  const back = new Uint8Array(SLOT);
+  if (handle.read(back, { at }) !== SLOT || back.some((byte, i) => byte !== bytes[i])) throw new DOMException('', 'NotReadableError');
+}
+
+/**
+ * Changes the noted deletions. True when that is stored, and false only when it surely is not. It fails when neither is sure,
+ * since bytes whose flush failed can still be in the file, and the next page would go by them.
+ */
+async function note(change) {
+  let handle, at, bytes;
+  try {
+    const file = await makeDeletions();
+    const slots = await slotsOf(file);
+    const now = newest(slots);
+    at = slots[0] === now ? SLOT : 0;
+    const body = [now.number + 1, ...new Set(change(now.names))].join('\n');
+    bytes = new Uint8Array(SLOT);
+    const text = `${checksum(body)}\n${body}\0`;
+    if (new TextEncoder().encodeInto(text, bytes).read < text.length) return false;
+    handle = await file.createSyncAccessHandle();
+  } catch {
+    return false;
+  }
+  try {
+    putSlot(handle, at, bytes);
+    return true;
+  } catch {
+    // Taken back, and the other slot counts again.
+    putSlot(handle, at, new Uint8Array(SLOT));
+    return false;
+  } finally {
+    handle.close();
+  }
+}
+
+/** Notes the start of a deletion. False only when it is surely not noted, by an earlier try either. */
+async function begin(name) {
+  if (await note((names) => [...names, name])) return true;
+  if ((await deletions()).includes(name)) throw new DOMException('', 'NotReadableError');
+  return false;
+}
+
+/**
+ * Brings both slots to the same names. Until then a loss of the newest one would bring a deletion back that ended, and it would
+ * take what was added since. False when that cannot be stored.
+ */
+async function settle() {
+  for (let i = 0; i < 2; i++) {
+    const file = await deletionsFile();
+    if (!file || (await file.getFile()).size < 2 * SLOT) return true;
+    const [a, b] = await slotsOf(file);
+    if (a && b && a.names.join() === b.names.join()) return true;
+    if (!await note((names) => names)) return false;
+  }
+  return true;
+}
+
+/** The archive goes before the database. The names of single sensors have no meaning afterwards. */
+async function emptyAll(database) {
+  const home = await navigator.storage.getDirectory();
+  await removeFolder(home, folder);
+  await removeFolder(home, database);
+  if (!await note(() => []) || !await settle()) throw new DOMException('', 'NotReadableError');
+}
+
+/** Chrome refuses while a file in the folder is open, and frees the files of a worker that ended a moment later. */
+async function removeFolder(parent, name) {
+  for (const end = Date.now() + 5000; ;) {
+    try {
+      return await orNull(() => parent.removeEntry(name, { recursive: true }));
+    } catch (error) {
+      if (error.name !== 'NoModificationAllowedError' || Date.now() >= end) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
 }
 
@@ -256,6 +430,14 @@ async function orNull(find) {
     if (error.name === 'NotFoundError') return null;
     throw error;
   }
+}
+
+function folderAt(parts) {
+  return orNull(async () => {
+    let dir = root;
+    for (const part of parts) dir = await dir.getDirectoryHandle(part);
+    return dir;
+  });
 }
 
 function fileAt(path) {
