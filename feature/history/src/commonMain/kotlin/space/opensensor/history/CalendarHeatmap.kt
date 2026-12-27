@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -182,7 +183,7 @@ internal fun CalendarHeatmap(
         // The day cells for screen readers, laid over the canvas at the same LTR positions as the drawing,
         // each node exactly its cell, never grown to the minimum touch size (#141).
         ExactTouchBounds {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(heightDp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(heightDp), contentAlignment = AbsoluteAlignment.TopLeft) {
                 val cellW = maxWidth / weeks
                 val gridTop = gridTopDp
                 val cellH = (maxHeight - gridTop) / rows
