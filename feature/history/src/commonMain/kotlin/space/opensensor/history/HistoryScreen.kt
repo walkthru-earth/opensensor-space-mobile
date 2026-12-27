@@ -50,6 +50,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.ChartAxes
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
@@ -465,7 +466,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                SelectedColumn(selected, state, units, level.detailed)
+                SelectedColumn(selected, columns, state, units, level.detailed)
                 Spacer(Modifier.height(8.dp))
                 Summary(s, units, level.detailed)
                 if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
@@ -474,9 +475,12 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     }
 }
 
-/** What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not. */
+/**
+ * What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not.
+ * The peak shows when it is far from the value, or above the axis of [columns], where the chart can have left its label out.
+ */
 @Composable
-internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
+internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
     val zone = state.zone
     val say = spokenValues()
     // The shown line, and the same line for a screen reader, which gets a word for a sign beside a bound.
@@ -502,7 +506,8 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
             (slot + " · " + stringResource(Res.string.history_no_readings_short)).let { it to it }
         } else {
             val value = state.metric.valueText(m, units)
-            val peak = c.max?.takeIf { it > m * 1.15f }?.let { state.metric.valueText(it, units) }
+            val axisMax = remember(columns, state.metric) { ChartAxes.of(columns, state.metric).max }
+            val peak = c.max?.takeIf { it > m * 1.15f || it > axisMax }?.let { state.metric.valueText(it, units) }
             val rest = listOfNotNull(
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
