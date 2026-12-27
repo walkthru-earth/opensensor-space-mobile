@@ -49,6 +49,7 @@ import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
@@ -294,6 +295,9 @@ internal fun wholeUnit(unit: String): String = unit.replace("/", "/$WORD_JOINER"
 
 private const val WORD_JOINER = '\u2060'
 
+/** The parts of an archive line that are there, joined with the list [comma] of the language. */
+internal fun archiveLine(comma: String, vararg parts: String?): String = spokenList(parts.filterNotNull(), comma)
+
 /**
  * From the archive on this phone, never from a live link. The last UTC day with valid readings,
  * with its mood on a WHO scale, its step name on any other scale and a neutral dot without one, or the file
@@ -325,21 +329,21 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
             DeviceText.fill(template, label, value, unit, date)
         }
         val coverage = day.coverage?.takeIf { level.detailed }
-            ?.let { "$comma " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
-        val fileCount = if (level.detailed) "$comma $files" else ""
-        val shown = sentence(drawnNumbers(line.value), drawnUnit(wholeUnit(line.unit))) + coverage + fileCount
-        val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
+            ?.let { stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") }
+        val fileCount = files.takeIf { level.detailed }
+        val shown = archiveLine(comma, sentence(drawnNumbers(line.value), drawnUnit(wholeUnit(line.unit))), coverage, fileCount)
+        val spoken = archiveLine(comma, sentence(spokenValues()(line.value), line.unit), coverage, fileCount)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             StatusDot(line.color ?: MaterialTheme.colorScheme.onSurfaceVariant)
             val synced = glance.lastSyncedMs
             if (synced != null) {
                 TickingText(
-                    { now -> "$shown$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    { now -> archiveLine(comma, shown, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     // The whole line stays readable at large text, it wraps instead of shrinking or cutting.
                     sentence = true,
-                    spokenText = { now -> "$spoken$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    spokenText = { now -> archiveLine(comma, spoken, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                 )
             } else {
                 Text(shown, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { contentDescription = spoken })
@@ -356,7 +360,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val synced = glance.lastSyncedMs
         if (synced != null) {
             TickingText(
-                { now -> "$files$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                { now -> archiveLine(comma, files, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
