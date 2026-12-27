@@ -75,9 +75,10 @@
         <item quantity="one">%1$d sensor</item>
         <item quantity="other">%1$d sensors</item>
     </plurals>
+    <!-- The no-break spaces keep the number and its unit on one line. -->
     <plurals name="discover_updated_hours_ago">
-        <item quantity="one">Updated %1$d h ago</item>
-        <item quantity="other">Updated %1$d h ago</item>
+        <item quantity="one">Updated %1$d&#160;h&#160;ago</item>
+        <item quantity="other">Updated %1$d&#160;h&#160;ago</item>
     </plurals>
     <!-- The map's spoken name, followed by the chosen measurement (DiscoverScreen). -->
     <string name="discover_map_label">Map of public sensor areas</string>
