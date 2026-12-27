@@ -385,6 +385,8 @@ private external interface StartPage : JsAny {
     /** From now on a .wasm file is the map engine, which starts workers. */
     fun isMapEngine()
     fun asked(): Int
+
+    /** Until every body is read and what waits for it has run, however long the browser takes. */
     fun settled(): Promise<JsAny?>
 }
 
@@ -397,6 +399,16 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     parts['lost'].hidden = true;
     const scripts = [];
     let timers = [], open = [], asked = 0, clock = 0, instances = 0, mapEngine = false;
+    // Counts the bodies that are being read, for the page and for the test.
+    let reading = 0;
+    const counted = async (read) => {
+        reading++;
+        try { return await read(); } finally { reading--; }
+    };
+    class Response extends globalThis.Response {
+        arrayBuffer() { return counted(() => super.arrayBuffer()); }
+        text() { return counted(() => super.text()); }
+    }
     const named = (name) => Object.assign(new Error(name), { name });
     const assembly = {
         validate: () => runs,
@@ -425,8 +437,8 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
     };
     const window = { addEventListener() {}, fetch: send };
     const localStorage = { getItem: (key) => { if (theme === null) throw new Error('refused'); return key === 'opensensor.theme' && theme ? theme : null; } };
-    new Function('document', 'window', 'navigator', 'location', 'setTimeout', 'WebAssembly', 'localStorage', code)(
-        document, window, { languages: [language] }, {}, (run, ms) => timers.push({ run, at: clock + ms }), assembly, localStorage);
+    new Function('document', 'window', 'navigator', 'location', 'setTimeout', 'WebAssembly', 'localStorage', 'Response', code)(
+        document, window, { languages: [language] }, {}, (run, ms) => timers.push({ run, at: clock + ms }), assembly, localStorage, Response);
     return {
         script: () => scripts.at(-1).src,
         scripts: () => scripts.length,
@@ -456,7 +468,10 @@ private fun startPage(code: String, address: String, language: String, runs: Boo
         instances: () => instances,
         isMapEngine: () => { mapEngine = true; },
         asked: () => asked,
-        settled: () => new Promise((resolve) => setTimeout(() => resolve(null), 20)),
+        settled: async () => {
+            do await new Promise((resolve) => setTimeout(resolve)); while (reading);
+            return null;
+        },
     };
     }""",
 )
