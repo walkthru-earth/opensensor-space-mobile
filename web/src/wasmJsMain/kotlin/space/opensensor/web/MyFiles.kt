@@ -47,9 +47,9 @@ internal class MyFiles(
     val state: StateFlow<AddState> = _state.asStateFlow()
     private var job: Job? = null
 
-    /** Files that come while an import runs are not taken, and the card shows that one runs. */
+    /** Files that come while an import runs, or ends after [stop], are not taken, and the card shows that one runs. */
     fun add(files: List<ImportSource>) {
-        if (files.isEmpty() || job?.isActive == true) return
+        if (files.isEmpty() || job?.isCompleted == false) return
         _state.value = AddState.Running(null)
         job = scope.launch {
             var end: AddState = AddState.Stopped

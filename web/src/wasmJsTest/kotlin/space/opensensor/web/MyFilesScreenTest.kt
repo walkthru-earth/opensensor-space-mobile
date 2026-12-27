@@ -1,8 +1,11 @@
 package space.opensensor.web
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -17,12 +20,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.data.local.database.DeleteResult
@@ -224,11 +231,17 @@ class MyFilesScreenTest {
     fun theBrowserIsAskedToKeepTheFilesOnlyByTheButton() = renderTests {
         render {
             var asked = 0
-            show(MyFiles(scope, { _, _ -> everyReason }), two, keeping = Keeping({ false }, { ++asked == 2 }))
+            val answer = CompletableDeferred<Unit>()
+            show(MyFiles(scope, { _, _ -> everyReason }), two, keeping = Keeping({ false }, { (++asked == 2).also { if (!it) answer.await() } }))
             awaitContent()
             assertEquals(0, asked)
             assertTrue("may delete these files" in words())
             onNodeWithText("Ask the browser to keep them").performScrollTo().performClick()
+            // Firefox waits for the person, and says no to a second question meanwhile.
+            awaitUntil { asked == 1 }
+            onNodeWithText("Ask the browser to keep them").assertIsNotEnabled().performClick()
+            assertEquals(1, asked)
+            answer.complete(Unit)
             awaitUntil { "The browser did not agree. Keep the exported zip." in words() }
             onNodeWithText("Ask the browser to keep them").performScrollTo().performClick()
             awaitUntil { "The browser agreed to keep these files." in words() }
@@ -273,6 +286,38 @@ class MyFilesScreenTest {
             onNodeWithText("Stop adding").performClick()
             awaitUntil { "Stopped. Files added before that are kept." in words() }
             assertTrue("Choose files" in words())
+        }
+    }
+
+    /** Stopping takes effect at the next pause, and a stopped import may still store what it holds. */
+    @Test
+    fun noImportBeginsWhileAStoppedOneStillEnds() = renderTests {
+        val go = CompletableDeferred<Unit>()
+        var began = 0
+        val mine = MyFiles(scope, { _, _ ->
+            began++
+            try {
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) { go.await() }
+            }
+        })
+        val file = listOf(NoBytes("a.zip"))
+        render {
+            show(mine)
+            mine.add(file)
+            awaitUntil { began == 1 }
+            mine.stop()
+            mine.add(file)
+            // Time for a second one to begin.
+            withContext(Dispatchers.Default) { delay(300) }
+            assertEquals(1, began)
+            assertTrue(mine.state.value is AddState.Running)
+            go.complete(Unit)
+            awaitUntil { mine.state.value == AddState.Stopped }
+            mine.add(file)
+            awaitUntil { began == 2 }
+            mine.stop()
         }
     }
 
