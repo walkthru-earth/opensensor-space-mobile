@@ -768,7 +768,8 @@ class DeviceLinkOwner @Inject constructor(
             // credential keep whatever the row holds now, never the snapshot read above (#106).
             // Only a Bluetooth link saves a name. [name] is the one the last scan heard, and each scan renews the
             // saved one. The name Android holds can be from before a rename, so it only fills a missing one.
-            val displayName = if (authenticatedBle) name ?: previous?.name ?: transport.displayName else null
+            // Null keeps the saved name as it is now, which a scan can have renewed since [previous] was read.
+            val displayName = if (authenticatedBle) name ?: transport.displayName.takeIf { previous?.name == null } else null
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)

@@ -1066,6 +1066,16 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a name scanned while a sensor connects is not replaced by the saved one`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = "OS-9f9f"))
+        h.rawKnown.beforeRecord = { h.knownDao.touch(ADDRESS, "Kitchen", 1) }
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertNull("the scan ran", h.rawKnown.beforeRecord)
+        assertEquals("Kitchen", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
     fun `a new sensor enrolls with Auto-sync off and no companion`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.connectionState.value.isReady }
@@ -2181,7 +2191,12 @@ class DeviceFacadeTest {
             replace(row.copy(lanToken = null, lanPort = null))
             return 1
         }
+
+        /** Runs once just before the next connection is recorded, as a scan at the same time would. */
+        var beforeRecord: (suspend () -> Unit)? = null
+
         override suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) {
+            beforeRecord?.also { beforeRecord = null }?.invoke()
             get(address)?.let {
                 replace(it.copy(name = name ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
             }
