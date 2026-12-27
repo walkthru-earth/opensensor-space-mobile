@@ -141,23 +141,25 @@ class OpfsFiles(
 
     /**
      * Removes the folders at [paths] with all they hold. The [deletion] is noted first and stays in [deletions], and the caller
-     * calls [endDeletion] once the rest of it is done. False when it cannot be noted, and then nothing was removed.
+     * calls [endDeletion] once the rest of it is done. False when it is surely not noted, and then nothing was removed and nothing
+     * goes later. After an error it may be noted.
      */
     suspend fun removeFolders(deletion: String, vararg paths: String): Boolean {
         partials.keys.removeAll { path -> paths.any { path.startsWith("$it/") } }
         return asBoolean(connected().value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
     }
 
-    /** The names of [removeFolders] that [endDeletion] did not end yet. */
+    /** The names that [endDeletion] did not end yet. Fails while the browser does not store them safely. */
     suspend fun deletions(): List<String> = connected().value(deletionsMessage())!!.unsafeCast<JsArray<JsString>>().toList().map { it.toString() }
 
-    suspend fun endDeletion(deletion: String) {
-        connected().value(endDeletionMessage(deletion))
+    /** Strikes [deletions] out and notes [instead] in the same step. After an error they may still be noted. */
+    suspend fun endDeletion(vararg deletions: String, instead: String? = null) {
+        connected().value(endDeletionMessage(deletions.joinToString("\n"), instead.orEmpty()))
     }
 
     /**
-     * Removes the folder of the archive and the one of the database, whose worker must have ended. False when it could not begin,
-     * and then nothing was removed. After a failure this worker ends, so that nobody reads what is left. The next open ends the
+     * Removes the folder of the archive and the one of the database, whose worker must have ended. False when it surely did not
+     * begin, and then nothing was removed and nothing goes later. After a failure this worker ends, so that nobody reads what is left. The next open ends the
      * deletion first, in this tab or another one.
      */
     suspend fun removeEverything(): Boolean {
@@ -355,7 +357,8 @@ private fun removeMessage(paths: String): JsAny = js("({ op: 'remove', paths: pa
 
 private fun deletionsMessage(): JsAny = js("({ op: 'deletions' })")
 
-private fun endDeletionMessage(name: String): JsAny = js("({ op: 'endDeletion', name })")
+private fun endDeletionMessage(names: String, instead: String): JsAny =
+    js("({ op: 'endDeletion', names: names.split('\\n'), instead: instead ? [instead] : [] })")
 
 private fun removeFoldersMessage(name: String, paths: String): JsAny = js("({ op: 'removeFolders', name, paths: paths.split('\\n') })")
 

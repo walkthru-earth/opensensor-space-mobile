@@ -58,6 +58,23 @@ if (fault === "full" || fault === "short") {
         return 0;
     };
 }
+if (fault.startsWith("room ")) {
+    // All files together may grow by this many bytes.
+    let room = Number(fault.slice(5));
+    const { truncate } = files;
+    files.write = function (bytes, options) {
+        const more = Math.max(0, options.at + bytes.byteLength - this.getSize());
+        if (more > room) throw new DOMException("", "QuotaExceededError");
+        room -= more;
+        return write.call(this, bytes, options);
+    };
+    files.truncate = function (size) {
+        const more = size - this.getSize();
+        if (more > room) throw new DOMException("", "QuotaExceededError");
+        truncate.call(this, size);
+        room -= more;
+    };
+}
 if (fault === "silent") addEventListener("message", (e) => e.stopImmediatePropagation());
 if (fault === "crash") addEventListener("message", () => { throw new Error("lost"); });
 if (fault === "no download") {

@@ -139,6 +139,26 @@ class WebArchiveDeleterTest {
         }
     }
 
+    private suspend fun Tab.fillMany(thing: String, count: Int) = database.database.useWriterConnection { connection ->
+        connection.usePrepared(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $count) INSERT INTO metric_bucket " +
+                "(thing, metricId, resolution, startEpochS, rows, validRows, estimatedRows, mean, min, max, sampleIntervalMs) " +
+                "SELECT '$thing', 'many', 900, i, i, 1, 0, 1, 1, 1, 1 FROM n",
+        ) { it.step() }
+    }
+
+    /** The [count] rows of [fillMany] are those of one sensor, and the file has no damage. */
+    private suspend fun Tab.assertManyRowsAreWhole(count: Long, message: String) = database.database.useReaderConnection { connection ->
+        connection.usePrepared("SELECT count(*), sum(rows), count(DISTINCT thing) FROM metric_bucket WHERE metricId = 'many'") {
+            it.step()
+            assertEquals(listOf(count, count * (count + 1) / 2, 1L), (0..2).map(it::getLong), message)
+        }
+        connection.usePrepared("PRAGMA integrity_check") {
+            it.step()
+            assertEquals("ok", it.getText(0), message)
+        }
+    }
+
     /** Path and bytes of every file whose path names [thing]. */
     private suspend fun Tab.stored(thing: String): Map<String, String> =
         listOf(ArchiveLayout.ARCHIVE, ArchiveLayout.PARTIAL).flatMap { folder -> files.list(folder).keys.map { "$folder/$it" } }
@@ -285,32 +305,18 @@ class WebArchiveDeleterTest {
         var cuts = 0
         for (ms in listOf(0, 2, 5, 10, 20, 40, 80)) {
             full().apply {
-                for (thing in listOf(GONE, STAYS)) {
-                    database.database.useWriterConnection { connection ->
-                        connection.usePrepared(
-                            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000) INSERT INTO metric_bucket " +
-                                "(thing, metricId, resolution, startEpochS, rows, validRows, estimatedRows, mean, min, max, sampleIntervalMs) " +
-                                "SELECT '$thing', 'many', 900, i, i, 1, 0, 1, 1, 1, 1 FROM n",
-                        ) { it.step() }
-                    }
-                }
+                for (thing in listOf(GONE, STAYS)) fillMany(thing, 60_000)
                 die()
             }
-            val tab = tab { cuttingVacuum(startWorker(), ms, ::hide) }.whenOpen()
+            // A cut that comes after the deletion would put the next tab to sleep.
+            var isLate = false
+            val tab = tab { cuttingVacuum(startWorker(), ms) { if (!isLate) hide() } }.whenOpen()
             if (tab.deleter.deleteThing(GONE) == DeleteResult.UNFINISHED) cuts++
+            isLate = true
             tab.die()
             val next = tab().whenOpen()
             assertEquals(DeleteResult.DONE, next.deleter.finish())
-            next.database.database.useReaderConnection { connection ->
-                connection.usePrepared("SELECT count(*), sum(rows), count(DISTINCT thing) FROM metric_bucket WHERE metricId = 'many'") {
-                    it.step()
-                    assertEquals(listOf(60_000L, 60_000L * 60_001 / 2, 1L), (0..2).map(it::getLong), "$ms ms")
-                }
-                connection.usePrepared("PRAGMA integrity_check") {
-                    it.step()
-                    assertEquals("ok", it.getText(0))
-                }
-            }
+            next.assertManyRowsAreWhole(60_000, "$ms ms")
             assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
             next.die()
         }
@@ -368,7 +374,10 @@ class WebArchiveDeleterTest {
             assertTrue(asked > 0)
             assertEquals(DeleteResult.DONE, deletion.await())
             assertEquals(WebStorageProblem.IN_USE, problem(), "the first tab goes on")
-            first.end()
+            // Every tab here is in one window, so the second one sleeps with the first and wakes after it.
+            first.die()
+            sleep(100).await<JsAny?>()
+            wake()
             second.whenOpen().assertHoldsNothingOf(GONE)
             second.die()
         }
@@ -485,6 +494,144 @@ class WebArchiveDeleterTest {
         }
     }
 
+    /**
+     * [DeleteResult.FAILED] promises that nothing goes later either. A flush that fails leaves its bytes in the file, and the next
+     * tab goes by them.
+     */
+    @Test
+    fun theAnswerIsTrueWhenTheNoteOfADeletionCannotBeStored() = runTest(timeout = 9.minutes) {
+        val source = webFixtureBytes("opfs-worker.js").decodeToString()
+        for (all in listOf(false, true)) {
+            val results = HashSet<DeleteResult>()
+            for (fault in listOf("flush", "write", "short")) {
+                for (times in listOf(1, 1_000)) {
+                    for (nth in 1..4) {
+                        full().die()
+                        val tab = tab(noteFault(fault, nth, times, source)).whenOpen()
+                        val result = if (all) tab.deleter.deleteEverything() else tab.deleter.deleteThing(GONE)
+                        val message = "$fault $nth, $times times, all $all, $result"
+                        results += result
+                        // The note itself fails first. It can be taken back once writing works again, and else nobody knows.
+                        if (nth == 1) assertEquals(if (times == 1) DeleteResult.FAILED else DeleteResult.UNFINISHED, result, message)
+                        if (result == DeleteResult.FAILED) for (thing in listOf(GONE, STAYS)) tab.assertHolds(thing)
+                        if (result == DeleteResult.DONE) tab.assertHoldsNothingOf(GONE, message)
+                        tab.die()
+                        val next = tab().whenOpen()
+                        assertEquals(DeleteResult.DONE, next.deleter.finish(), message)
+                        val isWhole = next.stored(GONE).isNotEmpty()
+                        when (result) {
+                            DeleteResult.FAILED -> assertTrue(isWhole, message)
+                            DeleteResult.DONE -> assertFalse(isWhole, message)
+                            else -> assertEquals(DeleteResult.UNFINISHED, result, message)
+                        }
+                        if (isWhole) next.assertHolds(GONE) else next.assertHoldsNothingOf(GONE, message)
+                        if (isWhole || !all) next.assertHolds(STAYS) else next.assertHoldsNothingOf(STAYS, message)
+                        next.die()
+                    }
+                }
+            }
+            assertEquals(setOf(DeleteResult.FAILED, DeleteResult.UNFINISHED), results - DeleteResult.DONE)
+        }
+    }
+
+    /** A second try that cannot be noted is no reason to say that nothing changed. */
+    @Test
+    fun aDeletionThatBeganIsNeverSaidToHaveFailed() = runTest(timeout = 2.minutes) {
+        full().die()
+        val first = cutFiles(3).whenOpen()
+        assertEquals(DeleteResult.UNFINISHED, first.deleter.deleteThing(GONE))
+        first.die()
+        val second = tab(noteFault("write", 1, 1, webFixtureBytes("opfs-worker.js").decodeToString())).whenOpen()
+        assertEquals(DeleteResult.UNFINISHED, second.deleter.deleteThing(GONE))
+        second.die()
+        val broken = tab { missingWorker() }
+        eventually { runCatching { broken.files.open() }.isSuccess }
+        assertEquals(DeleteResult.UNFINISHED, broken.deleter.deleteThing(GONE))
+    }
+
+    /** Written halfway, a name can be the one of another sensor. */
+    @Test
+    fun aNoteWrittenHalfwayNamesNoOtherSensor() = runTest(timeout = 5.minutes) {
+        val source = webFixtureBytes("opfs-worker.js").decodeToString()
+        full().die()
+        val seen = HashSet<List<String>>()
+        for (length in 0..40) {
+            val tab = tab(noteFault("cut", length, 1, source))
+            eventually { runCatching { tab.files.open() }.isSuccess }
+            assertFailsWith<WebStorageException> { tab.files.removeFolders("one-two-three", "no/such/folder") }
+            tab.die()
+            val next = tab()
+            eventually { runCatching { next.files.open() }.isSuccess }
+            seen.add(next.files.deletions())
+            next.die()
+        }
+        assertEquals(setOf(emptyList(), listOf("one-two-three")), seen)
+    }
+
+    /** Whichever part of the note is lost later, what was added after the deletion stays. */
+    @Test
+    fun aDeletionThatEndedNeverCountsAgain() = runTest(timeout = 2.minutes) {
+        for (slot in 0..1) {
+            val tab = full()
+            assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE))
+            assertIs<FileOutcome.Synced>(tab.add(GONE))
+            tab.die()
+            eventually { runCatching { clearSlot(slot).await<JsAny?>() }.isSuccess }
+            val next = tab().whenOpen()
+            assertEquals(DeleteResult.DONE, next.deleter.finish())
+            assertEquals(1, next.stored(GONE).size)
+            next.die()
+        }
+    }
+
+    /** With too little room for `VACUUM` the sensor is gone for the app and everything else goes on. */
+    @Test
+    fun littleRoomLeavesTracesAndStopsNoImport() = runTest(timeout = 5.minutes) {
+        val results = ArrayList<DeleteResult>()
+        for (room in listOf(0, 200_000, 800_000, 1_000_000, 100_000_000)) {
+            full().apply {
+                for (thing in listOf(GONE, STAYS)) fillMany(thing, if (thing == GONE) 1_000 else 20_000)
+                die()
+            }
+            val tab = tab { faultyWorker("room $room") }.whenOpen()
+            val result = tab.deleter.deleteThing(GONE).also { results += it }
+            if (result == DeleteResult.TRACES_LEFT) {
+                tab.assertHoldsNothingOf(GONE)
+                assertTrue(databaseHolds(GONE).await<JsBoolean>().toBoolean(), "so DONE would be wrong")
+                assertFalse(noteHolds(GONE).await<JsBoolean>().toBoolean(), "the note keeps no name either")
+                assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.finish())
+                tab.add(STAYS, OTHER_NAME, recording(9)).let { assertIs<FileOutcome.Synced>(it) }
+                assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.finish())
+            }
+            tab.die()
+            val next = tab().whenOpen()
+            assertEquals(DeleteResult.DONE, next.deleter.finish(), "$room bytes, $result")
+            next.assertHoldsNothingOf(GONE)
+            assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean(), "$room bytes, $result")
+            next.assertManyRowsAreWhole(20_000, "$room bytes, $result")
+            assertEquals(DeleteResult.DONE, next.deleter.finish())
+            next.die()
+        }
+        assertEquals(DeleteResult.DONE, results.last(), "$results")
+        assertTrue(results.any { it == DeleteResult.TRACES_LEFT }, "$results")
+    }
+
+    /** The next deletion writes the file anew too, and so ends what the first one left. */
+    @Test
+    fun theNextDeletionClearsTheTraces() = runTest(timeout = 2.minutes) {
+        full().apply {
+            fillMany(STAYS, 20_000)
+            die()
+        }
+        val tab = tab { faultyWorker("room 800000") }.whenOpen()
+        assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.deleteThing(GONE))
+        tab.die()
+        val next = tab().whenOpen()
+        assertEquals(DeleteResult.DONE, next.deleter.deleteThing(STAYS))
+        assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
+        assertEquals(emptyList(), next.files.deletions())
+    }
+
     @Test
     fun aDatabaseThatDoesNotOpenKeepsTheFilesOfASensorButNotEverything() = runTest(timeout = 2.minutes) {
         full().die()
@@ -514,6 +661,8 @@ class WebArchiveDeleterTest {
 }
 
 private fun hide(): Unit = js("{ window.dispatchEvent(new Event('pagehide')); }")
+
+private fun wake(): Unit = js("{ window.dispatchEvent(new Event('pageshow')); }")
 
 private fun sleep(ms: Int): Promise<JsAny?> = js("new Promise((resolve) => setTimeout(() => resolve(null), ms))")
 
@@ -563,6 +712,71 @@ private fun databaseHolds(text: String): Promise<JsBoolean> = js(
         }
         return false;
     })""",
+)
+
+private fun noteHolds(text: String): Promise<JsBoolean> = js(
+    "navigator.storage.getDirectory().then((root) => root.getFileHandle('opensensor-deletions')).then((file) => file.getFile()).then((file) => file.text()).then((all) => all.includes(text))",
+)
+
+/** Empties one of the two slots of the note, as a disk that lost it. */
+private fun clearSlot(slot: Int): Promise<JsAny?> = js(
+    """new Promise((resolve, reject) => {
+        const clear = async ({ data }) => {
+            try {
+                const file = await (await navigator.storage.getDirectory()).getFileHandle("opensensor-deletions");
+                const handle = await file.createSyncAccessHandle();
+                handle.write(new Uint8Array(4096), { at: 4096 * data });
+                handle.close();
+                postMessage(true);
+            } catch (e) { postMessage(false); }
+            close();
+        };
+        const worker = new Worker(URL.createObjectURL(new Blob(["onmessage = " + clear], { type: "text/javascript" })));
+        worker.onmessage = ({ data }) => data ? resolve(null) : reject(new Error("held"));
+        worker.onerror = reject;
+        worker.postMessage(slot);
+    })""",
+)
+
+/**
+ * The address of an archive worker that cannot store its note. Once a deletion began, the flush or write number [nth] of the
+ * note and the next ones fail, [times] in all. A "short" write stores half of its bytes first. A "cut" one stores [nth] bytes, and
+ * nothing that follows arrives, as when the computer stops.
+ */
+private fun noteFault(kind: String, nth: Int, times: Int, source: String): String = js(
+    """{
+    const prefix = (kind, nth, times) => {
+        const files = FileSystemSyncAccessHandle.prototype;
+        const { write, flush } = files;
+        const access = FileSystemFileHandle.prototype.createSyncAccessHandle;
+        const notes = new WeakSet();
+        let armed = false, count = 0, stopped = false;
+        addEventListener("message", ({ data }) => { if (data.op.startsWith("remove")) armed = true; });
+        FileSystemFileHandle.prototype.createSyncAccessHandle = async function () {
+            const handle = await access.call(this);
+            if (this.name === "opensensor-deletions") notes.add(handle);
+            return handle;
+        };
+        const fails = (handle) => armed && notes.has(handle) && ++count >= nth && count < nth + times;
+        const error = () => new DOMException("", "UnknownError");
+        files.flush = function () {
+            if (kind === "flush" && fails(this)) throw error();
+            return flush.call(this);
+        };
+        files.write = function (bytes, options) {
+            if (kind === "cut" && armed && notes.has(this)) {
+                if (!stopped) write.call(this, bytes.subarray(0, nth), options);
+                stopped = true;
+                throw error();
+            }
+            if (kind === "flush" || kind === "cut" || !fails(this)) return write.call(this, bytes, options);
+            if (kind === "short") write.call(this, bytes.subarray(0, bytes.length / 2), options);
+            throw error();
+        };
+    };
+    const code = "(" + prefix + ")(" + JSON.stringify(kind) + "," + nth + "," + times + ");" + source;
+    return URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    }""",
 )
 
 /** From now on the requests to a worker of [cuttingAt] count. */

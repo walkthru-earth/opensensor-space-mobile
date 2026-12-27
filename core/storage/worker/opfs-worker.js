@@ -36,7 +36,8 @@ const OPS = {
     try {
       if (!await owns(name, wait)) return 'in-use';
       // A deletion of everything that was cut short ends here, before anybody can read what is left.
-      if ((await deletions(await orMake(deletionsFile))).includes(EVERYTHING)) await emptyAll(database);
+      await makeDeletions();
+      if ((await deletions()).includes(EVERYTHING)) await emptyAll(database);
       root = await openRoot();
     } catch (error) {
       if (REFUSALS.includes(error.name)) return 'refused';
@@ -143,10 +144,10 @@ const OPS = {
 
   /**
    * Removes whole folders. The name of the deletion is noted first and stays, so one that was cut short is known. False when
-   * it cannot be noted, and then nothing was removed.
+   * it is surely not noted, and then nothing was removed and nothing goes later.
    */
   async removeFolders({ name: deletion, paths }) {
-    if (!await note((names) => [...names, deletion])) return false;
+    if (!await begin(deletion)) return false;
     for (const path of paths) {
       for (const open of [...writers.values()]) if (open.path.startsWith(`${path}/`)) release(open.path);
       const parts = path.split('/');
@@ -157,21 +158,24 @@ const OPS = {
     return true;
   },
 
-  /** The deletions that began and were not ended. */
+  /** The deletions that began and were not ended. Fails while the storage does not keep that answer. */
   async deletions() {
-    return deletions(await deletionsFile());
+    if (!await settle()) throw new DOMException('', 'NotReadableError');
+    return deletions();
   },
 
-  async endDeletion({ name }) {
-    if (!await note((names) => names.filter((it) => it !== name))) throw new DOMException('', 'NotReadableError');
+  /** Strikes names out, and notes another one in the same step. */
+  async endDeletion({ names: ended, instead }) {
+    const change = (names) => [...names.filter((it) => !ended.includes(it)), ...instead];
+    if (!await note(change) || !await settle()) throw new DOMException('', 'NotReadableError');
   },
 
   /**
    * Removes everything, the folder of the database too. Its worker has ended before. The next open goes on when this is cut
-   * short. False when it cannot be noted, and then nothing was removed.
+   * short. False when it is surely not noted, and then nothing was removed and nothing goes later.
    */
   async removeEverything({ database }) {
-    if (!await note((names) => [...names, EVERYTHING])) return false;
+    if (!await begin(EVERYTHING)) return false;
     for (const open of [...writers.values()]) release(open.path);
     await emptyAll(database);
     root = await openRoot();
@@ -227,44 +231,115 @@ async function sweep(partials, note, before) {
 const EVERYTHING = '*';
 
 /**
- * The file with the names of the deletions that began, one in each line and then zeros. It lies beside the folder and always has
- * this size. A browser whose storage is full makes no file any more, not even an empty one, but it still changes the bytes of one.
+ * The file with the names of the deletions that began. It lies beside the folder and always has this size. A browser whose storage
+ * is full makes no file any more, not even an empty one, but it still changes the bytes of one.
+ *
+ * It has two slots, and each change goes to the older one. A slot is a checksum, a number and the names, one in each line, and then
+ * zeros. The whole slot with the higher number counts. So a write that ends in the middle names no other sensor and loses nothing.
  */
-const DELETIONS_SIZE = 4096;
+const SLOT = 4096;
 
 const deletionsFile = async (options) => {
   const home = await navigator.storage.getDirectory();
   return orNull(() => home.getFileHandle(`${folder}-deletions`, options));
 };
 
-/** The file, made when it is missing. Without room it stays missing, and only a deletion needs it. */
-const orMake = async (find) => await find() || find({ create: true }).then((file) => writeDeletions(file, []).then(() => file)).catch(() => null);
-
-async function deletions(file) {
-  return file ? (await (await file.getFile()).text()).split('\0')[0].split('\n').filter(Boolean) : [];
+/** The file at its full size, made when it is missing. Null without room, and then no name was ever noted. Only a deletion needs it. */
+async function makeDeletions() {
+  try {
+    const file = await deletionsFile() || await deletionsFile({ create: true });
+    const { size } = await file.getFile();
+    if (size < 2 * SLOT) {
+      const handle = await file.createSyncAccessHandle();
+      try {
+        writeAll(handle, new Uint8Array(2 * SLOT - size), size);
+        handle.flush();
+      } finally {
+        handle.close();
+      }
+    }
+    return file;
+  } catch {
+    return null;
+  }
 }
 
-async function writeDeletions(file, names) {
-  const bytes = new Uint8Array(DELETIONS_SIZE);
-  if (new TextEncoder().encodeInto(names.join('\n'), bytes).read < names.join('\n').length) throw new DOMException('', 'QuotaExceededError');
-  const handle = await file.createSyncAccessHandle();
+const checksum = (text) => String([...text].reduce((sum, letter) => Math.imul(sum ^ letter.codePointAt(0), 16777619), 2166136261));
+
+/** Both slots, null for one that is not whole. */
+async function slotsOf(file) {
+  const text = file ? await (await file.getFile()).text() : '';
+  return [0, SLOT].map((at) => {
+    const [, sum, body] = /^(-?\d+)\n([^\0]*)\0/.exec(text.slice(at, at + SLOT)) || [];
+    if (!sum || checksum(body) !== sum) return null;
+    const [number, ...names] = body.split('\n');
+    return { number: Number(number), names: names.filter(Boolean) };
+  });
+}
+
+const newest = ([a, b]) => (a && b ? (a.number > b.number ? a : b) : a || b || { number: 0, names: [] });
+
+const deletions = async () => newest(await slotsOf(await deletionsFile())).names;
+
+/** Stores a slot and reads it back. */
+function putSlot(handle, at, bytes) {
+  writeAll(handle, bytes, at);
+  handle.flush();
+  const back = new Uint8Array(SLOT);
+  if (handle.read(back, { at }) !== SLOT || back.some((byte, i) => byte !== bytes[i])) throw new DOMException('', 'NotReadableError');
+}
+
+/**
+ * Changes the noted deletions. True when that is stored, and false only when it surely is not. It fails when neither is sure,
+ * since bytes whose flush failed can still be in the file, and the next page would go by them.
+ */
+async function note(change) {
+  let handle, at, bytes;
   try {
-    writeAll(handle, bytes, 0);
-    handle.flush();
+    const file = await makeDeletions();
+    const slots = await slotsOf(file);
+    const now = newest(slots);
+    at = slots[0] === now ? SLOT : 0;
+    const body = [now.number + 1, ...new Set(change(now.names))].join('\n');
+    bytes = new Uint8Array(SLOT);
+    const text = `${checksum(body)}\n${body}\0`;
+    if (new TextEncoder().encodeInto(text, bytes).read < text.length) return false;
+    handle = await file.createSyncAccessHandle();
+  } catch {
+    return false;
+  }
+  try {
+    putSlot(handle, at, bytes);
+    return true;
+  } catch {
+    // Taken back, and the other slot counts again.
+    putSlot(handle, at, new Uint8Array(SLOT));
+    return false;
   } finally {
     handle.close();
   }
 }
 
-/** Changes the noted deletions and answers whether that is stored. */
-async function note(change) {
-  try {
-    const file = await orMake(deletionsFile);
-    await writeDeletions(file, [...new Set(change(await deletions(file)))]);
-    return true;
-  } catch {
-    return false;
+/** Notes the start of a deletion. False only when it is surely not noted, by an earlier try either. */
+async function begin(name) {
+  if (await note((names) => [...names, name])) return true;
+  if ((await deletions()).includes(name)) throw new DOMException('', 'NotReadableError');
+  return false;
+}
+
+/**
+ * Brings both slots to the same names. Until then a loss of the newest one would bring a deletion back that ended, and it would
+ * take what was added since. False when that cannot be stored.
+ */
+async function settle() {
+  for (let i = 0; i < 2; i++) {
+    const file = await deletionsFile();
+    if (!file || (await file.getFile()).size < 2 * SLOT) return true;
+    const [a, b] = await slotsOf(file);
+    if (a && b && a.names.join() === b.names.join()) return true;
+    if (!await note((names) => names)) return false;
   }
+  return true;
 }
 
 /** The archive goes before the database. The names of single sensors have no meaning afterwards. */
@@ -272,7 +347,7 @@ async function emptyAll(database) {
   const home = await navigator.storage.getDirectory();
   await removeFolder(home, folder);
   await removeFolder(home, database);
-  if (!await note(() => [])) throw new DOMException('', 'NotReadableError');
+  if (!await note(() => []) || !await settle()) throw new DOMException('', 'NotReadableError');
 }
 
 /** Chrome refuses while a file in the folder is open, and frees the files of a worker that ended a moment later. */

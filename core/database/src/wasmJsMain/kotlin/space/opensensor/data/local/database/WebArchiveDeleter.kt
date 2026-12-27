@@ -29,6 +29,13 @@ enum class DeleteResult {
     /** All of it is gone. */
     DONE,
 
+    /**
+     * The files and rows are gone from the app and never come back. But the name of the sensor and some of its averages can still
+     * be read in the file of the database by somebody who searches this computer for them. The browser had no room to write that file
+     * anew. The next [WebArchiveDeleter.finish] or deletion tries it again. Nothing else waits for it.
+     */
+    TRACES_LEFT,
+
     /** An import, another write or another deletion runs. Nothing changed. */
     BUSY,
 
@@ -36,12 +43,13 @@ enum class DeleteResult {
     IN_USE,
 
     /**
-     * It was cut short. [WebArchiveDeleter.finish] ends it, and so does the next write or the next page. When it was cut before it
-     * was noted, nothing is gone and nothing goes later.
+     * It was cut short, or the browser does not say whether it stored the start or the end of it. Some of it may be gone.
+     * [WebArchiveDeleter.finish] ends it, and so does the next write or the next page. When it was cut before it was noted, nothing is
+     * gone and nothing goes later.
      */
     UNFINISHED,
 
-    /** It could not begin. Nothing changed. */
+    /** It surely did not begin. Nothing changed, and nothing goes later. */
     FAILED,
 }
 
@@ -54,7 +62,8 @@ enum class DeleteResult {
  * - **A deletion that was cut short is finished.** It is noted in the browser's storage first and until its end. [OpfsFiles] finishes a
  *   deletion of everything when it opens. [finish] finishes the one of a sensor, and [whileWriting] calls it too.
  * - **No "removed" mark stays**, so the same files can be added again.
- * - **What is gone cannot be read any more**, from the free part of the database either.
+ * - **What is gone cannot be read any more**, from the free part of the database either, unless the answer is
+ *   [DeleteResult.TRACES_LEFT].
  *
  * @param derivedRoot where the day files lie in memory, `DerivedStore.root`.
  * @param history is asked for only when something is deleted, since it is made with [store] and [index].
@@ -78,14 +87,14 @@ class WebArchiveDeleter(
 
     /**
      * Runs [block], which may add recordings, such as an import or the `StorageJanitor`. It waits for a deletion that runs, and
-     * finishes one that was cut short. Throws a [StorageException] and does not run [block] when the files are not open or that
-     * fails, since what [block] adds would go with the rest of the deletion.
+     * finishes one that was cut short. [DeleteResult.TRACES_LEFT] stops no write. Throws a [StorageException] and does not run
+     * [block] when the files are not open or that fails, since what [block] adds would go with the rest of the deletion.
      */
     suspend fun <T> whileWriting(block: suspend () -> T): T {
         if (isWriting()) return block()
         turn.withLock {
             files.open()
-            if (finishNow() != DeleteResult.DONE) throw StorageException("a deletion is not finished")
+            if (!finishNow(compact = false).isGone) throw StorageException("a deletion is not finished")
             writes++
         }
         try {
@@ -95,8 +104,11 @@ class WebArchiveDeleter(
         }
     }
 
-    /** Ends a deletion that was cut short, [DeleteResult.DONE] also when there is none. Call it once the files are open, before a list is shown. */
-    suspend fun finish(): DeleteResult = alone { finishNow() }
+    /**
+     * Ends a deletion that was cut short, and tries again to clear what [DeleteResult.TRACES_LEFT] left. [DeleteResult.DONE] also when
+     * there is nothing to end. Call it once the files are open, before a list is shown.
+     */
+    suspend fun finish(): DeleteResult = alone { finishNow(compact = true) }
 
     /** Deletes the recordings of [thing], every row about it and what was derived from them. */
     suspend fun deleteThing(thing: String): DeleteResult {
@@ -104,7 +116,12 @@ class WebArchiveDeleter(
         return alone {
             open() ?: history().derivePass {
                 // Without its rows the deletion could not end, and a damaged database would leave them for good.
-                if (database.gate.tryOpen()) withContext(NonCancellable) { removeThing(thing) } else DeleteResult.FAILED
+                if (database.gate.tryOpen()) {
+                    withContext(NonCancellable) { removeThing(thing) }
+                } else {
+                    // An earlier one may have begun.
+                    attempt { if (thing in files.deletions()) DeleteResult.UNFINISHED else DeleteResult.FAILED }
+                }
             }
         }
     }
@@ -113,15 +130,16 @@ class WebArchiveDeleter(
     suspend fun deleteEverything(): DeleteResult = alone {
         open() ?: history().derivePass {
             withContext(NonCancellable) {
-                var began = true
                 attempt {
+                    var began = true
                     database.startAgain {
                         needsDatabase = true
                         began = files.removeEverything()
                     }
                     needsDatabase = false
                     MemoryFiles.shared.delete(derivedRoot)
-                }.takeIf { began } ?: DeleteResult.FAILED
+                    if (began) DeleteResult.DONE else DeleteResult.FAILED
+                }
             }
         }
     }
@@ -140,10 +158,14 @@ class WebArchiveDeleter(
         files.open()
         null
     } catch (e: WebStorageException) {
-        if (e.problem == WebStorageProblem.IN_USE) DeleteResult.IN_USE else DeleteResult.FAILED
+        when {
+            e.problem == WebStorageProblem.IN_USE -> DeleteResult.IN_USE
+            needsDatabase -> DeleteResult.UNFINISHED
+            else -> DeleteResult.FAILED
+        }
     }
 
-    private suspend fun finishNow(): DeleteResult {
+    private suspend fun finishNow(compact: Boolean): DeleteResult {
         open()?.let { return it }
         return attempt {
             if (needsDatabase) {
@@ -151,29 +173,35 @@ class WebArchiveDeleter(
                 needsDatabase = false
                 MemoryFiles.shared.delete(derivedRoot)
             }
-            for (thing in files.deletions()) {
-                val result = history().derivePass { withContext(NonCancellable) { removeThing(thing) } }
-                if (result != DeleteResult.DONE) return DeleteResult.UNFINISHED
+            val noted = files.deletions()
+            var result = if (TRACES in noted) DeleteResult.TRACES_LEFT else DeleteResult.DONE
+            for (thing in noted - TRACES) {
+                result = history().derivePass { withContext(NonCancellable) { removeThing(thing) } }
+                if (!result.isGone) return DeleteResult.UNFINISHED
             }
+            if (compact && noted == listOf(TRACES)) withContext(NonCancellable) { endAndCompact() } else result
         }
     }
 
     /** The files go first, which also makes room for the database to be written anew. */
-    private suspend fun removeThing(thing: String): DeleteResult {
-        var began = true
-        return attempt {
-            began = files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing))
-            if (began) {
-                MemoryFiles.shared.delete("$derivedRoot/$thing")
-                database.removeThing(thing)
-                files.endDeletion(thing)
-            }
-        }.takeIf { began } ?: DeleteResult.FAILED
+    private suspend fun removeThing(thing: String): DeleteResult = attempt {
+        if (!files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing))) return DeleteResult.FAILED
+        MemoryFiles.shared.delete("$derivedRoot/$thing")
+        database.removeThing(thing)
+        endAndCompact(thing)
     }
 
-    private inline fun attempt(block: () -> Unit): DeleteResult = try {
+    /** The last step of a deletion whose rows are gone. A file that cannot be written anew stays noted, without a name, and blocks nothing. */
+    private suspend fun endAndCompact(vararg things: String): DeleteResult {
+        val isCompact = database.compact()
+        files.endDeletion(TRACES, *things, instead = if (isCompact) null else TRACES)
+        return if (isCompact) DeleteResult.DONE else DeleteResult.TRACES_LEFT
+    }
+
+    private val DeleteResult.isGone get() = this == DeleteResult.DONE || this == DeleteResult.TRACES_LEFT
+
+    private inline fun attempt(block: () -> DeleteResult): DeleteResult = try {
         block()
-        DeleteResult.DONE
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -211,5 +239,10 @@ class WebArchiveDeleter(
             checkWriting()
             return index.putIfAbsent(record)
         }
+    }
+
+    private companion object {
+        /** Noted while the file of the database still has to be written anew. No sensor has this name. */
+        const val TRACES = "~"
     }
 }

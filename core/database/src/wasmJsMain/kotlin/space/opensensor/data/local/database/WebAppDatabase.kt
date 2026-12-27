@@ -106,8 +106,8 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
     }
 
     /**
-     * Removes every row of [thing] in one transaction, whatever the table, and then writes the file anew without them. SQLite leaves
-     * deleted rows readable in the free part of its pages, older ones of the same sensor too.
+     * Removes every row of [thing] in one transaction, whatever the table. SQLite leaves deleted rows readable in the free part of
+     * its pages, older ones of the same sensor too, until [compact].
      */
     internal suspend fun removeThing(thing: String) = gate.write {
         database.useWriterConnection { connection ->
@@ -119,8 +119,15 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
                     }
                 }
             }
-            connection.usePrepared("VACUUM") { it.step() }
         }
+    }
+
+    /**
+     * Writes the file anew without what is free in it. That needs about as much room as its rows once more. False when it did not
+     * work, and then no row is lost.
+     */
+    internal suspend fun compact(): Boolean = gate.attempt {
+        gate.write { database.useWriterConnection { connection -> connection.usePrepared("VACUUM") { it.step() } } }
     }
 
     /**
