@@ -358,6 +358,32 @@ class MyFilesScreenTest {
     }
 
     @Test
+    fun onANarrowPageTheDeletionAndItsEndComeIntoView() = renderTests {
+        render {
+            val go = CompletableDeferred<Unit>()
+            val deleting = Deleting(scope) { go.await(); DeleteResult.FAILED }
+            val many = Here(List(12) { HereSensor("aaaaaaaa-$it", "Board $it", 2) })
+            setContent {
+                OpenSensorTheme {
+                    Box(Modifier.size(360.dp, 500.dp)) { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, many, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } }
+                }
+            }
+            awaitContent()
+            onNodeWithText("Delete all files").performScrollTo().performClick()
+            awaitUntil { "from this browser?" in words() }
+            onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            awaitUntil { "Deleting. This can take a while." in words() }
+            waitForIdle()
+            onNodeWithText("Deleting. This can take a while.").assertIsDisplayed()
+            onNodeWithText("Delete all files").performScrollTo()
+            go.complete(Unit)
+            awaitUntil { "Nothing was deleted" in words() }
+            waitForIdle()
+            onNodeWithText("The browser could not start the deletion. Nothing was deleted.").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun droppedFilesAreAddedAndHistoryIsOfferedOnceThereIsSomething() = renderTests {
         render {
             val got = ArrayList<String>()

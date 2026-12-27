@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -26,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -198,11 +201,21 @@ private fun DeleteAtTheDoor(enabled: Boolean, onDelete: () -> Unit) {
 }
 
 /**
- * That a deletion runs, or the words of its [ends]. The region stays while its words change, so a screen reader hears the end.
+ * That a deletion runs, or the words of its [ends]. The region stays while its words change, so a screen reader hears the end. The
+ * button is far below on a narrow page, so the region comes into view when a deletion starts and when it ends.
  */
 @Composable
 private fun Deletion(state: DeleteState, ends: List<StringResource>) {
-    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+    val view = remember { BringIntoViewRequester() }
+    var seen by remember { mutableStateOf(state) }
+    LaunchedEffect(state) {
+        if (state == seen) return@LaunchedEffect
+        seen = state
+        // The new words have no place before their first frame.
+        withFrameNanos {}
+        if (state != DeleteState.Idle) view.bringIntoView()
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).semantics { liveRegion = LiveRegionMode.Polite }) {
         if (state == DeleteState.Running) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
