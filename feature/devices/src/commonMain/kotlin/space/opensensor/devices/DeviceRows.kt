@@ -44,6 +44,7 @@ import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
+import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
@@ -307,6 +308,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
     val files = pluralStringResource(SharedRes.plurals.scan_files, glance.files, glance.files)
     val syncedTemplate = stringResource(Res.string.scan_synced)
     val ago = rememberAgoFormatter()
+    val comma = listSeparator()
     if (day != null && line != null) {
         val metric = day.metric
         val language = preferredLanguage()
@@ -323,8 +325,8 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
             DeviceText.fill(template, label, value, unit, date)
         }
         val coverage = day.coverage?.takeIf { level.detailed }
-            ?.let { ", " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
-        val fileCount = if (level.detailed) ", $files" else ""
+            ?.let { "$comma " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
+        val fileCount = if (level.detailed) "$comma $files" else ""
         val shown = sentence(drawnNumbers(line.value), drawnUnit(wholeUnit(line.unit))) + coverage + fileCount
         val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -332,12 +334,12 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
             val synced = glance.lastSyncedMs
             if (synced != null) {
                 TickingText(
-                    { now -> "$shown, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    { now -> "$shown$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     // The whole line stays readable at large text, it wraps instead of shrinking or cutting.
                     sentence = true,
-                    spokenText = { now -> "$spoken, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    spokenText = { now -> "$spoken$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
                 )
             } else {
                 Text(shown, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { contentDescription = spoken })
@@ -354,7 +356,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val synced = glance.lastSyncedMs
         if (synced != null) {
             TickingText(
-                { now -> "$files, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                { now -> "$files$comma " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )

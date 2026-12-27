@@ -529,8 +529,9 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
     val words = stepWords(s.metric, stepNamed)
-    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
-    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val comma = listSeparator()
+    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
+    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
