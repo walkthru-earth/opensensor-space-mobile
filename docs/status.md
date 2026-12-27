@@ -24,15 +24,15 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `5efa72e3`, demo sensor only, see notes 7, 12 and 13 | not run |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-26, see note 13 | not run |
-| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-26 `40de8d37`, daily files of the demo sensor, see note 13 | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, demo sensor only, see notes 7 and 12 to 14 | not run |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `3774e862`, see note 14 | not run |
+| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 14 | not run |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-26 `40de8d37`, see notes 11 and 13 | not run |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-10-10 `bed79491` |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `3774e862`, see note 14 | 2026-10-10 `bed79491` |
 
 ### What the phone cells cover
 
@@ -64,7 +64,7 @@ of a commit is the proof for that commit.
 9. OnePlus permissions, 2026-10-08. With Bluetooth and notification permissions revoked, launch
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
-10. Install rows. The OnePlus installed over its stored data on 2026-10-27. The iPhone installed
+10. Install rows. The OnePlus installed over its stored data on 2026-10-27 and again on 2026-12-27 (note 14). The iPhone installed
     and launched `bed79491` on 2026-10-10. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
 11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
@@ -107,6 +107,24 @@ of a commit is the proof for that commit.
     **Demo sensor.** Live readings, sync, Device settings with no Cloud upload card, History in light and dark, the map
     credits, a tapped area with its country, and Share daily files, where a second file of a synced day added its rows
     to that day. Not checked are pinch, a real board's files, Near me, TalkBack and an iPhone.
+14. OnePlus update over real data, 2026-12-27, debug build of `3774e862` (code of `4374cd79`), Android 16, installed with
+    `adb install -r` over a local release build of `827d3b86`, both signed with the debug key. Both builds use Room 3, so
+    this is not the update from Room 2.
+    **Data.** After the update the phone holds 1,225 Parquet files of 4 sensors, the number known from before, and still
+    1,225 at the end. Settings shows the same 21.5 MB of sensor files, 2.2 MB of History cache and 4.4 MB of map cache as
+    before the install, and My devices the same five sensors. The start works
+    after the update and after two force stops (cold starts of 1376 and 1361 ms), with no crash entry.
+    **Demo sensor**, not connected. The same 7 files, the same History day (26 December, average 21.6 µg/m³), a recording
+    open in Metrics, and Share daily files up to the share sheet, which was cancelled.
+    **Arabic**, chosen in the app. A minus sign stands before its number in the signal levels of My devices and of the
+    Wi-Fi scan of the demo sensor, and in the `boot_id` cells and detail lines of a file.
+    **Found.** In Arabic at Developer, My devices draws a Bluetooth address that starts with a group of digits and then a
+    group that starts with a letter in the wrong order. `12:AB:…:34` shows as `AB:…:34:12`. A UTC time in Metrics shows its
+    clock before its date. A tap on the remembered demo sensor in My devices opens it but does not connect, with "FA:KE:00:00:00:01 is
+    not a valid Bluetooth address" in the log. Its entry in the More menu of My devices connects.
+    Not checked are a connection or sync with a real sensor and its files, History and Device settings, since opening one connects and
+    may set its clock, a typed number below zero, since the demo sensor has no number field, a temperature below zero, and a
+    coordinate south or west.
 
 ## Web app
 
@@ -451,8 +469,8 @@ Host and CI records, none of them a phone run.
 
 ## Test devices
 
-- OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` is refused on this ROM, so inspect
-  through logcat and the app UI.
+- OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` works with a debug build (2026-12-27). With a
+  release build inspect through logcat and the app UI.
 - iPhone 16 Pro, iOS 26.6.2 at the last recorded run.
 - iPad Air 13-inch M2, iPadOS 27.0.1 at the last recorded run.
 
