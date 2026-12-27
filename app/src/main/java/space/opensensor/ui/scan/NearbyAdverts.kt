@@ -18,8 +18,8 @@ import space.opensensor.data.ble.ScannedDevice
 /**
  * Advertisements handled at display rate. A scan delivers every advert, so they land in a map owned
  * by [collect], [seen] publishes it at most once per [publishMs], and [touch] (a Room UPDATE that
- * makes the known device list re-emit) runs at most once per address per [touchMs], and once more when the first
- * advert carried no name and a later one does.
+ * makes the known device list re-emit) runs once per address per [touchMs]. A name that differs from
+ * the last one written is written at once, and then at most once per [renameMs], so two names in turn stay rare.
  */
 internal class NearbyAdverts(
     private val touch: suspend (ScannedDevice) -> Unit,
@@ -27,13 +27,15 @@ internal class NearbyAdverts(
     private val publishMs: Long = 250,
     private val touchMs: Long = 60_000,
     private val staleMs: Long = 15_000,
+    private val renameMs: Long = 10_000,
 ) {
     private val published = MutableStateFlow<Map<String, ScannedDevice>>(emptyMap())
     val seen: StateFlow<Map<String, ScannedDevice>> = published.asStateFlow()
 
     /** Kept across sessions, so Scan again within a minute does not write Room again. */
     private val lastTouchMs = HashMap<String, Long>()
-    private val touchedWithoutName = HashSet<String>()
+    private val writtenName = HashMap<String, String>()
+    private val lastRenameMs = HashMap<String, Long>()
 
     private sealed interface Input {
         data class Advert(val event: BleScanner.Event) : Input
@@ -43,8 +45,9 @@ internal class NearbyAdverts(
 
     /** Collects one scan session until it ends or fails. Returns the failure, if any. */
     suspend fun collect(events: Flow<BleScanner.Event>): BleScanner.Event.Failed? {
+        // The list of the last scan stays only while it is fresh, so an old name never passes to a new advert.
         val latest = HashMap(published.value)
-        var dirty = false
+        var dirty = latest.dropStale()
         var failure: BleScanner.Event.Failed? = null
         val ticks = flow {
             while (true) {
@@ -67,18 +70,20 @@ internal class NearbyAdverts(
                         dirty = true
                         val now = nowMs()
                         val last = lastTouchMs[device.address]
-                        val nameCame = device.name != null && device.address in touchedWithoutName
-                        if (last == null || now - last >= touchMs || nameCame) {
+                        val due = last == null || now - last >= touchMs
+                        val renamed = device.name != null && device.name != writtenName[device.address] &&
+                            lastRenameMs[device.address].let { it == null || now - it >= renameMs }
+                        if (due || renamed) {
                             lastTouchMs[device.address] = now
-                            if (device.name == null) touchedWithoutName += device.address else touchedWithoutName -= device.address
+                            if (!due) lastRenameMs[device.address] = now
+                            device.name?.let { writtenName[device.address] = it }
                             // Only an explicit connection enrolls a device. A passive scan must
                             // not recreate a row that the user chose to forget.
                             touch(device)
                         }
                     }
                     Input.Tick -> {
-                        val cutoff = nowMs() - staleMs
-                        if (latest.values.removeAll { it.lastSeenEpochMs < cutoff }) dirty = true
+                        if (latest.dropStale()) dirty = true
                         if (dirty) {
                             published.value = latest.toMap()
                             dirty = false
@@ -90,5 +95,11 @@ internal class NearbyAdverts(
             .collect()
         if (dirty) published.value = latest.toMap()
         return failure
+    }
+
+    /** Drops what was last heard more than [staleMs] ago. True when something went. */
+    private fun HashMap<String, ScannedDevice>.dropStale(): Boolean {
+        val cutoff = nowMs() - staleMs
+        return values.removeAll { it.lastSeenEpochMs < cutoff }
     }
 }

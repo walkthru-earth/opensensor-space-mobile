@@ -108,4 +108,50 @@ class NearbyAdvertsTest {
         assertEquals(listOf(null, "Kitchen"), saved)
         assertEquals("Kitchen", adverts.seen.value.getValue("AA:BB").name)
     }
+
+    @Test
+    fun `a later scan does not take over the name of an old one`() = runTest {
+        val saved = mutableListOf<String?>()
+        val now = { testScheduler.currentTime }
+        val adverts = NearbyAdverts(touch = { saved += it.name }, nowMs = now)
+        fun heard(name: String?) = BleScanner.Event.Seen(ScannedDevice("AA:BB", name, -50, true, now()))
+        adverts.collect(flow { emit(heard("Kitchen")) })
+        delay(600_000)
+        adverts.collect(
+            flow {
+                emit(heard(null))
+                delay(4_000)
+                emit(heard("Balcony"))
+            },
+        )
+        assertEquals(listOf("Kitchen", null, "Balcony"), saved)
+        assertEquals("Balcony", adverts.seen.value.getValue("AA:BB").name)
+    }
+
+    @Test
+    fun `a rename within a minute is saved at once, and two names in turn are saved rarely`() = runTest {
+        val saved = mutableListOf<Pair<Long, String?>>()
+        val now = { testScheduler.currentTime }
+        val adverts = NearbyAdverts(touch = { saved += now() to it.name }, nowMs = now)
+        fun heard(name: String) = BleScanner.Event.Seen(ScannedDevice("AA:BB", name, -50, true, now()))
+        adverts.collect(
+            flow {
+                emit(heard("Kitchen"))
+                delay(4_000)
+                emit(heard("Balcony"))
+            },
+        )
+        assertEquals(listOf(0L to "Kitchen", 4_000L to "Balcony"), saved)
+
+        saved.clear()
+        adverts.collect(
+            flow {
+                repeat(1_200) {
+                    emit(heard(if (it % 2 == 0) "Kitchen" else "Balcony"))
+                    delay(100)
+                }
+            },
+        )
+        assertTrue("${saved.size} writes for 1200 adverts in 2 minutes", saved.size in 2..13)
+    }
 }
