@@ -4,7 +4,6 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** While no address is configured the apps show `docs/privacy-policy.md`, and the web app `docs/privacy-policy-web.md`, from byte copies. */
@@ -21,20 +20,20 @@ class BundledPrivacyPolicyTest {
     @Test
     fun everySectionReadsAsPlainText() {
         assertPlain(source, listOf("Publisher", "Summary", "Readings and files", "Uploads from your sensor", "Changes", "Contact"))
-        assertPlain(web, listOf("Publisher", "Summary", "What stays in your browser", "Location", "Internet requests", "Contact"))
+        assertPlain(web, listOf("Publisher", "Summary", "Files you open", "Keeping and deleting files", "What else stays in your browser", "Location", "Internet requests", "Contact"))
     }
 
     /** Each policy names the publisher, and writes to the same address as Help and feedback. */
     @Test
     fun thePublisherAndContactAreFilledIn() {
-        val publishers = mapOf(source to "• Publisher walkthru.earth.", web to "• Effective date 26 December 2026.\n\n• Publisher walkthru.earth.")
+        val publishers = mapOf(source to "• Publisher walkthru.earth.", web to "• Publisher walkthru.earth.")
         for ((policy, publisher) in publishers) {
             val sections = policySections(policy.readText()).associate { it.heading to it.body }
             assertEquals(publisher, sections["Publisher"])
             assertTrue(sections.getValue("Contact").endsWith("write to $SUPPORT_EMAIL."), sections["Contact"])
         }
         assertTrue("draft" in source.readLines().first(), "the policy of the phone apps is still a draft")
-        assertFalse(isDraft(web.readText()), "the policy of the web app has every detail")
+        assertTrue(isDraft(web.readText()), "the policy of the web app has no date yet, and tools/web_publish.py refuses it")
     }
 
     /** The sheet shows plain text, so no Markdown mark or link may reach it. */
