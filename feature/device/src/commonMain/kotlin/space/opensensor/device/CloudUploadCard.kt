@@ -69,6 +69,7 @@ import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.device.resources.Res
@@ -270,8 +271,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         if (upload.hasTarget) {
             val preset = UploadPreset.of(stored)
             StatLine(stringResource(Res.string.upload_provider), preset?.let { presetName(it) } ?: stored?.kindText ?: NO_VALUE)
-            uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), it) }
-            StatLine(stringResource(Res.string.upload_field_prefix), stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE)
+            uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), drawnValue(it)) }
+            StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
         }
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }

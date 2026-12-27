@@ -87,9 +87,9 @@ class UnitDirectionTest {
     }
 
     @Test
-    fun arabicKeepsAnyOtherValueWithAMinusSign() {
+    fun arabicKeepsAnyOtherValueWithASignOrASpace() {
         val first = "الأول".reversed()
-        for (value in listOf("-5.200", "-1.200e-05", "2026-12-05 14:15", "Lab -12", "OS-787b")) assertEquals("$value $first", arabicValue(value))
+        for (value in listOf("-5.200", "-1.200e-05", "2026-12-05 14:15", "Lab -12", "OS-787b", "12:AB:34:CD:56:EF", "7 A-B")) assertEquals("$value $first", arabicValue(value))
         assertEquals("Lab -12", drawnValue("Lab -12", LayoutDirection.Ltr))
         assertEquals("5", drawnValue("5", LayoutDirection.Rtl))
     }

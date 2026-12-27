@@ -76,6 +76,7 @@ import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
@@ -245,7 +246,7 @@ fun HistoryScreen(
                         )
                         StatLine(stringResource(Res.string.history_dev_points), s?.points?.size?.toString() ?: noValue)
                         StatLine(stringResource(Res.string.history_dev_valid_rows), s?.validRows?.toString() ?: noValue)
-                        StatLine(stringResource(Res.string.history_dev_thing), state.thing ?: noValue)
+                        StatLine(stringResource(Res.string.history_dev_thing), state.thing?.let { drawnValue(it) } ?: noValue)
                     }
                 }
             }

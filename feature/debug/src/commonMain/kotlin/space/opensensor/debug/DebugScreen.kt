@@ -111,13 +111,13 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
-import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.mono
@@ -244,7 +244,7 @@ fun DebugScreen(
 private fun LinkCard(link: DebugLink) {
     SectionCard(stringResource(Res.string.debug_transport_title)) {
         StatLine(stringResource(Res.string.debug_transport), link.transport?.labelText() ?: NO_VALUE)
-        StatLine(stringResource(Res.string.debug_endpoint), link.endpoint ?: NO_VALUE)
+        StatLine(stringResource(Res.string.debug_endpoint), drawnValue(link.endpoint ?: NO_VALUE))
         StatLine("payload_max", link.payloadMax?.let { "$it B" } ?: NO_VALUE)
         StatLine(stringResource(Res.string.debug_state), connectionName(link.connection))
     }
@@ -297,8 +297,7 @@ private fun FramesCard(frames: List<RawFrameRecord>, onClear: () -> Unit) {
                         )
                         Text(
                             line,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = MonoFamily,
+                            style = MaterialTheme.typography.bodySmall.mono(),
                             maxLines = 1,
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                         )
@@ -371,8 +370,7 @@ private fun RawCard(state: DebugUiState, ready: Boolean, onSend: (String) -> Uni
     ) {
         Text(
             stringResource(Res.string.debug_raw_examples),
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = MonoFamily,
+            style = MaterialTheme.typography.bodySmall.mono(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
@@ -481,8 +479,7 @@ private fun MonoBox(text: String, maxHeight: Int) {
         SelectionContainer {
             Text(
                 text,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = MonoFamily,
+                style = MaterialTheme.typography.bodySmall.mono(),
                 modifier = Modifier
                     .heightIn(max = maxHeight.dp)
                     .verticalScroll(rememberScrollState())

@@ -37,6 +37,7 @@ import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.cardSemantics
+import space.opensensor.designsystem.codeDirection
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.publish_by
 import space.opensensor.device.resources.publish_copied
@@ -170,7 +171,7 @@ private fun ReadyPreview(preview: CollectionPreview.Ready) {
         InfoNote(stringResource(Res.string.publish_partial))
         Spacer(Modifier.height(6.dp))
         SelectionContainer {
-            Text(preview.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().testTag("publish-json"))
+            Text(preview.text, style = MaterialTheme.typography.bodySmall.codeDirection(), modifier = Modifier.fillMaxWidth().testTag("publish-json"))
         }
     }
 }

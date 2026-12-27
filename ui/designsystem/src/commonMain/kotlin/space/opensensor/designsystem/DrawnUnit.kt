@@ -35,8 +35,9 @@ internal fun drawnNumbers(text: String, direction: LayoutDirection): String =
 private val SIGNED = Regex("""(?<![\p{L}\p{N}.:_-])(?:-\d+(?:\.\d+)?(?:e[-+]\d+)?|\d+(?:\.\d+)?e-\d+)(?![\p{L}\p{N}_-])""")
 
 /**
- * One [value] for the screen that may be a number, a name or a point such as `lon 36.82000 lat -1.28600`. With a minus
- * sign in it the whole value gets a direction of its own, so its parts keep their order in a line read from right to left.
+ * One [value] for the screen that may be a number, a name, an address such as `12:AB:34` or a point such as
+ * `lon 36.82000 lat -1.28600`. With a sign or a space in it the whole value gets a direction of its own, so its parts
+ * keep their order in a line read from right to left. A text that is a code as a whole can use [codeDirection] instead.
  *
  * Only for drawn text, like [drawnUnit].
  */
@@ -44,7 +45,7 @@ private val SIGNED = Regex("""(?<![\p{L}\p{N}.:_-])(?:-\d+(?:\.\d+)?(?:e[-+]\d+)
 fun drawnValue(value: String): String = drawnValue(value, LocalLayoutDirection.current)
 
 internal fun drawnValue(value: String, direction: LayoutDirection): String =
-    if (direction == LayoutDirection.Rtl && '-' in value) "$ISOLATE$value$END_ISOLATE" else value
+    if (direction == LayoutDirection.Rtl && value.any { it != '.' && !it.isLetterOrDigit() }) "$ISOLATE$value$END_ISOLATE" else value
 
 /** For a `Text` that shows [shown] with a [drawnUnit], [drawnNumbers] or [drawnValue], reads it without the marks. */
 fun Modifier.readsPlain(shown: String): Modifier = spokenAs(shown, shown.filterNot { it == ISOLATE || it == END_ISOLATE })

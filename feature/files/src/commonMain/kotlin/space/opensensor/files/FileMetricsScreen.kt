@@ -185,7 +185,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 )
                 // The sensors the footer names, the main one first. A second one shows the start of its column names.
                 idx.sensors.forEach { sensor ->
-                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).joinToString(" · "))
+                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).map { drawnValue(it) }.joinToString(" · "))
                 }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_writer), idx.createdBy ?: NO_VALUE)
@@ -406,6 +406,6 @@ private fun RowScope.Cell(text: String, weight: Float, mono: Boolean = false) {
     BodyText(
         text,
         modifier = Modifier.weight(weight).padding(end = 4.dp),
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = if (mono) MonoFamily else null),
+        style = MaterialTheme.typography.bodySmall.let { if (mono) it.mono() else it },
     )
 }

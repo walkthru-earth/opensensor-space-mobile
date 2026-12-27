@@ -76,6 +76,7 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.device.resources.Res
@@ -550,7 +551,7 @@ fun WifiCard(
         }
         if (level.developer) {
             StatLine(stringResource(Res.string.wifi_rssi), wifi?.rssi?.takeIf { it != 0 }?.let { drawnNumbers("$it dBm") } ?: NO_VALUE)
-            StatLine(stringResource(Res.string.wifi_mac), wifi?.mac ?: NO_VALUE)
+            StatLine(stringResource(Res.string.wifi_mac), wifi?.mac?.let { drawnValue(it) } ?: NO_VALUE)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -806,7 +807,7 @@ fun SensorIdentityCard(
                 }
             },
         )
-        if (label != null) StatLine(stringResource(Res.string.sensor_batch), label.batch)
+        if (label != null) StatLine(stringResource(Res.string.sensor_batch), drawnValue(label.batch))
         Spacer(Modifier.height(8.dp))
         PillButton(
             stringResource(Res.string.sensor_save),
@@ -814,10 +815,10 @@ fun SensorIdentityCard(
             enabled = editable && matchesInstalledModel,
         )
         Spacer(Modifier.height(8.dp))
-        StatLine(stringResource(Res.string.sensor_device_sticker), boardSensor?.serial ?: stringResource(Res.string.value_not_set))
+        StatLine(stringResource(Res.string.sensor_device_sticker), boardSensor?.serial?.let { drawnValue(it) } ?: stringResource(Res.string.value_not_set))
         record?.let {
             if (level.detailed) {
-                StatLine(stringResource(Res.string.sensor_phone_record), it.serial ?: stringResource(Res.string.value_unknown))
+                StatLine(stringResource(Res.string.sensor_phone_record), it.serial?.let { serial -> drawnValue(serial) } ?: stringResource(Res.string.value_unknown))
                 StatLine(stringResource(Res.string.sensor_records), it.count.toString())
             }
             if (boardSensor != null && boardSensor.serial != it.serial) {
