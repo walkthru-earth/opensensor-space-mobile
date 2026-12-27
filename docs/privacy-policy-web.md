@@ -24,7 +24,7 @@ You can open files that you exported from the opensensor.space phone app. The ap
 - **Where they are kept.** The app keeps a copy of each recording in the storage your browser has for this site. It also keeps
   a list of the files and averages made from them there, so History opens faster. Your original files are not changed.
 - **What they hold.** Readings with their times, the state of the board such as its battery and movement, the IDs of the sensor and its board,
-  the serial number of the sensor when it is known, and the area it was in.
+  the serial number of the sensor if someone entered it, and the area it was in.
 - **Moving sensors.** Files of a sensor set to Moving hold the area from its own GPS for each reading, with the time.
   **They are a dated track of areas of about 0.74 km², which can show where a person was and when.**
 - **Who can see them.** We cannot. Anyone who uses this browser with your profile can open them. Do not add files on
