@@ -556,6 +556,7 @@ job restores only.
 | Cache | Saved by | Read by |
 | --- | --- | --- |
 | Gradle on Linux (`setup-gradle`, `cache-read-only` off `main`) | the Linux gradle job on `main` | the Linux gradle and release jobs |
+| Dependency files on Linux (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job on `main`, when a file was added | the Linux gradle job |
 | Gradle home on macOS (`actions/cache/restore` and `actions/cache/save`) | "iOS native validation" on every `main` push | "iOS native validation" and "iOS device Release build" |
 | `~/.konan` (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job and "iOS native validation" on `main`, when the exact key missed | the Gradle jobs of `verify.yml`, `release.yml` and `ios-device-release.yml` |
 | pre-commit hook environments | the hooks job on `main`, when the exact key missed | the hooks job |
@@ -576,6 +577,12 @@ A module that resolves other transitive versions than `:ios:shared` makes its ow
 `alignIosLibraryVersions` in `build-logic` holds the iOS builds of every module to the versions the
 shipped framework resolves, through dependency constraints that add no library. When a new split
 appears, add the library to that list and to the catalog.
+
+The Gradle action removes the dependencies a run did not use before it saves, so a small and a full run on `main` leave
+two different dependency entries of 1 GB that take turns. The home entry names one of them. Saving a key that exists does not count as a use, so the
+idle one could be evicted while the next run still asked for it, and Maven Central then answered 429 to the full
+download. The dependency files have an entry of their own for that reason. Every Linux gradle run restores it by the hash of the catalog,
+so it is never the oldest, and `main` saves it again only when a file was added.
 
 The Linux Gradle action keys its home entry by job id and falls back to the newest entry of the
 same OS. The read-only release job has never saved one, so it restores the newest Linux entry the

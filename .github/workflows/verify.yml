@@ -116,6 +116,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # The action's own dependency entry has two versions that take turns, since it drops what a run did not
+      # use. The idle one can be evicted while the next run still asks for it, and then 1 GB comes from Maven
+      # Central, which answered 429. Every run restores this entry, so it never becomes the oldest.
+      - name: Restore dependency files
+        id: dependency-files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: dependency-files-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-
+          restore-keys: dependency-files-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-
       - id: konan-key
         uses: ./.github/actions/konan-cache-key
       # Pull requests restore the Kotlin/Native toolchain and never save it.
@@ -129,6 +139,19 @@ jobs:
       - run: ./gradlew --no-daemon verify
         env:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
+      # The key ends with the hash of the file names, so main saves again only when a file was added.
+      - name: List dependency files
+        if: github.ref == 'refs/heads/main'
+        id: dependency-list
+        run: echo "hash=$(cd ~/.gradle/caches/modules-2/files-2.1 && find . -type f | LC_ALL=C sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Save dependency files
+        if: >-
+          github.ref == 'refs/heads/main' && steps.dependency-files.outputs.cache-matched-key
+          != format('{0}{1}', steps.dependency-files.outputs.cache-primary-key, steps.dependency-list.outputs.hash)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: ${{ steps.dependency-files.outputs.cache-primary-key }}${{ steps.dependency-list.outputs.hash }}
       # Only main saves, once per key. The compilers of older Kotlin versions go first, so an entry
       # restored through the prefix does not carry them into the new one.
       - name: Drop older Kotlin Native compilers
