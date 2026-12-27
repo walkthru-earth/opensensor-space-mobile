@@ -152,7 +152,15 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
 
     /** Deletes the files of [thing] and all that was made from them, or of every sensor when it is null. */
     suspend fun delete(thing: String?): DeleteResult {
-        val result = if (thing == null) deleter.deleteEverything() else deleter.deleteThing(thing)
+        val result = try {
+            if (thing == null) deleter.deleteEverything() else deleter.deleteThing(thing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Nobody knows how far it came. The next try tells.
+            log("a deletion failed, ${e::class.simpleName}")
+            DeleteResult.UNFINISHED
+        }
         if (result == DeleteResult.DONE || result == DeleteResult.TRACES_LEFT || result == DeleteResult.UNFINISHED) {
             _left.value = result.takeIf { it != DeleteResult.DONE }
             // The sensor History shows may be gone.

@@ -209,6 +209,33 @@ class WebArchiveTest {
         assertEquals(null, second.left.value)
     }
 
+    @Test
+    fun aTryAgainThatWorksEndsTheDeletionAndItsWords() = runTest(timeout = 120.seconds) {
+        fresh()
+        val archive = page(halfDeletingWorker())
+        archive.open()
+        soon { archive.import(boards()) }
+        val deleting = Deleting(CoroutineScope(Dispatchers.Default), delete = { archive.deleteSoon(it) })
+        deleting.start(null)
+        soon { archive.door.first { it is ArchiveDoor.Failed } }
+        soon { deleting.state.first { it == DeleteState.Ended(DeleteResult.UNFINISHED) } }
+        assertEquals(DeleteResult.UNFINISHED, deleting.state.value.endOr(archive.left.value))
+        val end = makeRoom()
+        try {
+            soon {
+                while (archive.door.value != ArchiveDoor.Open) {
+                    archive.tryAgain()
+                    delay(500)
+                }
+            }
+            assertEquals(0, soon { archive.index.here().first() }.recordings)
+            assertEquals(DeleteState.Ended(DeleteResult.UNFINISHED), deleting.state.value)
+            assertEquals(null, deleting.state.value.endOr(archive.left.value))
+        } finally {
+            end()
+        }
+    }
+
     /** Notes what an earlier page left. */
     private suspend fun note(deletion: String) = soon {
         val files = OpfsFiles(WORKER)
@@ -295,15 +322,20 @@ private fun clear(folder: String): Promise<JsAny?> =
 
 private const val WORKER = "/fixtures/opfs-worker.js"
 
-/** The file worker, in which only the first removal of a whole folder works. */
+/** The file worker, in which only the first removal of a whole folder works, until [makeRoom]. */
 private fun halfDeletingWorker(): String = js(
     """URL.createObjectURL(new Blob([
         "const real = FileSystemDirectoryHandle.prototype.removeEntry; let folders = 0;" +
         "FileSystemDirectoryHandle.prototype.removeEntry = function (name, options) {" +
-        "  if (options && options.recursive && folders++ > 0) return Promise.reject(new DOMException('no', 'UnknownError'));" +
-        "  return real.call(this, name, options); };" +
+        "  if (!options || !options.recursive || folders++ === 0) return real.call(this, name, options);" +
+        "  return navigator.locks.query().then(({ held }) => {" +
+        "    if (held.some((it) => it.name === 'room')) return real.call(this, name, options);" +
+        "    throw new DOMException('no', 'UnknownError'); }); };" +
         "importScripts('" + location.origin + "/fixtures/opfs-worker.js');"], { type: "text/javascript" }))""",
 )
+
+/** From now on every worker of [halfDeletingWorker] can remove, a later one too, until the answer is called. */
+private fun makeRoom(): () -> Unit = js("(() => { let end; navigator.locks.request('room', () => new Promise((resolve) => { end = resolve; })); return () => end?.(); })()")
 
 /** Writes over the first page of the database, behind the header its pool keeps and the name of the format. False while a file is held or none was found. */
 private fun damageDatabase(): Promise<JsBoolean> = js(

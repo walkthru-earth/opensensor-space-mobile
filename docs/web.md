@@ -74,7 +74,8 @@ leaves the browser, and there is no export.
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
   offers to delete everything, which makes a new database. Every other failure can pass, so it offers no deletion.
-- **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. My files says it, and a
+- **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. It alone
+  decides whether that is still said, since a later try can finish the deletion. My files says it, and a
   door that does not open says that a deletion is not finished. No door says that nothing was deleted, since it cannot know.
 - **Keeping.** The page says that the browser may delete the files, and asks it not to only when the person taps the button.
 

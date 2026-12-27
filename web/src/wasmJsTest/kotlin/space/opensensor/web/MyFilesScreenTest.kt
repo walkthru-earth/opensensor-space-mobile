@@ -77,7 +77,8 @@ class MyFilesScreenTest {
             val go = CompletableDeferred<Unit>()
             val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.TRACES_LEFT }
             var here by mutableStateOf(two)
-            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+            var left by mutableStateOf<DeleteResult?>(null)
+            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, left, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
             awaitContent()
             onNodeWithContentDescription("Delete the files of Board A").performScrollTo().performClick()
             awaitUntil { "Delete the files of Board A from this browser?" in words() }
@@ -96,6 +97,7 @@ class MyFilesScreenTest {
             awaitUntil { "Deleting. This can take a while." in words() }
             onNodeWithText("Delete all files").assertIsNotEnabled()
             here = Here(emptyList())
+            left = DeleteResult.TRACES_LEFT
             go.complete(Unit)
             awaitUntil { "some of its averages may still be found on this device" in words() }
             assertEquals(listOf<String?>("aaaaaaaa-1"), asked)
@@ -110,7 +112,7 @@ class MyFilesScreenTest {
                 for (result in DeleteResult.entries) {
                     render {
                         val deleting = Deleting(scope) { result }
-                        show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
+                        show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting, left = result.takeIf { it == DeleteResult.UNFINISHED || it == DeleteResult.TRACES_LEFT })
                         deleting.start(null)
                         awaitUntil { deleting.state.value == DeleteState.Ended(result) }
                         awaitContent()
@@ -142,14 +144,35 @@ class MyFilesScreenTest {
         val doors = ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true) + ArchiveDoor.InUse
         val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(null) }
         for (door in doors) {
-            for ((deleting, left) in listOf(ended to null, Deleting(scope) { DeleteResult.DONE } to DeleteResult.UNFINISHED, Deleting(scope) { DeleteResult.DONE } to null)) {
+            for ((deleting, left) in listOf(ended to DeleteResult.UNFINISHED, ended to null, Deleting(scope) { DeleteResult.DONE } to DeleteResult.UNFINISHED, Deleting(scope) { DeleteResult.DONE } to null)) {
                 render {
                     setContent { OpenSensorTheme { DoorScreen(door, {}, {}, deleting, left) } }
                     awaitContent()
-                    assertEquals(deleting === ended || left != null, UNFINISHED_AT_THE_DOOR in words(), "$door $left")
+                    assertEquals(left != null, UNFINISHED_AT_THE_DOOR in words(), "$door $left")
                     assertFalse("Nothing was deleted" in words(), "$door")
                     assertFalse("Delete all files" in words(), "$door")
                 }
+            }
+        }
+    }
+
+    /** A later try finished it, so neither its words nor its offer stay, with new files or with none. */
+    @Test
+    fun aDeletionThatALaterTryFinishedIsNoLongerSaid() = renderTests {
+        for (result in listOf(DeleteResult.UNFINISHED, DeleteResult.TRACES_LEFT)) {
+            val said = getString(result.words)
+            render {
+                val deleting = Deleting(scope) { result }.apply { start(null) }
+                var here by mutableStateOf(Here(emptyList()))
+                var left by mutableStateOf<DeleteResult?>(result)
+                setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, left, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+                awaitUntil { said in words() && "Delete all files" in words() }
+                left = null
+                awaitUntil { said !in words() }
+                assertFalse("Delete all files" in words(), "$result")
+                here = two
+                awaitUntil { "Board A" in words() }
+                assertFalse(said in words(), "$result")
             }
         }
     }
@@ -271,7 +294,7 @@ class MyFilesScreenTest {
             val asked = ArrayList<String?>()
             val go = CompletableDeferred<Unit>()
             val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.UNFINISHED }
-            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting, null) } }
+            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting, DeleteResult.UNFINISHED) } }
             awaitContent()
             onNodeWithText("Delete all files").performScrollTo().performClick()
             awaitUntil { "Delete all files from this browser?" in words() }

@@ -168,7 +168,8 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
             }
         }
     }
-    val end = deletion.endOr(left.takeIf { it == DeleteResult.UNFINISHED })
+    // An earlier deletion that only left traces says so in My files, where its button is.
+    val end = deletion.endOr(left).takeIf { deletion is DeleteState.Ended || it == DeleteResult.UNFINISHED }
     Deletion(deletion, if (end == DeleteResult.UNFINISHED) Res.string.web_door_unfinished else end?.words)
     if (door is ArchiveDoor.Failed) {
         // Neither a page without its files nor one from before an update is helped by asking again.
@@ -258,7 +259,7 @@ internal fun MyFilesScreen(
     }
     // The words of a deletion stay after the last file is gone.
     val end = deletion.endOr(left)
-    if (here != null && (here.recordings > 0 || deletion != DeleteState.Idle || end != null)) {
+    if (here != null && (here.recordings > 0 || deletion == DeleteState.Running || end != null)) {
         val mayDelete = state !is AddState.Running && deletion != DeleteState.Running
         SectionCard(stringResource(Res.string.web_here)) {
             Deletion(deletion, end?.words)
