@@ -63,10 +63,15 @@ import space.opensensor.storage.StorageRoots
 import space.opensensor.storage.WebStorageBudget
 import space.opensensor.storage.WebStorageException
 import space.opensensor.storage.WebStorageProblem
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Whether this page can use the recordings, and why not. */
 internal sealed interface ArchiveDoor {
     data object Opening : ArchiveDoor
+
+    /** Like [Opening] for so long that the person may want another try. The first one goes on, since a slow line looks the same. */
+    data object StillOpening : ArchiveDoor
 
     data object Open : ArchiveDoor
 
@@ -85,7 +90,7 @@ internal enum class ArchiveProblem { FULL, REFUSED, NOT_LOADED, NEWER_VERSION, O
  *
  * Files come in only through [importer], which checks each one. The day files lie in memory and are built again after a reload.
  */
-internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, private val log: (String) -> Unit = {}) {
+internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, private val slowMs: Long = SLOW_MS, private val log: (String) -> Unit = {}) {
     private val files = OpfsFiles(workerUrl)
     private val database = WebDatabase(files, log)
     private val deleter: WebArchiveDeleter = WebArchiveDeleter(files, database, "/${ArchiveLayout.DERIVED}", { orchestrator }, log)
@@ -168,6 +173,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             history.selectThing(null)
             // A database that did not open may be a new one now.
             tryAgain()
+            // What did not open is gone, so its door is not shown beside the words of the deletion until [watch] asks.
+            if (result != DeleteResult.UNFINISHED && _door.value is ArchiveDoor.Failed) _door.value = ArchiveDoor.Opening
         }
         return result
     }
@@ -239,7 +246,10 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
      */
     suspend fun watch() {
         while (true) {
-            _door.value = ask()
+            if (_door.value == ArchiveDoor.Opening && openingSince == null) openingSince = TimeSource.Monotonic.markNow()
+            val answer = ask()
+            if (answer != ArchiveDoor.Opening) openingSince = null
+            _door.value = if (openingSince.let { it != null && it.elapsedNow().inWholeMilliseconds >= slowMs }) ArchiveDoor.StillOpening else answer
             if (_door.value == ArchiveDoor.Open) {
                 start()
                 if (traces) clearTraces()
@@ -249,8 +259,19 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         }
     }
 
-    /** The person asked for another try after a failure, which [watch] does not repeat by itself. */
+    private var openingSince: TimeMark? = null
+
+    /**
+     * The person asked for another try after a failure, which [watch] does not repeat by itself, or no longer waits for an open
+     * that takes long. That one ends, and [watch] starts the next.
+     */
     fun tryAgain() {
+        if (_door.value == ArchiveDoor.StillOpening) {
+            openingSince = null
+            _door.value = ArchiveDoor.Opening
+            database.endWorker()
+            return
+        }
         retry = true
     }
 
@@ -266,7 +287,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         } catch (e: WebStorageException) {
             return when (e.problem) {
                 WebStorageProblem.IN_USE -> ArchiveDoor.InUse
-                WebStorageProblem.CLOSED -> if (before is ArchiveDoor.Failed) ArchiveDoor.Opening else before
+                WebStorageProblem.CLOSED -> if (before is ArchiveDoor.Failed || before == ArchiveDoor.StillOpening) ArchiveDoor.Opening.also { openingSince = null } else before
                 WebStorageProblem.FULL -> ArchiveDoor.Failed(ArchiveProblem.FULL)
                 WebStorageProblem.REFUSED -> ArchiveDoor.Failed(ArchiveProblem.REFUSED)
                 WebStorageProblem.NOT_LOADED -> ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED)
@@ -314,6 +335,9 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     private companion object {
         const val ASK_AGAIN_MS = 1_000L
         const val BUSY_AGAIN_MS = 5_000L
+
+        /** The browser may still download SQLite on a slow line, so nothing ends by itself then, see [ArchiveDoor.StillOpening]. */
+        const val SLOW_MS = 60_000L
 
         /** They lie in memory here, so fewer than on a phone. A day that was dropped is read from its recordings. */
         const val DAY_FILES_BYTES = 16L * 1024 * 1024

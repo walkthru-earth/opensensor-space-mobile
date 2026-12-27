@@ -138,6 +138,23 @@ class MyFilesScreenTest {
         }
     }
 
+    @Test
+    fun anOpenThatTakesLongOffersAnotherTryAndNoDeletion() = renderTests {
+        for ((door, offers) in listOf(ArchiveDoor.Opening to false, ArchiveDoor.StillOpening to true)) {
+            render {
+                var again = 0
+                setContent { OpenSensorTheme { DoorScreen(door, null, { again++ }, Deleting(scope) { DeleteResult.DONE }, null) } }
+                awaitContent()
+                assertTrue("Opening your files" in words())
+                assertEquals(offers, "Try again" in words(), "$door")
+                assertFalse("Delete all files" in words(), "$door")
+                if (offers) onNodeWithText("Try again").performClick()
+                waitForIdle()
+                assertEquals(if (offers) 1 else 0, again)
+            }
+        }
+    }
+
     /** A door never says that nothing was deleted, since it cannot know. In History and Files it offers no deletion. */
     @Test
     fun aFailedDoorSaysThatADeletionIsNotFinished() = renderTests {

@@ -157,7 +157,7 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
     Peacock(size = 96.dp, expression = if (door is ArchiveDoor.Failed) PeacockExpression.CONFUSED else PeacockExpression.WORKING)
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (door) {
-            ArchiveDoor.Opening, ArchiveDoor.Open -> BodyText(stringResource(Res.string.web_door_opening))
+            ArchiveDoor.Opening, ArchiveDoor.StillOpening, ArchiveDoor.Open -> BodyText(stringResource(Res.string.web_door_opening))
             ArchiveDoor.InUse -> {
                 BodyText(stringResource(Res.string.web_door_in_use), Modifier.headingSemantics(), style = MaterialTheme.typography.titleLarge, heading = true)
                 BodyText(stringResource(Res.string.web_door_in_use_body))
@@ -171,6 +171,9 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
     // An earlier deletion that only left traces says so in My files, where its button is.
     val end = deletion.endOr(left).takeIf { deletion is DeleteState.Ended || it == DeleteResult.UNFINISHED }
     Deletion(deletion, if (end == DeleteResult.UNFINISHED) Res.string.web_door_unfinished else end?.words)
+    if (door == ArchiveDoor.StillOpening) {
+        PillButton(stringResource(SharedRes.string.action_try_again), onClick = onTryAgain, enabled = deletion != DeleteState.Running, arrow = false)
+    }
     if (door is ArchiveDoor.Failed) {
         // Neither a page without its files nor one from before an update is helped by asking again.
         val reload = door.problem == ArchiveProblem.NOT_LOADED || door.problem == ArchiveProblem.NEWER_VERSION

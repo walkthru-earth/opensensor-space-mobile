@@ -46,9 +46,9 @@ class WebArchiveTest {
     }
 
     /** A tab that shows My files. */
-    private fun page(worker: String = WORKER): WebArchive {
+    private fun page(worker: String = WORKER, slowMs: Long = 60_000): WebArchive {
         val scope = CoroutineScope(Job() + Dispatchers.Default)
-        return WebArchive(worker, scope).also { archive ->
+        return WebArchive(worker, scope, slowMs).also { archive ->
             pages += archive to scope
             scope.launch { archive.watch() }
         }
@@ -209,6 +209,46 @@ class WebArchiveTest {
         assertEquals(null, second.left.value)
     }
 
+    /** Nothing tells this from a program that is still on its way, so the page offers another try and goes on waiting. */
+    @Test
+    fun aDatabaseWorkerThatSaysNothingLeavesAWayOut() = runTest(timeout = 120.seconds) {
+        fresh()
+        val end = silenceDatabaseWorkers()
+        try {
+            val archive = page(slowMs = 2_000)
+            soon { archive.door.first { it == ArchiveDoor.StillOpening } }
+            end()
+            soon { delay(3_000) }
+            assertEquals(ArchiveDoor.StillOpening, archive.door.value, "the silent one is still there")
+            archive.tryAgain()
+            assertEquals(ArchiveDoor.Opening, archive.door.value)
+            archive.open()
+        } finally {
+            end()
+        }
+    }
+
+    /** Else "Your files did not open" stands beside "The files are deleted." until the page asks again. */
+    @Test
+    fun theDoorOfADamagedDatabaseGoesWithItsDeletion() = runTest(timeout = 120.seconds) {
+        fresh()
+        page().run {
+            open()
+            soon { import(boards().take(1)) }
+            closePage(this)
+        }
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        val archive = page()
+        soon { archive.door.first { it is ArchiveDoor.Failed } }
+        val doors = ArrayList<ArchiveDoor>()
+        val deleting = Deleting(CoroutineScope(Dispatchers.Default), delete = { archive.delete(it).also { doors += archive.door.value } })
+        deleting.start(null)
+        soon { deleting.state.first { it is DeleteState.Ended } }
+        assertEquals(DeleteState.Ended(DeleteResult.DONE), deleting.state.value)
+        assertEquals(false, doors.single() is ArchiveDoor.Failed)
+        archive.open()
+    }
+
     @Test
     fun aTryAgainThatWorksEndsTheDeletionAndItsWords() = runTest(timeout = 120.seconds) {
         fresh()
@@ -332,6 +372,17 @@ private fun halfDeletingWorker(): String = js(
         "    if (held.some((it) => it.name === 'room')) return real.call(this, name, options);" +
         "    throw new DOMException('no', 'UnknownError'); }); };" +
         "importScripts('" + location.origin + "/fixtures/opfs-worker.js');"], { type: "text/javascript" }))""",
+)
+
+/** Every worker of the database that starts now says nothing, until the answer is called. The one of the files works. */
+private fun silenceDatabaseWorkers(): () -> Unit = js(
+    """(() => {
+        const Real = window.Worker;
+        window.Worker = function (url, options) {
+            return String(url).includes("opfs-worker") ? new Real(url, options) : new Real(URL.createObjectURL(new Blob([""], { type: "text/javascript" })));
+        };
+        return () => { window.Worker = Real; };
+    })()""",
 )
 
 /** From now on every worker of [halfDeletingWorker] can remove, a later one too, until the answer is called. */

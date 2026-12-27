@@ -157,6 +157,9 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
         }
     }
 
+    /** Ends a worker that says nothing while the database opens. The open is then busy, and the next one starts a new worker. */
+    fun endWorker() = worker.stop()
+
     /** Ends the worker, and nothing here reads again by itself, which would take the lock back. */
     fun close() {
         scope.cancel()
