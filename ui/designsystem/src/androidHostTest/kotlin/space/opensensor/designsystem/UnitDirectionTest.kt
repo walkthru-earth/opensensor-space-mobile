@@ -94,6 +94,23 @@ class UnitDirectionTest {
         assertEquals("5", drawnValue("5", LayoutDirection.Rtl))
     }
 
+    /** Read from the right, an Arabic network name stands in the reverse order on the screen, a Latin one as it is. */
+    @Test
+    fun aNetworkNameKeepsTheOrderOfItsOwnLetters() {
+        val connected = "متصل بـ"
+        for ((name, shown) in listOf("5 GHz-Lab 2" to "5 GHz-Lab 2", "بيت-سما" to "بيت-سما".reversed(), "بيت 5" to "5 ${"بيت".reversed()}")) {
+            assertEquals("$shown ${connected.reversed()}", drawn("$connected ${drawnValue(name, LayoutDirection.Rtl)}", Bidi.DIRECTION_RIGHT_TO_LEFT))
+        }
+    }
+
+    @Test
+    fun arabicKeepsTheEndOfAShortenedCode() {
+        for (code in listOf("b41d37a48c04ff", "0123456789abcdef", "abcdef0123456789")) {
+            assertEquals("${code.take(12)}…", drawn(drawnShortCode(code, 12, LayoutDirection.Rtl), Bidi.DIRECTION_RIGHT_TO_LEFT))
+            assertEquals("${code.take(12)}…", drawnShortCode(code, 12, LayoutDirection.Ltr))
+        }
+    }
+
     /** A name such as a Wi-Fi network is drawn as given. */
     @Test
     fun arabicDrawsANameWithANumberAsItIs() = assertEquals("Lab -12", drawn("Lab -12", Bidi.DIRECTION_RIGHT_TO_LEFT))

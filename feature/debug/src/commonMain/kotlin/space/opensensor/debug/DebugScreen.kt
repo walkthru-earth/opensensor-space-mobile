@@ -111,6 +111,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
+import space.opensensor.designsystem.LeftToRight
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
@@ -295,12 +296,7 @@ private fun FramesCard(frames: List<RawFrameRecord>, onClear: () -> Unit) {
                             color = if (tx) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.width(18.dp),
                         )
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.bodySmall.mono(),
-                            maxLines = 1,
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        )
+                        MonoLine(line)
                     }
                 }
             }
@@ -345,7 +341,7 @@ private fun LogCard(log: DebugLog, ready: Boolean, ago: (Long) -> String, onRefr
                     WarningNote(stringResource(Res.string.debug_log_incomplete, log.tail.receivedBytes, log.tail.returned))
                 }
                 Spacer(Modifier.height(6.dp))
-                MonoBox(log.tail.text.ifEmpty { stringResource(Res.string.debug_log_empty) }, maxHeight = 420)
+                if (log.tail.text.isEmpty()) EmptyNote(stringResource(Res.string.debug_log_empty)) else MonoBox(log.tail.text, maxHeight = 420)
             }
         }
     }
@@ -473,19 +469,27 @@ private fun EmptyNote(text: String) {
     BodyText(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** One line of code that scrolls sideways and opens at its start. */
 @Composable
-private fun MonoBox(text: String, maxHeight: Int) {
+internal fun MonoLine(text: String) = LeftToRight {
+    Text(text, style = MaterialTheme.typography.bodySmall.mono(), maxLines = 1, modifier = Modifier.horizontalScroll(rememberScrollState()))
+}
+
+@Composable
+internal fun MonoBox(text: String, maxHeight: Int) {
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
         SelectionContainer {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodySmall.mono(),
-                modifier = Modifier
-                    .heightIn(max = maxHeight.dp)
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(12.dp),
-            )
+            LeftToRight {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodySmall.mono(),
+                    modifier = Modifier
+                        .heightIn(max = maxHeight.dp)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(12.dp),
+                )
+            }
         }
     }
 }

@@ -47,6 +47,12 @@ fun drawnValue(value: String): String = drawnValue(value, LocalLayoutDirection.c
 internal fun drawnValue(value: String, direction: LayoutDirection): String =
     if (direction == LayoutDirection.Rtl && value.any { it != '.' && !it.isLetterOrDigit() }) "$ISOLATE$value$END_ISOLATE" else value
 
+/** The first [length] characters of a long [code] with "…" behind them, whole in a line read from right to left. A [drawnValue]. */
+@Composable
+fun drawnShortCode(code: String, length: Int): String = drawnShortCode(code, length, LocalLayoutDirection.current)
+
+internal fun drawnShortCode(code: String, length: Int, direction: LayoutDirection): String = drawnValue("${code.take(length)}…", direction)
+
 /** For a `Text` that shows [shown] with a [drawnUnit], [drawnNumbers] or [drawnValue], reads it without the marks. */
 fun Modifier.readsPlain(shown: String): Modifier = spokenAs(shown, shown.filterNot { it == ISOLATE || it == END_ISOLATE })
 

@@ -77,6 +77,7 @@ import space.opensensor.designsystem.SwitchRow
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnValue
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberCredentialCaptureGuard
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.device.resources.Res
@@ -499,7 +500,8 @@ fun WifiCard(
     var psk by remember { mutableStateOf("") }
     var showPsk by remember { mutableStateOf(false) }
     val scan = snapshot.wifiScan
-    val ssid = wifi?.ssid ?: "?"
+    // A network name can be Arabic or Latin, so it keeps the direction of its own first letter.
+    val ssid = drawnValue(wifi?.ssid ?: "?")
 
     BrandCard(modifier = modifier) {
         val title = stringResource(Res.string.wifi_title)
@@ -519,17 +521,18 @@ fun WifiCard(
                     WifiState.OFF, null -> MaterialTheme.colorScheme.outline
                 },
             )
+            val status = when (ws) {
+                WifiState.CONNECTED -> stringResource(Res.string.wifi_connected, ssid)
+                WifiState.CONNECTING -> stringResource(Res.string.wifi_connecting, ssid)
+                WifiState.FAILED -> stringResource(Res.string.wifi_failed, ssid)
+                WifiState.OFF -> stringResource(if (wifi.isOn) Res.string.wifi_on_idle else Res.string.wifi_off)
+                null -> stringResource(if (wifi == null) Res.string.config_not_read else Res.string.wifi_unknown)
+            }
             Text(
-                when (ws) {
-                    WifiState.CONNECTED -> stringResource(Res.string.wifi_connected, ssid)
-                    WifiState.CONNECTING -> stringResource(Res.string.wifi_connecting, ssid)
-                    WifiState.FAILED -> stringResource(Res.string.wifi_failed, ssid)
-                    WifiState.OFF -> stringResource(if (wifi.isOn) Res.string.wifi_on_idle else Res.string.wifi_off)
-                    null -> stringResource(if (wifi == null) Res.string.config_not_read else Res.string.wifi_unknown)
-                },
+                status,
                 style = MaterialTheme.typography.bodyLarge,
                 // Changes from connecting to connected or failed while the user waits after a join.
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.readsPlain(status),
             )
         }
         if (ws == WifiState.CONNECTING) {
@@ -538,7 +541,7 @@ fun WifiCard(
         }
         if (level.detailed) {
             Spacer(Modifier.height(6.dp))
-            StatLine(stringResource(Res.string.wifi_network), wifi?.ssid?.ifEmpty { NO_VALUE } ?: NO_VALUE)
+            StatLine(stringResource(Res.string.wifi_network), wifi?.ssid?.ifEmpty { null }?.let { drawnValue(it) } ?: NO_VALUE)
             StatLine(
                 stringResource(Res.string.wifi_passphrase),
                 when (wifi?.pskSet) {
@@ -695,7 +698,8 @@ private fun AccessPointRow(ap: Frame.WifiAp, selected: Boolean, showDetails: Boo
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(ap.ssid.ifEmpty { stringResource(Res.string.wifi_no_name) }, style = MaterialTheme.typography.bodyLarge)
+                val network = ap.ssid.ifEmpty { null }?.let { drawnValue(it) } ?: stringResource(Res.string.wifi_no_name)
+                Text(network, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.readsPlain(network))
                 if (showDetails) {
                     Text(
                         stringResource(Res.string.wifi_ap_detail, ap.wifiAuth.label, ap.channel),

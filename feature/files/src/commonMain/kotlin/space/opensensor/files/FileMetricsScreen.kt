@@ -47,6 +47,7 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnShortCode
 import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
@@ -212,7 +213,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_uptime_span), rangeText(idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE, idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE))
                     StatLine(stringResource(Res.string.fm_sequence), rangeText(idx.firstSeq?.toString() ?: NO_VALUE, idx.lastSeq?.toString() ?: NO_VALUE))
-                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.take(12)?.plus("…") ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.let { drawnShortCode(it, 12) } ?: NO_VALUE)
                 }
             }
         }
