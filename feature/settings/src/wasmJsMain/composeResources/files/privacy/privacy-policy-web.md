@@ -8,7 +8,7 @@ placeholder in square brackets. Settings, *About and help*, *Privacy policy* of 
 
 ## Publisher
 
-- Effective date [date].
+- Effective date 27 December 2026.
 - Publisher walkthru.earth.
 
 ## Summary
