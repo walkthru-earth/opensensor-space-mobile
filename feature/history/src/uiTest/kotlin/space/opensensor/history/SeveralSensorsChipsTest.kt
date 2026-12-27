@@ -1,7 +1,10 @@
 package space.opensensor.history
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -99,6 +102,41 @@ class SeveralSensorsChipsTest {
                 }
             }
         }
+    }
+
+    /** The chips are one item of the page. They must not hold the page or jump when a person scrolls back to them. */
+    @Test
+    fun theChipsMoveOnlyTheirOwnRow() = renderTests {
+        val things = List(8) { "$it-sensor" }
+        val state = HistoryUiState(metric = MetricCatalog.shared.union.value.first(), thing = things.last(), things = things, boards = things.associateWith { "Board number $it" })
+        render {
+            val page = LazyListState()
+            setContent {
+                MaterialTheme {
+                    LazyColumn(Modifier.width(360.dp).height(300.dp), page) {
+                        item { ThingChips(state, DetailLevel.SIMPLE, onSelect = {}) }
+                        items(10) { Box(Modifier.height(200.dp)) }
+                    }
+                }
+            }
+            awaitContent()
+            onNodeWithText("Board number ${things.last()}").assertIsDisplayed()
+            val nearlyGone = page.layoutInfo.visibleItemsInfo.first().size - 4
+            runOnIdle { page.requestScrollToItem(6) }
+            waitForIdle()
+            onNodeWithText("Board number ${things.last()}").assertDoesNotExist()
+            runOnIdle { page.requestScrollToItem(0, nearlyGone) }
+            waitForIdle()
+            assertEquals(0 to nearlyGone, page.firstVisibleItemIndex to page.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun theRowMovesNoMoreThanItHasTo() {
+        assertEquals(0, scrollToShow(0..100, now = 0, viewport = 300))
+        assertEquals(200, scrollToShow(400..500, now = 0, viewport = 300))
+        assertEquals(100, scrollToShow(100..200, now = 150, viewport = 300))
+        assertEquals(400, scrollToShow(400..900, now = 0, viewport = 300), "wider than the row, so its start")
     }
 
     @Test
