@@ -145,9 +145,10 @@ of a commit is the proof for that commit.
     open in Metrics, and Share daily files up to the share sheet, which was cancelled.
     **Arabic**, chosen in the app. A minus sign stands before its number in the signal levels of My devices and of the
     Wi-Fi scan of the demo sensor, and in the `boot_id` cells and detail lines of a file.
-    **Found.** In Arabic at Developer, My devices draws a Bluetooth address that starts with a group of digits and then a
-    group that starts with a letter in the wrong order. `12:AB:…:34` shows as `AB:…:34:12`. A UTC time in Metrics shows its
-    clock before its date. A tap on the remembered demo sensor in My devices opens it but does not connect, with "FA:KE:00:00:00:01 is
+    **Found and fixed.** In Arabic at Developer, a Bluetooth address such as `12:AB:…:34` was drawn as `AB:…:34:12` in My
+    devices, and a UTC time in Metrics had its clock before its date. A local minified release build of `7ef9c1ff`,
+    signed with the debug key and installed the same way on the same day, draws both in order.
+    **Open.** A tap on the remembered demo sensor in My devices opens it but does not connect, with "FA:KE:00:00:00:01 is
     not a valid Bluetooth address" in the log. Its entry in the More menu of My devices connects.
     Not checked are a connection or sync with a real sensor and its files, History and Device settings, since opening one connects and
     may set its clock, a typed number below zero, since the demo sensor has no number field, a temperature below zero, and a
