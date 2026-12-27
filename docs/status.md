@@ -166,7 +166,7 @@ of a commit is the proof for that commit.
     and none that the system counted from 03:58 to 07:30. It kept the same process, with no crash and no job or alarm.
     The battery stayed at 100 percent on USB power, so this says nothing about drain.
     Not checked are real sensors, auto-sync in the background, and the chips in History, which show only
-    for a device that holds data of more than one sensor.
+    for a sensor that has had more than one Thing ID, as after its stored settings were erased.
 
 ## Web app
 
