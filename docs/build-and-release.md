@@ -85,7 +85,10 @@ rely on it.
 
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
-concludes as failure. `tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
+concludes as failure. When another job of that run is then rerun by hand, the new attempt carries the iOS job over and
+concludes as cancelled, like a run that a newer push or a person cancelled. So a cancelled run is retried only
+when GitHub's annotation on the job says "The job was not acquired by Runner", and then only that job runs again.
+`tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
 passed or was skipped and the attempt is below 3. A pull request run also needs its pull request open with
 the same head. That head is read again right before the rerun, because a rerun of an old head would
 cancel the newer run. Scheduled, manual and `main` runs have no pull request, so they retry without that
