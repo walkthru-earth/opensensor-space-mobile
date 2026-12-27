@@ -84,6 +84,9 @@ class WebArchiveDeleterTest {
         MemoryFiles.shared.delete(DERIVED)
     }
 
+    /** What a page does at its start, the second part after its list. */
+    private suspend fun Tab.finishAll(): DeleteResult = deleter.finish().let { if (it == DeleteResult.TRACES_LEFT) deleter.clearTraces() else it }
+
     private suspend fun Tab.whenOpen(): Tab = apply { eventually { database.gate.tryOpen() } }
 
     private suspend fun eventually(what: suspend () -> Boolean) {
@@ -168,6 +171,8 @@ class WebArchiveDeleterTest {
         assertEquals(3, stored(thing).size, "a recording, a partial and its note")
         rows(thing).forEach { (table, rows) -> assertEquals(1, rows.size, table) }
     }
+
+    private suspend fun Tab.assertHoldsOneMore(thing: String) = assertEquals(4, stored(thing).size)
 
     private suspend fun Tab.assertHoldsNothingOf(thing: String, message: String = "") {
         assertEquals(emptyMap(), stored(thing), message)
@@ -255,7 +260,7 @@ class WebArchiveDeleterTest {
             val message = "cut $cut, $result"
             tab.die()
             val next = tab().whenOpen()
-            assertEquals(DeleteResult.DONE, next.deleter.finish(), message)
+            assertEquals(DeleteResult.DONE, next.finishAll(), message)
             if (cut <= whileWhole) for (thing in listOf(GONE, STAYS)) next.assertHolds(thing) else check(next, message)
             next.die()
             if (result == DeleteResult.DONE) return cut - 1
@@ -311,11 +316,11 @@ class WebArchiveDeleterTest {
             // A cut that comes after the deletion would put the next tab to sleep.
             var isLate = false
             val tab = tab { cuttingVacuum(startWorker(), ms) { if (!isLate) hide() } }.whenOpen()
-            if (tab.deleter.deleteThing(GONE) == DeleteResult.UNFINISHED) cuts++
+            if (tab.deleter.deleteThing(GONE) != DeleteResult.DONE) cuts++
             isLate = true
             tab.die()
             val next = tab().whenOpen()
-            assertEquals(DeleteResult.DONE, next.deleter.finish())
+            assertEquals(DeleteResult.DONE, next.finishAll())
             next.assertManyRowsAreWhole(60_000, "$ms ms")
             assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
             next.die()
@@ -517,7 +522,7 @@ class WebArchiveDeleterTest {
                         if (result == DeleteResult.DONE) tab.assertHoldsNothingOf(GONE, message)
                         tab.die()
                         val next = tab().whenOpen()
-                        assertEquals(DeleteResult.DONE, next.deleter.finish(), message)
+                        assertEquals(DeleteResult.DONE, next.finishAll(), message)
                         val isWhole = next.stored(GONE).isNotEmpty()
                         when (result) {
                             DeleteResult.FAILED -> assertTrue(isWhole, message)
@@ -578,7 +583,7 @@ class WebArchiveDeleterTest {
             tab.die()
             eventually { runCatching { clearSlot(slot).await<JsAny?>() }.isSuccess }
             val next = tab().whenOpen()
-            assertEquals(DeleteResult.DONE, next.deleter.finish())
+            assertEquals(DeleteResult.DONE, next.finishAll())
             assertEquals(1, next.stored(GONE).size)
             next.die()
         }
@@ -601,15 +606,16 @@ class WebArchiveDeleterTest {
                 assertFalse(noteHolds(GONE).await<JsBoolean>().toBoolean(), "the note keeps no name either")
                 assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.finish())
                 tab.add(STAYS, OTHER_NAME, recording(9)).let { assertIs<FileOutcome.Synced>(it) }
-                assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.finish())
+                repeat(5) { assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.clearTraces()) }
+                assertEquals(listOf("~0"), tab.files.deletions(), "a full storage is no try, so the next visit can do it")
             }
             tab.die()
             val next = tab().whenOpen()
-            assertEquals(DeleteResult.DONE, next.deleter.finish(), "$room bytes, $result")
+            assertEquals(DeleteResult.DONE, next.finishAll(), "$room bytes, $result")
             next.assertHoldsNothingOf(GONE)
             assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean(), "$room bytes, $result")
             next.assertManyRowsAreWhole(20_000, "$room bytes, $result")
-            assertEquals(DeleteResult.DONE, next.deleter.finish())
+            assertEquals(DeleteResult.DONE, next.finishAll())
             next.die()
         }
         assertEquals(DeleteResult.DONE, results.last(), "$results")
@@ -630,6 +636,99 @@ class WebArchiveDeleterTest {
         assertEquals(DeleteResult.DONE, next.deleter.deleteThing(STAYS))
         assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
         assertEquals(emptyList(), next.files.deletions())
+    }
+
+    /** A phone may end the page for the memory of `VACUUM`. That must not keep the name, and not come back at every start. */
+    @Test
+    fun aPageThatAlwaysEndsInVacuumIsLeftAloneAfterThreeTries() = runTest(timeout = 3.minutes) {
+        full().die()
+        var tries = 0
+        suspend fun phone() = tab {
+            dyingAtVacuum(startWorker()) {
+                tries++
+                hide()
+            }
+        }.whenOpen()
+        phone().run {
+            assertEquals(DeleteResult.TRACES_LEFT, deleter.deleteThing(GONE))
+            die()
+        }
+        assertFalse(noteHolds(GONE).await<JsBoolean>().toBoolean(), "the name goes before the step that can end the page")
+        for (start in 1..5) {
+            val tab = phone()
+            val before = tries
+            assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.finish())
+            assertIs<FileOutcome.Synced>(tab.add(STAYS, OTHER_NAME, recording(9)))
+            assertEquals(before, tries, "the start of the page and an import do not try")
+            tab.assertHoldsNothingOf(GONE)
+            assertEquals(DeleteResult.TRACES_LEFT, tab.deleter.clearTraces())
+            assertEquals(minOf(start + 1, 3), tries)
+            tab.die()
+        }
+        val well = tab().whenOpen()
+        assertEquals(DeleteResult.TRACES_LEFT, well.deleter.clearTraces())
+        assertTrue(databaseHolds(GONE).await<JsBoolean>().toBoolean(), "so DONE would be wrong")
+        assertEquals(DeleteResult.DONE, well.deleter.deleteThing(OTHER))
+        assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
+        assertEquals(DeleteResult.DONE, well.deleter.clearTraces())
+        well.assertHoldsOneMore(STAYS)
+    }
+
+    /** The start of a page ends a deletion that was cut short, but leaves the long step for later. */
+    @Test
+    fun theStartOfAPageWritesNoDatabaseAnew() = runTest(timeout = 2.minutes) {
+        full().die()
+        cutFiles(3).whenOpen().run {
+            assertEquals(DeleteResult.UNFINISHED, deleter.deleteThing(GONE))
+            die()
+        }
+        var tries = 0
+        val next = tab { dyingAtVacuum(startWorker()) { tries++ } }.whenOpen()
+        assertEquals(DeleteResult.UNFINISHED, next.deleter.clearTraces(), "first the deletion")
+        assertEquals(DeleteResult.TRACES_LEFT, next.deleter.finish())
+        next.assertHoldsNothingOf(GONE)
+        assertEquals(0, tries)
+        next.die()
+        assertEquals(DeleteResult.DONE, tab().whenOpen().deleter.clearTraces())
+        assertFalse(databaseHolds(GONE).await<JsBoolean>().toBoolean())
+    }
+
+    /** An earlier deletion may be noted there, so "nothing goes later" would be wrong. */
+    @Test
+    fun filesThatDoNotOpenSayNothingAboutAnEarlierDeletion() = runTest(timeout = 2.minutes) {
+        full().die()
+        cutFiles(3).whenOpen().run {
+            assertEquals(DeleteResult.UNFINISHED, deleter.deleteThing(GONE))
+            die()
+        }
+        tab("/no-such-worker.js").run {
+            for (answer in listOf(deleter.deleteThing(GONE), deleter.deleteEverything(), deleter.finish(), deleter.clearTraces())) assertEquals(DeleteResult.NOT_OPEN, answer)
+            die()
+        }
+        val next = tab().whenOpen()
+        assertEquals(DeleteResult.DONE, next.finishAll())
+        next.assertHoldsNothingOf(GONE)
+        next.assertHolds(STAYS)
+    }
+
+    /** Two bytes that make one letter must not move the second slot. The open would miss that everything has to go. */
+    @Test
+    fun aDamagedSlotLeavesTheOtherOneReadable() = runTest(timeout = 2.minutes) {
+        full().run {
+            // An ended deletion, so that the next note goes to the second slot.
+            assertTrue(files.removeFolders("one", "no/such/folder"))
+            files.endDeletion("one")
+            die()
+        }
+        cutFiles(2).whenOpen().run {
+            assertEquals(DeleteResult.UNFINISHED, deleter.deleteEverything())
+            die()
+        }
+        assertEquals("*", secondSlot().await<JsString>().toString().trimEnd('\u0000').substringAfterLast('\n'))
+        eventually { runCatching { clearSlot(0, damaged = true).await<JsAny?>() }.isSuccess }
+        val next = tab()
+        eventually { runCatching { next.files.open() }.isSuccess }
+        for (thing in listOf(GONE, STAYS)) assertEquals(emptyMap(), next.stored(thing), "the open itself ends it")
     }
 
     @Test
@@ -653,6 +752,7 @@ class WebArchiveDeleterTest {
         const val WORKER = "/fixtures/opfs-worker.js"
         const val DERIVED = "/derived/v1"
         const val GONE = "53315f5f-cb85-4d8d-b623-d56266084189"
+        const val OTHER = "never-seen"
         const val STAYS = "0b6c1f0e-8a43-4a6e-9f0e-2f8d7f0a1c55"
         const val NAME = "year=2026/month=10/day=01/data_0000.parquet"
         const val OTHER_NAME = "year=2026/month=10/day=01/data_0100.parquet"
@@ -718,14 +818,18 @@ private fun noteHolds(text: String): Promise<JsBoolean> = js(
     "navigator.storage.getDirectory().then((root) => root.getFileHandle('opensensor-deletions')).then((file) => file.getFile()).then((file) => file.text()).then((all) => all.includes(text))",
 )
 
-/** Empties one of the two slots of the note, as a disk that lost it. */
-private fun clearSlot(slot: Int): Promise<JsAny?> = js(
+private fun secondSlot(): Promise<JsString> = js(
+    "navigator.storage.getDirectory().then((root) => root.getFileHandle('opensensor-deletions')).then((file) => file.getFile()).then((file) => file.slice(4096).text())",
+)
+
+/** Empties one of the two slots of the note, as a disk that lost it, or fills it with letters of two bytes. */
+private fun clearSlot(slot: Int, damaged: Boolean = false): Promise<JsAny?> = js(
     """new Promise((resolve, reject) => {
         const clear = async ({ data }) => {
             try {
                 const file = await (await navigator.storage.getDirectory()).getFileHandle("opensensor-deletions");
                 const handle = await file.createSyncAccessHandle();
-                handle.write(new Uint8Array(4096), { at: 4096 * data });
+                handle.write(data.damaged ? new TextEncoder().encode("\u00e9".repeat(2048)) : new Uint8Array(4096), { at: 4096 * data.slot });
                 handle.close();
                 postMessage(true);
             } catch (e) { postMessage(false); }
@@ -734,7 +838,7 @@ private fun clearSlot(slot: Int): Promise<JsAny?> = js(
         const worker = new Worker(URL.createObjectURL(new Blob(["onmessage = " + clear], { type: "text/javascript" })));
         worker.onmessage = ({ data }) => data ? resolve(null) : reject(new Error("held"));
         worker.onerror = reject;
-        worker.postMessage(slot);
+        worker.postMessage({ slot, damaged });
     })""",
 )
 
@@ -790,6 +894,20 @@ private fun cuttingAt(worker: JsWorker, cut: Int, onCut: () -> Unit): JsWorker =
     worker.postMessage = function (...args) {
         if (globalThis.cutIsArmed && ++count === cut) { globalThis.cutIsArmed = false; onCut(); }
         else post.apply(this, args);
+    };
+    return worker;
+    }""",
+)
+
+/** The tab ends in place of each `VACUUM`. */
+private fun dyingAtVacuum(worker: JsWorker, onVacuum: () -> Unit): JsWorker = js(
+    """{
+    let next = false;
+    const post = worker.postMessage;
+    worker.postMessage = function (message, ...more) {
+        if (message.cmd === "prepare" && message.sql === "VACUUM") next = true;
+        else if (next && message.cmd === "run") { next = false; return onVacuum(); }
+        post.call(this, message, ...more);
     };
     return worker;
     }""",

@@ -266,11 +266,11 @@ async function makeDeletions() {
 
 const checksum = (text) => String([...text].reduce((sum, letter) => Math.imul(sum ^ letter.codePointAt(0), 16777619), 2166136261));
 
-/** Both slots, null for one that is not whole. */
+/** Both slots, null for one that is not whole. Each is read from its own bytes, so damage in one moves nothing in the other. */
 async function slotsOf(file) {
-  const text = file ? await (await file.getFile()).text() : '';
+  const bytes = file ? new Uint8Array(await (await file.getFile()).arrayBuffer()) : new Uint8Array();
   return [0, SLOT].map((at) => {
-    const [, sum, body] = /^(-?\d+)\n([^\0]*)\0/.exec(text.slice(at, at + SLOT)) || [];
+    const [, sum, body] = /^(-?\d+)\n([^\0]*)\0/.exec(new TextDecoder().decode(bytes.subarray(at, at + SLOT))) || [];
     if (!sum || checksum(body) !== sum) return null;
     const [number, ...names] = body.split('\n');
     return { number: Number(number), names: names.filter(Boolean) };

@@ -123,11 +123,11 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
     }
 
     /**
-     * Writes the file anew without what is free in it. That needs about as much room as its rows once more. False when it did not
-     * work, and then no row is lost.
+     * Writes the file anew without what is free in it. That needs about as much room in the storage as its rows once more, and as much
+     * memory. A phone may end the whole page for that. No row is lost when it fails or ends in the middle.
      */
-    internal suspend fun compact(): Boolean = gate.attempt {
-        gate.write { database.useWriterConnection { connection -> connection.usePrepared("VACUUM") { it.step() } } }
+    internal suspend fun compact() = gate.write {
+        database.useWriterConnection { connection -> connection.usePrepared("VACUUM") { it.step() } }
     }
 
     /**

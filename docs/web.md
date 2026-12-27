@@ -119,10 +119,13 @@ remove a whole sensor, and `ArchiveStore` has no call that removes a file. No sc
   which could write averages back. The lifelong part of `HistoryStartup` does not go into `whileWriting`, only its janitor.
 - **One sensor.** The files go first, then its rows in every table in one transaction, then `VACUUM` writes the database anew, since
   SQLite leaves deleted rows readable in the free part of its pages. The "removed" marks go too, so the same file can be added again.
-- **No room for `VACUUM`.** It needs about as much room as the rows that stay. Without it the answer is `TRACES_LEFT`. The files and rows
-  are gone from the app, but the name of the sensor and some of its averages can still be read in the file of the database by somebody
-  who searches the computer for them. That is noted without a name, stops no import, and the next `finish` or deletion tries again.
-  Removing the rows needs a little room too, less than the files usually free. Without that the answer is `UNFINISHED` and imports,
+- **Traces.** `VACUUM` needs about as much room, and as much memory, as the rows that stay. A phone may end the page for that memory. So
+  the deletion ends before it, the name goes from the note, and only the `VACUUM` stays noted with the number of tries. Until it worked
+  the answer is `TRACES_LEFT`. The files and rows are gone from the app, but the name of the sensor and some of its averages can still be
+  read in the file of the database by somebody who searches the computer for them. That stops no import. `finish` never runs `VACUUM`.
+  The page calls `clearTraces` after its list is shown, which tries until three tries are noted. A full storage does not count as one.
+  After that only the next deletion of a sensor or of everything clears them.
+- **No room at all.** Removing the rows needs a little room too, less than the files usually free. Without that the answer is `UNFINISHED` and imports,
   which would find no room either, wait until there is some. Other sensors, and everything, can still be deleted.
 - **Everything.** The worker of the database ends, and the one of the archive, which holds the lock, removes both folders. The page
   goes on without a reload. Room keeps its one connection for ever and that one makes no file, so another Room makes the new one.
@@ -130,7 +133,8 @@ remove a whole sensor, and `ArchiveStore` has no call that removes a file. No sc
   `localStorage`), and the last map position with the chosen reading and window (`opensensor.discover`). The file `opensensor-deletions`
   stays too, without a name in it. So do the parts of the app and of the map that the browser cached. Only clearing the site's data in
   the browser removes these.
-- **Not sure.** `FAILED` means that nothing changed and nothing goes later. When a write or flush of the note fails, the worker takes the
+- **Not sure.** `FAILED` means that nothing changed and nothing goes later. `NOT_OPEN` means that this call changed nothing, but files that do
+  not open cannot say whether an earlier deletion is noted. When a write or flush of the note fails, the worker takes the
   note back, flushes and reads it again. If that fails too the answer is `UNFINISHED`, since the next page may find the note.
 - **Cut short.** A deletion is noted first and struck out last, in the file `opensensor-deletions` beside the folders. It has two slots with
   a checksum, so a note that is written halfway names no other sensor. That file is made
