@@ -2,6 +2,7 @@ package space.opensensor.designsystem
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -13,6 +14,8 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -30,8 +33,26 @@ const val TABULAR = "tnum"
 /** The one fixed width face, for file names, endpoints, frames and logs. Screens reach it through [mono]. */
 val MonoFamily: FontFamily = FontFamily.Monospace
 
-/** [this] style set in [MonoFamily]. */
-fun TextStyle.mono(): TextStyle = copy(fontFamily = MonoFamily)
+/** [this] style set in [MonoFamily], for a text that is a code as a whole ([codeDirection]). */
+@Composable
+fun TextStyle.mono(): TextStyle = copy(fontFamily = MonoFamily).codeDirection()
+
+/**
+ * [this] style for an address, a hash, a path, a file name or other code that runs left to right in every language.
+ * In a line read from right to left `12:AB:34` draws as `AB:34:12`. The text stays at the side where the page starts
+ * and gets no marks, so a copy of it is plain. For a code inside a sentence use [drawnValue], for a block of several
+ * lines or a line that scrolls sideways use [LeftToRight].
+ */
+@Composable
+fun TextStyle.codeDirection(): TextStyle =
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right) else this
+
+/**
+ * [content] laid out from left to right in every language, for a block of code or a line that scrolls sideways. It
+ * opens at the start of its lines and keeps their indents, where a line set at the right would open at its end.
+ */
+@Composable
+fun LeftToRight(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 /**
  * Shared line and scale limits so system font scaling up to 200 percent wraps instead of clipping

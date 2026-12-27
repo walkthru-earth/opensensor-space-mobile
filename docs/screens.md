@@ -223,7 +223,7 @@ Arabic-Indic and Persian digits, its change handler passes the text through `lat
 their own fields (`DateRangeEntry`), Material's read one set only. A passphrase, a name and a key stay as typed. A unit on the
 screen goes through `drawnUnit` in `:ui:designsystem`, which keeps `°C` from drawing as `C°` in Arabic. A
 number that can be below zero goes through `drawnNumbers`, or `-5` draws as `5-`. `BigValue` does it for
-its value, `StatLine` draws what it is given. `drawnValue` keeps a point or a name with a minus sign whole. A screen reader, an export and a log get the plain text. Both points need a phone check. How to add a language is in
+its value, `StatLine` draws what it is given. `drawnValue` keeps a point, an address, a UTC time or a name with a minus sign whole. A text that is a code as a whole, such as a file name, is set with `mono()`, which runs left to right. A screen reader, an export and a log get the plain text. Both points need a phone check. How to add a language is in
 [cross-platform-guide.md](cross-platform-guide.md#languages-and-right-to-left). The Arabic copy is
 machine drafted and waits for a native speaker's review.
 

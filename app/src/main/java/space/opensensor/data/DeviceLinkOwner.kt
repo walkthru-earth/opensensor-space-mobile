@@ -418,8 +418,9 @@ class DeviceLinkOwner @Inject constructor(
      * reason fall back to BLE and say so. [preference] = [TransportPreference.BLE_ONLY] skips LAN
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
-     * holds the device or a forget runs and the connect was refused. [name] is the one a scan just heard, which is
-     * saved, and null where no scan ran, never the name a screen or Android holds. An accepted connect clears the last failure.
+     * holds the device or a forget runs and the connect was refused. [name] is saved. A tap in My devices or the wizard
+     * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
+     * reconnect passes null. An accepted connect clears the last failure.
      */
     fun connect(address: String, name: String?, demo: Boolean = false, preference: TransportPreference = TransportPreference.AUTO): Boolean {
         check(boundAddress == null || boundAddress == address) { "controller belongs to another device" }
@@ -767,7 +768,7 @@ class DeviceLinkOwner @Inject constructor(
             }
             // Enrollment writes identity fields only. Auto-sync, the companion association and the
             // credential keep whatever the row holds now, never the snapshot read above (#106).
-            // Only a Bluetooth link saves a name. [name] is the one a scan just heard, null on every reconnect, which
+            // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
             val displayName = if (authenticatedBle) name ?: transport.displayName.takeIf { previous?.name == null } else null

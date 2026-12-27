@@ -28,7 +28,15 @@ class ScanSetupFlagsTest {
     @Test
     fun `a scan result keeps its flags and when it was heard`() {
         val seen = ScannedDevice("AA:BB", "OS-1", -55, bonded = true, lastSeenEpochMs = 42, advertFlags = Advertisement.FLAG_SETUP)
-        assertEquals(NearbySensor("AA:BB", "OS-1", -55, bonded = true, advertFlags = Advertisement.FLAG_SETUP, seenMs = 42), seen.toNearbySensor())
-        assertNull(ScannedDevice("CC", null, -70, false, 7).toNearbySensor().advertFlags)
+        assertEquals(NearbySensor("AA:BB", "OS-1", -55, bonded = true, advertFlags = Advertisement.FLAG_SETUP, seenMs = 42), seen.toNearbySensor(savedName = null))
+        assertNull(ScannedDevice("CC", null, -70, false, 7).toNearbySensor(savedName = null).advertFlags)
+    }
+
+    @Test
+    fun `the name Android holds shows only where none is saved and none was heard`() {
+        val silent = ScannedDevice("AA:BB", null, -55, bonded = true, lastSeenEpochMs = 42, heldName = "Old name")
+        assertEquals("Kitchen", silent.toNearbySensor(savedName = "Kitchen").name)
+        assertEquals("Old name", silent.toNearbySensor(savedName = null).name)
+        assertEquals("OS-1", silent.copy(name = "OS-1").toNearbySensor(savedName = "Kitchen").name)
     }
 }

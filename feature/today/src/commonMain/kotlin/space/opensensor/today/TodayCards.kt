@@ -63,7 +63,9 @@ import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.describe
 import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnShortCode
 import space.opensensor.designsystem.drawnUnit
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
@@ -634,8 +636,10 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
             Text(stringResource(Res.string.clock_generation, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         live?.utc?.let { instant ->
+            val shown = stringResource(Res.string.clock_last_sample, drawnValue(instant.toString()))
             Text(
-                stringResource(Res.string.clock_last_sample, instant.toString()),
+                shown,
+                Modifier.readsPlain(shown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = MonoFamily,
@@ -939,15 +943,15 @@ fun DeviceInfoCard(
         )
         if (level.detailed) {
             Spacer(Modifier.height(8.dp))
-            StatLine(stringResource(Res.string.device_firmware), info?.fw ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_firmware), info?.fw?.let { drawnValue(it) } ?: notAvailableText())
             StatLine(stringResource(Res.string.device_protocol), info?.proto?.let { "v$it" } ?: notAvailableText())
         }
         if (level.developer) {
             StatLine(stringResource(Res.string.device_schema), stringResource(Res.string.device_schema_cols, info?.schema ?: notAvailableText(), info?.cols?.toString() ?: notAvailableText()))
-            StatLine(stringResource(Res.string.device_thing), info?.thing ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_id), info?.dev ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_thing), info?.thing?.let { drawnValue(it) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_id), info?.dev?.let { drawnValue(it) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_boot), info?.boot?.let { drawnShortCode(it, 16) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.let { drawnShortCode(it, 12) } ?: notAvailableText())
             // A check that did not run leaves values without flags, so it is named here and never looks passed.
             leftOut?.let { left ->
                 if (left.metrics.isNotEmpty()) StatLine(stringResource(Res.string.device_metrics_left_out), spokenList(left.metrics, listSeparator()))
@@ -957,7 +961,7 @@ fun DeviceInfoCard(
             val payload = (connection as? ConnectionState.Ready)?.mtu?.takeIf { it > 3 }?.let { stringResource(Res.string.device_payload, it - 3) }
             StatLine(
                 stringResource(Res.string.device_link),
-                spokenList(listOfNotNull(transport?.labelText(), endpoint, payload), listSeparator()).ifEmpty { notAvailableText() },
+                spokenList(listOfNotNull(transport?.labelText(), endpoint?.let { drawnValue(it) }, payload), listSeparator()).ifEmpty { notAvailableText() },
             )
             if (configReadAtEpochMs != null) {
                 val label = stringResource(Res.string.device_config_read)

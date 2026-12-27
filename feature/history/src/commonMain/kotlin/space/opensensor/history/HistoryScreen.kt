@@ -79,6 +79,7 @@ import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
@@ -250,7 +251,7 @@ fun HistoryScreen(
                         )
                         StatLine(stringResource(Res.string.history_dev_points), s?.points?.size?.toString() ?: noValue)
                         StatLine(stringResource(Res.string.history_dev_valid_rows), s?.validRows?.toString() ?: noValue)
-                        StatLine(stringResource(Res.string.history_dev_thing), state.thing ?: noValue)
+                        StatLine(stringResource(Res.string.history_dev_thing), state.thing?.let { drawnValue(it) } ?: noValue)
                     }
                 }
             }
@@ -544,8 +545,9 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
     val words = stepWords(s.metric, stepNamed)
-    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
-    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val comma = listSeparator()
+    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
+    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {

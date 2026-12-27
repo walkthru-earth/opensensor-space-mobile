@@ -26,5 +26,10 @@ kotlin {
         commonTest.dependencies {
             implementation(project(":core:model"))
         }
+        // Robolectric lays out the device card in Arabic.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.robolectric)
+        }
     }
 }

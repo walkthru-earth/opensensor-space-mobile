@@ -68,6 +68,7 @@ import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.FloatingTextButton
 import space.opensensor.designsystem.MascotGuide
+import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
@@ -473,7 +474,8 @@ private fun GroupHeader(group: PartitionGroup, level: DetailLevel) {
         }
         if (level.developer) {
             groupDetail(group.detail)?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall.mono(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Words around the IDs, so the line runs in the direction of the page and not as one code.
+                Text(it, style = MaterialTheme.typography.labelSmall, fontFamily = MonoFamily, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

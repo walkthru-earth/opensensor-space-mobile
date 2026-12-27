@@ -47,6 +47,7 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnShortCode
 import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
@@ -185,7 +186,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 )
                 // The sensors the footer names, the main one first. A second one shows the start of its column names.
                 idx.sensors.forEach { sensor ->
-                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).joinToString(" · "))
+                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).map { drawnValue(it) }.joinToString(" · "))
                 }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_writer), idx.createdBy ?: NO_VALUE)
@@ -203,8 +204,8 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
             SectionCard(stringResource(Res.string.fm_time)) {
                 if (idx.hasUtc) {
                     StatLine(stringResource(Res.string.fm_utc_rows), stringResource(SharedRes.string.history_of, idx.utcRows, idx.rows))
-                    StatLine(stringResource(Res.string.fm_first), idx.firstUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
-                    StatLine(stringResource(Res.string.fm_last), idx.lastUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_first), utcText(idx.firstUtcNs))
+                    StatLine(stringResource(Res.string.fm_last), utcText(idx.lastUtcNs))
                 } else {
                     StatLine(stringResource(Res.string.fm_utc), stringResource(Res.string.fm_utc_none))
                 }
@@ -212,7 +213,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_uptime_span), rangeText(idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE, idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE))
                     StatLine(stringResource(Res.string.fm_sequence), rangeText(idx.firstSeq?.toString() ?: NO_VALUE, idx.lastSeq?.toString() ?: NO_VALUE))
-                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.take(12)?.plus("…") ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.let { drawnShortCode(it, 12) } ?: NO_VALUE)
                 }
             }
         }
@@ -263,6 +264,10 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
         }
     }
 }
+
+/** [ns] in UTC as drawn, its date before its clock in Arabic too. */
+@Composable
+internal fun utcText(ns: Long?): String = ns?.let { drawnValue(formatUtcNs(it)) } ?: NO_VALUE
 
 /**
  * One decoded column. A status column shows in place of its lowest and highest number what it had set in
@@ -406,6 +411,6 @@ private fun RowScope.Cell(text: String, weight: Float, mono: Boolean = false) {
     BodyText(
         text,
         modifier = Modifier.weight(weight).padding(end = 4.dp),
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = if (mono) MonoFamily else null),
+        style = MaterialTheme.typography.bodySmall.let { if (mono) it.mono() else it },
     )
 }
