@@ -25,8 +25,8 @@ fun formatBrowserDate(wallMs: Long, pattern: String, languageTag: String = brows
             "HH" -> twoDigits(wallMs.mod(1.days.inWholeMilliseconds) / 1.hours.inWholeMilliseconds)
             "mm" -> twoDigits(wallMs.mod(1.hours.inWholeMilliseconds) / 1.minutes.inWholeMilliseconds)
             "d" -> datePart(wallMs, languageTag, "day", "numeric", withDay)
-            "MMM" -> datePart(wallMs, languageTag, "month", "short", withDay)
-            "MMMM" -> datePart(wallMs, languageTag, "month", "long", withDay)
+            "MMM" -> month(wallMs, languageTag, "short", withDay)
+            "MMMM" -> month(wallMs, languageTag, "long", withDay)
             "y", "yyyy" -> datePart(wallMs, languageTag, "year", "numeric", withDay = false)
             "EEE" -> datePart(wallMs, languageTag, "weekday", "short", withDay = false)
             "EEEE" -> datePart(wallMs, languageTag, "weekday", "long", withDay = false)
@@ -35,12 +35,22 @@ fun formatBrowserDate(wallMs: Long, pattern: String, languageTag: String = brows
     }
 }
 
+/**
+ * The month as a word, in the form it has beside a day when there is one. Some languages count the months, and
+ * then the part of `Intl` is a bare number. Japanese and Chinese leave the rest of the word to the text around
+ * it, and Czech writes a short month beside a day as a number. The month alone has the whole word.
+ */
+private fun month(wallMs: Long, languageTag: String, style: String, withDay: Boolean): String {
+    if (withDay) datePart(wallMs, languageTag, "month", style, withDay = true).takeUnless { part -> part.all { it.isDigit() } }?.let { return it }
+    return whole(format(languageTag, "month", style, withDay = false), wallMs.toDouble())
+}
+
 private fun twoDigits(value: Long): String = value.toString().padStart(2, '0')
 
-private fun datePart(wallMs: Long, languageTag: String, type: String, style: String, withDay: Boolean): String {
-    val format = formats.getOrPut("$languageTag $type $style $withDay") { dateFormat(languageTag, type, style, withDay) }
-    return partOf(format, wallMs.toDouble(), type)
-}
+private fun datePart(wallMs: Long, languageTag: String, type: String, style: String, withDay: Boolean): String = partOf(format(languageTag, type, style, withDay), wallMs.toDouble(), type)
+
+private fun format(languageTag: String, type: String, style: String, withDay: Boolean): JsAny =
+    formats.getOrPut("$languageTag $type $style $withDay") { dateFormat(languageTag, type, style, withDay) }
 
 private fun browserLanguage(): String = js("navigator.language")
 
@@ -48,5 +58,7 @@ private fun dateFormat(languageTag: String, type: String, style: String, withDay
     """new Intl.DateTimeFormat(languageTag,
         Object.assign({ calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' }, withDay ? { day: 'numeric' } : {}, { [type]: style }))""",
 )
+
+private fun whole(format: JsAny, wallMs: Double): String = js("format.format(new Date(wallMs))")
 
 private fun partOf(format: JsAny, wallMs: Double, type: String): String = js("format.formatToParts(new Date(wallMs)).find(part => part.type === type).value")

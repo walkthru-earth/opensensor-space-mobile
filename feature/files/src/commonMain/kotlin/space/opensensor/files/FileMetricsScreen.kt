@@ -47,10 +47,12 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.rangeText
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.files.resources.Res
 import space.opensensor.files.resources.fm_benchmark
@@ -281,27 +283,37 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
             if (bits != null) {
                 StatusLines(bits, Modifier.weight(2.8f))
             } else {
-                Cell(c.min, 1.4f)
-                Cell(c.max, 1.4f)
+                Cell(drawnValue(c.min), 1.4f)
+                Cell(drawnValue(c.max), 1.4f)
             }
         }
         if (developer) {
-            val statsMin = c.statsMin
-            val statsMax = c.statsMax
-            val parts = listOfNotNull(
-                c.type.name.lowercase(),
-                c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
-                stringResource(Res.string.fm_col_first_last, c.first, c.last).takeIf { c.first != NO_VALUE },
-                if (statsMin != null && statsMax != null) {
-                    if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, statsMin, statsMax)
-                } else {
-                    null
-                },
-            )
-            BodyText(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val line = columnDetails(c)
+            BodyText(line, Modifier.readsPlain(line), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+/** The technical line under a column as drawn, each value whole ([drawnValue]). */
+@Composable
+internal fun columnDetails(c: ColumnSummary): String {
+    val statsMin = c.statsMin
+    val statsMax = c.statsMax
+    return listOfNotNull(
+        c.type.name.lowercase(),
+        c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
+        stringResource(Res.string.fm_col_first_last, drawnValue(c.first), drawnValue(c.last)).takeIf { c.first != NO_VALUE },
+        if (statsMin != null && statsMax != null) {
+            if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, drawnValue(statsMin), drawnValue(statsMax))
+        } else {
+            null
+        },
+    ).joinToString(" · ")
+}
+
+/** One row of the file as drawn, each cell whole. */
+@Composable
+internal fun rowLine(row: Long, cells: List<String>): String = "#$row  " + cells.map { drawnValue(it) }.joinToString(" · ")
 
 /** The most lines of one status column. A long field can hold thousands of values in one file. */
 private const val STATUS_LINES_MAX = 6
@@ -361,8 +373,10 @@ private fun RowsCard(state: RowsState, onPage: (Long) -> Unit) {
         Text(page.columns.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         page.rows.forEachIndexed { k, cells ->
+            val line = rowLine(page.from + k, cells)
             Text(
-                "#${page.from + k}  " + cells.joinToString(" · "),
+                line,
+                Modifier.readsPlain(line),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = MonoFamily,
                 maxLines = 2,

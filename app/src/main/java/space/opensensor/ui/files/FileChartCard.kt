@@ -42,6 +42,7 @@ import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.appLocale
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
@@ -194,7 +195,7 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
         } else {
             stringResource(R.string.file_chart_no_valid, metricLabel(metric))
         }
-        val shown = stats(drawnUnit(units.unit(u))) { it }
+        val shown = drawnNumbers(stats(drawnUnit(units.unit(u))) { it })
         val spoken = stats(units.unit(u), say)
         Text(
             shown,

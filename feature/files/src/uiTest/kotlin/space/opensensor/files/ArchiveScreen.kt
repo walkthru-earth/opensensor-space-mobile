@@ -30,7 +30,7 @@ internal fun ComposeUiTest.words(): String = listOf(SemanticsProperties.Text, Se
     onAllNodes(SemanticsMatcher.keyIsDefined(key), useUnmergedTree = true).fetchSemanticsNodes().map { it.config[key].joinToString() }
 }.joinToString("\n")
 
-private object NoBytes : ArchiveStore {
+internal object NoBytes : ArchiveStore {
     override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
     override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
     override suspend fun discardPartial(key: ArchiveKey) = error("read only")

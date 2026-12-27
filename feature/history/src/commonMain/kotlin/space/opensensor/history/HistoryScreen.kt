@@ -77,13 +77,14 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.rangeText
-import space.opensensor.designsystem.readsPlainUnit
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
@@ -385,7 +386,7 @@ internal fun ChartHeader(label: String, unit: String, covered: String?) {
             Eyebrow(label, Modifier.weight(1f, fill = false), heading = true)
             Spacer(Modifier.width(6.dp))
             val drawn = drawnUnit(unit)
-            Eyebrow(drawn, Modifier.readsPlainUnit(drawn), uppercase = false)
+            Eyebrow(drawn, Modifier.readsPlain(drawn), uppercase = false)
         }
         if (covered != null) Eyebrow(covered, uppercase = false)
     }
@@ -519,7 +520,7 @@ internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, sta
                 listOf(slot, "$value $unit") + steps +
                     listOfNotNull(peak?.let { stringResource(Res.string.history_peak_value, it) }) + rest
                 ).joinToString(" · ")
-            line(value, drawnUnit(unit), peak) to line(say(value), unit, peak?.let(say))
+            line(drawnNumbers(value), drawnUnit(unit), peak?.let { drawnNumbers(it) }) to line(say(value), unit, peak?.let(say))
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.
@@ -546,8 +547,10 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
         val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
             Eyebrow(stringResource(Res.string.history_average))
+            val drawn = drawnNumbers(mean)
             Text(
-                mean,
+                drawn,
+                Modifier.readsPlain(drawn),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = s.metric.valueTextColor(s.mean?.decimal()),
@@ -556,8 +559,10 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
         val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
             Eyebrow(stringResource(Res.string.history_peak))
+            val drawn = drawnNumbers(peak)
             Text(
-                peak,
+                drawn,
+                Modifier.readsPlain(drawn),
                 style = MaterialTheme.typography.headlineSmall,
                 color = s.metric.valueTextColor(s.max?.decimal()),
             )

@@ -62,6 +62,7 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.describe
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
@@ -72,7 +73,7 @@ import space.opensensor.designsystem.peacockExpressionFor
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.pm25Label
 import space.opensensor.designsystem.preferredLanguage
-import space.opensensor.designsystem.readsPlainUnit
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
 import space.opensensor.family.air.AirProperty
@@ -494,8 +495,8 @@ internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: De
         // The current reading owns the page's character. This summary adds the average and coverage.
         Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                val average = stringResource(Res.string.today_average, todayMean(today), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
-                Text(average, Modifier.readsPlainUnit(average), style = MaterialTheme.typography.titleLarge)
+                val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
+                Text(average, Modifier.readsPlain(average), style = MaterialTheme.typography.titleLarge)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${(today.coverage * 100).toInt()} %", style = MaterialTheme.typography.displaySmall)

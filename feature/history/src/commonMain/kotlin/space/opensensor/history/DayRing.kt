@@ -41,11 +41,12 @@ import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.designsystem.AirQualityPeacock
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.drawnNumbers
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
-import space.opensensor.designsystem.readsPlainUnit
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
@@ -233,14 +234,16 @@ internal fun DayRing(
 @Composable
 private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: UnitFormatter, showStep: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val value = drawnNumbers(mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value))
     Text(
-        mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value),
+        value,
+        Modifier.readsPlain(value),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.SemiBold,
         color = metric.valueTextColor(mean?.decimal()),
     )
     val below = if (mean == null) stringResource(Res.string.history_no_readings_short) else drawnUnit(units.unit(metric.unit))
-    Text(below, Modifier.readsPlainUnit(below), style = MaterialTheme.typography.labelSmall, color = muted)
+    Text(below, Modifier.readsPlain(below), style = MaterialTheme.typography.labelSmall, color = muted)
     // No mascot speaks for a scale without moods, so its step is named here.
     if (mean != null && metric.moodScale == null && metric.namesSteps(showStep)) {
         metric.stepName(mean.decimal(), preferredLanguage())?.let { FitText(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }

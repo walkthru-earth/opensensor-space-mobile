@@ -52,6 +52,9 @@ fun SignalBars(rssi: Int, modifier: Modifier = Modifier, showDbm: Boolean = fals
                 ) {}
             }
         }
-        if (showDbm) Text("$rssi dBm", style = MaterialTheme.typography.labelSmall, color = if (onSelected) FloatingControl.OnSelected else scheme.onSurfaceVariant)
+        if (showDbm) {
+            val level = drawnNumbers("$rssi dBm")
+            Text(level, Modifier.readsPlain(level), style = MaterialTheme.typography.labelSmall, color = if (onSelected) FloatingControl.OnSelected else scheme.onSurfaceVariant)
+        }
     }
 }

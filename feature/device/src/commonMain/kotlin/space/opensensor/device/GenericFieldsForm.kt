@@ -9,15 +9,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.FieldType
@@ -27,7 +32,10 @@ import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
 import space.opensensor.designsystem.SwitchRow
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.board_failed
 import space.opensensor.device.resources.board_not_confirmed
@@ -69,15 +77,31 @@ fun GenericFieldsForm(state: DeviceConfigUiState, fields: List<PlanField>, onAct
                     Text(label)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         type.values.forEach { option ->
-                            FilterChip(selected = value == option, onClick = { edit(option) }, label = { Text(option) }, enabled = enabled)
+                            FilterChip(
+                                selected = value == option,
+                                onClick = { edit(option) },
+                                label = {
+                                    val shown = drawnValue(option)
+                                    Text(shown, Modifier.readsPlain(shown))
+                                },
+                                enabled = enabled,
+                            )
                         }
                     }
                 }
                 is FieldType.IntBetween -> OutlinedTextField(
                     value = value,
                     onValueChange = { typed -> edit(latinDigits(typed).filter { it.isDigit() || it == '-' }) },
+                    // A minus sign has no direction of its own, so the number runs left to right and stays at the start.
+                    textStyle = LocalTextStyle.current.copy(
+                        textDirection = TextDirection.Ltr,
+                        textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+                    ),
                     label = { Text(label) },
-                    supportingText = { Text(stringResource(Res.string.board_range, type.min, type.max)) },
+                    supportingText = {
+                        val range = allowedRange(type)
+                        Text(range, Modifier.readsPlain(range))
+                    },
                     isError = value.isNotEmpty() && value.toIntOrNull()?.let { it in type.min..type.max } != true,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -130,5 +154,9 @@ fun BoardSettingsCard(state: DeviceConfigUiState, section: DeviceSection.Board, 
         }
     }
 }
+
+/** The lowest and highest number a field takes, as drawn. */
+@Composable
+internal fun allowedRange(type: FieldType.IntBetween): String = drawnNumbers(stringResource(Res.string.board_range, type.min, type.max))
 
 private val LINE_BREAK = Regex("\r\n|[\r\n]")
