@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -325,7 +327,8 @@ internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (St
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
-                    label = { drawnParts(label).let { FitText(it, Modifier.readsPlain(it)) } },
+                    // A screen reader gets the plain name, and the text keeps its layout.
+                    label = { FitText(drawnParts(label), Modifier.semantics { text = AnnotatedString(label) }) },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
                     modifier = Modifier.widthIn(max = rowWidth)

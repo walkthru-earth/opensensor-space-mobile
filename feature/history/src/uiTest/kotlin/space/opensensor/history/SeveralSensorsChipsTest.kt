@@ -181,6 +181,10 @@ class SeveralSensorsChipsTest {
                         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
                         val text = out.single().layoutInput.text.text
                         val at = "$text, $direction, font ${scale}x"
+                        val read = node.config[SemanticsProperties.Text].single().text
+                        assertEquals(text.filterNot { it == '\u2068' || it == '\u2069' }, read, "$at: what is read")
+                        // Each part has a direction of its own, else the dot ends up on the wrong side.
+                        assertEquals(direction == LayoutDirection.Rtl && " · " in read, text.startsWith('\u2068'), at)
                         assertTrue(node.size.width <= width + 1, "$at: the chip is ${node.size.width} px on a row of $width")
                         val layout = out.single()
                         assertTrue(!layout.hasVisualOverflow && (0 until layout.lineCount).none(layout::isLineEllipsized), "$at: cut")
