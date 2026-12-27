@@ -39,6 +39,7 @@ class SelectedPeakTest {
             val (mean, max) = when (i) {
                 60 -> 200f to 220f
                 62 -> 100f to 110f
+                63 -> 100f to 100.001f
                 else -> 10f to 11f
             }
             HistoryColumn(startS = i * slot, endS = (i + 1) * slot, mean = mean, max = max, coverage = 1f, estimatedShare = 0f)
@@ -61,6 +62,10 @@ class SelectedPeakTest {
             fun read() = onNode(hasText("covered", substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
             assertEquals(listOf("220"), checkNotNull(frame).labels.filter { it.kind == LabelKind.CAP }.map { it.layout.layoutInput.text.text }, "the lower peak has no label")
             assertTrue("peak 110" in read(), read())
+
+            selected = week[63]
+            awaitContent()
+            assertTrue("100 µg/m³" in read() && "peak" !in read(), "a peak that reads as the value: ${read()}")
 
             selected = week[5]
             awaitContent()

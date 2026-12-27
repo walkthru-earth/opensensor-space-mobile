@@ -155,6 +155,7 @@ class HistoryControllerTest {
         trackWindow: ((String, Long, Long) -> Flow<CellTrack>)? = null,
         served: ServedTemplates = ServedTemplates(catalog = MetricCatalog()),
         severalSensors: Boolean = false,
+        sensorNames: Flow<Map<String, SensorName>> = flowOf(emptyMap()),
     ): HistoryController {
         val store = Store()
         val tiers = Tiers(metricIds)
@@ -173,6 +174,7 @@ class HistoryControllerTest {
             tickMs = 3_600_000,
             trackWindow = trackWindow,
             severalSensors = severalSensors,
+            sensorNames = sensorNames,
         )
     }
 
@@ -187,6 +189,15 @@ class HistoryControllerTest {
         assertEquals(mapOf<String, String?>("s1" to null, "s2" to null), several.state.first { !it.initializing }.boards)
         served.add(soil.copy(title = "Acme Soil with a probe"))
         assertEquals("Acme Soil", several.state.first { it.boards?.get("s2") != null }.boards?.get("s2"), "a template that came after its file")
+    }
+
+    @Test
+    fun aNewNameOfASensorShowsWhileHistoryIsOpen() = runTest {
+        val names = MutableStateFlow(mapOf("s1" to SensorName("OS-787b")))
+        val history = controller(index = Index(listOf(record("s1"))), severalSensors = true, sensorNames = names)
+        assertEquals("OS-787b", history.state.first { !it.initializing }.sensorNames["s1"]?.name)
+        names.value = mapOf("s1" to SensorName("Kitchen"))
+        assertEquals("Kitchen", history.state.first { it.sensorNames["s1"]?.name != "OS-787b" }.sensorNames["s1"]?.name)
     }
 
     @Test

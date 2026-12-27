@@ -1076,6 +1076,17 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a lost link reconnects without the name it was opened with`() = harnessTest { h ->
+        h.repo.connect(ADDRESS, "OS-9f9f", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        h.knownDao.touch(ADDRESS, "Kitchen", 1)
+        h.device.disconnect()
+        h.until { h.repo.reconnecting.value != null }
+        h.until { h.repo.reconnecting.value == null && h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("the scan heard it after the link opened", "Kitchen", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
     fun `a new sensor enrolls with Auto-sync off and no companion`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.connectionState.value.isReady }

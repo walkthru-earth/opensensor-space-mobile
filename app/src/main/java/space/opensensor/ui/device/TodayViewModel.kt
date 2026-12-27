@@ -105,7 +105,7 @@ class TodayViewModel @AssistedInject constructor(
     }
 
     fun reconnectLanOnly() {
-        repository.connect(deviceAddress, controller.state.value.snapshot.name, preference = TransportPreference.LAN_ONLY)
+        repository.connect(deviceAddress, name = null, preference = TransportPreference.LAN_ONLY)
     }
 }
 
@@ -185,7 +185,7 @@ private class RepositoryTodaySource(
     override fun stopSync() = repository.cancelSync()
 
     override fun reconnect() {
-        repository.connect(address, snapshot.value.name, demo = demoEndpoint)
+        repository.connect(address, name = null, demo = demoEndpoint)
     }
 
     override fun disconnect() = repository.disconnect()

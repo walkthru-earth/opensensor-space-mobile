@@ -507,7 +507,7 @@ internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, sta
         } else {
             val value = state.metric.valueText(m, units)
             val axisMax = remember(columns, state.metric) { ChartAxes.of(columns, state.metric).max }
-            val peak = c.max?.takeIf { it > m * 1.15f || it > axisMax }?.let { state.metric.valueText(it, units) }
+            val peak = c.max?.takeIf { it > m * 1.15f || it > axisMax }?.let { state.metric.valueText(it, units) }?.takeIf { it != value }
             val rest = listOfNotNull(
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
