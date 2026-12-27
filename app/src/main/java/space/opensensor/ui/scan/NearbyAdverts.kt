@@ -20,7 +20,7 @@ import space.opensensor.data.ble.ScannedDevice
  * by [collect], [seen] publishes it at most once per [publishMs], and [touch] (a Room UPDATE that
  * makes the known device list re-emit) runs once per address per [touchMs]. A name that differs from
  * the last one written is written at once, and then at most once per [renameMs], so two names in turn stay rare. One
- * that has to wait is written when the time is up or the scan ends, also without another advert.
+ * that has to wait is written when the time is up or the scan ends, also without another advert, but only by the scan that heard it.
  */
 internal class NearbyAdverts(
     private val touch: suspend (ScannedDevice) -> Unit,
@@ -75,7 +75,7 @@ internal class NearbyAdverts(
                         if (last == null || nowMs() - last >= touchMs || renameDue(device)) write(device)
                     }
                     Input.Tick -> {
-                        latest.values.filter(::renameDue).forEach { write(it) }
+                        latest.values.filter { it.address in names && renameDue(it) }.forEach { write(it) }
                         if (latest.dropStale()) dirty = true
                         if (dirty) {
                             published.value = latest.toMap()

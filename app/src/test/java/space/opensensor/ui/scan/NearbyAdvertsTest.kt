@@ -1,6 +1,8 @@
 package space.opensensor.ui.scan
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -190,6 +192,30 @@ class NearbyAdvertsTest {
     @Test
     fun `a name that has to wait is written when the scan ends`() = runTest {
         assertEquals(listOf(0L to "A", 1_000L to "B", 5_000L to "C"), writes(5_000, 0L to "A", 1_000L to "B", 2_000L to "C"))
+    }
+
+    @Test
+    fun `a name that waited in a cancelled scan is not written by the next one`() = runTest {
+        val saved = mutableListOf<Pair<Long, String?>>()
+        val now = { testScheduler.currentTime }
+        val adverts = NearbyAdverts(touch = { saved += now() to it.name }, nowMs = now)
+        val scan = launch {
+            adverts.collect(
+                flow {
+                    for (name in listOf("A", "B", "C")) {
+                        emit(BleScanner.Event.Seen(ScannedDevice("AA:BB", name, -50, true, now())))
+                        delay(1_000)
+                    }
+                    awaitCancellation()
+                },
+            )
+        }
+        delay(4_000)
+        scan.cancelAndJoin()
+        assertEquals("C", adverts.seen.value.getValue("AA:BB").name)
+        // The next scan hears nothing, and "C" is not stale yet when its wait is over.
+        adverts.collect(flow { delay(10_000) })
+        assertEquals(listOf(0L to "A", 1_000L to "B"), saved)
     }
 
     @Test
