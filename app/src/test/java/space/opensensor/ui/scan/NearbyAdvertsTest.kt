@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -153,5 +154,46 @@ class NearbyAdvertsTest {
             },
         )
         assertTrue("${saved.size} writes for 1200 adverts in 2 minutes", saved.size in 2..13)
+    }
+
+    @Test
+    fun `a scan started again at once does not show the name of the one before`() = runTest {
+        val now = { testScheduler.currentTime }
+        val adverts = NearbyAdverts(touch = {}, nowMs = now)
+        adverts.collect(flow { emit(BleScanner.Event.Seen(ScannedDevice("AA:BB", "Kitchen", -50, true, now()))) })
+        delay(2_000)
+        adverts.collect(flow { emit(BleScanner.Event.Seen(ScannedDevice("AA:BB", null, -50, true, now(), heldName = "Balcony"))) })
+        assertEquals("Balcony", adverts.seen.value.getValue("AA:BB").shownName(saved = null))
+    }
+
+    /** Names [heard] at their times in ms, in one scan that goes on until [endMs]. Returns the writes. */
+    private suspend fun TestScope.writes(endMs: Long, vararg heard: Pair<Long, String>): List<Pair<Long, String?>> {
+        val saved = mutableListOf<Pair<Long, String?>>()
+        val now = { testScheduler.currentTime }
+        NearbyAdverts(touch = { saved += now() to it.name }, nowMs = now).collect(
+            flow {
+                for ((at, name) in heard) {
+                    delay(at - now())
+                    emit(BleScanner.Event.Seen(ScannedDevice("AA:BB", name, -50, true, now())))
+                }
+                delay(endMs - now())
+            },
+        )
+        return saved
+    }
+
+    @Test
+    fun `a name that has to wait is written without another advert`() = runTest {
+        assertEquals(listOf(0L to "A", 1_000L to "B", 11_000L to "C"), writes(30_000, 0L to "A", 1_000L to "B", 2_000L to "C"))
+    }
+
+    @Test
+    fun `a name that has to wait is written when the scan ends`() = runTest {
+        assertEquals(listOf(0L to "A", 1_000L to "B", 5_000L to "C"), writes(5_000, 0L to "A", 1_000L to "B", 2_000L to "C"))
+    }
+
+    @Test
+    fun `a new name in the write of each minute counts for the wait`() = runTest {
+        assertEquals(listOf(0L to "A", 61_000L to "B", 71_000L to "C"), writes(80_000, 0L to "A", 61_000L to "B", 62_000L to "C"))
     }
 }

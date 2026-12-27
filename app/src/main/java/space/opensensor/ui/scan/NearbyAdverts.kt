@@ -19,7 +19,8 @@ import space.opensensor.data.ble.ScannedDevice
  * Advertisements handled at display rate. A scan delivers every advert, so they land in a map owned
  * by [collect], [seen] publishes it at most once per [publishMs], and [touch] (a Room UPDATE that
  * makes the known device list re-emit) runs once per address per [touchMs]. A name that differs from
- * the last one written is written at once, and then at most once per [renameMs], so two names in turn stay rare.
+ * the last one written is written at once, and then at most once per [renameMs], so two names in turn stay rare. One
+ * that has to wait is written when the time is up or the scan ends, also without another advert.
  */
 internal class NearbyAdverts(
     private val touch: suspend (ScannedDevice) -> Unit,
@@ -45,8 +46,9 @@ internal class NearbyAdverts(
 
     /** Collects one scan session until it ends or fails. Returns the failure, if any. */
     suspend fun collect(events: Flow<BleScanner.Event>): BleScanner.Event.Failed? {
-        // The list of the last scan stays only while it is fresh, so an old name never passes to a new advert.
         val latest = HashMap(published.value)
+        // Only the names of this scan, so one from an earlier scan never passes to a new advert.
+        val names = HashMap<String, String>()
         var dirty = latest.dropStale()
         var failure: BleScanner.Event.Failed? = null
         val ticks = flow {
@@ -64,25 +66,16 @@ internal class NearbyAdverts(
                 when (input) {
                     is Input.Advert -> {
                         val heard = (input.event as BleScanner.Event.Seen).device
+                        heard.name?.let { names[heard.address] = it }
                         // Not every advert carries the name, so one heard a moment ago stays.
-                        val device = if (heard.name == null) heard.copy(name = latest[heard.address]?.name) else heard
+                        val device = heard.copy(name = names[heard.address])
                         latest[device.address] = device
                         dirty = true
-                        val now = nowMs()
                         val last = lastTouchMs[device.address]
-                        val due = last == null || now - last >= touchMs
-                        val renamed = device.name != null && device.name != writtenName[device.address] &&
-                            lastRenameMs[device.address].let { it == null || now - it >= renameMs }
-                        if (due || renamed) {
-                            lastTouchMs[device.address] = now
-                            if (!due) lastRenameMs[device.address] = now
-                            device.name?.let { writtenName[device.address] = it }
-                            // Only an explicit connection enrolls a device. A passive scan must
-                            // not recreate a row that the user chose to forget.
-                            touch(device)
-                        }
+                        if (last == null || nowMs() - last >= touchMs || renameDue(device)) write(device)
                     }
                     Input.Tick -> {
+                        latest.values.filter(::renameDue).forEach { write(it) }
                         if (latest.dropStale()) dirty = true
                         if (dirty) {
                             published.value = latest.toMap()
@@ -93,8 +86,24 @@ internal class NearbyAdverts(
                 }
             }
             .collect()
+        latest.values.filter { it.address in names && isNewName(it) }.forEach { write(it) }
         if (dirty) published.value = latest.toMap()
         return failure
+    }
+
+    private fun isNewName(device: ScannedDevice) = device.name != null && device.name != writtenName[device.address]
+
+    private fun renameDue(device: ScannedDevice) =
+        isNewName(device) && lastRenameMs[device.address].let { it == null || nowMs() - it >= renameMs }
+
+    /** Only an explicit connection enrolls a device. A passive scan must not recreate a row that the user chose to forget. */
+    private suspend fun write(device: ScannedDevice) {
+        val now = nowMs()
+        // The first write of a sensor does not count, so a rename right after it is saved at once.
+        if (isNewName(device) && device.address in lastTouchMs) lastRenameMs[device.address] = now
+        lastTouchMs[device.address] = now
+        device.name?.let { writtenName[device.address] = it }
+        touch(device)
     }
 
     /** Drops what was last heard more than [staleMs] ago. True when something went. */
