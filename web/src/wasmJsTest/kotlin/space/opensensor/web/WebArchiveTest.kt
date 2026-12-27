@@ -281,7 +281,7 @@ class WebArchiveTest {
         deleting.start(null)
         soon { archive.door.first { it is ArchiveDoor.Failed } }
         soon { deleting.state.first { it == DeleteState.Ended(DeleteResult.UNFINISHED) } }
-        assertEquals(DeleteResult.UNFINISHED, deleting.state.value.endOr(archive.left.value))
+        assertEquals(listOf(DeleteResult.UNFINISHED), deleting.state.value.ends(archive.left.value))
         val end = makeRoom()
         try {
             soon {
@@ -292,7 +292,7 @@ class WebArchiveTest {
             }
             assertEquals(0, soon { archive.index.here().first() }.recordings)
             assertEquals(DeleteState.Ended(DeleteResult.UNFINISHED), deleting.state.value)
-            assertEquals(null, deleting.state.value.endOr(archive.left.value))
+            assertEquals(emptyList(), deleting.state.value.ends(archive.left.value))
         } finally {
             end()
         }
@@ -341,6 +341,65 @@ class WebArchiveTest {
         assertEquals(null, second.left.value)
     }
 
+    /** The first tab says "damaged" and sleeps. The second one makes a new archive meanwhile, which the old offer must not delete. */
+    @Test
+    fun anOldOfferOfADamagedDatabaseDoesNotDeleteTheNewArchive() = runTest(timeout = 120.seconds) {
+        fresh()
+        page().run {
+            open()
+            soon { import(boards()) }
+            closePage(this)
+        }
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        val first = page()
+        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { first.door.first { it is ArchiveDoor.Failed } })
+        sleep()
+        val second = page()
+        soon { second.door.first { it is ArchiveDoor.Failed } }
+        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        second.open()
+        assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
+        closePage(second)
+        wake()
+        assertEquals(DeleteResult.FAILED, first.deleteSoon(null))
+        first.open()
+        assertEquals(1, soon { first.index.here().first() }.recordings)
+    }
+
+    /** The door of a page that slept is still open, and another tab was closed in the middle of a deletion meanwhile. */
+    @Test
+    fun aDeletionAnotherTabBeganWhileThisOneSleptIsFinished() = runTest(timeout = 120.seconds) {
+        fresh()
+        val archive = page()
+        archive.open()
+        val thing = soon { archive.import(boards()) }.added.first().thing
+        soon { archive.left.first { it == null } }
+        sleep()
+        note(thing)
+        wake()
+        assertEquals(2, soon { archive.index.here().first { it.recordings == 2 } }.sensors.size)
+        soon { archive.left.first { it == null } }
+    }
+
+    @Test
+    fun theEndOfAnotherSensorDoesNotHideAnUnfinishedDeletion() = runTest(timeout = 120.seconds) {
+        fresh()
+        val archive = page(halfDeletingWorker())
+        archive.open()
+        val (first, second, third) = soon { archive.import(boards()) }.added.map { it.thing }
+        assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(first))
+        assertEquals(DeleteResult.UNFINISHED, archive.left.value)
+        val end = makeRoom()
+        try {
+            assertEquals(DeleteResult.DONE, archive.deleteSoon(second))
+            // Nothing says "finished" while the first one is still there.
+            assertEquals(listOf(third), soon { archive.index.here().first() }.sensors.map { it.thing })
+            soon { archive.left.first { it == null } }
+        } finally {
+            end()
+        }
+    }
+
     @Test
     fun onlyProvenDamageOffersToDeleteEverything() {
         for (problem in DatabaseProblem.entries) {
@@ -378,6 +437,11 @@ class WebArchiveTest {
         Unit
     }
 }
+
+/** Every page here goes to sleep, as one that the browser freezes or keeps for the Back button. A later one is awake. */
+private fun sleep(): Unit = js("{ window.dispatchEvent(new Event('pagehide')); }")
+
+private fun wake(): Unit = js("{ window.dispatchEvent(new Event('pageshow')); }")
 
 private fun clear(folder: String): Promise<JsAny?> =
     js("navigator.storage.getDirectory().then((root) => root.removeEntry(folder, { recursive: true })).then(() => null, () => null)")

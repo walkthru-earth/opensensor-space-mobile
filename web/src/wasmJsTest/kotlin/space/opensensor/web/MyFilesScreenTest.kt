@@ -322,6 +322,24 @@ class MyFilesScreenTest {
     }
 
     @Test
+    fun aRefusedTryLeavesTheWordsAndTheButtonOfAnUnfinishedDeletion() = renderTests {
+        for (refused in listOf(DeleteResult.BUSY, DeleteResult.FAILED, DeleteResult.IN_USE, DeleteResult.NOT_OPEN)) {
+            render {
+                val deleting = Deleting(scope) { refused }
+                show(MyFiles(scope, { _, _ -> everyReason }), Here(emptyList()), deleting = deleting, left = DeleteResult.UNFINISHED)
+                deleting.start(null)
+                awaitUntil { deleting.state.value == DeleteState.Ended(refused) }
+                awaitContent()
+                assertTrue(getString(refused.words) in words(), "$refused")
+                assertTrue(getString(DeleteResult.UNFINISHED.words) in words(), "$refused")
+                onNodeWithText("Delete all files").assertExists()
+            }
+        }
+        assertEquals(listOf(DeleteResult.DONE, DeleteResult.UNFINISHED), DeleteState.Ended(DeleteResult.DONE).ends(DeleteResult.UNFINISHED))
+        assertEquals(emptyList(), DeleteState.Running.ends(DeleteResult.UNFINISHED))
+    }
+
+    @Test
     fun droppedFilesAreAddedAndHistoryIsOfferedOnceThereIsSomething() = renderTests {
         render {
             val got = ArrayList<String>()

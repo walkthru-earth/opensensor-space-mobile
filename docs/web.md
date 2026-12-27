@@ -73,12 +73,14 @@ leaves the browser, and there is no export.
 - **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
-  offers to delete everything, which makes a new database. Every other failure can pass, so it offers no deletion.
+  offers to delete everything, which makes a new database. That holds only while this page keeps the lock it found the damage under
+  (`OpfsFiles.opened`). After a sleep another tab may have made a new archive, so the page looks again and deletes nothing until then. Every other failure can pass, so it offers no deletion.
 - **An open that takes long.** The browser may still download SQLite, so the open goes on. After a minute (`ArchiveDoor.StillOpening`) the
   page offers Try again, which ends the worker of the database and starts a new one. It offers no deletion.
 - **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. It alone
   decides whether that is still said, since a later try can finish the deletion. My files says it, and a
-  door that does not open says that a deletion is not finished. No door says that nothing was deleted, since it cannot know.
+  door that does not open says that a deletion is not finished. The end of a later deletion takes nothing of it back. The storage is asked
+  again after each deletion of one sensor, and when this page gave the files back meanwhile. No door says that nothing was deleted, since it cannot know.
 - **Keeping.** The page says that the browser may delete the files, and asks it not to only when the person taps the button.
 
 ## Browser storage

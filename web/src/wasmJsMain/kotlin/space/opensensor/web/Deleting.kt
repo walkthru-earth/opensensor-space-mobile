@@ -71,13 +71,13 @@ internal class Deleting(private val scope: CoroutineScope, private val onStart: 
 }
 
 /**
- * What to say about the last deletion, else about what an earlier one [left]. A later try can finish a deletion that began, so
- * [left] alone says whether something of it remains.
+ * What to say, how the last deletion ended and then what is [left] of any. A later try can finish a deletion that began, and a
+ * refused one or that of another sensor finishes nothing, so [left] alone says whether something remains.
  */
-internal fun DeleteState.endOr(left: DeleteResult?): DeleteResult? = when (this) {
-    DeleteState.Idle -> left
-    DeleteState.Running -> null
-    is DeleteState.Ended -> if (result == DeleteResult.UNFINISHED || result == DeleteResult.TRACES_LEFT) left else result
+internal fun DeleteState.ends(left: DeleteResult?): List<DeleteResult> = when (this) {
+    DeleteState.Idle -> listOfNotNull(left)
+    DeleteState.Running -> emptyList()
+    is DeleteState.Ended -> listOfNotNull(result.takeIf { it != DeleteResult.UNFINISHED && it != DeleteResult.TRACES_LEFT }, left)
 }
 
 internal val DeleteResult.words: StringResource

@@ -169,8 +169,8 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
         }
     }
     // An earlier deletion that only left traces says so in My files, where its button is.
-    val end = deletion.endOr(left).takeIf { deletion is DeleteState.Ended || it == DeleteResult.UNFINISHED }
-    Deletion(deletion, if (end == DeleteResult.UNFINISHED) Res.string.web_door_unfinished else end?.words)
+    val ends = deletion.ends(left).filter { it != DeleteResult.TRACES_LEFT || deletion == DeleteState.Ended(it) }
+    Deletion(deletion, ends.map { if (it == DeleteResult.UNFINISHED) Res.string.web_door_unfinished else it.words })
     if (door == ArchiveDoor.StillOpening) {
         PillButton(stringResource(SharedRes.string.action_try_again), onClick = onTryAgain, enabled = deletion != DeleteState.Running, arrow = false)
     }
@@ -197,14 +197,18 @@ private fun DeleteAtTheDoor(enabled: Boolean, onDelete: () -> Unit) {
     }
 }
 
-/** That a deletion runs, or the words of its [end]. The region stays while its words change, so a screen reader hears the end. */
+/**
+ * That a deletion runs, or the words of its [ends]. The region stays while its words change, so a screen reader hears the end.
+ */
 @Composable
-private fun Deletion(state: DeleteState, end: StringResource?) = Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-    if (state == DeleteState.Running) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-        BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
-    } else if (end != null) {
-        BodyText(stringResource(end), Modifier.padding(bottom = 12.dp))
+private fun Deletion(state: DeleteState, ends: List<StringResource>) {
+    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (state == DeleteState.Running) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            BodyText(stringResource(Res.string.web_deleting), Modifier.padding(vertical = 8.dp))
+        } else {
+            for (end in ends) BodyText(stringResource(end), Modifier.padding(bottom = 12.dp))
+        }
     }
 }
 
@@ -261,14 +265,14 @@ internal fun MyFilesScreen(
         }
     }
     // The words of a deletion stay after the last file is gone.
-    val end = deletion.endOr(left)
-    if (here != null && (here.recordings > 0 || deletion == DeleteState.Running || end != null)) {
+    val ends = deletion.ends(left)
+    if (here != null && (here.recordings > 0 || deletion == DeleteState.Running || ends.isNotEmpty())) {
         val mayDelete = state !is AddState.Running && deletion != DeleteState.Running
         SectionCard(stringResource(Res.string.web_here)) {
-            Deletion(deletion, end?.words)
+            Deletion(deletion, ends.map { it.words })
             if (here.recordings == 0) {
-                // Its words send the person to this button.
-                if (end == DeleteResult.TRACES_LEFT || end == DeleteResult.UNFINISHED) Delete(here, mayDelete, deleting::start)
+                // The words of what is left send the person to this button.
+                if (left != null && deletion != DeleteState.Running) Delete(here, mayDelete, deleting::start)
                 return@SectionCard
             }
             BodyText(pluralStringResource(Res.plurals.web_here_count, here.recordings, here.recordings, here.sensors.size))

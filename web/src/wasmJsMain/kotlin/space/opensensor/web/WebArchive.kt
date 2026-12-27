@@ -154,7 +154,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     /** Deletes the files of [thing] and all that was made from them, or of every sensor when it is null. */
     suspend fun delete(thing: String?): DeleteResult {
         val result = try {
-            if (thing == null) deleter.deleteEverything() else deleter.deleteThing(thing)
+            // The door offered it for a database it found damaged. Another tab may have made a new one since, before the door knows.
+            if (thing == null) deleter.deleteEverything(only = judged.takeIf { _door.value != ArchiveDoor.Open }) else deleter.deleteThing(thing)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -163,7 +164,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             DeleteResult.UNFINISHED
         }
         if (result == DeleteResult.DONE || result == DeleteResult.TRACES_LEFT || result == DeleteResult.UNFINISHED) {
-            _left.value = result.takeIf { it != DeleteResult.DONE }
+            settle(thing, result)
             // The sensor History shows may be gone.
             imported.value = emptySet()
             history.selectThing(null)
@@ -173,6 +174,13 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             if (result != DeleteResult.UNFINISHED && _door.value is ArchiveDoor.Failed) _door.value = ArchiveDoor.Opening
         }
         return result
+    }
+
+    /** The end of one sensor says nothing about an earlier deletion of another one, so the storage is asked for what is still noted. */
+    private suspend fun settle(thing: String?, result: DeleteResult) {
+        val earlier = thing != null && result != DeleteResult.UNFINISHED && _left.value == DeleteResult.UNFINISHED
+        if (!earlier) _left.value = result.takeIf { it != DeleteResult.DONE }
+        if (earlier || (thing != null && result == DeleteResult.DONE)) finishDeletion()
     }
 
     /** History shows a sensor of [result] next, also when all of it was here before and another sensor was chosen there. */
@@ -236,8 +244,14 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     /** True when [finishDeletion] found traces of a deletion, which [clearTraces] tries to clear before [left] names them. */
     private var traces = false
 
+    /** [OpfsFiles.opened] when [finishDeletion] last had an answer. Another tab may have begun a deletion before a later one. */
+    private var settled = 0
+
     private suspend fun finishDeletion() {
+        val opened = files.opened
         val result = deleter.finish()
+        if (result == DeleteResult.BUSY || result == DeleteResult.IN_USE || result == DeleteResult.NOT_OPEN) return
+        settled = opened
         traces = result == DeleteResult.TRACES_LEFT
         if (result == DeleteResult.UNFINISHED) _left.value = result
         if (result == DeleteResult.DONE || (traces && _left.value == DeleteResult.UNFINISHED)) _left.value = null
@@ -283,9 +297,14 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
 
     private var retry = false
 
+    /** [OpfsFiles.opened] when the database last said how it is. After a later one another tab may have repaired it or made a new one. */
+    private var judged = 0
+
     private suspend fun ask(): ArchiveDoor {
         val before = _door.value
-        if (before is ArchiveDoor.Failed && !retry) return before
+        // Damage was found with the files open, and they are asked again once this page gave them back.
+        val isOld = before is ArchiveDoor.Failed && before.mayDelete && (!files.isOpen || files.opened != judged)
+        if (before is ArchiveDoor.Failed && !retry && !isOld) return before
         val again = retry
         retry = false
         try {
@@ -300,13 +319,17 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 WebStorageProblem.FAILED -> ArchiveDoor.Failed(ArchiveProblem.OTHER)
             }
         }
-        if (again || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
+        val opened = files.opened
+        if (again || opened != judged || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
+        // An open that takes long goes on, and what the last one said does not count any more.
+        if ((database.gate.state.value as? DatabaseState.Failed)?.retrying == true) return ArchiveDoor.Opening
+        judged = opened
         // It can make the new database after a deletion of everything, and else tells whether a deletion is not finished.
         if (database.gate.state.value is DatabaseState.Failed) finishDeletion()
         return when (val state = database.gate.state.value) {
             DatabaseState.Open -> {
                 // Before a list is shown, so that nothing of it comes back for a moment.
-                if (before != ArchiveDoor.Open) finishDeletion()
+                if (before != ArchiveDoor.Open || settled != files.opened) finishDeletion()
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
