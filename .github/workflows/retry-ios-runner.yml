@@ -1,6 +1,7 @@
 # Reruns an iOS job that never got a macOS runner (#411). GitHub cancels such a job after about 15
 # minutes with no steps. tools/retry_unstarted_ios.py holds the rule: every other job passed, the pull
-# request still has the same head, and the attempt is below 3. A job that ran a step is never rerun.
+# request still has the same head, and the attempt is below 3. A cancelled run also needs GitHub's own
+# annotation that no runner took the job. A job that ran a step is never rerun.
 # `workflow_run` runs this file and the script from the default branch, never from a pull request, and
 # event values reach the shell only through the environment. release.yml is left out, so nothing here
 # can publish.
@@ -17,12 +18,13 @@ permissions: {}
 jobs:
   retry:
     name: Rerun iOS jobs that never got a runner
-    # A run that a person or a newer push cancelled concludes as cancelled, not as failure.
-    if: github.event.workflow_run.conclusion == 'failure'
+    # A run that a person or a newer push cancelled concludes as cancelled too. The script tells them apart.
+    if: contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write # list the jobs of the run and rerun them
+      checks: read # the annotations of the jobs that never started
       contents: read
       pull-requests: read # the current head of the pull request
     env:
@@ -37,14 +39,22 @@ jobs:
       - name: Decide
         id: decide
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          set -o pipefail
+          for n in $(seq 1 "$ATTEMPT"); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$n/jobs?per_page=100"
+          done | jq -s '[.[].jobs[]]' > "$RUNNER_TEMP/jobs.json"
+          # Without an answer there is no proof, and a cancelled run is not rerun.
+          for id in $(jq '.[] | select(.conclusion == "cancelled" and .steps == []) | .id' "$RUNNER_TEMP/jobs.json"); do
+            gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq "{\"$id\": map(.message)}" || true
+          done | jq -s 'add // {}' > "$RUNNER_TEMP/annotations.json"
           gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$HEAD" > "$RUNNER_TEMP/pulls.json"
-          python3 -I tools/retry_unstarted_ios.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/pulls.json" >> "$GITHUB_OUTPUT"
+          python3 -I tools/retry_unstarted_ios.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/pulls.json" "$RUNNER_TEMP/annotations.json" >> "$GITHUB_OUTPUT"
       - name: Rerun the jobs that never started
         if: steps.decide.outputs.retry == 'true'
         env:
           EVENT: ${{ github.event.workflow_run.event }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          JOB: ${{ steps.decide.outputs.job }}
         # A rerun shares the concurrency group of its pull request, so rerunning an old head would cancel
         # the run of a newer one. The head is read again here. A push in the moment between this read and
         # the rerun can still lose its run and then needs a rerun by hand.
@@ -56,4 +66,8 @@ jobs:
               exit 0
             fi
           fi
-          gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          if [ -n "$JOB" ]; then
+            gh run rerun --job "$JOB" --repo "$GITHUB_REPOSITORY"
+          else
+            gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          fi
