@@ -3,7 +3,7 @@ composeMultiplatform = "1.13.0"
 # The material3 that the CMP 1.13.0 release notes name, based on Jetpack material3 1.5.0.
 composeMultiplatformMaterial3 = "1.13.0"
 androidGradlePlugin = "9.5.3"
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 androidxLifecycle = "2.11.1"
 androidxActivity = "1.13.0"
 # Compose 1.13 and material3 1.5.0, the Jetpack line CMP 1.13.0 is based on. Move it with composeMultiplatform.
