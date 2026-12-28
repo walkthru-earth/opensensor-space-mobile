@@ -656,9 +656,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 - **Status.** Page 11 in words, with the state, files waiting, last upload, last problem, next try, and a warning
   when the store already has other files with these names. A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
-- **Upload files.** Turning it on reads page 11 again. When `collection` is not `ok` it asks **Upload without a
+- **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a
   summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of
-  Walkthru.Earth also says that the files are public, who hosts them and that files made while Moving are not taken. Turning it off is sent
+  Walkthru.Earth also says that the files are public, who hosts them, that indoor readings can show when people are home and that files made while Moving are not taken. Turning it off is sent
   as it is. The switch needs a stored target.
 - **Upload without a summary?** names what is missing, and says so when the value is missing or unknown. Its main
   action opens the missing owner detail, or the storage form when the fix is there. *Upload anyway* goes on to the
@@ -671,8 +671,8 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) and
   while the sensor is not set to Fixed (`HostedRefusal`). A stored
   target reads as this preset only when it holds exactly these values, never overwrite, the CA and the page of the owner
-  aside. A save that moves the sensor to a place of Walkthru.Earth turns upload off, so the owner
-  confirms the public place before files go there. A change to Moving asks first, on or off, and says that uploads there
+  aside. Every save at a place of Walkthru.Earth turns upload off, also a change of values there, so the owner
+  confirms the public place before files go there. The card then says that upload is off (`SAVED_OFF`). A change to Moving asks first, on or off, and says that uploads there
   stop (`DeviceConfigDialog.MovingWhileHosted`). While the sensor is set to Moving the card says so.
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
@@ -685,11 +685,14 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   other S3. Plain HTTP on the local network and the CA certificate are Developer only, for other S3 too. A problem in
   a hidden field still blocks Save and is named.
 - **Test upload** reads page 11 every 2 seconds for up to 150 seconds, then shows the result of each step. At a
-  place of Walkthru.Earth it asks first, as its two files are public (`DeviceConfigDialog.HostedTest`). It offers
+  place of Walkthru.Earth it asks first, as its two files are public. It offers
   *Turn off never overwrite* when the store refuses the header, but not at the gateway of Walkthru.Earth, which needs it.
-- **Answers of the gateway.** `MovingThing`, `LicenseNotAllowed`, `PublicEndpointWrong`, `InvalidItem`, `InvalidCollection`
-  and `InvalidAccessKeyId` have words of their own (`errorText`), only when the stored target is that gateway.
-- *Try again now* shows only when the uploader stopped. *Forget storage* asks first.
+- **Answers of the gateway.** `MovingThing`, `LicenseNotAllowed`, `PublicEndpointWrong`, `InvalidItem`, `InvalidCollection`,
+  `InvalidAccessKeyId`, `SignatureDoesNotMatch` and `DateInFuture` have words of their own (`errorText`), only when the stored target is that gateway.
+- *Try again now* shows only when the uploader stopped. At a place of Walkthru.Earth it asks for the consent first, as it
+  sends the files that wait. *Forget storage* asks first.
+- **After a failed read** the switch, *Test upload* and *Try again now* are off until a read works. Each of them also reads
+  the target again on the tap ([the rule](devices-and-discovery.md#cloud-upload-from-the-board)).
 - **What the sensor will publish** is read only and shows while the form is closed. It lists the facts of the Thing
   Collection the board will write from the saved site and target, with *Show the summary file* and *Copy the summary
   file*. When the board will refuse, it says why instead, unless the card already does.

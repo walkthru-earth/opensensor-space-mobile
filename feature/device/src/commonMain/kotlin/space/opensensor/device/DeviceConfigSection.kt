@@ -92,6 +92,7 @@ import space.opensensor.device.resources.upload_on_consent
 import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
 import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
@@ -346,12 +347,27 @@ fun DeviceConfigEffects(
     dialog?.let { DeviceConfigDialogs(it, state.upload.stored, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
-/** What a turned on upload does with files of a moving sensor, at a place of Walkthru.Earth. */
-private fun movingText(stored: UploadTarget?): StringResource = if (UploadPreset.atGateway(stored)) Res.string.upload_on_consent_moving_refused else Res.string.upload_on_consent_moving
+/**
+ * The words the owner says yes to before upload turns on at [target], and for a place of Walkthru.Earth the
+ * paragraph in them about files of a moving sensor, which its gateway does not take.
+ */
+internal fun consentText(target: UploadTarget): Pair<StringResource, StringResource?> = when {
+    UploadPreset.atGateway(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_refused
+    UploadPreset.atWalkthru(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving
+    else -> Res.string.upload_on_consent to null
+}
+
+/** Title, words and button of the question before [question] starts. A test asks only at a place of Walkthru.Earth. */
+private fun consentWords(question: DeviceConfigDialog.UploadConsent) = when (question.start) {
+    UploadStart.ON -> Triple(Res.string.upload_on_button, consentText(question.target).first, Res.string.upload_on_button)
+    UploadStart.TEST -> Triple(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button)
+    // A retry sends the files that wait, as a turn on does.
+    UploadStart.RETRY -> Triple(Res.string.upload_retry, consentText(question.target).first, Res.string.upload_on_button)
+}
 
 /**
- * The open confirmation, one at a time. Cancel and a tap outside send nothing. [stored] is the upload
- * target, since a place of Walkthru.Earth is public under CC BY 4.0 and its gateway takes no file of a moving sensor.
+ * The open confirmation, one at a time. Cancel and a tap outside send nothing. An upload question brings the
+ * target it is about. [stored] is the target on the card, for the words about forgetting it.
  */
 @Composable
 fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
@@ -359,29 +375,28 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
     }
-    val hosted = UploadPreset.atWalkthru(stored)
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
-        DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, if (hosted) Res.string.upload_on_consent_hosted else Res.string.upload_on_consent, Res.string.upload_on_button)
+        is DeviceConfigDialog.UploadConsent -> consentWords(dialog)
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.MovingWhileHosted -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_hosted_confirm, Res.string.location_moving_upload_button)
-        DeviceConfigDialog.HostedTest -> Triple(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button)
-        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (hosted) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
+        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (UploadPreset.atWalkthru(stored)) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
     // A board action is named by its template label, else its key.
     val heading = title?.let { stringResource(it) }
         ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
+    val moving = (dialog as? DeviceConfigDialog.UploadConsent)?.takeIf { it.start != UploadStart.TEST }?.let { consentText(it.target).second }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,
         title = { Text(heading, Modifier.semantics { heading() }) },
         // The consent is long, and at large text it is taller than a phone.
-        text = { Text(if (body == Res.string.upload_on_consent_hosted) stringResource(body, stringResource(movingText(stored))) else stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
+        text = { Text(if (moving != null) stringResource(body, stringResource(moving)) else stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )

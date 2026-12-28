@@ -502,7 +502,9 @@ class DeviceConfigControllerTest {
 
     @Test
     fun everyConfirmedKeyInTheTableHasADialog() {
-        for (field in ConfigFields.ALL) {
+        // `up.on` asks through [DeviceUploadController.begin], which needs the target it reads first.
+        assertNull(DeviceConfigDialog.forField(ConfigFields.UP_ON, "1"))
+        for (field in ConfigFields.ALL.filter { it.key != ConfigFields.UP_ON }) {
             when (val confirm = field.confirm) {
                 Confirm.Never -> continue
                 Confirm.Always -> assertNotNull(DeviceConfigDialog.forField(field.key, "1"), field.key)

@@ -299,7 +299,7 @@
     <string name="upload_create_only_weak_note">The store cannot refuse an overwrite, so a file sent again is written again with the same bytes.</string>
     <string name="upload_overwrite_denied_note">The Collection cannot be updated. The key needs overwrite rights.</string>
     <string name="upload_test_running">Testing upload</string>
-    <string name="upload_test_hosted_confirm">The sensor will write two small files to the place at Walkthru.Earth. They hold its Thing ID, its software version and the time. They are public, and the sensor never deletes them.</string>
+    <string name="upload_test_hosted_confirm">The sensor will write two small files to the place at Walkthru.Earth. They hold its Thing ID, its software version and the time. They are public under the license CC BY 4.0, and the sensor never deletes them.</string>
     <string name="upload_test_hosted_button">Start test</string>
     <string name="upload_test_ok">Test passed</string>
     <string name="upload_test_failed">Test failed</string>
@@ -343,6 +343,8 @@
     <string name="upload_err_hosted_item">Walkthru.Earth did not accept a file as one of this sensor</string>
     <string name="upload_err_hosted_collection">Walkthru.Earth did not accept the summary as the one of this sensor</string>
     <string name="upload_err_hosted_key">Walkthru.Earth does not know this key, or has ended it</string>
+    <string name="upload_err_hosted_secret">The secret access key does not fit. Enter the newest one from Walkthru.Earth.</string>
+    <string name="upload_err_hosted_date">The sensor clock is wrong. Walkthru.Earth takes no files dated in the future.</string>
     <string name="upload_err_http_refused">Plain HTTP was refused</string>
     <string name="upload_err_skew">The sensor clock is off</string>
     <string name="upload_err_conflict">The file is already there</string>
@@ -358,6 +360,7 @@
     <string name="upload_err_offline">The sensor has no network</string>
     <string name="upload_err_clock">The sensor does not have the time yet</string>
     <string name="upload_result_saved">Storage saved. Run a test before you turn upload on.</string>
+    <string name="upload_result_saved_off">Storage saved. Upload is off now. Run a test, then turn it on again.</string>
     <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Refresh and check.</string>
     <string name="upload_result_failed">Could not send to the sensor. The storage it had is kept.</string>
     <string name="upload_stale">The app could not check what the sensor holds now. Refresh to see it.</string>
@@ -369,7 +372,7 @@
     <string name="upload_result_retrying">Trying again</string>
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>
     <string name="upload_on_consent">This sensor will upload every reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. Files made while it is set to Moving hold the area from its own GPS for each reading, with the time. They can show where a person was and when. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
-    <string name="upload_on_consent_hosted">Walkthru.Earth will host the files of this sensor on Source Cooperative. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\n%1$s\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
+    <string name="upload_on_consent_hosted">Walkthru.Earth will host the files of this sensor on Source Cooperative. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\nReadings from inside can show when people are home and when nobody is there. Everyone who lives or works there should know and agree.\n\n%1$s\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
     <string name="upload_on_consent_moving">Files made while it is set to Moving hold the area from its own GPS for each reading. They can show where a person was and when.</string>
     <string name="upload_on_consent_moving_refused">Walkthru.Earth takes no files made while the sensor was set to Moving. The upload stops at the first one.</string>
     <string name="upload_moving_note">This sensor is set to Moving. Its uploaded files can show where a person was and when.</string>

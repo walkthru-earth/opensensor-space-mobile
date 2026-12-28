@@ -89,8 +89,8 @@ enum class UploadPreset(
     companion object {
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
-        /** The gateway that takes the uploads of hosted Things. A proposal of opensensor-registry `gateway/wrangler.toml`. */
-        const val HOST_ENDPOINT = "https://opensensor-gateway.walkthru-earth.workers.dev"
+        /** The gateway that takes the uploads of hosted Things. A proposal of opensensor-registry `gateway/wrangler.toml` until the owner confirms it. */
+        const val HOST_ENDPOINT = "https://upload.opensensor.space"
 
         /** The folder in the bucket that holds the `thing=<uuid>/` folder of each hosted Thing. */
         const val HOST_PREFIX = "opensensor-space/dev"
@@ -135,8 +135,19 @@ enum class UploadPreset(
             return draft.copy(createOnly = CreateOnly.AUTO, ca = CaChange.Keep) == hostedDraft(thing, draft.sourceUrl)
         }
 
-        /** Whether [draft] uploads through the gateway of Walkthru.Earth, which has rules of its own. */
-        fun atGateway(draft: UploadDraft): Boolean = draft.kind == UploadKind.S3 && draft.flavor == S3Flavor.GENERIC && draft.endpoint.removeSuffix(":443") == HOST_ENDPOINT
+        /** The domains of Walkthru.Earth. An earlier or later name of the gateway is under one of them. */
+        private val HOST_DOMAINS = listOf("opensensor.space", "walkthru.earth", "walkthru-earth.workers.dev")
+
+        private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+
+        private fun isOurs(url: String): Boolean = hostOf(url).let { host -> HOST_DOMAINS.any { host == it || host.endsWith(".$it") } }
+
+        /**
+         * Whether [draft] uploads through the gateway of Walkthru.Earth, which has rules of its own. By a name of
+         * its domains, or by the store that people then read at source.coop, so under any other name too.
+         */
+        fun atGateway(draft: UploadDraft): Boolean = draft.kind == UploadKind.S3 && draft.flavor == S3Flavor.GENERIC &&
+            (isOurs(draft.endpoint) || (draft.bucket == HOST_ACCOUNT && draft.publicEndpoint == UploadRules.SOURCE_COOP_URL && hostOf(draft.endpoint) != hostOf(UploadRules.SOURCE_COOP_URL)))
 
         /** The same for a stored target. */
         fun atGateway(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atGateway) == true
@@ -148,8 +159,12 @@ enum class UploadPreset(
         fun atWalkthru(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atWalkthru) == true
 
         /** The same for a target that is not saved yet. */
-        fun atWalkthru(draft: UploadDraft): Boolean = atGateway(draft) || (draft.kind == UploadKind.SOURCE_COOP && draft.scAccount == HOST_ACCOUNT) ||
-            draft.hostName.trim().equals(HOST_NAME, ignoreCase = true)
+        fun atWalkthru(draft: UploadDraft): Boolean = when (draft.kind) {
+            UploadKind.SOURCE_COOP -> draft.scAccount == HOST_ACCOUNT
+            UploadKind.S3 -> atGateway(draft) ||
+                (draft.flavor == S3Flavor.GENERIC && draft.bucket == HOST_ACCOUNT && UploadRules.readsAtSourceCoop(draft.publicEndpoint, draft.endpoint))
+            UploadKind.AZURE_SAS -> false
+        } || isOurs(draft.hostUrl) || draft.hostName.trim().equals(HOST_NAME, ignoreCase = true)
 
         /** The preset a stored target reads as, by kind, flavour and endpoint host, and by [thing] for [HOSTED]. */
         fun of(target: UploadTarget?, thing: String?): UploadPreset? {
@@ -163,7 +178,7 @@ enum class UploadPreset(
                     else -> if (UploadDraft.of(target)?.let { isHosted(it, thing) } == true) {
                         HOSTED
                     } else {
-                        val host = target.endpoint.orEmpty().substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+                        val host = hostOf(target.endpoint.orEmpty())
                         HOST_SUFFIXES.firstOrNull { (suffix, _) -> host.endsWith(suffix) }?.second ?: CUSTOM
                     }
                 }
@@ -180,6 +195,24 @@ enum class UploadPreset(
         )
     }
 }
+
+/** What the owner starts at the target the board holds. Each one lets files or test files go there. */
+enum class UploadStart { ON, TEST, RETRY }
+
+/**
+ * What the owner has to say yes to before [start], for exactly the [target] the board said it holds. A [gap]
+ * comes first and leads to the same question.
+ */
+data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?)
+
+/**
+ * Whether [start] at [target] waits for a yes. A turn on always does, for the license. At a place of
+ * Walkthru.Earth a test and a retry do too, as the board keeps no word on what its owner agreed to.
+ */
+internal fun asksFirst(start: UploadStart, target: UploadTarget): Boolean = start == UploadStart.ON || UploadPreset.atWalkthru(target)
+
+/** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
+internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)
 
 /** Why a sensor cannot take a place that Walkthru.Earth hosts. The form names it instead of offering the place. */
 enum class HostedRefusal {
@@ -241,6 +274,9 @@ data class UploadForm(val preset: UploadPreset?, val draft: UploadDraft?, val ch
 /** How the last upload request ended, for the line under the card. */
 enum class DeviceUploadResult {
     SAVED,
+
+    /** Saved, and the same commit turned a running upload off, as the place needs a yes of its own. */
+    SAVED_OFF,
     NOT_CONFIRMED,
     FAILED,
     READ_FAILED,
@@ -326,11 +362,11 @@ data class DeviceUploadState(
 
     /**
      * [stored] as the form's checks read it. A key of [UploadPreset.HOSTED] opens the folder of one Thing only,
-     * and the board never says whose key it holds. So the stored keys count for the hosted place only when the
-     * stored target reads as it, also when both have the endpoint of the gateway.
+     * and the board never says whose key it holds. So a move to or from the hosted place counts the stored keys
+     * as not set, also when both have the endpoint of the gateway.
      */
     val storedForForm: UploadTarget? get() {
-        val moves = form?.preset == UploadPreset.HOSTED && UploadPreset.of(stored, thing) != UploadPreset.HOSTED
+        val moves = form != null && (form.preset == UploadPreset.HOSTED) != (UploadPreset.of(stored, thing) == UploadPreset.HOSTED)
         return if (moves) stored?.copy(s3 = stored.s3?.copy(keyIdSet = false, secretSet = false)) else stored
     }
 

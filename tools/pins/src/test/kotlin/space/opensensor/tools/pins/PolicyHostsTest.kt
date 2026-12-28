@@ -97,8 +97,6 @@ class PolicyHostsTest {
             "data.example.org",
             "garage.example.org",
             "minio.example.org",
-            // The gateway of Walkthru.Earth for hosted sensors.
-            "opensensor-gateway.walkthru-earth.workers.dev",
             "rgw.example.org",
             "rustfs.example.org",
             "s3.REGION.backblazeb2.com",
@@ -107,6 +105,8 @@ class PolicyHostsTest {
             "seaweedfs.example.org",
             // Stands for a bucket that is not known yet in the preview.
             "stand-in.invalid",
+            // The gateway of Walkthru.Earth for hosted sensors.
+            "upload.opensensor.space",
             "{account}.blob.core.windows.net",
             "{bucket}.s3.{region}.amazonaws.com",
         )

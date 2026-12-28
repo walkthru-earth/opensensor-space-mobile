@@ -112,13 +112,15 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
 - **A place hosted by Walkthru.Earth.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
   the publisher of this app. We host the files on Source Cooperative, a service of Radiant Earth. It is one shared place for all
   people, with a folder for each sensor. The sensor sends its files to a service of ours that runs at Cloudflare, which
-  checks them and passes them on. The rule for this
+  checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
+  from. Our service does not write it to a log of its own. The rule for this
   place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
 
 What the sensor uploads is the same for both options, except for moving sensors.
 
 - **Readings.** Every value the sensor recorded, with its time. This includes dated files that were on the sensor before you
-  turned the upload on. Readings from inside a home can show when people are there.
+  turned the upload on. Readings from inside can show when people are home and when nobody is there. Everyone who
+  lives or works there should know and agree.
 - **Area.** The area of the sensor on a standard map grid, an H3 resolution 8 cell of about 0.74 km². Where few
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
@@ -138,7 +140,8 @@ What is different.
   the time. This also works while the upload is off. In a place hosted by Walkthru.Earth these files are public,
   so the app asks you first.
 - **Asking for a place.** You ask on GitHub, in a form that anyone can read. It shows your GitHub name, the Thing ID, the
-  model of your sensor and what you write about its use. The list of hosted sensors, by Thing ID, is public there too. Do not write an email address, a street address or a key there.
+  model of your sensor, whether it stands indoors or outdoors, and what you write about its use. The list of hosted
+  sensors, by Thing ID, is public there too. Do not write an email address, a street address or a key there.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 
@@ -150,8 +153,11 @@ How to stop and how to remove files.
 - **Removing files from your own storage.** You do this yourself, with your provider. Files in public storage may have been copied by
   others.
 - **Removing files hosted by Walkthru.Earth.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
-  GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone. Your request on GitHub stays public. Source Cooperative says that it can
-  keep earlier versions of files for up to 90 days.
+  GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone.
+- **What stays after that.** Your request on GitHub stays public. The Thing ID in the list of hosted sensors, and the entry of
+  the sensor in our registry if it has one, stay in the public history of the list and the registry, also after we take them
+  out. Source Cooperative keeps versions of files, and says that it deletes versions that are no longer current after 90
+  days. It does not say more about a file that was taken down.
 - **Copies cannot be called back.** Anyone who copied the files under CC BY 4.0 may keep, use and share them, also after we take
   the files down.
 - **Keep your own copy.** We may stop an upload, take files down or stop hosting. The files also stay on the

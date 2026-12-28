@@ -57,8 +57,10 @@ Re-check the linked store pages before each submission. They change yearly.
   2026-12-28). An owner with object storage uses their own. An owner without it can ask Walkthru.Earth for a
   place on source.coop, and what is there is public under CC BY 4.0. Upload is off by default and `up.on=1`
   goes out only after a confirmation that lists what is uploaded and states CC BY 4.0
-  (`DeviceConfigDialog.UploadOn`, `upload_on_consent`). For a hosted place it also says that Walkthru.Earth
-  hosts the files and that they are public (`upload_on_consent_hosted`). *Test upload* there asks first too. Write
+  (`DeviceConfigDialog.UploadConsent`, `upload_on_consent`). For a hosted place it also says that Walkthru.Earth
+  hosts the files, that they are public and that indoor readings can show when people are home
+  (`upload_on_consent_hosted`). *Test upload* and *Try again now* there ask first too, and nothing is sent when the app
+  cannot read what the sensor holds (`DeviceUploadController.begin`). Write
   keys stay in memory on the phone and go only over bonded Bluetooth in pairing mode random or fixed
   (`uploadSecretsAllowed`, `DeviceSession.setConfig`). From an owner's own storage nothing reaches us. A
   hosted place is ours, so its files reach us and everyone else. The store answers for that are open, see
@@ -230,8 +232,8 @@ Have counsel read the privacy policy before the first public release.
    reading, the resolution 8 cell, the Thing ID, the file footer with the device ID, the sensor
    serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that files in a public bucket cannot be taken
    back. The confirmation for a hosted place says instead of the moving part that files made while Moving are not taken, and in addition that Walkthru.Earth hosts the files on Source
-   Cooperative, that they are public under CC BY 4.0 for anyone to use, that the owner can ask for removal and
-   that copies cannot be called back. A save that moves the target to a hosted place turns upload off, so
+   Cooperative, that they are public under CC BY 4.0 for anyone to use, that indoor readings can show when people are home, that the owner can ask for removal and
+   that copies cannot be called back. Every save at a hosted place turns upload off, so
    this confirmation always comes first. The switch or *Forget storage* in that device's settings stops it, and files already uploaded stay
    where they are. With the owner's own storage the board sends the files, not the app, and no copy reaches us, so we
    read it as outside what the app collects or shares. Have counsel confirm that. A hosted place is ours, so
@@ -295,7 +297,7 @@ turns the upload on. So we propose the careful reading, which is to declare it.
 | Apple, [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), last updated 2026-10-16, 5.1.1 (i) and (ii), 5.1.2 (i) | The policy must "describe how a user can revoke consent and/or request deletion of the user's data". Consent comes first, and personal data goes to a third party only with "explicit permission" | The confirmation, the switch, *Forget storage* and the policy text |
 | Google, [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469), newest entry of its change log 2023-12-05 | "Collect" means "transmitting data from your app off a user's device" | The same open question. Separate hardware is not named |
 | The same page, for uploads to the user's own cloud storage | No declaration when the provider's terms apply and "your app never collects or accesses the data in question" | Fits the owner's own storage. Does not fit a place that we host |
-| Google, [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311), no date on the page | Consent must be asked in the app, must "require affirmative user action" and must come before the data is collected | The confirmation does this. *Test upload* at a hosted place asks on its own (`DeviceConfigDialog.HostedTest`) |
+| Google, [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311), no date on the page | Consent must be asked in the app, must "require affirmative user action" and must come before the data is collected | The confirmation does this. *Test upload* at a hosted place asks on its own |
 
 **Proposed answers.** Google calls an area below 3 km² precise. Apple calls a location precise from three decimal
 places, which is about 100 m, so a cell of 0.74 km² is coarse there (decision 1).
@@ -335,14 +337,20 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 
 **Not confirmed**
 
-- The address of the gateway and the folder in the store. All hosted sensors share one store, one folder each, behind a
+- The address of the gateway, `https://upload.opensensor.space` in the draft, and the folder in the store. All hosted sensors share one store, one folder each, behind a
   gateway that can end one key and lets the files of one sensor be taken down alone
   ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46),
   [firmware issue 336](https://github.com/walkthru-earth/opensensor-space-firmware/issues/336)). Both are drafts, and
   nothing is deployed.
-- What Cloudflare, which runs the gateway, logs about a sensor that uploads, such as its network address.
-- What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure) says that earlier
-  versions are deleted after 90 days. It does not say what happens to a deleted product or to backups.
+- What Cloudflare, which runs the gateway, keeps about a sensor that uploads. It sees the IP address of the sensor's
+  network, and the policy says so. The gateway draft turns its own request log off (`observability` in
+  `gateway/wrangler.toml`). What Cloudflare itself logs, and for how long, was not checked.
+- What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure), read
+  on 2026-12-28, says that versioning is "Enabled on all buckets", "Non-current versions automatically deleted after 90
+  days" and incomplete uploads "Cleaned up after 7 days". It does not say what happens to a deleted file or product, who can
+  read an earlier version until then, or whether there are backups. The policy says only that.
+- What stays on GitHub after a removal. The request, and the Thing ID in the git history of the registry and of
+  `gateway/hosted.json`. The policy says so.
 - What Source Cooperative and we can see about people who download the files, and whether it protects data as our policy does, which
   Apple asks for in 5.1.1 (i). Its terms and its privacy policy were not found.
 - An upload from a real board to a hosted place.

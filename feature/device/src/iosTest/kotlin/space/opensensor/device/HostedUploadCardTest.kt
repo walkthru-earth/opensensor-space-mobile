@@ -25,6 +25,8 @@ import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.settings.DetailLevel
 import kotlin.test.BeforeTest
@@ -101,15 +103,28 @@ class HostedUploadCardTest {
         }
     }
 
+    /** After a failed read the card may show an old target, so nothing starts from it. */
+    @Test
+    fun nothingStartsWhileTheCardMayBeOld() {
+        val stored = UploadTarget(kind = UploadKind.S3, complete = true, s3 = S3Target(S3Flavor.GENERIC, bucket = "things"), endpoint = "https://s3.example.org", publicEndpoint = "")
+        for (stale in listOf(false, true)) {
+            runComposeUiTest {
+                val upload = DeviceUploadState(supported = true, thing = thing, stored = stored, status = UploadStatus(state = UploadState.STOPPED), stale = stale)
+                setContent { MaterialTheme { CloudUploadCard(DeviceConfigUiState(snapshot, upload = upload), onAction = {}) } }
+                for (label in listOf("Test upload", "Try again now")) onNodeWithText(label).run { if (stale) assertIsNotEnabled() else assertIsEnabled() }
+            }
+        }
+    }
+
     /** The confirmation says who hosts and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
     @Test
     fun theConfirmationNamesTheHostAndSaysPublic() {
-        val words = listOf("Walkthru.Earth will host the files", "will be public under the license CC BY 4.0", "cannot be called back")
+        val words = listOf("Walkthru.Earth will host the files", "will be public under the license CC BY 4.0", "cannot be called back", "can show when people are home")
         val own = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC), endpoint = "https://s3.example.org")
         val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "example"))
         for ((target, hosted, gateway) in listOf(Triple(own.copy(endpoint = UploadPreset.HOST_ENDPOINT), true, true), Triple(product, true, false), Triple(own, false, false))) {
             runComposeUiTest {
-                setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadOn, target, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
+                setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadConsent(UploadStart.ON, target), stored = null, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
                 waitUntil("the text loads", 30_000) { onAllNodesWithText("CC BY 4.0", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 val count = { text: String -> onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size }
                 for (each in words) assertEquals(if (hosted) 1 else 0, count(each), "$target $each")

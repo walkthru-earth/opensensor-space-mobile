@@ -51,9 +51,10 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   storage or to a place that Walkthru.Earth hosts for an owner who has none. What Walkthru.Earth hosts is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
   settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. A save
-  that moves the target to a hosted place turns upload off until that confirmation. A hosted place is for sensors set to
-  Fixed whose page 9 has `public_endpoint`, and a test there asks first. `:core:thing` keeps
+  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. Nothing goes to a
+  hosted place, no data and no test, before the owner said yes to that place. Every save there turns upload off, and turning
+  on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again and sends nothing when
+  that fails. A hosted place is for sensors set to Fixed whose page 9 has `public_endpoint`. `:core:thing` keeps
   the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
   owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on

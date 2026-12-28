@@ -591,12 +591,27 @@ the target, from the **Cloud upload** card of that device's settings, shown when
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth
-(`UploadPreset.atWalkthru`, by the endpoint of its gateway, the source.coop account or the data host name) it says who hosts the files, that anyone
-may use them, that files made while Moving are not taken, and that copies cannot be called back (`upload_on_consent_hosted`). A commit leaves `up.on` as it was, so
-a save that moves the target to such a place sends `up.on=0` with the commit, and the owner confirms again.
-*Test upload* writes two public probe files there, so it asks first (`DeviceConfigDialog.HostedTest`). At the owner's own
-storage it does not ask. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth it says who hosts the files, that anyone
+may use them, that indoor readings can show when people are home, that files made while Moving are not taken, and that copies
+cannot be called back (`upload_on_consent_hosted`).
+
+**Nothing goes to a place of Walkthru.Earth, no data and no test, before the owner said yes to that place.** Two rules in
+`DeviceUploadController` hold this for every path.
+
+- **One gate.** Turning upload on, *Test upload* and *Try again now* all go through `begin`. It reads the target again, as
+  another phone or the command line may have moved it, and asks with the words for that target
+  (`DeviceConfigDialog.UploadConsent`). A yes counts for that target only, so the confirm reads once more and asks again when
+  the target is another one. Before the request goes, `gen` of page 8 must still be the one it read. A read that fails sends
+  nothing. The owner's own storage is asked about only for turning on. The board has no request that says "only for this
+  target", so a commit of another phone in the moment between the last read and the request is not caught.
+- **A commit there always turns upload off.** A commit leaves `up.on` as it was, so one that names such a place carries
+  `up.on=0` in the same request, whatever the last read said, also for a change of values at the same place. The board keeps
+  no word on what its owner agreed to, so the owner confirms again. *Turn off never overwrite* commits every value again, so
+  it reads first and sends nothing when the target is another one.
+
+`UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
+`walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account or by the data
+host name. So values typed by hand count too. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
@@ -674,7 +689,7 @@ scoped to one Thing prefix. The preset *Hosted by Walkthru.Earth* links to `docs
 walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
 `thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
 `boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
-gateway (`HOST_ENDPOINT`) and the folder in the store (`HOST_PREFIX`) are proposals and stand in one constant each. The
+gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) are proposals and stand in one constant each. The
 source URL is the page of the owner, or the row of the Thing in the registry.
 
 - **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
@@ -685,8 +700,8 @@ source URL is the page of the owner, or the row of the Thing in the registry.
   so one such file on the card stops uploads there also after a change back to Fixed. This follows from the firmware
   source and was not tested on a board. The confirmations say it.
 - **Keys.** The access key ID is the Thing UUID and is not secret. The app sends it with the secret, which the owner types.
-  A key opens the folder of one Thing only. The stored keys count for the hosted place only when the stored target reads
-  as it, so a change to or from it always asks for the key again, also at the same endpoint.
+  A key opens the folder of one Thing only. So a change to or from this preset always asks for the key again, also at the
+  same endpoint (`DeviceUploadState.storedForForm`).
 - **Never overwrite** stays on. The gateway takes no data file without that header.
 
 ### Reading the feed on the phone

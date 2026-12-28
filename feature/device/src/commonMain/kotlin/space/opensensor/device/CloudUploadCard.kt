@@ -98,11 +98,13 @@ import space.opensensor.device.resources.upload_err_connect
 import space.opensensor.device.resources.upload_err_dns
 import space.opensensor.device.resources.upload_err_expired
 import space.opensensor.device.resources.upload_err_hosted_collection
+import space.opensensor.device.resources.upload_err_hosted_date
 import space.opensensor.device.resources.upload_err_hosted_item
 import space.opensensor.device.resources.upload_err_hosted_key
 import space.opensensor.device.resources.upload_err_hosted_license
 import space.opensensor.device.resources.upload_err_hosted_moving
 import space.opensensor.device.resources.upload_err_hosted_public_endpoint
+import space.opensensor.device.resources.upload_err_hosted_secret
 import space.opensensor.device.resources.upload_err_http_refused
 import space.opensensor.device.resources.upload_err_io
 import space.opensensor.device.resources.upload_err_io_note
@@ -191,6 +193,7 @@ import space.opensensor.device.resources.upload_result_on
 import space.opensensor.device.resources.upload_result_rejected_field
 import space.opensensor.device.resources.upload_result_retrying
 import space.opensensor.device.resources.upload_result_saved
+import space.opensensor.device.resources.upload_result_saved_off
 import space.opensensor.device.resources.upload_result_test_timeout
 import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_retry_in
@@ -321,7 +324,9 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             WarningNote(stringResource(Res.string.upload_keys_dropped))
         }
 
-        UploadTestPanel(upload, state.canEdit && !busy, gateway, onAction)
+        // Not on an old read. [DeviceUploadController.begin] reads again in any case.
+        val canStart = state.canEdit && !busy && !upload.stale
+        UploadTestPanel(upload, canStart, gateway, onAction)
         UploadResultLine(upload)
 
         val form = upload.form
@@ -335,9 +340,9 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
                     enabled = state.canEdit && !busy,
                 )
                 if (upload.hasTarget) {
-                    OutlinePillButton(stringResource(Res.string.upload_test), onClick = { onAction(DeviceConfigAction.UploadTest) }, enabled = state.canEdit && !busy)
+                    OutlinePillButton(stringResource(Res.string.upload_test), onClick = { onAction(DeviceConfigAction.UploadTest) }, enabled = canStart)
                     if (status?.state == UploadState.STOPPED) {
-                        OutlinePillButton(stringResource(Res.string.upload_retry), onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = state.canEdit && !busy)
+                        OutlinePillButton(stringResource(Res.string.upload_retry), onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = canStart)
                     }
                 }
                 if (stored?.hasTarget == true) {
@@ -498,6 +503,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
     val result = upload.result ?: return
     val line = when (result) {
         DeviceUploadResult.SAVED -> stringResource(Res.string.upload_result_saved)
+        DeviceUploadResult.SAVED_OFF -> stringResource(Res.string.upload_result_saved_off)
         DeviceUploadResult.NOT_CONFIRMED -> stringResource(Res.string.upload_result_not_confirmed)
         DeviceUploadResult.FAILED -> stringResource(Res.string.upload_result_failed)
         DeviceUploadResult.READ_FAILED -> stringResource(Res.string.upload_read_failed)
@@ -920,6 +926,8 @@ internal fun errorText(error: UploadError, code: String?, gateway: Boolean): Str
     "InvalidItem" -> Res.string.upload_err_hosted_item
     "InvalidCollection" -> Res.string.upload_err_hosted_collection
     "InvalidAccessKeyId" -> Res.string.upload_err_hosted_key
+    "SignatureDoesNotMatch" -> Res.string.upload_err_hosted_secret
+    "DateInFuture" -> Res.string.upload_err_hosted_date
     else -> errorText(error)
 }
 
