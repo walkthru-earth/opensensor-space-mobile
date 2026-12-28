@@ -591,7 +591,7 @@ the target, from the **Cloud upload** card of that device's settings, shown when
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
+states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
 may use them, that indoor readings can show when people are home, that files made while Moving are not taken, and that copies
 cannot be called back (`upload_on_consent_hosted`).
 

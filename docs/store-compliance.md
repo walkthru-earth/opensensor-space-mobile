@@ -231,7 +231,7 @@ Have counsel read the privacy policy before the first public release.
    The board uploads to the owner's own storage or to a place of Walkthru.Earth hosted by source.coop. The confirmation for
    own storage lists every
    reading, the resolution 8 cell, the Thing ID, the file footer with the device ID, the sensor
-   serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that files in a public bucket cannot be taken
+   serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken
    back. The confirmation for a hosted place says instead of the moving part that files made while Moving are not taken, and in addition that source.coop hosts the files in a place that
    Walkthru.Earth runs, that they are public under CC BY 4.0 for anyone to use, that indoor readings can show when people are home, that the owner can ask for removal and
    that copies cannot be called back. Every save at a hosted place turns upload off, so
