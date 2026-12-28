@@ -60,7 +60,8 @@ Re-check the linked store pages before each submission. They change yearly.
   (`DeviceConfigDialog.UploadConsent`, `upload_on_consent`). For a hosted place it also says that Walkthru.Earth
   hosts the files, that they are public and that indoor readings can show when people are home
   (`upload_on_consent_hosted`). *Test upload* and *Try again now* there ask first too, and nothing is sent when the app
-  cannot read what the sensor holds (`DeviceUploadController.begin`). Write
+  cannot read what the sensor holds (`DeviceUploadController.begin`). One small gap is left and named in
+  [Cloud upload from the board](devices-and-discovery.md#cloud-upload-from-the-board). Write
   keys stay in memory on the phone and go only over bonded Bluetooth in pairing mode random or fixed
   (`uploadSecretsAllowed`, `DeviceSession.setConfig`). From an owner's own storage nothing reaches us. A
   hosted place is ours, so its files reach us and everyone else. The store answers for that are open, see

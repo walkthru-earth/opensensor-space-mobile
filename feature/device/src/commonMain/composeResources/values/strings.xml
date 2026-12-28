@@ -300,6 +300,8 @@
     <string name="upload_overwrite_denied_note">The Collection cannot be updated. The key needs overwrite rights.</string>
     <string name="upload_test_running">Testing upload</string>
     <string name="upload_test_hosted_confirm">The sensor will write two small files to the place at Walkthru.Earth. They hold its Thing ID, its software version and the time. They are public under the license CC BY 4.0, and the sensor never deletes them.</string>
+    <string name="upload_unknown_place">The app cannot tell where this sensor sends its files. It may be a place of Walkthru.Earth. There everything is public under the license CC BY 4.0, and anyone may copy, share and use it.</string>
+    <string name="upload_test_unknown_confirm">The sensor will write two small files there. They hold its Thing ID, its software version and the time, and the sensor never deletes them.</string>
     <string name="upload_test_hosted_button">Start test</string>
     <string name="upload_test_ok">Test passed</string>
     <string name="upload_test_failed">Test failed</string>
@@ -361,6 +363,11 @@
     <string name="upload_err_clock">The sensor does not have the time yet</string>
     <string name="upload_result_saved">Storage saved. Run a test before you turn upload on.</string>
     <string name="upload_result_saved_off">Storage saved. Upload is off now. Run a test, then turn it on again.</string>
+    <string name="upload_result_test_waits">Nothing was saved. A test still runs on the sensor and could write its files to the new place. Save again when it has ended.</string>
+    <string name="upload_result_test_unknown">Nothing was saved. The app could not check whether a test still runs on the sensor. Try again.</string>
+    <string name="upload_result_off_again">The app could not confirm that the files go to the storage you agreed to, so it turned upload off again. Check the storage before you turn it on.</string>
+    <string name="upload_result_may_be_on">Upload may be on, and the app could not confirm where the files go. It could not turn upload off either. Turn it off here.</string>
+    <string name="upload_turn_off">Turn upload off</string>
     <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Refresh and check.</string>
     <string name="upload_result_failed">Could not send to the sensor. The storage it had is kept.</string>
     <string name="upload_stale">The app could not check what the sensor holds now. Refresh to see it.</string>

@@ -96,6 +96,8 @@ import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
+import space.opensensor.device.resources.upload_test_unknown_confirm
+import space.opensensor.device.resources.upload_unknown_place
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.load
@@ -357,12 +359,19 @@ internal fun consentText(target: UploadTarget): Pair<StringResource, StringResou
     else -> Res.string.upload_on_consent to null
 }
 
-/** Title, words and button of the question before [question] starts. A test asks only at a place of Walkthru.Earth. */
-private fun consentWords(question: DeviceConfigDialog.UploadConsent) = when (question.start) {
-    UploadStart.ON -> Triple(Res.string.upload_on_button, consentText(question.target).first, Res.string.upload_on_button)
-    UploadStart.TEST -> Triple(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button)
-    // A retry sends the files that wait, as a turn on does.
-    UploadStart.RETRY -> Triple(Res.string.upload_retry, consentText(question.target).first, Res.string.upload_on_button)
+/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it. */
+internal data class ConsentWords(val title: StringResource, val body: StringResource, val button: StringResource, val moving: StringResource? = null, val before: StringResource? = null)
+
+internal fun consentWords(question: DeviceConfigDialog.UploadConsent): ConsentWords {
+    val (body, moving) = consentText(question.target)
+    val hosted = UploadPreset.atWalkthru(question.target)
+    val before = if (hosted || question.target.placeKnown) null else Res.string.upload_unknown_place
+    return when (question.start) {
+        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before)
+        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before)
+        // A retry sends the files that wait, as a turn on does.
+        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before)
+    }
 }
 
 /**
@@ -375,12 +384,13 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
     }
+    val consent = (dialog as? DeviceConfigDialog.UploadConsent)?.let(::consentWords)
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
-        is DeviceConfigDialog.UploadConsent -> consentWords(dialog)
+        is DeviceConfigDialog.UploadConsent -> consentWords(dialog).let { Triple(it.title, it.body, it.button) }
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.MovingWhileHosted -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_hosted_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (UploadPreset.atWalkthru(stored)) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
@@ -390,13 +400,14 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
     // A board action is named by its template label, else its key.
     val heading = title?.let { stringResource(it) }
         ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
-    val moving = (dialog as? DeviceConfigDialog.UploadConsent)?.takeIf { it.start != UploadStart.TEST }?.let { consentText(it.target).second }
+    val words = consent?.moving?.let { stringResource(body, stringResource(it)) } ?: stringResource(body)
+    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words).joinToString("\n\n")
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,
         title = { Text(heading, Modifier.semantics { heading() }) },
         // The consent is long, and at large text it is taller than a phone.
-        text = { Text(if (moving != null) stringResource(body, stringResource(moving)) else stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )

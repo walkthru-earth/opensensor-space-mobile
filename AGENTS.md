@@ -51,10 +51,11 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   storage or to a place that Walkthru.Earth hosts for an owner who has none. What Walkthru.Earth hosts is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
   settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. Nothing goes to a
-  hosted place, no data and no test, before the owner said yes to that place. Every save there turns upload off, and turning
-  on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again and sends nothing when
-  that fails. A hosted place is for sensors set to Fixed whose page 9 has `public_endpoint`. `:core:thing` keeps
+  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. The app sends
+  nothing that starts an upload or a test at a hosted place before the owner said yes to that place. Every save there turns
+  upload off, and turning on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again
+  and sends nothing when that fails. Another phone, or a command line, can still move the target between that read and the
+  request, and the board cannot refuse it (`docs/devices-and-discovery.md`). A hosted place is for sensors set to Fixed whose page 9 has `public_endpoint`. `:core:thing` keeps
   the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
   owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
@@ -76,7 +77,9 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   connection on both phones by shared `:core:sync` policy. They are `SET_TIME` from `SmartSyncPolicy`,
   `GET_TOKEN` when no token is stored (`LanTokenPolicy`), and `lan.on=1` when the sensor reports it off
   below the Developer level (`LanAutoEnable`). None of them browses mDNS or asks for a permission.
-  `core/AGENTS.md` has the once-per-link claim and the clock rule.
+  `core/AGENTS.md` has the once-per-link claim and the clock rule. One more request can follow an action of the owner. When
+  upload was turned on and the target read back is not the one agreed to, the app turns it off again (`up.on=0`), on the next
+  link if this one dropped.
 - Reboot, token rotation, forgetting bonds and pairing mode `none` require confirmation. Debug raw
   commands cannot invoke `REBOOT`, `SET_CONFIG` or `SET_TIME`.
 

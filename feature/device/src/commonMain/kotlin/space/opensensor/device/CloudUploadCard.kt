@@ -188,13 +188,17 @@ import space.opensensor.device.resources.upload_read_failed
 import space.opensensor.device.resources.upload_result_draft_held
 import space.opensensor.device.resources.upload_result_failed
 import space.opensensor.device.resources.upload_result_forgotten
+import space.opensensor.device.resources.upload_result_may_be_on
 import space.opensensor.device.resources.upload_result_not_confirmed
+import space.opensensor.device.resources.upload_result_off_again
 import space.opensensor.device.resources.upload_result_on
 import space.opensensor.device.resources.upload_result_rejected_field
 import space.opensensor.device.resources.upload_result_retrying
 import space.opensensor.device.resources.upload_result_saved
 import space.opensensor.device.resources.upload_result_saved_off
 import space.opensensor.device.resources.upload_result_test_timeout
+import space.opensensor.device.resources.upload_result_test_unknown
+import space.opensensor.device.resources.upload_result_test_waits
 import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_retry_in
 import space.opensensor.device.resources.upload_sas_expired
@@ -225,6 +229,7 @@ import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_failed
 import space.opensensor.device.resources.upload_test_ok
 import space.opensensor.device.resources.upload_test_running
+import space.opensensor.device.resources.upload_turn_off
 import space.opensensor.device.resources.upload_untested
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
@@ -266,15 +271,21 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             WarningNote(stringResource(Res.string.upload_read_failed))
             MovingNote(state)
             Spacer(Modifier.height(8.dp))
-            OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinePillButton(stringResource(SharedRes.string.action_try_again), onClick = { onAction(DeviceConfigAction.UploadRetryRead) }, enabled = state.ready && !busy)
+                // Nobody knows if upload is on, and turning it off needs no read.
+                OutlinePillButton(stringResource(Res.string.upload_turn_off), onClick = { onAction(DeviceConfigAction.UploadOn(false)) }, enabled = state.canEdit && !busy)
+            }
+            if (upload.result != DeviceUploadResult.READ_FAILED) UploadResultLine(upload)
             return@BrandCard
         }
 
         SwitchRow(
             stringResource(Res.string.upload_switch),
-            checked = stored?.on == true,
+            checked = upload.switchOn,
             onCheckedChange = { onAction(DeviceConfigAction.UploadOn(it)) },
-            enabled = state.canEdit && !busy && upload.hasTarget && !upload.stale,
+            // Off goes out in any case, also while a test runs or the card is stale.
+            enabled = state.canEdit && !upload.working && (upload.switchOn || (!upload.testing && upload.hasTarget && !upload.stale)),
         )
         UploadStatusLine(upload)
         if (upload.stale) {
@@ -504,6 +515,8 @@ private fun UploadResultLine(upload: DeviceUploadState) {
     val line = when (result) {
         DeviceUploadResult.SAVED -> stringResource(Res.string.upload_result_saved)
         DeviceUploadResult.SAVED_OFF -> stringResource(Res.string.upload_result_saved_off)
+        DeviceUploadResult.TEST_WAITS -> stringResource(Res.string.upload_result_test_waits)
+        DeviceUploadResult.TEST_UNKNOWN -> stringResource(Res.string.upload_result_test_unknown)
         DeviceUploadResult.NOT_CONFIRMED -> stringResource(Res.string.upload_result_not_confirmed)
         DeviceUploadResult.FAILED -> stringResource(Res.string.upload_result_failed)
         DeviceUploadResult.READ_FAILED -> stringResource(Res.string.upload_read_failed)
@@ -514,6 +527,8 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.NEEDS_PAIRING -> stringResource(Res.string.upload_secrets_need_pairing)
         DeviceUploadResult.KEYS_NEEDED -> stringResource(Res.string.upload_keys_dropped)
         DeviceUploadResult.TURNED_ON -> stringResource(Res.string.upload_result_on)
+        DeviceUploadResult.OFF_AGAIN -> stringResource(Res.string.upload_result_off_again)
+        DeviceUploadResult.MAY_BE_ON -> stringResource(Res.string.upload_result_may_be_on)
         DeviceUploadResult.TURNED_OFF -> stringResource(Res.string.upload_state_off)
         DeviceUploadResult.FORGOTTEN -> stringResource(Res.string.upload_result_forgotten)
         DeviceUploadResult.RETRYING -> stringResource(Res.string.upload_result_retrying)
@@ -529,6 +544,10 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.KEYS_NEEDED,
         DeviceUploadResult.NOT_CONFIRMED,
         DeviceUploadResult.TEST_TIMEOUT,
+        DeviceUploadResult.TEST_WAITS,
+        DeviceUploadResult.TEST_UNKNOWN,
+        DeviceUploadResult.OFF_AGAIN,
+        DeviceUploadResult.MAY_BE_ON,
     )
     Spacer(Modifier.height(8.dp))
     if (bad) WarningNote(line) else InfoNote(line)

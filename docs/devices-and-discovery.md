@@ -595,19 +595,33 @@ states CC BY 4.0 and says a public bucket cannot be taken back. For a place of W
 may use them, that indoor readings can show when people are home, that files made while Moving are not taken, and that copies
 cannot be called back (`upload_on_consent_hosted`).
 
-**Nothing goes to a place of Walkthru.Earth, no data and no test, before the owner said yes to that place.** Two rules in
-`DeviceUploadController` hold this for every path.
+**The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to that
+place.** Two rules in `DeviceUploadController` hold this for every path of the app. They say nothing about a board that was
+turned on by a command line or another app.
 
 - **One gate.** Turning upload on, *Test upload* and *Try again now* all go through `begin`. It reads the target again, as
   another phone or the command line may have moved it, and asks with the words for that target
   (`DeviceConfigDialog.UploadConsent`). A yes counts for that target only, so the confirm reads once more and asks again when
-  the target is another one. Before the request goes, `gen` of page 8 must still be the one it read. A read that fails sends
-  nothing. The owner's own storage is asked about only for turning on. The board has no request that says "only for this
-  target", so a commit of another phone in the moment between the last read and the request is not caught.
+  the target is another one. Before the request goes, `gen` of page 8 must still be the one it read, and a lost answer for it
+  is asked for once more. A read that fails sends nothing. The owner's own storage is asked about only for turning on. A
+  target with a kind, address, bucket or host value that the app cannot read could be such a place, so it asks too and says
+  so (`placeKnown`).
 - **A commit there always turns upload off.** A commit leaves `up.on` as it was, so one that names such a place carries
   `up.on=0` in the same request, whatever the last read said, also for a change of values at the same place. The board keeps
   no word on what its owner agreed to, so the owner confirms again. *Turn off never overwrite* commits every value again, so
-  it reads first and sends nothing when the target is another one.
+  it reads first and sends nothing when the target is another one. The board runs a test that waits for a running upload at
+  the target it holds when the test starts. So such a save reads page 11 first, and sends nothing while a test runs or waits,
+  or when page 11 does not say (`TEST_WAITS`, `TEST_UNKNOWN`).
+
+**The gap.** The board has no request that says "only for this target". A commit of another phone or a command line can land
+between the last read and the request, about one round trip. A test then writes its two small files at the new place, and a
+retry sends the files that wait if upload is on there. A test that another phone starts between the read of page 11 and the
+commit can run at the new place too. Only the firmware can close this.
+
+A turn on is checked after it. The app reads the target back, and when it is not the one agreed to, or cannot be read in
+three tries, it turns upload off and says so (`OFF_AGAIN`). Files can go up until then. When the turn off fails as well, the
+card says that upload may be on (`MAY_BE_ON`), its switch still turns it off, and the next good read of the target tries
+again. That holds over a dropped link for the same sensor, but only in memory, so not after the screen or the app is gone.
 
 `UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
 `walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account or by the data
@@ -616,7 +630,7 @@ revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
 people who find the files see no license, no units and dead links. Page 11 `collection` says why.
-Before the confirmation the switch reads page 11 again (`DeviceUploadController.checkCollection`).
+Before the confirmation the switch reads page 11 again (`DeviceUploadController.begin`).
 For any value but `ok`, a missing one, one this app does not know and a failed read included, the app
 names what is missing and offers to fill in the owner details or to upload anyway (`CollectionGap`).
 It never blocks the owner from their own data. Upload anyway still goes through the confirmation

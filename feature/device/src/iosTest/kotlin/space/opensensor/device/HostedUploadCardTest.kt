@@ -116,6 +116,42 @@ class HostedUploadCardTest {
         }
     }
 
+    /** Off needs no read, so the card offers it on an old read, during a test and before the first good read. */
+    @Test
+    fun uploadCanAlwaysBeTurnedOff() {
+        val on = UploadTarget(on = true, kind = UploadKind.S3, complete = true, s3 = S3Target(S3Flavor.GENERIC, bucket = "things"), endpoint = "https://s3.example.org")
+        val read = DeviceUploadState(supported = true, thing = thing, stored = on)
+        val cases = listOf(
+            read to "Upload files",
+            read.copy(stale = true) to "Upload files",
+            read.copy(testing = true) to "Upload files",
+            DeviceUploadState(result = DeviceUploadResult.READ_FAILED) to "Turn upload off",
+        )
+        for ((upload, label) in cases) {
+            val taps = mutableListOf<DeviceConfigAction>()
+            runComposeUiTest {
+                setContent { MaterialTheme { CloudUploadCard(DeviceConfigUiState(snapshot, upload = upload), onAction = { taps += it }) } }
+                onNodeWithText(label).assertIsEnabled().performClick()
+            }
+            assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.UploadOn(false)), taps, "$upload")
+        }
+    }
+
+    /** The words of a test at the hosted place, and at one the app cannot recognise. */
+    @Test
+    fun theQuestionOfATestNamesThePlace() {
+        val hosted = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = UploadPreset.HOST_ENDPOINT, hostName = "Walkthru.Earth", hostUrl = "")
+        val unknown = hosted.copy(endpoint = "https://s3.example.org", hostName = null)
+        for ((target, words) in listOf(hosted to "two small files to the place at Walkthru.Earth", unknown to "cannot tell where this sensor sends its files")) {
+            runComposeUiTest {
+                setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadConsent(UploadStart.TEST, target), stored = null, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
+                waitUntil("the text loads", 30_000) { onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithText("two small files", substring = true).assertExists()
+                onNodeWithText("CC BY 4.0", substring = true).assertExists()
+            }
+        }
+    }
+
     /** The confirmation says who hosts and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
     @Test
     fun theConfirmationNamesTheHostAndSaysPublic() {

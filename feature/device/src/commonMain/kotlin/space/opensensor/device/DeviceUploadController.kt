@@ -43,11 +43,14 @@ import space.opensensor.data.protocol.sha256Hex
  * the open form, sends each request of an [UploadPlan] in order and reads the target back, and runs
  * the test, retry, on and forget actions.
  *
- * Nothing goes to a place of Walkthru.Earth before the owner said yes to that place. Two rules here hold it for
- * every path. [begin] is the only way to turn upload on, test or retry, and asks for the target it just read. A
- * commit that names such a place turns upload off in the same request ([planOf]). `up.forget=1` reaches this class
- * only after the controller's confirmation. A secret reaches it only on Save, from the card's memory, and is never
- * kept in [state].
+ * The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to
+ * that place. Two rules here hold it for every path. [begin] is the only way to turn upload on, test or retry, and
+ * asks for the target it just read. A commit that names such a place waits for a test on the board to end
+ * ([testInTheWay]) and turns upload off in the same request ([planOf]). A commit of another phone can still land
+ * between the last read and the request, so a turn on is checked once more after it ([unagreed]).
+ *
+ * `up.forget=1` reaches this class only after the controller's confirmation. A secret reaches it only on Save, from
+ * the card's memory, and is never kept in [state].
  */
 internal class DeviceUploadController(
     private val scope: CoroutineScope,
@@ -77,7 +80,19 @@ internal class DeviceUploadController(
     /** The board answered page 8 on this link, so it has the upload pages. */
     private var showedPages = false
 
-    /** A new link, or none. Nothing read from the last one is kept. */
+    /** A turn on whose read back has not shown yet that the board uploads to [target], on the sensor [of]. */
+    private class Unchecked(val of: String?, val target: UploadTarget)
+
+    /**
+     * Set as `up.on=1` leaves, until the target read back is the one agreed to or upload is off. It outlives a link,
+     * so one that drops in between is settled by the first read of the next ([refresh]). In memory only.
+     */
+    private var unchecked: Unchecked? = null
+
+    /** The sensor of this link, for [Unchecked]. */
+    private fun sensor(): String? = ui().snapshot.let { it.info?.thing ?: it.address }
+
+    /** A new link, or none. Nothing read from the last one is kept, but for [unchecked]. */
     fun reset() {
         generation++
         showedPages = false
@@ -136,15 +151,34 @@ internal class DeviceUploadController(
         val gen = generation
         _state.value = s.copy(working = true, result = null)
         try {
-            val target = source.readWhenFree { source.readUploadTarget() }
+            var target = source.readWhenFree { source.readUploadTarget() }
             if (target == null) {
                 check(!showedPages) { "the upload pages are gone" }
                 update(gen) { DeviceUploadState(supported = false) }
                 return false
             }
             if (gen == generation) showedPages = true
+            var settled: DeviceUploadResult? = null
+            if (target.on == false && gen == generation) unchecked = null
+            if (unagreed(target)) {
+                val off = turnOffSurely(gen)
+                settled = if (off) DeviceUploadResult.OFF_AGAIN else DeviceUploadResult.MAY_BE_ON
+                if (off) target = target.copy(on = false)
+            }
             val status = source.readWhenFree { source.readUploadStatus() }
-            update(gen) { it.copy(supported = true, working = false, stale = false, stored = target, status = status, ownerProvider = ownerProvider(), thing = thing(), nowEpochS = nowEpochS()) }
+            update(gen) {
+                it.copy(
+                    supported = true,
+                    working = false,
+                    stale = settled == DeviceUploadResult.MAY_BE_ON,
+                    stored = target,
+                    status = status,
+                    ownerProvider = ownerProvider(),
+                    thing = thing(),
+                    nowEpochS = nowEpochS(),
+                    result = settled,
+                )
+            }
             return uploadIsOff(target, status)
         } catch (_: Exception) {
             // A read that timed out by itself ends here too. Only a cancel of this job goes on.
@@ -220,8 +254,9 @@ internal class DeviceUploadController(
      * the stored target stays as it was. A request with no answer that page 8 and one resend do not
      * settle (see [send]), or a failed read after the commit, leaves the outcome unknown,
      * [DeviceUploadResult.NOT_CONFIRMED], and a failed read marks the card [DeviceUploadState.stale].
-     * True when the plan left for the board, so the card drops the typed keys, false when the phone
-     * stopped it and they stay for the owner to fix the field.
+     * A save at a place of Walkthru.Earth first waits for a test on the board to end ([testInTheWay]).
+     * True when the phone found nothing to fix in the form. The card drops the typed keys once the plan leaves
+     * ([DeviceUploadState.plansSent]), and keeps them while the phone stops it.
      */
     fun save(secrets: UploadSecrets): Boolean {
         val s = _state.value
@@ -247,8 +282,15 @@ internal class DeviceUploadController(
             _state.value = s.copy(result = if (link.overBle) DeviceUploadResult.NEEDS_PAIRING else DeviceUploadResult.NEEDS_BLUETOOTH)
             return false
         }
-        _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now, plansSent = s.plansSent + 1)
+        _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now)
         launchOnLink { gen ->
+            if (UploadPreset.atWalkthru(sent)) {
+                val status = freshStatus()
+                val stop = testInTheWay(status)
+                update(gen) { it.copy(status = it.status.readBack(status), working = stop == null, result = stop) }
+                if (stop != null) return@launchOnLink
+            }
+            update(gen) { it.copy(plansSent = it.plansSent + 1) }
             var byGen = false
             val unanswered = try {
                 byGen = send(plan, gen)
@@ -278,6 +320,8 @@ internal class DeviceUploadController(
             // as another link may have committed while the board held no draft of this phone.
             val confirmed = !unanswered && target != null && target.complete == true && target.kind == base.kind &&
                 (base.kind != UploadKind.S3 || target.flavor == base.flavor) && (!byGen || target.holds(sent))
+            // The owner chose this target after the one agreed to before.
+            if (confirmed && gen == generation) unchecked = null
             val status = readStatusQuietly()
             update(gen) {
                 it.copy(
@@ -297,6 +341,21 @@ internal class DeviceUploadController(
             }
         }
         return true
+    }
+
+    /**
+     * Why a commit that names a place of Walkthru.Earth has to wait, null when it need not. The board starts a test
+     * that waits for a running upload at the target it holds then, so a commit now would move the test there with
+     * no yes. A state the app does not know counts as not known. [status] is page 11 read just now.
+     */
+    private fun testInTheWay(status: UploadStatus?): DeviceUploadResult? {
+        if (status == null) return DeviceUploadResult.TEST_UNKNOWN
+        val test = status.test ?: return null
+        return when (test.state) {
+            UploadTestState.IDLE, UploadTestState.DONE -> null
+            UploadTestState.RUNNING -> DeviceUploadResult.TEST_WAITS
+            null -> DeviceUploadResult.TEST_UNKNOWN
+        }
     }
 
     /**
@@ -400,14 +459,17 @@ internal class DeviceUploadController(
      * Commits `up.create_only=off` on the stored target, keys kept, after a test found the store
      * refuses the create only header. Reaches the board over any link, as it holds no secret. Never for the
      * gateway of Walkthru.Earth, which takes no data file without that header. It commits every value again, so
-     * it reads the target first and sends nothing when that is not the one on the card.
+     * it reads the target first and sends nothing when that is not the one on the card, or holds a value the app
+     * could not read.
      */
     fun turnOffCreateOnly() {
         val stored = _state.value.stored?.takeIf { !UploadPreset.atGateway(it) } ?: return
         val draft = UploadDraft.of(stored)?.copy(createOnly = CreateOnly.OFF) ?: return
         val plan = planOf(draft, stored, ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return
         run(DeviceUploadResult.SAVED, clearTest = true) { gen ->
-            if (freshTarget()?.sameAs(stored) != true) throw TargetUnsureException()
+            val target = freshTarget()
+            if (target?.sameAs(stored) != true || !target.placeKnown) throw TargetUnsureException()
+            update(gen) { it.copy(stored = target) }
             // A commit counted from `gen` alone is this one's only when the target holds what it sent.
             if (send(plan, gen) && readTargetQuietly()?.holds(draft) != true) throw UnansweredException(IllegalStateException("gen only"))
         }
@@ -443,7 +505,7 @@ internal class DeviceUploadController(
                 return@launchOnLink
             }
             when (start) {
-                UploadStart.ON -> run(DeviceUploadResult.TURNED_ON, ownRead = true) { writeAt(target, UploadRequests.on(true)) }
+                UploadStart.ON -> run(DeviceUploadResult.TURNED_ON, ownRead = true, agreed = target) { writeAt(target, UploadRequests.on(true)) }
                 UploadStart.RETRY -> run(DeviceUploadResult.RETRYING, ownRead = true) { writeAt(target, UploadRequests.action(UploadAction.RETRY)) }
                 UploadStart.TEST -> test(target)
             }
@@ -453,10 +515,10 @@ internal class DeviceUploadController(
     /**
      * Sends [patch] only while the board still counts the commit [target] was read with, on the link that carries
      * it. A commit since then, or one that landed between two pages of that read, moves `gen`. A place of
-     * Walkthru.Earth gets nothing either while the board does not say its count.
+     * Walkthru.Earth gets nothing either while the board does not say its count. A lost answer is asked for once more.
      */
     private suspend fun writeAt(target: UploadTarget, patch: ConfigPatch) = source.onUploadLink(bluetoothOnly = false) { link ->
-        val count = genQuietly(link)
+        val count = genQuietly(link) ?: genQuietly(link)
         if (count != target.gen || (count == null && UploadPreset.atWalkthru(target))) throw TargetUnsureException()
         answered { link.write(patch) }
     }
@@ -479,12 +541,38 @@ internal class DeviceUploadController(
         }
     }
 
-    /** `up.on=0`. It needs no question and no read. */
-    fun turnOff() = run(DeviceUploadResult.TURNED_OFF) { writeOne(UploadRequests.on(false)) }
+    /** `up.on=0`. It needs no question and no read, goes out while a test runs too, and a failed one is sent again. */
+    fun turnOff() = run(DeviceUploadResult.TURNED_OFF, duringTest = true) {
+        source.readWhenFree { writeOne(UploadRequests.on(false)) }
+        unchecked = null
+    }
+
+    /** Whether upload was turned on for this sensor and [target], as read just now, is not the one agreed to. */
+    private fun unagreed(target: UploadTarget?): Boolean {
+        val open = unchecked?.takeIf { it.of == sensor() } ?: return false
+        if (target?.sameAs(open.target) != true) return true
+        unchecked = null
+        return false
+    }
+
+    /** `up.on=0`, sent again as [readWhenFree] does. False when the board took none, and then [unchecked] stays. */
+    private suspend fun turnOffSurely(gen: Int): Boolean = try {
+        source.readWhenFree {
+            check(gen == generation) { "a new link" }
+            writeOne(UploadRequests.on(false))
+        }
+        unchecked = null
+        true
+    } catch (_: Exception) {
+        // A request that timed out by itself ends here too. Only a cancel of this job goes on.
+        currentCoroutineContext().ensureActive()
+        false
+    }
 
     /** `up.forget=1`, after its dialog. No draft of this phone is open then, as each plan ends its own. */
     fun forget() = run(DeviceUploadResult.FORGOTTEN, closeForm = true, clearTest = true) {
         writeOne(UploadRequests.action(UploadAction.FORGET))
+        unchecked = null
     }
 
     /**
@@ -530,14 +618,29 @@ internal class DeviceUploadController(
      * read back marks the card [DeviceUploadState.stale], so it never shows the old target as the
      * board's state. A request with no answer ends [DeviceUploadResult.NOT_CONFIRMED] with the same
      * read back. [clearTest] drops a test that belonged to the target before the action.
+     *
+     * [agreed] is the target of a turn on. Another commit can land between its last read and the request, and the
+     * board cannot refuse that. So when the target read back is another one, or cannot be read, upload is turned off
+     * again ([DeviceUploadResult.OFF_AGAIN]). When that fails too the card says so ([DeviceUploadResult.MAY_BE_ON]),
+     * keeps its switch usable, and the next good read tries again ([refresh]).
      */
-    private fun run(done: DeviceUploadResult, closeForm: Boolean = false, clearTest: Boolean = false, ownRead: Boolean = false, block: suspend (gen: Int) -> Unit) {
+    private fun run(
+        done: DeviceUploadResult,
+        closeForm: Boolean = false,
+        clearTest: Boolean = false,
+        ownRead: Boolean = false,
+        duringTest: Boolean = false,
+        agreed: UploadTarget? = null,
+        block: suspend (gen: Int) -> Unit,
+    ) {
         val s = _state.value
-        if (s.working || s.testing || !mayEdit(ownRead)) {
+        if (s.working || (s.testing && !duringTest) || !mayEdit(ownRead)) {
             notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return
         }
         _state.value = s.copy(working = true, result = null, rejected = null)
+        val uncheckedBefore = unchecked
+        if (agreed != null) unchecked = Unchecked(sensor(), agreed)
         launchOnLink { gen ->
             val result = try {
                 block(gen)
@@ -547,22 +650,42 @@ internal class DeviceUploadController(
             } catch (_: UnansweredException) {
                 DeviceUploadResult.NOT_CONFIRMED
             } catch (e: Exception) {
+                // The board refused it, or nothing left.
+                if (agreed != null && gen == generation) unchecked = uncheckedBefore
                 val (result, field) = failure(e)
                 val reread = readAfter(result)
                 update(gen) { it.copy(working = false, result = result, rejected = field, stale = it.stale || e is TargetUnsureException || (reread != null && reread.first == null), stored = reread?.first ?: it.stored, status = if (reread == null) it.status else it.status.readBack(reread.second)) }
                 return@launchOnLink
             }
-            val target = readTargetQuietly()
+            // The next link settles what this one left open.
+            if (gen != generation) return@launchOnLink
+            var target = if (agreed == null) readTargetQuietly() else freshTarget()
+            var ended = result
+            if (agreed != null && unagreed(target)) {
+                ended = if (turnOffSurely(gen)) DeviceUploadResult.OFF_AGAIN else DeviceUploadResult.MAY_BE_ON
+                target = target?.copy(on = ended == DeviceUploadResult.MAY_BE_ON)
+            }
             val status = readStatusQuietly()
+            // What the board last took, for a card that could not read it back.
+            val on = when (ended) {
+                DeviceUploadResult.OFF_AGAIN, DeviceUploadResult.TURNED_OFF -> false
+                DeviceUploadResult.MAY_BE_ON -> true
+                else -> null
+            }
             update(gen) {
+                val turnedOff = ended == DeviceUploadResult.SAVED && it.stored?.on == true && target?.on == false
                 it.copy(
+                    supported = it.supported ?: true.takeIf { target != null },
+                    ownerProvider = it.ownerProvider ?: ownerProvider(),
+                    thing = it.thing ?: thing(),
+                    nowEpochS = it.nowEpochS ?: nowEpochS(),
                     working = false,
-                    stale = target == null,
-                    stored = target ?: it.stored,
-                    status = it.status.readBack(status),
+                    stale = target == null || ended == DeviceUploadResult.MAY_BE_ON,
+                    stored = target ?: it.stored?.copy(on = on ?: it.stored.on),
+                    status = it.status.readBack(status)?.let { read -> if (status == null && on == false) read.copy(state = null) else read },
                     form = if (closeForm && result == done) null else it.form,
                     test = if (clearTest) null else it.test,
-                    result = result,
+                    result = if (turnedOff) DeviceUploadResult.SAVED_OFF else ended,
                 )
             }
         }

@@ -316,6 +316,8 @@
     <string name="upload_overwrite_denied_note">المجموعة مش ممكن تتحدّث. المفتاح محتاج صلاحية الكتابة فوق الملفات.</string>
     <string name="upload_test_running">اختبار الرفع شغّال</string>
     <string name="upload_test_hosted_confirm">الحساس هيكتب ملفين صغيرين في المكان اللي عند Walkthru.Earth. فيهم معرّف Thing وإصدار برنامجه والوقت. الملفين متاحين للكل برخصة CC BY 4.0، والحساس عمره ما بيمسحهم.</string>
+    <string name="upload_unknown_place">التطبيق مش قادر يعرف الحساس ده بيبعت ملفاته فين. ممكن يكون مكان عند Walkthru.Earth. كل اللي هناك متاح للكل برخصة CC BY 4.0، وأي حد ممكن ينسخه وينشره ويستخدمه.</string>
+    <string name="upload_test_unknown_confirm">الحساس هيكتب هناك ملفين صغيرين. فيهم معرّف Thing وإصدار برنامجه والوقت، والحساس عمره ما بيمسحهم.</string>
     <string name="upload_test_hosted_button">بدء الاختبار</string>
     <string name="upload_test_ok">الاختبار نجح</string>
     <string name="upload_test_failed">الاختبار ما نجحش</string>
@@ -359,7 +361,7 @@
     <string name="upload_err_hosted_item">Walkthru.Earth ما قبلتش ملف على إنه من الحساس ده</string>
     <string name="upload_err_hosted_collection">Walkthru.Earth ما قبلتش الملخص على إنه بتاع الحساس ده</string>
     <string name="upload_err_hosted_key">Walkthru.Earth ما تعرفش المفتاح ده، أو لغته</string>
-    <string name="upload_err_hosted_secret">مفتاح الوصول السري مش مناسب. المطلوب أحدث واحد من Walkthru.Earth.</string>
+    <string name="upload_err_hosted_secret">مفتاح الوصول السري مش صح. المطلوب أحدث واحد من Walkthru.Earth.</string>
     <string name="upload_err_hosted_date">ساعة الحساس غلط. Walkthru.Earth مش بتاخد ملفات بتاريخ في المستقبل.</string>
     <string name="upload_err_http_refused">HTTP العادي اترفض</string>
     <string name="upload_err_skew">ساعة الحساس مش مظبوطة</string>
@@ -377,6 +379,11 @@
     <string name="upload_err_clock">الحساس لسه ما يعرفش الوقت</string>
     <string name="upload_result_saved">التخزين اتحفظ. الأفضل اختبار قبل تشغيل الرفع.</string>
     <string name="upload_result_saved_off">التخزين اتحفظ. الرفع واقف دلوقتي. الأفضل اختبار، وبعده تشغيل الرفع تاني.</string>
+    <string name="upload_result_test_waits">مفيش حاجة اتحفظت. فيه اختبار لسه شغّال على الحساس وممكن يكتب ملفاته في المكان الجديد. الحفظ ممكن لما الاختبار يخلص.</string>
+    <string name="upload_result_test_unknown">مفيش حاجة اتحفظت. التطبيق ما عرفش يتأكد إذا كان فيه اختبار لسه شغّال على الحساس. ممكن محاولة تانية.</string>
+    <string name="upload_result_off_again">التطبيق ما عرفش يتأكد إن الملفات بتروح للتخزين اللي اتوافق عليه، فوقّف الرفع تاني. التخزين محتاج مراجعة قبل تشغيل الرفع.</string>
+    <string name="upload_result_may_be_on">الرفع ممكن يكون شغّال، والتطبيق ما عرفش يتأكد الملفات بتروح فين. وما قدرش يوقّف الرفع كمان. الرفع محتاج يتوقف من هنا.</string>
+    <string name="upload_turn_off">إيقاف الرفع</string>
     <string name="upload_result_not_confirmed">الحساس ما أكدش التخزين. محتاج تحديث ومراجعة.</string>
     <string name="upload_result_failed">الإرسال للحساس ما نجحش. التخزين اللي كان عليه لسه موجود.</string>
     <string name="upload_stale">التطبيق ما عرفش يتأكد من اللي على الحساس دلوقتي. التحديث هيبيّنه.</string>

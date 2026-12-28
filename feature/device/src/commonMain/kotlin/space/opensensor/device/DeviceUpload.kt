@@ -207,9 +207,21 @@ data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val 
 
 /**
  * Whether [start] at [target] waits for a yes. A turn on always does, for the license. At a place of
- * Walkthru.Earth a test and a retry do too, as the board keeps no word on what its owner agreed to.
+ * Walkthru.Earth, or one that could be, a test and a retry do too, as the board keeps no word on what its owner
+ * agreed to.
  */
-internal fun asksFirst(start: UploadStart, target: UploadTarget): Boolean = start == UploadStart.ON || UploadPreset.atWalkthru(target)
+internal fun asksFirst(start: UploadStart, target: UploadTarget): Boolean = start == UploadStart.ON || UploadPreset.atWalkthru(target) || !target.placeKnown
+
+/**
+ * Whether the app could read every value that tells whose place this is ([UploadPreset.atWalkthru]). False for a
+ * kind it does not know. An older board has no `public_endpoint`, and the gateway takes none of those.
+ */
+internal val UploadTarget.placeKnown: Boolean get() = hostName != null && hostUrl != null && when (kind) {
+    UploadKind.S3 -> s3?.flavor != null && (s3?.flavor != S3Flavor.GENERIC || (endpoint != null && s3?.bucket != null))
+    UploadKind.SOURCE_COOP -> sourceCoop?.account != null
+    UploadKind.AZURE_SAS -> true
+    null -> false
+}
 
 /** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
 internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)
@@ -277,6 +289,12 @@ enum class DeviceUploadResult {
 
     /** Saved, and the same commit turned a running upload off, as the place needs a yes of its own. */
     SAVED_OFF,
+
+    /** Nothing was sent. A test on the board waits or runs, and would write its files at the new place. */
+    TEST_WAITS,
+
+    /** Nothing was sent, as page 11 did not say whether a test waits. */
+    TEST_UNKNOWN,
     NOT_CONFIRMED,
     FAILED,
     READ_FAILED,
@@ -299,6 +317,12 @@ enum class DeviceUploadResult {
      */
     KEYS_NEEDED,
     TURNED_ON,
+
+    /** Turned on, but the target read back is not the one agreed to, or could not be read. So it is off again. */
+    OFF_AGAIN,
+
+    /** As [OFF_AGAIN], but the board did not take the turn off either. */
+    MAY_BE_ON,
     TURNED_OFF,
     FORGOTTEN,
     RETRYING,
@@ -328,7 +352,7 @@ data class DeviceUploadState(
     val nowEpochS: Long? = null,
     /**
      * A refresh failed, or the read back after an action did, so [stored] may not be the board's state.
-     * The card asks for a refresh and keeps the switch off limits until one succeeds.
+     * The card asks for a refresh and starts nothing until one succeeds. The switch still turns upload off.
      */
     val stale: Boolean = false,
     /**
@@ -346,6 +370,12 @@ data class DeviceUploadState(
     val mayBeOn: Boolean get() = supported != false && (stale || !uploadIsOff(stored, status))
 
     /**
+     * What the switch shows, on also when nobody knows, so a tap always can turn upload off. Page 11 counts only
+     * while the card is [stale], as it follows a turn off a moment later than page 8.
+     */
+    val switchOn: Boolean get() = stored != null && (stored.on != false || (stale && status?.state != null && status.state != UploadState.OFF))
+
+    /**
      * The board holds an S3 target without its keys. A commit from LAN, serial or a link that may not
      * carry keys that changes a generic endpoint erases them (firmware #284), and page 8 then reads
      * `complete` 0 with `key_id_set` and `secret_set` 0 until the keys come over paired Bluetooth.
@@ -358,7 +388,7 @@ data class DeviceUploadState(
     val showsKeysDroppedWarning: Boolean get() = keysDropped && result != DeviceUploadResult.KEYS_NEEDED
 
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
-    val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)
+    val shown: Boolean get() = supported == true || (supported == null && result != null)
 
     /**
      * [stored] as the form's checks read it. A key of [UploadPreset.HOSTED] opens the folder of one Thing only,

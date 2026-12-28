@@ -659,7 +659,9 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 - **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a
   summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of
   Walkthru.Earth also says that the files are public, who hosts them, that indoor readings can show when people are home and that files made while Moving are not taken. Turning it off is sent
-  as it is. The switch needs a stored target.
+  as it is, needs no read and also works while a test runs. The switch shows on while the sensor did not say, so a tap turns
+  upload off. After a turn on the target is read back, and when it is not the one agreed to upload goes off again and the card
+  says so. Turning on needs a stored target.
 - **Upload without a summary?** names what is missing, and says so when the value is missing or unknown. Its main
   action opens the missing owner detail, or the storage form when the fix is there. *Upload anyway* goes on to the
   consent, so the owner is never blocked. Upload that is already on is never turned off. The card shows the same
@@ -672,7 +674,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   while the sensor is not set to Fixed (`HostedRefusal`). A stored
   target reads as this preset only when it holds exactly these values, never overwrite, the CA and the page of the owner
   aside. Every save at a place of Walkthru.Earth turns upload off, also a change of values there, so the owner
-  confirms the public place before files go there. The card then says that upload is off (`SAVED_OFF`). A change to Moving asks first, on or off, and says that uploads there
+  confirms the public place before files go there. The card then says that upload is off (`SAVED_OFF`). While a test runs or waits on the sensor such a save sends nothing, keeps the typed key and says why. A change to Moving asks first, on or off, and says that uploads there
   stop (`DeviceConfigDialog.MovingWhileHosted`). While the sensor is set to Moving the card says so.
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
@@ -685,13 +687,14 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   other S3. Plain HTTP on the local network and the CA certificate are Developer only, for other S3 too. A problem in
   a hidden field still blocks Save and is named.
 - **Test upload** reads page 11 every 2 seconds for up to 150 seconds, then shows the result of each step. At a
-  place of Walkthru.Earth it asks first, as its two files are public. It offers
+  place of Walkthru.Earth it asks first, as its two files are public, and also when the app cannot tell whose place it is. It offers
   *Turn off never overwrite* when the store refuses the header, but not at the gateway of Walkthru.Earth, which needs it.
 - **Answers of the gateway.** `MovingThing`, `LicenseNotAllowed`, `PublicEndpointWrong`, `InvalidItem`, `InvalidCollection`,
   `InvalidAccessKeyId`, `SignatureDoesNotMatch` and `DateInFuture` have words of their own (`errorText`), only when the stored target is that gateway.
 - *Try again now* shows only when the uploader stopped. At a place of Walkthru.Earth it asks for the consent first, as it
   sends the files that wait. *Forget storage* asks first.
-- **After a failed read** the switch, *Test upload* and *Try again now* are off until a read works. Each of them also reads
+- **After a failed read** *Test upload*, *Try again now* and turning upload on wait until a read works. Turning it off never
+  waits, and when the first read of a link failed the card has *Turn upload off* for it. Every start also reads
   the target again on the tap ([the rule](devices-and-discovery.md#cloud-upload-from-the-board)).
 - **What the sensor will publish** is read only and shows while the form is closed. It lists the facts of the Thing
   Collection the board will write from the saved site and target, with *Show the summary file* and *Copy the summary

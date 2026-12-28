@@ -51,10 +51,17 @@ import space.opensensor.data.protocol.UploadTestResult
 import space.opensensor.data.protocol.UploadTestState
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.device.resources.Res
+import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
 import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
 import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_retry
+import space.opensensor.device.resources.upload_test
+import space.opensensor.device.resources.upload_test_hosted_button
+import space.opensensor.device.resources.upload_test_hosted_confirm
+import space.opensensor.device.resources.upload_test_unknown_confirm
+import space.opensensor.device.resources.upload_unknown_place
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
 import kotlin.io.encoding.Base64
@@ -176,11 +183,21 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
     /** Page 8 `gen` reads after this many more fail, null never. */
     var genReadsBeforeFailure: Int? = null
 
+    /** The next page 8 `gen` reads that fail, then it answers again. */
+    var genFailures = 0
+
     /** Statuses page 11 answers in turn after a test starts, the last one repeats. */
     var testStatuses: List<UploadStatus> = emptyList()
     private var statusReads = 0
 
+    /** The board refuses each request that turns upload off while set. */
+    var offFails = false
+
+    /** The snapshot still says busy after the next target reads, as on a phone right after a read of its own. */
+    var busyAfterRead = false
+
     override suspend fun readUploadTarget(): UploadTarget? {
+        if (busyAfterRead) snapshot.value = snapshot.value.copy(busy = true)
         if (targetSilent) kotlinx.coroutines.awaitCancellation()
         targetError?.let { throw it }
         readsBeforeFailure?.let { left ->
@@ -216,6 +233,10 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
             if (left <= 0) throw IllegalStateException("no answer")
             genReadsBeforeFailure = left - 1
         }
+        if (genFailures > 0) {
+            genFailures--
+            throw IllegalStateException("no answer")
+        }
         genReads += kind
         return target?.gen
     }
@@ -225,6 +246,7 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         gate?.await()
         if (kind !in open) throw IllegalStateException("closed")
         val lines = patch.encode().lines().filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        if (offFails && lines[ConfigFields.UP_ON] == "0") throw IllegalStateException("no answer")
         failOn?.let { (key, e) ->
             if (key in lines) {
                 failOn = null
@@ -725,6 +747,8 @@ class DeviceUploadControllerTest {
         s3 = S3Target(flavor = S3Flavor.GENERIC, region = "eu-central-1", bucket = "things", style = S3Style.PATH, httpLan = false, keyIdSet = keys, secretSet = keys),
         endpoint = "https://s3.eu-central-1.wasabisys.com",
         prefix = "dev",
+        hostName = "",
+        hostUrl = "",
     )
 
     @Test
@@ -1067,7 +1091,7 @@ class DeviceUploadControllerTest {
     }
 
     @Test
-    fun aFailedReadAfterTurningOnMarksTheCardStale() = runTest {
+    fun aFailedReadAfterTurningOnTurnsUploadOffAgain() = runTest {
         val source = UploadSource()
         val c = controller(source)
         c.awsForm()
@@ -1076,10 +1100,12 @@ class DeviceUploadControllerTest {
         source.readsBeforeFailure = 2
         c.setUploadOn(true)
         c.confirm()
+        advanceTimeBy(60_000)
         val upload = c.state.value.upload
-        assertEquals(DeviceUploadResult.TURNED_ON, upload.result)
+        assertEquals(DeviceUploadResult.OFF_AGAIN, upload.result)
         assertTrue(upload.stale)
         assertEquals(false, upload.stored?.on)
+        assertEquals(false, source.target?.on)
     }
 
     @Test
@@ -1871,9 +1897,11 @@ class DeviceUploadControllerTest {
             assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result, "$fails")
         }
         val source = hostedSource().apply { target = ownStore.copy(on = true, hostName = "Walkthru.Earth", hostUrl = "https://walkthru.earth", sourceUrl = "https://example.org") }
-        controller(source).turnOffUploadCreateOnly()
+        val c = controller(source)
+        c.turnOffUploadCreateOnly()
         assertEquals(CreateOnly.OFF, source.target?.createOnly)
         assertEquals(false, source.target?.on)
+        assertEquals(DeviceUploadResult.SAVED_OFF, c.state.value.upload.result)
     }
 
     /** The choice of the words the owner says yes to. */
@@ -1885,6 +1913,319 @@ class DeviceUploadControllerTest {
         assertEquals(refused, consentText(hostedTarget.copy(endpoint = "https://gateway.example.org", hostName = "", hostUrl = "")))
         assertEquals(Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving, consentText(product))
         assertEquals(Res.string.upload_on_consent to null, consentText(ownStore))
+    }
+
+    /** Title, words and button of each question, and what comes before the words when the place is not known. */
+    @Test
+    fun eachStartAsksWithTheWordsOfItsPlace() {
+        fun words(start: UploadStart, target: UploadTarget) = consentWords(DeviceConfigDialog.UploadConsent(start, target))
+        val unknown = hostedTarget.copy(hostName = null)
+        assertEquals(ConsentWords(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button), words(UploadStart.TEST, hostedTarget))
+        assertEquals(
+            ConsentWords(Res.string.upload_test, Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = Res.string.upload_unknown_place),
+            words(UploadStart.TEST, ownStore.copy(hostName = null)),
+        )
+        assertEquals(Res.string.upload_test_hosted_confirm, words(UploadStart.TEST, unknown).body, "its endpoint still tells")
+        for ((start, title) in listOf(UploadStart.ON to Res.string.upload_on_button, UploadStart.RETRY to Res.string.upload_retry)) {
+            assertEquals(ConsentWords(title, Res.string.upload_on_consent_hosted, Res.string.upload_on_button, moving = Res.string.upload_on_consent_moving_refused), words(start, hostedTarget))
+            assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button), words(start, ownStore))
+            assertEquals(ConsentWords(title, Res.string.upload_on_consent, Res.string.upload_on_button, before = Res.string.upload_unknown_place), words(start, ownStore.copy(endpoint = null)))
+        }
+    }
+
+    /** The board starts a waiting test at the target it holds then, so a save there would move the test. */
+    @Test
+    fun aSaveToWalkthruEarthWaitsForATestOnTheBoard() = runTest {
+        val running = UploadStatus(state = UploadState.UPLOADING, test = UploadTest(state = UploadTestState.RUNNING))
+        val cases = listOf(running to DeviceUploadResult.TEST_WAITS, running.copy(test = UploadTest()) to DeviceUploadResult.TEST_UNKNOWN, null to DeviceUploadResult.TEST_UNKNOWN)
+        for ((page11, result) in cases) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.openUploadForm()
+            c.chooseUploadPreset(UploadPreset.HOSTED)
+            // It started after the last read of the card.
+            if (page11 == null) source.statusFails = true else source.status = page11
+            c.saveUpload(hostedSecret)
+            advanceTimeBy(60_000)
+            val upload = c.state.value.upload
+            assertTrue(source.sent.isEmpty(), "$result")
+            assertEquals(result, upload.result)
+            assertEquals(UploadPreset.HOSTED, upload.form?.preset)
+            assertEquals(0, upload.plansSent, "the card keeps the typed secret")
+            assertFalse(upload.working)
+
+            source.statusFails = false
+            source.status = UploadStatus(state = UploadState.OFF, test = UploadTest(state = UploadTestState.DONE))
+            c.saveUpload(hostedSecret)
+            assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+            assertEquals(1, c.state.value.upload.plansSent)
+        }
+        val own = hostedSource().apply { target = ownStore }
+        val c = controller(own)
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "prod")
+        own.status = running
+        c.saveUpload(UploadSecrets.NONE)
+        assertEquals("prod", own.target?.prefix, "the owner's own storage needs no wait")
+    }
+
+    /** A value the app cannot read, or a kind of a later firmware, could be a place of Walkthru.Earth. */
+    @Test
+    fun aPlaceTheAppCannotRecogniseAsksFirst() = runTest {
+        val s3 = checkNotNull(ownStore.s3)
+        val coop = UploadTarget(kind = UploadKind.SOURCE_COOP, complete = true, gen = 1, sourceCoop = SourceCoopTarget(product = "x"), hostName = "", hostUrl = "")
+        val unknown = listOf(
+            ownStore.copy(endpoint = null),
+            ownStore.copy(hostName = null),
+            ownStore.copy(hostUrl = null),
+            ownStore.copy(s3 = s3.copy(bucket = null)),
+            ownStore.copy(s3 = s3.copy(flavor = null)),
+            coop,
+            ownStore.copy(kind = null, kindText = "later", s3 = null),
+        )
+        for (target in unknown) {
+            for (start in listOf(UploadStart.TEST, UploadStart.RETRY)) {
+                val source = hostedSource().apply { this.target = target }
+                val c = controller(source)
+                c.start(start)
+                assertTrue(source.sent.isEmpty(), "$start $target")
+                assertEquals(consent(start, source), c.dialog.value, "$start")
+                c.confirm()
+                assertEquals(1, source.sent.size, "$start $target")
+            }
+            val source = hostedSource().apply { this.target = target }
+            controller(source).turnOffUploadCreateOnly()
+            assertTrue(source.sent.isEmpty(), "a commit would write what the app cannot read")
+        }
+        val known = listOf(
+            ownStore.copy(publicEndpoint = null),
+            ownStore.copy(endpoint = null, s3 = s3.copy(flavor = S3Flavor.AWS)),
+            coop.copy(sourceCoop = SourceCoopTarget(account = "example")),
+        )
+        for (target in known) {
+            val source = hostedSource().apply { this.target = target }
+            val c = controller(source)
+            c.testUpload()
+            assertNull(c.dialog.value, "$target")
+            assertEquals(1, source.sent.size, "$target")
+        }
+    }
+
+    @Test
+    fun aKindTheAppDoesNotKnowIsAnotherTargetWhenItsNameChanges() {
+        val later = UploadTarget(kindText = "later")
+        assertTrue(later.sameAs(later.copy(gen = 9)))
+        assertFalse(later.sameAs(later.copy(kindText = "other")))
+    }
+
+    @Test
+    fun aTargetThatIsNotCompleteStartsNothing() = runTest {
+        for (start in UploadStart.entries) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            source.target = ownStore.copy(complete = false)
+            c.start(start)
+            assertNull(c.dialog.value, "$start")
+            assertTrue(source.sent.isEmpty(), "$start")
+        }
+    }
+
+    /** On a poor link the answer for the count is lost once, and the second read has it. */
+    @Test
+    fun oneLostAnswerForTheCountDoesNotEndAStart() = runTest {
+        for (start in UploadStart.entries) {
+            val source = hostedSource().apply { target = hostedTarget }
+            val c = controller(source)
+            c.start(start)
+            source.genFailures = 1
+            c.confirm()
+            assertEquals(1, source.sent.size, "$start")
+        }
+    }
+
+    /** A board that does not say its count gets nothing for a place of Walkthru.Earth. */
+    @Test
+    fun aHostedPlaceWithoutACountGetsNothing() = runTest {
+        for (start in UploadStart.entries) {
+            val source = hostedSource().apply { target = hostedTarget.copy(gen = null) }
+            val c = controller(source)
+            c.start(start)
+            c.confirm()
+            assertTrue(source.sent.isEmpty(), "$start")
+            assertEquals(DeviceUploadResult.READ_FAILED, c.state.value.upload.result, "$start")
+        }
+    }
+
+    /** The phone still marks the link busy right after the app's own read. */
+    @Test
+    fun theBusySignOfTheOwnReadDoesNotStopAStart() = runTest {
+        for (start in UploadStart.entries) {
+            val source = hostedSource().apply { target = hostedTarget }
+            val c = controller(source)
+            c.start(start)
+            source.busyAfterRead = true
+            c.confirm()
+            assertEquals(1, source.sent.size, "$start")
+        }
+    }
+
+    /** Lets another phone move the sensor to [hostedTarget] after the last count, just before `up.on=1` arrives. */
+    private fun UploadSource.moveBeforeTheTurnOn() {
+        var picks = 0
+        afterPick = { if (++picks == 3) target = hostedTarget.copy(gen = 2) }
+    }
+
+    /** The gap the protocol leaves. The read back finds it. */
+    @Test
+    fun aTurnOnThatReachedAnotherTargetIsTurnedOffAgain() = runTest {
+        for (lost in listOf(false, true)) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.setUploadOn(true)
+            source.moveBeforeTheTurnOn()
+            if (lost) source.silentOn = ConfigFields.UP_ON
+            c.confirm()
+            advanceTimeBy(60_000)
+            val upload = c.state.value.upload
+            assertEquals(listOf("1", "0"), source.sent.map { it[ConfigFields.UP_ON] }, "$lost")
+            assertEquals(false, source.target?.on, "$lost")
+            assertEquals(DeviceUploadResult.OFF_AGAIN, upload.result, "$lost")
+            assertEquals(source.target, upload.stored, "$lost")
+            assertFalse(upload.stale || upload.working, "$lost")
+        }
+    }
+
+    /** The turn off fails as well. The card says so, its switch still turns off, and the next read tries again. */
+    @Test
+    fun aTurnOffThatFailsIsSaidAndTriedAgainWithTheNextRead() = runTest {
+        for (tap in listOf(false, true)) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.setUploadOn(true)
+            source.moveBeforeTheTurnOn()
+            source.offFails = true
+            c.confirm()
+            advanceTimeBy(60_000)
+            var upload = c.state.value.upload
+            assertEquals(true, source.target?.on)
+            assertEquals(DeviceUploadResult.MAY_BE_ON, upload.result)
+            assertTrue(upload.stale && upload.switchOn)
+            assertFalse(upload.working)
+
+            c.retryUploadRead()
+            advanceTimeBy(60_000)
+            assertEquals(DeviceUploadResult.MAY_BE_ON, c.state.value.upload.result, "still not off")
+
+            source.offFails = false
+            if (tap) c.setUploadOn(false) else c.retryUploadRead()
+            upload = c.state.value.upload
+            assertEquals(false, source.target?.on)
+            assertEquals(if (tap) DeviceUploadResult.TURNED_OFF else DeviceUploadResult.OFF_AGAIN, upload.result)
+            assertFalse(upload.stale || upload.switchOn)
+
+            // Settled, so a turn on of another phone is not touched.
+            source.target = hostedTarget.copy(on = true)
+            c.retryUploadRead()
+            assertEquals(true, source.target?.on)
+        }
+    }
+
+    /** The next read finds it off already, so what another phone turns on later is not touched. */
+    @Test
+    fun aTurnOffByAnotherPhoneSettlesItToo() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.setUploadOn(true)
+        source.moveBeforeTheTurnOn()
+        source.offFails = true
+        c.confirm()
+        advanceTimeBy(60_000)
+        source.offFails = false
+        source.target = hostedTarget
+        c.retryUploadRead()
+        assertNull(c.state.value.upload.result)
+        source.target = hostedTarget.copy(on = true)
+        c.retryUploadRead()
+        assertEquals(true, source.target?.on)
+    }
+
+    /** The link dropped before the read back. The next link settles it, for the same sensor only. */
+    @Test
+    fun aLinkLostBeforeTheReadBackIsSettledOnTheNextOne() = runTest {
+        val another = "11111111-6a7d-4e58-9b1c-2d4f6a8e0c13"
+        val cases = listOf(Triple(hostedTarget, THING, false), Triple(ownStore, THING, true), Triple(hostedTarget, another, true))
+        for ((now, thing, staysOn) in cases) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.setUploadOn(true)
+            val open = source.snapshot.value
+            source.afterWrite = {
+                source.afterWrite = null
+                source.targetError = IllegalStateException("closed")
+                source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+            }
+            c.confirm()
+            assertEquals(true, source.target?.on)
+            source.targetError = null
+            source.target = now.copy(on = true, gen = 2)
+            source.snapshot.value = open.copy(info = open.info?.copy(thing = thing))
+            advanceTimeBy(60_000)
+            assertEquals(staysOn, source.target?.on, "$now $thing")
+            assertEquals(if (staysOn) null else DeviceUploadResult.OFF_AGAIN, c.state.value.upload.result, "$now $thing")
+        }
+    }
+
+    /** The switch is on, and so turns off, whenever upload is on or nobody knows. */
+    @Test
+    fun theSwitchTurnsOffWhateverTheCardKnows() = runTest {
+        val upload = DeviceUploadState(supported = true, stored = ownStore, status = UploadStatus(state = UploadState.OFF))
+        assertFalse(upload.switchOn)
+        assertFalse(upload.copy(stale = true).switchOn, "the last answer was off")
+        assertTrue(upload.copy(stored = ownStore.copy(on = null)).switchOn)
+        assertTrue(upload.copy(status = UploadStatus(state = UploadState.IDLE), stale = true).switchOn, "page 11 said on")
+        assertFalse(upload.copy(status = UploadStatus(state = UploadState.UPLOADING)).switchOn, "page 11 is late after a turn off")
+        for (on in listOf(true, null)) assertTrue(upload.copy(stored = ownStore.copy(on = on), stale = true).switchOn, "$on")
+
+        val source = hostedSource().apply { target = hostedTarget.copy(on = true) }
+        val c = controller(source)
+        source.targetError = IllegalStateException("no answer")
+        c.testUpload()
+        advanceTimeBy(60_000)
+        assertTrue(c.state.value.upload.stale && c.state.value.upload.switchOn)
+        c.setUploadOn(false)
+        assertEquals(listOf(mapOf(ConfigFields.UP_ON to "0")), source.sent)
+        assertEquals(DeviceUploadResult.TURNED_OFF, c.state.value.upload.result)
+        assertFalse(c.state.value.upload.switchOn, "the board took it")
+    }
+
+    /** One lost answer, a test that runs, or a first read that failed do not keep upload on. */
+    @Test
+    fun offGoesOutOnAPoorLinkDuringATestAndBeforeTheFirstRead() = runTest {
+        val poor = hostedSource().apply { target = ownStore.copy(on = true) }
+        controller(poor).also { poor.failOn = ConfigFields.UP_ON to IllegalStateException("no answer") }.setUploadOn(false)
+        advanceTimeBy(60_000)
+        assertEquals(false, poor.target?.on)
+
+        val busy = hostedSource().apply { target = ownStore.copy(on = true) }
+        val testing = controller(busy)
+        testing.testUpload()
+        assertTrue(testing.state.value.upload.testing)
+        testing.setUploadOn(false)
+        assertEquals(false, busy.target?.on)
+        assertTrue(testing.state.value.upload.testing, "the test goes on")
+
+        val unread = hostedSource().apply {
+            target = ownStore.copy(on = true)
+            targetError = IllegalStateException("no answer")
+        }
+        val c = controller(unread)
+        advanceTimeBy(60_000)
+        assertTrue(c.state.value.upload.shown && c.state.value.upload.supported == null)
+        c.setUploadOn(false)
+        advanceTimeBy(60_000)
+        assertEquals(false, unread.target?.on)
+        assertTrue(c.state.value.upload.shown)
+        assertEquals(DeviceUploadResult.TURNED_OFF, c.state.value.upload.result)
     }
 
     @Test
@@ -1912,6 +2253,7 @@ class DeviceUploadControllerTest {
         val typed = ownStore.copy(s3 = ownStore.s3?.copy(bucket = "walkthru-earth"), publicEndpoint = "https://data.source.coop")
         assertTrue(UploadPreset.atGateway(typed.copy(endpoint = "https://gateway.example.org")), "a name the app does not know")
         assertTrue(UploadPreset.atWalkthru(typed.copy(endpoint = "https://data.source.coop", publicEndpoint = "")))
+        assertFalse(UploadPreset.atGateway(typed.copy(endpoint = "https://data.source.coop")))
         assertFalse(UploadPreset.atGateway(typed.copy(endpoint = "https://data.source.coop", publicEndpoint = "")))
         for (other in listOf("https://notwalkthru.earth", "https://walkthru.earth.example.org")) assertFalse(UploadPreset.atWalkthru(ownStore.copy(endpoint = other)), other)
         assertFalse(UploadPreset.atWalkthru(ownStore))
