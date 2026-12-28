@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -227,7 +228,11 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         return block(boundUploadLink(held, { pick() }, { kind -> readGen(kind) }) { kind, patch -> write(kind, patch, bluetoothOnly) })
     }
 
-    private fun readGen(kind: TransportKind): Long? {
+    /** Holds each page 8 `gen` read until completed, when set. */
+    var genGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    private suspend fun readGen(kind: TransportKind): Long? {
+        genGate?.await()
         if (kind !in open) throw IllegalStateException("closed")
         genReadsBeforeFailure?.let { left ->
             if (left <= 0) throw IllegalStateException("no answer")
@@ -360,7 +365,7 @@ class DeviceUploadControllerTest {
 
     private fun TestScope.controller(source: UploadSource, level: DetailLevel = DetailLevel.DETAILED): DeviceConfigController {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
-        return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S })
+        return DeviceConfigController(scope, source, MutableStateFlow(level), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S }, time = testTimeSource)
     }
 
     private fun TestScope.notices(c: DeviceConfigController): MutableList<DeviceConfigNotice> {
@@ -1090,22 +1095,247 @@ class DeviceUploadControllerTest {
         assertTrue(c.state.value.upload.hasTarget)
     }
 
+    /** Only the owner's own storage stays on. A place that is, or could be, of Walkthru.Earth goes off again. */
     @Test
-    fun aFailedReadAfterTurningOnTurnsUploadOffAgain() = runTest {
-        val source = UploadSource()
-        val c = controller(source)
-        c.awsForm()
-        c.saveUpload(keys)
-        // The tap and the confirm read the target before the request goes.
+    fun aTurnOnThatCannotBeReadBackStaysOnAtOwnStorageOnly() = runTest {
+        val unknown = ownStore.copy(hostName = null)
+        for ((target, staysOn) in listOf(ownStore to true, hostedTarget to false, unknown to false)) {
+            for (lost in listOf(false, true)) {
+                val source = hostedSource().apply { this.target = target }
+                val c = controller(source)
+                // The tap and the confirm read the target before the request goes.
+                source.readsBeforeFailure = 2
+                c.setUploadOn(true)
+                if (lost) source.silentOn = ConfigFields.UP_ON
+                c.confirm()
+                advanceTimeBy(60_000)
+                val upload = c.state.value.upload
+                assertEquals(if (staysOn) DeviceUploadResult.ON_NOT_CONFIRMED else DeviceUploadResult.OFF_AGAIN, upload.result, "$target")
+                assertEquals(staysOn, source.target?.on, "$target")
+                assertEquals(staysOn, upload.switchOn, "$target")
+                assertTrue(upload.stale && !upload.working, "$target")
+            }
+        }
+    }
+
+    /** The check stays open, so the next good read still finds another target. The same one ends it. */
+    @Test
+    fun theNextGoodReadSettlesATurnOnThatWasNotReadBack() = runTest {
+        for (now in listOf(ownStore, hostedTarget, ownStore.copy(prefix = "other"))) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.turnOnUnread(this, source)
+            source.target = now.copy(on = true, gen = 2)
+            c.retryUploadRead()
+            assertEquals(now == ownStore, source.target?.on, "$now")
+            assertEquals(if (now == ownStore) null else DeviceUploadResult.OFF_AGAIN, c.state.value.upload.result, "$now")
+            assertFalse(c.state.value.upload.stale, "$now")
+        }
+    }
+
+    /** Turns upload on, and the target cannot be read back. */
+    private fun DeviceConfigController.turnOnUnread(scope: TestScope, source: UploadSource) {
         source.readsBeforeFailure = 2
-        c.setUploadOn(true)
-        c.confirm()
+        setUploadOn(true)
+        confirm()
+        scope.advanceTimeBy(60_000)
+        source.readsBeforeFailure = null
+        assertEquals(DeviceUploadResult.ON_NOT_CONFIRMED, state.value.upload.result)
+    }
+
+    /** Once the turn on is settled, what another phone of the owner turns on later is not touched. */
+    @Test
+    fun aSettledTurnOnLeavesALaterTargetAlone() = runTest {
+        val settle = listOf<Pair<String, (DeviceConfigController, UploadSource) -> Unit>>(
+            "read back" to { c, _ ->
+                c.setUploadOn(true)
+                c.confirm()
+            },
+            "refused" to { c, source ->
+                c.setUploadOn(true)
+                source.failOn = ConfigFields.UP_ON to error(ProtocolError.INVALID_CONFIG, ConfigFields.UP_ON)
+                c.confirm()
+                assertEquals(DeviceUploadResult.REJECTED, c.state.value.upload.result)
+            },
+            "saved" to { c, source ->
+                c.turnOnUnread(this, source)
+                c.openUploadForm()
+                c.editUpload(UploadField.PREFIX, "prod")
+                c.saveUpload(UploadSecrets.NONE)
+                assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+            },
+            "test" to { c, source ->
+                c.turnOnUnread(this, source)
+                c.testUpload()
+                advanceTimeBy(DeviceUploadController.TEST_WAIT_MS + 1_000)
+            },
+            "never overwrite off" to { c, source ->
+                c.turnOnUnread(this, source)
+                c.turnOffUploadCreateOnly()
+                assertEquals(CreateOnly.OFF, source.target?.createOnly)
+            },
+        )
+        for ((name, act) in settle) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            act(c, source)
+            advanceTimeBy(1_000)
+            source.target = source.target?.copy(on = true, prefix = "later", gen = 9)
+            c.retryUploadRead()
+            assertEquals(true, source.target?.on, name)
+            assertNull(c.state.value.upload.result, name)
+        }
+    }
+
+    /** A start that finds another target than the one turned on turns upload off, and does nothing else. */
+    @Test
+    fun aStartThatFindsAnotherTargetTurnsUploadOffFirst() = runTest {
+        for (start in UploadStart.entries) {
+            for (fails in listOf(false, true)) {
+                val source = hostedSource().apply { target = ownStore }
+                val c = controller(source)
+                c.turnOnUnread(this, source)
+                source.sent.clear()
+                source.offFails = fails
+                source.target = hostedTarget.copy(on = true, gen = 2)
+                c.start(start)
+                advanceTimeBy(60_000)
+                val upload = c.state.value.upload
+                assertNull(c.dialog.value, "$start")
+                assertEquals(fails, source.target?.on, "$start")
+                assertTrue(source.sent.all { it == mapOf(ConfigFields.UP_ON to "0") }, "$start")
+                assertEquals(if (fails) DeviceUploadResult.MAY_BE_ON else DeviceUploadResult.OFF_AGAIN, upload.result, "$start")
+                assertEquals(fails, upload.stale, "$start")
+                assertEquals(fails, upload.switchOn, "$start")
+                assertFalse(upload.working, "$start")
+            }
+        }
+    }
+
+    /** A commit keeps `up.on`, so one at a target nobody agreed to is not sent. The next read turns it off. */
+    @Test
+    fun neverOverwriteOffIsNotSentWhileAnotherTargetMayBeOn() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.turnOnUnread(this, source)
+        source.offFails = true
+        source.target = ownStore.copy(on = true, prefix = "other", gen = 2)
+        c.retryUploadRead()
         advanceTimeBy(60_000)
-        val upload = c.state.value.upload
-        assertEquals(DeviceUploadResult.OFF_AGAIN, upload.result)
-        assertTrue(upload.stale)
-        assertEquals(false, upload.stored?.on)
+        assertEquals(DeviceUploadResult.MAY_BE_ON, c.state.value.upload.result)
+        source.offFails = false
+        source.sent.clear()
+        c.turnOffUploadCreateOnly()
+        assertTrue(source.sent.isEmpty())
+        c.retryUploadRead()
         assertEquals(false, source.target?.on)
+    }
+
+    /** Nothing of the turn on left the phone, so there is nothing to check on the next link. */
+    @Test
+    fun aTurnOnThatNeverLeftChecksNothing() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.setUploadOn(true)
+        val open = source.snapshot.value
+        source.genGate = kotlinx.coroutines.CompletableDeferred()
+        c.confirm()
+        source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+        advanceTimeBy(1_000)
+        assertTrue(source.sent.isEmpty())
+        source.target = hostedTarget.copy(on = true, gen = 5)
+        source.snapshot.value = open
+        advanceTimeBy(1_000)
+        assertEquals(true, source.target?.on)
+    }
+
+    /** After some minutes a turn on elsewhere is more likely the owner's own. */
+    @Test
+    fun theCheckOfATurnOnEndsAfterSomeMinutes() = runTest {
+        for ((minutes, staysOn) in listOf(4 to false, 6 to true)) {
+            val source = hostedSource().apply { target = ownStore }
+            val c = controller(source)
+            c.setUploadOn(true)
+            val open = source.snapshot.value
+            source.afterWrite = {
+                source.afterWrite = null
+                source.targetError = IllegalStateException("closed")
+                source.snapshot.value = open.copy(connection = ConnectionState.Disconnected)
+            }
+            c.confirm()
+            source.targetError = null
+            source.target = hostedTarget.copy(on = true, gen = 5)
+            advanceTimeBy(minutes * 60_000L)
+            source.snapshot.value = open
+            advanceTimeBy(1_000)
+            assertEquals(staysOn, source.target?.on, "$minutes")
+        }
+    }
+
+    /** Nothing has left yet, so Cancel ends the save, and the next one goes out as usual. */
+    @Test
+    fun cancelEndsASaveThatStillWaits() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.statusGate = gate
+        c.saveUpload(hostedSecret)
+        assertTrue(c.state.value.upload.working)
+        c.closeUploadForm()
+        assertNull(c.state.value.upload.form)
+        assertFalse(c.state.value.upload.working)
+        gate.complete(Unit)
+        advanceTimeBy(60_000)
+        assertTrue(source.sent.isEmpty())
+        assertEquals(ownStore, source.target)
+        assertNull(c.state.value.upload.result)
+
+        source.statusGate = null
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        c.saveUpload(hostedSecret)
+        assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+    }
+
+    /** Once the plan left, the board may hold it, so Cancel waits for the end. */
+    @Test
+    fun cancelDoesNotEndASaveThatLeft() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.gate = gate
+        c.saveUpload(hostedSecret)
+        c.closeUploadForm()
+        assertTrue(c.state.value.upload.working && c.state.value.upload.form != null)
+        source.gate = null
+        gate.complete(Unit)
+        advanceTimeBy(1_000)
+        assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+        assertNull(c.state.value.upload.form)
+    }
+
+    /** The key leaves only with the pairing it was typed for. */
+    @Test
+    fun aSaveThatWaitedChecksThePairingAgain() = runTest {
+        val source = hostedSource().apply { target = ownStore }
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        source.statusGate = gate
+        c.saveUpload(hostedSecret)
+        source.snapshot.value = source.snapshot.value.copy(config = snapshotConfig("none"))
+        gate.complete(Unit)
+        advanceTimeBy(1_000)
+        val upload = c.state.value.upload
+        assertTrue(source.sent.isEmpty())
+        assertEquals(DeviceUploadResult.NEEDS_PAIRING, upload.result)
+        assertEquals(0, upload.plansSent)
+        assertTrue(!upload.working && upload.form != null)
     }
 
     @Test

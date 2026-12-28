@@ -56,6 +56,7 @@ import space.opensensor.model.SiteField
 import space.opensensor.model.StepId
 import space.opensensor.settings.DetailLevel
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /** A question the Device section asks before it changes the device. Only one is open at a time. */
 sealed interface DeviceConfigDialog {
@@ -146,7 +147,7 @@ sealed interface DeviceConfigDialog {
  * connect, so Android leaves it off.
  *
  * [countryOf] names the country of a drafted cell offline, from the bundled boundaries. Its answer
- * fills only an empty country, never the owner's.
+ * fills only an empty country, never the owner's. [time] is a clock that no one sets, for a time limit.
  */
 class DeviceConfigController(
     private val scope: CoroutineScope,
@@ -157,6 +158,7 @@ class DeviceConfigController(
     private val manifestOf: (DeviceInfo?, List<BoardTemplate>) -> SetupManifest = SetupPlan::manifestOf,
     private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
     private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
+    time: TimeSource = TimeSource.Monotonic,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -198,6 +200,7 @@ class DeviceConfigController(
         ownerPage = { site.value.takeIf { it.supported == true && !it.stale }?.stored?.url },
         mobility = { location.value.mobility },
         nowEpochS = nowEpochS,
+        time = time,
         notify = { _notices.tryEmit(it) },
     )
 

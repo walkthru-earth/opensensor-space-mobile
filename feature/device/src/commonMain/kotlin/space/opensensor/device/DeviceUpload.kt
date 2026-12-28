@@ -318,6 +318,9 @@ enum class DeviceUploadResult {
     KEYS_NEEDED,
     TURNED_ON,
 
+    /** Turned on at the owner's own storage, but the target could not be read back. Upload stays on. */
+    ON_NOT_CONFIRMED,
+
     /** Turned on, but the target read back is not the one agreed to, or could not be read. So it is off again. */
     OFF_AGAIN,
 

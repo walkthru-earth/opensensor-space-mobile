@@ -391,6 +391,7 @@
     <string name="upload_result_rejected_field">الحساس رفض %1$s. مفيش حاجة اتغيرت.</string>
     <string name="upload_result_draft_held">فيه موبايل تاني بيغيّر التخزين دلوقتي. ممكن محاولة تانية بعد كام دقيقة.</string>
     <string name="upload_result_on">الرفع شغّال</string>
+    <string name="upload_result_on_not_confirmed">الرفع ممكن يكون شغّال. التطبيق ما عرفش يتأكد إن الملفات بتروح للتخزين اللي اتوافق عليه. التحديث هيبيّن ده.</string>
     <string name="upload_result_forgotten">التخزين اتنسى. المفتاح لازم يتلغي عند المزوّد كمان.</string>
     <string name="upload_result_retrying">بيحاول تاني</string>
     <string name="upload_result_test_timeout">الاختبار ما خلصش. ممكن مراجعته بعدين.</string>

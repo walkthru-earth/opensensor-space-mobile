@@ -192,6 +192,7 @@ import space.opensensor.device.resources.upload_result_may_be_on
 import space.opensensor.device.resources.upload_result_not_confirmed
 import space.opensensor.device.resources.upload_result_off_again
 import space.opensensor.device.resources.upload_result_on
+import space.opensensor.device.resources.upload_result_on_not_confirmed
 import space.opensensor.device.resources.upload_result_rejected_field
 import space.opensensor.device.resources.upload_result_retrying
 import space.opensensor.device.resources.upload_result_saved
@@ -527,6 +528,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.NEEDS_PAIRING -> stringResource(Res.string.upload_secrets_need_pairing)
         DeviceUploadResult.KEYS_NEEDED -> stringResource(Res.string.upload_keys_dropped)
         DeviceUploadResult.TURNED_ON -> stringResource(Res.string.upload_result_on)
+        DeviceUploadResult.ON_NOT_CONFIRMED -> stringResource(Res.string.upload_result_on_not_confirmed)
         DeviceUploadResult.OFF_AGAIN -> stringResource(Res.string.upload_result_off_again)
         DeviceUploadResult.MAY_BE_ON -> stringResource(Res.string.upload_result_may_be_on)
         DeviceUploadResult.TURNED_OFF -> stringResource(Res.string.upload_state_off)
@@ -546,6 +548,7 @@ private fun UploadResultLine(upload: DeviceUploadState) {
         DeviceUploadResult.TEST_TIMEOUT,
         DeviceUploadResult.TEST_WAITS,
         DeviceUploadResult.TEST_UNKNOWN,
+        DeviceUploadResult.ON_NOT_CONFIRMED,
         DeviceUploadResult.OFF_AGAIN,
         DeviceUploadResult.MAY_BE_ON,
     )

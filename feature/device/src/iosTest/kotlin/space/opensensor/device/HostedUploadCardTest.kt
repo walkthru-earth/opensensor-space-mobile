@@ -125,6 +125,8 @@ class HostedUploadCardTest {
             read to "Upload files",
             read.copy(stale = true) to "Upload files",
             read.copy(testing = true) to "Upload files",
+            // The sensor did not say, so the switch shows on and a tap turns upload off.
+            read.copy(stored = on.copy(on = null)) to "Upload files",
             DeviceUploadState(result = DeviceUploadResult.READ_FAILED) to "Turn upload off",
         )
         for ((upload, label) in cases) {
@@ -135,6 +137,14 @@ class HostedUploadCardTest {
             }
             assertEquals(listOf<DeviceConfigAction>(DeviceConfigAction.UploadOn(false)), taps, "$upload")
         }
+    }
+
+    /** The first read failed and so did the turn off. Without its result line the tap looks lost. */
+    @Test
+    fun aTurnOffBeforeTheFirstReadShowsItsResult() = runComposeUiTest {
+        setContent { MaterialTheme { CloudUploadCard(DeviceConfigUiState(snapshot, upload = DeviceUploadState(result = DeviceUploadResult.FAILED)), onAction = {}) } }
+        onNodeWithText("Turn upload off").assertExists()
+        onNodeWithText("Could not send to the sensor", substring = true).assertExists()
     }
 
     /** The words of a test at the hosted place, and at one the app cannot recognise. */

@@ -78,8 +78,9 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   `GET_TOKEN` when no token is stored (`LanTokenPolicy`), and `lan.on=1` when the sensor reports it off
   below the Developer level (`LanAutoEnable`). None of them browses mDNS or asks for a permission.
   `core/AGENTS.md` has the once-per-link claim and the clock rule. One more request can follow an action of the owner. When
-  upload was turned on and the target read back is not the one agreed to, the app turns it off again (`up.on=0`), on the next
-  link if this one dropped.
+  upload was turned on and the target read back is not the one agreed to, the app turns it off again (`up.on=0`), for up to
+  5 minutes also on the next link. It does the same when the target cannot be read back, but only at a hosted place or one it
+  cannot recognise. The owner's own storage then stays on and the card says that it is not confirmed.
 - Reboot, token rotation, forgetting bonds and pairing mode `none` require confirmation. Debug raw
   commands cannot invoke `REBOOT`, `SET_CONFIG` or `SET_TIME`.
 

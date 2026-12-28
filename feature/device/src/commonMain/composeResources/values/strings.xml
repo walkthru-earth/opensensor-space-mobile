@@ -375,6 +375,7 @@
     <string name="upload_result_rejected_field">The sensor refused %1$s. Nothing was changed.</string>
     <string name="upload_result_draft_held">Another phone is changing the storage. Try again in a few minutes.</string>
     <string name="upload_result_on">Upload is on</string>
+    <string name="upload_result_on_not_confirmed">Upload may be on. The app could not confirm that the files go to the storage you agreed to. Refresh to check it.</string>
     <string name="upload_result_forgotten">Storage forgotten. Revoke the key at your provider too.</string>
     <string name="upload_result_retrying">Trying again</string>
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>

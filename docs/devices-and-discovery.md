@@ -618,10 +618,19 @@ between the last read and the request, about one round trip. A test then writes 
 retry sends the files that wait if upload is on there. A test that another phone starts between the read of page 11 and the
 commit can run at the new place too. Only the firmware can close this.
 
-A turn on is checked after it. The app reads the target back, and when it is not the one agreed to, or cannot be read in
-three tries, it turns upload off and says so (`OFF_AGAIN`). Files can go up until then. When the turn off fails as well, the
-card says that upload may be on (`MAY_BE_ON`), its switch still turns it off, and the next good read of the target tries
-again. That holds over a dropped link for the same sensor, but only in memory, so not after the screen or the app is gone.
+A turn on is checked after it. The app reads the target back, in up to three tries.
+
+- **Another target.** The app turns upload off, whoever owns the storage, and says so (`OFF_AGAIN`). Files can go up until
+  then. When the turn off fails as well, the card says that upload may be on (`MAY_BE_ON`), its switch still turns it off,
+  and the next good read tries again.
+- **No answer, at the owner's own storage.** Upload stays on, as another target is unlikely and a sync can hold the link for
+  longer than the tries. The card says that it is not confirmed (`ON_NOT_CONFIRMED`), and the next good read checks it.
+- **No answer, at a place of Walkthru.Earth or one the app cannot recognise.** As for another target.
+
+The check stays open for 5 minutes at most, over a dropped link too, for the same sensor and only in memory, so not after the
+screen or the app is gone. A start and *Turn off never overwrite* settle it with the target they read. When that is another
+one, a start turns upload off and does nothing else, and *Turn off never overwrite* sends nothing. A save whose read back was
+lost while the check is open leaves it open, so the next good read turns upload off and the owner turns it on again.
 
 `UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
 `walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account or by the data
