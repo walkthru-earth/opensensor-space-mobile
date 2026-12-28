@@ -654,7 +654,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 ### Cloud upload card
 
 - **Status.** Page 11 in words, with the state, files waiting, last upload, last problem, next try, and a warning
-  when the store already has other files with these names. A SAS warns 14 days before its end. The count of
+  when the store already has files with these names, which may be the same files. A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a
   summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of

@@ -326,7 +326,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             // `io` is an unreadable file or too little memory to start the upload. It says nothing about recording.
             if (st.err == UploadError.IO && st.state == UploadState.BACKOFF) InfoNote(stringResource(Res.string.upload_err_io_note))
             st.retrySeconds?.takeIf { st.state == UploadState.BACKOFF }?.let { InfoNote(stringResource(Res.string.upload_retry_in, it)) }
-            // The store holds other files under these names, so these never went up.
+            // The store has these names already. The sensor does not know whether with the same bytes, so the words claim neither.
             st.taken?.takeIf { it > 0 }?.let { taken ->
                 val count = taken.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 Spacer(Modifier.height(8.dp))

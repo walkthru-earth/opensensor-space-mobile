@@ -592,7 +592,7 @@ It is off by default. `up.on=1` is sent only after a confirmation that lists wha
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
 states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
-may use them, that indoor readings can show when people are home, that files made while Moving are not taken, and that copies
+may use them, that indoor readings can show when people are home, that everyone who lives or works there must know and agree, that files made while Moving are not taken, and that copies
 cannot be called back (`upload_on_consent_hosted`).
 
 **The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to that
@@ -651,9 +651,12 @@ Once the board asked for the original data link, the open storage form keeps tha
 Page 11 `err` `io` means a file the board could not read or too little memory to start the upload. The
 card words it as both, and says the sensor tries again by itself while `state` is `backoff`. It does not
 say that the sensor keeps recording, as page 11 does not tell.
-Page 11 `taken` counts names the store already holds with other content. The board leaves the store as it
-is and keeps its own files on the card. Above 0 the card says how many files that is and that
-they are still on the card.
+Page 11 `taken` counts names the store already holds. The board reads only that a name is taken and compares
+no size, checksum or ETag, so the files there can be the same or others. A change of the target starts a new
+record on the board, which then offers its whole card again, and each file the store has counts in `taken`. The
+board leaves those files as they are and keeps its own on the card. Above 0 the card says how many files that
+is, that nothing was written over them, when that is normal and that the files are still on the card. Nothing
+tells the app that a file differs, so there is no other warning for that.
 
 **Keys.** The owner types the access key, secret, `sck_` key or SAS into the card.
 

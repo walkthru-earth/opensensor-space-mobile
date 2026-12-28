@@ -120,7 +120,7 @@ What the sensor uploads is the same for both options, except for moving sensors.
 
 - **Readings.** Every value the sensor recorded, with its time. This includes dated files that were on the sensor before you
   turned the upload on. Readings from inside can show when people are home and when nobody is there. Everyone who
-  lives or works there should know and agree.
+  lives or works there must know and agree.
 - **Area.** The area of the sensor on a standard map grid, an H3 resolution 8 cell of about 0.74 km². Where few
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each

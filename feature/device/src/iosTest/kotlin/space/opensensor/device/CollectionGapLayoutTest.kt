@@ -134,13 +134,18 @@ class CollectionGapLayoutTest {
                 showPage(source)
                 scrollToCard()
                 waitUntil("the status shows", WAIT_MS) { onAllNodesWithText("Up to date", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                val warnings = onAllNodesWithText("not uploaded. The store already has", substring = true)
+                val warnings = onAllNodesWithText("not uploaded, because the store already has", substring = true)
                 if (words == null) {
                     waitForIdle()
                     assertEquals(0, warnings.fetchSemanticsNodes().size, "$taken")
                 } else {
                     waitUntil("$taken shows", WAIT_MS) { warnings.fetchSemanticsNodes().isNotEmpty() }
                     onNodeWithText(words, substring = true).fetchSemanticsNode()
+                    // The sensor only sees the name, so the words claim no difference and no loss.
+                    assertEquals(0, onAllNodesWithText("already has another file", substring = true).fetchSemanticsNodes().size, "$taken")
+                    assertEquals(0, onAllNodesWithText("already has other files", substring = true).fetchSemanticsNodes().size, "$taken")
+                    onNodeWithText("This is normal when you changed the storage", substring = true).fetchSemanticsNode()
+                    onNodeWithText("still on the card", substring = true).fetchSemanticsNode()
                 }
             }
         }

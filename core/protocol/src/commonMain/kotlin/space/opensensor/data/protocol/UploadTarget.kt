@@ -324,9 +324,10 @@ data class UploadTest(
 
 /**
  * Page 11, the uploader status. Counters are since boot, except [queued] and [taken], which the board
- * counts on its card. [taken] is the number of files whose name the store already holds with other
- * bytes (firmware decision 0007). They stay on the card and never count in [done]. Null means the board
- * has not counted yet.
+ * counts on its card. [taken] is the number of files whose name the store already holds (firmware decision
+ * 0007). The board compares nothing, so the bytes there can be the same or others. After a change of the target it
+ * offers its whole card again, and each file the store has counts here. They stay on the card and never count in
+ * [done]. Null means the board has not counted yet.
  */
 data class UploadStatus(
     val state: UploadState? = null,
