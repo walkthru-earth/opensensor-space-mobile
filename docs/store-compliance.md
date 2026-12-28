@@ -344,13 +344,13 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 
 **Not confirmed**
 
-- The folder in the store, and the gateway at work. All hosted sensors share one store, one folder each, behind a
-  gateway that can end one key and lets the files of one sensor be taken down alone
-  ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46),
-  [firmware issue 336](https://github.com/walkthru-earth/opensensor-space-firmware/issues/336)). Both are drafts, and
-  nothing is deployed.
+- The gateway with a real sensor. It is deployed since 2026-12-28
+  ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46)), and no sensor has a place yet. All
+  hosted sensors share one store, one folder each. The gateway can end one key and lets the files of one sensor be taken down
+  alone. The board needs a firmware with `up.public_endpoint`
+  ([firmware pull request 339](https://github.com/walkthru-earth/opensensor-space-firmware/pull/339)).
 - What Cloudflare, which runs the gateway, keeps about a sensor that uploads. It sees the IP address of the sensor's
-  network, and the policy says so. The gateway draft turns its own request log off (`observability` in
+  network, and the policy says so. The gateway turns its own request log off (`observability` in
   `gateway/wrangler.toml`). What Cloudflare itself logs, and for how long, was not checked.
 - What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure), read
   on 2026-12-28, says that versioning is "Enabled on all buckets", "Non-current versions automatically deleted after 90
