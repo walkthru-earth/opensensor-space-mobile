@@ -281,8 +281,9 @@ Have counsel read the privacy policy before the first public release.
 
 ## Proposal for hosted uploads
 
-**A proposal for the owner, written on 2026-12-28. Nothing is submitted, and this is not legal advice.** Let
-counsel read it. The answers in the tables above stay as they are until the owner decides.
+**A proposal, written on 2026-12-28. Nothing is submitted, and this is not legal advice.** The owner decided on
+2026-12-28 that the answers for both store forms stay open until a lawyer has looked at them. The answers in the
+tables above stay as they are until then.
 
 A board that uploads to a place of Walkthru.Earth sends its files to us, and they are public. Neither Apple nor
 Google says how to answer when a separate device sends the data and not the app. Their pages speak of data that
@@ -318,27 +319,32 @@ places, which is about 100 m, so a cell of 0.74 km² is coarse there (decision 1
 | Play, shared | Yes | Everyone can read the files. The exception for a clear confirmation may allow No, for counsel |
 | Play, processed ephemerally | No | The files stay |
 | Play, encrypted in transit | No, as the app works today | The board uploads over HTTPS. The area and the owner fields can go from the phone to the board over local Wi-Fi without encryption. Sending them over Bluetooth only would allow Yes |
-| Play, deletion request | Yes, for the hosted files, with `hi@walkthru.earth` | The owner has to agree to do this, and to a time. Copies of others stay |
+| Play, deletion request | Yes, for the hosted files, with `hi@walkthru.earth` | Walkthru.Earth takes the files down within 30 days of the request (owner decision, 2026-12-28). Old versions can stay longer at Source Cooperative, which says it deletes them after 90 days. Copies of others stay |
 | App Store, linked to the user | Yes | The name and the link stand beside the data |
 | App Store, tracking | No | No advertising and no data broker |
 
-If the owner agrees, these change in one step, both store forms, the tables above, `PrivacyInfo.xcprivacy`
+Once a lawyer has looked at the answers and the owner agrees, these change in one step, both store forms, the tables above, `PrivacyInfo.xcprivacy`
 (`NSPrivacyCollectedDataTypes` is empty today) and its row in `PlatformNeedsTable`, which `IosBundleGateTest`
 compares. Apple asks for the types [in the manifest too](https://developer.apple.com/documentation/bundleresources/describing-data-use-in-privacy-manifests).
 
-**For the owner to decide**
+**Decided by the owner on 2026-12-28**
 
-1. Take the careful reading above, or ask counsel whether an upload by the board is outside both forms.
-2. Agree to remove hosted files on request, who does it and in how many days. The policy draft promises removal and names no time.
-3. Whether a hosted place may take raw rows at all. The rules for the public feed ask for hourly means, outdoor sensors
+- The address of the gateway is `https://upload.opensensor.space`.
+- Walkthru.Earth removes hosted files within 30 days of a request. The policy says so.
+
+**Still to decide**
+
+1. The answers for both store forms, after a lawyer has looked at them. The lawyer also says whether an upload by the board is
+   outside both forms.
+2. Whether a hosted place may take raw rows at all. The rules for the public feed ask for hourly means, outdoor sensors
    only and at least three sensors in a cell ([Privacy rules](devices-and-discovery.md#privacy-rules)). A hosted place has none of this. It can
    show when people are at home.
-4. What happens to a hosted sensor that holds a file from its time as Moving. The gateway refuses the file, and by the
+3. What happens to a hosted sensor that holds a file from its time as Moving. The gateway refuses the file, and by the
    firmware source the board then stays stopped at it. The app says so and offers no way around it.
 
 **Not confirmed**
 
-- The address of the gateway, `https://upload.opensensor.space` in the draft, and the folder in the store. All hosted sensors share one store, one folder each, behind a
+- The folder in the store, and the gateway at work. All hosted sensors share one store, one folder each, behind a
   gateway that can end one key and lets the files of one sensor be taken down alone
   ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46),
   [firmware issue 336](https://github.com/walkthru-earth/opensensor-space-firmware/issues/336)). Both are drafts, and
@@ -369,7 +375,7 @@ an issue or a chat.
    which can take 30 days, so start here. The publisher is walkthru.earth, and `hi@walkthru.earth`
    is the contact email of each store listing. A personal Play account opened now needs a closed test with
    [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465) before production.
-2. Decide the [Proposal for hosted uploads](#proposal-for-hosted-uploads), then fill the open point of [privacy-policy.md](privacy-policy.md), the effective date, have it
+2. Let a lawyer look at the [Proposal for hosted uploads](#proposal-for-hosted-uploads) and decide it, then fill the open point of [privacy-policy.md](privacy-policy.md), the effective date, have it
    read by counsel, host it, and set `opensensor.privacyPolicyUrl`. Until then every `v*` tag fails.
 3. Decide the Android signing key before the first upload to any store. We recommend the present release
    key everywhere, so an install from GitHub, Play or AppGallery can update from the others. Play signs a

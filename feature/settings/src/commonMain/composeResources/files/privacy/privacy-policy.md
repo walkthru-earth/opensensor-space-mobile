@@ -153,11 +153,13 @@ How to stop and how to remove files.
 - **Removing files from your own storage.** You do this yourself, with your provider. Files in public storage may have been copied by
   others.
 - **Removing files hosted by Walkthru.Earth.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
-  GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone.
+  GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone. We take the files
+  down within 30 days of your request. That is not the end of every copy, since old versions can stay longer. Source
+  Cooperative keeps versions of files, and says that it deletes versions that are no longer current after 90 days. It does
+  not say more about a file that was taken down.
 - **What stays after that.** Your request on GitHub stays public. The Thing ID in the list of hosted sensors, and the entry of
   the sensor in our registry if it has one, stay in the public history of the list and the registry, also after we take them
-  out. Source Cooperative keeps versions of files, and says that it deletes versions that are no longer current after 90
-  days. It does not say more about a file that was taken down.
+  out.
 - **Copies cannot be called back.** Anyone who copied the files under CC BY 4.0 may keep, use and share them, also after we take
   the files down.
 - **Keep your own copy.** We may stop an upload, take files down or stop hosting. The files also stay on the

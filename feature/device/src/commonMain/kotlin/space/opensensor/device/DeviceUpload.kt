@@ -89,7 +89,7 @@ enum class UploadPreset(
     companion object {
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
-        /** The gateway that takes the uploads of hosted Things. A proposal of opensensor-registry `gateway/wrangler.toml` until the owner confirms it. */
+        /** The gateway that takes the uploads of hosted Things, as in `gateway/wrangler.toml` of opensensor-registry. */
         const val HOST_ENDPOINT = "https://upload.opensensor.space"
 
         /** The folder in the bucket that holds the `thing=<uuid>/` folder of each hosted Thing. */

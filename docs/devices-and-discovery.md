@@ -712,7 +712,7 @@ scoped to one Thing prefix. The preset *Hosted by Walkthru.Earth* links to `docs
 walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
 `thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
 `boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
-gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) are proposals and stand in one constant each. The
+gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) stand in one constant each. The
 source URL is the page of the owner, or the row of the Thing in the registry.
 
 - **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
