@@ -82,6 +82,7 @@ enum class UploadPreset(
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
         private const val HOST_ACCOUNT = "walkthru-earth"
+        private const val HOST_NAME = "Walkthru.Earth"
         private val THING_UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
         /** The presets the owner may pick, without [HOSTED] while [thing] is not known. */
@@ -97,7 +98,7 @@ enum class UploadPreset(
                 scAccount = HOST_ACCOUNT,
                 scProduct = id,
                 scServiceAccount = "$HOST_ACCOUNT--$id",
-                hostName = "Walkthru.Earth",
+                hostName = HOST_NAME,
                 hostUrl = "https://walkthru.earth",
                 sourceUrl = "https://source.coop/$HOST_ACCOUNT/$id",
             )
@@ -111,6 +112,16 @@ enum class UploadPreset(
             val hosted = hostedDraft(thing) ?: return false
             return target.prefix != null && target.holds(hosted.copy(createOnly = target.createOnly ?: CreateOnly.AUTO))
         }
+
+        /**
+         * Whether [target] is a place that Walkthru.Earth hosts, so its files are public under CC BY 4.0. It asks
+         * for less than [HOSTED], since an owner can type the values of the place by hand.
+         */
+        fun atWalkthru(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atWalkthru) == true
+
+        /** The same for a target that is not saved yet. */
+        fun atWalkthru(draft: UploadDraft): Boolean = (draft.kind == UploadKind.SOURCE_COOP && draft.scAccount == HOST_ACCOUNT) ||
+            draft.hostName.trim().equals(HOST_NAME, ignoreCase = true)
 
         /** The preset a stored target reads as, by kind, flavour and endpoint host, and by [thing] for [HOSTED]. */
         fun of(target: UploadTarget?, thing: String?): UploadPreset? {

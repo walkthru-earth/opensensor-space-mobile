@@ -483,8 +483,10 @@ from the kept index.
 Snapping a home to a hexagon does not make its data anonymous. Temperature, humidity, CO2 and
 particle series reveal occupancy, cooking and even how many people are home. The rules below
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
-opensensor publisher and per-device sharing, which are not built. The phone uploads nothing, and
-the board uploads only to the owner's own storage ([Cloud upload from the board](#cloud-upload-from-the-board)). The
+opensensor publisher and per-device sharing, which are not built. The phone uploads nothing. The board uploads
+to the owner's own storage or to a place hosted by Walkthru.Earth
+([Cloud upload from the board](#cloud-upload-from-the-board)). A hosted place is public and does not follow rules 3 to 9. It
+holds every row at its full rate, indoor ones too, with the Thing ID, the device ID and the owner fields. The
 feed on screen is OpenAQ, public licensed stations with one or more per cell
 (`crowd_rule = none` in its metadata).
 
@@ -581,13 +583,19 @@ the device's registered public key and keeps raw rows private until the hourly r
 
 ### Cloud upload from the board
 
-The board, not the phone, uploads its own files to object storage the owner holds (firmware
-decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
+The board, not the phone, uploads its own files (firmware
+decision record 0006 and the upload target section of `ble-sync-protocol.md`). An owner with object storage uses
+their own. An owner without it can ask Walkthru.Earth for a place on source.coop, and what is there is public under
+CC BY 4.0 (owner decision, 2026-12-28). The phone only sets
 the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth
+(`UploadPreset.atWalkthru`, by the source.coop account or the data host name) it says who hosts the files, that anyone
+may use them, and that copies cannot be called back (`upload_on_consent_hosted`). A commit leaves `up.on` as it was, so
+a save that moves the target to such a place sends `up.on=0` with the commit, and the owner confirms again.
+*Test upload* needs no confirmation and writes two public probe files there. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then

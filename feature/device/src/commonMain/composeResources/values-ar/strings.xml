@@ -223,7 +223,7 @@
     </plurals>
     <string name="autosync_off">متوقفة</string>
     <string name="autosync_on_system">مفعّلة. يختار iOS وقت التشغيل.</string>
-    <string name="upload_explain">يستطيع المستشعر نسخ ملفاته إلى تخزين تملكه. يبقى الرفع متوقفًا حتى تشغّله من هنا، لهذا المستشعر وحده.</string>
+    <string name="upload_explain">المستشعر يقدر ينسخ ملفاته لمساحة تخزين بتاعتك. لو معندكش، ممكن تطلب مكان من Walkthru.Earth، والملفات هناك بتبقى متاحة للكل برخصة CC BY 4.0. الرفع بيفضل متوقف لحد ما تشغّله من هنا، للمستشعر ده بس.</string>
     <string name="upload_key_advice">استخدم مفتاحًا لا يكتب إلا في مجلد هذا المستشعر. جرّبه أولًا بالبادئة dev. لا تشارك أي مفتاح.</string>
     <string name="upload_keys_on_ble">تصل المفاتيح إلى المستشعر عبر بلوتوث مقترن فقط. يحفظها المستشعر ولا يعرضها مرة أخرى.</string>
     <string name="upload_read_failed">تعذّرت قراءة إعدادات الرفع</string>
@@ -234,7 +234,7 @@
     <string name="upload_provider_guide">كيف تنشئ مفتاحًا لهذا المزوّد</string>
     <string name="upload_provider_hosted">استضافة Walkthru.Earth</string>
     <string name="upload_hosted_guide">إزاي تطلب مكان ومفتاح</string>
-    <string name="upload_hosted_note">اكتب مفتاح API بس. باقي القيم بتيجي لوحدها من معرّف Thing للمستشعر ده.</string>
+    <string name="upload_hosted_note">المكان ده بتستضيفه Walkthru.Earth، وكل اللي فيه متاح للكل برخصة CC BY 4.0. اختبار الرفع كمان بيبقى متاح للكل. اكتب مفتاح API بس. باقي القيم بتيجي لوحدها من معرّف Thing للمستشعر ده.</string>
     <string name="upload_queued">ملفات في الانتظار</string>
     <string name="upload_done">ملفات مرفوعة</string>
     <string name="upload_last_ok">آخر رفع</string>
@@ -371,6 +371,7 @@
     <string name="upload_result_retrying">جارٍ المحاولة مرة أخرى</string>
     <string name="upload_result_test_timeout">لم ينتهِ الاختبار. تحقّق لاحقًا.</string>
     <string name="upload_on_consent">سيرفع هذا المستشعر كل قراءة في ملفات Parquet، وخلية منطقته H3، ومعرّف Thing في مسارات الملفات والعناصر، وتذييل الملف مع معرّف الجهاز، والرقم التسلسلي للمستشعر، وعنوان المالك ومزوّده ورابطه ووصفه. الملفات المسجّلة أثناء ضبطه على متنقل تحمل المنطقة من GPS الخاص به لكل قراءة مع وقتها. ويمكن أن تُظهر أين كان شخص ما ومتى. تُرخّص البيانات بموجب CC BY 4.0. لا يمكن استرجاع الملفات من حاوية عامة.</string>
+    <string name="upload_on_consent_hosted">Walkthru.Earth هتستضيف ملفات المستشعر ده على Source Cooperative. الملفات هتبقى متاحة للكل برخصة CC BY 4.0. أي حد يقدر ينسخها وينشرها ويستخدمها، حتى في شغل تجاري، بشرط إنه يذكر المصدر.\n\nالملفات فيها كل قراءة بوقتها، وخلية المنطقة H3، ومعرّف Thing، ومعرّف الجهاز، وكمان اللي كتبته في معرّف النشر والرقم التسلسلي للمستشعر واسم الموقع والوصف والجهة والرابط. مساحة الخلية حوالي 0.74 كم². في الأماكن اللي سكانها قليلين ممكن تدل على بيت واحد. الملفات الموجودة على المستشعر من قبل كده هتترفع كمان.\n\nالملفات اللي اتسجلت والمستشعر مضبوط على متنقل فيها المنطقة من GPS بتاعه لكل قراءة. ممكن تبيّن حد كان فين وإمتى.\n\nتقدر توقف الرفع في أي وقت وتطلب من Walkthru.Earth تشيل الملفات. النسخ اللي ناس تانية أخدتها مش هينفع تتسحب منهم.</string>
     <string name="upload_moving_note">هذا المستشعر مضبوط على متنقل. يمكن أن تُظهر ملفاته المرفوعة أين كان شخص ما ومتى.</string>
     <string name="upload_on_button">بدء الرفع</string>
     <string name="upload_gap_title">هل تريد الرفع دون ملخص؟</string>
@@ -378,6 +379,7 @@
     <string name="upload_gap_fill">أكمل بيانات المالك</string>
     <string name="upload_gap_anyway">ارفع على أي حال</string>
     <string name="upload_forget_confirm">يحذف المستشعر إعدادات التخزين ومفاتيحه ويتوقف عن الرفع. تبقى الملفات المرفوعة في مكانها. ألغِ المفتاح لدى المزوّد أيضًا.</string>
+    <string name="upload_forget_confirm_hosted">المستشعر هيمسح إعدادات التخزين ومفاتيحه وهيوقف الرفع. الملفات اللي اترفعت هتفضل متاحة للكل. اطلب من Walkthru.Earth تلغي المفتاح، وتشيل الملفات لو عايز كده.</string>
     <string name="upload_forget_button">نسيان</string>
     <string name="publish_title">ما سينشره المستشعر</string>
     <string name="publish_info">يرفع المستشعر مع ملفاته ملخصًا قصيرًا عنها يسمى المجموعة. هذا هو الملخص كما سيكتبه المستشعر من الإعدادات المحفوظة عليه.</string>

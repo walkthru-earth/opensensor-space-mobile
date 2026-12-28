@@ -47,11 +47,14 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   of a file's board template from its footer href on the firmware template host when nothing on the phone
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
-- The phone uploads nothing itself. The board uploads to the owner's own object storage (firmware pages
-  8 to 12), set and changed only from the Cloud upload card of that device's settings
-  (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0. `:core:thing` keeps the gate for any publishing by the phone (`PublishGate`,
-  `UploadConsent`), which clears nothing without the owner's consent for that Thing.
+- The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
+  storage or to a place that Walkthru.Earth hosts for an owner who has none. What Walkthru.Earth hosts is
+  public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
+  settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
+  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. A save
+  that moves the target to a hosted place turns upload off until that confirmation. `:core:thing` keeps
+  the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
+  owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
   their way to the board. They are typed by the owner, held in memory, sent only over bonded Bluetooth
   in pairing mode random or fixed, and never stored, logged or read back.

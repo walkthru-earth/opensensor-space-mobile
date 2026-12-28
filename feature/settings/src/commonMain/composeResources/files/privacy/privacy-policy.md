@@ -18,7 +18,8 @@ paragraphs, `-` lists and bold in the sections.
 The opensensor.space app copies readings from your own sensors to your phone. The phone uploads
 none of them. It has no account, no ads and no tracking, and we run no analytics. On Android,
 Google's barcode scanner library can send usage data to Google. The app never asks for your precise
-location. A sensor can upload its files to storage you own, only after you turn that on.
+location. A sensor can upload its own files, only after you turn that on. They go to storage you own,
+or to a place hosted by Walkthru.Earth. What Walkthru.Earth hosts is public under the licence CC BY 4.0.
 
 ## Readings and files
 
@@ -39,7 +40,8 @@ and before files that do not say how the sensor was set.
 - **Wi-Fi sync token.** The sensor gives the phone a token for syncing over Wi-Fi. The phone stores
   it encrypted and sends it only to that sensor.
 - **Settings you save.** These include the area of the sensor, its country, and the place and
-  owner details you type. They go only to your sensor. A nickname you give a
+  owner details you type. From the phone they go only to your sensor. If you turn on uploads, the
+  sensor puts its area and the owner details in what it uploads. A nickname you give a
   sensor stays in the app's settings and is not sent to it.
 - **Local Wi-Fi is not encrypted by the app.** When the app reaches your sensor over your Wi-Fi, the
   token, files and settings travel on your local network without encryption. Passphrases and storage
@@ -102,25 +104,55 @@ scanning it. The iPhone app does not include this library.
 
 ## Uploads from your sensor
 
-A sensor that supports it can upload its files to online storage you own. The sensor uploads, not
-the phone. This is off until you turn it on for that sensor and confirm.
+A sensor that supports it can upload its files to online storage. The sensor uploads, not
+the phone. This is off until you turn it on for that sensor and confirm. There are two options.
 
-- **What is uploaded.** Every reading in its files, its area on a standard map grid, its public
-  Thing ID, its device ID, the sensor serial number, and the owner title, provider, link and
-  description. The area is an H3 resolution 8 cell of about 0.74 km². Where few people live, an area this
-  small can point to a single home.
+- **Your own storage.** You choose the provider and have your own account there. The provider handles the files
+  under its own terms. We do not receive them.
+- **A place hosted by Walkthru.Earth.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
+  the publisher of this app. We host the files on Source Cooperative, a service of Radiant Earth. The rule for such
+  a place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
+
+What the sensor uploads is the same for both options.
+
+- **Readings.** Every value the sensor recorded, with its time. This includes dated files that were on the sensor before you
+  turned the upload on. Readings from inside a home can show when people are there.
+- **Area.** The area of the sensor on a standard map grid, an H3 resolution 8 cell of about 0.74 km². Where few
+  people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
   reading, with the time. They can show where a person was and when, also in files made before you
   turned the upload on.
-- **Licence.** The files are labelled Creative Commons Attribution 4.0.
-- **Who can see it.** That depends on your storage. Files in public storage cannot be taken back.
+- **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
+  figures such as free memory and errors, and the serial number and deployment ID if you entered them.
+- **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it
+  is uploaded too.
+
+What is different.
+
+- **Who can see it.** In your own storage that depends on how you set it up. In a place hosted by Walkthru.Earth anyone
+  can see all of it, without an account. Anyone may copy, share and change it, also for business, if they give credit.
+- **Licence.** The sensor labels its files CC BY 4.0 in both options.
+- **Test upload.** When you tap Test upload, the sensor writes two small files with its Thing ID, software version and
+  the time. This also works while the upload is off. In a place hosted by Walkthru.Earth these files are public.
+- **Asking for a place.** You ask on GitHub, in a form that anyone can read. It shows your GitHub name, the Thing ID, the
+  model of your sensor and what you write about its use. Do not write an email address, a street address or a key there.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
-- **Stopping.** Turn the upload off, or choose Forget storage to delete the settings and keys from the
-  sensor. Files already uploaded stay in your storage, where you manage them. Revoke the key at your
-  storage provider too.
 
-The provider you choose handles those files under its own terms. We do not receive them from the app.
+How to stop and how to remove files.
+
+- **Stopping.** Turn the upload off, or choose Forget storage to delete the settings and keys from the
+  sensor. Files already uploaded stay where they are. End the key too, at your own provider or by asking us. If you
+  cannot reach the sensor, ending the key also stops it.
+- **Removing files from your own storage.** You do this yourself, with your provider. Files in public storage may have been copied by
+  others.
+- **Removing files hosted by Walkthru.Earth.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
+  GitHub, which is public. We then take the files down from the place we host. Source Cooperative says that it can
+  keep earlier versions of files for up to 90 days.
+- **Copies cannot be called back.** Anyone who copied the files under CC BY 4.0 may keep, use and share them, also after we take
+  the files down.
+- **Keep your own copy.** We may stop an upload, take files down or stop hosting. The files also stay on the
+  sensor's card.
 
 ## Backups and moving to a new phone
 
@@ -136,7 +168,8 @@ The provider you choose handles those files under its own terms. We do not recei
 Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app.
 Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
 Settings can also remove old format files and clear the History and map caches. There is no account to
-delete.
+delete. Files that a sensor uploaded to a place hosted by Walkthru.Earth stay public until they are taken down. The
+section Uploads from your sensor says how to ask for that.
 
 ## Help and feedback
 

@@ -215,7 +215,7 @@
     </plurals>
     <string name="autosync_off">Off</string>
     <string name="autosync_on_system">On. iOS picks when it runs.</string>
-    <string name="upload_explain">The sensor can copy its files to storage you own. Upload stays off until you turn it on here, for this sensor only.</string>
+    <string name="upload_explain">The sensor can copy its files to storage you own. If you have none, you can ask Walkthru.Earth for a place, where the files are public under the license CC BY 4.0. Upload stays off until you turn it on here, for this sensor only.</string>
     <string name="upload_key_advice">Use a key that can only write under this sensor's folder. Try it first with the prefix dev. Never share a key.</string>
     <string name="upload_keys_on_ble">Keys go to the sensor over paired Bluetooth only. The sensor keeps them and never shows them again.</string>
     <string name="upload_read_failed">Could not read the upload settings</string>
@@ -226,7 +226,7 @@
     <string name="upload_provider_guide">How to make a key for this provider</string>
     <string name="upload_provider_hosted">Hosted by Walkthru.Earth</string>
     <string name="upload_hosted_guide">How to ask for a place and a key</string>
-    <string name="upload_hosted_note">You only enter the API key. The other values come from the Thing ID of this sensor.</string>
+    <string name="upload_hosted_note">Walkthru.Earth hosts this place, and everything in it is public under the license CC BY 4.0. A test upload is public too. You only enter the API key. The other values come from the Thing ID of this sensor.</string>
     <string name="upload_queued">Files waiting</string>
     <string name="upload_done">Files uploaded</string>
     <string name="upload_last_ok">Last upload</string>
@@ -355,6 +355,7 @@
     <string name="upload_result_retrying">Trying again</string>
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>
     <string name="upload_on_consent">This sensor will upload every reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. Files made while it is set to Moving hold the area from its own GPS for each reading, with the time. They can show where a person was and when. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
+    <string name="upload_on_consent_hosted">Walkthru.Earth will host the files of this sensor on Source Cooperative. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\nFiles made while it is set to Moving hold the area from its own GPS for each reading. They can show where a person was and when.\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
     <string name="upload_moving_note">This sensor is set to Moving. Its uploaded files can show where a person was and when.</string>
     <string name="upload_on_button">Start uploading</string>
     <string name="upload_gap_title">Upload without a summary?</string>
@@ -362,6 +363,7 @@
     <string name="upload_gap_fill">Fill in the owner details</string>
     <string name="upload_gap_anyway">Upload anyway</string>
     <string name="upload_forget_confirm">The sensor deletes the storage settings and its keys and stops uploading. Files already uploaded stay where they are. Revoke the key at your provider too.</string>
+    <string name="upload_forget_confirm_hosted">The sensor deletes the storage settings and its keys and stops uploading. Files already uploaded stay public. Ask Walkthru.Earth to end the key, and to remove the files if you want that.</string>
     <string name="upload_forget_button">Forget</string>
     <string name="publish_title">What the sensor will publish</string>
     <string name="publish_info">Next to its files the sensor uploads a short summary of them, called a Collection. This is that summary, as the sensor will write it from the settings saved on it.</string>

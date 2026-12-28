@@ -220,7 +220,9 @@ internal class DeviceUploadController(
         }
         val now = nowEpochS()
         val provider = ownerProvider()
-        val plan = UploadRequests.plan(secrets.applyTo(base), s.storedForForm, provider, now)
+        // The owner confirmed the upload for another place, and a commit alone would keep it on.
+        val turnOff = UploadPreset.atWalkthru(base) && !UploadPreset.atWalkthru(s.stored)
+        val plan = UploadRequests.plan(secrets.applyTo(base), s.storedForForm, provider, now, turnOff)
         if (plan is UploadPlan.Invalid) {
             _state.value = s.copy(form = form.copy(checked = true), ownerProvider = provider, nowEpochS = now)
             return false

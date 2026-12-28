@@ -71,6 +71,16 @@ class UploadRequestsTest {
         assertEquals(listOf("up.sc.key", "up.commit"), plan.requests.last().keys)
     }
 
+    /** The Commit shape takes one `up.on` line, after `up.commit=1`. */
+    @Test
+    fun `a target that needs a new confirmation turns upload off with the commit`() {
+        val draft = UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = scKey)
+        val plan = assertIs<UploadPlan.Ready>(UploadRequests.plan(draft, null, null, NOW, turnOff = true))
+        assertEquals(listOf("up.sc.key", "up.commit", "up.on"), plan.requests.last().keys)
+        assertTrue("up.on=0" in lines(plan.requests.last()))
+        assertTrue(plan.requests.dropLast(1).none { "up.on" in it.keys })
+    }
+
     @Test
     fun `a long SAS goes in parts one add per request before a bare commit`() {
         val sas = "sv=2025-01-05&sr=c&si=thing-1&spr=https&sig=" + "A".repeat(400)

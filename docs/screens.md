@@ -657,7 +657,8 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   when the store already has other files with these names. A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads page 11 again. When `collection` is not `ok` it asks **Upload without a
-  summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent. Turning it off is sent
+  summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of
+  Walkthru.Earth also says that the files are public and who hosts them. Turning it off is sent
   as it is. The switch needs a stored target.
 - **Upload without a summary?** names what is missing, and says so when the value is missing or unknown. Its main
   action opens the missing owner detail, or the storage form when the fix is there. *Upload anyway* goes on to the
@@ -668,7 +669,8 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 - **Hosted by Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. Every value follows from the
   Thing UUID, so the form shows them and takes the key only. It is not offered while the UUID is not known. A stored
   target reads as this preset only when it holds exactly these values, never overwrite aside. Any other source.coop
-  target reads as source.coop.
+  target reads as source.coop. A save that moves the sensor to a place of Walkthru.Earth turns upload off, so the owner
+  confirms the public place before files go there.
 - **Keys.** They are masked with no Show button, enabled only on Bluetooth with pairing random or fixed, and dropped
   when the request leaves, on Cancel and when the card goes. A stored key shows only as stored, with *Replace* and
   *Keep stored*. A new kind or S3 flavour starts fresh and asks for every key again.

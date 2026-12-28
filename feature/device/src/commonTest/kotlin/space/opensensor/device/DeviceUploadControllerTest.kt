@@ -249,11 +249,12 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         }
         if (ConfigFields.UP_COMMIT in lines) {
             draftCa?.let { b64 -> caSha = if (b64.isEmpty()) "" else ParquetVerify.sha256Hex(Base64.decode(b64)).take(16) }
-            target = committed(draft, gen + 1)
+            // A commit leaves `up.on` as it was.
+            target = committed(draft, gen + 1).copy(on = target?.on == true)
             draft.clear()
             draftCa = null
         }
-        if (lines[ConfigFields.UP_ON] == "1") target = target?.copy(on = true)
+        lines[ConfigFields.UP_ON]?.let { target = target?.copy(on = it == "1") }
         if (ConfigFields.UP_FORGET in lines) target = UploadTarget(on = false, complete = false, gen = gen + 1)
         afterWrite?.invoke(lines)
         silentOn?.let { key ->
@@ -1487,6 +1488,7 @@ class DeviceUploadControllerTest {
                 "up.host_url" to "https://walkthru.earth",
                 "up.sc.key" to SC_KEY,
                 "up.commit" to "1",
+                "up.on" to "0",
             ),
             source.sent.fold(emptyMap<String, String>()) { all, request -> all + request },
         )
@@ -1497,6 +1499,52 @@ class DeviceUploadControllerTest {
         c.openUploadForm()
         assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
         assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
+    }
+
+    /** A commit alone keeps `up.on`, so files would become public with no confirmation for this place. */
+    @Test
+    fun aMoveToWalkthruEarthTurnsUploadOffUntilItIsConfirmed() = runTest {
+        val source = hostedSource().apply { target = ownProduct.copy(on = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        assertTrue(c.saveUpload(UploadSecrets(scKey = SC_KEY)))
+        assertEquals(false, c.state.value.upload.stored?.on)
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+        c.setUploadOn(true)
+        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertTrue(UploadPreset.atWalkthru(c.state.value.upload.stored))
+        c.confirm()
+        assertEquals(true, c.state.value.upload.stored?.on)
+
+        // It is confirmed for this place now, so a later save keeps it on.
+        c.openUploadForm()
+        c.editUpload(UploadField.CREATE_ONLY, CreateOnly.OFF.wire)
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertEquals(true, c.state.value.upload.stored?.on)
+    }
+
+    @Test
+    fun aSaveOfTheOwnersStorageKeepsUploadAsItWas() = runTest {
+        val source = hostedSource().apply { target = ownProduct.copy(on = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        c.editUpload(UploadField.PREFIX, "prod")
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertTrue(source.sent.none { ConfigFields.UP_ON in it })
+        assertEquals(true, c.state.value.upload.stored?.on)
+    }
+
+    /** The consent for a public place also covers values the owner typed by hand. */
+    @Test
+    fun aPlaceOfWalkthruEarthIsKnownByItsAccountOrItsHostName() {
+        assertTrue(UploadPreset.atWalkthru(hostedTarget))
+        assertTrue(UploadPreset.atWalkthru(ownProduct.copy(sourceCoop = ownProduct.sourceCoop?.copy(account = "walkthru-earth"))))
+        val s3 = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.GENERIC), endpoint = "https://s3.example.org")
+        assertTrue(UploadPreset.atWalkthru(s3.copy(hostName = " walkthru.earth ")))
+        assertFalse(UploadPreset.atWalkthru(s3))
+        assertFalse(UploadPreset.atWalkthru(ownProduct))
+        assertFalse(UploadPreset.atWalkthru(null as UploadTarget?))
     }
 
     @Test

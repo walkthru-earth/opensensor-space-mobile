@@ -253,8 +253,11 @@ object UploadRequests {
     fun isMirror(hostName: String, ownerProvider: String?): Boolean =
         hostName.isNotEmpty() && hostName.trim().lowercase() != ownerProvider.orEmpty().trim().lowercase()
 
-    /** The requests that save [draft], or the problems that stop it. */
-    fun plan(draft: UploadDraft, stored: UploadTarget?, ownerProvider: String?, nowEpochS: Long?): UploadPlan {
+    /**
+     * The requests that save [draft], or the problems that stop it. A commit leaves `up.on` as it was, so
+     * [turnOff] adds `up.on=0` to it for a target that needs a new confirmation.
+     */
+    fun plan(draft: UploadDraft, stored: UploadTarget?, ownerProvider: String?, nowEpochS: Long?, turnOff: Boolean = false): UploadPlan {
         val problems = problems(draft, stored, ownerProvider, nowEpochS)
         if (problems.isNotEmpty()) return UploadPlan.Invalid(problems)
         val fresh = startsFresh(draft, stored)
@@ -303,6 +306,7 @@ object UploadRequests {
             }
         }
         commit += ConfigFields.UP_COMMIT to "1"
+        if (turnOff) commit += ConfigFields.UP_ON to "0"
         requests += patch(commit)
         return UploadPlan.Ready(requests)
     }

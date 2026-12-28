@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,8 +83,10 @@ import space.opensensor.device.resources.rotate_title
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_forget_button
 import space.opensensor.device.resources.upload_forget_confirm
+import space.opensensor.device.resources.upload_forget_confirm_hosted
 import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
+import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.load
@@ -330,12 +334,16 @@ fun DeviceConfigEffects(
             }
         }
     }
-    dialog?.let { DeviceConfigDialogs(it, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
+    val state by controller.state.collectAsState()
+    dialog?.let { DeviceConfigDialogs(it, hosted = UploadPreset.atWalkthru(state.upload.stored), onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
-/** The open confirmation, one at a time. Cancel and a tap outside send nothing. */
+/**
+ * The open confirmation, one at a time. Cancel and a tap outside send nothing. [hosted] when the stored upload
+ * place is one of Walkthru.Earth, whose files are public under CC BY 4.0.
+ */
 @Composable
-fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
+fun DeviceConfigDialogs(dialog: DeviceConfigDialog, hosted: Boolean, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
     if (dialog is DeviceConfigDialog.UploadGap) {
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
@@ -345,9 +353,9 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUpl
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
-        DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, Res.string.upload_on_consent, Res.string.upload_on_button)
+        DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, if (hosted) Res.string.upload_on_consent_hosted else Res.string.upload_on_consent, Res.string.upload_on_button)
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
-        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, Res.string.upload_forget_confirm, Res.string.upload_forget_button)
+        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (hosted) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
@@ -358,7 +366,8 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUpl
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,
         title = { Text(heading, Modifier.semantics { heading() }) },
-        text = { Text(stringResource(body)) },
+        // The consent is long, and at large text it is taller than a phone.
+        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )
