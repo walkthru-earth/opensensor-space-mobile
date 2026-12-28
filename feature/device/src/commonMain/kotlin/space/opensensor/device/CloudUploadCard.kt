@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,6 +66,7 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
+import space.opensensor.designsystem.SourceCoopLogo
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.SwitchRow
@@ -305,6 +307,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         }
         if (upload.hasTarget) {
             val preset = UploadPreset.of(stored, upload.thing)
+            if (preset == UploadPreset.HOSTED && upload.form == null) SourceCoopLogo(Modifier.padding(vertical = 6.dp))
             StatLine(stringResource(Res.string.upload_provider), preset?.let { presetName(it) } ?: stored?.kindText ?: NO_VALUE)
             uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), drawnValue(it)) }
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
@@ -593,6 +596,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             val hosted = preset == UploadPreset.HOSTED
             TextButton(onClick = { runCatching { uriHandler.openUri(preset.guideUrl) } }) { Text(stringResource(if (hosted) Res.string.upload_hosted_guide else Res.string.upload_provider_guide)) }
             if (hosted) {
+                SourceCoopLogo(Modifier.padding(vertical = 6.dp))
                 InfoNote(stringResource(Res.string.upload_hosted_note))
             } else {
                 if (upload.startsFresh && upload.stored?.hasTarget == true) InfoNote(stringResource(Res.string.upload_fresh_note))

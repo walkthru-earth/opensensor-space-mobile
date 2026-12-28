@@ -1726,8 +1726,8 @@ class DeviceUploadControllerTest {
         publicEndpoint = "https://data.source.coop",
         prefix = "opensensor-space/dev",
         sourceUrl = registryRow,
-        hostName = "Walkthru.Earth",
-        hostUrl = "https://walkthru.earth",
+        hostName = "Source Cooperative",
+        hostUrl = "https://source.coop/walkthru-earth/opensensor-space",
     )
 
     /** A generic store of the owner. */
@@ -1766,8 +1766,8 @@ class DeviceUploadControllerTest {
                 "up.prefix" to "opensensor-space/dev",
                 "up.public_endpoint" to "https://data.source.coop",
                 "up.s3.key_id" to THING,
-                "up.host_name" to "Walkthru.Earth",
-                "up.host_url" to "https://walkthru.earth",
+                "up.host_name" to "Source Cooperative",
+                "up.host_url" to "https://source.coop/walkthru-earth/opensensor-space",
                 "up.source_url" to registryRow,
                 "up.s3.secret" to SECRET,
                 "up.s3.http_lan" to "0",
@@ -2480,6 +2480,12 @@ class DeviceUploadControllerTest {
         assertFalse(UploadPreset.atWalkthru(product.copy(sourceCoop = SourceCoopTarget(account = "example"))))
         assertTrue(UploadPreset.atWalkthru(ownStore.copy(hostName = " walkthru.earth ")))
         assertTrue(UploadPreset.atWalkthru(ownStore.copy(hostUrl = "https://walkthru.earth/air")))
+        // An owner with an account of their own there names the same host, so only the page in our account tells the place.
+        val named = ownStore.copy(hostName = "Source Cooperative")
+        for (page in listOf("https://source.coop/walkthru-earth/opensensor-space", "https://source.coop/walkthru-earth", "https://SOURCE.coop/walkthru-earth/")) assertTrue(UploadPreset.atWalkthru(named.copy(hostUrl = page)), page)
+        for (page in listOf("", "https://source.coop", "https://source.coop/example/air", "https://source.coop/walkthru-earth-2/air", "https://example.org/walkthru-earth/air")) assertFalse(UploadPreset.atWalkthru(named.copy(hostUrl = page)), page)
+        assertFalse(UploadPreset.atWalkthru(product.copy(sourceCoop = SourceCoopTarget(account = "example"), hostName = "Source Cooperative", hostUrl = "https://source.coop/example/air")))
+        assertTrue(UploadPreset.atWalkthru(hostedTarget.copy(hostName = "Walkthru.Earth", hostUrl = "https://walkthru.earth")), "an older target")
         val typed = ownStore.copy(s3 = ownStore.s3?.copy(bucket = "walkthru-earth"), publicEndpoint = "https://data.source.coop")
         assertTrue(UploadPreset.atGateway(typed.copy(endpoint = "https://gateway.example.org")), "a name the app does not know")
         assertTrue(UploadPreset.atWalkthru(typed.copy(endpoint = "https://data.source.coop", publicEndpoint = "")))

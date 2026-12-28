@@ -19,7 +19,7 @@ The opensensor.space app copies readings from your own sensors to your phone. Th
 none of them. It has no account, no ads and no tracking, and we run no analytics. On Android,
 Google's barcode scanner library can send usage data to Google. The app never asks for your precise
 location. A sensor can upload its own files, only after you turn that on. They go to storage you own,
-or to a place hosted by Walkthru.Earth. What Walkthru.Earth hosts is public under the licence CC BY 4.0.
+or to a place hosted by source.coop that Walkthru.Earth runs. Everything there is public under the licence CC BY 4.0.
 
 ## Readings and files
 
@@ -109,10 +109,10 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
 
 - **Your own storage.** You choose the provider and have your own account there. The provider handles the files
   under its own terms. We do not receive them.
-- **A place hosted by Walkthru.Earth.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
-  the publisher of this app. We host the files on Source Cooperative, a service of Radiant Earth. It is one shared place for all
-  people, with a folder for each sensor. The sensor sends its files to a service of ours that runs at Cloudflare, which
-  checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
+- **Our place, hosted by source.coop.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
+  the publisher of this app. The files are hosted by source.coop, the site of Source Cooperative, a service of
+  Radiant Earth. We run the place there. It is one shared place for all people, with a folder for each sensor. The
+  sensor sends its files to a service of ours that runs at Cloudflare, which checks them and passes them on. The service and Cloudflare see the IP address of the network that the sensor uploads
   from. Our service does not write it to a log of its own. The rule for this
   place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
 
@@ -125,7 +125,7 @@ What the sensor uploads is the same for both options, except for moving sensors.
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
   reading, with the time. They can show where a person was and when, also in files made before you
-  turned the upload on. This is for your own storage only. The place hosted by Walkthru.Earth takes no such files.
+  turned the upload on. This is for your own storage only. Our place at source.coop takes no such files.
 - **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
   figures such as free memory and errors, and the serial number and deployment ID if you entered them.
 - **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it
@@ -133,11 +133,11 @@ What the sensor uploads is the same for both options, except for moving sensors.
 
 What is different.
 
-- **Who can see it.** In your own storage that depends on how you set it up. In a place hosted by Walkthru.Earth anyone
+- **Who can see it.** In your own storage that depends on how you set it up. In our place at source.coop anyone
   can see all of it, without an account. Anyone may copy, share and change it, also for business, if they give credit.
 - **Licence.** The sensor labels its files CC BY 4.0 in both options.
 - **Test upload.** When you tap Test upload, the sensor writes two small files with its Thing ID, software version and
-  the time. This also works while the upload is off. In a place hosted by Walkthru.Earth these files are public,
+  the time. This also works while the upload is off. In our place at source.coop these files are public,
   so the app asks you first.
 - **Asking for a place.** You ask on GitHub, in a form that anyone can read. It shows your GitHub name, the Thing ID, the
   model of your sensor, whether it stands indoors or outdoors, and what you write about its use. The list of hosted
@@ -152,7 +152,7 @@ How to stop and how to remove files.
   cannot reach the sensor, ending the key also stops it.
 - **Removing files from your own storage.** You do this yourself, with your provider. Files in public storage may have been copied by
   others.
-- **Removing files hosted by Walkthru.Earth.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
+- **Removing files from our place at source.coop.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
   GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone. We take the files
   down within 30 days of your request. That is not the end of every copy, since old versions can stay longer. Source
   Cooperative keeps versions of files, and says that it deletes versions that are no longer current after 90 days. It does
@@ -162,7 +162,7 @@ How to stop and how to remove files.
   out.
 - **Copies cannot be called back.** Anyone who copied the files under CC BY 4.0 may keep, use and share them, also after we take
   the files down.
-- **Keep your own copy.** We may stop an upload, take files down or stop hosting. The files also stay on the
+- **Keep your own copy.** We may stop an upload, take files down or close the place. The files also stay on the
   sensor's card.
 
 ## Backups and moving to a new phone
@@ -179,7 +179,7 @@ How to stop and how to remove files.
 Forget removes a sensor's saved record, Wi-Fi token, Auto-sync setting and map pin from the app.
 Readings already collected stay on your phone until you clear the app's storage or uninstall the app.
 Settings can also remove old format files and clear the History and map caches. There is no account to
-delete. Files that a sensor uploaded to a place hosted by Walkthru.Earth stay public until they are taken down. The
+delete. Files that a sensor uploaded to our place at source.coop stay public until they are taken down. The
 section Uploads from your sensor says how to ask for that.
 
 ## Help and feedback

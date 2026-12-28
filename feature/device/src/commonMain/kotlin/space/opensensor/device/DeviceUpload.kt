@@ -95,7 +95,13 @@ enum class UploadPreset(
         /** The folder in the bucket that holds the `thing=<uuid>/` folder of each hosted Thing. */
         const val HOST_PREFIX = "opensensor-space/dev"
         private const val HOST_ACCOUNT = "walkthru-earth"
-        private const val HOST_NAME = "Walkthru.Earth"
+
+        /** Who hosts the files, as the Collection names it. [HOST_PAGE] is the product of Walkthru.Earth there. */
+        private const val HOST_NAME = "Source Cooperative"
+        private const val HOST_PAGE = "https://source.coop/$HOST_ACCOUNT/opensensor-space"
+
+        /** The host name of an older target of that place. */
+        private const val OLD_HOST_NAME = "Walkthru.Earth"
 
         /** The page of a hosted Thing whose owner has none, with its UUID after it. */
         private const val REGISTRY_ROW = "https://registry.opensensor.space/#"
@@ -121,7 +127,7 @@ enum class UploadPreset(
                 style = S3Style.PATH,
                 prefix = HOST_PREFIX,
                 hostName = HOST_NAME,
-                hostUrl = "https://walkthru.earth",
+                hostUrl = HOST_PAGE,
                 sourceUrl = page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null } ?: "$REGISTRY_ROW$id",
             )
         }
@@ -142,6 +148,9 @@ enum class UploadPreset(
 
         private fun isOurs(url: String): Boolean = hostOf(url).let { host -> HOST_DOMAINS.any { host == it || host.endsWith(".$it") } }
 
+        /** Whether [url] is a page in the account of Walkthru.Earth at source.coop. */
+        private fun inOurAccount(url: String): Boolean = hostOf(url) == "source.coop" && url.substringAfter("://").split('/', '?', '#').getOrNull(1) == HOST_ACCOUNT
+
         /**
          * Whether [draft] uploads through the gateway of Walkthru.Earth, which has rules of its own. By a name of
          * its domains, or by the store that people then read at source.coop, so under any other name too.
@@ -153,8 +162,9 @@ enum class UploadPreset(
         fun atGateway(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atGateway) == true
 
         /**
-         * Whether [target] is a place that Walkthru.Earth hosts, so its files are public under CC BY 4.0. It asks
-         * for less than [HOSTED], since an owner can type the values of the place by hand.
+         * Whether [target] is a place of Walkthru.Earth, so its files are public under CC BY 4.0. It asks
+         * for less than [HOSTED], since an owner can type the values of the place by hand. The name of the host
+         * alone says nothing, as an owner with an account of their own at source.coop may give the same.
          */
         fun atWalkthru(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atWalkthru) == true
 
@@ -164,7 +174,7 @@ enum class UploadPreset(
             UploadKind.S3 -> atGateway(draft) ||
                 (draft.flavor == S3Flavor.GENERIC && draft.bucket == HOST_ACCOUNT && UploadRules.readsAtSourceCoop(draft.publicEndpoint, draft.endpoint))
             UploadKind.AZURE_SAS -> false
-        } || isOurs(draft.hostUrl) || draft.hostName.trim().equals(HOST_NAME, ignoreCase = true)
+        } || isOurs(draft.hostUrl) || inOurAccount(draft.hostUrl) || draft.hostName.trim().equals(OLD_HOST_NAME, ignoreCase = true)
 
         /** The preset a stored target reads as, by kind, flavour and endpoint host, and by [thing] for [HOSTED]. */
         fun of(target: UploadTarget?, thing: String?): UploadPreset? {
@@ -226,7 +236,7 @@ internal val UploadTarget.placeKnown: Boolean get() = hostName != null && hostUr
 /** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
 internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)
 
-/** Why a sensor cannot take a place that Walkthru.Earth hosts. The form names it instead of offering the place. */
+/** Why a sensor cannot take a place that Walkthru.Earth runs. The form names it instead of offering the place. */
 enum class HostedRefusal {
     /** Page 9 has no `public_endpoint`, so the Collection would name the gateway, where nobody can read. */
     NEEDS_UPDATE,

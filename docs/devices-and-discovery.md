@@ -484,7 +484,7 @@ Snapping a home to a hexagon does not make its data anonymous. Temperature, humi
 particle series reveal occupancy, cooking and even how many people are home. The rules below
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
 opensensor publisher and per-device sharing, which are not built. The phone uploads nothing. The board uploads
-to the owner's own storage or to a place hosted by Walkthru.Earth
+to the owner's own storage or to a place of Walkthru.Earth hosted by source.coop
 ([Cloud upload from the board](#cloud-upload-from-the-board)). A hosted place is public and does not follow rules 3 to 9. It
 holds every row at its full rate, indoor ones too, with the Thing ID, the device ID and the owner fields. The
 feed on screen is OpenAQ, public licensed stations with one or more per cell
@@ -591,7 +591,7 @@ the target, from the **Cloud upload** card of that device's settings, shown when
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth it says who hosts the files, that anyone
+states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
 may use them, that indoor readings can show when people are home, that files made while Moving are not taken, and that copies
 cannot be called back (`upload_on_consent_hosted`).
 
@@ -633,8 +633,9 @@ one, a start turns upload off and does nothing else, and *Turn off never overwri
 lost while the check is open leaves it open, so the next good read turns upload off and the owner turns it on again.
 
 `UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
-`walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account or by the data
-host name. So values typed by hand count too. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+`walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account, by a host link in
+that account or by the host name Walkthru.Earth of older targets. The host name Source Cooperative alone says nothing, since an
+owner with an account of their own there may give it. So values typed by hand count too. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
@@ -708,11 +709,12 @@ goes alone, never in the request that drops the keys.
 refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
-scoped to one Thing prefix. The preset *Hosted by Walkthru.Earth* links to `docs/hosting.md` of
+scoped to one Thing prefix. The preset *Hosted by source.coop via Walkthru.Earth* links to `docs/hosting.md` of
 walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
 `thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
 `boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
 gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) stand in one constant each. The
+host is Source Cooperative with the page of the product there, since it holds the files. Both must equal `boardSettings`. The
 source URL is the page of the owner, or the row of the Thing in the registry.
 
 - **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name

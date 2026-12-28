@@ -78,11 +78,11 @@ class PolicyHostsTest {
             // The page that the sensor writes in the Collection of a hosted Thing whose owner has none.
             "registry.opensensor.space",
             "schemas.portolan-sdi.org",
+            // The host link that the sensor writes in the Collection of a hosted Thing.
+            "source.coop",
             "stac-extensions.github.io",
             "vocab.nerc.ac.uk",
             "walkthru-earth.github.io",
-            // The host link that the sensor writes in the Collection of a hosted Thing.
-            "walkthru.earth",
         )
 
         /**

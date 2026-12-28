@@ -35,9 +35,9 @@ or later. A board describes itself, so a new board or sensor needs no app change
   Android system transfer copies your files, sensor records and history to the new phone. Phone backups
   can hold the app's settings, but not your readings. The app has no account and no analytics of its
   own, and it uploads nothing.
-- **A sensor can upload its own files, to storage you own or to a place hosted by Walkthru.Earth.** This is off
+- **A sensor can upload its own files, to storage you own or to a place of Walkthru.Earth hosted by source.coop.** This is off
   by default. You turn it on per sensor in its settings, after a confirmation that lists what is uploaded and
-  states CC BY 4.0. What Walkthru.Earth hosts is public under CC BY 4.0. The storage keys go to the sensor over
+  states CC BY 4.0. What is at that place is public under CC BY 4.0. The storage keys go to the sensor over
   bonded Bluetooth, and the phone never stores them.
 - **The app's own downloads are anonymous and read only.** They are the public readings, the basemap, and
   a board template when a file names one the phone lacks. The one switch *Show public sensors* in Settings

@@ -669,7 +669,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   reason, and a site save reads page 11 again.
 - **Storage.** *Set up storage* or *Change storage* starts with a provider (`UploadPreset`), which fills the store
   values and links its guide. Values are checked as typed (`UploadRules`) and never trimmed.
-- **Hosted by Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. The app fills in every value,
+- **Hosted by source.coop via Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. The app fills in every value,
   so the form shows them and takes the secret access key only. It is not offered while the Thing UUID is not known. It
   stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) and
   while the sensor is not set to Fixed (`HostedRefusal`). A stored

@@ -224,7 +224,7 @@
     </plurals>
     <string name="autosync_off">متوقفة</string>
     <string name="autosync_on_system">مفعّلة. يختار iOS وقت التشغيل.</string>
-    <string name="upload_explain">الحساس ممكن ينسخ ملفاته لمساحة تخزين خاصة بصاحبه. ومن غيرها ممكن طلب مكان من Walkthru.Earth، والملفات هناك بتبقى متاحة للكل برخصة CC BY 4.0. الرفع بيفضل واقف لحد ما يتشغّل من هنا، وللحساس ده بس.</string>
+    <string name="upload_explain">الحساس ممكن ينسخ ملفاته لمساحة تخزين خاصة بصاحبه. ومن غيرها ممكن طلب مكان من Walkthru.Earth على استضافة source.coop، والملفات هناك بتبقى متاحة للكل برخصة CC BY 4.0. الرفع بيفضل واقف لحد ما يتشغّل من هنا، وللحساس ده بس.</string>
     <string name="upload_key_advice">الأفضل مفتاح بيكتب في مجلد الحساس ده بس، وأول تجربة تكون بالبادئة dev. المفتاح سر وما يتبعتش لحد.</string>
     <string name="upload_keys_on_ble">المفاتيح بتوصل للحساس عن طريق بلوتوث مقترن بس. الحساس بيحفظها وما بيعرضهاش تاني.</string>
     <string name="upload_read_failed">قراية إعدادات الرفع ما نجحتش</string>
@@ -233,9 +233,9 @@
     <string name="upload_provider_choose">اختيار المزوّد</string>
     <string name="upload_provider_custom">تخزين S3 تاني</string>
     <string name="upload_provider_guide">طريقة عمل مفتاح للمزوّد ده</string>
-    <string name="upload_provider_hosted">استضافة Walkthru.Earth</string>
+    <string name="upload_provider_hosted">استضافة source.coop عن طريق Walkthru.Earth</string>
     <string name="upload_hosted_guide">طريقة طلب مكان ومفتاح</string>
-    <string name="upload_hosted_note">المكان ده بتستضيفه Walkthru.Earth، وكل اللي فيه متاح للكل برخصة CC BY 4.0. اختبار الرفع كمان بيبقى متاح للكل. المطلوب هنا مفتاح الوصول السري بس، والتطبيق بيملا الباقي.</string>
+    <string name="upload_hosted_note">المكان ده على استضافة source.coop وبتديره Walkthru.Earth، وكل اللي فيه متاح للكل برخصة CC BY 4.0. اختبار الرفع كمان بيبقى متاح للكل. المطلوب هنا مفتاح الوصول السري بس، والتطبيق بيملا الباقي.</string>
     <string name="upload_hosted_needs_update">الحساس ده محتاج تحديث لبرنامجه الأول</string>
     <string name="upload_hosted_not_fixed">للحساس المضبوط على ثابت بس دلوقتي. ملفات الحساس المتنقل بتبيّن حد كان فين وإمتى.</string>
     <string name="upload_queued">ملفات مستنية</string>
@@ -315,8 +315,8 @@
     <string name="upload_create_only_weak_note">التخزين ما يقدرش يمنع الكتابة فوق ملف، فالملف اللي يتبعت تاني بيتكتب تاني بنفس البايتات.</string>
     <string name="upload_overwrite_denied_note">المجموعة مش ممكن تتحدّث. المفتاح محتاج صلاحية الكتابة فوق الملفات.</string>
     <string name="upload_test_running">اختبار الرفع شغّال</string>
-    <string name="upload_test_hosted_confirm">الحساس هيكتب ملفين صغيرين في المكان اللي عند Walkthru.Earth. فيهم معرّف Thing وإصدار برنامجه والوقت. الملفين متاحين للكل برخصة CC BY 4.0، والحساس عمره ما بيمسحهم.</string>
-    <string name="upload_unknown_place">التطبيق مش قادر يعرف الحساس ده بيبعت ملفاته فين. ممكن يكون مكان عند Walkthru.Earth. كل اللي هناك متاح للكل برخصة CC BY 4.0، وأي حد ممكن ينسخه وينشره ويستخدمه.</string>
+    <string name="upload_test_hosted_confirm">الحساس هيكتب ملفين صغيرين في مكان Walkthru.Earth على source.coop. فيهم معرّف Thing وإصدار برنامجه والوقت. الملفين متاحين للكل برخصة CC BY 4.0، والحساس عمره ما بيمسحهم.</string>
+    <string name="upload_unknown_place">التطبيق مش قادر يعرف الحساس ده بيبعت ملفاته فين. ممكن يكون مكان Walkthru.Earth على source.coop. كل اللي هناك متاح للكل برخصة CC BY 4.0، وأي حد ممكن ينسخه وينشره ويستخدمه.</string>
     <string name="upload_test_unknown_confirm">الحساس هيكتب هناك ملفين صغيرين. فيهم معرّف Thing وإصدار برنامجه والوقت، والحساس عمره ما بيمسحهم.</string>
     <string name="upload_test_hosted_button">بدء الاختبار</string>
     <string name="upload_test_ok">الاختبار نجح</string>
@@ -357,7 +357,7 @@
     <string name="upload_err_rejected">التخزين رفض الملف</string>
     <string name="upload_err_hosted_moving">Walkthru.Earth مش بتاخد ملفات اتسجلت والحساس مضبوط على متنقل</string>
     <string name="upload_err_hosted_license">Walkthru.Earth بتاخد بس الملفات اللي برخصة CC BY 4.0</string>
-    <string name="upload_err_hosted_public_endpoint">الملخص فيه مكان غير المكان اللي عند Walkthru.Earth. التخزين محتاج يتحفظ تاني.</string>
+    <string name="upload_err_hosted_public_endpoint">الملخص فيه مكان غير المكان اللي على source.coop. التخزين محتاج يتحفظ تاني.</string>
     <string name="upload_err_hosted_item">Walkthru.Earth ما قبلتش ملف على إنه من الحساس ده</string>
     <string name="upload_err_hosted_collection">Walkthru.Earth ما قبلتش الملخص على إنه بتاع الحساس ده</string>
     <string name="upload_err_hosted_key">Walkthru.Earth ما تعرفش المفتاح ده، أو لغته</string>
@@ -396,7 +396,7 @@
     <string name="upload_result_retrying">بيحاول تاني</string>
     <string name="upload_result_test_timeout">الاختبار ما خلصش. ممكن مراجعته بعدين.</string>
     <string name="upload_on_consent">الحساس ده هيرفع كل قراءة في ملفات Parquet، وخلية المنطقة H3، ومعرّف Thing في مسارات الملفات والعناصر، وذيل الملف وفيه معرّف الجهاز، والرقم التسلسلي للحساس، واسم الموقع والجهة والرابط والوصف. الملفات اللي اتسجلت والحساس مضبوط على متنقل فيها المنطقة من GPS بتاعه لكل قراءة مع وقتها. ممكن تبيّن حد كان فين وإمتى. البيانات بتبقى برخصة CC BY 4.0. الملفات في حاوية عامة مش هينفع تتسحب.</string>
-    <string name="upload_on_consent_hosted">Walkthru.Earth هتستضيف ملفات الحساس ده على Source Cooperative. الملفات هتبقى متاحة للكل برخصة CC BY 4.0. أي حد ممكن ينسخها وينشرها ويستخدمها، حتى في شغل تجاري، بشرط ذكر المصدر.\n\nالملفات فيها كل قراءة بوقتها، وخلية المنطقة H3، ومعرّف Thing، ومعرّف الجهاز، وكمان اللي اتكتب في معرّف النشر والرقم التسلسلي للحساس واسم الموقع والوصف والجهة والرابط. مساحة الخلية حوالي 0.74 كم². في الأماكن اللي سكانها قليلين ممكن تدل على بيت واحد. الملفات الموجودة على الحساس من قبل كده هتترفع كمان.\n\nالقراءات من جوه مكان ممكن تبيّن إمتى الناس موجودة وإمتى مفيش حد. كل اللي عايشين أو بيشتغلوا هناك لازم يعرفوا ويوافقوا.\n\n%1$s\n\nممكن إيقاف الرفع في أي وقت، وممكن طلب شيل الملفات من Walkthru.Earth. النسخ اللي ناس تانية أخدتها مش هينفع تتسحب منهم.</string>
+    <string name="upload_on_consent_hosted">ملفات الحساس ده هتبقى على استضافة source.coop، في مكان بتديره Walkthru.Earth هناك. الملفات هتبقى متاحة للكل برخصة CC BY 4.0. أي حد ممكن ينسخها وينشرها ويستخدمها، حتى في شغل تجاري، بشرط ذكر المصدر.\n\nالملفات فيها كل قراءة بوقتها، وخلية المنطقة H3، ومعرّف Thing، ومعرّف الجهاز، وكمان اللي اتكتب في معرّف النشر والرقم التسلسلي للحساس واسم الموقع والوصف والجهة والرابط. مساحة الخلية حوالي 0.74 كم². في الأماكن اللي سكانها قليلين ممكن تدل على بيت واحد. الملفات الموجودة على الحساس من قبل كده هتترفع كمان.\n\nالقراءات من جوه مكان ممكن تبيّن إمتى الناس موجودة وإمتى مفيش حد. كل اللي عايشين أو بيشتغلوا هناك لازم يعرفوا ويوافقوا.\n\n%1$s\n\nممكن إيقاف الرفع في أي وقت، وممكن طلب شيل الملفات من Walkthru.Earth. النسخ اللي ناس تانية أخدتها مش هينفع تتسحب منهم.</string>
     <string name="upload_on_consent_moving">الملفات اللي اتسجلت والحساس مضبوط على متنقل فيها المنطقة من GPS بتاعه لكل قراءة. ممكن تبيّن حد كان فين وإمتى.</string>
     <string name="upload_on_consent_moving_refused">Walkthru.Earth مش بتاخد الملفات اللي اتسجلت والحساس مضبوط على متنقل. الرفع بيقف عند أول واحد منهم.</string>
     <string name="upload_moving_note">الحساس ده مضبوط على متنقل. ملفاته اللي بتترفع ممكن تبيّن حد كان فين وإمتى.</string>
@@ -407,7 +407,7 @@
     <string name="upload_gap_fill">إكمال بيانات المالك</string>
     <string name="upload_gap_anyway">رفع على أي حال</string>
     <string name="upload_forget_confirm">الحساس هيمسح إعدادات التخزين ومفاتيحه وهيوقف الرفع. الملفات اللي اترفعت هتفضل مكانها. المفتاح لازم يتلغي عند المزوّد كمان.</string>
-    <string name="upload_forget_confirm_hosted">الحساس هيمسح إعدادات التخزين ومفاتيحه وهيوقف الرفع. الملفات اللي اترفعت هتفضل متاحة للكل. إلغاء المفتاح بيتطلب من Walkthru.Earth، وشيل الملفات كمان لو مطلوب.</string>
+    <string name="upload_forget_confirm_hosted">الحساس هيمسح إعدادات التخزين ومفاتيحه وهيوقف الرفع. الملفات اللي اترفعت هتفضل متاحة للكل على source.coop. إلغاء المفتاح بيتطلب من Walkthru.Earth، وشيل الملفات كمان لو مطلوب.</string>
     <string name="upload_forget_button">نسيان</string>
     <string name="publish_title">اللي الحساس هينشره</string>
     <string name="publish_info">مع ملفاته، الحساس بيرفع ملخص قصير عنها اسمه المجموعة. ده الملخص زي ما الحساس هيكتبه من الإعدادات المحفوظة عليه.</string>

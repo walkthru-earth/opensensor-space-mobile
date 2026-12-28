@@ -48,10 +48,10 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
-  storage or to a place that Walkthru.Earth hosts for an owner who has none. What Walkthru.Earth hosts is
+  storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
   settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. The app sends
+  states CC BY 4.0, and for a hosted place also that it is public, that source.coop hosts it and that Walkthru.Earth runs it. The app sends
   nothing that starts an upload or a test at a hosted place before the owner said yes to that place. Every save there turns
   upload off, and turning on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again
   and sends nothing when that fails. Another phone, or a command line, can still move the target between that read and the

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +33,7 @@ import space.opensensor.settings.DetailLevel
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /** The form of [UploadPreset.HOSTED] shows the values it fills in and takes typing for the secret only. */
 @OptIn(ExperimentalTestApi::class)
@@ -54,7 +56,7 @@ class HostedUploadCardTest {
         onNode(hasSetTextAction()).assert(hasTestTag("upload-${UploadField.SECRET.wire}"))
         val values = listOf(
             UploadPreset.HOST_ENDPOINT, "https://data.source.coop", "us-west-2", "walkthru-earth", UploadPreset.HOST_PREFIX, thing,
-            "Walkthru.Earth", "https://walkthru.earth", "https://registry.opensensor.space/#$thing",
+            "Source Cooperative", "https://source.coop/walkthru-earth/opensensor-space", "https://registry.opensensor.space/#$thing",
         )
         for (value in values) onNodeWithText(value, useUnmergedTree = true).assertExists(value)
         onNodeWithText("Save").assertIsEnabled()
@@ -76,9 +78,37 @@ class HostedUploadCardTest {
             runComposeUiTest {
                 setContent { MaterialTheme { CloudUploadCard(state(mobility, UploadForm(null, null), known), onAction = {}) } }
                 onNodeWithText("Choose a provider").performClick()
-                val item = onNodeWithText("Hosted by Walkthru.Earth", substring = true)
+                val item = onNodeWithText("Hosted by source.coop via Walkthru.Earth", substring = true)
                 if (reason == null) item.assertIsEnabled() else item.assertIsNotEnabled()
                 for (each in listOf(old, moving)) assertEquals(if (each == reason) 1 else 0, onAllNodesWithText(each, substring = true).fetchSemanticsNodes().size, "$mobility $known $each")
+            }
+        }
+    }
+
+    /** The logo of source.coop stands at the place it hosts, in the form and once it is stored, and at no other store. */
+    @Test
+    fun theLogoOfTheHostStandsAtItsPlaceOnly() {
+        val draft = assertNotNull(UploadPreset.hostedDraft(thing))
+        val stored = UploadTarget(
+            on = false,
+            complete = true,
+            kind = UploadKind.S3,
+            s3 = S3Target(S3Flavor.GENERIC, region = draft.region, bucket = draft.bucket, style = draft.style),
+            endpoint = draft.endpoint,
+            publicEndpoint = draft.publicEndpoint,
+            prefix = draft.prefix,
+            hostName = draft.hostName,
+            hostUrl = draft.hostUrl,
+            sourceUrl = draft.sourceUrl,
+        )
+        val form = state(ThingMobility.FIXED, UploadForm(UploadPreset.HOSTED, draft))
+        val custom = state(ThingMobility.FIXED, UploadForm(UploadPreset.CUSTOM, UploadDraft(UploadKind.S3)))
+        val card = form.copy(upload = form.upload.copy(stored = stored, form = null))
+        val other = card.copy(upload = card.upload.copy(stored = stored.copy(endpoint = "https://s3.example.org", hostName = "", hostUrl = "")))
+        for ((state, shown) in listOf(form to 1, card to 1, card.copy(upload = card.upload.copy(form = form.upload.form)) to 1, custom to 0, other to 0)) {
+            runComposeUiTest {
+                setContent { MaterialTheme { CloudUploadCard(state, onAction = {}) } }
+                assertEquals(shown, onAllNodesWithContentDescription("source.coop").fetchSemanticsNodes().size, "${state.upload.form?.preset} ${state.upload.stored}")
             }
         }
     }
@@ -152,7 +182,7 @@ class HostedUploadCardTest {
     fun theQuestionOfATestNamesThePlace() {
         val hosted = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = UploadPreset.HOST_ENDPOINT, hostName = "Walkthru.Earth", hostUrl = "")
         val unknown = hosted.copy(endpoint = "https://s3.example.org", hostName = null)
-        for ((target, words) in listOf(hosted to "two small files to the place at Walkthru.Earth", unknown to "cannot tell where this sensor sends its files")) {
+        for ((target, words) in listOf(hosted to "two small files to the place of Walkthru.Earth at source.coop", unknown to "cannot tell where this sensor sends its files")) {
             runComposeUiTest {
                 setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadConsent(UploadStart.TEST, target), stored = null, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
                 waitUntil("the text loads", 30_000) { onAllNodesWithText(words, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -162,10 +192,10 @@ class HostedUploadCardTest {
         }
     }
 
-    /** The confirmation says who hosts and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
+    /** The confirmation says who hosts, who runs the place and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
     @Test
     fun theConfirmationNamesTheHostAndSaysPublic() {
-        val words = listOf("Walkthru.Earth will host the files", "will be public under the license CC BY 4.0", "cannot be called back", "can show when people are home")
+        val words = listOf("hosted by source.coop, in a place that Walkthru.Earth runs there", "will be public under the license CC BY 4.0", "cannot be called back", "can show when people are home")
         val own = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC), endpoint = "https://s3.example.org")
         val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "example"))
         for ((target, hosted, gateway) in listOf(Triple(own.copy(endpoint = UploadPreset.HOST_ENDPOINT), true, true), Triple(product, true, false), Triple(own, false, false))) {
