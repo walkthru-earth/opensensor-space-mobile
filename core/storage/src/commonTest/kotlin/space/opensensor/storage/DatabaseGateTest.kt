@@ -67,6 +67,29 @@ class DatabaseGateTest {
         assertTrue(logged.none { "/" in it }, "the log names no file, got $logged")
     }
 
+    /** A look that found nothing out must not repeat what an earlier one proved. */
+    @Test
+    fun onlyATryThatEndedProvesDamage() = runTest(dispatcher) {
+        var tab = 1
+        var found: suspend () -> Unit = { throw Damaged() }
+        val gate = DatabaseGate(context = dispatcher, open = { found() }, failureOf = { if (it is Damaged) DatabaseFailure.DAMAGE else DatabaseFailure.BUSY }, era = { tab })
+        assertEquals(DatabaseAnswer(DatabaseProblem.OTHER, isDamaged = true, era = 1), gate.look())
+        found = { throw Busy() }
+        assertEquals(null, gate.look(), "busy")
+        assertTrue(gate.isDamaged, "the state still says what the first try found")
+        found = { delay(60_000) }
+        assertEquals(null, gate.look(), "longer than a caller waits")
+        advanceUntilIdle()
+        assertEquals(DatabaseAnswer(null, isDamaged = false, era = 1), gate.look())
+    }
+
+    @Test
+    fun damageFoundBeforeTheFileChangedHandsIsNoAnswer() = runTest(dispatcher) {
+        var tab = 1
+        val gate = DatabaseGate(context = dispatcher, open = { tab++; throw Damaged() }, failureOf = { DatabaseFailure.DAMAGE }, era = { tab })
+        assertEquals(null, gate.look())
+    }
+
     @Test
     fun aWaiterOpensOnceAndNeverLoops() = runTest(dispatcher) {
         var rows = emptyList<Int>()

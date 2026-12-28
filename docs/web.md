@@ -74,7 +74,7 @@ leaves the browser, and there is no export.
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
   offers to delete everything, which makes a new database. That holds only while this page keeps the lock it found the damage under
-  (`OpfsFiles.opened`). After a sleep another tab may have made a new archive, so the page looks again and deletes nothing until then. Every other failure can pass, so it offers no deletion.
+  (`OpfsFiles.opened`). After a sleep another tab may have made a new archive, so the offer goes and the page reads the files again. A busy database, or one that takes long, proves nothing. The page then asks again and offers nothing (`DatabaseGate.look`). Every other failure can pass, so it offers no deletion.
 - **An open that takes long.** The browser may still download SQLite, so the open goes on. After a minute (`ArchiveDoor.StillOpening`) the
   page offers Try again, which ends the worker of the database and starts a new one. It offers no deletion.
 - **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. It alone

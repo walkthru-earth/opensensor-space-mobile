@@ -5,6 +5,7 @@ package space.opensensor.web
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.family.air.AirFamily
@@ -341,9 +343,11 @@ class WebArchiveTest {
         assertEquals(null, second.left.value)
     }
 
-    /** The first tab says "damaged" and sleeps. The second one makes a new archive meanwhile, which the old offer must not delete. */
-    @Test
-    fun anOldOfferOfADamagedDatabaseDoesNotDeleteTheNewArchive() = runTest(timeout = 120.seconds) {
+    /**
+     * The first tab says "damaged" and sleeps. A second one makes a new archive with one recording meanwhile and closes. Answers
+     * the first one, still asleep.
+     */
+    private suspend fun oldOfferOfADamagedDatabase(): WebArchive {
         fresh()
         page().run {
             open()
@@ -360,10 +364,101 @@ class WebArchiveTest {
         second.open()
         assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
         closePage(second)
+        return first
+    }
+
+    /** The page leaves the old door by itself, and the new archive is whole. */
+    private suspend fun WebArchive.assertHoldsTheNewArchive() {
+        open()
+        assertEquals(1, soon { index.here().first() }.recordings)
+    }
+
+    /** A refused deletion opens the database too, so the look at the door beside it finds it busy. Neither proves damage. */
+    @Test
+    fun anOldOfferOfADamagedDatabaseDoesNotDeleteTheNewArchive() = runTest(timeout = 120.seconds) {
+        val first = oldOfferOfADamagedDatabase()
+        val looks = CoroutineScope(Dispatchers.Default)
         wake()
-        assertEquals(DeleteResult.FAILED, first.deleteSoon(null))
-        first.open()
-        assertEquals(1, soon { first.index.here().first() }.recordings)
+        try {
+            val refused = looks.async { first.deleteSoon(null) }
+            // The page looks at the door in the middle of the deletion.
+            repeat(5) {
+                looks.launch { withTimeoutOrNull(900) { first.watch() } }
+                soon { delay(20) }
+            }
+            assertEquals(DeleteResult.FAILED, soon { refused.await() })
+            // The person taps again, while the page may still show the offer.
+            if (first.door.value != ArchiveDoor.Open) assertEquals(DeleteResult.FAILED, first.deleteSoon(null))
+            first.assertHoldsTheNewArchive()
+        } finally {
+            looks.cancel()
+        }
+    }
+
+    /** Nobody touched the damaged archive while the page slept. The first tap only makes it look again, and says no more than that. */
+    @Test
+    fun aDamagedDatabaseIsLookedAtAgainAfterASleep() = runTest(timeout = 120.seconds) {
+        fresh()
+        page().run {
+            open()
+            soon { import(boards()) }
+            closePage(this)
+        }
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        val archive = page()
+        val damaged = ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true)
+        soon { archive.door.first { it == damaged } }
+        sleep()
+        wake()
+        assertEquals(DeleteResult.FAILED, archive.deleteSoon(null))
+        assertEquals(null, archive.left.value)
+        // The offer counts again once the damage was found again.
+        soon { while (archive.delete(null) != DeleteResult.DONE) delay(200) }
+        archive.open()
+        assertEquals(0, soon { archive.index.here().first() }.recordings)
+    }
+
+    /**
+     * Another page holds the files of the database for a while after the wake, so nothing is known about the new archive. A person
+     * taps what the page offers, and an old "damaged" offered for the new files would delete them.
+     */
+    @Test
+    fun aBusyDatabaseAfterASleepIsNoProofOfDamage() = runTest(timeout = 120.seconds) {
+        val first = oldOfferOfADamagedDatabase()
+        val release = soon { holdDatabase().await<JsAny>() }
+        val doors = ArrayList<ArchiveDoor>()
+        try {
+            wake()
+            // The old door may stand until the first look.
+            soon { delay(2_000) }
+            soon { withTimeoutOrNull(10_000) { first.door.collect { doors += it } } }
+        } finally {
+            soon { let(release).await<JsAny?>() }
+        }
+        val isOffered = (first.door.value as? ArchiveDoor.Failed)?.mayDelete == true
+        if (isOffered) assertEquals(DeleteResult.FAILED, first.deleteSoon(null), "a tap on the offer")
+        assertEquals(emptyList(), doors.filter { it is ArchiveDoor.Failed })
+        first.assertHoldsTheNewArchive()
+    }
+
+    /** The offer is about the files from before the sleep, so it goes before they are read again, and comes back with the damage. */
+    @Test
+    fun anOfferGoesWhileTheFilesAreReadAgainAfterASleep() = runTest(timeout = 120.seconds) {
+        fresh()
+        page().run {
+            open()
+            soon { import(boards()) }
+            closePage(this)
+        }
+        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        val archive = page()
+        val damaged = ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true)
+        soon { archive.door.first { it == damaged } }
+        sleep()
+        wake()
+        soon { archive.door.first { it == ArchiveDoor.Opening } }
+        soon { archive.door.first { it == damaged } }
+        assertEquals(DeleteResult.DONE, archive.deleteSoon(null))
     }
 
     /** The door of a page that slept is still open, and another tab was closed in the middle of a deletion meanwhile. */
@@ -502,6 +597,23 @@ private fun damageDatabase(): Promise<JsBoolean> = js(
         return found > 0;
     })()""",
 )
+
+/** Another writer holds every file of the database until [let] gets the answer. Waits for a worker that just ended. */
+private fun holdDatabase(): Promise<JsAny> = js(
+    """(async () => {
+        const root = await navigator.storage.getDirectory();
+        const folder = await (await root.getDirectoryHandle("opensensor-db")).getDirectoryHandle(".opaque");
+        const held = [];
+        for await (const file of folder.values()) {
+            for (;;) {
+                try { held.push(await file.createWritable({ keepExistingData: true })); break; } catch (e) { await new Promise((next) => setTimeout(next, 50)); }
+            }
+        }
+        return held;
+    })()""",
+)
+
+private fun let(held: JsAny): Promise<JsAny?> = js("Promise.all(held.map((writer) => writer.abort())).then(() => null)")
 
 private fun fileOf(address: String, name: String): Promise<JsAny> =
     js("fetch(address).then((answer) => { if (!answer.ok) throw new Error('no fixture ' + address); return answer.blob(); }).then((blob) => new File([blob], name))")

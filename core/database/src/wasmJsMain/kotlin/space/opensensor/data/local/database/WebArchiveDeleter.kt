@@ -159,17 +159,23 @@ class WebArchiveDeleter(
      */
     suspend fun deleteEverything(only: Int? = null): DeleteResult = alone {
         open() ?: history().derivePass {
+            // Refused before the worker of the database ends, and once more by [OpfsFiles.removeEverything] in the step that removes.
+            if (only != null && only != files.opened) return@derivePass DeleteResult.FAILED
             withContext(NonCancellable) {
-                attempt {
-                    var began = true
+                val needed = needsDatabase
+                var began = true
+                val result = attempt {
                     database.startAgain {
                         needsDatabase = true
                         began = files.removeEverything(only)
+                        if (!began) needsDatabase = needed
                     }
                     needsDatabase = false
                     MemoryFiles.shared.delete(derivedRoot)
-                    if (began) DeleteResult.DONE else DeleteResult.FAILED
+                    DeleteResult.DONE
                 }
+                // Nothing was removed, whatever became of the worker after that.
+                if (began) result else DeleteResult.FAILED
             }
         }
     }

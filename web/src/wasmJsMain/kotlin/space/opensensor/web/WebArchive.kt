@@ -34,6 +34,7 @@ import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.data.history.HistorySeriesReader
 import space.opensensor.data.history.HistoryStartup
 import space.opensensor.data.history.MetricCatalog
+import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.data.local.database.WebArchiveDeleter
 import space.opensensor.data.local.database.WebDatabase
@@ -49,6 +50,7 @@ import space.opensensor.imports.ArchiveImporter
 import space.opensensor.imports.ImportProgress
 import space.opensensor.imports.ImportResult
 import space.opensensor.imports.ImportSource
+import space.opensensor.storage.DatabaseAnswer
 import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
 import space.opensensor.storage.DerivedQuota
@@ -155,7 +157,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     suspend fun delete(thing: String?): DeleteResult {
         val result = try {
             // The door offered it for a database it found damaged. Another tab may have made a new one since, before the door knows.
-            if (thing == null) deleter.deleteEverything(only = judged.takeIf { _door.value != ArchiveDoor.Open }) else deleter.deleteThing(thing)
+            if (thing == null) deleter.deleteEverything(only = if (_door.value == ArchiveDoor.Open) null else judged) else deleter.deleteThing(thing)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -297,14 +299,22 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
 
     private var retry = false
 
-    /** [OpfsFiles.opened] when the database last said how it is. After a later one another tab may have repaired it or made a new one. */
-    private var judged = 0
+    /** The files the database last answered about. */
+    private var answered: DatabaseEra? = null
+
+    /**
+     * [OpfsFiles.opened] while a try to open the database proved the damage that the door shows, else [NEVER]. Only such a proof sets
+     * it. A busy database, one that takes long and what an earlier try found are none, and nothing is deleted at the door then.
+     */
+    private var judged = NEVER
 
     private suspend fun ask(): ArchiveDoor {
         val before = _door.value
         // Damage was found with the files open, and they are asked again once this page gave them back.
         val isOld = before is ArchiveDoor.Failed && before.mayDelete && (!files.isOpen || files.opened != judged)
         if (before is ArchiveDoor.Failed && !retry && !isOld) return before
+        // The offer holds only for what was read last, so it does not stand while the files are read again.
+        if (before is ArchiveDoor.Failed && before.mayDelete) _door.value = ArchiveDoor.Opening
         val again = retry
         retry = false
         try {
@@ -319,13 +329,23 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 WebStorageProblem.FAILED -> ArchiveDoor.Failed(ArchiveProblem.OTHER)
             }
         }
-        val opened = files.opened
-        if (again || opened != judged || database.gate.state.value == DatabaseState.Opening) database.gate.tryOpen()
-        // An open that takes long goes on, and what the last one said does not count any more.
-        if ((database.gate.state.value as? DatabaseState.Failed)?.retrying == true) return ArchiveDoor.Opening
-        judged = opened
-        // It can make the new database after a deletion of everything, and else tells whether a deletion is not finished.
-        if (database.gate.state.value is DatabaseState.Failed) finishDeletion()
+        judged = NEVER
+        val gate = database.gate
+        var era = database.era
+        // A failed read closes the gate too, and only a try at the whole file proves damage.
+        val asks = again || era != answered || gate.state.value == DatabaseState.Opening || (gate.state.value is DatabaseState.Failed && gate.isDamaged)
+        answered = null
+        // Without an answer about the files of now the next round asks again.
+        var answer = if (asks) lookAt(era) ?: return ArchiveDoor.Opening else null
+        if (gate.state.value is DatabaseState.Failed) {
+            // It can make the new database after a deletion of everything, and else tells whether a deletion is not finished.
+            finishDeletion()
+            if (database.era != era) {
+                era = database.era
+                answer = lookAt(era) ?: return ArchiveDoor.Opening
+            }
+        }
+        answered = era
         return when (val state = database.gate.state.value) {
             DatabaseState.Open -> {
                 // Before a list is shown, so that nothing of it comes back for a moment.
@@ -333,9 +353,16 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
-            is DatabaseState.Failed -> failedDoor(state.problem, database.gate.isDamaged)
+            is DatabaseState.Failed -> {
+                val isDamaged = answer?.isDamaged == true
+                if (isDamaged) judged = era.opened
+                failedDoor(state.problem, isDamaged)
+            }
         }
     }
+
+    /** What a try to open the database found, or null when it found nothing out about the files of [era]. */
+    private suspend fun lookAt(era: DatabaseEra): DatabaseAnswer? = database.gate.look()?.takeIf { it.era == era && database.era == era }
 
     /** The start of the phones, once for the page. The janitor first, then the index and the averages, and again after each change. */
     private fun start() {
@@ -362,6 +389,9 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 
     private companion object {
+        /** No [OpfsFiles.opened] of open files. */
+        const val NEVER = 0
+
         const val ASK_AGAIN_MS = 1_000L
         const val BUSY_AGAIN_MS = 5_000L
 

@@ -63,6 +63,12 @@ enum class DatabaseFailure {
     OTHER,
 }
 
+/**
+ * What one real try to open the database found. [problem] is null when it opened. [isDamaged] when that very try proved damage.
+ * [era] says which files it was about, as the gate was told.
+ */
+data class DatabaseAnswer(val problem: DatabaseProblem?, val isDamaged: Boolean, val era: Any?)
+
 /** A read or write that did not run, because the database is not open. */
 class DatabaseNotOpenException : IllegalStateException("the database is not open")
 
@@ -88,6 +94,8 @@ class DatabaseGate(
     private val log: (String) -> Unit = {},
     /** Where an open runs and where a caller's wait is timed. */
     private val context: CoroutineContext = Dispatchers.Default,
+    /** Another value once the file may be another one, as when another tab had it. An answer that spans two of them is none. */
+    private val era: () -> Any? = { null },
 ) {
     private val _state = MutableStateFlow<DatabaseState>(DatabaseState.Opening)
     val state: StateFlow<DatabaseState> = _state.asStateFlow()
@@ -110,7 +118,7 @@ class DatabaseGate(
     private val starting = Mutex()
 
     /** The open that runs now, or the last one. Only used under [starting]. */
-    private var running: Deferred<Boolean>? = null
+    private var running: Deferred<DatabaseAnswer?>? = null
 
     /** One waiter at a time asks again for a busy database, and the others wait behind it. */
     private val asking = Mutex()
@@ -122,33 +130,48 @@ class DatabaseGate(
      */
     suspend fun tryOpen(): Boolean = tryOpen(first = false)
 
+    /**
+     * Like [tryOpen], and answers what the try found. Null when it found nothing out, since the database was busy, the try takes
+     * longer than a caller waits, or the file may have changed meanwhile. [state] then still says what an earlier try found, which is
+     * no answer about the file of now.
+     */
+    suspend fun look(): DatabaseAnswer? = if (_state.value == DatabaseState.Open) DatabaseAnswer(null, isDamaged = false, era()) else openNow(first = false)
+
     /** With [first] nothing starts after a failure, so a reader that came late never tries again by itself. */
     private suspend fun tryOpen(first: Boolean): Boolean {
         if (_state.value == DatabaseState.Open) return true
-        return withContext(context) {
-            val open = starting.withLock {
-                running?.takeIf { it.isActive }
-                    ?: if (first && _state.value != DatabaseState.Opening) null else scope.async { openOnce() }.also { running = it }
-            }
-            open?.let { withTimeoutOrNull(CALLER_LIMIT_MS) { it.await() } } ?: (_state.value == DatabaseState.Open)
-        }
+        openNow(first)
+        return _state.value == DatabaseState.Open
     }
 
-    private suspend fun openOnce(): Boolean = opening.withLock {
+    private suspend fun openNow(first: Boolean): DatabaseAnswer? = withContext(context) {
+        val open = starting.withLock {
+            running?.takeIf { it.isActive }
+                ?: if (first && _state.value != DatabaseState.Opening) null else scope.async { openOnce() }.also { running = it }
+        }
+        open?.let { withTimeoutOrNull(CALLER_LIMIT_MS) { it.await() } }
+    }
+
+    private suspend fun openOnce(): DatabaseAnswer? = opening.withLock {
         val before = _state.value
-        if (before == DatabaseState.Open) return true
+        val began = era()
+        if (before == DatabaseState.Open) return DatabaseAnswer(null, isDamaged = false, began)
         if (before is DatabaseState.Failed) _state.value = before.copy(retrying = true)
         try {
             open(before is DatabaseState.Failed)
             opens++
             _state.value = DatabaseState.Open
-            true
+            DatabaseAnswer(null, isDamaged = false, began)
         } catch (e: CancellationException) {
             _state.value = before
-            false
+            null
         } catch (e: Exception) {
-            if (failureOf(e) == DatabaseFailure.BUSY) _state.value = before else fail(e)
-            false
+            if (failureOf(e) == DatabaseFailure.BUSY) {
+                _state.value = before
+                null
+            } else {
+                DatabaseAnswer(fail(e), isDamaged, began).takeIf { era() == began }
+            }
         }
     }
 
@@ -250,11 +273,12 @@ class DatabaseGate(
         }
     }
 
-    private suspend fun fail(e: Throwable) {
+    private suspend fun fail(e: Throwable): DatabaseProblem {
         log("database not open, ${e::class.simpleName}")
         val problem = problemOf(e)
         isDamaged = failureOf(e) == DatabaseFailure.DAMAGE
         _state.value = DatabaseState.Failed(problem)
+        return problem
     }
 
     private companion object {
