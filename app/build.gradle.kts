@@ -70,6 +70,7 @@ android {
         applicationId = "space.opensensor.app"
         versionCode = ciVersionCode ?: 1
         versionName = ciVersionName ?: "1.0"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
 
         // The ABIs every native library ships for. x86 and x86_64 lack h3, so they are not packaged (#61).
         // tools/check_apk_abis.py fails CI when the APK carries any other set.
@@ -93,6 +94,12 @@ android {
 
     buildTypes {
         getByName("release") {
+            // Not for merging. The build for the first real upload stands beside the installed app, with its own
+            // id, name and data, so the installed one keeps its files. Only the local flag gives it, which CI refuses.
+            if (localRelease) {
+                applicationIdSuffix = ".hostedtest"
+                manifestPlaceholders["appLabel"] = "OS upload test"
+            }
             // AGP 9.3+ DSL: R8 code optimization and resource shrinking together, with the default
             // Android rules (proguard-android-optimize). Project rules live in src/main/keepRules/*.keep.
             // https://developer.android.com/topic/performance/app-optimization/enable-app-optimization
