@@ -299,6 +299,7 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
             keySet = true,
         ).takeIf { v[ConfigFields.UP_KIND] == UploadKind.SOURCE_COOP.wire },
         endpoint = v[ConfigFields.UP_ENDPOINT],
+        publicEndpoint = target?.publicEndpoint?.let { v[ConfigFields.UP_PUBLIC_ENDPOINT].orEmpty() },
         prefix = v[ConfigFields.UP_PREFIX],
         sourceUrl = v[ConfigFields.UP_SOURCE_URL],
         hostName = v[ConfigFields.UP_HOST_NAME],
@@ -1438,55 +1439,73 @@ class DeviceUploadControllerTest {
         assertNull(UploadPreset.of(UploadTarget(kindText = "future"), null))
     }
 
-    private fun hostedSource(thing: String? = THING) = UploadSource().apply { snapshot.value = snapshot.value.copy(info = info.copy(thing = thing)) }
+    /** A sensor whose firmware knows `up.public_endpoint`, set to [mobility]. */
+    private fun hostedSource(thing: String? = THING, mobility: ThingMobility? = ThingMobility.FIXED) = UploadSource().apply {
+        snapshot.value = snapshot.value.copy(info = info.copy(thing = thing))
+        target = target?.copy(publicEndpoint = "")
+        this.mobility = mobility
+    }
+
+    private val registryRow = "https://registry.opensensor.space/#$THING"
 
     /** The target the board reports for the place Walkthru.Earth gives [THING]. */
     private val hostedTarget = UploadTarget(
         on = false,
-        kind = UploadKind.SOURCE_COOP,
+        kind = UploadKind.S3,
         complete = true,
         gen = 1,
         createOnly = CreateOnly.AUTO,
-        sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = THING, serviceAccount = "walkthru-earth--$THING", keySet = true),
-        endpoint = "",
-        prefix = "",
-        sourceUrl = "https://source.coop/walkthru-earth/$THING",
+        s3 = S3Target(S3Flavor.GENERIC, region = "us-west-2", bucket = "walkthru-earth", style = S3Style.PATH, httpLan = false, keyIdSet = true, secretSet = true),
+        endpoint = "https://opensensor-gateway.walkthru-earth.workers.dev",
+        publicEndpoint = "https://data.source.coop",
+        prefix = "opensensor-space/dev",
+        sourceUrl = registryRow,
         hostName = "Walkthru.Earth",
         hostUrl = "https://walkthru.earth",
     )
 
-    /** A source.coop product of the owner. */
-    private val ownProduct = hostedTarget.copy(
-        sourceCoop = SourceCoopTarget(account = "example", product = "intake", serviceAccount = "example--board", keySet = true),
+    /** A generic store of the owner. */
+    private val ownStore = hostedTarget.copy(
+        s3 = hostedTarget.s3?.copy(region = "us-east-1", bucket = "things"),
+        endpoint = "https://s3.example.org",
+        publicEndpoint = "",
         prefix = "dev",
         sourceUrl = "",
         hostName = "",
         hostUrl = "",
     )
 
+    private val hostedSecret = UploadSecrets(secret = SECRET)
+
+    /** The lines `scripts/host-thing.mjs` of opensensor-registry prints for a Thing, and the secret the owner types. */
     @Test
-    fun theHostedPlaceNeedsOnlyTheKeyAndReadsBack() = runTest {
+    fun theHostedPlaceNeedsOnlyTheSecretAndReadsBack() = runTest {
         val source = hostedSource()
         val c = controller(source)
         c.openUploadForm()
         c.chooseUploadPreset(UploadPreset.HOSTED)
         assertFalse(c.saveUpload(UploadSecrets.NONE))
-        assertEquals(mapOf(UploadField.SC_KEY to UploadProblem.REQUIRED), c.state.value.upload.problems(UploadSecrets.NONE))
+        assertEquals(mapOf(UploadField.SECRET to UploadProblem.REQUIRED), c.state.value.upload.problems(UploadSecrets.NONE))
         assertTrue(source.sent.isEmpty())
 
-        assertTrue(c.saveUpload(UploadSecrets(scKey = SC_KEY)))
+        assertTrue(c.saveUpload(hostedSecret))
         assertEquals(
             mapOf(
-                "up.kind" to "sourcecoop",
-                "up.sc.account" to "walkthru-earth",
-                "up.sc.product" to THING,
-                "up.sc.service_account" to "walkthru-earth--$THING",
-                "up.prefix" to "",
-                "up.create_only" to "auto",
-                "up.source_url" to "https://source.coop/walkthru-earth/$THING",
+                "up.kind" to "s3",
+                "up.s3.flavor" to "generic",
+                "up.endpoint" to "https://opensensor-gateway.walkthru-earth.workers.dev",
+                "up.s3.style" to "path",
+                "up.s3.region" to "us-west-2",
+                "up.s3.bucket" to "walkthru-earth",
+                "up.prefix" to "opensensor-space/dev",
+                "up.public_endpoint" to "https://data.source.coop",
+                "up.s3.key_id" to THING,
                 "up.host_name" to "Walkthru.Earth",
                 "up.host_url" to "https://walkthru.earth",
-                "up.sc.key" to SC_KEY,
+                "up.source_url" to registryRow,
+                "up.s3.secret" to SECRET,
+                "up.s3.http_lan" to "0",
+                "up.create_only" to "auto",
                 "up.commit" to "1",
                 "up.on" to "0",
             ),
@@ -1495,20 +1514,153 @@ class DeviceUploadControllerTest {
         assertTrue(source.bluetoothOnly.all { it })
         val upload = c.state.value.upload
         assertEquals(DeviceUploadResult.SAVED, upload.result)
-        assertFalse(upload.toString().contains(SC_KEY))
+        assertFalse(upload.toString().contains(SECRET))
         c.openUploadForm()
         assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
-        assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
+        assertTrue(c.state.value.upload.secretStored(UploadField.SECRET))
+
+        // Nothing is typed, so no key goes, also not the ID the app knows.
+        source.sent.clear()
+        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertTrue(source.sent.none { "up.s3.key_id" in it || "up.s3.secret" in it })
+    }
+
+    @Test
+    fun theSourceOfAHostedThingIsThePageOfItsOwner() = runTest {
+        for ((url, link) in listOf("https://example.org/air" to "https://example.org/air", "" to registryRow, null to registryRow)) {
+            val source = hostedSource().apply { site = ThingSite(provider = "Osu school", url = url) }
+            val c = controller(source)
+            c.openUploadForm()
+            c.chooseUploadPreset(UploadPreset.HOSTED)
+            assertEquals(link, c.state.value.upload.form?.draft?.sourceUrl)
+            assertTrue(c.saveUpload(hostedSecret))
+            assertEquals(link, source.target?.sourceUrl)
+            assertEquals(UploadPreset.HOSTED, UploadPreset.of(source.target, THING), "$url")
+        }
+        // A page the owner changed later goes with the next Save, and an unread site keeps the stored one.
+        val stored = hostedTarget.copy(sourceUrl = "https://example.org/old")
+        for ((site, link) in listOf(ThingSite(url = "https://example.org/new") to "https://example.org/new", null to "https://example.org/old")) {
+            val c = controller(hostedSource().apply { target = stored; this.site = site })
+            c.openUploadForm()
+            assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
+            assertEquals(link, c.state.value.upload.form?.draft?.sourceUrl)
+        }
+    }
+
+    /** A MUST of the spec. Such a board would publish the address of the gateway, where nobody can read. */
+    @Test
+    fun aBoardThatDoesNotKnowThePublicEndpointGetsNoHostedPlace() = runTest {
+        val source = hostedSource().apply { target = target?.copy(publicEndpoint = null) }
+        val c = controller(source)
+        c.openUploadForm()
+        assertEquals(HostedRefusal.NEEDS_UPDATE, c.state.value.hostedRefusal)
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        assertNull(c.state.value.upload.form?.preset)
+
+        // Nor by hand.
+        c.gatewayByHand()
+        assertFalse(c.saveUpload(keys))
+        assertTrue(source.sent.isEmpty())
+    }
+
+    private fun DeviceConfigController.gatewayByHand() {
+        chooseUploadPreset(UploadPreset.CUSTOM)
+        editUpload(UploadField.ENDPOINT, UploadPreset.HOST_ENDPOINT)
+        editUpload(UploadField.BUCKET, "walkthru-earth")
+        editUpload(UploadField.PREFIX, UploadPreset.HOST_PREFIX)
+    }
+
+    @Test
+    fun onlyAFixedSensorGetsAHostedPlace() = runTest {
+        for (mobility in listOf(ThingMobility.MOVING, null)) {
+            val source = hostedSource(mobility = mobility)
+            val c = controller(source)
+            c.openUploadForm()
+            assertEquals(HostedRefusal.NOT_FIXED, c.state.value.hostedRefusal, "$mobility")
+            c.chooseUploadPreset(UploadPreset.HOSTED)
+            assertNull(c.state.value.upload.form?.preset)
+            c.gatewayByHand()
+            assertFalse(c.saveUpload(keys))
+            assertTrue(source.sent.isEmpty())
+            c.editUpload(UploadField.ENDPOINT, "https://s3.example.org")
+            assertTrue(c.saveUpload(keys), "the owner's own store takes a moving sensor")
+        }
+        val moved = hostedSource(mobility = ThingMobility.MOVING).apply { target = hostedTarget }
+        val c = controller(moved)
+        assertTrue(c.state.value.movingAtGateway)
+        c.openUploadForm()
+        assertEquals(UploadPreset.HOSTED, c.state.value.upload.form?.preset)
+        assertFalse(c.saveUpload(hostedSecret))
+        assertTrue(moved.sent.isEmpty())
+    }
+
+    /** On or off, since the gateway refuses the first file of a moving sensor and the board then stops. */
+    @Test
+    fun aHostedSensorIsWarnedBeforeItIsSetToMoving() = runTest {
+        for (on in listOf(true, false)) {
+            val source = hostedSource().apply {
+                target = hostedTarget.copy(on = on)
+                status = UploadStatus(state = if (on) UploadState.IDLE else UploadState.OFF, collection = CollectionState.OK)
+            }
+            val c = controller(source)
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            assertEquals(DeviceConfigDialog.MovingWhileHosted, c.dialog.value, "$on")
+            assertTrue(source.mobilitySent.isEmpty())
+            c.dismiss()
+            assertTrue(source.mobilitySent.isEmpty())
+            c.saveMobility(ThingMobility.MOVING)
+            advanceTimeBy(60_000)
+            c.confirm()
+            assertEquals(listOf("thing.mobility=moving\n"), source.mobilitySent)
+        }
+    }
+
+    /** Its two files are public, and the board never deletes them. */
+    @Test
+    fun aTestAtAHostedPlaceAsksFirst() = runTest {
+        val source = hostedSource().apply { target = hostedTarget }
+        val c = controller(source)
+        c.testUpload()
+        assertEquals(DeviceConfigDialog.HostedTest, c.dialog.value)
+        c.dismiss()
+        assertTrue(source.sent.isEmpty())
+        c.testUpload()
+        c.confirm()
+        assertEquals(listOf(mapOf(ConfigFields.UP_TEST to "1")), source.sent)
+
+        c.dismiss()
+        val own = hostedSource().apply { target = ownStore }
+        controller(own).also { it.testUpload() }.also { assertNull(it.dialog.value) }
+        assertEquals(listOf(mapOf(ConfigFields.UP_TEST to "1")), own.sent)
+    }
+
+    @Test
+    fun aLostLinkClosesTheQuestionOfAHostedTest() = runTest {
+        val source = hostedSource().apply { target = hostedTarget }
+        val c = controller(source)
+        c.testUpload()
+        source.snapshot.value = source.snapshot.value.copy(connection = ConnectionState.Disconnected)
+        assertNull(c.dialog.value)
+    }
+
+    /** The gateway takes no data file without the header. */
+    @Test
+    fun neverOverwriteStaysOnAtTheGateway() = runTest {
+        val source = hostedSource().apply { target = hostedTarget }
+        val c = controller(source)
+        c.turnOffUploadCreateOnly()
+        assertTrue(source.sent.isEmpty())
     }
 
     /** A commit alone keeps `up.on`, so files would become public with no confirmation for this place. */
     @Test
     fun aMoveToWalkthruEarthTurnsUploadOffUntilItIsConfirmed() = runTest {
-        val source = hostedSource().apply { target = ownProduct.copy(on = true) }
+        val source = hostedSource().apply { target = ownStore.copy(on = true) }
         val c = controller(source)
         c.openUploadForm()
         c.chooseUploadPreset(UploadPreset.HOSTED)
-        assertTrue(c.saveUpload(UploadSecrets(scKey = SC_KEY)))
+        assertTrue(c.saveUpload(hostedSecret))
         assertEquals(false, c.state.value.upload.stored?.on)
         assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
         c.setUploadOn(true)
@@ -1519,14 +1671,13 @@ class DeviceUploadControllerTest {
 
         // It is confirmed for this place now, so a later save keeps it on.
         c.openUploadForm()
-        c.editUpload(UploadField.CREATE_ONLY, CreateOnly.OFF.wire)
-        assertTrue(c.saveUpload(UploadSecrets.NONE))
+        assertTrue(c.saveUpload(hostedSecret))
         assertEquals(true, c.state.value.upload.stored?.on)
     }
 
     @Test
     fun aSaveOfTheOwnersStorageKeepsUploadAsItWas() = runTest {
-        val source = hostedSource().apply { target = ownProduct.copy(on = true) }
+        val source = hostedSource().apply { target = ownStore.copy(on = true) }
         val c = controller(source)
         c.openUploadForm()
         c.editUpload(UploadField.PREFIX, "prod")
@@ -1537,34 +1688,39 @@ class DeviceUploadControllerTest {
 
     /** The consent for a public place also covers values the owner typed by hand. */
     @Test
-    fun aPlaceOfWalkthruEarthIsKnownByItsAccountOrItsHostName() {
+    fun aPlaceOfWalkthruEarthIsKnownByItsGatewayItsAccountOrItsHostName() {
         assertTrue(UploadPreset.atWalkthru(hostedTarget))
-        assertTrue(UploadPreset.atWalkthru(ownProduct.copy(sourceCoop = ownProduct.sourceCoop?.copy(account = "walkthru-earth"))))
-        val s3 = UploadTarget(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.GENERIC), endpoint = "https://s3.example.org")
-        assertTrue(UploadPreset.atWalkthru(s3.copy(hostName = " walkthru.earth ")))
-        assertFalse(UploadPreset.atWalkthru(s3))
-        assertFalse(UploadPreset.atWalkthru(ownProduct))
+        for (port in listOf("", ":443")) assertTrue(UploadPreset.atWalkthru(ownStore.copy(endpoint = UploadPreset.HOST_ENDPOINT + port)))
+        val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"))
+        assertTrue(UploadPreset.atWalkthru(product))
+        assertFalse(UploadPreset.atGateway(product), "it takes a moving sensor")
+        assertFalse(UploadPreset.atWalkthru(product.copy(sourceCoop = SourceCoopTarget(account = "example"))))
+        assertTrue(UploadPreset.atWalkthru(ownStore.copy(hostName = " walkthru.earth ")))
+        assertFalse(UploadPreset.atWalkthru(ownStore))
         assertFalse(UploadPreset.atWalkthru(null as UploadTarget?))
     }
 
     @Test
-    fun onlyExactlyTheHostedValuesReadAsHosted() {
+    fun onlyTheHostedValuesReadAsHosted() {
         assertEquals(UploadPreset.HOSTED, UploadPreset.of(hostedTarget, THING))
-        assertEquals(UploadPreset.HOSTED, UploadPreset.of(hostedTarget.copy(createOnly = CreateOnly.OFF), THING), "turned off after a test")
-        val sc = checkNotNull(hostedTarget.sourceCoop)
+        assertEquals(UploadPreset.HOSTED, UploadPreset.of(hostedTarget.copy(createOnly = CreateOnly.OFF, caSet = true), THING), "Save sets both right")
+        val s3 = checkNotNull(hostedTarget.s3)
         listOf(
-            hostedTarget.copy(sourceCoop = sc.copy(account = "example")),
-            hostedTarget.copy(sourceCoop = sc.copy(product = "intake")),
-            hostedTarget.copy(sourceCoop = sc.copy(serviceAccount = "walkthru-earth--board")),
+            hostedTarget.copy(s3 = s3.copy(bucket = "example")),
+            hostedTarget.copy(s3 = s3.copy(region = null)),
+            hostedTarget.copy(s3 = s3.copy(style = S3Style.VIRTUAL)),
+            hostedTarget.copy(endpoint = "https://gateway.example.org"),
+            hostedTarget.copy(publicEndpoint = ""),
+            hostedTarget.copy(publicEndpoint = null),
             hostedTarget.copy(prefix = "dev"),
             hostedTarget.copy(prefix = null),
             hostedTarget.copy(hostName = ""),
             hostedTarget.copy(hostUrl = "https://example.org"),
             hostedTarget.copy(sourceUrl = null),
-            ownProduct,
-        ).forEach { assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(it, THING), "$it") }
-        assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(hostedTarget, THING.replace('3', '4')), "the place of another Thing")
-        assertEquals(UploadPreset.SOURCE_COOP, UploadPreset.of(hostedTarget, null))
+            hostedTarget.copy(sourceUrl = "https://registry.opensensor.space/#${THING.replace('3', '4')}"),
+            ownStore,
+        ).forEach { assertEquals(UploadPreset.CUSTOM, UploadPreset.of(it, THING), "$it") }
+        assertEquals(UploadPreset.CUSTOM, UploadPreset.of(hostedTarget, null))
     }
 
     @Test
@@ -1582,14 +1738,15 @@ class DeviceUploadControllerTest {
 
     @Test
     fun theHostedValuesFitTheLimitsOfTheBoard() {
-        val draft = checkNotNull(UploadPreset.hostedDraft(THING))
-        // The limits of the Upload target keys in the firmware's ble-sync-protocol.md.
-        listOf(draft.scAccount to 40, draft.scProduct to 64, draft.scServiceAccount to 82, draft.hostName to 64, draft.hostUrl to 96, draft.sourceUrl to 96)
-            .forEach { (value, max) -> assertTrue(value.encodeToByteArray().size in 1..max, value) }
-        assertNull(UploadRules.scServiceAccount(draft.scServiceAccount))
-        val plan = UploadRequests.plan(draft.copy(scKey = SC_KEY), stored = null, ownerProvider = "Osu school", nowEpochS = NOW_S)
-        assertTrue(plan is UploadPlan.Ready, "$plan")
-        plan.requests.forEach { assertTrue(it.encode().encodeToByteArray().size <= UploadRequests.BODY_MAX) }
+        val board = UploadTarget(publicEndpoint = "")
+        for (page in listOf(null, "https://example.org/" + "a".repeat(76))) {
+            val draft = checkNotNull(UploadPreset.hostedDraft(THING, page))
+            assertEquals(page ?: registryRow, draft.sourceUrl)
+            val plan = UploadRequests.plan(draft.copy(keyId = THING, secret = SECRET), board, ownerProvider = "Osu school", nowEpochS = NOW_S)
+            assertTrue(plan is UploadPlan.Ready, "$plan")
+            plan.requests.forEach { assertTrue(it.encode().encodeToByteArray().size <= UploadRequests.BODY_MAX) }
+        }
+        assertEquals(registryRow, UploadPreset.hostedDraft(THING, "http://example.org")?.sourceUrl, "a link the board refuses")
     }
 
     @Test
@@ -1599,33 +1756,59 @@ class DeviceUploadControllerTest {
         c.openUploadForm()
         c.chooseUploadPreset(UploadPreset.HOSTED)
         c.editUpload(UploadField.PREFIX, "dev")
-        c.editUpload(UploadField.SC_PRODUCT, "intake")
-        assertEquals(UploadPreset.hostedDraft(THING), draft())
         c.editUpload(UploadField.CREATE_ONLY, "off")
-        c.chooseUploadPreset(UploadPreset.SOURCE_COOP)
-        assertEquals("", draft()?.scProduct)
+        c.editUploadCa(CaChange.Replace("x"))
+        assertEquals(UploadPreset.hostedDraft(THING), draft())
+        c.chooseUploadPreset(UploadPreset.CUSTOM)
+        assertEquals("", draft()?.endpoint)
+        assertEquals("", draft()?.publicEndpoint)
+        assertEquals("", draft()?.bucket)
         assertEquals("", draft()?.hostName, "Simple does not show this field, so it must not stay")
         assertEquals("", draft()?.sourceUrl)
     }
 
+    /** The board keeps it between two generic targets, and would then trust no other server. */
     @Test
-    fun betweenTheHostedPlaceAndAnotherProductTheKeyIsEnteredAgain() = runTest {
-        for ((stored, own) in listOf(ownProduct to UploadPreset.SOURCE_COOP, hostedTarget to UploadPreset.HOSTED)) {
+    fun aCertificateOfTheStoreBeforeIsClearedForTheHostedPlace() = runTest {
+        val source = hostedSource().apply { target = ownStore.copy(caSet = true) }
+        val c = controller(source)
+        c.openUploadForm()
+        c.chooseUploadPreset(UploadPreset.HOSTED)
+        assertTrue(c.saveUpload(hostedSecret))
+        assertTrue(source.sent.any { it[ConfigFields.UP_CA] == "" })
+        assertEquals(DeviceUploadResult.SAVED, c.state.value.upload.result)
+    }
+
+    /** A hosted key opens the folder of one Thing, so no key goes from one place to the other. */
+    @Test
+    fun betweenTheHostedPlaceAndAnotherStoreTheKeysAreEnteredAgain() = runTest {
+        // The third holds a key at the gateway, but nobody can tell of which Thing.
+        val byHand = hostedTarget.copy(hostName = "", hostUrl = "", sourceUrl = "")
+        for ((stored, own) in listOf(ownStore to UploadPreset.CUSTOM, hostedTarget to UploadPreset.HOSTED, byHand to UploadPreset.CUSTOM)) {
             val source = hostedSource().apply { target = stored }
             val c = controller(source)
             c.openUploadForm()
             val before = c.state.value.upload.form
             assertEquals(own, before?.preset)
-            assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
-            c.chooseUploadPreset(if (own == UploadPreset.HOSTED) UploadPreset.SOURCE_COOP else UploadPreset.HOSTED)
-            assertFalse(c.state.value.upload.secretStored(UploadField.SC_KEY))
+            assertTrue(c.state.value.upload.secretStored(UploadField.SECRET))
+            c.chooseUploadPreset(if (own == UploadPreset.HOSTED) UploadPreset.CUSTOM else UploadPreset.HOSTED)
+            assertFalse(c.state.value.upload.secretStored(UploadField.SECRET))
             assertFalse(c.saveUpload(UploadSecrets.NONE))
-            assertEquals(UploadProblem.REQUIRED, c.state.value.upload.problems(UploadSecrets.NONE)[UploadField.SC_KEY])
+            assertEquals(UploadProblem.REQUIRED, c.state.value.upload.problems(UploadSecrets.NONE)[UploadField.SECRET])
             assertTrue(source.sent.isEmpty())
-            c.chooseUploadPreset(own)
-            assertEquals(before?.draft, c.state.value.upload.form?.draft, "the stored values come back")
-            assertTrue(c.state.value.upload.secretStored(UploadField.SC_KEY))
         }
+    }
+
+    /** The gateway of Walkthru.Earth says more than the class of the error. Another store may use the same word. */
+    @Test
+    fun eachCodeOfTheGatewayHasItsOwnWords() {
+        val codes = listOf("MovingThing", "LicenseNotAllowed", "PublicEndpointWrong", "InvalidItem", "InvalidCollection", "InvalidAccessKeyId")
+        assertEquals(codes.size, codes.map { errorText(UploadError.REJECTED, it, gateway = true) }.toSet().size)
+        for (code in codes) {
+            assertTrue(errorText(UploadError.REJECTED, code, gateway = true) != errorText(UploadError.REJECTED), code)
+            assertEquals(errorText(UploadError.REJECTED), errorText(UploadError.REJECTED, code, gateway = false), code)
+        }
+        for (code in listOf(null, "", "AccessDenied")) assertEquals(errorText(UploadError.AUTH), errorText(UploadError.AUTH, code, gateway = true))
     }
 
     @Test

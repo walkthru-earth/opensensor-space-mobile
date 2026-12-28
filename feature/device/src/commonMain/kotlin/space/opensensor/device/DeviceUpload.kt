@@ -1,14 +1,17 @@
 package space.opensensor.device
 
+import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadProblem
 import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.protocol.UploadRules
 import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
@@ -44,10 +47,10 @@ enum class UploadPreset(
     AZURE("Azure Blob", UploadKind.AZURE_SAS, guide = "azure-blob-storage"),
 
     /**
-     * The place Walkthru.Earth gives a Thing on source.coop. Every value follows from the Thing UUID
-     * ([hostedDraft]), so the owner types the key only. Its name is translated.
+     * The place Walkthru.Earth gives a Thing in its store on source.coop, reached through its gateway. The app
+     * fills in every value ([hostedDraft]), so the owner types the secret only. Its name is translated.
      */
-    HOSTED(null, UploadKind.SOURCE_COOP, guide = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/hosting.md"),
+    HOSTED(null, UploadKind.S3, region = "us-west-2", guide = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/hosting.md"),
     SOURCE_COOP("source.coop", UploadKind.SOURCE_COOP, guide = "sourcecoop"),
 
     /** Any other S3 compatible store. Every S3 value stays editable. Its name is translated. */
@@ -64,16 +67,21 @@ enum class UploadPreset(
      * The draft after picking this preset. A change of kind or S3 flavour starts a new target, every
      * value resets and the keys are entered again, as the board resets them. A change between two
      * generic S3 presets keeps the bucket, prefix and host values and takes the store values. No value of
-     * [HOSTED] stays when the owner leaves it. Null for [HOSTED] while [thing] is not known.
+     * [HOSTED] stays when the owner leaves it. Null for [HOSTED] while [thing] is not known. [page] is the page
+     * of the owner, empty for none and null while it is not known.
      */
-    fun applyTo(current: UploadDraft?, stored: UploadTarget?, thing: String?): UploadDraft? {
+    fun applyTo(current: UploadDraft?, stored: UploadTarget?, thing: String?, page: String?): UploadDraft? {
         val held = stored?.takeIf { of(it, thing) == this }?.let(UploadDraft::of)
-        if (this == HOSTED) return held ?: hostedDraft(thing)
+        if (this == HOSTED) {
+            // The board keeps a certificate between two generic targets, and would trust only that one here.
+            val ca = if (stored?.caSet == true) CaChange.Clear else CaChange.Keep
+            return hostedDraft(thing, page ?: held?.sourceUrl)?.copy(ca = ca)
+        }
         val base = UploadDraft(kind, flavor, region = region, style = style, createOnly = createOnly)
         if (current == null) return if (stored?.kind == kind && stored.flavor == flavor) (UploadDraft.of(stored) ?: base).withStore(this) else base
-        if (current.copy(createOnly = CreateOnly.AUTO) == hostedDraft(thing)) return held ?: base
+        if (isHosted(current, thing)) return held ?: base
         if (current.kind != kind || (kind == UploadKind.S3 && current.flavor != flavor)) return base
-        return current.withStore(this).copy(endpoint = "")
+        return current.withStore(this).copy(endpoint = "", publicEndpoint = "")
     }
 
     private fun UploadDraft.withStore(p: UploadPreset) = copy(region = p.region.ifEmpty { region }, style = p.style, createOnly = p.createOnly)
@@ -81,37 +89,57 @@ enum class UploadPreset(
     companion object {
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
+        /** The gateway that takes the uploads of hosted Things. A proposal of opensensor-registry `gateway/wrangler.toml`. */
+        const val HOST_ENDPOINT = "https://opensensor-gateway.walkthru-earth.workers.dev"
+
+        /** The folder in the bucket that holds the `thing=<uuid>/` folder of each hosted Thing. */
+        const val HOST_PREFIX = "opensensor-space/dev"
         private const val HOST_ACCOUNT = "walkthru-earth"
         private const val HOST_NAME = "Walkthru.Earth"
+
+        /** The page of a hosted Thing whose owner has none, with its UUID after it. */
+        private const val REGISTRY_ROW = "https://registry.opensensor.space/#"
         private val THING_UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
         /** The presets the owner may pick, without [HOSTED] while [thing] is not known. */
         fun offered(thing: String?): List<UploadPreset> = entries.filter { it != HOSTED || hostedDraft(thing) != null }
 
         /**
-         * The [HOSTED] target of [thing], the `INFO` Thing UUID, as `settingsOf` in `scripts/host-thing.mjs` of
-         * walkthru-earth/opensensor-registry lists it. Null when [thing] is not a UUID in lower case.
+         * The [HOSTED] target of [thing], the `INFO` Thing UUID, as `boardSettings` in `scripts/lib/hosting.mjs` of
+         * walkthru-earth/opensensor-registry lists it. The original data link is [page], the page of the owner, or
+         * the row of the Thing in the registry. The access key ID is the UUID and goes with the secret
+         * ([DeviceUploadState.draftWith]). Null when [thing] is not a UUID in lower case.
          */
-        fun hostedDraft(thing: String?): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
+        fun hostedDraft(thing: String?, page: String? = null): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
             UploadDraft(
-                UploadKind.SOURCE_COOP,
-                scAccount = HOST_ACCOUNT,
-                scProduct = id,
-                scServiceAccount = "$HOST_ACCOUNT--$id",
+                UploadKind.S3,
+                S3Flavor.GENERIC,
+                endpoint = HOST_ENDPOINT,
+                publicEndpoint = UploadRules.SOURCE_COOP_URL,
+                region = HOSTED.region,
+                bucket = HOST_ACCOUNT,
+                style = S3Style.PATH,
+                prefix = HOST_PREFIX,
                 hostName = HOST_NAME,
                 hostUrl = "https://walkthru.earth",
-                sourceUrl = "https://source.coop/$HOST_ACCOUNT/$id",
+                sourceUrl = page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null } ?: "$REGISTRY_ROW$id",
             )
         }
 
         /**
-         * Whether [target] holds exactly the values of [hostedDraft]. Create only is not one of them, as the
-         * owner may turn it off after a test. An unread prefix is not an empty one.
+         * Whether [draft] holds the values of [hostedDraft]. The original data link may be any page but the row of
+         * another Thing, as the owner may change theirs later. Save sets create only and the certificate right.
          */
-        private fun isHosted(target: UploadTarget, thing: String?): Boolean {
-            val hosted = hostedDraft(thing) ?: return false
-            return target.prefix != null && target.holds(hosted.copy(createOnly = target.createOnly ?: CreateOnly.AUTO))
+        private fun isHosted(draft: UploadDraft, thing: String?): Boolean {
+            if (draft.sourceUrl.startsWith(REGISTRY_ROW) && draft.sourceUrl != "$REGISTRY_ROW$thing") return false
+            return draft.copy(createOnly = CreateOnly.AUTO, ca = CaChange.Keep) == hostedDraft(thing, draft.sourceUrl)
         }
+
+        /** Whether [draft] uploads through the gateway of Walkthru.Earth, which has rules of its own. */
+        fun atGateway(draft: UploadDraft): Boolean = draft.kind == UploadKind.S3 && draft.flavor == S3Flavor.GENERIC && draft.endpoint.removeSuffix(":443") == HOST_ENDPOINT
+
+        /** The same for a stored target. */
+        fun atGateway(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atGateway) == true
 
         /**
          * Whether [target] is a place that Walkthru.Earth hosts, so its files are public under CC BY 4.0. It asks
@@ -120,7 +148,7 @@ enum class UploadPreset(
         fun atWalkthru(target: UploadTarget?): Boolean = target?.let(UploadDraft::of)?.let(::atWalkthru) == true
 
         /** The same for a target that is not saved yet. */
-        fun atWalkthru(draft: UploadDraft): Boolean = (draft.kind == UploadKind.SOURCE_COOP && draft.scAccount == HOST_ACCOUNT) ||
+        fun atWalkthru(draft: UploadDraft): Boolean = atGateway(draft) || (draft.kind == UploadKind.SOURCE_COOP && draft.scAccount == HOST_ACCOUNT) ||
             draft.hostName.trim().equals(HOST_NAME, ignoreCase = true)
 
         /** The preset a stored target reads as, by kind, flavour and endpoint host, and by [thing] for [HOSTED]. */
@@ -128,11 +156,13 @@ enum class UploadPreset(
             target ?: return null
             return when (target.kind) {
                 UploadKind.AZURE_SAS -> AZURE
-                UploadKind.SOURCE_COOP -> if (isHosted(target, thing)) HOSTED else SOURCE_COOP
+                UploadKind.SOURCE_COOP -> SOURCE_COOP
                 UploadKind.S3 -> when (target.flavor) {
                     S3Flavor.AWS -> AWS
                     S3Flavor.GCS -> GCS
-                    else -> {
+                    else -> if (UploadDraft.of(target)?.let { isHosted(it, thing) } == true) {
+                        HOSTED
+                    } else {
                         val host = target.endpoint.orEmpty().substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
                         HOST_SUFFIXES.firstOrNull { (suffix, _) -> host.endsWith(suffix) }?.second ?: CUSTOM
                     }
@@ -148,6 +178,24 @@ enum class UploadPreset(
             ".digitaloceanspaces.com" to SPACES,
             ".your-objectstorage.com" to HETZNER,
         )
+    }
+}
+
+/** Why a sensor cannot take a place that Walkthru.Earth hosts. The form names it instead of offering the place. */
+enum class HostedRefusal {
+    /** Page 9 has no `public_endpoint`, so the Collection would name the gateway, where nobody can read. */
+    NEEDS_UPDATE,
+
+    /** The sensor is not set to Fixed, or did not say. The files of a moving one show where a person was. */
+    NOT_FIXED,
+    ;
+
+    companion object {
+        fun of(target: UploadTarget?, mobility: ThingMobility?): HostedRefusal? = when {
+            target?.publicEndpoint == null -> NEEDS_UPDATE
+            mobility != ThingMobility.FIXED -> NOT_FIXED
+            else -> null
+        }
     }
 }
 
@@ -277,18 +325,27 @@ data class DeviceUploadState(
     val shown: Boolean get() = supported == true || (supported == null && result == DeviceUploadResult.READ_FAILED)
 
     /**
-     * [stored] as the form's checks read it. A source.coop key belongs to one service account, so between
-     * [UploadPreset.HOSTED] and another product the stored key counts as not set and is entered again.
+     * [stored] as the form's checks read it. A key of [UploadPreset.HOSTED] opens the folder of one Thing only,
+     * and the board never says whose key it holds. So the stored keys count for the hosted place only when the
+     * stored target reads as it, also when both have the endpoint of the gateway.
      */
     val storedForForm: UploadTarget? get() {
-        val moves = form?.preset?.kind == UploadKind.SOURCE_COOP && form.preset != UploadPreset.of(stored, thing)
-        return if (moves) stored?.copy(sourceCoop = stored.sourceCoop?.copy(keySet = false)) else stored
+        val moves = form?.preset == UploadPreset.HOSTED && UploadPreset.of(stored, thing) != UploadPreset.HOSTED
+        return if (moves) stored?.copy(s3 = stored.s3?.copy(keyIdSet = false, secretSet = false)) else stored
+    }
+
+    /**
+     * The draft of the form with the typed [secrets]. The access key ID of the hosted place is the Thing UUID, so
+     * the app adds it whenever a secret goes, and whenever the board holds no ID to keep.
+     */
+    fun draftWith(secrets: UploadSecrets): UploadDraft? = form?.draft?.let(secrets::applyTo)?.let { draft ->
+        if (form.preset != UploadPreset.HOSTED) draft else draft.copy(keyId = thing.takeIf { draft.secret != null || !secretStored(UploadField.KEY_ID) })
     }
 
     /** Every problem of the form with the typed [secrets], the same check Save runs. */
     fun problems(secrets: UploadSecrets): Map<UploadField, UploadProblem> {
-        val draft = form?.draft ?: return emptyMap()
-        return UploadRequests.problems(secrets.applyTo(draft), storedForForm, ownerProvider, nowEpochS)
+        val draft = draftWith(secrets) ?: return emptyMap()
+        return UploadRequests.problems(draft, storedForForm, ownerProvider, nowEpochS)
     }
 
     /** Whether the form starts a new target, so every key is entered again. */
@@ -302,9 +359,9 @@ data class DeviceUploadState(
      * form may keep it.
      */
     fun secretStored(field: UploadField): Boolean = !keysRenewed && when (field) {
-        UploadField.KEY_ID -> stored?.s3?.keyIdSet == true
-        UploadField.SECRET -> stored?.s3?.secretSet == true
-        UploadField.SC_KEY -> storedForForm?.sourceCoop?.keySet == true
+        UploadField.KEY_ID -> storedForForm?.s3?.keyIdSet == true
+        UploadField.SECRET -> storedForForm?.s3?.secretSet == true
+        UploadField.SC_KEY -> stored?.sourceCoop?.keySet == true
         UploadField.AZ_SAS -> stored?.azure?.sasSet == true
         else -> false
     }

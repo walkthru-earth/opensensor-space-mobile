@@ -24,6 +24,7 @@ import space.opensensor.data.protocol.ConfigPatch
 import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.S3Style
+import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadAction
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
@@ -49,6 +50,9 @@ internal class DeviceUploadController(
     private val source: DeviceConfigSource,
     private val ui: () -> DeviceConfigUiState,
     private val ownerProvider: () -> String?,
+    /** The page of the owner from the site, empty for none, null while the site is not read. */
+    private val ownerPage: () -> String?,
+    private val mobility: () -> ThingMobility?,
     private val nowEpochS: () -> Long,
     private val notify: (DeviceConfigNotice) -> Unit,
 ) {
@@ -154,7 +158,12 @@ internal class DeviceUploadController(
         val stored = s.stored?.takeIf { it.hasTarget }
         val thing = thing()
         val preset = UploadPreset.of(stored, thing)
-        val draft = if (preset == null) null else stored?.let(UploadDraft::of)
+        val draft = when (preset) {
+            null -> null
+            // Its values are the app's, so a page the owner changed since shows here and goes with Save.
+            UploadPreset.HOSTED -> preset.applyTo(null, stored, thing, ownerPage())
+            else -> stored?.let(UploadDraft::of)
+        }
         _state.value = s.copy(form = UploadForm(preset, draft), result = null, rejected = null, ownerProvider = ownerProvider(), thing = thing, nowEpochS = nowEpochS()).keepingSourceAsked()
     }
 
@@ -162,7 +171,8 @@ internal class DeviceUploadController(
         val s = _state.value
         val form = s.form ?: return
         if (s.working || preset == form.preset) return
-        var draft = preset.applyTo(form.draft, s.stored, s.thing) ?: return
+        if (preset == UploadPreset.HOSTED && HostedRefusal.of(s.stored, mobility()) != null) return
+        var draft = preset.applyTo(form.draft, s.stored, s.thing, ownerPage()) ?: return
         if (preset == UploadPreset.AWS && '.' in draft.bucket) draft = draft.copy(style = S3Style.PATH)
         _state.value = s.copy(form = form.copy(preset = preset, draft = draft), rejected = null)
     }
@@ -175,7 +185,7 @@ internal class DeviceUploadController(
         val s = _state.value
         val form = s.form ?: return
         val draft = form.draft ?: return
-        if (s.working || (form.preset == UploadPreset.HOSTED && field != UploadField.CREATE_ONLY)) return
+        if (s.working || form.preset == UploadPreset.HOSTED) return
         var next = draft.with(field, value)
         // AWS takes the virtual style unless a dot in the bucket name breaks its certificate.
         if (form.preset == UploadPreset.AWS && field == UploadField.BUCKET) next = next.copy(style = if ('.' in value) S3Style.PATH else S3Style.VIRTUAL)
@@ -186,7 +196,7 @@ internal class DeviceUploadController(
         val s = _state.value
         val form = s.form ?: return
         val draft = form.draft ?: return
-        if (s.working) return
+        if (s.working || form.preset == UploadPreset.HOSTED) return
         _state.value = s.copy(form = form.copy(draft = draft.copy(ca = change)), rejected = s.rejected?.takeIf { it != UploadField.CA })
     }
 
@@ -218,11 +228,14 @@ internal class DeviceUploadController(
             notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
             return false
         }
+        // Also for the values of the gateway typed by hand. The card says why and has no Save then.
+        if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, mobility()) != null) return false
+        val sent = s.draftWith(secrets) ?: return false
         val now = nowEpochS()
         val provider = ownerProvider()
         // The owner confirmed the upload for another place, and a commit alone would keep it on.
         val turnOff = UploadPreset.atWalkthru(base) && !UploadPreset.atWalkthru(s.stored)
-        val plan = UploadRequests.plan(secrets.applyTo(base), s.storedForForm, provider, now, turnOff)
+        val plan = UploadRequests.plan(sent, s.storedForForm, provider, now, turnOff)
         if (plan is UploadPlan.Invalid) {
             _state.value = s.copy(form = form.copy(checked = true), ownerProvider = provider, nowEpochS = now)
             return false
@@ -233,7 +246,6 @@ internal class DeviceUploadController(
             return false
         }
         _state.value = s.copy(working = true, result = null, rejected = null, ownerProvider = provider, nowEpochS = now, plansSent = s.plansSent + 1)
-        val sent = secrets.applyTo(base)
         launchOnLink { gen ->
             var byGen = false
             val unanswered = try {
@@ -372,10 +384,11 @@ internal class DeviceUploadController(
 
     /**
      * Commits `up.create_only=off` on the stored target, keys kept, after a test found the store
-     * refuses the create only header. Reaches the board over any link, as it holds no secret.
+     * refuses the create only header. Reaches the board over any link, as it holds no secret. Never for the
+     * gateway of Walkthru.Earth, which takes no data file without that header.
      */
     fun turnOffCreateOnly() {
-        val stored = _state.value.stored ?: return
+        val stored = _state.value.stored?.takeIf { !UploadPreset.atGateway(it) } ?: return
         val draft = UploadDraft.of(stored)?.copy(createOnly = CreateOnly.OFF) ?: return
         val plan = UploadRequests.plan(draft, stored, ownerProvider(), nowEpochS()) as? UploadPlan.Ready ?: return
         run(DeviceUploadResult.SAVED, clearTest = true) { gen ->
@@ -617,6 +630,7 @@ internal fun UploadDraft.valueOf(field: UploadField): Any? = when (field) {
     UploadField.KIND -> kind
     UploadField.FLAVOR -> flavor
     UploadField.ENDPOINT -> endpoint
+    UploadField.PUBLIC_ENDPOINT -> publicEndpoint
     UploadField.HTTP_LAN -> httpLan
     UploadField.REGION -> region
     UploadField.BUCKET -> bucket
@@ -657,6 +671,7 @@ private const val CA_SHA_HEX = 16
 /** [this] with one non secret value as typed. Kind, flavour, secrets and the CA have their own paths. */
 internal fun UploadDraft.with(field: UploadField, value: String): UploadDraft = when (field) {
     UploadField.ENDPOINT -> copy(endpoint = value)
+    UploadField.PUBLIC_ENDPOINT -> copy(publicEndpoint = value)
     UploadField.HTTP_LAN -> copy(httpLan = value == "1")
     UploadField.REGION -> copy(region = value)
     UploadField.BUCKET -> copy(bucket = value)

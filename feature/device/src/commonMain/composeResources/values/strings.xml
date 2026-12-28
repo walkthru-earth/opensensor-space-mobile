@@ -193,6 +193,7 @@
     <string name="location_mobility_info">Fixed stays in the area you pick. Moving takes its area from its own GPS on each reading. The phone never adds a location. A change starts a new file.</string>
     <string name="location_moving_upload_title">Change to Moving?</string>
     <string name="location_moving_upload_confirm">While cloud upload is on, the sensor uploads the area from its GPS for each reading, with the time. This can show where a person was and when, and files in a public bucket cannot be taken back.</string>
+    <string name="location_moving_hosted_confirm">Walkthru.Earth takes no files from a moving sensor, because they show where a person was and when. Uploads there will stop. After a change back to Fixed they stay stopped while the sensor holds files from its time as Moving. The sensor keeps recording.</string>
     <string name="location_moving_upload_button">Set to Moving</string>
     <string name="location_moving_gnss">Area from the sensor's GPS</string>
     <string name="location_moving_no_gnss">This sensor has no GPS, so its readings carry no location</string>
@@ -226,7 +227,9 @@
     <string name="upload_provider_guide">How to make a key for this provider</string>
     <string name="upload_provider_hosted">Hosted by Walkthru.Earth</string>
     <string name="upload_hosted_guide">How to ask for a place and a key</string>
-    <string name="upload_hosted_note">Walkthru.Earth hosts this place, and everything in it is public under the license CC BY 4.0. A test upload is public too. You only enter the API key. The other values come from the Thing ID of this sensor.</string>
+    <string name="upload_hosted_note">Walkthru.Earth hosts this place, and everything in it is public under the license CC BY 4.0. A test upload is public too. You only enter the secret access key. The app fills in the rest.</string>
+    <string name="upload_hosted_needs_update">This sensor needs a software update first</string>
+    <string name="upload_hosted_not_fixed">Only for a sensor set to Fixed for now. The files of a moving sensor show where a person was and when.</string>
     <string name="upload_queued">Files waiting</string>
     <string name="upload_done">Files uploaded</string>
     <string name="upload_last_ok">Last upload</string>
@@ -259,6 +262,8 @@
     <string name="upload_ca_removed">The certificate is removed on Save</string>
     <string name="upload_ca_remove">Remove certificate</string>
     <string name="upload_field_endpoint">Endpoint</string>
+    <string name="upload_field_public_endpoint">Public address</string>
+    <string name="upload_public_endpoint_hint">Only when people read the files at another address than the endpoint</string>
     <string name="upload_field_http_lan">Allow plain HTTP on this network</string>
     <string name="upload_field_region">Region</string>
     <string name="upload_field_bucket">Bucket</string>
@@ -294,9 +299,12 @@
     <string name="upload_create_only_weak_note">The store cannot refuse an overwrite, so a file sent again is written again with the same bytes.</string>
     <string name="upload_overwrite_denied_note">The Collection cannot be updated. The key needs overwrite rights.</string>
     <string name="upload_test_running">Testing upload</string>
+    <string name="upload_test_hosted_confirm">The sensor will write two small files to the place at Walkthru.Earth. They hold its Thing ID, its software version and the time. They are public, and the sensor never deletes them.</string>
+    <string name="upload_test_hosted_button">Start test</string>
     <string name="upload_test_ok">Test passed</string>
     <string name="upload_test_failed">Test failed</string>
     <string name="upload_problem_required">Required</string>
+    <string name="upload_problem_needs_update">Needs newer sensor software</string>
     <string name="upload_problem_length">Too long or too short</string>
     <string name="upload_problem_charset">Has a character that is not allowed</string>
     <string name="upload_problem_key_id_separator">An access key ID cannot hold / or ,</string>
@@ -329,6 +337,12 @@
     <string name="upload_err_not_found">Bucket or container not found</string>
     <string name="upload_err_region">Wrong region</string>
     <string name="upload_err_rejected">The store refused the file</string>
+    <string name="upload_err_hosted_moving">Walkthru.Earth takes no files made while the sensor was set to Moving</string>
+    <string name="upload_err_hosted_license">Walkthru.Earth takes only files under the license CC BY 4.0</string>
+    <string name="upload_err_hosted_public_endpoint">The summary names another place than the one at Walkthru.Earth. Save the storage again.</string>
+    <string name="upload_err_hosted_item">Walkthru.Earth did not accept a file as one of this sensor</string>
+    <string name="upload_err_hosted_collection">Walkthru.Earth did not accept the summary as the one of this sensor</string>
+    <string name="upload_err_hosted_key">Walkthru.Earth does not know this key, or has ended it</string>
     <string name="upload_err_http_refused">Plain HTTP was refused</string>
     <string name="upload_err_skew">The sensor clock is off</string>
     <string name="upload_err_conflict">The file is already there</string>
@@ -355,8 +369,11 @@
     <string name="upload_result_retrying">Trying again</string>
     <string name="upload_result_test_timeout">The test did not finish. Check again later.</string>
     <string name="upload_on_consent">This sensor will upload every reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. Files made while it is set to Moving hold the area from its own GPS for each reading, with the time. They can show where a person was and when. The data is labelled CC BY 4.0. Files in a public bucket cannot be taken back.</string>
-    <string name="upload_on_consent_hosted">Walkthru.Earth will host the files of this sensor on Source Cooperative. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\nFiles made while it is set to Moving hold the area from its own GPS for each reading. They can show where a person was and when.\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
+    <string name="upload_on_consent_hosted">Walkthru.Earth will host the files of this sensor on Source Cooperative. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\n%1$s\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
+    <string name="upload_on_consent_moving">Files made while it is set to Moving hold the area from its own GPS for each reading. They can show where a person was and when.</string>
+    <string name="upload_on_consent_moving_refused">Walkthru.Earth takes no files made while the sensor was set to Moving. The upload stops at the first one.</string>
     <string name="upload_moving_note">This sensor is set to Moving. Its uploaded files can show where a person was and when.</string>
+    <string name="upload_moving_hosted_note">This sensor is set to Moving. Walkthru.Earth takes no files from a moving sensor.</string>
     <string name="upload_on_button">Start uploading</string>
     <string name="upload_gap_title">Upload without a summary?</string>
     <string name="upload_gap_effect">The files still upload, but without a summary people who find them see no license, no units and links that do not work.</string>

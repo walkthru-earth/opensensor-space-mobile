@@ -3,10 +3,13 @@ package space.opensensor.device
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -15,13 +18,20 @@ import space.opensensor.data.history.Metrics
 import space.opensensor.data.protocol.BleConfig
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.data.protocol.DeviceInfo
+import space.opensensor.data.protocol.S3Flavor
+import space.opensensor.data.protocol.S3Target
+import space.opensensor.data.protocol.SourceCoopTarget
+import space.opensensor.data.protocol.ThingMobility
+import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.settings.DetailLevel
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The form of [UploadPreset.HOSTED] shows the values it fills in and takes typing for the key only. */
+/** The form of [UploadPreset.HOSTED] shows the values it fills in and takes typing for the secret only. */
 @OptIn(ExperimentalTestApi::class)
 class HostedUploadCardTest {
     /** A sensor on paired Bluetooth, where the key field takes typing. */
@@ -37,25 +47,74 @@ class HostedUploadCardTest {
     fun installNoFamilies() = Metrics.install(emptyList())
 
     @Test
-    fun theOwnerTypesTheKeyOnly() = runComposeUiTest {
-        val upload = DeviceUploadState(supported = true, thing = thing, form = UploadForm(UploadPreset.HOSTED, UploadPreset.hostedDraft(thing)))
-        setContent { MaterialTheme { CloudUploadCard(DeviceConfigUiState(snapshot, level = DetailLevel.DETAILED, upload = upload), onAction = {}) } }
-        onNode(hasSetTextAction()).assert(hasTestTag("upload-${UploadField.SC_KEY.wire}"))
-        val source = "https://source.coop/walkthru-earth/$thing"
-        for (value in listOf("walkthru-earth", thing, "walkthru-earth--$thing", "Walkthru.Earth", "https://walkthru.earth", source)) {
-            onNodeWithText(value, useUnmergedTree = true).assertExists()
+    fun theOwnerTypesTheSecretOnly() = runComposeUiTest {
+        setContent { MaterialTheme { CloudUploadCard(state(ThingMobility.FIXED, UploadForm(UploadPreset.HOSTED, UploadPreset.hostedDraft(thing))), onAction = {}) } }
+        onNode(hasSetTextAction()).assert(hasTestTag("upload-${UploadField.SECRET.wire}"))
+        val values = listOf(
+            UploadPreset.HOST_ENDPOINT, "https://data.source.coop", "us-west-2", "walkthru-earth", UploadPreset.HOST_PREFIX, thing,
+            "Walkthru.Earth", "https://walkthru.earth", "https://registry.opensensor.space/#$thing",
+        )
+        for (value in values) onNodeWithText(value, useUnmergedTree = true).assertExists(value)
+        onNodeWithText("Save").assertIsEnabled()
+    }
+
+    private fun state(mobility: ThingMobility, form: UploadForm, publicEndpoint: String? = "") = DeviceConfigUiState(
+        snapshot,
+        level = DetailLevel.DEVELOPER,
+        location = DeviceLocationState(supported = true, mobility = mobility),
+        upload = DeviceUploadState(supported = true, thing = thing, stored = UploadTarget(publicEndpoint = publicEndpoint), form = form),
+    )
+
+    /** The list keeps the place, off and with the reason, for old firmware and for a sensor set to Moving. */
+    @Test
+    fun aSensorThatCannotTakeThePlaceIsToldWhy() {
+        val old = "This sensor needs a software update first"
+        val moving = "Only for a sensor set to Fixed for now"
+        for ((mobility, known, reason) in listOf(Triple(ThingMobility.FIXED, null, old), Triple(ThingMobility.MOVING, "", moving), Triple(ThingMobility.FIXED, "", null))) {
+            runComposeUiTest {
+                setContent { MaterialTheme { CloudUploadCard(state(mobility, UploadForm(null, null), known), onAction = {}) } }
+                onNodeWithText("Choose a provider").performClick()
+                val item = onNodeWithText("Hosted by Walkthru.Earth", substring = true)
+                if (reason == null) item.assertIsEnabled() else item.assertIsNotEnabled()
+                for (each in listOf(old, moving)) assertEquals(if (each == reason) 1 else 0, onAllNodesWithText(each, substring = true).fetchSemanticsNodes().size, "$mobility $known $each")
+            }
         }
     }
 
-    /** The confirmation says who hosts and that the files are public only for a place of Walkthru.Earth. */
+    @Test
+    fun aHostedFormOfAMovingSensorHasNoSave() = runComposeUiTest {
+        setContent { MaterialTheme { CloudUploadCard(state(ThingMobility.MOVING, UploadForm(UploadPreset.HOSTED, UploadPreset.hostedDraft(thing))), onAction = {}) } }
+        onNodeWithText("Only for a sensor set to Fixed for now", substring = true).assertExists()
+        onNodeWithText("Save").assertIsNotEnabled()
+    }
+
+    /** The custom form offers the public address only to firmware that knows it. */
+    @Test
+    fun theCustomFormTakesAPublicAddress() {
+        for (known in listOf("", null)) {
+            runComposeUiTest {
+                val form = UploadForm(UploadPreset.CUSTOM, UploadDraft(UploadKind.S3))
+                setContent { MaterialTheme { CloudUploadCard(state(ThingMobility.FIXED, form, known).copy(level = DetailLevel.SIMPLE), onAction = {}) } }
+                val field = onAllNodes(hasTestTag("upload-${UploadField.PUBLIC_ENDPOINT.wire}")).fetchSemanticsNodes()
+                assertEquals(if (known == null) 0 else 1, field.size)
+            }
+        }
+    }
+
+    /** The confirmation says who hosts and that the files are public only for a place of Walkthru.Earth, and which of them refuses a moving sensor. */
     @Test
     fun theConfirmationNamesTheHostAndSaysPublic() {
         val words = listOf("Walkthru.Earth will host the files", "will be public under the license CC BY 4.0", "cannot be called back")
-        for (hosted in listOf(true, false)) {
+        val own = UploadTarget(kind = UploadKind.S3, s3 = S3Target(S3Flavor.GENERIC), endpoint = "https://s3.example.org")
+        val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "example"))
+        for ((target, hosted, gateway) in listOf(Triple(own.copy(endpoint = UploadPreset.HOST_ENDPOINT), true, true), Triple(product, true, false), Triple(own, false, false))) {
             runComposeUiTest {
-                setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadOn, hosted, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
+                setContent { MaterialTheme { DeviceConfigDialogs(DeviceConfigDialog.UploadOn, target, onConfirm = {}, onUploadAnyway = {}, onDismiss = {}) } }
                 waitUntil("the text loads", 30_000) { onAllNodesWithText("CC BY 4.0", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                for (each in words) assertEquals(if (hosted) 1 else 0, onAllNodesWithText(each, substring = true).fetchSemanticsNodes().size, "$hosted $each")
+                val count = { text: String -> onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size }
+                for (each in words) assertEquals(if (hosted) 1 else 0, count(each), "$target $each")
+                assertEquals(if (gateway) 1 else 0, count("takes no files made while the sensor was set to Moving"), "$target")
+                assertEquals(if (gateway) 0 else 1, count("They can show where a person was and when"), "$target")
             }
         }
     }

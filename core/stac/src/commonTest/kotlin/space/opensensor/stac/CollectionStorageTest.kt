@@ -108,6 +108,30 @@ class CollectionStorageTest {
         assertEquals("https://minio.example.org:80", platform("https://minio.example.org:80", S3Style.PATH))
     }
 
+    /** The accepted generic targets of stac-opensensor `fixtures/upload-targets.json` with a public endpoint (draft 44, cd97d54). */
+    @Test
+    fun thePublicEndpointIsThePlatform() {
+        fun target(json: String) = checkNotNull(OwnerTargets.uploadTarget(Json.parseToJsonElement(json).jsonObject))
+        fun generic(endpoint: String, region: String, more: String) = target("""{"kind":"s3","flavor":"generic","bucket":"my-org","endpoint":"$endpoint","region":"$region",$more}""")
+        fun scheme(platform: String, region: String, title: String = "S3 compatible object storage") =
+            FirmwareStorageCases.parse("""{"upload":{"type":"custom-s3","platform":"$platform","bucket":"my-org","region":"$region","title":"$title"}}""")
+        val coop = scheme("https://data.source.coop", "us-west-2", "Source Cooperative")
+        val sourceCoop = target("""{"kind":"sourcecoop","account":"my-org","product":"air","prefix":"dev"}""")
+        val public = """"prefix":"air/dev","public_endpoint":"https://data.source.coop""""
+        for ((name, target, schemes) in listOf(
+            Triple("a gateway", generic("https://upload.example.org", "us-west-2", public), coop),
+            Triple("a signing region of its own", generic("https://upload.example.org", "auto", public), coop),
+            Triple("the same place as a sourcecoop target", sourceCoop, coop),
+            Triple("a port", generic("http://10.0.0.5:9000", "garage", """"prefix":"air/dev","public_endpoint":"https://s3.example.org:9443""""), scheme("https://s3.example.org:9443", "garage")),
+            Triple("read path style", generic("https://{bucket}.upload.example.org", "us-east-1", """"prefix":"air/dev","public_endpoint":"https://read.example.org""""), scheme("https://read.example.org", "us-east-1")),
+            Triple("none", generic("https://upload.example.org", "auto", """"prefix":"air/dev""""), scheme("https://upload.example.org", "auto")),
+        )) {
+            val storage = assertNotNull(CollectionStorage.of(target), name)
+            assertEquals("s3://my-org/air/dev", "${storage.globScheme}://${storage.location}", name)
+            assertEquals(schemes, FirmwareStorageCases.schemesOf(storage), name)
+        }
+    }
+
     @Test
     fun anAwsTargetWithNoRegionNamesTheDefaultRegion() {
         // Firmware tools/test_upload.cpp aws_default, an empty up.s3.region resolves to us-east-1.

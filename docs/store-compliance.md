@@ -58,7 +58,7 @@ Re-check the linked store pages before each submission. They change yearly.
   place on source.coop, and what is there is public under CC BY 4.0. Upload is off by default and `up.on=1`
   goes out only after a confirmation that lists what is uploaded and states CC BY 4.0
   (`DeviceConfigDialog.UploadOn`, `upload_on_consent`). For a hosted place it also says that Walkthru.Earth
-  hosts the files and that they are public (`upload_on_consent_hosted`). Write
+  hosts the files and that they are public (`upload_on_consent_hosted`). *Test upload* there asks first too. Write
   keys stay in memory on the phone and go only over bonded Bluetooth in pairing mode random or fixed
   (`uploadSecretsAllowed`, `DeviceSession.setConfig`). From an owner's own storage nothing reaches us. A
   hosted place is ours, so its files reach us and everyone else. The store answers for that are open, see
@@ -83,7 +83,7 @@ Re-check the linked store pages before each submission. They change yearly.
 | Runtime permissions | Asked in context from the action that needs them, never at launch (`PermissionTriggers`). In-app rationale only when `shouldShowRequestPermissionRationale` is true. Settings link on Android after a denial that an earlier rationale or request proves permanent (a dismissed first prompt stays quiet) and after a reported denial on iOS, for Bluetooth, Local Network, Near me location and the iOS sticker camera | `:ui:permissions` (`PermissionFlow`, `PermissionTriggers`, `PermissionFlowTest`), `app/.../ui/permissions/RuntimeAccess.kt`, `ios/App/BluetoothCompanion.swift`, `ios/App/LanPolicy.swift` |
 | Location | Only `ACCESS_COARSE_LOCATION`, asked on the Near me or area map Use phone location tap, foreground only. `BLUETOOTH_SCAN` carries `neverForLocation`. No fine or background location, so no Play location declaration. The original fix never leaves the phone. A chosen H3 cell is deliberately sent to the owner's local sensor. Review store form answers for this device-to-device flow and the selected precision before submission | `ManifestPermissionsTest`, `ui/map/.../NearMe*.kt`, `ui/map/.../CellPicker.kt`, `PickerPrivacyTest` |
 | Location in map requests | **Owner or counsel to confirm.** After Near me, and on the area map after Use phone location, the map loads tiles around the user, so `data.source.coop`, or a host it redirects to, sees that part of the map with the IP address. Near me opens at zoom 10.5, the area map at zoom 14, where one tile covers about 6 km² at the equator, 3 km² at latitude 45 and 1.5 km² at latitude 60. Our reading is that this is not "Approximate location", because the request names a map tile and not a position, the same request goes out when anyone pans there, and the host uses it to serve the tile. If that is not accepted, declare "Approximate location", or "Precise location" where the tile is below 3 km², as collected for App functionality, optional | `NearMe.kt` `NEAR_ME_ZOOM`, `CellPicker.kt` `PICK_ZOOM` |
-| Prominent disclosure | Not required. It applies when an app collects personal or sensitive data in a way users would not expect. The user starts every share, and turns on a board upload only after a confirmation, which for a hosted place says that the files are public and who hosts them. *Test upload* comes before it, see [Proposal for hosted uploads](#proposal-for-hosted-uploads). The scanner's usage logging is disclosed in the privacy policy. Recheck this answer while the scanner ships | Play [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) |
+| Prominent disclosure | Not required. It applies when an app collects personal or sensitive data in a way users would not expect. The user starts every share, and turns on a board upload only after a confirmation, which for a hosted place says that the files are public and who hosts them. *Test upload* at a hosted place has a confirmation of its own. The scanner's usage logging is disclosed in the privacy policy. Recheck this answer while the scanner ships | Play [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) |
 | Data safety form | "Yes", the app collects data, because the sticker scanner does. "No data collected" is not supported while it ships. Answers in [Google code scanner](#google-code-scanner). The readings on the phone are not collected, since data processed only on the device is exempt, and data the user sends with the share sheet is not sharing. Files a board uploads to a place we host need more answers, see [Proposal for hosted uploads](#proposal-for-hosted-uploads) | Play [Data safety help](https://support.google.com/googleplay/android-developer/answer/10787469), `app/build.gradle.kts` |
 | Encryption in transit | "Yes" for the scanner data, which Google says ML Kit sends over HTTPS. The LAN stream to the user's own sensor is not encrypted and stays on the local network. We read that device-to-device flow as outside this question. If counsel decides that it is collection, the saved area cell is declared too and this answer becomes "No" | [ML Kit disclosure](https://developers.google.com/ml-kit/android-data-disclosure), `docs/transports.md` |
 | Health apps declaration | Required for every app on Play, also one with no health feature. Under App content in Play Console. **Owner decision before submission.** The app shows sensor values against the WHO air quality steps with short general advice, asks for no health data and uses no health permission. Proposed answer, no health features. If the owner or counsel reads the WHO steps and advice as a health feature, pick the closest category in the form. The Health Content and Services policy then also asks for a "not a medical device" disclaimer in the store description and a reminder to consult a healthcare professional | Play [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291), [Health Content and Services](https://support.google.com/googleplay/android-developer/answer/16679511) |
@@ -229,7 +229,7 @@ Have counsel read the privacy policy before the first public release.
    own storage lists every
    reading, the resolution 8 cell, the Thing ID, the file footer with the device ID, the sensor
    serial number, the owner fields and that files of a moving sensor can show where a person was and when, states CC BY 4.0 and says that files in a public bucket cannot be taken
-   back. The confirmation for a hosted place says in addition that Walkthru.Earth hosts the files on Source
+   back. The confirmation for a hosted place says instead of the moving part that files made while Moving are not taken, and in addition that Walkthru.Earth hosts the files on Source
    Cooperative, that they are public under CC BY 4.0 for anyone to use, that the owner can ask for removal and
    that copies cannot be called back. A save that moves the target to a hosted place turns upload off, so
    this confirmation always comes first. The switch or *Forget storage* in that device's settings stops it, and files already uploaded stay
@@ -295,14 +295,14 @@ turns the upload on. So we propose the careful reading, which is to declare it.
 | Apple, [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), last updated 2026-10-16, 5.1.1 (i) and (ii), 5.1.2 (i) | The policy must "describe how a user can revoke consent and/or request deletion of the user's data". Consent comes first, and personal data goes to a third party only with "explicit permission" | The confirmation, the switch, *Forget storage* and the policy text |
 | Google, [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469), newest entry of its change log 2023-12-05 | "Collect" means "transmitting data from your app off a user's device" | The same open question. Separate hardware is not named |
 | The same page, for uploads to the user's own cloud storage | No declaration when the provider's terms apply and "your app never collects or accesses the data in question" | Fits the owner's own storage. Does not fit a place that we host |
-| Google, [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311), no date on the page | Consent must be asked in the app, must "require affirmative user action" and must come before the data is collected | The confirmation does this. *Test upload* does not wait for it |
+| Google, [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311), no date on the page | Consent must be asked in the app, must "require affirmative user action" and must come before the data is collected | The confirmation does this. *Test upload* at a hosted place asks on its own (`DeviceConfigDialog.HostedTest`) |
 
 **Proposed answers.** Google calls an area below 3 km² precise. Apple calls a location precise from three decimal
 places, which is about 100 m, so a cell of 0.74 km² is coarse there (decision 1).
 
 | Data in the hosted files | Play, Data safety | App Store, privacy label |
 | --- | --- | --- |
-| H3 cell, and the dated cells of a moving sensor | Precise location | Coarse Location |
+| H3 cell. The dated cells of a moving sensor are not taken | Precise location | Coarse Location |
 | Organisation and link, which can name a person | Name, and Other info for the link | Name |
 | Site name, description and deployment ID | Other user-generated content | Other User Content |
 | Thing ID, device ID and sensor serial number | Device or other IDs, which the scanner already declares | Device ID |
@@ -330,17 +330,17 @@ compares. Apple asks for the types [in the manifest too](https://developer.apple
 3. Whether a hosted place may take raw rows at all. The rules for the public feed ask for hourly means, outdoor sensors
    only and at least three sensors in a cell ([Privacy rules](devices-and-discovery.md#privacy-rules)). A hosted place has none of this. It can
    show when people are at home.
-4. Whether *Test upload* should ask first for a hosted place. It writes the Thing ID, the software version and the time to
-   two public files before the confirmation. The card says that a test is public.
-5. Whether a moving sensor may use a hosted place, since its files show where a person was and when.
+4. What happens to a hosted sensor that holds a file from its time as Moving. The gateway refuses the file, and by the
+   firmware source the board then stays stopped at it. The app says so and offers no way around it.
 
 **Not confirmed**
 
-- How the hosted place is set up in the end. The registry proposes a product for each Thing, and the owner prefers one shared
-  product ([registry pull request 45](https://github.com/walkthru-earth/opensensor-registry/pull/45),
-  [firmware issue 336](https://github.com/walkthru-earth/opensensor-space-firmware/issues/336)). The request form is not
-  merged, and firmware decision 0006 still says that a board writes to a private product.
-- How a person's files are taken out of a shared product, and whether a key can then be ended for one sensor only.
+- The address of the gateway and the folder in the store. All hosted sensors share one store, one folder each, behind a
+  gateway that can end one key and lets the files of one sensor be taken down alone
+  ([registry pull request 46](https://github.com/walkthru-earth/opensensor-registry/pull/46),
+  [firmware issue 336](https://github.com/walkthru-earth/opensensor-space-firmware/issues/336)). Both are drafts, and
+  nothing is deployed.
+- What Cloudflare, which runs the gateway, logs about a sensor that uploads, such as its network address.
 - What stays at Source Cooperative after a removal. Its [infrastructure page](https://docs.source.coop/infrastructure) says that earlier
   versions are deleted after 90 days. It does not say what happens to a deleted product or to backups.
 - What Source Cooperative and we can see about people who download the files, and whether it protects data as our policy does, which

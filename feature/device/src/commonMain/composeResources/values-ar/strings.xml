@@ -197,6 +197,7 @@
     <string name="location_mobility_info">الثابت يبقى في المنطقة التي تختارها. المتنقل يأخذ منطقته من GPS الخاص به في كل قراءة. لا يضيف الهاتف أي موقع أبدًا. أي تغيير يبدأ ملفًا جديدًا.</string>
     <string name="location_moving_upload_title">التغيير إلى متنقل؟</string>
     <string name="location_moving_upload_confirm">أثناء تشغيل الرفع السحابي، يرفع المستشعر المنطقة من GPS الخاص به لكل قراءة مع وقتها. يمكن أن يُظهر ذلك أين كان شخص ما ومتى، ولا يمكن استرجاع الملفات من حاوية عامة.</string>
+    <string name="location_moving_hosted_confirm">Walkthru.Earth مش بتاخد ملفات من مستشعر متنقل، لأنها بتبيّن حد كان فين وإمتى. الرفع هناك هيقف. ولو رجّعته ثابت هيفضل واقف طول ما على المستشعر ملفات من وقت ما كان متنقل. المستشعر هيكمّل تسجيل.</string>
     <string name="location_moving_upload_button">ضبط على متنقل</string>
     <string name="location_moving_gnss">المنطقة من GPS المستشعر</string>
     <string name="location_moving_no_gnss">لا يحتوي هذا المستشعر على GPS، لذلك لا تحمل قراءاته أي موقع</string>
@@ -234,7 +235,9 @@
     <string name="upload_provider_guide">كيف تنشئ مفتاحًا لهذا المزوّد</string>
     <string name="upload_provider_hosted">استضافة Walkthru.Earth</string>
     <string name="upload_hosted_guide">إزاي تطلب مكان ومفتاح</string>
-    <string name="upload_hosted_note">المكان ده بتستضيفه Walkthru.Earth، وكل اللي فيه متاح للكل برخصة CC BY 4.0. اختبار الرفع كمان بيبقى متاح للكل. اكتب مفتاح API بس. باقي القيم بتيجي لوحدها من معرّف Thing للمستشعر ده.</string>
+    <string name="upload_hosted_note">المكان ده بتستضيفه Walkthru.Earth، وكل اللي فيه متاح للكل برخصة CC BY 4.0. اختبار الرفع كمان بيبقى متاح للكل. اكتب مفتاح الوصول السري بس. التطبيق بيملا الباقي.</string>
+    <string name="upload_hosted_needs_update">المستشعر ده محتاج تحديث لبرنامجه الأول</string>
+    <string name="upload_hosted_not_fixed">للمستشعر المضبوط على ثابت بس دلوقتي. ملفات المستشعر المتنقل بتبيّن حد كان فين وإمتى.</string>
     <string name="upload_queued">ملفات في الانتظار</string>
     <string name="upload_done">ملفات مرفوعة</string>
     <string name="upload_last_ok">آخر رفع</string>
@@ -275,6 +278,8 @@
     <string name="upload_ca_removed">تُزال الشهادة عند الحفظ</string>
     <string name="upload_ca_remove">إزالة الشهادة</string>
     <string name="upload_field_endpoint">نقطة الوصول</string>
+    <string name="upload_field_public_endpoint">العنوان العام</string>
+    <string name="upload_public_endpoint_hint">بس لو الناس بتقرا الملفات من عنوان غير نقطة الوصول</string>
     <string name="upload_field_http_lan">السماح بـ HTTP العادي على هذه الشبكة</string>
     <string name="upload_field_region">المنطقة</string>
     <string name="upload_field_bucket">الحاوية</string>
@@ -310,9 +315,12 @@
     <string name="upload_create_only_weak_note">لا يستطيع التخزين منع الكتابة فوق ملف، لذا يُكتب الملف المُرسل مرة أخرى بالبايتات نفسها.</string>
     <string name="upload_overwrite_denied_note">لا يمكن تحديث المجموعة. يحتاج المفتاح إلى صلاحية الكتابة فوق الملفات.</string>
     <string name="upload_test_running">جارٍ اختبار الرفع</string>
+    <string name="upload_test_hosted_confirm">المستشعر هيكتب ملفين صغيرين في المكان اللي عند Walkthru.Earth. فيهم معرّف Thing وإصدار برنامجه والوقت. الملفين متاحين للكل، والمستشعر عمره ما بيمسحهم.</string>
+    <string name="upload_test_hosted_button">ابدأ الاختبار</string>
     <string name="upload_test_ok">نجح الاختبار</string>
     <string name="upload_test_failed">فشل الاختبار</string>
     <string name="upload_problem_required">مطلوب</string>
+    <string name="upload_problem_needs_update">محتاج برنامج أحدث على المستشعر</string>
     <string name="upload_problem_length">أطول أو أقصر من اللازم</string>
     <string name="upload_problem_charset">يحوي حرفًا غير مسموح</string>
     <string name="upload_problem_key_id_separator">لا يقبل معرّف مفتاح الوصول الرمز / أو ,</string>
@@ -345,6 +353,12 @@
     <string name="upload_err_not_found">لم يُعثر على الحاوية</string>
     <string name="upload_err_region">المنطقة خاطئة</string>
     <string name="upload_err_rejected">رفض التخزين الملف</string>
+    <string name="upload_err_hosted_moving">Walkthru.Earth مش بتاخد ملفات اتسجلت والمستشعر مضبوط على متنقل</string>
+    <string name="upload_err_hosted_license">Walkthru.Earth بتاخد بس الملفات اللي برخصة CC BY 4.0</string>
+    <string name="upload_err_hosted_public_endpoint">الملخص فيه مكان غير المكان اللي عند Walkthru.Earth. احفظ التخزين تاني.</string>
+    <string name="upload_err_hosted_item">Walkthru.Earth ما قبلتش ملف على إنه من المستشعر ده</string>
+    <string name="upload_err_hosted_collection">Walkthru.Earth ما قبلتش الملخص على إنه بتاع المستشعر ده</string>
+    <string name="upload_err_hosted_key">Walkthru.Earth ما تعرفش المفتاح ده، أو لغته</string>
     <string name="upload_err_http_refused">رُفض HTTP العادي</string>
     <string name="upload_err_skew">ساعة المستشعر غير مضبوطة</string>
     <string name="upload_err_conflict">الملف موجود مسبقًا</string>
@@ -371,8 +385,11 @@
     <string name="upload_result_retrying">جارٍ المحاولة مرة أخرى</string>
     <string name="upload_result_test_timeout">لم ينتهِ الاختبار. تحقّق لاحقًا.</string>
     <string name="upload_on_consent">سيرفع هذا المستشعر كل قراءة في ملفات Parquet، وخلية منطقته H3، ومعرّف Thing في مسارات الملفات والعناصر، وتذييل الملف مع معرّف الجهاز، والرقم التسلسلي للمستشعر، وعنوان المالك ومزوّده ورابطه ووصفه. الملفات المسجّلة أثناء ضبطه على متنقل تحمل المنطقة من GPS الخاص به لكل قراءة مع وقتها. ويمكن أن تُظهر أين كان شخص ما ومتى. تُرخّص البيانات بموجب CC BY 4.0. لا يمكن استرجاع الملفات من حاوية عامة.</string>
-    <string name="upload_on_consent_hosted">Walkthru.Earth هتستضيف ملفات المستشعر ده على Source Cooperative. الملفات هتبقى متاحة للكل برخصة CC BY 4.0. أي حد يقدر ينسخها وينشرها ويستخدمها، حتى في شغل تجاري، بشرط إنه يذكر المصدر.\n\nالملفات فيها كل قراءة بوقتها، وخلية المنطقة H3، ومعرّف Thing، ومعرّف الجهاز، وكمان اللي كتبته في معرّف النشر والرقم التسلسلي للمستشعر واسم الموقع والوصف والجهة والرابط. مساحة الخلية حوالي 0.74 كم². في الأماكن اللي سكانها قليلين ممكن تدل على بيت واحد. الملفات الموجودة على المستشعر من قبل كده هتترفع كمان.\n\nالملفات اللي اتسجلت والمستشعر مضبوط على متنقل فيها المنطقة من GPS بتاعه لكل قراءة. ممكن تبيّن حد كان فين وإمتى.\n\nتقدر توقف الرفع في أي وقت وتطلب من Walkthru.Earth تشيل الملفات. النسخ اللي ناس تانية أخدتها مش هينفع تتسحب منهم.</string>
+    <string name="upload_on_consent_hosted">Walkthru.Earth هتستضيف ملفات المستشعر ده على Source Cooperative. الملفات هتبقى متاحة للكل برخصة CC BY 4.0. أي حد يقدر ينسخها وينشرها ويستخدمها، حتى في شغل تجاري، بشرط إنه يذكر المصدر.\n\nالملفات فيها كل قراءة بوقتها، وخلية المنطقة H3، ومعرّف Thing، ومعرّف الجهاز، وكمان اللي كتبته في معرّف النشر والرقم التسلسلي للمستشعر واسم الموقع والوصف والجهة والرابط. مساحة الخلية حوالي 0.74 كم². في الأماكن اللي سكانها قليلين ممكن تدل على بيت واحد. الملفات الموجودة على المستشعر من قبل كده هتترفع كمان.\n\n%1$s\n\nتقدر توقف الرفع في أي وقت وتطلب من Walkthru.Earth تشيل الملفات. النسخ اللي ناس تانية أخدتها مش هينفع تتسحب منهم.</string>
+    <string name="upload_on_consent_moving">الملفات اللي اتسجلت والمستشعر مضبوط على متنقل فيها المنطقة من GPS بتاعه لكل قراءة. ممكن تبيّن حد كان فين وإمتى.</string>
+    <string name="upload_on_consent_moving_refused">Walkthru.Earth مش بتاخد الملفات اللي اتسجلت والمستشعر مضبوط على متنقل. الرفع بيقف عند أول واحد منهم.</string>
     <string name="upload_moving_note">هذا المستشعر مضبوط على متنقل. يمكن أن تُظهر ملفاته المرفوعة أين كان شخص ما ومتى.</string>
+    <string name="upload_moving_hosted_note">المستشعر ده مضبوط على متنقل. Walkthru.Earth مش بتاخد ملفات من مستشعر متنقل.</string>
     <string name="upload_on_button">بدء الرفع</string>
     <string name="upload_gap_title">هل تريد الرفع دون ملخص؟</string>
     <string name="upload_gap_effect">ستُرفع الملفات، لكن دون ملخص لن يرى من يجدها ترخيصًا ولا وحدات قياس، وسيجد روابط لا تعمل.</string>

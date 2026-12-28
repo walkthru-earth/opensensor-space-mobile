@@ -5,6 +5,7 @@ enum class UploadField(val wire: String) {
     KIND(ConfigFields.UP_KIND),
     FLAVOR(ConfigFields.UP_S3_FLAVOR),
     ENDPOINT(ConfigFields.UP_ENDPOINT),
+    PUBLIC_ENDPOINT(ConfigFields.UP_PUBLIC_ENDPOINT),
     HTTP_LAN(ConfigFields.UP_S3_HTTP_LAN),
     REGION(ConfigFields.UP_S3_REGION),
     BUCKET(ConfigFields.UP_S3_BUCKET),
@@ -58,6 +59,7 @@ data class UploadDraft(
     val kind: UploadKind,
     val flavor: S3Flavor = S3Flavor.GENERIC,
     val endpoint: String = "",
+    val publicEndpoint: String = "",
     val httpLan: Boolean = false,
     val region: String = DEFAULT_REGION,
     val bucket: String = "",
@@ -102,7 +104,7 @@ data class UploadDraft(
                 UploadKind.S3 -> {
                     addAll(listOf(UploadField.FLAVOR, UploadField.REGION, UploadField.BUCKET, UploadField.KEY_ID, UploadField.SECRET, UploadField.CA))
                     if (flavor != S3Flavor.GCS) add(UploadField.STYLE)
-                    if (flavor == S3Flavor.GENERIC) addAll(listOf(UploadField.ENDPOINT, UploadField.HTTP_LAN))
+                    if (flavor == S3Flavor.GENERIC) addAll(listOf(UploadField.ENDPOINT, UploadField.PUBLIC_ENDPOINT, UploadField.HTTP_LAN))
                 }
                 UploadKind.SOURCE_COOP -> addAll(listOf(UploadField.SC_ACCOUNT, UploadField.SC_PRODUCT, UploadField.SC_SERVICE_ACCOUNT, UploadField.SC_KEY))
                 UploadKind.AZURE_SAS -> addAll(listOf(UploadField.AZ_ACCOUNT, UploadField.AZ_CONTAINER, UploadField.AZ_SAS))
@@ -116,6 +118,7 @@ data class UploadDraft(
                 kind = kind,
                 flavor = target.s3?.flavor ?: S3Flavor.GENERIC,
                 endpoint = target.endpoint.orEmpty(),
+                publicEndpoint = target.publicEndpoint.orEmpty(),
                 httpLan = target.s3?.httpLan ?: false,
                 region = target.s3?.region?.ifEmpty { null } ?: DEFAULT_REGION,
                 bucket = target.s3?.bucket.orEmpty(),
@@ -214,6 +217,8 @@ object UploadRequests {
         if (draft.flavor == S3Flavor.GENERIC) {
             required(UploadField.ENDPOINT, draft.endpoint)
             check(UploadField.ENDPOINT, UploadRules.endpoint(draft.endpoint))
+            if (draft.publicEndpoint.isNotEmpty() && stored?.publicEndpoint == null) check(UploadField.PUBLIC_ENDPOINT, UploadProblem.NEEDS_UPDATE)
+            check(UploadField.PUBLIC_ENDPOINT, UploadRules.publicEndpoint(draft.publicEndpoint))
             if (draft.endpoint.isNotEmpty() && UploadRules.endpoint(draft.endpoint) == null) {
                 check(UploadField.HTTP_LAN, UploadRules.endpointScheme(draft.endpoint, draft.httpLan))
             }
@@ -238,6 +243,7 @@ object UploadRequests {
         secret(UploadField.AZ_SAS, draft.sas, stored?.azure?.sasSet) { UploadRules.sas(it, nowEpochS) }
         (draft.ca as? CaChange.Replace)?.let { check(UploadField.CA, UploadRules.caPem(it.pem)) }
         check(UploadField.PREFIX, UploadRules.prefix(draft.prefix))
+        if (UploadField.PUBLIC_ENDPOINT in used && UploadRules.readsAtSourceCoop(draft.publicEndpoint, draft.endpoint)) required(UploadField.PREFIX, draft.prefix)
         check(UploadField.HOST_NAME, UploadRules.hostName(draft.hostName))
         check(UploadField.HOST_URL, UploadRules.httpsLink(draft.hostUrl))
         if (draft.hostName.isNotEmpty()) required(UploadField.HOST_URL, draft.hostUrl)
@@ -271,6 +277,8 @@ object UploadRequests {
             if (field in used) plain += field.wire to value
         }
         put(UploadField.ENDPOINT, draft.endpoint)
+        // Also when it is empty, as a new endpoint does not clear it on the board.
+        if (stored?.publicEndpoint != null) put(UploadField.PUBLIC_ENDPOINT, draft.publicEndpoint)
         put(UploadField.HTTP_LAN, if (draft.httpLan && UploadRules.isPrivateHttp(draft.endpoint)) "1" else "0")
         put(UploadField.REGION, draft.region)
         put(UploadField.BUCKET, draft.bucket)

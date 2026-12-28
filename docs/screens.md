@@ -658,7 +658,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads page 11 again. When `collection` is not `ok` it asks **Upload without a
   summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of
-  Walkthru.Earth also says that the files are public and who hosts them. Turning it off is sent
+  Walkthru.Earth also says that the files are public, who hosts them and that files made while Moving are not taken. Turning it off is sent
   as it is. The switch needs a stored target.
 - **Upload without a summary?** names what is missing, and says so when the value is missing or unknown. Its main
   action opens the missing owner detail, or the storage form when the fix is there. *Upload anyway* goes on to the
@@ -666,11 +666,17 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   reason, and a site save reads page 11 again.
 - **Storage.** *Set up storage* or *Change storage* starts with a provider (`UploadPreset`), which fills the store
   values and links its guide. Values are checked as typed (`UploadRules`) and never trimmed.
-- **Hosted by Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. Every value follows from the
-  Thing UUID, so the form shows them and takes the key only. It is not offered while the UUID is not known. A stored
-  target reads as this preset only when it holds exactly these values, never overwrite aside. Any other source.coop
-  target reads as source.coop. A save that moves the sensor to a place of Walkthru.Earth turns upload off, so the owner
-  confirms the public place before files go there.
+- **Hosted by Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. The app fills in every value,
+  so the form shows them and takes the secret access key only. It is not offered while the Thing UUID is not known. It
+  stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) and
+  while the sensor is not set to Fixed (`HostedRefusal`). A stored
+  target reads as this preset only when it holds exactly these values, never overwrite, the CA and the page of the owner
+  aside. A save that moves the sensor to a place of Walkthru.Earth turns upload off, so the owner
+  confirms the public place before files go there. A change to Moving asks first, on or off, and says that uploads there
+  stop (`DeviceConfigDialog.MovingWhileHosted`). While the sensor is set to Moving the card says so.
+- **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
+  it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
+  card shows a stored one.
 - **Keys.** They are masked with no Show button, enabled only on Bluetooth with pairing random or fixed, and dropped
   when the request leaves, on Cancel and when the card goes. A stored key shows only as stored, with *Replace* and
   *Keep stored*. A new kind or S3 flavour starts fresh and asks for every key again.
@@ -678,8 +684,11 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   at every level once the board asked for it. Style and never overwrite are at Developer, and at every level for
   other S3. Plain HTTP on the local network and the CA certificate are Developer only, for other S3 too. A problem in
   a hidden field still blocks Save and is named.
-- **Test upload** reads page 11 every 2 seconds for up to 150 seconds, then shows the result of each step. It offers
-  *Turn off never overwrite* when the store refuses the header.
+- **Test upload** reads page 11 every 2 seconds for up to 150 seconds, then shows the result of each step. At a
+  place of Walkthru.Earth it asks first, as its two files are public (`DeviceConfigDialog.HostedTest`). It offers
+  *Turn off never overwrite* when the store refuses the header, but not at the gateway of Walkthru.Earth, which needs it.
+- **Answers of the gateway.** `MovingThing`, `LicenseNotAllowed`, `PublicEndpointWrong`, `InvalidItem`, `InvalidCollection`
+  and `InvalidAccessKeyId` have words of their own (`errorText`), only when the stored target is that gateway.
 - *Try again now* shows only when the uploader stopped. *Forget storage* asks first.
 - **What the sensor will publish** is read only and shows while the form is closed. It lists the facts of the Thing
   Collection the board will write from the saved site and target, with *Show the summary file* and *Copy the summary

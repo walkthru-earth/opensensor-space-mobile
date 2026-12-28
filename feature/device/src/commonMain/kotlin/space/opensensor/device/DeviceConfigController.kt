@@ -113,6 +113,15 @@ sealed interface DeviceConfigDialog {
     data object MovingWhileUploading : DeviceConfigDialog
 
     /**
+     * `thing.mobility=moving` while the target is the gateway of Walkthru.Earth, on or off. It takes no file of a
+     * moving sensor, so uploads there stop.
+     */
+    data object MovingWhileHosted : DeviceConfigDialog
+
+    /** `up.test` at a place that Walkthru.Earth hosts. It writes two public files that the board never deletes. */
+    data object HostedTest : DeviceConfigDialog
+
+    /**
      * Asked before [UploadOn] while page 11 says the board has no Collection to publish. Confirm leads
      * to the missing detail, [DeviceConfigController.uploadAnyway] goes on to [UploadOn].
      */
@@ -188,6 +197,8 @@ class DeviceConfigController(
         source = source,
         ui = { now },
         ownerProvider = { site.value.stored.provider?.ifEmpty { null } },
+        ownerPage = { site.value.takeIf { it.supported == true && !it.stale }?.stored?.url },
+        mobility = { location.value.mobility },
         nowEpochS = nowEpochS,
         notify = { _notices.tryEmit(it) },
     )
@@ -228,8 +239,13 @@ class DeviceConfigController(
                     site.value = DeviceSiteState()
                     upload.reset()
                     pointer.value = null
-                    // Both stand for a page 11 answer of the last link, so upload asks again on the new one.
-                    if (_dialog.value is DeviceConfigDialog.UploadGap || _dialog.value == DeviceConfigDialog.UploadOn || _dialog.value == DeviceConfigDialog.MovingWhileUploading) _dialog.value = null
+                    // Each stands for what the board said on the last link, so it is asked again on the new one.
+                    when (_dialog.value) {
+                        is DeviceConfigDialog.UploadGap, DeviceConfigDialog.UploadOn, DeviceConfigDialog.HostedTest,
+                        DeviceConfigDialog.MovingWhileUploading, DeviceConfigDialog.MovingWhileHosted,
+                        -> _dialog.value = null
+                        else -> Unit
+                    }
                     if (ready) {
                         refreshLocation()
                         refreshSite()
@@ -656,7 +672,8 @@ class DeviceConfigController(
      * Sends `thing.mobility` alone, an explicit tap, and reads page 1 back (#263). Only offered when the
      * board reports the key. A moving Thing takes its cell from its own GNSS receiver, never the phone.
      * Moving asks first ([DeviceConfigDialog.MovingWhileUploading]) unless the board says at this tap that
-     * upload is off ([DeviceUploadController.isOffNow]). An earlier answer never skips the question.
+     * upload is off ([DeviceUploadController.isOffNow]). An earlier answer never skips the question. A target at
+     * the gateway of Walkthru.Earth always asks ([DeviceConfigDialog.MovingWhileHosted]).
      */
     fun saveMobility(mobility: ThingMobility) {
         if (!canSendMobility(mobility)) return
@@ -672,6 +689,7 @@ class DeviceConfigController(
             if (epoch != linkEpoch) return@launch
             location.update { it.copy(working = false) }
             when {
+                UploadPreset.atGateway(upload.state.value.stored) -> _dialog.compareAndSet(null, DeviceConfigDialog.MovingWhileHosted)
                 !off -> _dialog.compareAndSet(null, DeviceConfigDialog.MovingWhileUploading)
                 canSendMobility(mobility, ownRead = true) -> sendMobility(mobility)
                 else -> _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
@@ -757,7 +775,8 @@ class DeviceConfigController(
         when (open) {
             DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.Field -> if (allows(s, open.field)) send(open) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
-            DeviceConfigDialog.MovingWhileUploading ->
+            DeviceConfigDialog.HostedTest -> upload.test()
+            DeviceConfigDialog.MovingWhileUploading, DeviceConfigDialog.MovingWhileHosted ->
                 if (canSendMobility(ThingMobility.MOVING)) sendMobility(ThingMobility.MOVING) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
             is DeviceConfigDialog.UploadGap -> fixCollection(open.gap)
             is DeviceConfigDialog.BoardAction -> if (allows(s, open.field)) sendBoardAction(open.field) else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))
@@ -930,7 +949,10 @@ class DeviceConfigController(
         open(ConfigFields.UP_FORGET, "1")
     }
 
-    fun testUpload() = upload.test()
+    /** `up.test`. At a place of Walkthru.Earth it asks first, as the two test files are public. */
+    fun testUpload() {
+        if (now.canEdit && UploadPreset.atWalkthru(upload.state.value.stored)) _dialog.value = DeviceConfigDialog.HostedTest else upload.test()
+    }
 
     fun retryUpload() = upload.retry()
 

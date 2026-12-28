@@ -133,6 +133,12 @@ data class DeviceConfigUiState(
     /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
     val mayUploadATrack: Boolean get() = location.mobility == ThingMobility.MOVING && upload.mayBeOn
 
+    /** The sensor is set to Moving and its target is the gateway of Walkthru.Earth, which takes no file of it. */
+    val movingAtGateway: Boolean get() = location.mobility == ThingMobility.MOVING && UploadPreset.atGateway(upload.stored)
+
+    /** Why the form does not offer the place that Walkthru.Earth hosts, null when it does. */
+    val hostedRefusal: HostedRefusal? get() = HostedRefusal.of(upload.stored, location.mobility)
+
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)
     val isV2: Boolean get() = capabilities.configurable

@@ -52,12 +52,14 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
   settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
   states CC BY 4.0, and for a hosted place also that it is public and that Walkthru.Earth hosts it. A save
-  that moves the target to a hosted place turns upload off until that confirmation. `:core:thing` keeps
+  that moves the target to a hosted place turns upload off until that confirmation. A hosted place is for sensors set to
+  Fixed whose page 9 has `public_endpoint`, and a test there asks first. `:core:thing` keeps
   the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
   owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
   their way to the board. They are typed by the owner, held in memory, sent only over bonded Bluetooth
   in pairing mode random or fixed, and never stored, logged or read back.
+  For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in
   the platform adapter. It moves the map, and when no cell is chosen yet it becomes the drafted cell.

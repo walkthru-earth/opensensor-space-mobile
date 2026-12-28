@@ -592,10 +592,11 @@ It is off by default. `up.on=1` is sent only after a confirmation that lists wha
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
 states CC BY 4.0 and says a public bucket cannot be taken back. For a place of Walkthru.Earth
-(`UploadPreset.atWalkthru`, by the source.coop account or the data host name) it says who hosts the files, that anyone
-may use them, and that copies cannot be called back (`upload_on_consent_hosted`). A commit leaves `up.on` as it was, so
+(`UploadPreset.atWalkthru`, by the endpoint of its gateway, the source.coop account or the data host name) it says who hosts the files, that anyone
+may use them, that files made while Moving are not taken, and that copies cannot be called back (`upload_on_consent_hosted`). A commit leaves `up.on` as it was, so
 a save that moves the target to such a place sends `up.on=0` with the commit, and the owner confirms again.
-*Test upload* needs no confirmation and writes two public probe files there. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+*Test upload* writes two public probe files there, so it asks first (`DeviceConfigDialog.HostedTest`). At the owner's own
+storage it does not ask. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
@@ -670,10 +671,23 @@ refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
 scoped to one Thing prefix. The preset *Hosted by Walkthru.Earth* links to `docs/hosting.md` of
-walkthru-earth/opensensor-registry instead. It fills in the product that Walkthru.Earth makes for one Thing on
-source.coop, as `settingsOf` in that repository's `scripts/host-thing.mjs` lists it (`UploadPreset.hostedDraft`).
-A source.coop key belongs to one service account, so a change between this product and another one asks for the
-key again.
+walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
+`thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
+`boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
+gateway (`HOST_ENDPOINT`) and the folder in the store (`HOST_PREFIX`) are proposals and stand in one constant each. The
+source URL is the page of the owner, or the row of the Thing in the registry.
+
+- **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
+  that address. Firmware that does not know the key has no `public_endpoint` on page 9, and then the preset is off and says
+  that the sensor needs an update. The app never sends the key to such a board (`UploadProblem.NEEDS_UPDATE`).
+- **Fixed sensors only.** The gateway refuses files made while the sensor was set to Moving, so the preset is off for such a
+  sensor, and Save is too for the same address typed by hand. The board stops at a refused file and tries it again first,
+  so one such file on the card stops uploads there also after a change back to Fixed. This follows from the firmware
+  source and was not tested on a board. The confirmations say it.
+- **Keys.** The access key ID is the Thing UUID and is not secret. The app sends it with the secret, which the owner types.
+  A key opens the folder of one Thing only. The stored keys count for the hosted place only when the stored target reads
+  as it, so a change to or from it always asks for the key again, also at the same endpoint.
+- **Never overwrite** stays on. The gateway takes no data file without that header.
 
 ### Reading the feed on the phone
 

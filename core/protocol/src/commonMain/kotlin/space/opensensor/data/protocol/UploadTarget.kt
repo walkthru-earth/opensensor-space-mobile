@@ -210,7 +210,8 @@ data class AzureTarget(
 /**
  * The committed upload target, pages 8, 9, 10 and 12 merged. [kind] null with [kindText] null is no
  * committed target. [kindText] keeps a kind word this app does not know, so the screen can say the
- * board holds a target it cannot edit instead of showing none.
+ * board holds a target it cannot edit instead of showing none. [publicEndpoint] is null when page 9 has no
+ * such member, so the firmware does not know `up.public_endpoint` and must not be sent it.
  */
 data class UploadTarget(
     val on: Boolean? = null,
@@ -226,6 +227,7 @@ data class UploadTarget(
     val sourceCoop: SourceCoopTarget? = null,
     val azure: AzureTarget? = null,
     val endpoint: String? = null,
+    val publicEndpoint: String? = null,
     val prefix: String? = null,
     val sourceUrl: String? = null,
     val hostName: String? = null,
@@ -292,6 +294,7 @@ data class UploadTarget(
                     )
                 },
                 endpoint = p9?.text("endpoint")?.takeIf { it.isEmpty() || UploadRules.endpoint(it) == null },
+                publicEndpoint = p9?.text("public_endpoint")?.takeIf { UploadRules.publicEndpoint(it) == null },
                 prefix = p10?.text("prefix")?.takeIf { it.isEmpty() || UploadRules.prefix(it) == null },
                 sourceUrl = p10?.text("source_url")?.takeIf { it.isEmpty() || UploadRules.httpsLink(it) == null },
                 hostName = p12?.text("host_name")?.takeIf { it.isEmpty() || UploadRules.hostName(it) == null },

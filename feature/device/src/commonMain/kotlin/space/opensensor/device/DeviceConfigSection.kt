@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.DeviceMessage
@@ -36,6 +37,7 @@ import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.sync.PlanField
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
@@ -61,6 +63,7 @@ import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
 import space.opensensor.device.resources.lan_reconnect_ble
+import space.opensensor.device.resources.location_moving_hosted_confirm
 import space.opensensor.device.resources.location_moving_upload_button
 import space.opensensor.device.resources.location_moving_upload_confirm
 import space.opensensor.device.resources.location_moving_upload_title
@@ -87,6 +90,11 @@ import space.opensensor.device.resources.upload_forget_confirm_hosted
 import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
 import space.opensensor.device.resources.upload_on_consent_hosted
+import space.opensensor.device.resources.upload_on_consent_moving
+import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_test
+import space.opensensor.device.resources.upload_test_hosted_button
+import space.opensensor.device.resources.upload_test_hosted_confirm
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.load
@@ -335,19 +343,23 @@ fun DeviceConfigEffects(
         }
     }
     val state by controller.state.collectAsState()
-    dialog?.let { DeviceConfigDialogs(it, hosted = UploadPreset.atWalkthru(state.upload.stored), onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
+    dialog?.let { DeviceConfigDialogs(it, state.upload.stored, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
+/** What a turned on upload does with files of a moving sensor, at a place of Walkthru.Earth. */
+private fun movingText(stored: UploadTarget?): StringResource = if (UploadPreset.atGateway(stored)) Res.string.upload_on_consent_moving_refused else Res.string.upload_on_consent_moving
+
 /**
- * The open confirmation, one at a time. Cancel and a tap outside send nothing. [hosted] when the stored upload
- * place is one of Walkthru.Earth, whose files are public under CC BY 4.0.
+ * The open confirmation, one at a time. Cancel and a tap outside send nothing. [stored] is the upload
+ * target, since a place of Walkthru.Earth is public under CC BY 4.0 and its gateway takes no file of a moving sensor.
  */
 @Composable
-fun DeviceConfigDialogs(dialog: DeviceConfigDialog, hosted: Boolean, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
+fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
     if (dialog is DeviceConfigDialog.UploadGap) {
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
     }
+    val hosted = UploadPreset.atWalkthru(stored)
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
@@ -355,6 +367,8 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, hosted: Boolean, onConfirm: 
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
         DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, if (hosted) Res.string.upload_on_consent_hosted else Res.string.upload_on_consent, Res.string.upload_on_button)
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
+        DeviceConfigDialog.MovingWhileHosted -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_hosted_confirm, Res.string.location_moving_upload_button)
+        DeviceConfigDialog.HostedTest -> Triple(Res.string.upload_test, Res.string.upload_test_hosted_confirm, Res.string.upload_test_hosted_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (hosted) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
@@ -367,7 +381,7 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, hosted: Boolean, onConfirm: 
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,
         title = { Text(heading, Modifier.semantics { heading() }) },
         // The consent is long, and at large text it is taller than a phone.
-        text = { Text(stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
+        text = { Text(if (body == Res.string.upload_on_consent_hosted) stringResource(body, stringResource(movingText(stored))) else stringResource(body), Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )

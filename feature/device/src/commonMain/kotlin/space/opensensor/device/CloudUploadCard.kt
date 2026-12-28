@@ -97,6 +97,12 @@ import space.opensensor.device.resources.upload_err_conflict
 import space.opensensor.device.resources.upload_err_connect
 import space.opensensor.device.resources.upload_err_dns
 import space.opensensor.device.resources.upload_err_expired
+import space.opensensor.device.resources.upload_err_hosted_collection
+import space.opensensor.device.resources.upload_err_hosted_item
+import space.opensensor.device.resources.upload_err_hosted_key
+import space.opensensor.device.resources.upload_err_hosted_license
+import space.opensensor.device.resources.upload_err_hosted_moving
+import space.opensensor.device.resources.upload_err_hosted_public_endpoint
 import space.opensensor.device.resources.upload_err_http_refused
 import space.opensensor.device.resources.upload_err_io
 import space.opensensor.device.resources.upload_err_io_note
@@ -124,6 +130,7 @@ import space.opensensor.device.resources.upload_field_host_url
 import space.opensensor.device.resources.upload_field_http_lan
 import space.opensensor.device.resources.upload_field_key_id
 import space.opensensor.device.resources.upload_field_prefix
+import space.opensensor.device.resources.upload_field_public_endpoint
 import space.opensensor.device.resources.upload_field_region
 import space.opensensor.device.resources.upload_field_sc_account
 import space.opensensor.device.resources.upload_field_sc_key
@@ -136,12 +143,15 @@ import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_fresh_note
 import space.opensensor.device.resources.upload_gap_effect
 import space.opensensor.device.resources.upload_hosted_guide
+import space.opensensor.device.resources.upload_hosted_needs_update
+import space.opensensor.device.resources.upload_hosted_not_fixed
 import space.opensensor.device.resources.upload_hosted_note
 import space.opensensor.device.resources.upload_key_advice
 import space.opensensor.device.resources.upload_keys_dropped
 import space.opensensor.device.resources.upload_keys_on_ble
 import space.opensensor.device.resources.upload_last_error
 import space.opensensor.device.resources.upload_last_ok
+import space.opensensor.device.resources.upload_moving_hosted_note
 import space.opensensor.device.resources.upload_moving_note
 import space.opensensor.device.resources.upload_overwrite
 import space.opensensor.device.resources.upload_overwrite_denied
@@ -155,6 +165,7 @@ import space.opensensor.device.resources.upload_problem_hidden
 import space.opensensor.device.resources.upload_problem_http_private
 import space.opensensor.device.resources.upload_problem_key_id_separator
 import space.opensensor.device.resources.upload_problem_length
+import space.opensensor.device.resources.upload_problem_needs_update
 import space.opensensor.device.resources.upload_problem_rejected
 import space.opensensor.device.resources.upload_problem_required
 import space.opensensor.device.resources.upload_problem_sas_expiry
@@ -169,6 +180,7 @@ import space.opensensor.device.resources.upload_provider_choose
 import space.opensensor.device.resources.upload_provider_custom
 import space.opensensor.device.resources.upload_provider_guide
 import space.opensensor.device.resources.upload_provider_hosted
+import space.opensensor.device.resources.upload_public_endpoint_hint
 import space.opensensor.device.resources.upload_queued
 import space.opensensor.device.resources.upload_read_failed
 import space.opensensor.device.resources.upload_result_draft_held
@@ -221,7 +233,10 @@ import space.opensensor.strings.resources.Res as SharedRes
 /** Said for as long as it may upload, since the sensor does not record which consent text the owner read. */
 @Composable
 private fun MovingNote(state: DeviceConfigUiState) {
-    if (state.mayUploadATrack) WarningNote(stringResource(Res.string.upload_moving_note))
+    when {
+        state.movingAtGateway -> WarningNote(stringResource(Res.string.upload_moving_hosted_note))
+        state.mayUploadATrack -> WarningNote(stringResource(Res.string.upload_moving_note))
+    }
 }
 
 /**
@@ -236,6 +251,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
     val stored = upload.stored
     val status = upload.status
     val busy = upload.working || upload.testing
+    val gateway = UploadPreset.atGateway(stored)
 
     BrandCard(modifier = modifier.testTag("upload-card")) {
         val title = stringResource(SharedRes.string.upload_title)
@@ -277,13 +293,14 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             StatLine(stringResource(Res.string.upload_provider), preset?.let { presetName(it) } ?: stored?.kindText ?: NO_VALUE)
             uploadPlace(upload)?.let { StatLine(stringResource(Res.string.upload_field_bucket), drawnValue(it)) }
             StatLine(stringResource(Res.string.upload_field_prefix), drawnValue(stored?.prefix?.ifEmpty { NO_VALUE } ?: NO_VALUE))
+            stored?.publicEndpoint?.ifEmpty { null }?.let { StatLine(stringResource(Res.string.upload_field_public_endpoint), drawnValue(it)) }
         }
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
-                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err)), valueColor = MaterialTheme.colorScheme.error)
+                StatLine(stringResource(Res.string.upload_last_error), stringResource(errorText(err, st.code, gateway)), valueColor = MaterialTheme.colorScheme.error)
                 if (state.level.developer) {
                     listOfNotNull(st.code, st.http?.toString()).takeIf { it.isNotEmpty() }?.let { StatLine(stringResource(Res.string.upload_error_detail), it.joinToString(" ")) }
                 }
@@ -304,7 +321,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             WarningNote(stringResource(Res.string.upload_keys_dropped))
         }
 
-        UploadTestPanel(upload, state.canEdit && !busy, onAction)
+        UploadTestPanel(upload, state.canEdit && !busy, gateway, onAction)
         UploadResultLine(upload)
 
         val form = upload.form
@@ -411,7 +428,7 @@ private fun presetName(preset: UploadPreset): String =
 
 /** The steps of the test this screen started, each as the board reports it. */
 @Composable
-private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, onAction: (DeviceConfigAction) -> Unit) {
+private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, gateway: Boolean, onAction: (DeviceConfigAction) -> Unit) {
     val test = upload.test
     if (!upload.testing && test == null) return
     Spacer(Modifier.height(10.dp))
@@ -424,23 +441,24 @@ private fun UploadTestPanel(upload: DeviceUploadState, canAct: Boolean, onAction
                     Text(stringResource(Res.string.upload_test_running), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (test != null && test.state == UploadTestState.DONE) TestOutcome(test)
-            if (test?.createOnly == CreateOnlyOutcome.REJECTED) {
+            if (test != null && test.state == UploadTestState.DONE) TestOutcome(test, gateway)
+            if (test?.createOnly == CreateOnlyOutcome.REJECTED && !gateway) {
                 OutlinePillButton(stringResource(Res.string.upload_create_only_turn_off), onClick = { onAction(DeviceConfigAction.UploadCreateOnlyOff) }, enabled = canAct)
             }
         }
     }
 }
 
+/** The gateway of Walkthru.Earth needs the never overwrite header, so a refusal there is about something else. */
 @Composable
-private fun TestOutcome(test: UploadTest) {
+private fun TestOutcome(test: UploadTest, gateway: Boolean) {
     val ok = test.result == UploadTestResult.OK
     Text(
         stringResource(if (ok) Res.string.upload_test_ok else Res.string.upload_test_failed),
         style = MaterialTheme.typography.bodyLarge,
         color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
     )
-    test.err?.takeIf { !ok }?.let { Text(stringResource(errorText(it)), style = MaterialTheme.typography.bodyMedium) }
+    test.err?.takeIf { !ok }?.let { Text(stringResource(errorText(it, test.code, gateway)), style = MaterialTheme.typography.bodyMedium) }
     test.createOnly?.let { outcome ->
         StatLine(
             stringResource(Res.string.upload_field_create_only),
@@ -468,7 +486,7 @@ private fun TestOutcome(test: UploadTest) {
         )
     }
     when (test.createOnly) {
-        CreateOnlyOutcome.REJECTED -> InfoNote(stringResource(Res.string.upload_create_only_rejected_note))
+        CreateOnlyOutcome.REJECTED -> if (!gateway) InfoNote(stringResource(Res.string.upload_create_only_rejected_note))
         CreateOnlyOutcome.IGNORED, CreateOnlyOutcome.OFF -> InfoNote(stringResource(Res.string.upload_create_only_weak_note))
         else -> Unit
     }
@@ -536,14 +554,14 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
     BrandCard(tone = CardTone.SOFT, contentPadding = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PresetPicker(form.preset, UploadPreset.offered(upload.thing), enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
+            PresetPicker(form.preset, UploadPreset.offered(upload.thing), state.hostedRefusal, enabled = editable) { onAction(DeviceConfigAction.UploadPresetChosen(it)) }
             val preset = form.preset
             val draft = form.draft
             if (preset == null || draft == null) {
                 TextButton(onClick = { onAction(DeviceConfigAction.UploadClose) }) { Text(stringResource(SharedRes.string.action_cancel)) }
                 return@Column
             }
-            // Its values follow from the Thing UUID, so they are shown and not typed.
+            // The app fills its values in, so they are shown and not typed.
             val hosted = preset == UploadPreset.HOSTED
             TextButton(onClick = { runCatching { uriHandler.openUri(preset.guideUrl) } }) { Text(stringResource(if (hosted) Res.string.upload_hosted_guide else Res.string.upload_provider_guide)) }
             if (hosted) {
@@ -553,13 +571,16 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 InfoNote(stringResource(Res.string.upload_key_advice))
             }
 
+            val refusal = state.hostedRefusal?.takeIf { UploadPreset.atGateway(draft) }
+            refusal?.let { WarningNote(stringResource(refusalText(it))) }
+
             val problems = upload.problems(secrets)
             val fields = draft.fields
             // Every level shows the original data link once the board asked for it.
             val sourceShown = state.level.detailed || form.sourceAsked
 
             @Composable
-            fun text(field: UploadField, value: String, placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text) {
+            fun text(field: UploadField, value: String, placeholder: String? = null, keyboard: KeyboardType = KeyboardType.Text, hint: StringResource? = null) {
                 if (field !in fields) return
                 if (hosted) {
                     FixedValue(field, value)
@@ -574,12 +595,16 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                     enabled = editable,
                     placeholder = placeholder,
                     keyboard = keyboard,
+                    hint = hint,
                     modifier = Modifier.focusWhenPointed(editable && state.pointer == DeviceConfigPointer.Upload(field), onAction),
                 ) {
                     onAction(DeviceConfigAction.UploadValue(field, it))
                 }
             }
+            // Only firmware that knows the key shows it on page 9. A filled one is never hidden.
+            val publicShown = upload.stored?.publicEndpoint?.let { hosted || preset.editableStore || state.level.detailed || it.isNotEmpty() } == true
             text(UploadField.ENDPOINT, draft.endpoint, preset.endpointPattern, KeyboardType.Uri)
+            if (publicShown) text(UploadField.PUBLIC_ENDPOINT, draft.publicEndpoint, "https://data.example.org", KeyboardType.Uri, Res.string.upload_public_endpoint_hint)
             text(UploadField.REGION, draft.region)
             text(UploadField.BUCKET, draft.bucket)
             text(UploadField.SC_ACCOUNT, draft.scAccount)
@@ -589,13 +614,14 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
             text(UploadField.AZ_CONTAINER, draft.azContainer)
             text(UploadField.PREFIX, draft.prefix, "dev")
 
-            if (UploadField.STYLE in fields && (preset.editableStore || state.level.developer)) {
+            val storeShown = !hosted && (preset.editableStore || state.level.developer)
+            if (UploadField.STYLE in fields && storeShown) {
                 ChoiceRow(Res.string.upload_field_style, listOf(S3Style.PATH to Res.string.upload_style_path, S3Style.VIRTUAL to Res.string.upload_style_virtual), draft.style, editable) {
                     onAction(DeviceConfigAction.UploadValue(UploadField.STYLE, it.wire))
                 }
                 problems[UploadField.STYLE]?.let { WarningNote(stringResource(problemText(it))) }
             }
-            if (preset.editableStore || state.level.developer) {
+            if (storeShown) {
                 ChoiceRow(
                     Res.string.upload_field_create_only,
                     listOf(CreateOnly.AUTO to Res.string.upload_create_only_auto, CreateOnly.HEADER to Res.string.upload_create_only_header, CreateOnly.OFF to Res.string.upload_create_only_off),
@@ -603,7 +629,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                     editable,
                 ) { onAction(DeviceConfigAction.UploadValue(UploadField.CREATE_ONLY, it.wire)) }
             }
-            if (UploadField.HTTP_LAN in fields && state.level.developer) {
+            if (UploadField.HTTP_LAN in fields && state.level.developer && !hosted) {
                 SwitchRow(stringResource(Res.string.upload_field_http_lan), checked = draft.httpLan, enabled = editable, onCheckedChange = {
                     onAction(DeviceConfigAction.UploadValue(UploadField.HTTP_LAN, if (it) "1" else "0"))
                 })
@@ -615,6 +641,11 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 val allowed = state.uploadSecretsAllowed
                 if (allowed) rememberCredentialCaptureGuard(onScreenshot = {})
                 secretFields.forEach { field ->
+                    // The access key ID of the hosted place is the Thing UUID, which is no secret.
+                    if (hosted && field == UploadField.KEY_ID) {
+                        FixedValue(field, upload.thing.orEmpty())
+                        return@forEach
+                    }
                     val stored = upload.secretStored(field)
                     // A kept key the board refused opens its field, marked, so the owner sees which one.
                     if (stored && field !in replacing && upload.rejected != field) {
@@ -658,12 +689,13 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 text(UploadField.HOST_URL, draft.hostUrl, "https://", KeyboardType.Uri)
             }
             if (sourceShown) text(UploadField.SOURCE_URL, draft.sourceUrl, "https://", KeyboardType.Uri)
-            if (UploadField.CA in fields && state.level.developer) CaBlock(upload, draft.ca, problems[UploadField.CA], editable, onAction)
+            if (UploadField.CA in fields && state.level.developer && !hosted) CaBlock(upload, draft.ca, problems[UploadField.CA], editable, onAction)
 
             // A problem whose control this level hides still blocks Save, so it is named here.
             if (form.checked) {
                 val shown = buildSet {
-                    if (preset.editableStore || state.level.developer) addAll(listOf(UploadField.STYLE, UploadField.CREATE_ONLY))
+                    if (storeShown) addAll(listOf(UploadField.STYLE, UploadField.CREATE_ONLY))
+                    if (publicShown) add(UploadField.PUBLIC_ENDPOINT)
                     if (state.level.developer) addAll(listOf(UploadField.HTTP_LAN, UploadField.CA))
                     if (state.level.detailed) addAll(listOf(UploadField.HOST_NAME, UploadField.HOST_URL))
                     if (sourceShown) add(UploadField.SOURCE_URL)
@@ -677,7 +709,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
                 PillButton(
                     stringResource(Res.string.upload_save),
                     onClick = { onAction(DeviceConfigAction.UploadSave(secrets)) },
-                    enabled = editable && !state.snapshot.syncRunning,
+                    enabled = editable && !state.snapshot.syncRunning && refusal == null,
                 )
                 TextButton(onClick = {
                     secrets = UploadSecrets.NONE
@@ -691,6 +723,7 @@ private fun UploadFormBlock(state: DeviceConfigUiState, form: UploadForm, onActi
 
 /** The fields whose control a level can hide, see [UploadFormBlock]. */
 private val HIDEABLE = setOf(
+    UploadField.PUBLIC_ENDPOINT,
     UploadField.STYLE,
     UploadField.CREATE_ONLY,
     UploadField.HTTP_LAN,
@@ -700,8 +733,9 @@ private val HIDEABLE = setOf(
     UploadField.SOURCE_URL,
 )
 
+/** A place that this sensor cannot take stays in the list, but off and with the reason. */
 @Composable
-private fun PresetPicker(preset: UploadPreset?, offered: List<UploadPreset>, enabled: Boolean, onPick: (UploadPreset) -> Unit) {
+private fun PresetPicker(preset: UploadPreset?, offered: List<UploadPreset>, refusal: HostedRefusal?, enabled: Boolean, onPick: (UploadPreset) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column {
         FitText(stringResource(Res.string.upload_provider), style = MaterialTheme.typography.labelSmall)
@@ -710,10 +744,20 @@ private fun PresetPicker(preset: UploadPreset?, offered: List<UploadPreset>, ena
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             offered.forEach { p ->
-                DropdownMenuItem(text = { Text(presetName(p)) }, onClick = {
-                    open = false
-                    onPick(p)
-                })
+                val reason = refusal?.takeIf { p == UploadPreset.HOSTED }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(presetName(p))
+                            reason?.let { Text(stringResource(refusalText(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onPick(p)
+                    },
+                    enabled = reason == null,
+                )
             }
         }
     }
@@ -761,6 +805,7 @@ private fun UploadTextField(
     placeholder: String?,
     keyboard: KeyboardType,
     secret: Boolean = false,
+    hint: StringResource? = null,
     modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
 ) {
@@ -775,7 +820,7 @@ private fun UploadTextField(
         visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
         isError = visible != null || rejected,
-        supportingText = (visible?.let { problemText(it) } ?: Res.string.upload_problem_rejected.takeIf { rejected })?.let { res ->
+        supportingText = (visible?.let { problemText(it) } ?: Res.string.upload_problem_rejected.takeIf { rejected } ?: hint)?.let { res ->
             { Text(stringResource(res), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         },
         enabled = enabled,
@@ -817,6 +862,7 @@ internal fun fieldLabel(field: UploadField): StringResource = when (field) {
     UploadField.KIND -> Res.string.upload_provider
     UploadField.FLAVOR -> Res.string.upload_provider
     UploadField.ENDPOINT -> Res.string.upload_field_endpoint
+    UploadField.PUBLIC_ENDPOINT -> Res.string.upload_field_public_endpoint
     UploadField.HTTP_LAN -> Res.string.upload_field_http_lan
     UploadField.REGION -> Res.string.upload_field_region
     UploadField.BUCKET -> Res.string.upload_field_bucket
@@ -855,6 +901,26 @@ internal fun problemText(problem: UploadProblem): StringResource = when (problem
     UploadProblem.SAS_POLICY -> Res.string.upload_problem_sas_policy
     UploadProblem.SAS_PROTOCOL -> Res.string.upload_problem_sas_protocol
     UploadProblem.CA_FORMAT -> Res.string.upload_problem_ca
+    UploadProblem.NEEDS_UPDATE -> Res.string.upload_problem_needs_update
+}
+
+internal fun refusalText(refusal: HostedRefusal): StringResource = when (refusal) {
+    HostedRefusal.NEEDS_UPDATE -> Res.string.upload_hosted_needs_update
+    HostedRefusal.NOT_FIXED -> Res.string.upload_hosted_not_fixed
+}
+
+/**
+ * The words for [error]. The gateway of Walkthru.Earth answers with codes of its own for what it does not take
+ * (opensensor-registry `gateway/src/files.ts`), and [code] then says more than the class of the error.
+ */
+internal fun errorText(error: UploadError, code: String?, gateway: Boolean): StringResource = when (code.takeIf { gateway }) {
+    "MovingThing" -> Res.string.upload_err_hosted_moving
+    "LicenseNotAllowed" -> Res.string.upload_err_hosted_license
+    "PublicEndpointWrong" -> Res.string.upload_err_hosted_public_endpoint
+    "InvalidItem" -> Res.string.upload_err_hosted_item
+    "InvalidCollection" -> Res.string.upload_err_hosted_collection
+    "InvalidAccessKeyId" -> Res.string.upload_err_hosted_key
+    else -> errorText(error)
 }
 
 internal fun errorText(error: UploadError): StringResource = when (error) {

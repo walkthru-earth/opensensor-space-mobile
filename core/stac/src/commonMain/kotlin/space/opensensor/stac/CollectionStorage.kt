@@ -6,6 +6,7 @@ import kotlinx.serialization.json.put
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.UploadKind
+import space.opensensor.data.protocol.UploadRules
 import space.opensensor.data.protocol.UploadTarget
 
 /**
@@ -40,7 +41,7 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
                     CollectionStorage(
                         "s3",
                         location(account, if (prefix.isEmpty()) product else "$product/$prefix"),
-                        scheme("custom-s3", SOURCE_COOP_PLATFORM, bucket = account, region = SOURCE_COOP_REGION, title = "Source Cooperative"),
+                        sourceCoopScheme(account),
                     )
                 }
                 UploadKind.AZURE_SAS -> {
@@ -70,9 +71,12 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
                 S3Flavor.GENERIC -> {
                     val endpoint = target.endpoint.orNull() ?: return null
                     val style = s3.style ?: return null
-                    val platform = genericPlatform(endpoint, style) ?: return null
+                    // People read at the public endpoint when there is one, always in path style.
+                    val platform = target.publicEndpoint.orNull() ?: genericPlatform(endpoint, style) ?: return null
                     // A generic store names its region only when the owner set one.
                     val region = s3.region ?: return null
+                    // At source.coop the entry is the one of a `sourcecoop` target, whatever region signs the upload.
+                    if (target.publicEndpoint == UploadRules.SOURCE_COOP_URL) return CollectionStorage("s3", location(bucket, prefix), sourceCoopScheme(bucket))
                     CollectionStorage(
                         "s3",
                         location(bucket, prefix),
@@ -99,6 +103,9 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
             return "$scheme://" + (if (style == S3Style.VIRTUAL) "{bucket}." else "") + hostPort
         }
 
+        private fun sourceCoopScheme(account: String) =
+            scheme("custom-s3", UploadRules.SOURCE_COOP_URL, bucket = account, region = SOURCE_COOP_REGION, title = "Source Cooperative")
+
         /** The bucket or container, then the key root when it is not empty, with no empty segment. */
         private fun location(bucket: String, root: String) = if (root.isEmpty()) bucket else "$bucket/$root"
 
@@ -123,7 +130,6 @@ data class CollectionStorage(val globScheme: String, val location: String, val u
 
         private const val AWS_DEFAULT_REGION = "us-east-1"
         private const val AWS_PLATFORM = "https://{bucket}.s3.{region}.amazonaws.com"
-        private const val SOURCE_COOP_PLATFORM = "https://data.source.coop"
         private const val SOURCE_COOP_REGION = "us-west-2"
         private const val AZURE_PLATFORM = "https://{account}.blob.core.windows.net"
     }

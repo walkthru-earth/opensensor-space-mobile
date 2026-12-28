@@ -38,6 +38,7 @@ internal object OwnerTargets {
                         style = if (virtual) S3Style.VIRTUAL else S3Style.PATH,
                     ),
                     endpoint = if (virtual) endpoint.replaceFirst("://$VIRTUAL_HOST", "://") else endpoint,
+                    publicEndpoint = text("public_endpoint"),
                     prefix = prefix,
                 )
             }

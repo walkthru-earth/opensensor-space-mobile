@@ -110,10 +110,12 @@ the phone. This is off until you turn it on for that sensor and confirm. There a
 - **Your own storage.** You choose the provider and have your own account there. The provider handles the files
   under its own terms. We do not receive them.
 - **A place hosted by Walkthru.Earth.** If you have no storage, you can ask us for a place. We are Walkthru.Earth,
-  the publisher of this app. We host the files on Source Cooperative, a service of Radiant Earth. The rule for such
-  a place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
+  the publisher of this app. We host the files on Source Cooperative, a service of Radiant Earth. It is one shared place for all
+  people, with a folder for each sensor. The sensor sends its files to a service of ours that runs at Cloudflare, which
+  checks them and passes them on. The rule for this
+  place is that everything in it is public under the licence Creative Commons Attribution 4.0, also called CC BY 4.0.
 
-What the sensor uploads is the same for both options.
+What the sensor uploads is the same for both options, except for moving sensors.
 
 - **Readings.** Every value the sensor recorded, with its time. This includes dated files that were on the sensor before you
   turned the upload on. Readings from inside a home can show when people are there.
@@ -121,7 +123,7 @@ What the sensor uploads is the same for both options.
   people live, an area this small can point to a single home.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
   reading, with the time. They can show where a person was and when, also in files made before you
-  turned the upload on.
+  turned the upload on. This is for your own storage only. The place hosted by Walkthru.Earth takes no such files.
 - **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
   figures such as free memory and errors, and the serial number and deployment ID if you entered them.
 - **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it
@@ -133,9 +135,10 @@ What is different.
   can see all of it, without an account. Anyone may copy, share and change it, also for business, if they give credit.
 - **Licence.** The sensor labels its files CC BY 4.0 in both options.
 - **Test upload.** When you tap Test upload, the sensor writes two small files with its Thing ID, software version and
-  the time. This also works while the upload is off. In a place hosted by Walkthru.Earth these files are public.
+  the time. This also works while the upload is off. In a place hosted by Walkthru.Earth these files are public,
+  so the app asks you first.
 - **Asking for a place.** You ask on GitHub, in a form that anyone can read. It shows your GitHub name, the Thing ID, the
-  model of your sensor and what you write about its use. Do not write an email address, a street address or a key there.
+  model of your sensor and what you write about its use. The list of hosted sensors, by Thing ID, is public there too. Do not write an email address, a street address or a key there.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 
@@ -147,7 +150,7 @@ How to stop and how to remove files.
 - **Removing files from your own storage.** You do this yourself, with your provider. Files in public storage may have been copied by
   others.
 - **Removing files hosted by Walkthru.Earth.** Write to hi@walkthru.earth with the Thing ID, or ask in your request on
-  GitHub, which is public. We then take the files down from the place we host. Source Cooperative says that it can
+  GitHub, which is public. We then take down the files of that sensor alone, and can end its key alone. Your request on GitHub stays public. Source Cooperative says that it can
   keep earlier versions of files for up to 90 days.
 - **Copies cannot be called back.** Anyone who copied the files under CC BY 4.0 may keep, use and share them, also after we take
   the files down.
