@@ -368,7 +368,7 @@
     <string name="upload_result_off_again">The app could not confirm that the files go to the storage you agreed to, so it turned upload off again. Check the storage before you turn it on.</string>
     <string name="upload_result_may_be_on">Upload may be on, and the app could not confirm where the files go. It could not turn upload off either. Turn it off here.</string>
     <string name="upload_turn_off">Turn upload off</string>
-    <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Check the storage shown on this card.</string>
+    <string name="upload_result_not_confirmed">The sensor did not confirm the storage. Tap Try again if it is shown, then check the storage on this card.</string>
     <string name="upload_result_failed">Could not send to the sensor. The storage it had is kept.</string>
     <string name="upload_stale">The app could not check what the sensor holds now. Tap Try again to see it.</string>
     <string name="upload_problem_hidden">%1$s. %2$s. Pick a higher level in Settings to change it.</string>

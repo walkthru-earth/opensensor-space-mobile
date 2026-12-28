@@ -384,7 +384,7 @@
     <string name="upload_result_off_again">التطبيق ما عرفش يتأكد إن الملفات بتروح للتخزين اللي اتوافق عليه، فرجّع الرفع واقف زي ما كان. التخزين محتاج مراجعة قبل تشغيل الرفع.</string>
     <string name="upload_result_may_be_on">الرفع ممكن يكون شغّال، والتطبيق ما عرفش يتأكد الملفات بتروح فين. وما قدرش يوقّف الرفع كمان. لازم الرفع يتوقف من هنا.</string>
     <string name="upload_turn_off">إيقاف الرفع</string>
-    <string name="upload_result_not_confirmed">الحساس ما أكدش التخزين. لازم مراجعة التخزين اللي ظاهر هنا.</string>
+    <string name="upload_result_not_confirmed">الحساس ما أكدش التخزين. لو زرار «حاول مجددًا» ظاهر، لازم يتداس الأول، وبعده مراجعة التخزين اللي هنا.</string>
     <string name="upload_result_failed">الإرسال للحساس ما نجحش. التخزين اللي كان عليه لسه موجود.</string>
     <string name="upload_stale">التطبيق ما عرفش يتأكد من اللي على الحساس دلوقتي. زرار «حاول مجددًا» بيقرا الإعدادات تاني.</string>
     <string name="upload_problem_hidden">%1$s. %2$s. تغييره محتاج مستوى أعلى في الإعدادات.</string>
