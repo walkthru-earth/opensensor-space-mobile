@@ -272,8 +272,8 @@ Way 1 also goes forward again, with the job `deploy` of the newer run. Both ways
 What a visitor sees, tried in headless Chrome on a Mac:
 
 - **The site stays up.** The address was asked every 15 seconds or a little more and answered each time with one of the two versions.
-- **A page that is open** stays on its version and goes on working. After going back, the files of the newer build answer 404 until it is
-  online again.
+- **A page that is open** stays on its version, goes on working with what it has loaded, and offers Reload when it needs another file.
+  After going back, the files of the newer build answer 404 until it is online again.
 - **A new tab** can open the version from before for up to 10 minutes, since the browser keeps `index.html` that long. A reload gets
   the one that is online. After a publish or going forward the version from before still works, since its files are kept.
 - **After going back** a browser that still holds `index.html` of the newer build finds only the files it has in its cache. This case
