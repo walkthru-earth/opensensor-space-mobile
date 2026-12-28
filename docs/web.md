@@ -233,13 +233,15 @@ gh workflow run web-publish.yml --ref main
   old build then finds none of its files. It keeps its words, and offers Reload when it needs a file it has not loaded yet.
 - **One at a time.** A second run waits. A third takes the place of the one that waits.
 
-### The first publish
+### Publish an update
 
 The [policy](privacy-policy-web.md) is approved and has its effective date. When it changes, copy the file to
 `feature/settings/src/wasmJsMain/composeResources/files/privacy/privacy-policy-web.md`.
 
 1. Wait until `verifyWeb` is green for the newest commit on `main`.
-2. Run `gh workflow run web-publish.yml --ref main -f previous_build='leave out'`. Later runs need no input.
+2. Run `gh workflow run web-publish.yml --ref main`. It needs no input and keeps the build before.
+
+A publish took 5 min 39 s on 2026-12-27, from the start of the run to the end of `live`. The site answered all the while.
 
 ### Go back
 
@@ -259,7 +261,23 @@ python3 tools/web_publish.py live 0.0.12-1-1a2b3c4d
 
 The job also compares `index.html` with the one `site` checked. By hand that takes `--page` and its SHA-256.
 
-Try way 1 once after the second publish, when there is a run to go back to, and then publish again.
+Way 1 also goes forward again, with the job `deploy` of the newer run. Both ways were done on the live site on 2026-12-27, between
+`0.0.2-1-d1095087` and `0.0.1-1-71bc40f9`.
+
+| | Command | Page changed | `live` green |
+| --- | --- | --- | --- |
+| Back | 22:24:52 UTC+2 | 22:25:09 | 22:26:07 |
+| Forward | 22:28:41 UTC+2 | 22:29:16 | 22:30:01 |
+
+What a visitor sees, tried in headless Chrome on a Mac:
+
+- **The site stays up.** The address was asked every 15 seconds or a little more and answered each time with one of the two versions.
+- **A page that is open** stays on its version, goes on working with what it has loaded, and offers Reload when it needs another file.
+  After going back, the files of the newer build answer 404 until it is online again.
+- **A new tab** can open the version from before for up to 10 minutes, since the browser keeps `index.html` that long. A reload gets
+  the one that is online. After a publish or going forward the version from before still works, since its files are kept.
+- **After going back** a browser that still holds `index.html` of the newer build finds only the files it has in its cache. This case
+  was not tried.
 
 ## Size and time to the first map
 

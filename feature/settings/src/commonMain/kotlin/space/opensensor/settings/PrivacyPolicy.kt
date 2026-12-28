@@ -6,6 +6,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.designsystem.DocumentSection
@@ -58,7 +60,8 @@ private val PLACEHOLDER = Regex("\\[[^\\]]+]")
 
 /**
  * The text of a sheet, made by [read] off the main thread. Null until then. A browser may not get a file, for example
- * without a connection. [onFailed] then closes the sheet and says so, and the next tap asks again.
+ * without a connection. [onFailed] then closes the sheet and says so, and the next tap asks again. A read that is
+ * cancelled, because the sheet closes or its [keys] change, says nothing.
  */
 @Composable
 internal fun <T : Any> readSections(vararg keys: Any?, onFailed: () -> Unit, read: suspend () -> T): T? {
@@ -69,6 +72,8 @@ internal fun <T : Any> readSections(vararg keys: Any?, onFailed: () -> Unit, rea
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
+            // In a browser Compose reports a cancelled read as a missing file.
+            currentCoroutineContext().ensureActive()
             // A browser's own errors are no Exception. Uncaught, one would stop the whole app.
             failed()
         }
