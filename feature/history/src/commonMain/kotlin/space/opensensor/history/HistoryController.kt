@@ -197,11 +197,8 @@ class HistoryController(
     private val days = thing.archiveQueryResults { s -> if (s == null) flowOf(DaySpan()) else tiers.observeDays(s) }
 
     private val boards: Flow<Map<String, String?>?> = if (severalSensors) {
-        // A template can arrive after its files.
-        combine(index.observeAll(), catalog.unionOver(templates)) { records, _ -> boardNames(records, templates) }
-            .distinctUntilChanged()
-            // The chips then show the start of the id.
-            .catch { emit(emptyMap()) }
+        // Without a name the chips show the start of the id.
+        observeBoards(index, templates, catalog)
     } else {
         flowOf(null)
     }
@@ -242,7 +239,8 @@ class HistoryController(
         )
     }.stateIn(scope, SharingStarted.Eagerly, HistoryUiState(metric = metric.value, zone = zone, toS = toS.value, nowToS = nowToS.value))
 
-    fun selectThing(thing: String) {
+    /** Null goes back to the sensor History opens on. */
+    fun selectThing(thing: String?) {
         selectedThing.value = thing
     }
 

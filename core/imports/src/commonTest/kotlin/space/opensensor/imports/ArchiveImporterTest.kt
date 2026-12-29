@@ -617,6 +617,42 @@ class ArchiveImporterTest {
         assertContentEquals(at1300, web.stored(at))
     }
 
+    /** The storage lost a file, and the janitor of the next start has not dropped its record yet. */
+    @Test
+    fun aLostFileComesBack() = runTest {
+        val web = Side(this)
+        val lost = key(THING, day, "data_1300.parquet")
+        val kept = key(THING, day, "data_1315.parquet")
+        val at1315 = recording("2026-10-12T13:15:04Z")
+        web.hold(lost to at1300, kept to at1315)
+        web.store.files.remove(ArchiveLayout.finalPath(lost))
+        val files = arrayOf(Chosen("data_1300.parquet", at1300), Chosen("data_1315.parquet", at1315))
+        val result = web.import(*files)
+        assertEquals(listOf(lost), result.added)
+        assertEquals(listOf(kept), result.alreadyHere)
+        assertContentEquals(at1300, web.stored(lost))
+        assertEquals(2, web.records().size)
+        assertEquals(2, web.import(*files).alreadyHere.size)
+    }
+
+    /** Another recording takes the place of the lost one, and its record cannot be written. The old one must not describe it. */
+    @Test
+    fun aLostFileWhoseNewRecordFailsIsRepairedByTheNextTry() = runTest {
+        val web = Side(this)
+        val at = key(THING, day, "data_1300.parquet")
+        val other = recording("2026-10-12T13:00:05Z", "2026-10-12T13:01:04Z")
+        web.hold(at to at1300)
+        web.store.files.remove(ArchiveLayout.finalPath(at))
+        web.index.failPut = { IllegalStateException("full") }
+        assertEquals(listOf(NotAddedReason.STORAGE), web.import(Chosen("data_1300.parquet", other)).notAdded.map { it.reason })
+        web.index.failPut = { null }
+        assertContentEquals(other, web.stored(at))
+        assertEquals(emptyList(), web.records())
+        assertEquals(emptyList(), web.import(Chosen("data_1300.parquet", other)).notAdded)
+        assertEquals(ParquetVerify.crc32(other), web.records().single().crc32)
+        assertEquals(listOf(NotAddedReason.CONFLICT), web.import(Chosen("data_1300.parquet", at1300)).notAdded.map { it.reason })
+    }
+
     @Test
     fun aBusyOrARemovedFileSaysSo() = runTest {
         val busy = Side(this)

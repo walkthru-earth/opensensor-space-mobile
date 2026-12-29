@@ -46,18 +46,12 @@ import space.opensensor.storage.DatabaseProblem
 import space.opensensor.storage.DatabaseState
 import space.opensensor.strings.resources.Res
 import space.opensensor.strings.resources.action_try_again
-import space.opensensor.strings.resources.database_full_body
-import space.opensensor.strings.resources.database_full_title
 import space.opensensor.strings.resources.database_map
-import space.opensensor.strings.resources.database_newer_body
 import space.opensensor.strings.resources.database_newer_title
 import space.opensensor.strings.resources.database_not_loaded_body
 import space.opensensor.strings.resources.database_not_loaded_title
-import space.opensensor.strings.resources.database_other_body
-import space.opensensor.strings.resources.database_other_title
 import space.opensensor.strings.resources.database_refused_body
 import space.opensensor.strings.resources.database_refused_title
-import space.opensensor.strings.resources.database_safe
 import space.opensensor.strings.resources.database_still
 import space.opensensor.strings.resources.nav_settings
 
@@ -138,7 +132,7 @@ internal fun DatabaseProblemScreen(
                 Peacock(size = 96.dp, expression = PeacockExpression.CONFUSED)
                 BodyText(stringResource(problem.title), Modifier.headingSemantics(), style = MaterialTheme.typography.headlineSmall, heading = true)
                 BodyText(stringResource(problem.body), style = MaterialTheme.typography.bodyLarge)
-                BodyText(stringResource(Res.string.database_safe), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                BodyText(stringResource(databaseCopy.safe), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // The region stays while its words come and go, so a screen reader hears them.
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     if (stillFailed) BodyText(stringResource(Res.string.database_still), style = MaterialTheme.typography.bodyMedium)
@@ -155,18 +149,18 @@ internal fun DatabaseProblemScreen(
 
 private val DatabaseProblem.title: StringResource
     get() = when (this) {
-        DatabaseProblem.STORAGE_FULL -> Res.string.database_full_title
+        DatabaseProblem.STORAGE_FULL -> databaseCopy.fullTitle
         DatabaseProblem.NEWER_VERSION -> Res.string.database_newer_title
         DatabaseProblem.STORAGE_REFUSED -> Res.string.database_refused_title
         DatabaseProblem.NOT_LOADED -> Res.string.database_not_loaded_title
-        DatabaseProblem.OTHER -> Res.string.database_other_title
+        DatabaseProblem.OTHER -> databaseCopy.otherTitle
     }
 
 private val DatabaseProblem.body: StringResource
     get() = when (this) {
-        DatabaseProblem.STORAGE_FULL -> Res.string.database_full_body
-        DatabaseProblem.NEWER_VERSION -> Res.string.database_newer_body
+        DatabaseProblem.STORAGE_FULL -> databaseCopy.fullBody
+        DatabaseProblem.NEWER_VERSION -> databaseCopy.newerBody
         DatabaseProblem.STORAGE_REFUSED -> Res.string.database_refused_body
         DatabaseProblem.NOT_LOADED -> Res.string.database_not_loaded_body
-        DatabaseProblem.OTHER -> Res.string.database_other_body
+        DatabaseProblem.OTHER -> databaseCopy.otherBody
     }

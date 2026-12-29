@@ -10,7 +10,7 @@ import space.opensensor.settings.resources.web_not_saved
 import space.opensensor.settings.resources.web_privacy
 import space.opensensor.settings.resources.web_units_auto
 
-/** The web app syncs nothing and keeps no files. Its words are in this source set's own catalogue. */
+/** The web app syncs nothing. Its words are in this source set's own catalogue. */
 internal actual val settingsCopy: SettingsCopy = SettingsCopy(
     info = listOf(Res.string.web_info_settings),
     simpleLevel = Res.string.web_level_simple,

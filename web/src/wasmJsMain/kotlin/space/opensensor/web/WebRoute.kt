@@ -11,6 +11,8 @@ import space.opensensor.shell.TopTab
 import space.opensensor.strings.resources.Res
 import space.opensensor.strings.resources.nav_settings
 import space.opensensor.strings.resources.tab_discover
+import space.opensensor.web.resources.web_my_files
+import space.opensensor.web.resources.Res as WebRes
 
 /**
  * The address of each tab, after the `#`. A path would need a server that answers it with the page, and
@@ -18,19 +20,32 @@ import space.opensensor.strings.resources.tab_discover
  */
 internal object WebRoute {
     private const val DISCOVER = "#discover"
+    private const val FILES = "#files"
     private const val SETTINGS = "#settings"
 
     /** An empty or unknown address is Discover. */
-    fun tabOf(hash: String): TopTab = if (hash == SETTINGS) TopTab.SETTINGS else TopTab.DISCOVER
+    fun tabOf(hash: String): TopTab = when (hash) {
+        FILES -> TopTab.MY_DEVICES
+        SETTINGS -> TopTab.SETTINGS
+        else -> TopTab.DISCOVER
+    }
 
-    fun hashOf(tab: TopTab): String = if (tab == TopTab.SETTINGS) SETTINGS else DISCOVER
+    fun hashOf(tab: TopTab): String = when (tab) {
+        TopTab.DISCOVER -> DISCOVER
+        TopTab.MY_DEVICES -> FILES
+        TopTab.SETTINGS -> SETTINGS
+    }
 }
 
 /** Keeps the page's address, its title and the browser's Back and Forward in step with the tab of [nav]. */
 @Composable
 internal fun BrowserHistory(nav: TabNavigator) {
     val tab = nav.tab
-    val name = stringResource(if (tab == TopTab.SETTINGS) Res.string.nav_settings else Res.string.tab_discover)
+    val name = when (tab) {
+        TopTab.DISCOVER -> stringResource(Res.string.tab_discover)
+        TopTab.MY_DEVICES -> stringResource(WebRes.string.web_my_files)
+        TopTab.SETTINGS -> stringResource(Res.string.nav_settings)
+    }
     LaunchedEffect(tab) { if (WebRoute.tabOf(pageHash()) != tab) pushHash(WebRoute.hashOf(tab)) }
     LaunchedEffect(name) { if (name.isNotEmpty()) titlePage("$name, opensensor.space") }
     DisposableEffect(nav) {

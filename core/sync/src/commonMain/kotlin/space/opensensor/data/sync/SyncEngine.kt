@@ -347,6 +347,7 @@ class SyncEngine(
         // A final that appeared since [key] was checked (another process, or a crash after an
         // earlier commit) is never replaced. The waiter's path re-checks it against OPENED.
         val committed = storage {
+            dropRecordOfALostFile(key, meta)
             try {
                 store.commit(key)
                 true
@@ -371,6 +372,17 @@ class SyncEngine(
             coordinator.withThing(key.thing) { index.put(indexed) }
         }
         return FileOutcome.Synced(key.name, meta.size, sha256)
+    }
+
+    /**
+     * Removes the record of [key] when its file is gone and it does not describe the bytes of [meta], which come next. Else a new
+     * record that cannot be written would leave the old one beside bytes it does not match, and no later try could tell.
+     * Without a record the next try or the janitor takes the file in.
+     */
+    private suspend fun dropRecordOfALostFile(key: ArchiveKey, meta: PartialMeta) {
+        val old = index.get(key) ?: return
+        if ((old.bytes == meta.size && old.crc32 == meta.crc32) || store.exists(key)) return
+        coordinator.withThing(key.thing) { index.remove(key) }
     }
 
     /**

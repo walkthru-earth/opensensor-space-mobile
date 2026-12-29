@@ -319,7 +319,7 @@ class DailyDerivedBuilder(
             // Decode without a sink only if cache setup failed before the pass. A later write or commit
             // failure keeps the buckets from that same pass, so no source is opened twice.
             val pass = decoded ?: DayPass.run(thing, epochDay, daily, null, nowEpochS, tiers, templates = templates)
-            return DailyDerivedPass(DayPassResult(pass.buckets, null, pass.rowsRead, pass.failedSources, e), null)
+            return DailyDerivedPass(DayPassResult(pass.buckets, null, pass.rowsRead, pass.failedSources, e, pass.columns), null)
         } finally {
             tmp?.let { runCatching { files.delete(it) } }
         }

@@ -3,6 +3,7 @@ package space.opensensor.data.sync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.PrunedFile
 import space.opensensor.archive.PrunedFiles
@@ -266,14 +267,15 @@ class ArchiveCollector(
      * Plans one run from a fresh listing against the archive and reserves room for it.
      * [onlyName] narrows the run to that listed file. [whole] is false for an incremental
      * `LIST_SINCE`, which proves nothing about names it does not carry. Throws
-     * [InsufficientSpaceException] when the missing bytes do not fit, before anything is opened.
+     * [InsufficientSpaceException] when the missing bytes do not fit, before anything is opened. The records of [gone]
+     * do not count, their files are [missing].
      */
-    suspend fun plan(thing: String, files: List<Frame.File>, onlyName: String? = null, whole: Boolean = true): PlannedCollection {
+    suspend fun plan(thing: String, files: List<Frame.File>, onlyName: String? = null, whole: Boolean = true, gone: Set<String> = emptySet()): PlannedCollection {
         val scopedFiles = if (onlyName == null) files else files.filter { it.name == onlyName }
         if (onlyName != null && scopedFiles.isEmpty()) {
             return PlannedCollection(SyncPlan(emptyList(), emptyList()), listOf(FileNotSaved(onlyName, FileProblem.REFUSED)), unlisted = true)
         }
-        val archived = archivedIdentities(thing)
+        val archived = archivedIdentities(thing).filterNot { it.name in gone }
         val plan = SyncPlanner.plan(thing, scopedFiles, archived, store.partialLengths(thing), pruned.forThing(thing))
         // Only a whole listing proves a name is gone. A record that cannot be dropped stays until the
         // next run, which never stops this one, since the device does not list that file now.
@@ -336,7 +338,8 @@ class ArchiveCollector(
      * One collection over a link that lists names and reads one whole file at a time, such as the
      * serial console. [listed] never counts as a whole listing, since such a link does not prove that
      * every name arrived, so a name missing from it changes nothing here. [read] brings one listed
-     * file and runs under its writer lease ([SyncEngine.storeWhole]). A throw from it ends the run.
+     * file and runs under its writer lease ([SyncEngine.storeWhole]). A throw from it ends the run. The [missing] files
+     * of [gone] are stored again, and each new record takes the place of the old one.
      */
     suspend fun collectWhole(
         thing: String,
@@ -344,12 +347,13 @@ class ArchiveCollector(
         listed: List<Frame.File>,
         onOutcome: (FileOutcome) -> Unit = {},
         onProgress: (CollectionProgress) -> Unit = {},
+        gone: Set<String> = emptySet(),
         read: suspend (entry: ManifestEntry, onFile: (FileProgress) -> Unit) -> WholeRead,
     ): CollectionSummary {
         // A file may be refused, so a Thing this archive holds nothing of has a source only with its first file.
         var noted = holdsFiles(thing)
         if (noted) noteSource(thing)
-        val planned = plan(thing, listed, whole = false)
+        val planned = plan(thing, listed, whole = false, gone = gone)
         // The link sends every byte again, whatever partial another link left. The plan keeps the partials
         // for its room checks, since the new bytes take the place of a partial and not room beside it.
         val bytesTotal = planned.plan.toDownload.sumOf { it.bytes }
@@ -361,6 +365,16 @@ class ArchiveCollector(
                 }
             }
         }
+    }
+
+    /**
+     * Those of [names] this archive has a record of and no file. The janitor drops such a record at the next start.
+     * A listing that lacks a file proves nothing, so that file itself is asked.
+     */
+    suspend fun missing(thing: String, names: Set<String>): Set<String> {
+        if (names.isEmpty()) return emptySet()
+        val listed = store.listFinal(thing).mapTo(HashSet()) { it.name }
+        return names.filterTo(HashSet()) { it !in listed && !store.exists(ArchiveKey(thing, it)) }
     }
 
     /** Runs [fetch] for each missing file. [bytesTotal] is what the link will send, for progress alone. */

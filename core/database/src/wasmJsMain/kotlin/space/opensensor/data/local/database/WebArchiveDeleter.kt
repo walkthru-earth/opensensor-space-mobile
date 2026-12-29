@@ -15,6 +15,7 @@ import space.opensensor.archive.OpfsArchiveStore
 import space.opensensor.archive.PartialMeta
 import space.opensensor.archive.PartialWriter
 import space.opensensor.data.archive.RoomArchiveIndex
+import space.opensensor.data.archive.toRecord
 import space.opensensor.data.history.HistoryOrchestrator
 import space.opensensor.storage.MemoryFiles
 import space.opensensor.storage.OpfsFiles
@@ -55,9 +56,15 @@ enum class DeleteResult {
      */
     UNFINISHED,
 
+    /** The recordings are not the ones the person was asked about, such as after an import. Nothing changed, and nothing goes later. */
+    CHANGED,
+
     /** It surely did not begin. Nothing changed, and nothing goes later. */
     FAILED,
 }
+
+/** Which recordings these are, the SHA-256 of each by its key. */
+fun recordings(records: List<ArchiveRecord>): Map<ArchiveKey, String> = records.associate { it.key to it.sha256 }
 
 /**
  * Deletes one sensor or everything from the browser, for a person who asked for it. Make one for each page. Only the web app has
@@ -137,38 +144,73 @@ class WebArchiveDeleter(
         }
     }
 
-    /** Deletes the recordings of [thing], every row about it and what was derived from them. */
-    suspend fun deleteThing(thing: String): DeleteResult {
+    /**
+     * Deletes the recordings of [thing], every row about it and what was derived from them. With [asked], its recordings as
+     * [recordings] of the list a person saw, it is [DeleteResult.CHANGED] and deletes nothing once they are other ones.
+     */
+    suspend fun deleteThing(thing: String, asked: Map<ArchiveKey, String>? = null): DeleteResult {
         require(ArchiveLayout.isSafeThing(thing)) { "no name of a sensor" }
         return alone {
             open() ?: history().derivePass {
+                val opened = files.opened
                 // Without its rows the deletion could not end, and a damaged database would leave them for good.
-                if (database.gate.tryOpen()) {
-                    withContext(NonCancellable) { removeThing(thing, compact = true) }
-                } else {
-                    // An earlier one may have begun.
-                    attempt { if (thing in files.deletions()) DeleteResult.UNFINISHED else DeleteResult.FAILED }
-                }
+                refusal(thing, asked) ?: withContext(NonCancellable) { removeThing(thing, compact = true, only = opened) }
             }
         }
     }
 
-    /** Deletes the recordings and the database. The page goes on with the same objects, and its open lists turn empty. */
-    suspend fun deleteEverything(): DeleteResult = alone {
+    /**
+     * Deletes the recordings and the database. The page goes on with the same objects, and its open lists turn empty.
+     * With [only] it is [DeleteResult.FAILED] once they may be other ones, since another tab had them or this page made a new database.
+     * With [asked] it needs an open database, and is [DeleteResult.CHANGED] once the recordings are other ones, as for [deleteThing].
+     */
+    suspend fun deleteEverything(only: DatabaseEra? = null, asked: Map<ArchiveKey, String>? = null): DeleteResult = alone {
         open() ?: history().derivePass {
+            val opened = only?.opened ?: files.opened.takeIf { asked != null }
+            if (asked != null) refusal(null, asked)?.let { return@derivePass it }
+            // Refused before the worker of the database ends, and once more by [OpfsFiles.removeEverything] in the step that removes.
+            if (only != null && only != database.era) return@derivePass DeleteResult.FAILED
             withContext(NonCancellable) {
-                attempt {
-                    var began = true
+                val needed = needsDatabase
+                var began = true
+                val result = attempt {
                     database.startAgain {
                         needsDatabase = true
-                        began = files.removeEverything()
+                        began = files.removeEverything(opened)
+                        if (!began) needsDatabase = needed
                     }
                     needsDatabase = false
                     MemoryFiles.shared.delete(derivedRoot)
-                    if (began) DeleteResult.DONE else DeleteResult.FAILED
+                    DeleteResult.DONE
                 }
+                // Nothing was removed, whatever became of the worker after that.
+                if (began) result else DeleteResult.FAILED
             }
         }
+    }
+
+    /**
+     * Why nothing is deleted, or null when the database is open and holds just what was [asked] about. No recording comes after this answer,
+     * since [turn] is held, and another tab can add one only when this page gave its lock back. Then the step that removes refuses.
+     */
+    private suspend fun refusal(thing: String?, asked: Map<ArchiveKey, String>?): DeleteResult? {
+        if (!database.gate.tryOpen()) return notRead(thing)
+        if (asked == null) return null
+        val now = try {
+            (if (thing == null) index.things() else listOf(thing)).flatMap { database.daos.archivedFiles.forThing(it) }.map { it.toRecord() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("recordings not read, ${e::class.simpleName}")
+            return notRead(thing)
+        }
+        return if (recordings(now) == asked) null else DeleteResult.CHANGED
+    }
+
+    /** An earlier deletion may have begun. */
+    private suspend fun notRead(thing: String?): DeleteResult = attempt {
+        val began = if (thing == null) needsDatabase || !files.deletions().all(::isTraces) else thing in files.deletions()
+        if (began) DeleteResult.UNFINISHED else DeleteResult.FAILED
     }
 
     private suspend fun alone(block: suspend () -> DeleteResult): DeleteResult {
@@ -210,8 +252,8 @@ class WebArchiveDeleter(
     }
 
     /** The files go first, which also makes room for the database to be written anew. */
-    private suspend fun removeThing(thing: String, compact: Boolean): DeleteResult = attempt {
-        if (!files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing))) return DeleteResult.FAILED
+    private suspend fun removeThing(thing: String, compact: Boolean, only: Int? = null): DeleteResult = attempt {
+        if (!files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing), only = only)) return DeleteResult.FAILED
         MemoryFiles.shared.delete("$derivedRoot/$thing")
         database.removeThing(thing)
         // The deletion ends here and its name goes from the note, since the next step can end the page. Only that step is still noted.

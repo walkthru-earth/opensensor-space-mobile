@@ -32,6 +32,8 @@
     <string name="database_refused_body">A private window often does this. Open the app in a normal window.</string>
     <string name="database_not_loaded_title">The app did not load fully</string>
     <string name="database_not_loaded_body">Check your internet connection, then reload this page.</string>
+    <string name="database_web_newer_body">Your files were saved by a newer version of this app. Reload this page to get it.</string>
+    <string name="database_web_other_title">Your files did not open</string>
     <string name="database_other_title">Your saved sensors did not open</string>
     <string name="database_other_body">Try again. If that does not help, restart your phone.</string>
     <string name="database_safe">Nothing was deleted. Your recordings on this phone and on the sensor did not change. Keep the app installed, because removing it also removes what it saved on this phone.</string>

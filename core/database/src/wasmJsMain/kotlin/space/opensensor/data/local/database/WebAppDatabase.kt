@@ -43,7 +43,13 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
     private val driver = WebSqliteDriver(worker, onReopen = ::tellLists, onMaybeSaved = ::askAgain)
     internal val database: AppDatabase = openAppDatabase(driver)
 
-    val gate: DatabaseGate = databaseGate(database, ::problemOf, log)
+    /** Counts the times this page removed the file to make a new one. */
+    private var made = 0
+
+    /** Which file there is. Another one once another tab may have changed it ([OpfsFiles.opened]) or this page made it anew. */
+    val era: DatabaseEra get() = DatabaseEra(files.opened, made)
+
+    val gate: DatabaseGate = databaseGate(database, ::problemOf, log, era = ::era)
     val daos: GatedDaos = GatedDaos(database, gate)
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -138,6 +144,7 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
         driver.isHeld = true
         try {
             worker.stop()
+            made++
             remove()
             makeFile()
         } finally {
@@ -157,11 +164,18 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
         }
     }
 
-    internal fun close() {
+    /** Ends a worker that says nothing while the database opens. The open is then busy, and the next one starts a new worker. */
+    fun endWorker() = worker.stop()
+
+    /** Ends the worker, and nothing here reads again by itself, which would take the lock back. */
+    fun close() {
         scope.cancel()
         worker.stop()
     }
 }
+
+/** One file of the database. [opened] is [OpfsFiles.opened], and [made] counts the times the page removed the file itself. */
+data class DatabaseEra(val opened: Int, val made: Int)
 
 /** With a rollback journal. The write-ahead log of the phones gives a single connection nothing. */
 internal fun openAppDatabase(driver: SQLiteDriver): AppDatabase = AppDatabase.configured(

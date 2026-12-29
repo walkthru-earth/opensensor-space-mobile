@@ -70,6 +70,10 @@ class OpfsFiles(
 
     /** The worker that has the lock and answered. */
     private var owner: WorkerLine? = null
+
+    /** Counts the times this page got the lock. While it stays the same and [isOpen], no other tab touched the files. */
+    var opened: Int = 0
+        private set
     private var onEnd: () -> Unit = {}
     private var onWake: () -> Unit = {}
 
@@ -142,11 +146,13 @@ class OpfsFiles(
     /**
      * Removes the folders at [paths] with all they hold. The [deletion] is noted first and stays in [deletions], and the caller
      * calls [endDeletion] once the rest of it is done. False when it is surely not noted, and then nothing was removed and nothing
-     * goes later. After an error it may be noted.
+     * goes later. After an error it may be noted. [only] is as for [removeEverything].
      */
-    suspend fun removeFolders(deletion: String, vararg paths: String): Boolean {
+    suspend fun removeFolders(deletion: String, vararg paths: String, only: Int? = null): Boolean {
+        val line = connected()
+        if (only != null && only != opened) return false
         partials.keys.removeAll { path -> paths.any { path.startsWith("$it/") } }
-        return asBoolean(connected().value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
+        return asBoolean(line.value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
     }
 
     /** The names that [endDeletion] did not end yet. Fails while the browser does not store them safely. */
@@ -161,9 +167,13 @@ class OpfsFiles(
      * Removes the folder of the archive and the one of the database, whose worker must have ended. False when it surely did not
      * begin, and then nothing was removed and nothing goes later. After a failure this worker ends, so that nobody reads what is left. The next open ends the
      * deletion first, in this tab or another one.
+     *
+     * With [only] it begins only while [opened] is still that. The answer to the check and the removal belong to one worker, which holds
+     * the lock from before the check to the end.
      */
-    suspend fun removeEverything(): Boolean {
+    suspend fun removeEverything(only: Int? = null): Boolean {
         val line = connected()
+        if (only != null && only != opened) return false
         partials.clear()
         var answered = false
         try {
@@ -199,6 +209,7 @@ class OpfsFiles(
             if (state != "ready") throw WebStorageException(WebStorageProblem.REFUSED, "not available")
             ready = true
             owner = next
+            opened++
         } finally {
             if (!ready) next.end(CLOSED)
         }

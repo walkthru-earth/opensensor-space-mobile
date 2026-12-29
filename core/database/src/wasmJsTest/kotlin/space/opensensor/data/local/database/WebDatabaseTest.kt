@@ -303,6 +303,7 @@ class WebDatabaseTest {
         faulty("silent", silenceMs = 300) { driver, _ ->
             val e = assertFailsWith<SQLiteException> { driver.open(WEB_DATABASE_PATH) }
             assertFalse(mayBeSaved(e))
+            assertEquals(DatabaseFailure.OTHER, failureOf(e), "silence is no damage")
         }
         assertEquals(listOf(file.name), savedRows())
     }

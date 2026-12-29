@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shell copy of the web app, only where the words of the phone apps are wrong in a browser (DatabaseCopy.web.kt). -->
+<resources>
+    <string name="web_database_full_title">This device is full</string>
+    <string name="web_database_full_body">Make some room on it, then try again.</string>
+    <string name="web_database_other_body">Try again. If that does not help, close this page and open it again.</string>
+    <string name="web_database_safe">Nothing was deleted. Do not clear the data of this website, because that also removes your files.</string>
+</resources>
