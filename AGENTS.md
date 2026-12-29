@@ -47,14 +47,21 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   of a file's board template from its footer href on the firmware template host when nothing on the phone
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
-- The phone uploads nothing itself. The board uploads to the owner's own object storage (firmware pages
-  8 to 12), set and changed only from the Cloud upload card of that device's settings
-  (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0. `:core:thing` keeps the gate for any publishing by the phone (`PublishGate`,
-  `UploadConsent`), which clears nothing without the owner's consent for that Thing.
+- The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
+  storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
+  public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
+  settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
+  states CC BY 4.0, and for a hosted place also that it is public, that source.coop hosts it and that Walkthru.Earth runs it. The app sends
+  nothing that starts an upload or a test at a hosted place before the owner said yes to that place. Every save there turns
+  upload off, and turning on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again
+  and sends nothing when that fails. Another phone, or a command line, can still move the target between that read and the
+  request, and the board cannot refuse it (`docs/devices-and-discovery.md`). A hosted place is for sensors set to Fixed whose page 9 has `public_endpoint`. `:core:thing` keeps
+  the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
+  owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
   their way to the board. They are typed by the owner, held in memory, sent only over bonded Bluetooth
   in pairing mode random or fixed, and never stored, logged or read back.
+  For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in
   the platform adapter. It moves the map, and when no cell is chosen yet it becomes the drafted cell.
@@ -70,7 +77,10 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   connection on both phones by shared `:core:sync` policy. They are `SET_TIME` from `SmartSyncPolicy`,
   `GET_TOKEN` when no token is stored (`LanTokenPolicy`), and `lan.on=1` when the sensor reports it off
   below the Developer level (`LanAutoEnable`). None of them browses mDNS or asks for a permission.
-  `core/AGENTS.md` has the once-per-link claim and the clock rule.
+  `core/AGENTS.md` has the once-per-link claim and the clock rule. One more request can follow an action of the owner. When
+  upload was turned on and the target read back is not the one agreed to, the app turns it off again (`up.on=0`), for up to
+  5 minutes also on the next link. It does the same when the target cannot be read back, but only at a hosted place or one it
+  cannot recognise. The owner's own storage then stays on and the card says that it is not confirmed.
 - Reboot, token rotation, forgetting bonds and pairing mode `none` require confirmation. Debug raw
   commands cannot invoke `REBOOT`, `SET_CONFIG` or `SET_TIME`.
 

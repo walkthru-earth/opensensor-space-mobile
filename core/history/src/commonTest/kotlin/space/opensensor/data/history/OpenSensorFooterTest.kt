@@ -108,7 +108,7 @@ class OpenSensorFooterTest {
 
     @Test
     fun theSpecExampleParses() {
-        // stac-opensensor v0.2.0 (d5d891f9) footers/m5stack-cores3.json, compacted, without its long free text members.
+        // stac-opensensor v0.2.0 (770f0886) footers/m5stack-cores3.json, compacted, without its long free text members.
         val example =
             """{"version":"0.2.0",""" +
                 """"thing":{"id":"3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13","device_id":"441bf6e26b40","board":"m5stack-cores3","deployment_id":"unknown","mobility":"fixed"},""" +

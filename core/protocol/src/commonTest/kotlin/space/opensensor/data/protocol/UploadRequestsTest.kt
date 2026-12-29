@@ -6,6 +6,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The upload request shapes, order and size limits of the firmware "Request shapes" rules. */
@@ -69,6 +70,16 @@ class UploadRequestsTest {
         assertEquals(listOf("up.kind"), plan.requests.first().keys.take(1))
         assertFalse("up.s3.flavor" in plan.requests.first().keys)
         assertEquals(listOf("up.sc.key", "up.commit"), plan.requests.last().keys)
+    }
+
+    /** The Commit shape takes one `up.on` line, after `up.commit=1`. */
+    @Test
+    fun `a target that needs a new confirmation turns upload off with the commit`() {
+        val draft = UploadDraft(UploadKind.SOURCE_COOP, scAccount = "example", scProduct = "intake", scServiceAccount = "example--board", scKey = scKey)
+        val plan = assertIs<UploadPlan.Ready>(UploadRequests.plan(draft, null, null, NOW, turnOff = true))
+        assertEquals(listOf("up.sc.key", "up.commit", "up.on"), plan.requests.last().keys)
+        assertTrue("up.on=0" in lines(plan.requests.last()))
+        assertTrue(plan.requests.dropLast(1).none { "up.on" in it.keys })
     }
 
     @Test
@@ -182,6 +193,56 @@ class UploadRequestsTest {
         val keyed = ready(draft.copy(keyId = keyId, secret = secret), dropped)
         assertTrue(keyed.carriesSecret)
         assertShapes(keyed.requests)
+    }
+
+    private fun page9(json: String) = UploadTarget.parse("""{"up":{"on":0,"kind":null,"complete":0,"draft":0,"gen":0}}""", page9 = """{"up":$json}""")
+
+    private val gateway = UploadDraft(
+        UploadKind.S3,
+        endpoint = "https://upload.example.org",
+        publicEndpoint = "https://data.source.coop",
+        region = "us-west-2",
+        bucket = "my-org",
+        prefix = "air/dev",
+        keyId = keyId,
+        secret = secret,
+    )
+
+    /** Firmware that does not know the key refuses it, and would name the upload endpoint as the public one. */
+    @Test
+    fun `a public endpoint goes only to a board that shows it on page 9`() {
+        val old = page9("""{"endpoint":""}""")
+        assertNull(old.publicEndpoint)
+        val refused = assertIs<UploadPlan.Invalid>(UploadRequests.plan(gateway, old, null, NOW))
+        assertEquals(mapOf(UploadField.PUBLIC_ENDPOINT to UploadProblem.NEEDS_UPDATE), refused.problems)
+        assertTrue(ready(gateway.copy(publicEndpoint = ""), old).requests.none { "up.public_endpoint" in it.keys })
+
+        val board = page9("""{"endpoint":"","public_endpoint":""}""")
+        assertEquals("", board.publicEndpoint)
+        val plan = ready(gateway, board)
+        assertShapes(plan.requests)
+        assertTrue(plan.requests.any { "up.public_endpoint=https://data.source.coop" in lines(it) })
+        assertTrue(ready(gateway.copy(publicEndpoint = ""), board).requests.any { "up.public_endpoint=" in lines(it) }, "empty clears an old one")
+        val aws = ready(UploadDraft(UploadKind.S3, S3Flavor.AWS, bucket = "example-bucket", publicEndpoint = "https://read.example.org", keyId = keyId, secret = secret), board)
+        assertTrue(aws.requests.none { "up.public_endpoint" in it.keys })
+        assertNull(page9("""{"endpoint":"","public_endpoint":"http://read.example.org"}""").publicEndpoint)
+    }
+
+    @Test
+    fun `source coop needs a prefix as its first segment is the product`() {
+        val board = page9("""{"endpoint":"","public_endpoint":""}""")
+        for (draft in listOf(gateway.copy(prefix = ""), gateway.copy(endpoint = "https://data.source.coop", publicEndpoint = "", prefix = ""))) {
+            assertEquals(mapOf(UploadField.PREFIX to UploadProblem.REQUIRED), assertIs<UploadPlan.Invalid>(UploadRequests.plan(draft, board, null, NOW)).problems)
+        }
+        ready(gateway.copy(publicEndpoint = "https://read.example.org", prefix = ""), board)
+    }
+
+    /** The board sends nothing to the public endpoint, so the keys stay. */
+    @Test
+    fun `another public endpoint keeps the keys`() {
+        val stored = page9("""{"endpoint":"https://upload.example.org","public_endpoint":""}""")
+            .copy(kind = UploadKind.S3, s3 = S3Target(flavor = S3Flavor.GENERIC, keyIdSet = true, secretSet = true))
+        assertFalse(ready(gateway.copy(keyId = null, secret = null), stored).carriesSecret)
     }
 
     /** Firmware 109afb3 `Config::commit` drops the keys when the endpoint text changes at all. */

@@ -46,6 +46,12 @@ Uber H3 core library.
     See the License for the specific language governing permissions and
     limitations under the License.
 
+Logo of Source Cooperative.
+
+  ui/designsystem/src/commonMain/kotlin/space/opensensor/designsystem/SourceCoopLogo.kt, the
+  shape of https://docs.source.coop/img/logotype-light.svg. The logo belongs to Source
+  Cooperative and names it as the host of the files. It is not under our licence.
+
 Bundled map data.
 
   Place names, ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip.

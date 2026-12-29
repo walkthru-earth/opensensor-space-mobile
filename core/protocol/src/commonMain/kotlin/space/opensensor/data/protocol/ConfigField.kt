@@ -113,6 +113,7 @@ object ConfigFields {
     const val UP_PREFIX = "up.prefix"
     const val UP_CREATE_ONLY = "up.create_only"
     const val UP_ENDPOINT = "up.endpoint"
+    const val UP_PUBLIC_ENDPOINT = "up.public_endpoint"
     const val UP_SOURCE_URL = "up.source_url"
     const val UP_HOST_NAME = "up.host_name"
     const val UP_HOST_URL = "up.host_url"
@@ -205,6 +206,7 @@ object ConfigFields {
         ConfigField(UP_PREFIX, FieldType.Text(0, UploadRules.PREFIX_MAX), Applies.ONCE),
         ConfigField(UP_CREATE_ONLY, FieldType.Choice(CreateOnly.entries.map { it.wire }), Applies.ONCE),
         ConfigField(UP_ENDPOINT, FieldType.Text(0, UploadRules.ENDPOINT_MAX), Applies.ONCE),
+        ConfigField(UP_PUBLIC_ENDPOINT, FieldType.Text(0, UploadRules.PUBLIC_ENDPOINT_MAX), Applies.ONCE),
         ConfigField(UP_SOURCE_URL, FieldType.Text(0, UploadRules.LINK_MAX), Applies.ONCE),
         ConfigField(UP_HOST_NAME, FieldType.Text(0, UploadRules.HOST_NAME_MAX), Applies.ONCE),
         ConfigField(UP_HOST_URL, FieldType.Text(0, UploadRules.LINK_MAX), Applies.ONCE),

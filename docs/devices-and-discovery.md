@@ -483,8 +483,10 @@ from the kept index.
 Snapping a home to a hexagon does not make its data anonymous. Temperature, humidity, CO2 and
 particle series reveal occupancy, cooking and even how many people are home. The rules below
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
-opensensor publisher and per-device sharing, which are not built. The phone uploads nothing, and
-the board uploads only to the owner's own storage ([Cloud upload from the board](#cloud-upload-from-the-board)). The
+opensensor publisher and per-device sharing, which are not built. The phone uploads nothing. The board uploads
+to the owner's own storage or to a place of Walkthru.Earth hosted by source.coop
+([Cloud upload from the board](#cloud-upload-from-the-board)). A hosted place is public and does not follow rules 3 to 9. It
+holds every row at its full rate, indoor ones too, with the Thing ID, the device ID and the owner fields. The
 feed on screen is OpenAQ, public licensed stations with one or more per cell
 (`crowd_rule = none` in its metadata).
 
@@ -581,18 +583,64 @@ the device's registered public key and keeps raw rows private until the hourly r
 
 ### Cloud upload from the board
 
-The board, not the phone, uploads its own files to object storage the owner holds (firmware
-decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
+The board, not the phone, uploads its own files (firmware
+decision record 0006 and the upload target section of `ble-sync-protocol.md`). An owner with object storage uses
+their own. An owner without it can ask Walkthru.Earth for a place on source.coop, and what is there is public under
+CC BY 4.0 (owner decision, 2026-12-28). The phone only sets
 the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
+may use them, that indoor readings can show when people are home, that everyone who lives or works there must know and agree, that files made while Moving are not taken, and that copies
+cannot be called back (`upload_on_consent_hosted`).
+
+**The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to that
+place.** Two rules in `DeviceUploadController` hold this for every path of the app. They say nothing about a board that was
+turned on by a command line or another app.
+
+- **One gate.** Turning upload on, *Test upload* and *Try again now* all go through `begin`. It reads the target again, as
+  another phone or the command line may have moved it, and asks with the words for that target
+  (`DeviceConfigDialog.UploadConsent`). A yes counts for that target only, so the confirm reads once more and asks again when
+  the target is another one. Before the request goes, `gen` of page 8 must still be the one it read, and a lost answer for it
+  is asked for once more. A read that fails sends nothing. The owner's own storage is asked about only for turning on. A
+  target with a kind, address, bucket or host value that the app cannot read could be such a place, so it asks too and says
+  so (`placeKnown`).
+- **A commit there always turns upload off.** A commit leaves `up.on` as it was, so one that names such a place carries
+  `up.on=0` in the same request, whatever the last read said, also for a change of values at the same place. The board keeps
+  no word on what its owner agreed to, so the owner confirms again. *Turn off never overwrite* commits every value again, so
+  it reads first and sends nothing when the target is another one. The board runs a test that waits for a running upload at
+  the target it holds when the test starts. So such a save reads page 11 first, and sends nothing while a test runs or waits,
+  or when page 11 does not say (`TEST_WAITS`, `TEST_UNKNOWN`).
+
+**The gap.** The board has no request that says "only for this target". A commit of another phone or a command line can land
+between the last read and the request, about one round trip. A test then writes its two small files at the new place, and a
+retry sends the files that wait if upload is on there. A test that another phone starts between the read of page 11 and the
+commit can run at the new place too. Only the firmware can close this.
+
+A turn on is checked after it. The app reads the target back, in up to three tries.
+
+- **Another target.** The app turns upload off, whoever owns the storage, and says so (`OFF_AGAIN`). Files can go up until
+  then. When the turn off fails as well, the card says that upload may be on (`MAY_BE_ON`), its switch still turns it off,
+  and the next good read tries again.
+- **No answer, at the owner's own storage.** Upload stays on, as another target is unlikely and a sync can hold the link for
+  longer than the tries. The card says that it is not confirmed (`ON_NOT_CONFIRMED`), and the next good read checks it.
+- **No answer, at a place of Walkthru.Earth or one the app cannot recognise.** As for another target.
+
+The check stays open for 5 minutes at most, over a dropped link too, for the same sensor and only in memory, so not after the
+screen or the app is gone. A start and *Turn off never overwrite* settle it with the target they read. When that is another
+one, a start turns upload off and does nothing else, and *Turn off never overwrite* sends nothing. A save whose read back was
+lost while the check is open leaves it open, so the next good read turns upload off and the owner turns it on again.
+
+`UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
+`walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account, by a host link in
+that account or by the host name Walkthru.Earth of older targets. The host name Source Cooperative alone says nothing, since an
+owner with an account of their own there may give it. So values typed by hand count too. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
 people who find the files see no license, no units and dead links. Page 11 `collection` says why.
-Before the confirmation the switch reads page 11 again (`DeviceUploadController.checkCollection`).
+Before the confirmation the switch reads page 11 again (`DeviceUploadController.begin`).
 For any value but `ok`, a missing one, one this app does not know and a failed read included, the app
 names what is missing and offers to fill in the owner details or to upload anyway (`CollectionGap`).
 It never blocks the owner from their own data. Upload anyway still goes through the confirmation
@@ -603,9 +651,12 @@ Once the board asked for the original data link, the open storage form keeps tha
 Page 11 `err` `io` means a file the board could not read or too little memory to start the upload. The
 card words it as both, and says the sensor tries again by itself while `state` is `backoff`. It does not
 say that the sensor keeps recording, as page 11 does not tell.
-Page 11 `taken` counts names the store already holds with other content. The board leaves the store as it
-is and keeps its own files on the card. Above 0 the card says how many files that is and that
-they are still on the card.
+Page 11 `taken` counts names the store already holds. The board reads only that a name is taken and compares
+no size, checksum or ETag, so the files there can be the same or others. A change of the target starts a new
+record on the board, which then offers its whole card again, and each file the store has counts in `taken`. The
+board leaves those files as they are and keeps its own on the card. Above 0 the card says how many files that
+is, that nothing was written over them, when that is normal and that the files are still on the card. Nothing
+tells the app that a file differs, so there is no other warning for that.
 
 **Keys.** The owner types the access key, secret, `sck_` key or SAS into the card.
 
@@ -661,7 +712,25 @@ goes alone, never in the request that drops the keys.
 refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
-scoped to one Thing prefix.
+scoped to one Thing prefix. The preset *Hosted by source.coop via Walkthru.Earth* links to `docs/hosting.md` of
+walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
+`thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
+`boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
+gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) stand in one constant each. The
+host is Source Cooperative with the page of the product there, since it holds the files. Both must equal `boardSettings`. The
+source URL is the page of the owner, or the row of the Thing in the registry.
+
+- **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
+  that address. Firmware that does not know the key has no `public_endpoint` on page 9, and then the preset is off and says
+  that the sensor needs an update. The app never sends the key to such a board (`UploadProblem.NEEDS_UPDATE`).
+- **Fixed sensors only.** The gateway refuses files made while the sensor was set to Moving, so the preset is off for such a
+  sensor, and Save is too for the same address typed by hand. The board stops at a refused file and tries it again first,
+  so one such file on the card stops uploads there also after a change back to Fixed. This follows from the firmware
+  source and was not tested on a board. The confirmations say it.
+- **Keys.** The access key ID is the Thing UUID and is not secret. The app sends it with the secret, which the owner types.
+  A key opens the folder of one Thing only. So a change to or from this preset always asks for the key again, also at the
+  same endpoint (`DeviceUploadState.storedForForm`).
+- **Never overwrite** stays on. The gateway takes no data file without that header.
 
 ### Reading the feed on the phone
 

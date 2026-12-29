@@ -109,7 +109,8 @@ sent without a question only when page 8 says `up.on` is 0 and page 11 says `off
 failed read or none asks first (`DeviceConfigDialog.MovingWhileUploading`), because the files then hold a
 dated track of areas. A board that says it has no upload pages (`ERROR` 1 `page`) asks too, because one with
 upload answers the same while it starts, or when it had no memory for the upload settings. An answer
-read earlier never skips the question. The Cloud upload
+read earlier never skips the question. A sensor whose target is the gateway of Walkthru.Earth always asks, on or off
+(`DeviceConfigDialog.MovingWhileHosted`), as that place takes no file of a moving sensor and uploads there stop. The Cloud upload
 card says so for as long as a moving sensor uploads or may upload. The board stores only `up.on`, not which consent text the
 owner read, so this note also covers an upload turned on under an older text. On Files, sharing or
 saving asks first unless the footer of every file says `fixed` (`FilesController.mayLeave`). A daily export

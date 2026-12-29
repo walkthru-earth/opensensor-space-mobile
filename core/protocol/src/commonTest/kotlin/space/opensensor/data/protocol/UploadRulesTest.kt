@@ -3,6 +3,7 @@ package space.opensensor.data.protocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -41,6 +42,40 @@ class UploadRulesTest {
         assertEquals(UploadProblem.FORMAT, UploadRules.endpoint("https://example.org:"))
         assertEquals(UploadProblem.FORMAT, UploadRules.endpoint("https://"))
         assertEquals(UploadProblem.LENGTH, UploadRules.endpoint("https://" + "a".repeat(121)))
+    }
+
+    /** The values that stac-opensensor `fixtures/upload-targets.json` accepts and refuses (draft 44, cd97d54). */
+    @Test
+    fun `a public endpoint is an https name with an optional port`() {
+        val label = "a".repeat(63)
+        for (good in listOf("", "https://data.source.coop", "https://s3.example.org:9443", "https://$label.${"b".repeat(16)}.example")) {
+            assertNull(UploadRules.publicEndpoint(good), good)
+        }
+        for (bad in listOf("http://read.example.org", "read.example.org", "s3://sensors", "HTTPS://read.example.org")) {
+            assertEquals(UploadProblem.SCHEME, UploadRules.publicEndpoint(bad), bad)
+        }
+        val host = "https://read.example.org"
+        for (
+        bad in listOf(
+            "$host/", "$host/sensors", "https://user@read.example.org", "https://user:pass@read.example.org", "$host?x=1", "$host#x",
+            "https://Read.example.org", "https://my_store.example.org", "https://r\u00e9ad.example.org", "https://{bucket}.example.org",
+            "https://minio", "https://192.0.2.10", "https://[2001:db8::1]", "https://read.example.1com", "https://read..example.org", "$host.",
+            "https://-read.example.org", "https://read-.example.org", "https://${label}a.example", "https://$label.${"b".repeat(17)}.example",
+            "$host:443", "$host:0", "$host:65536", "$host:09443", "$host:", "$host ", "$host\n",
+        )
+        ) {
+            assertNotNull(UploadRules.publicEndpoint(bad), bad)
+        }
+    }
+
+    @Test
+    fun `people read at source coop by the public endpoint or by the endpoint without one`() {
+        assertTrue(UploadRules.readsAtSourceCoop("https://data.source.coop", "https://upload.example.org"))
+        assertTrue(UploadRules.readsAtSourceCoop("", "https://data.source.coop"))
+        assertTrue(UploadRules.readsAtSourceCoop("", "https://data.source.coop:443"))
+        assertFalse(UploadRules.readsAtSourceCoop("https://read.example.org", "https://data.source.coop"))
+        assertFalse(UploadRules.readsAtSourceCoop("", "https://upload.example.org"))
+        assertFalse(UploadRules.readsAtSourceCoop("", "http://data.source.coop"))
     }
 
     @Test
