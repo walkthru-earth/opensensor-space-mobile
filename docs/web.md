@@ -71,7 +71,9 @@ leaves the browser, and there is no export.
   deleting name a sensor by its board, and by the start of its id where two have the same one.
 - **Averages.** The day files lie in memory, 16 MiB at most, and are built again after a reload. The hourly averages are in the database.
 - **Deleting.** One sensor or everything, after a dialog. The question holds the recordings the list showed (`ToDelete`), by name and SHA-256.
-  It closes when they are other ones, and `WebArchiveDeleter` compares them again under the lock and answers `CHANGED`. `DeleteResult.words` has a text for each answer. An import that could not
+  It closes when they are other ones, and `WebArchiveDeleter` compares them again under the lock and answers `CHANGED`. Files
+  and rows go only while the page kept that lock all the time since, and the end of a deletion that was cut short checks the same.
+  `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
   offers to delete everything, which makes a new database. The offer names the database it was made for (`DatabaseEra` in `ArchiveDoor.Failed.damaged`), and a tap on it deletes only that one,
@@ -112,7 +114,7 @@ unchanged. `StorageJanitor` runs at the start and records a file that has no rec
 | Case | Result |
 | --- | --- |
 | A tab closed, crashed or reloaded during a write | A partial, never a file in `archive/`. It resumes or starts again |
-| The same between the move and the record | A whole file without a record, until `StorageJanitor` runs when My files is opened next |
+| The same between the move and the record | A whole file without a record, until `StorageJanitor` runs when My files is opened next. A page that has My files open already does not find it before a reload. No list shows such a file, so a question cannot name it, and a deletion of its sensor or of all files takes it along |
 | A tab that sleeps between the check and the move | `CLOSED`. Only the worker that read the partial for the check may move it, since another tab may have changed it meanwhile. The partial stays, and the next sync checks it again |
 | A partial that nothing touched for 30 days | Removed with its note when the storage opens, also when it never got one. A note without a partial goes at any age |
 | A second tab | `IN_USE`. The worker holds the Web Lock `opensensor`. It is taken with the first call that needs a file, so Discover and Settings work in every tab. After the first tab ends the next call succeeds, without a reload |

@@ -35,10 +35,7 @@ class WebOwnerTabTest {
         val database = WebDatabase(files, {}, start)
         val rows get() = database.daos.archivedFiles
 
-        fun end() {
-            files.close()
-            database.close()
-        }
+        fun end() = database.close()
     }
 
     private val tabs = ArrayList<Tab>()
@@ -76,6 +73,17 @@ class WebOwnerTabTest {
         second.whenOpen()
         assertEquals(listOf("one"), second.names())
         assertTrue(second.files.isOpen)
+    }
+
+    /** Room reads once more by itself after a change, also when the tab ended meanwhile. */
+    @Test
+    fun aTabThatEndedNeverTakesTheLockAgain() = runTest {
+        val tab = first()
+        tab.end()
+        assertFails { tab.database.database.archivedFileDao().things() }
+        assertEquals(WebStorageProblem.CLOSED, runCatching { tab.files.open() }.exceptionOrNull().let { (it as WebStorageException).problem })
+        assertFalse(tab.files.isOpen)
+        tab().whenOpen()
     }
 
     /** The files of the database alone would let it in. */

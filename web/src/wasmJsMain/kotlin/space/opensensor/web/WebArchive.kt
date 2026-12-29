@@ -385,10 +385,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 
     /** Ends the workers and gives the files back, as a closed tab does. */
-    internal fun close() {
-        files.close()
-        database.close()
-    }
+    internal fun close() = database.close()
 
     private companion object {
         const val ASK_AGAIN_MS = 1_000L

@@ -166,7 +166,7 @@ class WebArchiveDeleter(
      */
     suspend fun deleteEverything(only: DatabaseEra? = null, asked: Map<ArchiveKey, String>? = null): DeleteResult = alone {
         open() ?: history().derivePass {
-            val opened = only?.opened ?: files.opened.takeIf { asked != null }
+            val opened = only?.opened ?: files.opened
             if (asked != null) refusal(null, asked)?.let { return@derivePass it }
             // Refused before the worker of the database ends, and once more by [OpfsFiles.removeEverything] in the step that removes.
             if (only != null && only != database.era) return@derivePass DeleteResult.FAILED
@@ -242,20 +242,25 @@ class WebArchiveDeleter(
                 needsDatabase = false
                 MemoryFiles.shared.delete(derivedRoot)
             }
+            // Taken before the names are read. Once another tab had the files it may have ended these deletions and added recordings.
+            val opened = files.opened
             val (traces, things) = files.deletions().partition(::isTraces)
             for (thing in things) {
-                val result = history().derivePass { withContext(NonCancellable) { removeThing(thing, compact = false) } }
+                val result = history().derivePass { withContext(NonCancellable) { removeThing(thing, compact = false, only = opened) } }
                 if (!result.isGone) return DeleteResult.UNFINISHED
             }
             if (traces.isEmpty() && things.isEmpty()) DeleteResult.DONE else DeleteResult.TRACES_LEFT
         }
     }
 
-    /** The files go first, which also makes room for the database to be written anew. */
-    private suspend fun removeThing(thing: String, compact: Boolean, only: Int? = null): DeleteResult = attempt {
+    /**
+     * The files go first, which also makes room for the database to be written anew. Files and rows go only while [OpfsFiles.opened]
+     * is still [only].
+     */
+    private suspend fun removeThing(thing: String, compact: Boolean, only: Int): DeleteResult = attempt {
         if (!files.removeFolders(thing, ArchiveLayout.thingDir(thing), ArchiveLayout.partialThingDir(thing), only = only)) return DeleteResult.FAILED
         MemoryFiles.shared.delete("$derivedRoot/$thing")
-        database.removeThing(thing)
+        database.removeThing(thing, only)
         // The deletion ends here and its name goes from the note, since the next step can end the page. Only that step is still noted.
         val tries = if (compact) 1 else 0
         files.endDeletion(thing, *files.deletions().filter(::isTraces).toTypedArray(), instead = "$TRACES$tries")
