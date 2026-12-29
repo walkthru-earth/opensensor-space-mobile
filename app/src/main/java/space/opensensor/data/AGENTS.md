@@ -62,7 +62,7 @@ The shared `ArchiveCollector` plans and the shared `SyncEngine` downloads throug
   uploads nothing. No other remote call belongs in this layer.
 - Preserve immutable Hive paths and thing epochs. `:core:database` keeps every Room migration
   from schema 1 to `AppDatabase.version`, with the exported schemas in `core/database/schemas/`.
-  `ThingSourceMigrationTest`, `ThingPlaceMigrationTest` and `Migration7To8Test` cover the steps. There is no
+  `ThingSourceMigrationTest`, `ThingPlaceMigrationTest` and `Migration7To8Test` cover the steps, the last one to version 9 included. There is no
   destructive fallback, `sensor_installation` cannot be made again.
 - Work that no screen started asks `DatabaseGate` before it reads Room (`tryOpen` in a worker, receiver or
   service, `awaitOpen` at app start). Every DAO comes from `GatedDaos`, so a failed read brings the message by

@@ -118,6 +118,7 @@ import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
 import space.opensensor.history.resources.history_none_yet
 import space.opensensor.history.resources.history_nothing_indexed
+import space.opensensor.history.resources.history_other_format_files
 import space.opensensor.history.resources.history_other_thing
 import space.opensensor.history.resources.history_page_earlier
 import space.opensensor.history.resources.history_page_later
@@ -342,6 +343,7 @@ internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
         if (files.otherThing > 0) InfoNote(pluralStringResource(Res.plurals.history_other_thing, files.otherThing, files.otherThing))
         val tooLarge = state.days.tooLarge
         if (tooLarge > 0) InfoNote(pluralStringResource(Res.plurals.history_too_large_days, tooLarge, tooLarge))
+        if (files.otherFormat > 0) InfoNote(pluralStringResource(Res.plurals.history_other_format_files, files.otherFormat, files.otherFormat))
         if (files.untimed > 0) InfoNote(pluralStringResource(Res.plurals.history_untimed_files, files.untimed, files.untimed))
     }
 }

@@ -106,9 +106,9 @@ class HistoryDeriver(
         }
     }
 
-    /** One whose index failed is in no day, the rule of [ThingDays.held]. */
+    /** One whose index failed is in no day, but one of another format holds the days it had, the rule of [ThingDays.held]. */
     private fun ArchiveRecord.mayBeIn(epochDay: Long): Boolean {
-        if (!isTelemetry || (!isIndexed && !awaitsIndex)) return false
+        if (!isTelemetry || (!isIndexed && !awaitsIndex && !isOtherFormat)) return false
         val first = timelineFirstNs ?: return false
         val last = timelineLastNs ?: return false
         return epochDay in ThingDays.daysOf(first, last)

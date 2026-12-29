@@ -4,7 +4,7 @@ package space.opensensor.data.history
 // of a release build.
 
 /**
- * A full stac-opensensor v0.1.0 `opensensor` footer value, shaped member for member like the footer
+ * A full stac-opensensor v0.2.0 `opensensor` footer value, shaped member for member like the footer
  * firmware decision 0008 documents, naming [dict], [desc], [intervalMs], [thing],
  * [mobility], [purpose] and [boot]. Every member `footer.json` requires is written, so the reader trusts
  * it. Firmware always names both digests, so a null [dict] or [desc] is [UNKNOWN_DIGEST], which no
@@ -30,11 +30,12 @@ fun opensensorFooterJson(
     clock: Pair<Long, Long> = 0L to 0L,
     sensors: String = ONE_SENSOR,
     lean: Boolean = true,
+    version: String = "0.2.0",
 ): String {
     val dictionary = dict ?: UNKNOWN_DIGEST
     val template = desc ?: UNKNOWN_DIGEST
     val href = templateHref ?: "https://example.invalid/templates/$board/$template.json"
-    return """{"version":"0.1.0","thing":{"id":"$thing","device_id":"0123456789ab","board":"$board","deployment_id":"unknown","mobility":"$mobility"},""" +
+    return """{"version":"$version","thing":{"id":"$thing","device_id":"0123456789ab","board":"$board","deployment_id":"unknown","mobility":"$mobility"},""" +
         """"firmware":{"version":"test-firmware","schema":"$schema","boot_id":"$boot"},""" +
         """"dictionary":{"sha256":"$dictionary","version":"$schema","uri":"https://example.invalid/dictionaries/$schema.inc"},""" +
         """"template":{"href":"$href","sha256":"$template"},""" +
@@ -60,5 +61,5 @@ const val UNKNOWN_DIGEST = "0000000000000000000000000000000000000000000000000000
  * no `thing`. The app must not trust it.
  */
 fun stationFooterJson(dict: String, desc: String): String =
-    """{"version":"0.1.0","station":{"id":"thing-a","mobility":"fixed"},"dictionary":{"sha256":"$dict"},""" +
+    """{"version":"0.2.0","station":{"id":"thing-a","mobility":"fixed"},"dictionary":{"sha256":"$dict"},""" +
         """"template":{"sha256":"$desc"},"acquisition":{"sample_interval_ms":10000},"file":{"purpose":"telemetry"}}"""

@@ -283,4 +283,13 @@ class FileInspectorTest {
         }
         return out
     }
+
+    @Test
+    fun aFileOfAnotherFooterVersionOpensAndSaysSo() = runTest {
+        for ((version, other) in listOf("0.1.0" to true, "0.2.0" to false, "0.3.0" to true)) {
+            val loaded = assertIs<FileMetricsState.Loaded>(FileInspector.describe(Store(mapOf(ArchiveKey("s", name) to recorded("fixed", version = version))), "s", name), version)
+            assertEquals(other, loaded.otherFormat, version)
+            assertEquals(1L, loaded.index.rows, version)
+        }
+    }
 }

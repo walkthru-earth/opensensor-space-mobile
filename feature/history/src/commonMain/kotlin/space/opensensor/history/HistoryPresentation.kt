@@ -19,6 +19,8 @@ data class HistoryFileCounts(
     val otherThing: Int = 0,
     val estimated: Int = 0,
     val untimed: Int = 0,
+    /** Files of a footer version this app does not read. They stay in Files. */
+    val otherFormat: Int = 0,
 )
 
 fun countHistoryFiles(files: List<ArchiveRecord>): HistoryFileCounts {
@@ -31,7 +33,8 @@ fun countHistoryFiles(files: List<ArchiveRecord>): HistoryFileCounts {
         withTime = telemetry.count { it.isIndexed && it.hasUtc },
         total = own.size,
         pending = own.count { it.awaitsIndex },
-        failed = own.count { it.indexError != null },
+        failed = own.count { it.indexError != null && !it.isOtherFormat },
+        otherFormat = own.count { it.isOtherFormat },
         otherThing = other.size,
         estimated = telemetry.count { it.isIndexed && it.hasEstimatedUtc },
         untimed = telemetry.count { it.isIndexed && !it.hasUtc && !it.hasEstimatedUtc },

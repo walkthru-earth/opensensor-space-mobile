@@ -6,7 +6,9 @@ import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveLayout
 import space.opensensor.archive.HivePartition
 import space.opensensor.data.history.AppDay
+import space.opensensor.data.history.FooterFormat
 import space.opensensor.data.history.FooterOrigin
+import space.opensensor.data.history.OpenSensorFooter
 import space.opensensor.data.history.UtcColumns
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -119,6 +121,7 @@ internal object ImportPlace {
 
     private fun origin(file: ParquetFile): Origin {
         val metadata = file.metadata.keyValueMetadata
+        if (OpenSensorFooter.formatOf(metadata) == FooterFormat.OLDER) return Origin.None(NotAddedReason.OLD_NAME)
         FooterOrigin.of(metadata).thingId?.let { return Origin.Sensor(it) }
         return Origin.None(if (AppDay.KEY in metadata) NotAddedReason.DAILY_EXPORT else NotAddedReason.NO_SENSOR)
     }

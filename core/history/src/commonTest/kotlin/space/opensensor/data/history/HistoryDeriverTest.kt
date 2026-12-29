@@ -1393,4 +1393,103 @@ class HistoryDeriverTest {
         /** Midnight UTC of 2026-09-09 plus a submillisecond fraction. */
         const val MIDNIGHT_NS = 1_788_912_000_123_456_000L
     }
+
+    /** The recording at [first], under a footer of [version]. */
+    private fun ofVersion(version: String, first: ByteArray = fixtureBytes("parquet/$board")): ByteArray = withCoreS3Dict(first, edit = {
+        it.replace("\"version\":\"0.2.0\"", "\"version\":\"$version\"").replace("\"id\":\"thing-a\"", "\"id\":\"$thing\"")
+    })
+
+    @Test
+    fun aRecordingOfAnotherFooterVersionStaysOutOfHistoryAndInTheArchive() = runTest {
+        for (version in listOf("0.1.0", "0.3.0")) {
+            withRig(Rig()) {
+                val old = put("old.parquet", board, bytes = ofVersion(version))
+                assertTrue(version, old.isOtherFormat)
+                assertFalse(old.isIndexed || old.awaitsIndex || old.needsIndex)
+
+                deriver.deriveStale()
+                assertTrue(version, days.rows.isEmpty())
+                assertTrue(version, days.buckets.isEmpty())
+                // The file and its record are still there, and nothing opens it again.
+                assertEquals(setOf(old.key), store.files.keys)
+                assertEquals(listOf(old), index.rows.value)
+                store.opened.clear()
+                assertEquals(0, repair.backfill())
+                deriver.deriveStale()
+                assertEquals(0, deriver.ensureDailyFiles())
+                assertEquals(listOf(old), index.rows.value)
+            }
+        }
+    }
+
+    @Test
+    fun anOldRecordingNeverStopsTheOthersOfItsSensor() = runTest {
+        withRig(Rig()) {
+            put("old.parquet", board, bytes = ofVersion("0.1.0"))
+            val current = put("current.parquet", board, bytes = ofVersion("0.2.0"))
+            assertTrue(current.isIndexed)
+            deriver.deriveStale()
+            val day = days.rows.single()
+            assertEquals(105, day.rows)
+            assertEquals(105, days.dayPm25Rows())
+            assertEquals(2, store.files.size)
+        }
+    }
+
+    /** An older app indexed the recording and built its day. The step to this version reopens the record ([ArchiveRecord.awaitsIndex]). */
+    @Test
+    fun whatAnOlderAppDerivedFromAnOldRecordingStays() = runTest {
+        withRig(Rig()) {
+            val bytes = ofVersion("0.2.0")
+            val before = put("old.parquet", board, bytes = bytes)
+            deriver.deriveStale()
+            val day = days.rows.single()
+            val buckets = days.buckets.toList()
+            assertTrue(buckets.isNotEmpty())
+
+            store.files[before.key] = ofVersion("0.1.0")
+            index.put(before.copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            val after = index.rows.value.single()
+            assertTrue(after.isOtherFormat)
+            assertEquals(before.firstUtcNs, after.firstUtcNs)
+            assertNull(after.templateSha256)
+
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(listOf(day), days.rows)
+            assertEquals(buckets, days.buckets)
+            assertTrue(isDayFile(day.epochDay))
+        }
+    }
+
+    /** The app before could not read the footer of a new recording, so its record names no template. The same step brings the readings. */
+    @Test
+    fun aRecordingTheOlderAppCouldNotReadGetsItsReadings() = runTest {
+        withRig(Rig(templates = FileTemplates.BUNDLED)) {
+            val record = put("new.parquet", board, bytes = ofVersion("0.2.0"))
+            index.put(record.copy(dictionarySha256 = null, templateSha256 = null))
+            deriver.deriveStale()
+            // What the older app left, a day signed without a template and without a value.
+            days.buckets.clear()
+            deriver.deriveStale()
+            assertNull(days.dayPm25Rows())
+
+            index.put(index.rows.value.single().copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            deriver.deriveStale()
+            assertEquals(105, days.dayPm25Rows())
+        }
+    }
+
+    /** A record that failed for another reason takes the answer, so it is not tried at every pass. */
+    @Test
+    fun aFailedRecordThatIsOfAnotherFormatSaysSo() = runTest {
+        withRig(Rig()) {
+            val old = put("old.parquet", board, bytes = ofVersion("0.1.0"))
+            index.put(old.copy(indexError = "file missing from archive"))
+            repair.backfillAll()
+            assertTrue(index.rows.value.single().isOtherFormat)
+        }
+    }
 }

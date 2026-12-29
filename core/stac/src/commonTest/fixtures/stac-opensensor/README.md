@@ -1,7 +1,7 @@
 # stac-opensensor fixtures
 
 Copied byte for byte from [walkthru-earth/stac-opensensor](https://github.com/walkthru-earth/stac-opensensor)
-at one commit, `3e0b05687dfab94c673f75c763667bed745d9a9f`, under the v0.1.0 URLs. Renew every file from the same commit when the pin moves.
+at one commit, `d5d891f9e78fcb07909211db6fd7d9035fb989ff`, under the v0.2.0 URLs. Renew every file from the same commit when the pin moves.
 
 | Files here | Path in stac-opensensor |
 | --- | --- |

@@ -86,7 +86,7 @@ class InMemoryArchiveIndex : ArchiveIndex {
     }
 
     override suspend fun unindexed(limit: Int): List<ArchiveRecord> = rows.value
-        .filter { !it.isIndexed }
+        .filter { it.needsIndex }
         .sortedWith(compareBy<ArchiveRecord> { !it.awaitsIndex }.thenBy { it.name })
         .take(limit)
 

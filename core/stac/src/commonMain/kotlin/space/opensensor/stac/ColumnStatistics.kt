@@ -22,7 +22,7 @@ import kotlin.math.sign
  * template, a physical measurement or a model result, that the file holds as a number. A row counts
  * only when it is not null, is finite and passes the column's `valid_when` gate, so a warming
  * particle sensor never drags the mean to 0. A template column the file lacks is left out.
- * As the stac-opensensor v0.1.0 profile asks, `statistics` holds `minimum`, `maximum`, `mean` and
+ * As the stac-opensensor v0.2.0 profile asks, `statistics` holds `minimum`, `maximum`, `mean` and
  * `valid_percent`, with `mean` and `valid_percent` rounded to 2 decimals half away from zero.
  * A column with no valid row has only its `valid_percent`, 0.
  */

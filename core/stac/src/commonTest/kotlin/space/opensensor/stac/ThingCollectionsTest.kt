@@ -47,7 +47,7 @@ class ThingCollectionsTest {
         val fixture = example.owner()
         val site = ThingSite(title = fixture.title, provider = "Osu air sensor owner", url = "", description = fixture.description, deploymentId = "osu-roof-1")
         val target = assertNotNull(OwnerTargets.uploadTarget(example.ownerJson()["target"]!!.jsonObject))
-            .copy(hostName = "Walkthru.Earth", hostUrl = "https://walkthru.earth", sourceUrl = "https://opensensor.space")
+            .copy(hostName = "Source Cooperative", hostUrl = "https://source.coop/walkthru-earth/opensensor-space", sourceUrl = "https://opensensor.space")
         val owner = assertNotNull(ThingOwner.of(site, target))
         assertEquals(fixture, owner.copy(columns = fixture.columns, scales = fixture.scales))
     }

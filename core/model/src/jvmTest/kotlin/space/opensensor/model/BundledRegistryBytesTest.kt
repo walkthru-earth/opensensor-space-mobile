@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 
 /**
  * `bundled/registry` is stac-opensensor `registry/properties.json` and `registry/scales.json` copied
- * byte for byte at 3e0b05687dfab94c673f75c763667bed745d9a9f. A reformat, a final newline or a line ending change fails here, and
+ * byte for byte at d5d891f9e78fcb07909211db6fd7d9035fb989ff. A reformat, a final newline or a line ending change fails here, and
  * a re-copy updates [pinned] on purpose. Re-copy with
  * `git -C ../stac-opensensor show <commit>:registry/properties.json > core/model/bundled/registry/properties.json`
  * and the same for `scales.json`. Runs on the host, where the files under `core/model/bundled` are readable.
@@ -16,8 +16,8 @@ class BundledRegistryBytesTest {
     private val root = File("bundled")
 
     private val pinned = mapOf(
-        "registry/properties.json" to "bed3ff6969acba1b8a413426a768b6e7b5dfd7f9dfe1da18f8bf8533aeb21bb3",
-        "registry/scales.json" to "1b0bd3aa8ddf81dfa1d44068c3e133fb9b9edb145da1dae6e100b62f2aa6cc3e",
+        "registry/properties.json" to "ecf4826081a954fcb62a25edc959d42922109583e03e4b82655dd85b979f6bfd",
+        "registry/scales.json" to "390a62c7c0a3c4b301d74a691294faf08b5989638786812b76ad0df28631600d",
     )
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

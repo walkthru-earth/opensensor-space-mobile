@@ -82,10 +82,10 @@ internal class DemoParquet(private val template: BoardTemplate, private val inte
         else -> ColumnValues.Binary(IntArray(v.size + 1), ByteArray(0), BooleanArray(v.size))
     }
 
-    /** Every member `footer.json` of stac-opensensor v0.1.0 requires. The template link is a placeholder, since the app bundles the template. */
+    /** Every member `footer.json` of stac-opensensor v0.2.0 requires. The template link is a placeholder, since the app bundles the template. */
     private fun footer(origin: DemoOrigin, rows: Int, counter: Long, purpose: String): String {
         val sensor = template.primary?.let(template::datastream)?.sensor
-        return """{"version":"0.1.0","thing":{"id":"${origin.thing}","device_id":"${origin.deviceId}","board":"${sensor?.board ?: DEMO}","deployment_id":"unknown","mobility":"fixed"},""" +
+        return """{"version":"0.2.0","thing":{"id":"${origin.thing}","device_id":"${origin.deviceId}","board":"${sensor?.board ?: DEMO}","deployment_id":"unknown","mobility":"fixed"},""" +
             """"firmware":{"version":"${origin.firmware}","schema":"${template.schema}","boot_id":"${origin.bootId}"},""" +
             """"dictionary":{"sha256":"${template.dict}"},""" +
             """"template":{"href":"https://example.invalid/${template.key.desc}.json","sha256":"${template.key.desc}"},""" +

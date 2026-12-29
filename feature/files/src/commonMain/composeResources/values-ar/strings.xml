@@ -139,6 +139,7 @@
     <string name="fm_decode_time">وقت فك الترميز</string>
     <string name="fm_decode_ms">%1$d ms لكل الأعمدة</string>
     <string name="fm_benchmark">نسخة قياس أداء من صفوف مكررة، الغرض %1$s. مستبعدة من السجل.</string>
+    <string name="fm_other_format">هذا الملف بتنسيق لا يقرؤه هذا التطبيق. قراءاته ليست في السجل.</string>
     <string name="fm_time">الوقت</string>
     <string name="fm_utc_rows">صفوف UTC</string>
     <string name="fm_first">الأول</string>

@@ -180,7 +180,7 @@ data class UploadedFile(val name: String, val windowUs: Long, val startUs: Long,
  * The Thing Collection, `thing=<uuid>/collection.json`, in the canonical form of the
  * stac-opensensor commit the test fixtures come from, as `buildCollection` in its `scripts/canonical.mjs` writes it
  * and as the board writes it (firmware `firmware/common/stac/src/os_stac_collection.cpp`, #145). The
- * extension and profile URLs stay `/v0.1.0/`. The writer of a Thing's files writes its Collection, so
+ * extension and profile URLs stay `/v0.2.0/`. The writer of a Thing's files writes its Collection, so
  * the board writes a board Thing's Collection and the phone checks it, and the phone writes one only for
  * a Thing it records itself. A Collection built here must equal the writer's as JSON values
  * ([CanonicalJson.difference]). Pure. It never uploads, writes or logs, and names H3 derived boxes
@@ -211,8 +211,8 @@ object ThingCollections {
         CollectionStorage.EXTENSION,
         CONTACTS_EXTENSION,
         PORTOLAN_EXTENSION,
-        "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/schema.json",
-        "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/profile.json",
+        FileItems.OPENSENSOR_SCHEMA,
+        FileItems.OPENSENSOR_PROFILE,
     )
 
     /** The Hive keys of `thing=<uuid>/year=YYYY/month=MM/day=DD/`, in path order. */

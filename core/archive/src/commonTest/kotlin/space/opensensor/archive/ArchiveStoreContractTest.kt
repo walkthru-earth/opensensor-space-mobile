@@ -85,6 +85,8 @@ abstract class ArchiveStoreContract {
         assertEquals(2, index.get(a.key)?.bytes)
         index.put(ArchiveRecord(thing, "b.parquet", 1, 1, "s", 1, "d", indexedAtEpochMs = 5, indexError = "bad"))
         index.put(ArchiveRecord(thing, "c.parquet", 1, 1, "s", 1, "d", indexedAtEpochMs = 5))
+        // A file of another format has its answer, so it is neither tried again nor in History.
+        index.put(ArchiveRecord(thing, "aa.parquet", 1, 1, "s", 1, "d", indexedAtEpochMs = 5, indexError = ArchiveRecord.OTHER_FORMAT))
         assertEquals(listOf("a.parquet", "b.parquet"), index.unindexed(10).map { it.name })
         assertEquals(listOf("c.parquet"), index.indexedForThing(thing).map { it.name })
         assertEquals(listOf(thing), index.things())

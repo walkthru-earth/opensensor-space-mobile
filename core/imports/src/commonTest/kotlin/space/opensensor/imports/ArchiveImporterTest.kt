@@ -684,4 +684,21 @@ class ArchiveImporterTest {
         const val FILES = 99
         val GOLDEN_DAYS = listOf("2026-10-24", "2026-11-14", "2026-10-24")
     }
+
+    private fun ofVersion(version: String, at: String = "2026-10-12T13:00:04Z") =
+        recording(at, footer = mapOf("opensensor" to """{"version":"$version","thing":{"id":"$THING"},"file":{"purpose":"telemetry"}}"""))
+
+    @Test
+    fun aRecordingOfAnOldFooterVersionIsRefusedAndTheOthersAreAdded() = runTest {
+        val side = Side(this)
+        val name = hive(THING, day, "data_1300.parquet")
+        val good = hive(THING, day, "data_1315.parquet")
+        val zipped = side.import(Chosen("archive.zip", zip(name to ofVersion("0.1.0"), good to recording("2026-10-12T13:15:00Z"))))
+        assertEquals(listOf(name to NotAddedReason.OLD_NAME), reasons(zipped))
+        assertEquals(listOf(key(THING, day, "data_1315.parquet")), zipped.added)
+
+        val single = side.import(Chosen("data_1300.parquet", ofVersion("0.1.0")))
+        assertEquals(listOf("data_1300.parquet" to NotAddedReason.OLD_NAME), reasons(single))
+        assertEquals(1, side.records().size)
+    }
 }

@@ -93,17 +93,18 @@ class Room2FilesTest {
         check(Room2Rows.expected(Room2Rows.FIRST, Room2Rows.SECOND))
     }
 
-    /** The same tables, version and identity hash, so no migration ran. That Room 2 opens the file again is not tested here. */
+    /** The same tables and identity hash, so the step to version 9 is the only change. That Room 2 opens the file again is not tested here. */
     @Test
-    fun openingChangesNoTableNoVersionAndNoIdentityHash() = runTest {
+    fun openingChangesNoTableAndNoIdentityHash() = runTest {
         val tables = "SELECT group_concat(sql, char(10)) FROM (SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name)"
-        val facts = listOf(tables, "PRAGMA user_version", "SELECT identity_hash FROM room_master_table WHERE id = 42", "PRAGMA journal_mode", "PRAGMA integrity_check")
+        val facts = listOf(tables, "SELECT identity_hash FROM room_master_table WHERE id = 42", "PRAGMA journal_mode", "PRAGMA integrity_check")
         copy("closed", "")
         val before = facts.map(::raw)
 
         withDatabase { Room2Rows.write(it, Room2Rows.SECOND) }
 
         assertEquals(before, facts.map(::raw))
+        assertEquals("${AppDatabase.VERSION}", raw("PRAGMA user_version"))
         assertEquals("ok", before.last())
     }
 }
