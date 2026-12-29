@@ -288,7 +288,8 @@ an issue or a chat.
 4. Decide on the sticker scanner. Keeping it means the ML Kit answers above and no scan on Huawei phones.
 5. Decide how a reviewer without a sensor sees the app. The choices are a video, a loaned sensor, or a labelled demo in the
    release, which today's rule forbids.
-6. Approve the listing text in English and Arabic, the screenshots and the icon. None is in the repository.
+6. Approve the listing text in English and Arabic, the screenshots and the icon. The text is a draft in
+   [store-listing.md](store-listing.md). No screenshot is in the repository.
 7. Merge the version to ship, then push a `v1.2.0` style tag.
 
 **Google Play**
