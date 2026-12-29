@@ -246,6 +246,70 @@ class WebArchiveDeleterTest {
         assertEquals(listOf(GONE), tab.deleter.index.things())
     }
 
+    /** What a question about [thing] holds, or about all when it is null. */
+    private suspend fun Tab.asked(thing: String?): Map<ArchiveKey, String> = recordings(deleter.index.observeAll().first().filter { thing == null || it.thing == thing })
+
+    /** [block] in another tab while this one sleeps with its question open. */
+    private suspend fun Tab.whileAsleep(block: suspend Tab.() -> Unit) {
+        hide()
+        tab().whenOpen().run {
+            block()
+            die()
+        }
+        sleep(100).await<JsAny?>()
+        wake()
+        eventually { runCatching { files.open() }.isSuccess }
+    }
+
+    /** Asks about [thing], or about all, and deletes after [change]. Then [left] files of the changed sensor are here, and a new question works. */
+    private suspend fun assertChanged(thing: String?, left: Int, change: suspend Tab.() -> Unit) {
+        val tab = full()
+        suspend fun delete(asked: Map<ArchiveKey, String>) = if (thing == null) tab.deleter.deleteEverything(asked = asked) else tab.deleter.deleteThing(thing, asked)
+        val asked = tab.asked(thing)
+        tab.change()
+        assertEquals(DeleteResult.CHANGED, delete(asked))
+        assertEquals(left, tab.stored(GONE).size)
+        tab.assertHolds(STAYS)
+        assertEquals(emptyList(), tab.files.deletions())
+        assertEquals(DeleteResult.DONE, delete(tab.asked(thing)))
+        assertEquals(emptyMap(), tab.stored(GONE))
+    }
+
+    private val addedHere: suspend Tab.() -> Unit = { assertIs<FileOutcome.Synced>(add(GONE, OTHER_NAME, recording(7))) }
+    private val addedElsewhere: suspend Tab.() -> Unit = { whileAsleep(addedHere) }
+    private val goneElsewhere: suspend Tab.() -> Unit = { whileAsleep { assertEquals(DeleteResult.DONE, deleter.deleteThing(GONE)) } }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWithAnImportOfThisTab() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 4, addedHere) }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWithAnImportOfAnotherTab() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 4, addedElsewhere) }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWhenItsFilesWentAway() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 0, goneElsewhere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWithAnImportOfThisTab() = runTest(timeout = LIMIT) { assertChanged(null, left = 4, addedHere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWithAnImportOfAnotherTab() = runTest(timeout = LIMIT) { assertChanged(null, left = 4, addedElsewhere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWhenSomeWentAway() = runTest(timeout = LIMIT) { assertChanged(null, left = 0, goneElsewhere) }
+
+    @Test
+    fun aQuestionAboutOneSensorIsNotAboutTheOthersAndKnowsOtherBytes() = runTest(timeout = LIMIT) {
+        val tab = full()
+        val asked = tab.asked(GONE)
+        assertIs<FileOutcome.Synced>(tab.add(STAYS, OTHER_NAME, recording(7)))
+        val key = asked.keys.single()
+        tab.deleter.index.update(key) { it.copy(sha256 = "0".repeat(64)) }
+        assertEquals(DeleteResult.CHANGED, tab.deleter.deleteThing(GONE, asked))
+        tab.deleter.index.update(key) { it.copy(sha256 = asked.getValue(key)) }
+        assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE, asked))
+        assertEquals(2, tab.asked(STAYS).size)
+    }
+
     @Test
     fun theSameFileCanBeAddedAgain() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {

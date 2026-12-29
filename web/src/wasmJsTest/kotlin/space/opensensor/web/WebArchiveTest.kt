@@ -152,6 +152,11 @@ class WebArchiveTest {
         result
     }
 
+    /** What a tap on "Delete all files" in the list of now asks for. */
+    private suspend fun WebArchive.all(): ToDelete = soon { index.here().first() }.toDelete
+
+    private suspend fun WebArchive.sensor(thing: String): ToDelete = soon { index.here().first() }.sensors.single { it.thing == thing }.toDelete
+
     /** What a tap on "Delete all files" at the door asks for, once the door offers it. */
     private suspend fun WebArchive.offer(): ToDelete.Damaged = soon { ToDelete.Damaged(door.first { it.isOffer }.let { (it as ArchiveDoor.Failed).damaged!! }) }
 
@@ -165,15 +170,15 @@ class WebArchiveTest {
         val added = soon { first.import(boards()) }.added
         first.showInHistory(ImportResult(added.take(1), emptyList(), emptyList()))
         soon { first.history.state.first { it.thing == added[0].thing } }
-        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.Sensor(added[0].thing)))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(first.sensor(added[0].thing)))
         assertEquals(added.drop(1).map { it.thing }.toSet(), soon { first.index.here().first { it.recordings == 2 } }.sensors.map { it.thing }.toSet())
         soon { first.history.state.first { it.thing != null && it.thing != added[0].thing } }
         assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
 
-        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.All))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(first.all()))
         assertEquals(0, soon { first.index.here().first { it.recordings == 0 } }.sensors.size)
         assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
-        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.All))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(first.all()))
         closePage(first)
 
         val second = page()
@@ -205,7 +210,7 @@ class WebArchiveTest {
         val first = page(halfDeletingWorker())
         first.open()
         soon { first.import(boards()) }
-        assertEquals(DeleteResult.UNFINISHED, first.deleteSoon(ToDelete.All))
+        assertEquals(DeleteResult.UNFINISHED, first.deleteSoon(first.all()))
         assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER), soon { first.door.first { it is ArchiveDoor.Failed } })
         assertEquals(DeleteResult.UNFINISHED, first.left.value)
         closePage(first)
@@ -285,7 +290,7 @@ class WebArchiveTest {
         archive.open()
         soon { archive.import(boards()) }
         val deleting = Deleting(CoroutineScope(Dispatchers.Default), delete = { archive.deleteSoon(it) })
-        deleting.start(ToDelete.All)
+        deleting.start(archive.all())
         soon { archive.door.first { it is ArchiveDoor.Failed } }
         soon { deleting.state.first { it == DeleteState.Ended(DeleteResult.UNFINISHED) } }
         assertEquals(listOf(DeleteResult.UNFINISHED), deleting.state.value.ends(archive.left.value))
@@ -326,7 +331,7 @@ class WebArchiveTest {
         second.open()
         soon { second.left.first { it == DeleteResult.TRACES_LEFT } }
         assertEquals(1, soon { second.index.here().first() }.recordings)
-        assertEquals(DeleteResult.DONE, second.deleteSoon(ToDelete.All))
+        assertEquals(DeleteResult.DONE, second.deleteSoon(second.all()))
         assertEquals(null, second.left.value)
         closePage(second)
     }
@@ -475,6 +480,56 @@ class WebArchiveTest {
         archive.assertHoldsTheNewArchive()
     }
 
+    /** The question was opened, and the files changed before the yes. The list of the page may not show that yet. */
+    @Test
+    fun aQuestionDoesNotDeleteWhatThisTabAddedAfterIt() = runTest(timeout = 120.seconds) {
+        fresh()
+        val archive = page()
+        archive.open()
+        soon { archive.import(boards().take(1)) }
+        val question = archive.all()
+        assertEquals(1, soon { archive.import(boards().take(2)) }.added.size)
+        assertEquals(DeleteResult.CHANGED, archive.deleteSoon(question))
+        assertEquals(2, soon { archive.index.here().first() }.recordings)
+        assertEquals(DeleteResult.DONE, archive.deleteSoon(archive.all()))
+    }
+
+    @Test
+    fun aQuestionDoesNotDeleteWhatAnotherTabAddedAfterIt() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        soon { first.import(boards().take(1)) }
+        val question = first.all()
+        sleep()
+        val second = page()
+        second.open()
+        assertEquals(2, soon { second.import(boards()) }.added.size)
+        closePage(second)
+        wake()
+        assertEquals(DeleteResult.CHANGED, first.deleteSoon(question))
+        first.open()
+        assertEquals(3, soon { first.index.here().first() }.recordings)
+    }
+
+    @Test
+    fun aQuestionAboutFilesThatWentAwayDeletesNothing() = runTest(timeout = 120.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val gone = soon { first.import(boards()) }.added.first().thing
+        val questions = listOf(first.sensor(gone), first.all())
+        sleep()
+        val second = page()
+        second.open()
+        assertEquals(DeleteResult.DONE, second.deleteSoon(second.sensor(gone)))
+        closePage(second)
+        wake()
+        assertEquals(listOf(DeleteResult.CHANGED, DeleteResult.CHANGED), questions.map { first.deleteSoon(it) }, "one sensor, all")
+        first.open()
+        assertEquals(2, soon { first.index.here().first() }.recordings)
+    }
+
     /** Nobody touched the damaged archive while the page slept. The first tap only makes it look again, and says no more than that. */
     @Test
     fun aDamagedDatabaseIsLookedAtAgainAfterASleep() = runTest(timeout = 120.seconds) {
@@ -546,11 +601,11 @@ class WebArchiveTest {
         val archive = page(halfDeletingWorker())
         archive.open()
         val (first, second, third) = soon { archive.import(boards()) }.added.map { it.thing }
-        assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(ToDelete.Sensor(first)))
+        assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(archive.sensor(first)))
         assertEquals(DeleteResult.UNFINISHED, archive.left.value)
         val end = makeRoom()
         try {
-            assertEquals(DeleteResult.DONE, archive.deleteSoon(ToDelete.Sensor(second)))
+            assertEquals(DeleteResult.DONE, archive.deleteSoon(archive.sensor(second)))
             // Nothing says "finished" while the first one is still there.
             assertEquals(listOf(third), soon { archive.index.here().first() }.sensors.map { it.thing })
             soon { archive.left.first { it == null } }
@@ -576,7 +631,7 @@ class WebArchiveTest {
         val second = page()
         soon { second.door.first { it == ArchiveDoor.InUse } }
         assertFailsWith<ImportNotStarted> { soon { second.import(boards().take(1)) } }
-        assertEquals(DeleteResult.IN_USE, soon { second.delete(ToDelete.All) })
+        assertEquals(DeleteResult.IN_USE, soon { second.delete(ToDelete.All(emptyMap())) })
     }
 
     @Test

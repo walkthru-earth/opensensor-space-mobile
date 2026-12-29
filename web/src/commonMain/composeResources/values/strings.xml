@@ -36,6 +36,7 @@
     <string name="web_delete_in_use">Nothing was deleted now, because your files are open in another tab. Close that tab, then try again.</string>
     <string name="web_delete_not_open">Your files did not open, so this deletion did not start. One you started earlier may still go on. Reload this page.</string>
     <string name="web_delete_unfinished">The deletion is not finished. Some files may be gone and some may still be here. Make room on this device, then reload this page. If that does not help, delete all files.</string>
+    <string name="web_delete_changed">Nothing was deleted, because your files changed after you were asked. Look at the list, then try again.</string>
     <string name="web_delete_failed">The browser could not start the deletion. Nothing was deleted.</string>
     <string name="web_door_opening">Opening your files</string>
     <string name="web_door_in_use">Your files are open in another tab</string>

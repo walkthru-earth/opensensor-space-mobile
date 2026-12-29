@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
+import space.opensensor.data.local.database.recordings
 import space.opensensor.history.observeBoards
 import space.opensensor.web.resources.Res
 import space.opensensor.web.resources.web_delete_busy
+import space.opensensor.web.resources.web_delete_changed
 import space.opensensor.web.resources.web_delete_done
 import space.opensensor.web.resources.web_delete_failed
 import space.opensensor.web.resources.web_delete_in_use
@@ -23,23 +26,27 @@ import space.opensensor.web.resources.web_delete_traces
 import space.opensensor.web.resources.web_delete_unfinished
 
 /** One sensor whose files this browser holds. [board] is null while no template names it. */
-internal data class HereSensor(val thing: String, val board: String?, val recordings: Int)
+internal data class HereSensor(val thing: String, val board: String?, val files: Map<ArchiveKey, String>) {
+    val recordings: Int get() = files.size
+    val toDelete: ToDelete.Sensor get() = ToDelete.Sensor(thing, files)
+}
 
 /** What this browser holds. */
 internal data class Here(val sensors: List<HereSensor>) {
     val recordings: Int get() = sensors.sumOf { it.recordings }
+    val toDelete: ToDelete.All get() = ToDelete.All(sensors.flatMap { it.files.entries }.associate { it.toPair() })
 }
 
 internal fun ArchiveIndex.here(): Flow<Here> = combine(observeAll(), observeBoards(this)) { records, boards ->
-    Here(records.groupBy { it.thing }.map { (thing, own) -> HereSensor(thing, boards[thing], own.size) }.sortedWith(compareBy(nullsLast<String>()) { sensor: HereSensor -> sensor.board }.thenBy { it.thing }))
+    Here(records.groupBy { it.thing }.map { (thing, own) -> HereSensor(thing, boards[thing], recordings(own)) }.sortedWith(compareBy(nullsLast<String>()) { sensor: HereSensor -> sensor.board }.thenBy { it.thing }))
 }
 
-/** What a person confirmed. */
+/** What a person confirmed. [Sensor] and [All] hold the files the list showed then, and nothing is deleted once they are other ones. */
 internal sealed interface ToDelete {
-    data class Sensor(val thing: String) : ToDelete
+    data class Sensor(val thing: String, val files: Map<ArchiveKey, String>) : ToDelete
 
     /** Every file, from the list of an open archive. */
-    data object All : ToDelete
+    data class All(val files: Map<ArchiveKey, String>) : ToDelete
 
     /** Every file, but only while they are the ones of [era], which the door offered since their database is damaged. */
     data class Damaged(val era: DatabaseEra) : ToDelete
@@ -104,5 +111,6 @@ internal val DeleteResult.words: StringResource
         DeleteResult.IN_USE -> Res.string.web_delete_in_use
         DeleteResult.NOT_OPEN -> Res.string.web_delete_not_open
         DeleteResult.UNFINISHED -> Res.string.web_delete_unfinished
+        DeleteResult.CHANGED -> Res.string.web_delete_changed
         DeleteResult.FAILED -> Res.string.web_delete_failed
     }
