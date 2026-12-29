@@ -3,12 +3,18 @@ package space.opensensor.device
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.data.DeviceMessage
@@ -32,6 +38,7 @@ import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
 import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadState
 import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.UploadTest
@@ -99,6 +106,51 @@ internal class DeviceUploadController(
 
     /** The sensor of this link, for [Unchecked]. */
     private fun sensor(): String? = ui().snapshot.let { it.info?.thing ?: it.address }
+
+    private val shown = MutableStateFlow(false)
+
+    init {
+        scope.launch {
+            combine(shown, _state.map { it.moves }) { shown, moves -> shown && moves }.distinctUntilChanged().collectLatest { if (it) follow() }
+        }
+    }
+
+    /** The card came on the screen or left it. Only while it shows does [follow] read. */
+    fun show(shown: Boolean) {
+        this.shown.value = shown
+    }
+
+    /**
+     * Reads page 11 again while the uploader moves on by itself ([DeviceUploadState.moves]), as the board pushes none
+     * of it. The pauses grow from [FOLLOW_FIRST_MS] to [FOLLOW_MAX_MS], and reach to the next try of a board that backs
+     * off. A read waits until nothing else uses the link. One that a tap, a new link or another read overtook is
+     * dropped, and a failed one changes nothing. A start that page 11 does not show yet is read [START_READS] times.
+     */
+    private suspend fun follow() {
+        var pause = FOLLOW_FIRST_MS
+        var unstarted = 0
+        while (true) {
+            delay(pause)
+            source.snapshot.first { DeviceConfigUiState(it).canDisrupt }
+            val gen = generation
+            val before = _state.value.status
+            // On the controller's scope, so a card that leaves the screen cuts off no reply of the board.
+            val fresh = scope.async { peekQuietly() }.await()
+            if (fresh != null) update(gen) { if (it.status === before && it.moves) it.copy(status = fresh) else it }
+            val state = _state.value.status?.state
+            if ((state == UploadState.OFF || state == UploadState.STOPPED) && ++unstarted >= START_READS) return
+            pause = (pause * 2).coerceAtMost(FOLLOW_MAX_MS)
+            if (fresh?.state == UploadState.BACKOFF) pause = maxOf(pause, ((fresh.retrySeconds ?: 0) + 1) * 1_000L)
+        }
+    }
+
+    private suspend fun peekQuietly(): UploadStatus? = try {
+        source.peekUploadStatus()
+    } catch (_: Exception) {
+        // A read that timed out by itself ends here too. Only a cancel of this job goes on.
+        currentCoroutineContext().ensureActive()
+        null
+    }
 
     /** A new link, or none. Nothing read from the last one is kept, but for [unchecked]. */
     fun reset() {
@@ -841,6 +893,13 @@ internal class DeviceUploadController(
 
     companion object {
         const val TEST_POLL_MS = 2_000L
+
+        /** The first and the longest pause between two reads of [follow]. */
+        const val FOLLOW_FIRST_MS = 5_000L
+        const val FOLLOW_MAX_MS = 30_000L
+
+        /** How often [follow] reads a start that page 11 does not show yet. */
+        const val START_READS = 3
 
         /** The longest a tap on Moving waits for pages 8 and 11. */
         const val OFF_CHECK_MS = 10_000L

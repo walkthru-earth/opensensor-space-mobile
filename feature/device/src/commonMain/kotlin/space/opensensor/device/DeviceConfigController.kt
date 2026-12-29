@@ -885,6 +885,9 @@ class DeviceConfigController(
         if (now.ready && now.isV2) scope.launch { upload.refresh() }
     }
 
+    /** The Cloud upload card came on the screen or left it. Only while it shows does the app follow page 11. */
+    fun showUpload(shown: Boolean) = upload.show(shown)
+
     fun openUploadForm() = upload.open()
 
     fun chooseUploadPreset(preset: UploadPreset) = upload.choosePreset(preset)

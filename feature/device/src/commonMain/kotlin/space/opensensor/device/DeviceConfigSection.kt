@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -173,6 +174,9 @@ sealed interface DeviceConfigAction {
     /** Reads the upload pages again after a failed read. */
     data object UploadRetryRead : DeviceConfigAction
 
+    /** The Cloud upload card came on the screen or left it ([FollowUpload]). */
+    data class UploadShown(val shown: Boolean) : DeviceConfigAction
+
     /** Opens the upload target form. Nothing is sent until [UploadSave]. */
     data object UploadOpen : DeviceConfigAction
     data class UploadPresetChosen(val preset: UploadPreset) : DeviceConfigAction
@@ -242,6 +246,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.BoardAction -> requestBoardAction(action.action)
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
         DeviceConfigAction.UploadRetryRead -> retryUploadRead()
+        is DeviceConfigAction.UploadShown -> showUpload(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
         is DeviceConfigAction.UploadValue -> editUpload(action.field, action.value)
@@ -318,8 +323,21 @@ fun LazyListScope.deviceSettingsItems(
                 )
             }
             is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
-            DeviceSection.Upload -> item(key = "upload") { CloudUploadCard(state, onAction) }
+            DeviceSection.Upload -> item(key = "upload") {
+                FollowUpload(onAction)
+                CloudUploadCard(state, onAction)
+            }
         }
+    }
+}
+
+/** Keeps the Cloud upload card up to date while it is on the screen. Scrolled away or in the background nothing is read. */
+@Composable
+internal fun FollowUpload(onAction: (DeviceConfigAction) -> Unit) {
+    val latestOnAction by rememberUpdatedState(onAction)
+    LifecycleStartEffect(Unit) {
+        latestOnAction(DeviceConfigAction.UploadShown(true))
+        onStopOrDispose { latestOnAction(DeviceConfigAction.UploadShown(false)) }
     }
 }
 

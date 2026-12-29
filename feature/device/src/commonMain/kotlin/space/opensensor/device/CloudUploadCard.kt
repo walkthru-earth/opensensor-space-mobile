@@ -329,8 +329,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             // The store has these names already. The sensor does not know whether with the same bytes, so the words claim neither.
             st.taken?.takeIf { it > 0 }?.let { taken ->
                 val count = taken.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                Spacer(Modifier.height(8.dp))
-                WarningNote(pluralStringResource(Res.plurals.upload_taken, count, count))
+                InfoNote(pluralStringResource(Res.plurals.upload_taken, count, count))
             }
         }
         SasExpiryNote(upload)

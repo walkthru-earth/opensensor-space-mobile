@@ -12,6 +12,8 @@ package space.opensensor.devices
  * - A Wi-Fi sensor whose thing matches no known sensor is listed on its own. It cannot be opened
  *   until it is connected over Bluetooth once, because the token comes over Bluetooth only.
  * - The archive glance is keyed by thing.
+ * - Only a link that is open or opening is active. A [LinkPhase.FAILED] one is no link, so its sensor stays with the
+ *   nearby or known ones and its row says that the connection failed. A failed sensor in neither list shows nowhere.
  * - A row whose id is in [setup] (lowercase) asks for setup, from the shared ThingSetupWatch.
  */
 object DeviceListMerge {
@@ -24,6 +26,7 @@ object DeviceListMerge {
         setup: Set<String> = emptySet(),
     ): DeviceList {
         val knownById = known.associateBy { it.id }
+        val failed = active.filter { it.phase == LinkPhase.FAILED }.map { it.id.lowercase() }.toSet()
         val wifiThings = wifi.mapNotNull { it.thing }.toSet()
 
         fun wifiName(thing: String?): String? = thing?.let { t -> wifi.firstOrNull { it.thing == t }?.name }
@@ -49,6 +52,7 @@ object DeviceListMerge {
                 archive = k?.thing?.let(archive::get),
                 needsSetup = n.id.lowercase() in setup,
                 wifiName = if (name == null) wifiName(k?.thing) else null,
+                failed = n.id.lowercase() in failed,
             )
         }
         val nearbyIds = nearbyRows.map { it.id }.toSet()
@@ -67,12 +71,13 @@ object DeviceListMerge {
                     archive = k.thing?.let(archive::get),
                     needsSetup = k.id.lowercase() in setup,
                     wifiName = if (k.name == null) wifiName(k.thing) else null,
+                    failed = k.id.lowercase() in failed,
                 )
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()
         val wifiOnly = wifi.filter { it.thing == null || it.thing !in knownThings }.distinctBy { it.name }.sortedBy { it.name }
         return DeviceList(
-            active = active.distinctBy { it.id },
+            active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id },
             nearby = nearbyRows,
             known = knownRows,
             wifiOnly = wifiOnly,
