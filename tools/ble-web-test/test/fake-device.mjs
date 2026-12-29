@@ -37,8 +37,12 @@ const GOOD = {
   errors: {},
   /** Commands that get no answer. */
   silent: [],
-  /** Frames sent before each LIST answer. */
-  strange: [],
+  /** Frames sent before the answer of a command, or before its silence, as { 1: [frame] }. */
+  stray: {},
+  /** The status of READ_END. Any other than 0 comes without a CHUNK, as from a board whose card is away. */
+  readStatus: 0,
+  /** Sends the file to its end, whatever length was asked for. */
+  overrun: false,
 };
 
 export function fakeDevice(options = {}) {
@@ -63,12 +67,12 @@ export function fakeDevice(options = {}) {
     device.dispatchEvent(new Event('gattserverdisconnected'));
   };
   const listing = () => {
-    board.strange.forEach(notify);
     for (const name of board.names) notify([0x10, ...u32(board.listedSize ?? board.file.length), ...utf8(name)]);
     notify([0x11, ...u32(board.names.length), ...u16(0), ...u32(1000), ...u32(10)]);
   };
   const reading = (offset, length) => {
-    const end = Math.min(offset + length, board.file.length);
+    if (board.readStatus !== 0) return notify([0x22, ...u16(handle), ...u32(offset), board.readStatus]);
+    const end = board.overrun ? board.file.length : Math.min(offset + length, board.file.length);
     let next = offset;
     while (next < end) {
       const slice = board.file.subarray(next, Math.min(end, next + board.payloadMax - 7));
@@ -81,6 +85,7 @@ export function fakeDevice(options = {}) {
   const answer = (request) => {
     const op = request[0];
     const view = new DataView(request.buffer, request.byteOffset, request.byteLength);
+    board.stray[op]?.forEach(notify);
     if (board.silent.includes(op)) return;
     if (board.errors[op]) return notify([0x7f, op, board.errors[op][0], ...utf8(board.errors[op][1])]);
     if (op === 1) listing();

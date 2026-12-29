@@ -110,6 +110,45 @@ test('an error, a silent board and an old board are said', async () => {
   assert.equal(empty.failed, 'list');
 });
 
+test('a bad status in READ_END ends the read', async () => {
+  const { failed, why, sent } = await check({ readStatus: 4 });
+  assert.deepEqual([failed, why], ['read', 'the board stopped the read with error 4, open failed']);
+  assert.deepEqual(sent, [Op.LIST, Op.OPEN, Op.READ]);
+});
+
+test('a frame of another file handle is passed over', async () => {
+  // The fake board opens the file with handle 1, so these belong to a file that this page did not open.
+  const chunk = await check({ stray: { [Op.READ]: [[0x21, 9, 0, 0, 0, 0, 0, ...utf8('OTHER')]] } });
+  assert.equal(chunk.passed, true, chunk.why);
+  const end = await check({ stray: { [Op.READ]: [[0x22, 9, 0, 0, 0, 0, 0, 4]] } });
+  assert.equal(end.passed, true, end.why);
+  const closed = await check({ stray: { [Op.CLOSE]: [[0x23, 9, 0]] }, silent: [Op.CLOSE] });
+  assert.deepEqual([closed.failed, closed.why], ['read', 'no answer for 0.2 s']);
+});
+
+test('the largest file is read and nothing larger', async () => {
+  const largest = await check({ file: parquet(MAX_FILE), info: { max_read: MAX_FILE } });
+  assert.equal(largest.passed, true, largest.why);
+  const listed = await check({ listedSize: MAX_FILE + 1 });
+  assert.equal(listed.failed, 'list');
+  assert.match(listed.why, /no Parquet file that can be read/);
+  assert.deepEqual(listed.sent, [Op.LIST]);
+  // A board that says 9000 bytes and then does not stop.
+  const endless = await check({ file: parquet(MAX_FILE + 1), listedSize: 9000, openedSize: 9000, overrun: true });
+  assert.deepEqual([endless.failed, endless.why], ['read', 'the board sends more than a file can hold']);
+});
+
+test('the content policy is in force and as strict as it was', () => {
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<!--[^]*?-->/g, '');
+  const policies = [...page.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)];
+  assert.equal(policies.length, 1);
+  assert.deepEqual(policies[0][1].split(';').map((it) => it.trim()), [
+    "default-src 'none'", "script-src 'self'", "style-src 'self'", 'img-src data:', "base-uri 'none'", "form-action 'none'",
+  ]);
+  // A policy in the page holds only for what comes after it.
+  assert.ok(policies[0].index < page.search(/<(link|script|style|body)\b/));
+});
+
 test('only the four reading commands can leave the page', () => {
   assert.deepEqual(Op, { LIST: 1, OPEN: 2, READ: 3, CLOSE: 4 });
   assert.ok(Object.isFrozen(Op));
@@ -138,7 +177,7 @@ test('a token, a network name and an unknown word are never said', async () => {
   const { passed, said, info } = await check({
     info: { ssid: SECRETS.network, pin: SECRETS.pin, token: SECRETS.token, fw: 'v1' },
     // TOKEN, CONFIG with a network name, and an ERROR of a command that this page did not send.
-    strange: [[0x46, 1, 0, ...utf8(SECRETS.token)], [0x40, 0, ...utf8(SECRETS.network)], [0x7f, 9, 12, ...utf8(SECRETS.pin)]],
+    stray: { [Op.LIST]: [[0x46, 1, 0, ...utf8(SECRETS.token)], [0x40, 0, ...utf8(SECRETS.network)], [0x7f, 9, 12, ...utf8(SECRETS.pin)]] },
   });
   assert.equal(passed, true);
   const refused = await check({ errors: { [Op.LIST]: [7, SECRETS.network] } });

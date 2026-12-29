@@ -7,6 +7,18 @@ board by its six digit PIN, read the board info and read one file. It is no part
 
 ## Before you start
 
+**This test can push out phones that are paired with the board now, also the phone of the owner.** A board keeps three pairings. Each
+new computer or phone takes one place, and when all three are taken the board removes the oldest pairing. Runs on macOS, Windows and
+Android are three new pairings, so together they can push out all three older ones.
+
+- Begin with one computer only. Go on to the next system only when the owner of the board is fine with that.
+- The way back for a phone that was pushed out has two steps. First forget the sensor in the Bluetooth settings of the phone, then pair
+  it again in the app with the six digits. The phone still holds the old pairing, so do not skip the first step. The files that the
+  phone already has stay.
+- Forgetting the board on the computer does not free its place on the board.
+
+Then prepare the test.
+
 - Take a computer with Chrome or Edge on macOS or Windows, or an Android phone with Chrome. Safari and Firefox have no Web Bluetooth.
   Chrome on Linux needs `chrome://flags/#enable-experimental-web-platform-features`.
 - Know the six digits. A board with a screen shows new ones for each try. A board without a screen has its own fixed PIN, which its
@@ -45,8 +57,9 @@ adb reverse tcp:8469 tcp:8469
 7. Copy the result after each run into issue 469, with the answer of step 4 and the name of the system. The result has the
    version of the browser and no id of the board. The ids are under Board info, which you do not need to copy.
 
-Do it once on macOS, once on Windows and once on Android, since each system pairs in its own way. For a refused pairing, forget the
-board, start again and type wrong digits or close the window.
+Do it on one computer first and add that result to the issue. macOS, Windows and Android each pair in their own way, so the issue needs
+a run on each in the end, but each one takes a place on the board, see [Before you start](#before-you-start). For a refused pairing,
+forget the board, start again and type wrong digits or close the window.
 
 ## What each result means for issue 469
 
@@ -77,12 +90,14 @@ A web page cannot see or choose the MTU. The largest notification in the result 
 It sends four commands, `LIST`, `OPEN`, `READ` and `CLOSE`, and reads the board info. `allowed` in `protocol.mjs` stops every other
 command before it is sent, and a test tries all other numbers. It changes no setting, no clock and no file. Three things stay on the board.
 
-- The pairing itself. A board keeps three and forgets the oldest, so a phone that was paired long ago may have to pair again.
+- The pairing itself, one of three places. It can push out a phone that is paired now, and it stays when the computer forgets the board.
+  [Before you start](#before-you-start) has the way back.
 - A full listing clears the hint for new files that the board sends to phones nearby. A phone then finds the files with its next regular sync.
 - The end of the connection in the board's own log.
 
 The page contacts no server, stores nothing and has no analytics. Its own rule in `index.html` lets the browser load only the files of
-this folder. It never shows a token, a PIN or a network name, and of a frame that it did not ask for it keeps only the number.
+this folder, and a test compares that rule word by word. It never shows a token, a PIN or a network name, and of a frame that it did
+not ask for it keeps only the number.
 
 ## Tests
 
@@ -95,6 +110,6 @@ node --test tools/ble-web-test/test/*.test.mjs   # the same with a Node of your 
 
 | File | Tests |
 | --- | --- |
-| `test/check.test.mjs` | The steps against the fake board, the allow list, the secrets and the bytes of the contract |
+| `test/check.test.mjs` | The steps against the fake board, the allow list, the content policy, the secrets and the bytes of the contract |
 | `test/page.test.mjs` | The page in headless Chrome, without Bluetooth and with the fake board |
 | `test/site.test.mjs` | That `web_site.py` leaves this folder out and that `check_web_bundle.py` refuses its files |
