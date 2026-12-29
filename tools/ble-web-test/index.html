@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page can load its own scripts and style and nothing else, and it can contact no server. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex">
+  <title>Bluetooth pairing test</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="bench.css">
+  <script type="module" src="bench.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Bluetooth pairing test</h1>
+    <p>A bench tool for issue 469. It only reads. It sends nothing to a server and changes no setting of the board.</p>
+    <p id="support" role="status">The test did not start. Open this page through localhost, as its README says.</p>
+    <p>When the computer or the browser asks for the six digits, type them there. This page never asks for them.</p>
+    <p><strong>Pairing takes one of three places on the board and can push out a phone that is paired now.</strong> Read "Before you start" in the README first.</p>
+    <p class="buttons">
+      <button id="start" type="button" disabled>Choose a board and test</button>
+      <button id="again" type="button" disabled>Connect again without choosing</button>
+    </p>
+    <h2>Steps</h2>
+    <ol id="steps" aria-live="polite"></ol>
+    <h2>Board info</h2>
+    <p>These ids belong to your board. They are not part of the result below.</p>
+    <dl id="info"></dl>
+    <h2>Result to copy into the issue</h2>
+    <pre id="result" tabindex="0">No test yet.</pre>
+  </main>
+</body>
+</html>
