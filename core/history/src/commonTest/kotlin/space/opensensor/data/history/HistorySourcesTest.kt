@@ -234,6 +234,26 @@ class HistorySourcesTest {
         assertTrue(empty.isEmpty)
     }
 
+    /** An older app derived the day, and this one cannot read the file. Week, Month and Year read the averages. */
+    @Test
+    fun aDayWithAveragesAndNoReadableRowSaysSo() = runTest {
+        val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+        val (store, index) = archive(name)
+        val derivedBefore = MemoryTiers(store, index, templates = CoreS3Files)
+        val now = Index()
+        now.put(index.get(record(name).key)!!.copy(indexError = ArchiveRecord.OTHER_FORMAT))
+        val reader = HistorySeriesReader(store, now, derivedBefore, templates = CoreS3Files)
+        suspend fun day(endS: Long) = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, endS)).first()
+
+        val day = day(dayStart + 86_400)
+        assertTrue(day.isEmpty)
+        assertTrue(day.averagesOnly)
+        assertFalse(day(dayStart).averagesOnly)
+        assertFalse(reader.observe(thing, AirMetrics.PM25, HistoryRange.WEEK, window(HistoryRange.WEEK, dayStart + 86_400)).first().isEmpty)
+        val read = HistorySeriesReader(store, index, derivedBefore, templates = CoreS3Files).observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
+        assertFalse(read.averagesOnly)
+    }
+
     @Test
     fun corrected_pm25_is_read_row_by_row_and_falls_back_to_nothing_without_rh() = runTest {
         // #92. The Day view and the tiers both correct each row, then average.

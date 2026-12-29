@@ -73,6 +73,7 @@
     </plurals>
     <string name="history_low_coverage">أقل من نصف هذه الفترة فيها قراءات.</string>
     <string name="history_no_readings">لا توجد قراءات بوقت في هذه الفترة.</string>
+    <string name="history_averages_only">لا يستطيع هذا التطبيق عرض القراءات المفردة لهذا اليوم. تظهر متوسطاته في الأسبوع والشهر والسنة.</string>
     <string name="history_latest">أحدث القراءات من %1$s.</string>
     <string name="history_tap_day">اضغط على يوم لفتحه.</string>
     <string name="history_week_of">أسبوع %1$s</string>

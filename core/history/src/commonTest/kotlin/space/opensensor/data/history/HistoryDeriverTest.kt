@@ -1508,9 +1508,106 @@ class HistoryDeriverTest {
     fun aFailedRecordThatIsOfAnotherFormatSaysSo() = runTest {
         withRig(Rig()) {
             val old = put("old.parquet", board, bytes = ofVersion("0.1.0"))
-            index.put(old.copy(indexError = "file missing from archive"))
+            index.put(old.copy(indexError = ArchiveRecord.FILE_MISSING))
             repair.backfillAll()
             assertTrue(index.rows.value.single().isOtherFormat)
         }
     }
+
+    /** The averages are all that is left of such a recording, so they stay when its file is lost too. */
+    @Test
+    fun theDayOfAnOldRecordingStaysWhenItsFileIsLost() = runTest {
+        withRig(Rig()) {
+            val before = put(data0930, board, bytes = ofVersion("0.2.0"))
+            deriver.deriveStale()
+            val averages = days.buckets.toList()
+            assertTrue(averages.isNotEmpty())
+            store.files[before.key] = ofVersion("0.1.0")
+            index.put(before.copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            assertTrue(index.rows.value.single().isOtherFormat)
+
+            store.files.clear()
+            assertEquals(1, sweep().dropped)
+            assertTrue(index.rows.value.isEmpty())
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+            assertEquals(setOf(data0930), days.rows.single().waitsFor)
+        }
+    }
+
+    /** The app can never read what came back, so the day goes on like one whose recording the sensor lost. */
+    @Test
+    fun aDayDoesNotWaitForARecordingThatCameBackInAnOldFormat() = runTest {
+        for (pass in listOf("pass", "export")) {
+            withRig(Rig()) {
+                val averages = lostOne()
+                assertTrue(put(data0930, board, 4, syncedAt = Long.MAX_VALUE, bytes = ofVersion("0.1.0")).isOtherFormat)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+                assertEquals(pass, 0, deriver.ensureDailyFiles())
+                assertEquals("$pass, nothing newer can be read, so the last copy stays", averages, days.buckets)
+
+                put("thing=$thing/year=2026/month=09/day=17/data_1100.parquet", board, 3, syncedAt = Long.MAX_VALUE)
+                // The sensor still names the old recording.
+                deriver.releaseUnlisted(thing, names())
+                assertEquals(pass, 1, if (pass == "pass") deriver.deriveStale().daysRebuilt else deriver.ensureDailyFiles())
+                assertEquals(pass, 2, days.rows.single().sourceFiles)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun theOnlyRecordingOfADayBackInAnOldFormatLeavesItsAverages() = runTest {
+        withRig(Rig()) {
+            put(data0930, board)
+            deriver.deriveStale()
+            val averages = days.buckets.toList()
+            store.files.clear()
+            assertEquals(1, sweep().dropped)
+            put(data0930, board, 4, syncedAt = Long.MAX_VALUE, bytes = ofVersion("0.1.0"))
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+        }
+    }
+
+    /** An update reopens every record, and the start sweep, which marks the days of a lost file, can fail before the index pass. */
+    @Test
+    fun aLostFileTheSweepDidNotSeeKeepsItsDay() = runTest {
+        for (pass in listOf("pass", "export")) {
+            for (alone in listOf(true, false)) {
+                withRig(Rig()) {
+                    val case = "$pass, alone $alone"
+                    val gone = put(data0930, board, 1)
+                    if (!alone) put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+                    assertEquals(case, 1, deriver.deriveStale().daysRebuilt)
+                    val averages = days.buckets.toList()
+                    val bytes = store.files.remove(gone.key)!!
+                    index.rows.value.forEach { index.put(it.copy(indexedAtEpochMs = null)) }
+                    repair.backfillAll()
+                    assertTrue(case, index.get(gone.key)!!.isFileMissing)
+
+                    suspend fun assertKept() {
+                        if (pass == "pass") deriver.deriveStale() else deriver.ensureDailyFiles()
+                        assertEquals(case, averages, days.buckets)
+                        assertEquals(case, if (alone) 1 else 2, days.rows.single().sourceFiles)
+                    }
+                    assertKept()
+                    // The next start sweeps, and the day waits for the file.
+                    assertEquals(case, 1, sweep().dropped)
+                    assertKept()
+                    assertEquals(case, setOf(data0930), days.rows.single().waitsFor)
+
+                    store.files[gone.key] = bytes
+                    index.put(gone)
+                    assertEquals(case, 1, deriver.deriveStale().daysRebuilt)
+                    assertEquals(case, deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                }
+            }
+        }
+    }
+
+    private val data0930 = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
 }

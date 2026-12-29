@@ -101,6 +101,7 @@ import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
 import space.opensensor.history.resources.history_average
+import space.opensensor.history.resources.history_averages_only
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
 import space.opensensor.history.resources.history_current
@@ -645,11 +646,12 @@ private fun Modifier.figureSemantics(label: String, value: String, state: String
 }
 
 @Composable
-private fun EmptySpan(state: HistoryUiState) {
+internal fun EmptySpan(state: HistoryUiState) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Res.string.history_no_readings), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val said = if (state.series?.averagesOnly == true) Res.string.history_averages_only else Res.string.history_no_readings
+            Text(stringResource(said), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val lastDay = state.days.lastDayS
             if (lastDay != null && localDateOf(lastDay, state.zone) < localDateOf(state.window.fromS, state.zone)) {
                 Spacer(Modifier.height(4.dp))

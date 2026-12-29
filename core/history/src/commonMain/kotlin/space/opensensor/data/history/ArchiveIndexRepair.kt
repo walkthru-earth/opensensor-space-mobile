@@ -144,7 +144,7 @@ class ArchiveIndexRepair(
                 val updated = if (store.exists(record.key)) {
                     indexed(record, { store.reader(record.key) })
                 } else {
-                    record.copy(indexedAtEpochMs = nowEpochMs(), indexError = "file missing from archive")
+                    record.copy(indexedAtEpochMs = nowEpochMs(), indexError = ArchiveRecord.FILE_MISSING)
                 }
                 // A failed retry of an already failed record changes nothing. Skip the write so the loop ends.
                 // One of another format is written, so it is not listed again.

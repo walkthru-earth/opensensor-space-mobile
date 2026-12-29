@@ -96,7 +96,7 @@ sealed interface FileMetricsState {
         val columns: List<ColumnSummary>,
         val metadata: Map<String, String>,
         val decodeMillis: Long,
-        /** Its footer names a version this app does not read, so it is not in History. */
+        /** Its footer names a version this app does not read, so History shows at most averages an older app made from it. */
         val otherFormat: Boolean = false,
     ) : FileMetricsState
 }

@@ -53,6 +53,7 @@
     </plurals>
     <string name="history_low_coverage">Less than half of this window has readings.</string>
     <string name="history_no_readings">No timed readings in this window.</string>
+    <string name="history_averages_only">This app cannot show the single readings of this day. Week, Month and Year show its averages.</string>
     <string name="history_latest">Latest readings are from %1$s.</string>
     <string name="history_tap_day">Tap a day to open it.</string>
     <string name="history_week_of">week of %1$s</string>

@@ -146,13 +146,21 @@ The app reads one footer version and has no code for an older one. A file whose 
 `ArchiveRecord.OTHER_FORMAT` as `indexError`, so it is in no chart, no day and no average, and `unindexed` never lists it again.
 It does not stop the other files of its sensor. Nothing is removed by itself.
 
-- **Files** lists it and opens it. The rows and columns are there, with a note that its readings are not in History.
+- **Files** lists it and opens it. The rows and columns are there, with a note that History shows at
+  most averages an older app made from it.
 - **History** counts such files in the archive card, apart from those that could not be indexed.
 - **A day an older app derived from it** keeps its hours and averages while no readable file touches that day
-  (`ThingDays.held`). A day with a readable file is built from the readable files alone.
+  (`ThingDays.held`), also when the file itself is lost later (`HistoryDeriver.keepDaysOf`). A day with a readable
+  file is built from the readable files alone.
+- **The Day chart** of such a day has no points, since it reads the rows of the files. Week, Month and Year read the
+  averages. `HistorySeries.averagesOnly` tells the two apart, so the chart says where the averages are and not that there
+  are no readings.
+- **A day that waits for a missing recording** stops waiting when it comes back in another format, as when the sensor
+  lost it. It keeps its averages until a newer readable file of that day arrives, and is then built from the readable files.
 - **Sync** compares size and CRC-32 only, so each file is copied once and not again at the next sync.
 - **Import** refuses one of an older version with `OLD_NAME` and takes the others. One of a newer version is stored.
 - **`PublishGate`** has no footer for it, so it clears nothing (`NoThingId`).
+- **Sharing** it from Files asks about a possible track, also for a fixed sensor, since the app cannot read which one it is.
 
 A file without a version of three numbers in its footer has no footer, as described below. When the app moves to another
 footer version, a database step must reopen the indexed rows and those with `OTHER_FORMAT` that it can read then.
@@ -522,7 +530,8 @@ stops resolving) and drops days with no sources. `HistoryStartup` derives a thin
 templates, so a reader never takes a day file built under another template. A day with no
 source is kept while a row of that thing awaits its index and may place itself there
 (`ThingDays.held`). A waiting row that kept a span holds the days of that span, one without a span
-holds every day of its thing, and a row with an index error holds nothing. `HistoryDeriver`
+holds every day of its thing. A row with an index error holds nothing, except one of another format
+(`ArchiveRecord.isOtherFormat`) or without its file (`isFileMissing`), which holds the days of its span. `HistoryDeriver`
 uses this rule, so a derive pass that runs before the back-fill never deletes a day the back-fill is
 about to fill again. `ThingDays.kept` is the one rule for what History shows on those days, so both
 phones agree. A day that lost every source while a record holds it keeps what was derived for it,
@@ -532,7 +541,8 @@ line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)`
 A recording that is missing on the phone is not a removed one. After a phone transfer that brought the
 database without the files, the averages can be the last copy. So `HistoryDeriver.keepDaysOf` marks the days
 of each row the janitor drops, in `derived_day.sourceSignature`, with the names they wait for. A pass that is
-about to build a day whose recording is missing marks it too. The derive pass and the daily export leave a
+about to build a day whose recording is missing marks it too, also when the index pass was the first to find it
+missing (`ArchiveRecord.FILE_MISSING`), as after an update whose start sweep failed. The derive pass and the daily export leave a
 waiting day as it is, also when another recording of that day arrives or goes. Once every named recording is back
 and indexed, the day is built again from all its files.
 

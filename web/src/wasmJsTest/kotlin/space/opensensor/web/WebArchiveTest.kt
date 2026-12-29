@@ -126,6 +126,23 @@ class WebArchiveTest {
         assertEquals(listOf(1, 1, 1), soon { second.index.here().first() }.sensors.map { it.recordings })
     }
 
+    /** A recording of before stac-opensensor v0.2.0 beside one of today. */
+    @Test
+    fun anOldRecordingIsRefusedAndTheOneBesideItIsAdded() = runTest(timeout = 90.seconds) {
+        fresh()
+        val first = page()
+        first.open()
+        val old = BrowserFile(oldVersionOf("/fixtures/golden/m5stack-cores3/data_1300.parquet", "data_1300.parquet").await<JsAny>())
+        val current = chosen("elecrow-crowpanel-epaper-42/data_0900.parquet")
+        val result = soon { first.import(listOf(old, current)) }
+        assertEquals(listOf("data_1300.parquet" to NotAddedReason.OLD_NAME), result.notAdded.map { it.source to it.reason })
+        val added = result.added.single()
+        first.showInHistory(result)
+        assertEquals(added.thing, soon { first.history.state.first { it.series != null && it.days.firstDayS != null } }.thing)
+        val here = soon { first.index.here().first() }
+        assertEquals(listOf(added.thing to 1), here.sensors.map { it.thing to it.recordings })
+    }
+
     /** The tab ended after the file was stored and before its record. */
     @Test
     fun theStartRecordsAFileThatHasNoRecord() = runTest(timeout = 90.seconds) {
@@ -682,6 +699,18 @@ private fun let(held: JsAny): Promise<JsAny?> = js("Promise.all(held.map((writer
 
 private fun fileOf(address: String, name: String): Promise<JsAny> =
     js("fetch(address).then((answer) => { if (!answer.ok) throw new Error('no fixture ' + address); return answer.blob(); }).then((blob) => new File([blob], name))")
+
+/** The file at [address] with the footer version of before in place of its own, which has the same length. */
+private fun oldVersionOf(address: String, name: String): Promise<JsAny> = js(
+    """fetch(address).then((answer) => answer.arrayBuffer()).then((bytes) => {
+        const text = new TextDecoder("latin1").decode(bytes);
+        const current = '"version":"0.2.0"';
+        const at = text.indexOf(current);
+        if (at < 0 || text.indexOf(current, at + 1) >= 0) throw new Error("not one footer version in " + address);
+        new Uint8Array(bytes).set(new TextEncoder().encode('"version":"0.1.0"'), at);
+        return new File([bytes], name);
+    })""",
+)
 
 private fun brokenFile(): JsAny = js("({ name: 'x', size: 4, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) }) })")
 

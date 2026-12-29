@@ -737,4 +737,16 @@ class ArchiveImporterTest {
         assertEquals(listOf("data_1300.parquet" to NotAddedReason.OLD_NAME), reasons(single))
         assertEquals(1, side.records().size)
     }
+
+    /** Only an older version is old. A newer or an unknown one is stored, for an app that reads it. */
+    @Test
+    fun aRecordingOfANewerOrUnknownFooterVersionIsNeverCalledOld() = runTest {
+        for (version in listOf("0.3.0", "0.20.0", "1.0.0", "0.2", "next")) {
+            val side = Side(this)
+            // Not by the helper, which wants every added file in History.
+            val result = side.importer.import(listOf(Chosen("data_1300.parquet", ofVersion(version))))
+            assertEquals(emptyList(), reasons(result), version)
+            assertEquals(listOf(key(THING, day, "data_1300.parquet")), result.added, version)
+        }
+    }
 }

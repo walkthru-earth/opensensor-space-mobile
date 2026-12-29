@@ -71,6 +71,12 @@ data class ArchiveRecord(
      */
     val isOtherFormat: Boolean get() = indexError == OTHER_FORMAT
 
+    /**
+     * The index pass found no file for this record ([FILE_MISSING]). The recording is missing and not refused, so what
+     * was derived from it may be the last copy.
+     */
+    val isFileMissing: Boolean get() = indexError == FILE_MISSING
+
     /** Never indexed, or its last try failed in a way a new try can mend, what [ArchiveIndex.unindexed] lists. */
     val needsIndex: Boolean get() = !isIndexed && !isOtherFormat
 
@@ -124,6 +130,9 @@ data class ArchiveRecord(
 
         /** The [indexError] of a file whose footer version this app does not read. It is stored, so it never changes. */
         const val OTHER_FORMAT: String = "footer version not read by this app"
+
+        /** The [indexError] of a record whose file was gone when the index pass came to it. It is stored, so it never changes. */
+        const val FILE_MISSING: String = "file missing from archive"
 
         /** A footer that resolves by its own [desc] to a template of [dict], as [mayResolveAnew] reads it. */
         fun pin(desc: String, dict: String): String = "$desc:$dict"
