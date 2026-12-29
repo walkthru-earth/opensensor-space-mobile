@@ -139,14 +139,18 @@ test('the largest file is read and nothing larger', async () => {
 });
 
 test('the content policy is in force and as strict as it was', () => {
-  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/<!--[^]*?-->/g, '');
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const policies = [...page.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/g)];
   assert.equal(policies.length, 1);
   assert.deepEqual(policies[0][1].split(';').map((it) => it.trim()), [
     "default-src 'none'", "script-src 'self'", "style-src 'self'", 'img-src data:', "base-uri 'none'", "form-action 'none'",
   ]);
-  // A policy in the page holds only for what comes after it.
-  assert.ok(policies[0].index < page.search(/<(link|script|style|body)\b/));
+  // In a comment, outside the head or after a script the policy does nothing, so the lines before it are fixed.
+  assert.deepEqual(page.slice(0, policies[0].index).split('\n').map((it) => it.trim()), [
+    '<!doctype html>', '<html lang="en">', '<head>', '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<!-- The page can load its own scripts and style and nothing else, and it can contact no server. -->', '',
+  ]);
 });
 
 test('only the four reading commands can leave the page', () => {
