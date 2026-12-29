@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.compose.resources.getString
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.storage.DatabaseGate
 import space.opensensor.storage.DatabaseProblem
@@ -48,11 +49,11 @@ class DatabaseProblemTest {
     @Test
     fun eachProblemSaysWhatToDoUnderAHeading() = renderTests {
         for ((problem, title) in listOf(
-            DatabaseProblem.STORAGE_FULL to "This phone is full",
+            DatabaseProblem.STORAGE_FULL to getString(databaseCopy.fullTitle),
             DatabaseProblem.NEWER_VERSION to "Update the app",
             DatabaseProblem.STORAGE_REFUSED to "This browser keeps no data",
             DatabaseProblem.NOT_LOADED to "The app did not load fully",
-            DatabaseProblem.OTHER to "Your saved sensors did not open",
+            DatabaseProblem.OTHER to getString(databaseCopy.otherTitle),
         )) {
             render {
                 show(problem)
@@ -87,7 +88,7 @@ class DatabaseProblemTest {
         onNodeWithText("My devices").performClick()
         awaitContent()
         onNodeWithText("the sensors").assertDoesNotExist()
-        onNodeWithText("Your saved sensors did not open").assertExists()
+        onNodeWithText(getString(databaseCopy.otherTitle)).assertExists()
         broken = false
         onNodeWithText("Try again").performScrollTo().performClick()
         awaitContent()
@@ -104,7 +105,7 @@ class DatabaseProblemTest {
         onNodeWithText("the map").assertDoesNotExist()
         onNodeWithText("My devices").performClick()
         awaitContent()
-        onNodeWithText("Your saved sensors did not open").assertExists()
+        onNodeWithText(getString(databaseCopy.otherTitle)).assertExists()
         onNodeWithText("Settings").performClick()
         awaitContent()
         onNodeWithText("the settings").assertExists()

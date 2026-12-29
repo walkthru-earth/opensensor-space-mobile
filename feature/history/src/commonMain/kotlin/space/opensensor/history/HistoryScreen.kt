@@ -32,9 +32,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -42,8 +48,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
@@ -78,6 +87,7 @@ import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnParts
 import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
@@ -153,6 +163,7 @@ import space.opensensor.strings.resources.history_of
 import space.opensensor.strings.resources.sensor_unnamed
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
+import kotlin.math.roundToInt
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -283,31 +294,63 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
  * Chips of different sensors ([HistoryUiState.boards]) name the sensor instead ([thingLabel]). A chip is
  * never wider than the row, so the end of a long name, which can be all that tells two apart, stays in view.
+ *
+ * The row scrolls to the selected chip when it is first shown, and again when another one is selected or the names change its
+ * width. It moves nothing but itself, and not again when the list around it brings it back on the screen.
  */
 @Composable
 internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) = BoxWithConstraints {
     val rowWidth = maxWidth
+    val scroll = rememberScrollState()
+    // Where the selected chip starts and ends, counted from the start of the row in either reading direction.
+    var chosen by remember { mutableStateOf(0..0) }
+    val shows = listOf(state.thing, state.things, state.boards, state.sensorNames).hashCode()
+    var shown by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(shows) {
+        if (shown == shows) return@LaunchedEffect
+        // The chips have no place before their first frame.
+        withFrameNanos {}
+        val target = scrollToShow(chosen, scroll.value, scroll.viewportSize)
+        if (shown == null) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+        shown = shows
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column {
         Text(stringResource(Res.string.history_from), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.things.forEach { thing ->
                 val current = thing == state.things.last()
                 val earlier = stringResource(Res.string.history_earlier)
                 val generation = if (current) stringResource(Res.string.history_current) else earlier
                 val label = thingLabel(thing, state, stringResource(SharedRes.string.sensor_unnamed), earlier, generation, withId = level.developer)
                 val chipDescription = if (level.developer) stringResource(Res.string.history_thing_chip, label, thing) else null
+                val spoken = if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
-                    label = { FitText(label) },
+                    // A screen reader gets the plain name, and the text keeps its layout.
+                    label = { FitText(drawnParts(label), Modifier.semantics { text = AnnotatedString(label) }) },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
                     modifier = Modifier.widthIn(max = rowWidth)
-                        .then(if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier),
+                        .then(if (state.thing == thing) spoken.onPlaced { chip -> chosen = chip.spanInRow(rtl) } else spoken),
                 )
             }
         }
     }
+}
+
+private fun LayoutCoordinates.spanInRow(rtl: Boolean): IntRange {
+    val left = positionInParent().x.roundToInt()
+    val start = if (rtl) (parentLayoutCoordinates?.size?.width ?: 0) - left - size.width else left
+    return start..start + size.width
+}
+
+/** The scroll that shows [chip], with the least movement from [now]. One wider than the [viewport] shows its start. */
+internal fun scrollToShow(chip: IntRange, now: Int, viewport: Int): Int = when {
+    chip.first < now || chip.last - chip.first > viewport -> chip.first
+    chip.last > now + viewport -> chip.last - viewport
+    else -> now
 }
 
 @Composable

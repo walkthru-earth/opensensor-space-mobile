@@ -38,6 +38,9 @@ object DayLimits {
     /** What a decoded column costs besides its values, so files of one row and many columns count too. */
     private const val COLUMN_BYTES = 200L
 
+    /** The widest number with its bit of validity as a byte. */
+    private const val WIDEST = 9L
+
     /** The writer holds a page as values, as bytes, joined and compressed. */
     private const val PAGE_COPIES = 4L
 
@@ -49,6 +52,14 @@ object DayLimits {
 
     /** A count of [rows] a footer states, capped so that no number of files can overflow the sum. */
     internal fun counted(rows: Long): Long = rows.coerceIn(0, MAX_ROWS + 1)
+
+    /**
+     * Whether a day of [files] stays below the limits even with all its [rows] in one hour, told without reading
+     * it. Half of the hour is left for text, whose size nobody knows here. A day this gets wrong is tried again
+     * at each pass, never built.
+     */
+    internal fun clearlySmall(rows: Long, columns: Int, files: Int): Boolean =
+        columns <= MAX_COLUMNS / 2 && rows <= MAX_ROWS / 2 && columns * (rows * WIDEST + files * COLUMN_BYTES) + rows * WIDEST * PAGE_COPIES <= MAX_HOUR_BYTES / 2
 
     internal fun checkRows(rows: Long) {
         if (rows > MAX_ROWS) throw DayTooLargeException("$rows rows")

@@ -287,7 +287,7 @@ WorkManager keeps its own database with Room 2. `:app` holds that Room at `andro
 since WorkManager alone asks for an older one than the published builds ran.
 
 In a browser `WebDatabase` opens the same schema, version and migrations, at `opensensor.db` in the folder
-`opensensor-db/` of the browser's private storage (OPFS). No screen of the web app uses it yet. SQLite is
+`opensensor-db/` of the browser's private storage (OPFS). My files opens it ([web.md](web.md#my-files)). SQLite is
 the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker.mjs`), in the mode
 `opfs-sahpool`, which needs no COOP and COEP headers. `WebSqliteDriver` talks to it. The driver of androidx.sqlite
 is not used, because it sends a `Long` as a JavaScript number and so rounds the times in nanoseconds of

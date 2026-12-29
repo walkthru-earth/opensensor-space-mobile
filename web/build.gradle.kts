@@ -1,5 +1,6 @@
-// The web app (docs/web.md). Discover and Settings of the phone apps in a browser, built from the same
-// shared modules. It has no My devices, so it links no sensor, sync, archive or database module.
+// The web app (docs/web.md). Discover, History, Files and Settings of the phone apps in a browser, built from the
+// same shared modules. It connects no sensor.
+import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
 
@@ -12,11 +13,19 @@ kotlin {
     sourceSets {
         wasmJsMain.dependencies {
             implementation(project(":feature:discover"))
+            implementation(project(":feature:files"))
+            implementation(project(":feature:history"))
             implementation(project(":feature:settings"))
             implementation(project(":feature:shell"))
             implementation(project(":ui:designsystem"))
             implementation(project(":ui:map"))
             implementation(project(":ui:strings"))
+            // The recordings a person adds (WebArchive.kt).
+            implementation(project(":core:archive"))
+            implementation(project(":core:database"))
+            implementation(project(":core:history"))
+            implementation(project(":core:imports"))
+            implementation(project(":core:sync"))
             implementation(project(":core:model"))
             implementation(project(":core:net"))
             implementation(project(":core:publicfeed"))
@@ -35,8 +44,18 @@ tasks.withType<KotlinWebpack>().configureEach {
     inputs.dir(layout.projectDirectory.dir("webpack")).withPropertyName("webpackLoaders").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// start.js is tested as the page loads it.
-webTestFixtures(layout.projectDirectory.dir("src/wasmJsMain/resources"))
+// start.js is tested as the page loads it, the file worker as the archive starts it, and the import with what real boards wrote.
+val testFiles = tasks.register<Sync>("webTestFiles") {
+    from(layout.projectDirectory.dir("src/wasmJsMain/resources"))
+    from(rootProject.layout.projectDirectory.file("core/storage/worker/opfs-worker.js"))
+    from(rootProject.layout.projectDirectory.dir("core/stac/src/commonTest/fixtures/stac-opensensor/spec/fixtures/golden")) { into("golden") }
+    into(layout.buildDirectory.dir("webTestFiles"))
+}
+webTestFixtures(layout.buildDirectory.dir("webTestFiles").get())
+tasks.withType<KotlinJsTest>().configureEach { dependsOn(testFiles) }
+
+// Webpack packed it, so the site needs no copy.
+tasks.named<Sync>("wasmJsBrowserDistribution") { exclude("sqlite-worker.mjs") }
 
 // The version under Settings, About, and in the folder name of the build. Without one the build is a local one.
 val givenVersion: Provider<String> = webVersionName()
@@ -46,6 +65,8 @@ tasks.named<ProcessResources>("wasmJsProcessResources") {
     inputs.property("webVersion", version)
     // The file worker of OpfsFiles.kt, as it is. It needs an address of its own, in the folder of the build.
     from(rootProject.layout.projectDirectory.file("core/storage/worker/opfs-worker.js"))
+    // Kotlin does not copy the resources of a library, and webpack packs this one with SQLite.
+    from(rootProject.layout.projectDirectory.file("core/database/src/wasmJsMain/resources/sqlite-worker.mjs"))
     filesMatching("index.html") { filter { it.replace("@VERSION@", version.get()) } }
 }
 

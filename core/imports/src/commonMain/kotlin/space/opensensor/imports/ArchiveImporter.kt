@@ -232,6 +232,9 @@ class ArchiveImporter(
     private class Fates(val files: List<Found>, val pauses: Pauses, private val onSettled: (Int) -> Unit) {
         private val fates = HashMap<Found, Fate>()
 
+        /** The names with a record and no file, as the last comparison saw them. */
+        var gone: Set<String> = emptySet()
+
         /** [reason] is null for a file that is in the archive now, [added] by this import or not. */
         private class Fate(val reason: NotAddedReason?, val added: Boolean)
 
@@ -348,6 +351,7 @@ class ArchiveImporter(
             thing,
             SOURCE,
             waiting.values.map { Frame.File(it.size, it.key.name) },
+            gone = fates.gone,
             onOutcome = { outcome ->
                 val file = waiting.getValue(outcome.name)
                 when (outcome) {
@@ -384,11 +388,13 @@ class ArchiveImporter(
      */
     private suspend fun compare(thing: String, fates: Fates): Map<String, List<Found>> {
         val here = index.observeThing(thing).first().associateBy { it.name }
+        // A record alone does not bring its readings back, so a file that is gone may come in again.
+        fates.gone = collector.missing(thing, fates.open().mapNotNullTo(HashSet()) { file -> file.key.name.takeIf { it in here } })
         val removed = collector.coordinator.pruned.forThing(thing).mapTo(HashSet()) { it.name to it.bytes }
         val waiting = LinkedHashMap<String, ArrayList<Found>>()
         for (file in fates.open()) {
             fates.pauses.before(Pauses.ENTRY)
-            val record = here[file.key.name]
+            val record = here[file.key.name].takeIf { file.key.name !in fates.gone }
             when {
                 record != null -> if (record.matches(file.size, file.crc32)) fates.alreadyHere(file) else fates.notAdded(file, NotAddedReason.CONFLICT)
                 (file.key.name to file.size) in removed -> fates.notAdded(file, NotAddedReason.REMOVED)

@@ -1,5 +1,9 @@
 package space.opensensor.history
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
@@ -7,6 +11,7 @@ import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.ArchiveIndexRepair
 import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
 
@@ -78,6 +83,12 @@ internal fun boardNames(files: List<ArchiveRecord>, templates: FileTemplates): M
 /** The board alone. The title of a template goes on with the sensors on it, which is too long for a chip. */
 internal fun boardName(title: String?): String? = title?.substringBefore(" with ")?.trim()?.ifEmpty { null }
 
+/** The [boardNames] of the whole archive, given again when a template arrives after its files. An archive that cannot be read names none. */
+fun observeBoards(index: ArchiveIndex, templates: FileTemplates = FileTemplates.SERVED, catalog: MetricCatalog = MetricCatalog.shared): Flow<Map<String, String?>> =
+    combine(index.observeAll(), catalog.unionOver(templates)) { records, _ -> boardNames(records, templates) }
+        .distinctUntilChanged()
+        .catch { emit(emptyMap()) }
+
 /** The start of a Thing id, which its export carries in its name too. */
 private const val ID_CHARS = 8
 
@@ -85,20 +96,30 @@ private const val ID_CHARS = 8
 data class SensorName(val name: String?, val earlier: Boolean = false)
 
 /**
- * The words of one chip. With [HistoryUiState.boards] the chips are different sensors, each by its own name, else
- * its board, else [sensor], and an earlier identity of a saved sensor says [earlier] too. The start of the id follows
- * where that does not tell it from the others. Without boards it is one of [generation] of the same sensor.
+ * The words of one chip. With [HistoryUiState.boards] the chips are different sensors ([sensorLabel]). Without boards it is
+ * one of [generation] of the same sensor.
  */
 internal fun thingLabel(thing: String, state: HistoryUiState, sensor: String, earlier: String, generation: String, withId: Boolean): String {
     val boards = state.boards
+    if (boards == null) return if (withId) nameWithId(generation, thing) else generation
+    return sensorLabel(thing, state.things, boards, sensor, state.sensorNames, earlier, withId)
+}
+
+/**
+ * One of the different sensors [things] by its own name in [names], else its board in [boards], else [sensor]. An earlier
+ * identity of a saved sensor says [earlier] too. The start of the id follows where that does not tell it from the others.
+ */
+fun sensorLabel(thing: String, things: List<String>, boards: Map<String, String?>, sensor: String, names: Map<String, SensorName> = emptyMap(), earlier: String = "", withId: Boolean = false): String {
     fun words(of: String): String {
-        val saved = state.sensorNames[of]
-        val base = saved?.name?.ifBlank { null } ?: boards?.get(of) ?: sensor
+        val saved = names[of]
+        val base = saved?.name?.ifBlank { null } ?: boards[of] ?: sensor
         return if (saved?.earlier == true) "$base · $earlier" else base
     }
-    val name = if (boards == null) generation else words(thing)
-    val unclear = boards != null && (state.things.count { words(it) == name } > 1 || (state.sensorNames[thing]?.name.isNullOrBlank() && boards[thing] == null))
-    return if (withId || unclear) "$name · ${thing.take(ID_CHARS)}" else name
+    val name = words(thing)
+    val unclear = things.count { words(it) == name } > 1 || (names[thing]?.name.isNullOrBlank() && boards[thing] == null)
+    return if (withId || unclear) nameWithId(name, thing) else name
 }
+
+private fun nameWithId(name: String, thing: String) = "$name · ${thing.take(ID_CHARS)}"
 
 private const val NS = 1_000_000_000L

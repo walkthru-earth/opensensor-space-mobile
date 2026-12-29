@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** While no address is configured the apps show `docs/privacy-policy.md`, and the web app `docs/privacy-policy-web.md`, from byte copies. */
@@ -21,20 +22,23 @@ class BundledPrivacyPolicyTest {
     @Test
     fun everySectionReadsAsPlainText() {
         assertPlain(source, listOf("Publisher", "Summary", "Readings and files", "Uploads from your sensor", "Changes", "Contact"))
-        assertPlain(web, listOf("Publisher", "Summary", "What stays in your browser", "Location", "Internet requests", "Contact"))
+        assertPlain(web, listOf("Publisher", "Summary", "Files you open", "Keeping and deleting files", "What else stays in your browser", "Location", "Internet requests", "Contact"))
     }
 
-    /** Each policy names the publisher, and writes to the same address as Help and feedback. */
+    /**
+     * Each policy names the publisher, and writes to the same address as Help and feedback. That of the web app has a date or
+     * still `[date]`, and no other open detail. `tools/web_publish.py` alone refuses `[date]`.
+     */
     @Test
     fun thePublisherAndContactAreFilledIn() {
-        val publishers = mapOf(source to "• Publisher walkthru.earth.", web to "• Effective date 26 December 2026.\n\n• Publisher walkthru.earth.")
-        for ((policy, publisher) in publishers) {
+        for (policy in listOf(source, web)) {
             val sections = policySections(policy.readText()).associate { it.heading to it.body }
-            assertEquals(publisher, sections["Publisher"])
+            assertEquals("• Publisher walkthru.earth.", sections.getValue("Publisher").substringAfter("\n\n"))
             assertTrue(sections.getValue("Contact").endsWith("write to $SUPPORT_EMAIL."), sections["Contact"])
         }
         assertTrue("draft" in source.readLines().first(), "the policy of the phone apps is still a draft")
-        assertFalse(isDraft(web.readText()), "the policy of the web app has every detail")
+        val date = assertNotNull(Regex("(?m)^- Effective date (\\[date]|\\d{1,2} [A-Z][a-z]+ \\d{4})\\.$").find(web.readText()), "the policy of the web app has no line for its date")
+        assertFalse(isDraft(web.readText().replace(date.value, "")), "a detail of the policy of the web app is open")
     }
 
     /** The sheet shows plain text, so no Markdown mark or link may reach it. */

@@ -411,7 +411,8 @@ class HistoryDeriver(
         val pass = run.pass
         val unread = pass.failedSources.map { it.name }
         val tooLarge = pass.dailyError is DayTooLargeException ||
-            (unread.isNotEmpty() && withContext(cpu) { dailyBuilder.isTooLarge(thing, epochDay, sources.filterNot { it.name in unread }) })
+            // The rest is read once more only when it could be, so a damaged file in a usual day costs nothing extra.
+            (unread.isNotEmpty() && !DayLimits.clearlySmall(pass.rowsRead, pass.columns, sources.size) && withContext(cpu) { dailyBuilder.isTooLarge(thing, epochDay, sources.filterNot { it.name in unread }) })
         if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
         // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.
         val daily = run.daily

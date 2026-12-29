@@ -1,20 +1,30 @@
 package space.opensensor.history
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
@@ -69,6 +79,66 @@ class SeveralSensorsChipsTest {
         }
     }
 
+    /** A narrow screen shows two of the eight chips. */
+    @Test
+    fun theSelectedChipIsInViewAtTheStartAndAfterAChange() = renderTests {
+        val things = List(8) { "$it-sensor" }
+        val boards = things.associateWith { "Board number $it" }
+        for (direction in LayoutDirection.entries) {
+            render {
+                var state by mutableStateOf(HistoryUiState(metric = MetricCatalog.shared.union.value.first(), thing = things.last(), things = things, boards = boards))
+                setContent {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        MaterialTheme { Box(Modifier.width(360.dp)) { ThingChips(state, DetailLevel.SIMPLE, onSelect = {}) } }
+                    }
+                }
+                awaitContent()
+                for (thing in listOf(things.last(), things.first(), things[4])) {
+                    state = state.copy(thing = thing)
+                    waitForIdle()
+                    onNodeWithText("Board number $thing").assertIsDisplayed()
+                    val shown = onNodeWithText("Board number $thing").getBoundsInRoot()
+                    assertTrue(shown.left >= 0.dp && shown.right <= 361.dp && shown.width > 100.dp, "$direction $thing $shown")
+                }
+            }
+        }
+    }
+
+    /** The chips are one item of the page. They must not hold the page or jump when a person scrolls back to them. */
+    @Test
+    fun theChipsMoveOnlyTheirOwnRow() = renderTests {
+        val things = List(8) { "$it-sensor" }
+        val state = HistoryUiState(metric = MetricCatalog.shared.union.value.first(), thing = things.last(), things = things, boards = things.associateWith { "Board number $it" })
+        render {
+            val page = LazyListState()
+            setContent {
+                MaterialTheme {
+                    LazyColumn(Modifier.width(360.dp).height(300.dp), page) {
+                        item { ThingChips(state, DetailLevel.SIMPLE, onSelect = {}) }
+                        items(10) { Box(Modifier.height(200.dp)) }
+                    }
+                }
+            }
+            awaitContent()
+            onNodeWithText("Board number ${things.last()}").assertIsDisplayed()
+            val nearlyGone = page.layoutInfo.visibleItemsInfo.first().size - 4
+            runOnIdle { page.requestScrollToItem(6) }
+            waitForIdle()
+            onNodeWithText("Board number ${things.last()}").assertDoesNotExist()
+            runOnIdle { page.requestScrollToItem(0, nearlyGone) }
+            waitForIdle()
+            assertEquals(0 to nearlyGone, page.firstVisibleItemIndex to page.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test
+    fun theRowMovesNoMoreThanItHasTo() {
+        assertEquals(0, scrollToShow(0..100, now = 0, viewport = 300))
+        assertEquals(200, scrollToShow(400..500, now = 0, viewport = 300))
+        assertEquals(100, scrollToShow(100..200, now = 150, viewport = 300))
+        assertEquals(400, scrollToShow(400..900, now = 0, viewport = 300), "wider than the row, so its start")
+    }
+
     @Test
     fun theOwnNameComesBeforeTheBoard() = renderTests {
         val name = checkNotNull(boardName(board.title))
@@ -111,6 +181,10 @@ class SeveralSensorsChipsTest {
                         node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
                         val text = out.single().layoutInput.text.text
                         val at = "$text, $direction, font ${scale}x"
+                        val read = node.config[SemanticsProperties.Text].single().text
+                        assertEquals(text.filterNot { it == '\u2068' || it == '\u2069' }, read, "$at: what is read")
+                        // Each part has a direction of its own, else the dot ends up on the wrong side.
+                        assertEquals(direction == LayoutDirection.Rtl && " · " in read, text.startsWith('\u2068'), at)
                         assertTrue(node.size.width <= width + 1, "$at: the chip is ${node.size.width} px on a row of $width")
                         val layout = out.single()
                         assertTrue(!layout.hasVisualOverflow && (0 until layout.lineCount).none(layout::isLineEllipsized), "$at: cut")

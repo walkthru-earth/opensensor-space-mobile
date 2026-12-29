@@ -53,7 +53,21 @@ fun drawnShortCode(code: String, length: Int): String = drawnShortCode(code, len
 
 internal fun drawnShortCode(code: String, length: Int, direction: LayoutDirection): String = drawnValue("${code.take(length)}…", direction)
 
-/** For a `Text` that shows [shown] with a [drawnUnit], [drawnNumbers] or [drawnValue], reads it without the marks. */
+/**
+ * [text] for the screen when its parts are joined with [PART_DOT], as a board and the start of an id. Each part gets a direction
+ * of its own. Else Latin parts are one run in a line read from right to left, and the dot stands at the wrong end once it wraps.
+ *
+ * Only for drawn text, like [drawnUnit].
+ */
+@Composable
+fun drawnParts(text: String): String = drawnParts(text, LocalLayoutDirection.current)
+
+internal fun drawnParts(text: String, direction: LayoutDirection): String =
+    if (direction == LayoutDirection.Rtl && PART_DOT in text) text.split(PART_DOT).joinToString(PART_DOT) { "$ISOLATE$it$END_ISOLATE" } else text
+
+private const val PART_DOT = " · "
+
+/** For a `Text` that shows [shown] with a [drawnUnit], [drawnNumbers], [drawnValue] or [drawnParts], reads it without the marks. */
 fun Modifier.readsPlain(shown: String): Modifier = spokenAs(shown, shown.filterNot { it == ISOLATE || it == END_ISOLATE })
 
 /** U+2068 and U+2069 give the text between them a direction of its own, from its first letter. */

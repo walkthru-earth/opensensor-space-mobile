@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 class WebRouteTest {
     @Test
     fun eachTabOfThePageHasAnAddressThatLeadsBackToIt() {
-        for (tab in listOf(TopTab.DISCOVER, TopTab.SETTINGS)) assertEquals(tab, WebRoute.tabOf(WebRoute.hashOf(tab)))
+        for (tab in TopTab.entries) assertEquals(tab, WebRoute.tabOf(WebRoute.hashOf(tab)))
     }
 
     @Test

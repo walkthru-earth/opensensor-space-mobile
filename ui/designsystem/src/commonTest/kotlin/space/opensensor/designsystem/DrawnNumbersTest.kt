@@ -19,6 +19,14 @@ class DrawnNumbersTest {
     }
 
     @Test
+    fun eachPartOfANameIsMarked() {
+        fun parts(text: String, direction: LayoutDirection = LayoutDirection.Rtl) = drawnParts(text, direction).replace(ISOLATE, '[').replace(END_ISOLATE, ']')
+        assertEquals("[Board A] · [aaaaaaaa]", parts("Board A · aaaaaaaa"))
+        assertEquals("Board A", parts("Board A"))
+        assertEquals("Board A · aaaaaaaa", parts("Board A · aaaaaaaa", LayoutDirection.Ltr))
+    }
+
+    @Test
     fun aDashThatIsNoMinusSignStaysUnmarked() {
         for (text in listOf("2026-12-05", "OS-7500", "13:00-14:00", "v0.1-5", "a4:cf-12", "-", "n/a", "5", "idf-5.5", "2e-05-x")) assertEquals(text, marked(text))
     }

@@ -1206,6 +1206,27 @@ class HistoryDeriverTest {
         }
     }
 
+    /** Two reads, the second one without the damaged file. Asking whether the rest is too large would take two more. */
+    @Test
+    fun aSmallDayWithAnUnreadableSourceIsNotReadOnceMore() = runTest {
+        withRig(Rig()) {
+            val good = put("good.parquet", board, bytes = plainFile(SEP_08, rows = 50, columns = 5))
+            store.failsOnClose = put("bad.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1, lastSecond = 9, firstSequence = 300_000)).name
+            deriver.deriveStale()
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertEquals(50, days.get(thing, SEP_08)!!.rows)
+            assertEquals(2, store.opened.count { it == good.name })
+        }
+    }
+
+    @Test
+    fun theLargestRealDaysAreClearlySmall() {
+        assertTrue(DayLimits.clearlySmall(rows = 8_640, columns = 88, files = 97))
+        assertFalse(DayLimits.clearlySmall(rows = 86_400, columns = 88, files = 97))
+        assertFalse(DayLimits.clearlySmall(rows = 1, columns = 1_001, files = 1))
+        assertFalse(DayLimits.clearlySmall(rows = Long.MAX_VALUE / 100, columns = 1, files = 1))
+    }
+
     /** The day is named as too large although a source fails, and only that source is read again. */
     @Test
     fun aRefusedDayWithAnUnreadableSourceIsMarkedAndComesBackWithIt() = runTest {

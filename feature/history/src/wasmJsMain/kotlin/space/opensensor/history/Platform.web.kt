@@ -1,7 +1,6 @@
 package space.opensensor.history
 
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.offsetAt
 import space.opensensor.designsystem.formatBrowserDate
 import kotlin.time.Instant
 
