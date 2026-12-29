@@ -5,6 +5,10 @@ package space.opensensor.data.local.database
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
@@ -32,6 +36,7 @@ import space.opensensor.storage.OpfsFiles
 import space.opensensor.storage.WebStorageException
 import space.opensensor.storage.WebStorageProblem
 import space.opensensor.webtest.webFixtureBytes
+import kotlin.coroutines.CoroutineContext
 import kotlin.js.Promise
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -308,6 +313,67 @@ class WebArchiveDeleterTest {
         tab.deleter.index.update(key) { it.copy(sha256 = asked.getValue(key)) }
         assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE, asked))
         assertEquals(2, tab.asked(STAYS).size)
+    }
+
+    /** Holds a coroutine back before its step number [step], as a page that sleeps between two answers of its workers. */
+    private class PausedAt(private val step: Int) : CoroutineDispatcher() {
+        private val held = ArrayList<Pair<CoroutineContext, Runnable>>()
+        private var steps = 0
+        private var goesOn = false
+        val isPaused get() = held.isNotEmpty()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (++steps < step || goesOn) Dispatchers.Default.dispatch(context, block) else held += context to block
+        }
+
+        fun goOn() {
+            goesOn = true
+            held.forEach { (context, block) -> Dispatchers.Default.dispatch(context, block) }
+            held.clear()
+        }
+    }
+
+    /**
+     * Runs [delete] with a sleep before its first step, then before its second, until it runs through. During each sleep another tab
+     * adds a recording, after it ended what was noted. That recording must stay, its file and its row.
+     */
+    private suspend fun CoroutineScope.sleepEverywhere(prepare: suspend Tab.() -> Unit = {}, delete: suspend Tab.(Map<ArchiveKey, String>) -> DeleteResult, all: Boolean = false) {
+        val lost = ArrayList<String>()
+        val key = ArchiveKey(GONE, OTHER_NAME)
+        var step = 1
+        while (true) {
+            val tab = full()
+            val asked = tab.asked(if (all) null else GONE)
+            tab.prepare()
+            val pause = PausedAt(step)
+            val deletion = async(pause) { tab.delete(asked) }
+            while (!pause.isPaused && deletion.isActive) sleep(1).await<JsAny?>()
+            if (!pause.isPaused) break
+            tab.whileAsleep { assertIs<FileOutcome.Synced>(add(GONE, OTHER_NAME, recording(7))) }
+            pause.goOn()
+            val message = "step $step, ${deletion.await()}"
+            tab.whenOpen()
+            assertEquals(DeleteResult.DONE, tab.finishAll(), message)
+            if (!tab.files.exists(ArchiveLayout.finalPath(key))) lost += "$message, the file"
+            if (tab.deleter.index.get(key) == null) lost += "$message, the row"
+            if (!all) tab.assertHolds(STAYS)
+            tab.die()
+            step++
+        }
+        assertEquals(emptyList(), lost, "lost in $step steps")
+        assertTrue(step > 5, "$step steps")
+    }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfOneSensorLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteThing(GONE, it) }) }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfAllFilesLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteEverything(asked = it) }, all = true) }
+
+    /** The deletion was noted and cut short, so the other tab ends it first. */
+    @Test
+    fun aSleepAtAnyStepOfTheEndOfACutDeletionLosesNothingNew() = runTest(timeout = LIMIT) {
+        sleepEverywhere(prepare = { assertTrue(files.removeFolders(GONE, "no/such/folder")) }, delete = { deleter.finish() })
     }
 
     @Test

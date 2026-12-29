@@ -113,11 +113,14 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
 
     /**
      * Removes every row of [thing] in one transaction, whatever the table. SQLite leaves deleted rows readable in the free part of
-     * its pages, older ones of the same sensor too, until [compact].
+     * its pages, older ones of the same sensor too, until [compact]. It fails and removes nothing when [OpfsFiles.opened] is no longer
+     * [only], since the rows can then be about what another tab added.
      */
-    internal suspend fun removeThing(thing: String) = gate.write {
+    internal suspend fun removeThing(thing: String, only: Int) = gate.write {
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
+                // The transaction belongs to one worker, which ends before the lock goes. So this answer holds until its end.
+                check(files.opened == only) { "another tab may have had the files" }
                 for ((table, column) in TABLES) {
                     usePrepared("DELETE FROM `$table` WHERE `$column` = ?") {
                         it.bindText(1, thing)
