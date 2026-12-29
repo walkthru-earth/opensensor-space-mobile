@@ -212,8 +212,9 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         statusCalls++
         statusGate?.await()
         if (statusFails) throw error(ProtocolError.BUSY, "busy")
-        if (testStatuses.isEmpty()) return status
-        return testStatuses[minOf(statusReads++, testStatuses.lastIndex)]
+        // A new object for each answer, as each one is parsed anew. The state keeps the old object when both are equal.
+        if (testStatuses.isEmpty()) return status.copy()
+        return testStatuses[minOf(statusReads++, testStatuses.lastIndex)].copy()
     }
 
     /** The reads of page 11 for a card left open, and what holds each until completed, when set. */
@@ -229,7 +230,7 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         val answer = status
         peekGate?.await()
         if (peekFails) throw error(ProtocolError.BUSY, "busy")
-        return answer.takeUnless { peekRefused }
+        return answer.copy().takeUnless { peekRefused }
     }
 
     /** Holds each write until completed, when set. */
@@ -1194,7 +1195,7 @@ class DeviceUploadControllerTest {
                 if (starts) source.status = idle
                 advanceTimeBy(600_000)
                 assertEquals(if (starts) UploadState.IDLE else before, c.shownStatus?.state, "$start")
-                assertEquals(if (starts) 1 else 3, source.peeks, "$start $starts")
+                assertEquals(if (starts) 1 else 3, source.peeks, "$start $starts, an answer equal to the last one counts too")
             }
         }
     }

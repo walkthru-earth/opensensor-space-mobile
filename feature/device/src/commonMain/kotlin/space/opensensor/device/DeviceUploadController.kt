@@ -142,7 +142,7 @@ internal class DeviceUploadController(
             // The status that counts now, which is not [fresh] when that one was dropped.
             val now = _state.value.status
             if (now?.state == UploadState.OFF || now?.state == UploadState.STOPPED) {
-                if (fresh != null && now === fresh) unstarted++
+                if (fresh != null && now == fresh) unstarted++
                 if (unstarted >= START_READS || ++startTries >= START_TRIES) return
             }
             pause = (pause * 2).coerceAtMost(FOLLOW_MAX_MS)
