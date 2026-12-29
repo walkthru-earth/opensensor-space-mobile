@@ -356,7 +356,7 @@ the concern docs can replace what it says.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of
-  firmware `d0b1ae8` and the registry one of stac-opensensor `770f0886`. Host tests only, no phone and no board run.
+  firmware `cf2bf82` and the registry one of stac-opensensor `770f0886`. Host tests only, no phone and no board run.
 - 2026-12-25, maplibre-compose 0.22.0 on both phones
   ([#460](https://github.com/walkthru-earth/opensensor-space-mobile/issues/460)). The map engine is MapLibre Native
   in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began

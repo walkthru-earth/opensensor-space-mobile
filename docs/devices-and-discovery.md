@@ -74,7 +74,7 @@ Rules.
    `core/model/bundled/templates/`, byte for byte, with
    `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/` from the
    repo root. Set the firmware checkout `ref` in `.github/workflows/verify.yml` and `release.yml` to the commit
-   copied, so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `d0b1ae8` and holds
+   copied, so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `cf2bf82` and holds
    four boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW CrowPanel e-paper SEN63C
    (`elecrow-crowpanel-epaper-42`) and Waveshare ESP32-S3-ePaper-3.97 SEN63C (`waveshare-esp32-s3-epaper-397`). Labels, decimals, scales and the primary come from the
    template hints and the registry. `BundledCatalog` reads the
