@@ -5,6 +5,10 @@ package space.opensensor.data.local.database
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
@@ -32,6 +36,7 @@ import space.opensensor.storage.OpfsFiles
 import space.opensensor.storage.WebStorageException
 import space.opensensor.storage.WebStorageProblem
 import space.opensensor.webtest.webFixtureBytes
+import kotlin.coroutines.CoroutineContext
 import kotlin.js.Promise
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -58,10 +63,7 @@ class WebArchiveDeleterTest {
         val pruned = RoomPrunedFiles(database.daos.prunedFiles)
         val engine = SyncEngine(deleter.store, deleter.index, coordinator = DeviceCoordinator(pruned))
 
-        fun end() {
-            files.close()
-            database.close()
-        }
+        fun end() = database.close()
 
         suspend fun add(thing: String, name: String = NAME, bytes: ByteArray = recording(1)): FileOutcome = deleter.whileWriting {
             engine.storeWhole(thing, "file", name, bytes.size.toLong(), {}, { WholeRead.Bytes(bytes, ParquetVerify.crc32(bytes)) }) {}
@@ -73,11 +75,12 @@ class WebArchiveDeleterTest {
 
     @AfterTest
     fun endTabs() {
+        arm(false)
         tabs.forEach { it.end() }
         MemoryFiles.shared.delete(DERIVED)
     }
 
-    /** What runs on in a closed tab here would take the lock again. A page that sleeps does not, and its memory goes with it. */
+    /** The other tabs of this window sleep with it. The memory of a page goes with the page. */
     private fun Tab.die() {
         hide()
         end()
@@ -96,7 +99,9 @@ class WebArchiveDeleterTest {
 
     /** A tab over new storage, with a recording, a partial, a day file and a row in every table for both sensors. */
     private suspend fun full(): Tab {
-        eventually { clearSite("opensensor", "opensensor-deletions", "opensensor-db").await<JsBoolean>().toBoolean() }
+        var held = ""
+        val isCleared = runCatching { eventually { clearSite("opensensor", "opensensor-deletions", "opensensor-db").await<JsString>().toString().also { held = it }.isEmpty() } }.isSuccess
+        assertTrue(isCleared, "the storage is not free before the test begins, $held")
         return tab().whenOpen().apply {
             for ((i, thing) in listOf(GONE, STAYS).withIndex()) {
                 assertIs<FileOutcome.Synced>(add(thing, bytes = recording(i)))
@@ -178,6 +183,23 @@ class WebArchiveDeleterTest {
         assertEquals(emptyMap(), stored(thing), message)
         rows(thing).forEach { (table, rows) -> assertEquals(emptyList(), rows, "$table $message") }
         assertFalse(MemoryFiles.shared.isFile("$DERIVED/$thing/day=2026-01-01.parquet"))
+    }
+
+    /** Also one that still opens or deletes, as after a test that failed. Else every later test would fail with it. */
+    @Test
+    fun aTabThatEndsInAnyStateHoldsNothing() = runTest(timeout = LIMIT) {
+        for (ms in listOf(0, 1, 2, 5, 10, 20, 40, 80, 160)) {
+            for (busy in listOf<suspend Tab.() -> Unit>({ database.gate.tryOpen() }, { whenOpen().deleter.deleteEverything() })) {
+                full().end()
+                val tab = tab()
+                val work = launch(Dispatchers.Default) { runCatching { tab.busy() } }
+                sleep(ms).await<JsAny?>()
+                tab.end()
+                full().end()
+                work.cancelAndJoin()
+                assertFalse(tab.files.isOpen, "$ms ms")
+            }
+        }
     }
 
     @Test
@@ -308,6 +330,67 @@ class WebArchiveDeleterTest {
         tab.deleter.index.update(key) { it.copy(sha256 = asked.getValue(key)) }
         assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE, asked))
         assertEquals(2, tab.asked(STAYS).size)
+    }
+
+    /** Holds a coroutine back before its step number [step], as a page that sleeps between two answers of its workers. */
+    private class PausedAt(private val step: Int) : CoroutineDispatcher() {
+        private val held = ArrayList<Pair<CoroutineContext, Runnable>>()
+        private var steps = 0
+        private var goesOn = false
+        val isPaused get() = held.isNotEmpty()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (++steps < step || goesOn) Dispatchers.Default.dispatch(context, block) else held += context to block
+        }
+
+        fun goOn() {
+            goesOn = true
+            held.forEach { (context, block) -> Dispatchers.Default.dispatch(context, block) }
+            held.clear()
+        }
+    }
+
+    /**
+     * Runs [delete] with a sleep before its first step, then before its second, until it runs through. During each sleep another tab
+     * adds a recording, after it ended what was noted. That recording must stay, its file and its row.
+     */
+    private suspend fun CoroutineScope.sleepEverywhere(prepare: suspend Tab.() -> Unit = {}, delete: suspend Tab.(Map<ArchiveKey, String>) -> DeleteResult, all: Boolean = false) {
+        val lost = ArrayList<String>()
+        val key = ArchiveKey(GONE, OTHER_NAME)
+        var step = 1
+        while (true) {
+            val tab = full()
+            val asked = tab.asked(if (all) null else GONE)
+            tab.prepare()
+            val pause = PausedAt(step)
+            val deletion = async(pause) { tab.delete(asked) }
+            while (!pause.isPaused && deletion.isActive) sleep(1).await<JsAny?>()
+            if (!pause.isPaused) break
+            tab.whileAsleep { assertIs<FileOutcome.Synced>(add(GONE, OTHER_NAME, recording(7))) }
+            pause.goOn()
+            val message = "step $step, ${deletion.await()}"
+            tab.whenOpen()
+            assertEquals(DeleteResult.DONE, tab.finishAll(), message)
+            if (!tab.files.exists(ArchiveLayout.finalPath(key))) lost += "$message, the file"
+            if (tab.deleter.index.get(key) == null) lost += "$message, the row"
+            if (!all) tab.assertHolds(STAYS)
+            tab.die()
+            step++
+        }
+        assertEquals(emptyList(), lost, "lost in $step steps")
+        assertTrue(step > 5, "$step steps")
+    }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfOneSensorLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteThing(GONE, it) }) }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfAllFilesLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteEverything(asked = it) }, all = true) }
+
+    /** The deletion was noted and cut short, so the other tab ends it first. */
+    @Test
+    fun aSleepAtAnyStepOfTheEndOfACutDeletionLosesNothingNew() = runTest(timeout = LIMIT) {
+        sleepEverywhere(prepare = { assertTrue(files.removeFolders(GONE, "no/such/folder")) }, delete = { deleter.finish() })
     }
 
     @Test
@@ -868,13 +951,17 @@ private fun wake(): Unit = js("{ window.dispatchEvent(new Event('pageshow')); }"
 
 private fun sleep(ms: Int): Promise<JsAny?> = js("new Promise((resolve) => setTimeout(() => resolve(null), ms))")
 
-/** False while a worker that ended still holds a file. */
-private fun clearSite(archive: String, mark: String, database: String): Promise<JsBoolean> = js(
+/** Empty once all is gone. Else what is in the way, such as a file that a worker still holds, and the locks somebody has. */
+private fun clearSite(archive: String, mark: String, database: String): Promise<JsString> = js(
     """navigator.storage.getDirectory().then(async (root) => {
         for (const name of [archive, mark, database]) {
-            try { await root.removeEntry(name, { recursive: true }); } catch (e) { if (e.name !== "NotFoundError") return false; }
+            try { await root.removeEntry(name, { recursive: true }); } catch (e) {
+                if (e.name === "NotFoundError") continue;
+                const locks = (await navigator.locks.query()).held.map((lock) => lock.name);
+                return name + " " + e.name + ", locks held [" + locks + "]";
+            }
         }
-        return true;
+        return "";
     })""",
 )
 

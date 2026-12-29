@@ -57,18 +57,12 @@ class WebArchiveTest {
         }
     }
 
-    /**
-     * All of a closed tab ends at once. Here Room goes on for a moment to end the lists nobody reads any more, and each of its
-     * statements opens the files again, so they are closed until that is over.
-     */
+    /** All of a closed tab ends at once. */
     private suspend fun closePage(archive: WebArchive) {
         val job = pages.first { it.first === archive }.second.coroutineContext.job
         soon {
             job.cancelAndJoin()
-            repeat(20) {
-                archive.close()
-                delay(50)
-            }
+            archive.close()
         }
     }
 
@@ -641,6 +635,9 @@ class WebArchiveTest {
         first.open()
         val second = page()
         soon { second.door.first { it == ArchiveDoor.InUse } }
+        // Longer than one caller of the database waits, which is 8 s.
+        soon { delay(10_000) }
+        assertEquals(ArchiveDoor.InUse, second.door.value)
         closePage(first)
         second.open()
         assertEquals(1, soon { second.import(boards().take(1)) }.added.size)

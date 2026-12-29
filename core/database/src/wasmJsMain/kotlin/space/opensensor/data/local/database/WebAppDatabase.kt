@@ -113,11 +113,14 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
 
     /**
      * Removes every row of [thing] in one transaction, whatever the table. SQLite leaves deleted rows readable in the free part of
-     * its pages, older ones of the same sensor too, until [compact].
+     * its pages, older ones of the same sensor too, until [compact]. It fails and removes nothing when [OpfsFiles.opened] is no longer
+     * [only], since the rows can then be about what another tab added.
      */
-    internal suspend fun removeThing(thing: String) = gate.write {
+    internal suspend fun removeThing(thing: String, only: Int) = gate.write {
         database.useWriterConnection { connection ->
             connection.immediateTransaction {
+                // The transaction belongs to one worker, which ends before the lock goes. So this answer holds until its end.
+                check(files.opened == only) { "another tab may have had the files" }
                 for ((table, column) in TABLES) {
                     usePrepared("DELETE FROM `$table` WHERE `$column` = ?") {
                         it.bindText(1, thing)
@@ -167,9 +170,13 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
     /** Ends a worker that says nothing while the database opens. The open is then busy, and the next one starts a new worker. */
     fun endWorker() = worker.stop()
 
-    /** Ends the worker, and nothing here reads again by itself, which would take the lock back. */
+    /**
+     * Ends the workers of the database and of [files] for good, as a closed tab does. After a change Room reads once more in a scope of
+     * its own, which nothing here can cancel. So the files refuse from now on, or that read would take the lock back and keep it.
+     */
     fun close() {
         scope.cancel()
+        files.closeForGood()
         worker.stop()
     }
 }
