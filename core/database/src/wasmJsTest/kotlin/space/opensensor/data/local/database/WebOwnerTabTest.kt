@@ -184,6 +184,17 @@ class WebOwnerTabTest {
         assertEquals(DatabaseState.Failed(DatabaseProblem.NOT_LOADED), tab.database.gate.state.value)
     }
 
+    /** Only these two say that the file itself is broken. The others can pass, and the rows are there again. */
+    @Test
+    fun onlyDamageIsCalledDamage() = runTest {
+        for (code in listOf(7, 10, 11, 13, 14, 26)) {
+            val tab = tab { failingWorker(code) }
+            eventually { tab.database.gate.tryOpen() || tab.database.gate.state.value is DatabaseState.Failed }
+            assertEquals(code == 11 || code == 26, tab.database.gate.isDamaged, "$code")
+            tab.end()
+        }
+    }
+
     private companion object {
         const val WORKER = "/fixtures/opfs-worker.js"
     }
@@ -196,6 +207,9 @@ private fun freeze(): Unit = js("{ document.dispatchEvent(new Event('freeze')); 
 private fun hide(): Unit = js("{ window.dispatchEvent(new Event('pagehide')); }")
 
 private fun wake(): Unit = js("{ document.dispatchEvent(new Event('resume')); window.dispatchEvent(new Event('pageshow')); }")
+
+private fun failingWorker(code: Int): JsWorker =
+    js("""new Worker("data:text/javascript,onmessage=({data})=>postMessage({id:data.id,error:'x',code:" + code + "})")""")
 
 private fun databaseWorker(): JsWorker = marked(startWorker())
 

@@ -24,6 +24,7 @@ internal fun databaseGate(
     prepare: () -> Unit = {},
     alsoFails: (Throwable) -> Boolean = { false },
     alsoOpens: suspend () -> Unit = {},
+    era: () -> Any? = { null },
 ): DatabaseGate = DatabaseGate(
     open = { wholeFile ->
         withContext(ioDispatcher) { prepare() }
@@ -33,6 +34,7 @@ internal fun databaseGate(
     problemOf = { e -> withContext(ioDispatcher) { problemOf(e) } },
     failureOf = { failureOf(it, alsoFails) },
     log = log,
+    era = era,
 )
 
 /** The check of every page found damage, which SQLite reports as a row and not as an error. */

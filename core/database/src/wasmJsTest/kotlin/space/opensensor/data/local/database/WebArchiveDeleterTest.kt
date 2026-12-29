@@ -228,6 +228,24 @@ class WebArchiveDeleterTest {
         assertEquals(listOf(GONE), tab().whenOpen().deleter.index.things())
     }
 
+    /** What was found in the old file says nothing about the new one, although no other tab had the files. */
+    @Test
+    fun aDatabaseMadeAnewIsAnotherOne() = runTest(timeout = LIMIT) {
+        val tab = full()
+        val before = tab.database.era
+        assertEquals(before, tab.database.gate.look()?.era)
+        assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before.copy(opened = before.opened - 1)))
+        assertEquals(before, tab.database.era)
+        tab.assertHolds(GONE)
+        assertEquals(DeleteResult.DONE, tab.deleter.deleteEverything(only = before))
+        assertEquals(before.copy(made = before.made + 1), tab.database.era)
+        tab.whenOpen()
+        assertEquals(tab.database.era, tab.database.gate.look()?.era)
+        assertIs<FileOutcome.Synced>(tab.add(GONE))
+        assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before), "the files of now are other ones")
+        assertEquals(listOf(GONE), tab.deleter.index.things())
+    }
+
     @Test
     fun theSameFileCanBeAddedAgain() = runTest(timeout = LIMIT) {
         for (all in listOf(false, true)) {

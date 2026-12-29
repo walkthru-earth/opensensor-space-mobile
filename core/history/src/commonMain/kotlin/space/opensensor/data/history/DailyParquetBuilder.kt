@@ -47,6 +47,8 @@ class DayPassResult(
     val failedSources: List<ArchiveRecord>,
     /** Why the daily file was not written although the sink was given, logged by the caller. */
     val dailyError: Exception?,
+    /** Columns of the sources that opened, each name once, also when the daily file was not written. */
+    val columns: Int = 0,
 )
 
 /**
@@ -163,7 +165,7 @@ object DailyParquetBuilder {
         while (true) {
             val next = read(thing, epochDay, sources.filterNot { it.record in failed }, null, nowEpochS, tiers, strict, templates, checks, seen)
             failed += next.result.failedSources
-            if (!next.spoiled) return DayPassResult(next.result.buckets, null, first.result.rowsRead, failed, first.result.dailyError)
+            if (!next.spoiled) return DayPassResult(next.result.buckets, null, first.result.rowsRead, failed, first.result.dailyError, maxOf(first.result.columns, next.result.columns))
         }
     }
 
@@ -195,6 +197,7 @@ object DailyParquetBuilder {
         // feed them to the tiers and close it before the next (#61). No other column is decoded yet (#98).
         val opened = ArrayList<Src>()
         val columnOrder = LinkedHashMap<String, ParquetType>()
+        val names = HashSet<String>()
         val timestampColumns = HashSet<String>()
         // Output name to the sources' field_id. Older files have none and take the id of the same name
         // from a newer source, dictionaries being append only. Ids that disagree, or that two names share,
@@ -245,6 +248,7 @@ object DailyParquetBuilder {
                         for (c in checked) qc.add(c, kept, i, tierColumns)
                         kept++
                     }
+                    if (names.size <= DayLimits.MAX_COLUMNS) pf.leaves.mapTo(names) { it.name }
                     val keepCount = kept - first
                     if (writing) {
                         try {
@@ -297,7 +301,7 @@ object DailyParquetBuilder {
         // Every row is kept or dropped by now. The keys of a 1 s day take 3 MB, and a local that is no longer
         // read may stay reachable until this function returns, so they are dropped here (#98).
         seen.clear()
-        if (spoiled && tiers != null) return Read(DayPassResult(emptyList(), null, rowsRead, failed, dailyError), spoiled = true)
+        if (spoiled && tiers != null) return Read(DayPassResult(emptyList(), null, rowsRead, failed, dailyError, names.size), spoiled = true)
         // The checks run on the kept rows in timeline order, and flag them in the tiers before these roll up.
         val rowFlags = qc.flags(keptUtc, kept)
         val buckets = aggregator?.buckets().orEmpty()
@@ -306,7 +310,7 @@ object DailyParquetBuilder {
             if (strict) throw dailyError
             writing = false
         }
-        if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError))
+        if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError, names.size))
         starts += kept
 
         // 2. Sort the kept rows by timeline, keeping source order for ties.
@@ -418,11 +422,11 @@ object DailyParquetBuilder {
         } catch (e: SourceFailure) {
             if (strict) throw e.cause
             failed += e.record
-            return Read(DayPassResult(buckets, null, rowsRead, failed, e.cause))
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e.cause, names.size))
         } catch (e: Exception) {
             if (strict) throw e
             // The daily output is rebuildable. A failed sink must not discard the already decoded tiers.
-            return Read(DayPassResult(buckets, null, rowsRead, failed, e))
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e, names.size))
         }
         val daily = DailyParquetResult(
             kept,
@@ -431,7 +435,7 @@ object DailyParquetBuilder {
             complete,
             opened.map { s -> DailyParquetContribution(s.row, s.keepCount) },
         )
-        return Read(DayPassResult(buckets, daily, rowsRead, failed, null))
+        return Read(DayPassResult(buckets, daily, rowsRead, failed, null, names.size))
     }
 
     /**

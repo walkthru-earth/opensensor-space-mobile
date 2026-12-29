@@ -479,6 +479,7 @@ when it has too many rows, the other days go on, and it is tried again only when
 built before the limit of rows is refused by the next pass, from the counts in the index and with no file opened, so the limit needs no
 new `DeriveSignature.VERSION`. The other limits only stop a build, so a day file from before them stays until it is evicted. The names
 of its files that could not be read stand before the mark. Only these are read again, and the day is built again once one reads.
+Whether the rest of a day is over a limit takes one more read, which a day skips when its rows and columns show that it is far below.
 History counts such days in the "On this phone" card, the chart of the day and the track leave out the rows of a UTC day with too
 many, and the files stay in Files. A file over midnight still gives the track its rows of the other day. The phones have no way to delete one file. A real board stays far below the limits and the
 phones cannot import, so any import on the phones first needs a way to delete the files it added.

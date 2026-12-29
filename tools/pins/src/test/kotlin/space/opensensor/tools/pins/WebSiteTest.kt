@@ -29,7 +29,7 @@ class WebSiteTest {
         write("start.js", Repo.text("$resources/start.js"))
         write(places, "PAR1 outlines PAR1")
         write(APP, "WebDiscoverPrefs of $version")
-        for (other in 1..3) write("${other}123456789abcdef0123.wasm", "wasm $other")
+        for (other in 1..4) write("${other}123456789abcdef0123.wasm", "wasm $other")
         change()
     }
 
@@ -117,6 +117,18 @@ class WebSiteTest {
         for (path in listOf("/Users/someone/code/Main.kt", "/home/someone/code/Main.kt", "${Repo.file("web")}/src/Main.kt")) {
             assertRefused("paths of the computer", site(build("1") { write("574.js", "File '<web>$path'") }))
         }
+        // A gate without a version refuses them too, so none passes here and fails on CI. Only the names of private functions
+        // hold them then, in a wasm file.
+        val own = "<walkthru-earth.core:storage>${Repo.file("web")}/src/Main.kt"
+        for (text in listOf("file://${Repo.file("web")}/x.mjs", own)) assertEquals(1, check(site(build("dev") { write("574.js", text) }), publish = false).first, text)
+        val named = { version: String -> site(build(version) { File(this, APP).writeBytes(wasm(IMPORTS to own, DATA to "WebDiscoverPrefs")) }) }
+        assertEquals(0, check(named("dev"), publish = false).first, check(named("dev"), publish = false).second)
+        assertRefused("paths of the computer", named("1"))
+        // Text of the app that only looks like such a name.
+        for (file in listOf(wasm(IMPORTS to own, DATA to "WebDiscoverPrefs $own"), "WebDiscoverPrefs $own".encodeToByteArray())) {
+            val (code, said) = check(site(build("dev") { File(this, APP).writeBytes(file) }), publish = false)
+            assertTrue(code == 1 && "paths of the computer" in said, "$code $said")
+        }
         // The build machines of Skia and MapLibre, in their published files.
         val site = site(build("1") { write("574.js", "/home/runner/.cargo/registry/x.rs /Users/runner/_work/mln/x.cpp /home/web_user") })
         assertEquals(0, check(site).first, check(site).second)
@@ -157,7 +169,7 @@ class WebSiteTest {
     @Test
     fun aMissingFileASourceMapAndTheDemoAreRefused() {
         assertRefused("has no icon.png", site(build("1") { File(this, "icon.png").delete() }))
-        assertRefused("has 3 wasm files", site(build("1") { File(this, "1123456789abcdef0123.wasm").delete() }))
+        assertRefused("has 4 wasm files", site(build("1") { File(this, "1123456789abcdef0123.wasm").delete() }))
         assertRefused("source map", site(build("1") { write("opensensor.js.map", "{}") }))
         assertRefused("carries the demo sensor", site(build("1") { write("574.js", "DemoSensor") }))
     }
@@ -201,7 +213,16 @@ class WebSiteTest {
         assertEquals("mine", File(folder, "index.html").readText())
     }
 
+    /** A wasm file of these sections, each a number and what it holds. */
+    private fun wasm(vararg sections: Pair<Int, String>): ByteArray = sections.fold(byteArrayOf(0, 'a'.code.toByte(), 's'.code.toByte(), 'm'.code.toByte(), 1, 0, 0, 0)) { file, (number, text) ->
+        val held = text.encodeToByteArray()
+        file + number.toByte() + (held.size % 128 + 128).toByte() + (held.size / 128).toByte() + held
+    }
+
     private companion object {
+        const val IMPORTS = 2
+        const val DATA = 11
+
         /** The wasm file of the app itself. */
         const val APP = "0123456789abcdef0123.wasm"
     }

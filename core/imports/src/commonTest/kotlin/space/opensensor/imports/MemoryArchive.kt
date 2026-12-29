@@ -131,7 +131,11 @@ class MemoryArchiveIndex : ArchiveIndex {
 
     val records: List<ArchiveRecord> get() = rows.value
 
+    /** A fault to raise when that record is written. */
+    var failPut: (ArchiveRecord) -> Exception? = { null }
+
     override suspend fun put(record: ArchiveRecord) {
+        failPut(record)?.let { throw it }
         puts++
         rows.value = rows.value.filterNot { it.thing == record.thing && it.name == record.name } + record
     }

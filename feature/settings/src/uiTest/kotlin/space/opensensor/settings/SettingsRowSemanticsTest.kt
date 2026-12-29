@@ -235,7 +235,7 @@ class SettingsRowSemanticsTest {
     }
 
     /** A heading that only the policy of this platform has, and one that only the other has. */
-    private val sections = listOf("Uploads from your sensor", "What stays in your browser").let { if (settingsCopy.policyFile.endsWith("-web.md")) it.reversed() else it }
+    private val sections = listOf("Uploads from your sensor", "What else stays in your browser").let { if (settingsCopy.policyFile.endsWith("-web.md")) it.reversed() else it }
     private val ownSection = sections.first()
     private val otherSection = sections.last()
 

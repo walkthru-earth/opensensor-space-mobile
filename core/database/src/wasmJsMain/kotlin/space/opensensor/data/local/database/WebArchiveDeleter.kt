@@ -153,20 +153,29 @@ class WebArchiveDeleter(
         }
     }
 
-    /** Deletes the recordings and the database. The page goes on with the same objects, and its open lists turn empty. */
-    suspend fun deleteEverything(): DeleteResult = alone {
+    /**
+     * Deletes the recordings and the database. The page goes on with the same objects, and its open lists turn empty.
+     * With [only] it is [DeleteResult.FAILED] once they may be other ones, since another tab had them or this page made a new database.
+     */
+    suspend fun deleteEverything(only: DatabaseEra? = null): DeleteResult = alone {
         open() ?: history().derivePass {
+            // Refused before the worker of the database ends, and once more by [OpfsFiles.removeEverything] in the step that removes.
+            if (only != null && only != database.era) return@derivePass DeleteResult.FAILED
             withContext(NonCancellable) {
-                attempt {
-                    var began = true
+                val needed = needsDatabase
+                var began = true
+                val result = attempt {
                     database.startAgain {
                         needsDatabase = true
-                        began = files.removeEverything()
+                        began = files.removeEverything(only?.opened)
+                        if (!began) needsDatabase = needed
                     }
                     needsDatabase = false
                     MemoryFiles.shared.delete(derivedRoot)
-                    if (began) DeleteResult.DONE else DeleteResult.FAILED
+                    DeleteResult.DONE
                 }
+                // Nothing was removed, whatever became of the worker after that.
+                if (began) result else DeleteResult.FAILED
             }
         }
     }

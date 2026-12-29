@@ -127,15 +127,18 @@ fun AppShell(
     }
 }
 
-/** The shared bottom bar ([BrandBottomBar]) with the three tabs, the same on both phone apps. A host without a sensor to connect leaves its tab out of [tabs]. */
+/**
+ * The shared bottom bar ([BrandBottomBar]) with the three tabs, the same on both phone apps. The web app connects no
+ * sensor, so its middle tab is [middle], over the same stack.
+ */
 @Composable
-fun ShellBottomBar(nav: TabNavigator, modifier: Modifier = Modifier, tabs: List<TopTab> = TopTab.entries) {
+fun ShellBottomBar(nav: TabNavigator, modifier: Modifier = Modifier, middle: BottomBarTab<TopTab>? = null) {
     BrandBottomBar(
         tabs = listOf(
             BottomBarTab(TopTab.DISCOVER, stringResource(Res.string.tab_discover), AppIcons.Outlined.Map),
-            BottomBarTab(TopTab.MY_DEVICES, stringResource(Res.string.tab_my_devices), AppIcons.Outlined.Sensors),
+            middle ?: BottomBarTab(TopTab.MY_DEVICES, stringResource(Res.string.tab_my_devices), AppIcons.Outlined.Sensors),
             BottomBarTab(TopTab.SETTINGS, stringResource(Res.string.nav_settings), AppIcons.Outlined.Settings),
-        ).filter { it.key in tabs },
+        ),
         selected = nav.tab,
         onSelect = nav::select,
         modifier = modifier,
