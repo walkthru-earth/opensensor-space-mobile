@@ -63,6 +63,7 @@ import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
 import space.opensensor.device.resources.upload_test_unknown_confirm
 import space.opensensor.device.resources.upload_unknown_place
+import space.opensensor.model.SiteField
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
 import kotlin.io.encoding.Base64
@@ -1196,6 +1197,78 @@ class DeviceUploadControllerTest {
                 assertEquals(if (starts) 1 else 3, source.peeks, "$start $starts")
             }
         }
+    }
+
+    /** A read the link had no room for, or that failed, is no answer of the board. */
+    @Test
+    fun aStartIsFollowedUntilTheBoardAnswersAndNotForever() = runTest {
+        for (refused in listOf(true, false)) {
+            val source = uploadingSource().apply {
+                target = target?.copy(on = false)
+                status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+            }
+            val c = controller(source)
+            c.showUpload(true)
+            c.start(UploadStart.ON)
+            c.confirm()
+            source.peekRefused = refused
+            source.peekFails = !refused
+            advanceTimeBy(100_000)
+            assertTrue(source.peeks > 3, "${source.peeks} reads")
+            source.peekRefused = false
+            source.peekFails = false
+            source.status = idle
+            advanceTimeBy(30_001)
+            assertEquals(UploadState.IDLE, c.shownStatus?.state, "the card is right once the board answers")
+        }
+        val silent = uploadingSource().apply {
+            status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+            peekRefused = true
+        }
+        controller(silent).showUpload(true)
+        advanceTimeBy(600_000)
+        val reads = silent.peeks
+        assertTrue(reads in 4..12, "$reads reads")
+        advanceTimeBy(3_600_000)
+        assertEquals(reads, silent.peeks, "a board that never answers is left alone")
+    }
+
+    /** A save of the site reads page 11 again and does not end the following, so an open read can come back after it. */
+    private suspend fun TestScope.overtakenBySiteSave(source: UploadSource, late: UploadStatus, newer: UploadStatus): DeviceConfigController {
+        source.site = ThingSite()
+        val c = controller(source)
+        c.showUpload(true)
+        source.status = late
+        source.peekGate = kotlinx.coroutines.CompletableDeferred()
+        advanceTimeBy(5_001)
+        assertEquals(1, source.peeks)
+        source.status = newer
+        c.editSite(SiteField.PROVIDER, "Example")
+        assertEquals(DeviceSiteResult.SAVED, c.saveSiteAndWait())
+        advanceTimeBy(1)
+        assertEquals(newer, c.shownStatus, "read after the save")
+        source.peekGate?.complete(Unit)
+        source.peekGate = null
+        advanceTimeBy(1)
+        return c
+    }
+
+    @Test
+    fun aReadOvertakenByTheReadAfterASiteSaveIsDropped() = runTest {
+        val source = uploadingSource()
+        val newer = source.status.copy(queued = 1)
+        val c = overtakenBySiteSave(source, late = source.status.copy(queued = 7), newer = newer)
+        assertEquals(newer, c.shownStatus, "the late answer is older")
+    }
+
+    /** The late answer says to wait for ten minutes, the one that counts says that the board uploads. */
+    @Test
+    fun theNextPauseComesFromTheStatusThatCounts() = runTest {
+        val source = uploadingSource()
+        val c = overtakenBySiteSave(source, late = UploadStatus(state = UploadState.BACKOFF, retrySeconds = 600), newer = source.status.copy(queued = 1))
+        source.status = idle
+        advanceTimeBy(30_001)
+        assertEquals(idle, c.shownStatus)
     }
 
     @Test

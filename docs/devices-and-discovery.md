@@ -662,8 +662,8 @@ tells the app that a file differs, so this is a neutral note (`InfoNote`) and th
 again (`DeviceUploadController.follow`). It does so only while the card is on the screen and the state still moves by
 itself (`DeviceUploadState.moves`), which is `uploading`, `backoff` and the three `wait_` states. `state` decides and not
 `queued`, which can be 0 while the board still works. At `idle`, `stopped`, `no_target` and `off` nothing is read. The
-board can show the old state for a moment after a turn on or a retry, so that start is read up to 3 times.
-The first read comes after 5 seconds, the pause doubles up to 30 seconds, and in `backoff` it reaches to the next
+board can show the old state for a moment after a turn on or a retry. The app then reads until 3 answers still show
+the old state, or until 10 tries when the board gives no answer. The first read comes after 5 seconds, the pause doubles up to 30 seconds, and in `backoff` it reaches to the next
 try. A read waits while a sync, a command, a save or a test uses the link (`DeviceConfigSource.peekUploadStatus`). It
 takes no command slot on Android, shows nothing as busy, and a read that fails says nothing. An answer that a tap, a
 new link or another read overtook is dropped.

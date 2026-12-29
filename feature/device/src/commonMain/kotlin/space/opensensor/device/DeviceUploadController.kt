@@ -124,11 +124,13 @@ internal class DeviceUploadController(
      * Reads page 11 again while the uploader moves on by itself ([DeviceUploadState.moves]), as the board pushes none
      * of it. The pauses grow from [FOLLOW_FIRST_MS] to [FOLLOW_MAX_MS], and reach to the next try of a board that backs
      * off. A read waits until nothing else uses the link. One that a tap, a new link or another read overtook is
-     * dropped, and a failed one changes nothing. A start that page 11 does not show yet is read [START_READS] times.
+     * dropped, and a failed one changes nothing. A start that page 11 does not show yet ends after [START_READS] answers
+     * that still say so, or after [START_TRIES] tries on a board that gives none.
      */
     private suspend fun follow() {
         var pause = FOLLOW_FIRST_MS
         var unstarted = 0
+        var startTries = 0
         while (true) {
             delay(pause)
             source.snapshot.first { DeviceConfigUiState(it).canDisrupt }
@@ -137,10 +139,15 @@ internal class DeviceUploadController(
             // On the controller's scope, so a card that leaves the screen cuts off no reply of the board.
             val fresh = scope.async { peekQuietly() }.await()
             if (fresh != null) update(gen) { if (it.status === before && it.moves) it.copy(status = fresh) else it }
-            val state = _state.value.status?.state
-            if ((state == UploadState.OFF || state == UploadState.STOPPED) && ++unstarted >= START_READS) return
+            // The status that counts now, which is not [fresh] when that one was dropped.
+            val now = _state.value.status
+            if (now?.state == UploadState.OFF || now?.state == UploadState.STOPPED) {
+                if (fresh != null && now === fresh) unstarted++
+                if (unstarted >= START_READS || ++startTries >= START_TRIES) return
+            }
             pause = (pause * 2).coerceAtMost(FOLLOW_MAX_MS)
-            if (fresh?.state == UploadState.BACKOFF) pause = maxOf(pause, ((fresh.retrySeconds ?: 0) + 1) * 1_000L)
+            // An old wait is over by now, so only a status from this round makes the next one.
+            if (now?.state == UploadState.BACKOFF && (fresh != null || now !== before)) pause = maxOf(pause, ((now.retrySeconds ?: 0) + 1) * 1_000L)
         }
     }
 
@@ -898,8 +905,9 @@ internal class DeviceUploadController(
         const val FOLLOW_FIRST_MS = 5_000L
         const val FOLLOW_MAX_MS = 30_000L
 
-        /** How often [follow] reads a start that page 11 does not show yet. */
+        /** How many answers without the start, and how many tries at all, [follow] gives a start that page 11 does not show yet. */
         const val START_READS = 3
+        const val START_TRIES = 10
 
         /** The longest a tap on Moving waits for pages 8 and 11. */
         const val OFF_CHECK_MS = 10_000L
