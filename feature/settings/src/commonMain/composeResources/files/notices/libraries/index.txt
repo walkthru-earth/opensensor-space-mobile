@@ -51,8 +51,8 @@ com.squareup.okhttp3:okhttp 5.5.1 com.squareup.okhttp3/MPL-2.0.txt
 # LICENSE is the Apache License 2.0.
 h3-js 4.5.0 npm/h3-js-NOTICE
 # LICENSE of the npm packages @js-joda/core and @js-joda/timezone, the named time zones of kotlinx-datetime.
-@js-joda/core 3.2.0 npm/js-joda-core-LICENSE
-@js-joda/timezone 2.23.0 npm/js-joda-timezone-LICENSE
+@js-joda/core 6.3.2 npm/js-joda-core-LICENSE
+@js-joda/timezone 3.2.1 npm/js-joda-timezone-LICENSE
 # LICENSE of github.com/moment/moment-timezone at tag 0.5.2, whose unpack code is src/unpack.js of @js-joda/timezone.
 moment-timezone 0.5.2 npm/moment-timezone-LICENSE
 # Emscripten's runtime and musl are linked into the wasm of Skiko 0.156.1 (skiko.emsdk.version in skiko/gradle.properties
