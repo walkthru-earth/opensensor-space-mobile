@@ -366,7 +366,7 @@ for name, lang, said, limit, said_b, limit_b, text in re.findall(entry, doc, re.
     ok = len(text) == number(said) <= number(limit)
     if said_b:
         ok = ok and len(text.encode()) == int(said_b) <= int(limit_b)
-    texts.setdefault(name, {})[lang] = [len(re.findall(r"\.(?=\s|$)", line)) for line in text.split("\n")]
+    texts.setdefault(name, {})[lang] = [len(re.findall(r"[.!?؟](?=\s|$)", line)) for line in text.split("\n")]
     bad += not ok
     print("ok " if ok else "BAD", f"{name}.{lang}", len(text), "of", limit, f"({len(text.encode())} bytes)")
 for name, both in texts.items():
