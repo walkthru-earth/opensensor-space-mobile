@@ -8,7 +8,7 @@ source map. Every build holds exactly the files it was made of. The build before
 scanned by the two scripts, since it was made under the rules of its day and a new rule must not stop every publish.
 
 No build holds a path of the computer that made it, except that a wasm file of one without a version keeps the path of a source
-file in the name of each private function (WebConventions.kt). With --publish the build also needs a version of its own, and
+file in the names of the private functions it imports (WebConventions.kt). With --publish the build also needs a version of its own, and
 those names count too.
 
 Usage, python3 tools/check_web_bundle.py <site> [--publish] [--report file]
@@ -54,8 +54,10 @@ AT_ROOT = {PAGE, MISSING, ".nojekyll", "CNAME"}
 # Homes in third party files, the build machines of Skia and MapLibre and the home Emscripten makes up.
 LOCAL = re.compile(rb"(?:/Users|/home)/(?!runner/|web_user\b)[\w.-]+/[\w./-]*|[A-Z]:\\+Users\\+[\w.-]+")
 OWN = [os.path.dirname(os.path.dirname(os.path.abspath(__file__))).encode(), os.path.expanduser("~/.gradle").encode()]
-# How the compiler names a private function, by its module and file.
+# How the compiler names a private function, by its module and file. The finished file has such names only in its import section.
 PRIVATE_NAME = re.compile(rb"<[\w.:-]+>/[\w./-]*")
+# The number of that section in a wasm file.
+IMPORTS = 2
 SCREEN_WORDS = re.compile(r"composeResources/([\w.]+)/values(?:-ar)?/(strings\.\w+\.cvr)")
 
 
@@ -154,10 +156,28 @@ def paths_in(folder, publish):
     for name in files_under(folder):
         blob = read(folder, name)
         if name.endswith(".wasm") and not publish:
-            blob = PRIVATE_NAME.sub(b"", blob)
+            start, end = imports_of(blob)
+            blob = blob[:start] + PRIVATE_NAME.sub(b"", blob[start:end]) + blob[end:]
         found = [path for path in OWN if path in blob] or LOCAL.findall(blob)
         if found:
             yield f"{name} holds {len(found)} paths of the computer that built it, such as {found[0].decode(errors='replace')}"
+
+
+def imports_of(blob):
+    """Where the import section of a wasm file starts and ends, and nowhere in a file without one. Text of the app lies elsewhere."""
+    at = 8 if blob.startswith(b"\0asm") else len(blob)
+    while at < len(blob):
+        kind, size, shift = blob[at], 0, 0
+        while True:
+            at += 1
+            size |= (blob[at] & 127) << shift
+            shift += 7
+            if blob[at] < 128:
+                break
+        start, at = at + 1, at + 1 + size
+        if kind == IMPORTS:
+            return start, at
+    return 0, 0
 
 
 def read(folder, name):

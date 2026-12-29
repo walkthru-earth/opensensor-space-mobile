@@ -121,9 +121,14 @@ class WebSiteTest {
         // hold them then, in a wasm file.
         val own = "<walkthru-earth.core:storage>${Repo.file("web")}/src/Main.kt"
         for (text in listOf("file://${Repo.file("web")}/x.mjs", own)) assertEquals(1, check(site(build("dev") { write("574.js", text) }), publish = false).first, text)
-        val named = { version: String -> site(build(version) { write("0123456789abcdef0123.wasm", own) }) }
-        assertTrue("paths of" !in check(named("dev"), publish = false).second)
+        val named = { version: String -> site(build(version) { File(this, APP).writeBytes(wasm(IMPORTS to own, DATA to "WebDiscoverPrefs")) }) }
+        assertEquals(0, check(named("dev"), publish = false).first, check(named("dev"), publish = false).second)
         assertRefused("paths of the computer", named("1"))
+        // Text of the app that only looks like such a name.
+        for (file in listOf(wasm(IMPORTS to own, DATA to "WebDiscoverPrefs $own"), "WebDiscoverPrefs $own".encodeToByteArray())) {
+            val (code, said) = check(site(build("dev") { File(this, APP).writeBytes(file) }), publish = false)
+            assertTrue(code == 1 && "paths of the computer" in said, "$code $said")
+        }
         // The build machines of Skia and MapLibre, in their published files.
         val site = site(build("1") { write("574.js", "/home/runner/.cargo/registry/x.rs /Users/runner/_work/mln/x.cpp /home/web_user") })
         assertEquals(0, check(site).first, check(site).second)
@@ -208,7 +213,16 @@ class WebSiteTest {
         assertEquals("mine", File(folder, "index.html").readText())
     }
 
+    /** A wasm file of these sections, each a number and what it holds. */
+    private fun wasm(vararg sections: Pair<Int, String>): ByteArray = sections.fold(byteArrayOf(0, 'a'.code.toByte(), 's'.code.toByte(), 'm'.code.toByte(), 1, 0, 0, 0)) { file, (number, text) ->
+        val held = text.encodeToByteArray()
+        file + number.toByte() + (held.size % 128 + 128).toByte() + (held.size / 128).toByte() + held
+    }
+
     private companion object {
+        const val IMPORTS = 2
+        const val DATA = 11
+
         /** The wasm file of the app itself. */
         const val APP = "0123456789abcdef0123.wasm"
     }
