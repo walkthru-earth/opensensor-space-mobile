@@ -67,6 +67,7 @@ class OpfsFiles(
     private val opening = Mutex()
     private var line: WorkerLine? = null
     private var asked = false
+    private var isOver = false
 
     /** The worker that has the lock and answered. */
     private var owner: WorkerLine? = null
@@ -100,6 +101,12 @@ class OpfsFiles(
     /** Ends the worker and gives the lock back. Calls in flight fail, and the next one opens again. */
     fun close() {
         line?.end(CLOSED)
+    }
+
+    /** [close], and every later call fails with [WebStorageProblem.CLOSED]. Also while it still opens. */
+    fun closeForGood() {
+        isOver = true
+        close()
     }
 
     suspend fun peek(path: String, meta: String): Partial {
@@ -191,7 +198,7 @@ class OpfsFiles(
 
     private suspend fun connected(): WorkerLine = opening.withLock {
         line?.takeIf { it.lost() == null }?.let { return it }
-        if (page.asleep()) throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
+        if (isOver || page.asleep()) throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
         val next = try {
             openLine(workerUrl, silenceMs) { onEnd() }
         } catch (e: Throwable) {

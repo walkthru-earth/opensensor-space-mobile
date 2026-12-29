@@ -170,9 +170,13 @@ class WebDatabase internal constructor(private val files: OpfsFiles, log: (Strin
     /** Ends a worker that says nothing while the database opens. The open is then busy, and the next one starts a new worker. */
     fun endWorker() = worker.stop()
 
-    /** Ends the worker, and nothing here reads again by itself, which would take the lock back. */
+    /**
+     * Ends the workers of the database and of [files] for good, as a closed tab does. After a change Room reads once more in a scope of
+     * its own, which nothing here can cancel. So the files refuse from now on, or that read would take the lock back and keep it.
+     */
     fun close() {
         scope.cancel()
+        files.closeForGood()
         worker.stop()
     }
 }
