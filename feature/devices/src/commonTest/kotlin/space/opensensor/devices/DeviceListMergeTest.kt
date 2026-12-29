@@ -94,6 +94,17 @@ class DeviceListMergeTest {
         assertEquals(listOf("A"), list.known.map { it.id })
     }
 
+    /** As after a pairing the owner cancelled. The sensor is in range, or only known, and has no link. */
+    @Test
+    fun aSensorWhoseConnectionFailedIsNotConnected() {
+        val failed = listOf(ActiveLink("x", "New", LinkPhase.FAILED), ActiveLink("B", "Balcony", LinkPhase.FAILED))
+        val open = LinkPhase.entries.filter { it != LinkPhase.FAILED }.map { ActiveLink(it.name, null, it) }
+        val list = DeviceListMerge.merge(listOf(NearbySensor("X", "New", -80), NearbySensor("A", null, -50)), listOf(a, b, c), emptyList(), failed + open, emptyMap())
+        assertEquals(open, list.active, "only a sensor with a link, or one that opens, counts as connected")
+        assertEquals(listOf("A" to false, "X" to true), list.nearby.map { it.id to it.failed })
+        assertEquals(listOf("B" to true, "C" to false), list.known.map { it.id to it.failed })
+    }
+
     @Test
     fun emptyInputsGiveAnEmptyList() {
         assertTrue(DeviceListMerge.merge(emptyList(), emptyList(), emptyList(), emptyList(), emptyMap()).isEmpty)

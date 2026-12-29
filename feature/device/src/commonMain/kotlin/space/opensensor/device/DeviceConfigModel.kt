@@ -256,6 +256,12 @@ interface DeviceConfigSource {
     suspend fun readUploadStatus(): UploadStatus? = null
 
     /**
+     * Page 11 for a card left open, which nobody waits for. Null when something else uses the link. It must not make a
+     * command or a sync that starts meanwhile fail, show the platform as busy or tell the owner anything.
+     */
+    suspend fun peekUploadStatus(): UploadStatus? = null
+
+    /**
      * Runs [block] on one link held under the platform command guard, for every request of one upload
      * plan and its discard, since the board binds a draft to the link that opened it. With
      * [bluetoothOnly] that link is Bluetooth alone, and a sensor without it open throws

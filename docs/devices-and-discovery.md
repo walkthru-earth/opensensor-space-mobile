@@ -656,7 +656,17 @@ no size, checksum or ETag, so the files there can be the same or others. A chang
 record on the board, which then offers its whole card again, and each file the store has counts in `taken`. The
 board leaves those files as they are and keeps its own on the card. Above 0 the card says how many files that
 is, that nothing was written over them, when that is normal and that the files are still on the card. Nothing
-tells the app that a file differs, so there is no other warning for that.
+tells the app that a file differs, so this is a neutral note (`InfoNote`) and there is no warning for that.
+
+**Following an upload.** The board pushes nothing about its uploader, so an open Cloud upload card reads page 11
+again (`DeviceUploadController.follow`). It does so only while the card is on the screen and the state still moves by
+itself (`DeviceUploadState.moves`), which is `uploading`, `backoff` and the three `wait_` states. `state` decides and not
+`queued`, which can be 0 while the board still works. At `idle`, `stopped`, `no_target` and `off` nothing is read. The
+board can show the old state for a moment after a turn on or a retry. The app then reads until 3 answers still show
+the old state, or until 10 tries when the board gives no answer. The first read comes after 5 seconds, the pause doubles up to 30 seconds, and in `backoff` it reaches to the next
+try. A read waits while a sync, a command, a save or a test uses the link (`DeviceConfigSource.peekUploadStatus`). It
+takes no command slot on Android, shows nothing as busy, and a read that fails says nothing. An answer that a tap, a
+new link or another read overtook is dropped.
 
 **Keys.** The owner types the access key, secret, `sck_` key or SAS into the card.
 

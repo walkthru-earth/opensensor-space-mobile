@@ -353,6 +353,11 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2026-12-29, three faults seen after the first uploads of an ePaper-3.97 with an Android test build of `a29d884eb`.
+  The note about files the store already has is a neutral note (`TakenFilesNoteTest`). An open Cloud upload card
+  follows page 11 until the uploader rests, before it kept "Uploading" until a refresh
+  (`DeviceUploadControllerTest`, `FollowUploadTest`). A sensor whose connection failed no longer counts as connected in
+  My devices (`DeviceListMergeTest`). Host tests and the iOS simulator only, no phone and no board run of the fixes.
 - 2026-12-25, maplibre-compose 0.22.0 on both phones
   ([#460](https://github.com/walkthru-earth/opensensor-space-mobile/issues/460)). The map engine is MapLibre Native
   in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began
@@ -375,7 +380,7 @@ the concern docs can replace what it says.
   `data_HHMM.parquet` with `_02` to `_99`. A `data_` file with another name is ignored on the card, in a
   cloud listing and in the phone archive, and never deleted. An archive from before therefore shows no
   history until the owner moves those files. File Items, footers and Collections follow the fixtures of
-  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a warning. Host tests and the
+  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a note. Host tests and the
   iOS simulator only. No board writes these names yet, so no phone and no board run.
 - 2026-12-22, upload without a Thing Collection (gap 1 of firmware #261). The *Upload files* switch
   reads page 11 again and asks before it turns upload on while `collection` is not `ok`, missing or

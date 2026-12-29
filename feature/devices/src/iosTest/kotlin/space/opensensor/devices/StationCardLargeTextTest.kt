@@ -128,8 +128,13 @@ class StationCardLargeTextTest {
     }
 
     @Test
-    fun aFailedLinkKeepsItsErrorWordsWholeAtDoubleText() = runComposeUiTest {
-        show { ActiveRow(ActiveLink(row.id, row.name, LinkPhase.FAILED), onClick = {}) }
-        assertEveryTextFits(minTexts = 2)
+    fun aFailedLinkKeepsItsErrorWordsWholeAtDoubleText() {
+        for (nearby in listOf(true, false)) {
+            runComposeUiTest {
+                show { if (nearby) NearbyRow(row.copy(failed = true), DetailLevel.DETAILED, onClick = {}) else KnownRow(row.copy(rssi = null, failed = true), DetailLevel.DETAILED, onClick = {}) }
+                onAllNodes(hasTextMatching(Regex("^Could not connect")), useUnmergedTree = true).assertCountEquals(1)
+                assertEveryTextFits(minTexts = 4)
+            }
+        }
     }
 }

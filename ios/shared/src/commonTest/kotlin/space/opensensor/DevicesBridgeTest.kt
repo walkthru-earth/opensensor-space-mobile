@@ -19,9 +19,11 @@ import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
+import space.opensensor.devices.DeviceListMerge
 import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.KnownSensor
 import space.opensensor.devices.LinkPhase
+import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.SetupRequest
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
@@ -462,6 +464,14 @@ class DevicesBridgeTest {
         assertFalse(wifi[0].background)
         assertEquals(LinkPhase.CONNECTED, wifi[1].phase)
         assertTrue(wifi[1].background)
+    }
+
+    /** A lost bond keeps its phase for the row, and the shared list puts it under the sensors in range. */
+    @Test fun aSensorWithALostBondIsListedInRangeAndNotAsConnected() {
+        val links = IosKnown.active(null, false, false, 0, 0, "Kitchen", emptyMap(), failedId = a)
+        val list = DeviceListMerge.merge(listOf(NearbySensor(a, "Kitchen", -60)), emptyList(), emptyList(), links, emptyMap())
+        assertTrue(list.active.isEmpty())
+        assertEquals(listOf(a to true), list.nearby.map { it.id to it.failed })
     }
 
     @Test fun onlyPeripheralIdsOpenOverBluetooth() {
