@@ -22,6 +22,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | Understand modules, layers, who depends on whom, "what a change touches" | [architecture.md](architecture.md) | `settings.gradle.kts`, `build-logic/`, each `build.gradle.kts` |
 | Change a screen, the nav graph, detail levels | [screens.md](screens.md) | `feature/*`, `ui/designsystem`, `app/…/ui/` |
 | Permissions, privacy manifest, Play Data safety and App Store label | [store-compliance.md](store-compliance.md) | `app/src/main/AndroidManifest.xml`, `ui/permissions/`, `ios/App/` |
+| Read or change the store texts, a draft in English and Arabic with the limits and the open decisions | [store-listing.md](store-listing.md) | None |
 | Look up an opcode, frame type, error code, UUID, LAN framing constant | [protocol-quickref.md](protocol-quickref.md) | `core/protocol/…/Frames.kt`, `DeviceGatt.kt`, `LanProtocol.kt` |
 | Read files over a sensor's USB serial console | [transports.md](transports.md#usb-serial-console) | `core/usb/` |
 | Take in files a person chooses, the phone's zip or single recordings | [sync-engine.md](sync-engine.md#files-a-person-chooses) | `core/imports/` |
