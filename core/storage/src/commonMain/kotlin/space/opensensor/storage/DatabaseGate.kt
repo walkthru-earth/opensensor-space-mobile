@@ -120,6 +120,9 @@ class DatabaseGate(
     /** The open that runs now, or the last one. Only used under [starting]. */
     private var running: Deferred<DatabaseAnswer?>? = null
 
+    /** True when a [look] stopped waiting for [running], so its answer is still to be given. Only used under [starting]. */
+    private var isOwed = false
+
     /** One waiter at a time asks again for a busy database, and the others wait behind it. */
     private val asking = Mutex()
 
@@ -133,9 +136,20 @@ class DatabaseGate(
     /**
      * Like [tryOpen], and answers what the try found. Null when it found nothing out, since the database was busy, the try takes
      * longer than a caller waits, or the file may have changed meanwhile. [state] then still says what an earlier try found, which is
-     * no answer about the file of now.
+     * no answer about the file of now. A failure found after the caller stopped waiting goes to the next look, once, while the file
+     * is still that one. Else a check that ends between two looks would start over each time.
      */
-    suspend fun look(): DatabaseAnswer? = if (_state.value == DatabaseState.Open) DatabaseAnswer(null, isDamaged = false, era()) else openNow(first = false)
+    suspend fun look(): DatabaseAnswer? {
+        if (_state.value == DatabaseState.Open) return DatabaseAnswer(null, isDamaged = false, era())
+        owed()?.let { return it }
+        return openNow(first = false, isLook = true)
+    }
+
+    private suspend fun owed(): DatabaseAnswer? = starting.withLock {
+        val late = running?.takeIf { isOwed && it.isCompleted } ?: return@withLock null
+        isOwed = false
+        late.await()?.takeIf { it.problem != null && it.era == era() }
+    }
 
     /** With [first] nothing starts after a failure, so a reader that came late never tries again by itself. */
     private suspend fun tryOpen(first: Boolean): Boolean {
@@ -144,12 +158,21 @@ class DatabaseGate(
         return _state.value == DatabaseState.Open
     }
 
-    private suspend fun openNow(first: Boolean): DatabaseAnswer? = withContext(context) {
+    private suspend fun openNow(first: Boolean, isLook: Boolean = false): DatabaseAnswer? = withContext(context) {
         val open = starting.withLock {
             running?.takeIf { it.isActive }
-                ?: if (first && _state.value != DatabaseState.Opening) null else scope.async { openOnce() }.also { running = it }
-        }
-        open?.let { withTimeoutOrNull(CALLER_LIMIT_MS) { it.await() } }
+                ?: if (first && _state.value != DatabaseState.Opening) {
+                    null
+                } else {
+                    scope.async { openOnce() }.also {
+                        running = it
+                        isOwed = false
+                    }
+                }
+        } ?: return@withContext null
+        val isOver = withTimeoutOrNull(CALLER_LIMIT_MS) { open.join() } != null
+        if (isLook) starting.withLock { if (running === open) isOwed = !isOver }
+        if (isOver) open.await() else null
     }
 
     private suspend fun openOnce(): DatabaseAnswer? = opening.withLock {
