@@ -75,7 +75,11 @@ class PolicyHostsTest {
             // The template link in the files of the debug demo sensor. Only the firmware template host is fetched.
             "example.invalid",
             "proj.org",
+            // The page that the sensor writes in the Collection of a hosted Thing whose owner has none.
+            "registry.opensensor.space",
             "schemas.portolan-sdi.org",
+            // The host link that the sensor writes in the Collection of a hosted Thing.
+            "source.coop",
             "stac-extensions.github.io",
             "vocab.nerc.ac.uk",
             "walkthru-earth.github.io",
@@ -89,6 +93,8 @@ class PolicyHostsTest {
             "ACCOUNT.r2.cloudflarestorage.com",
             "LOCATION.your-objectstorage.com",
             "REGION.digitaloceanspaces.com",
+            // Stands for the address where people read the files.
+            "data.example.org",
             "garage.example.org",
             "minio.example.org",
             "rgw.example.org",
@@ -99,6 +105,8 @@ class PolicyHostsTest {
             "seaweedfs.example.org",
             // Stands for a bucket that is not known yet in the preview.
             "stand-in.invalid",
+            // The gateway of Walkthru.Earth for hosted sensors.
+            "upload.opensensor.space",
             "{account}.blob.core.windows.net",
             "{bucket}.s3.{region}.amazonaws.com",
         )

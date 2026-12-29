@@ -98,6 +98,7 @@ class UploadTargetTest {
         assertNull(empty.kind)
         assertNull(empty.createOnly)
         assertNull(empty.endpoint)
+        assertNull(empty.publicEndpoint)
         assertFalse(UploadTarget.offered("{}"))
         assertFalse(UploadTarget.offered("not json"))
         assertTrue(UploadTarget.offered(awsPage8))

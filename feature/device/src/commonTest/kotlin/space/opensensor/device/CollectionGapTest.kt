@@ -62,6 +62,8 @@ class CollectionGapTest {
         site = ThingSite(title = "Osu roof air")
     }
 
+    private fun consent(source: UploadSource) = DeviceConfigDialog.UploadConsent(UploadStart.ON, checkNotNull(source.target))
+
     /** Each word of the contract but `ok`, a word of a later firmware, and none at all. */
     private val words = mapOf(
         "no_target" to CollectionGap.NO_TARGET,
@@ -84,7 +86,7 @@ class CollectionGapTest {
         val source = board("ok")
         val c = controller(source)
         c.setUploadOn(true)
-        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertEquals(consent(source), c.dialog.value)
         assertTrue(source.sent.isEmpty())
     }
 
@@ -94,7 +96,7 @@ class CollectionGapTest {
             val source = board(word)
             val c = controller(source)
             c.setUploadOn(true)
-            assertEquals(DeviceConfigDialog.UploadGap(gap), c.dialog.value, "$word")
+            assertEquals(DeviceConfigDialog.UploadGap(gap, checkNotNull(source.target)), c.dialog.value, "$word")
             assertTrue(source.sent.isEmpty(), "$word sent before the owner chose")
         }
     }
@@ -106,7 +108,7 @@ class CollectionGapTest {
             val c = controller(source)
             c.setUploadOn(true)
             c.uploadAnyway()
-            assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value, "$word")
+            assertEquals(consent(source), c.dialog.value, "$word")
             assertTrue(source.sent.isEmpty(), "$word sent before the consent")
             c.confirm()
             assertEquals(listOf(mapOf(ConfigFields.UP_ON to "1")), source.sent, "$word")
@@ -155,16 +157,16 @@ class CollectionGapTest {
         val c = controller(source)
         source.status = source.status.copy(collection = CollectionState.NO_PROVIDER)
         c.setUploadOn(true)
-        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.NO_PROVIDER), c.dialog.value)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.NO_PROVIDER, checkNotNull(source.target)), c.dialog.value)
         c.dismiss()
         source.status = source.status.copy(collection = CollectionState.OK)
         c.setUploadOn(true)
-        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertEquals(consent(source), c.dialog.value)
         c.dismiss()
         source.statusFails = true
         c.setUploadOn(true)
         advanceTimeBy(600_000)
-        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.UNKNOWN), c.dialog.value)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.UNKNOWN, checkNotNull(source.target)), c.dialog.value)
         assertEquals(false, c.state.value.upload.working)
     }
 
@@ -280,14 +282,14 @@ class CollectionGapTest {
         val source = board("ok")
         val c = controller(source)
         c.setUploadOn(true)
-        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertEquals(consent(source), c.dialog.value)
         source.status = source.status.copy(collection = CollectionState.NO_PROVIDER)
         reconnect(source)
         assertNull(c.dialog.value, "the consent stands for the answer of the old link")
         c.confirm()
         assertTrue(source.sent.isEmpty())
         c.setUploadOn(true)
-        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.NO_PROVIDER), c.dialog.value)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.NO_PROVIDER, checkNotNull(source.target)), c.dialog.value)
     }
 
     @Test
@@ -319,7 +321,7 @@ class CollectionGapTest {
         c.setUploadOn(true)
         assertEquals(1, source.statusCalls - before)
         gate.complete(Unit)
-        assertEquals(DeviceConfigDialog.UploadOn, c.dialog.value)
+        assertEquals(consent(source), c.dialog.value)
         assertEquals(1, source.statusCalls - before)
     }
 
@@ -330,7 +332,7 @@ class CollectionGapTest {
         source.statusFails = true
         c.setUploadOn(true)
         advanceTimeBy(600_000)
-        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.UNKNOWN), c.dialog.value)
+        assertEquals(DeviceConfigDialog.UploadGap(CollectionGap.UNKNOWN, checkNotNull(source.target)), c.dialog.value)
         assertNull(c.state.value.upload.status?.collection)
         c.uploadAnyway()
         c.confirm()

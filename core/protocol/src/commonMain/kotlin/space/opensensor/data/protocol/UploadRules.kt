@@ -53,6 +53,9 @@ enum class UploadProblem {
 
     /** A CA that is not one or two PEM `CERTIFICATE` blocks. */
     CA_FORMAT,
+
+    /** A public endpoint for a board whose page 9 has no such member. Such firmware refuses the key. */
+    NEEDS_UPDATE,
 }
 
 /**
@@ -63,6 +66,7 @@ enum class UploadProblem {
 object UploadRules {
     const val PREFIX_MAX = 128
     const val ENDPOINT_MAX = 128
+    const val PUBLIC_ENDPOINT_MAX = 96
     const val LINK_MAX = 96
     const val HOST_NAME_MAX = 64
     const val REGION_MAX = 32
@@ -77,6 +81,9 @@ object UploadRules {
 
     /** The longest value part of one `up.ca` or `up.az.sas` line, continued with `.add`. */
     const val PART_MAX = 256
+
+    /** The address people read source.coop at. The first segment of a key there is the product. */
+    const val SOURCE_COOP_URL = "https://data.source.coop"
 
     private const val SC_KEY_PREFIX = "sck_"
     private const val BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -111,6 +118,27 @@ object UploadRules {
         if (host.all { it in '0'..'9' || it == '.' }) return if (isIpv4(host)) null else UploadProblem.FORMAT
         return if (host.split('.').all(::isLabel)) null else UploadProblem.FORMAT
     }
+
+    /**
+     * `up.public_endpoint`, stricter than [endpoint] as firmware `public_endpoint_ok` is. `https://` only, a
+     * lower case DNS name of two or more labels whose last one starts with a letter, so no IP address, and an
+     * optional port that is never 443. Empty passes and means that people read at the endpoint.
+     */
+    fun publicEndpoint(value: String): UploadProblem? {
+        if (value.encodeToByteArray().size > PUBLIC_ENDPOINT_MAX) return UploadProblem.LENGTH
+        if (value.isEmpty()) return null
+        endpoint(value)?.let { return it }
+        val (scheme, host, port) = endpointParts(value) ?: return UploadProblem.SCHEME
+        if (scheme != "https") return UploadProblem.SCHEME
+        return if (port == "443" || '.' !in host || host.substringAfterLast('.')[0] !in 'a'..'z') UploadProblem.FORMAT else null
+    }
+
+    /**
+     * Whether people read a generic target at source.coop, by its [publicEndpoint] or by its [endpoint] when
+     * it has none (firmware `reads_at_source_coop`). The prefix must not be empty there.
+     */
+    fun readsAtSourceCoop(publicEndpoint: String, endpoint: String): Boolean =
+        publicEndpoint.ifEmpty { endpoint.removeSuffix(":443") } == SOURCE_COOP_URL
 
     /**
      * Whether an endpoint is allowed with [httpLan]. `http://` needs [httpLan] and an IPv4 literal in

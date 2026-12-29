@@ -33,7 +33,7 @@ class ConfigFieldTest {
             UploadDraft(UploadKind.AZURE_SAS, azAccount = "exampleacct", azContainer = "things", sas = "sv=1&sr=c&si=a&sig=" + "A".repeat(300)),
         )
         for (d in drafts) {
-            val plan = UploadRequests.plan(d, null, null, null) as UploadPlan.Ready
+            val plan = UploadRequests.plan(d, UploadTarget(publicEndpoint = ""), null, null) as UploadPlan.Ready
             plan.requests.forEach { addAll(it.keys) }
         }
         UploadAction.entries.forEach { addAll(UploadRequests.action(it).keys) }
@@ -72,7 +72,7 @@ class ConfigFieldTest {
             "thing.setup_ack" to ConfigGroup.OTHER,
             "thing.setup_v" to ConfigGroup.OTHER,
         ) + UPLOAD_KEYS.associateWith { ConfigGroup.UPLOAD }
-        assertEquals(30, UPLOAD_KEYS.size)
+        assertEquals(31, UPLOAD_KEYS.size)
         assertEquals(expected.keys, ConfigFields.ALL.map { it.key }.toSet())
         expected.forEach { (key, group) -> assertEquals(group, ConfigFields.groupOf(key), key) }
     }
