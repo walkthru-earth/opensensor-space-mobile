@@ -155,7 +155,8 @@ collected" fits again.
 
 **Not confirmed from Huawei's own pages, as of 2026-12-24.** They load only in a browser with scripts, so
 every Huawei rule here and in the owner steps comes from search result text. The links are the pages to
-read. The owner checks each rule there and in AppGallery Connect once the account exists.
+read. The owner checks each rule there and in AppGallery Connect once the account exists. The limits for the
+texts and pictures in [store-listing.md](store-listing.md#limits) are the exception. They were read on Huawei's own pages on 2026-12-29.
 
 | Item | Answer today | Evidence |
 | --- | --- | --- |
@@ -289,7 +290,7 @@ an issue or a chat.
 5. Decide how a reviewer without a sensor sees the app. The choices are a video, a loaned sensor, or a labelled demo in the
    release, which today's rule forbids.
 6. Approve the listing text in English and Arabic, the screenshots and the icon. The text is a draft in
-   [store-listing.md](store-listing.md). No screenshot is in the repository.
+   [store-listing.md](store-listing.md). No screenshot, store icon or feature graphic is in the repository.
 7. Merge the version to ship, then push a `v1.2.0` style tag.
 
 **Google Play**
@@ -311,7 +312,7 @@ an issue or a chat.
 4. Create an Apple Distribution certificate, an App Store provisioning profile and an App Store Connect
    API key. Then ask for the signing job, which does not exist yet.
 
-**Huawei AppGallery**, rules [not confirmed yet](#huawei-appgallery) as of 2026-12-24
+**Huawei AppGallery**, rules [not confirmed yet](#huawei-appgallery) as of 2026-12-24, except the limits for texts and pictures
 
 1. Open a HUAWEI Developer account and [verify it](https://developer.huawei.com/consumer/en/doc/help/identityverfication-0000001053292680).
    A person needs an identity document and a bank document, an organisation a business licence or a D-U-N-S number.
