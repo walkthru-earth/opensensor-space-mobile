@@ -29,7 +29,7 @@ test('a good file passes every step', async () => {
   assert.equal(passed, true);
   assert.deepEqual(results.map((it) => it.name), Object.keys(STEPS));
   assert.equal(info.thing, THING);
-  assert.match(text.open, /^data_1300\.parquet, 9000 bytes/);
+  assert.equal(text.open, '9000 bytes.');
   assert.match(text.read, /9000 bytes .* 244 bytes\.$/);
   assert.match(text.verify, /PAR1 at both ends/);
   assert.deepEqual(sent, [Op.LIST, Op.OPEN, Op.READ, Op.READ, Op.READ, Op.CLOSE]);
@@ -110,6 +110,14 @@ test('an error, a silent board and an old board are said', async () => {
   assert.equal(empty.failed, 'list');
 });
 
+test('the next command waits until the write before it is confirmed', async () => {
+  const slow = await check({ confirmAfter: 20 });
+  assert.equal(slow.passed, true, slow.why);
+  const never = await check({ confirmAfter: Infinity });
+  assert.deepEqual([never.failed, never.why], ['list', 'no answer for 0.2 s']);
+  assert.deepEqual(never.sent, [Op.LIST]);
+});
+
 test('a bad status in READ_END ends the read', async () => {
   const { failed, why, sent } = await check({ readStatus: 4 });
   assert.deepEqual([failed, why], ['read', 'the board stopped the read with error 4, open failed']);
@@ -187,7 +195,10 @@ test('a token, a network name and an unknown word are never said', async () => {
   const refused = await check({ errors: { [Op.LIST]: [7, SECRETS.network] } });
   const all = JSON.stringify([said, info, refused.said]);
   for (const secret of Object.values(SECRETS)) assert.ok(!all.includes(secret), secret);
-  assert.ok(!JSON.stringify(said).includes(THING), 'the steps are copied into an issue, so they hold no id');
+  // Also when the id is in the last part of the name, which the rule for names allows.
+  const named = await check({ names: [`data/thing=${THING}.parquet`] });
+  assert.equal(named.passed, true, named.why);
+  assert.ok(!JSON.stringify([said, named.said]).includes(THING), 'the steps are copied into an issue, so they hold no id');
   assert.deepEqual(decode(Uint8Array.of(0x46, 1, 2)), { type: 'OTHER', number: 0x46 });
 });
 

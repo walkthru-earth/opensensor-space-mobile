@@ -43,6 +43,8 @@ const GOOD = {
   readStatus: 0,
   /** Sends the file to its end, whatever length was asked for. */
   overrun: false,
+  /** Milliseconds until a write is confirmed, after its answer. Infinity confirms none. */
+  confirmAfter: 0,
 };
 
 export function fakeDevice(options = {}) {
@@ -52,6 +54,7 @@ export function fakeDevice(options = {}) {
   const device = new EventTarget();
   const response = new EventTarget();
   let subscribed = false;
+  let writing = false;
   let chunks = 0;
   let handle = 0;
 
@@ -107,10 +110,16 @@ export function fakeDevice(options = {}) {
     },
     [CONTROL]: {
       async writeValueWithResponse(request) {
+        // As Chrome does it, one operation at a time.
+        if (writing) throw new DOMException('GATT operation already in progress.', 'NetworkError');
         const bytes = Uint8Array.from(request);
         writes.push(bytes);
+        writing = true;
         // Before the write is confirmed, which is the harder order for the page.
         answer(bytes);
+        if (board.confirmAfter === Infinity) await new Promise(() => {});
+        if (board.confirmAfter > 0) await new Promise((resolve) => setTimeout(resolve, board.confirmAfter));
+        writing = false;
       },
     },
     [RESPONSE]: Object.assign(response, { async startNotifications() { subscribed = true; return response; } }),

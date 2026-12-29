@@ -69,7 +69,7 @@ before(async () => {
 
 after(async () => {
   socket?.close();
-  if (chrome?.pid && chrome.exitCode === null) {
+  if (chrome?.pid && chrome.exitCode === null && chrome.signalCode === null) {
     const gone = new Promise((resolve) => chrome.once('exit', resolve));
     chrome.kill('SIGKILL');
     await gone;
@@ -149,7 +149,10 @@ test('a whole run with the fake board, then a second connection and a refused pa
   assert.ok(!(await page.run('document.documentElement.innerHTML')).includes(SECRETS.network));
 
   await click('again');
-  await page.says('result', /^Connect again, same page[^]*passed, Disconnect/);
+  const again = await page.says('result', /^Connect again, same page[^]*passed, Disconnect/);
+  assert.ok(!again.includes('failed'), again);
+  assert.match(again, /^passed, Pair by the first protected read/m);
+  assert.match(again, /^passed, Read the board info/m);
 
   await page.run('globalThis.board = { refusePairing: true }');
   await click('start');

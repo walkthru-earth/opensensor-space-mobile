@@ -106,7 +106,7 @@ async function readOneFile(link, info, step) {
   const opened = await step('open', async () => {
     const value = await link.ask(open(file.name), (frame) => (frame.type === 'OPENED' && frame.name === file.name ? frame : undefined));
     if (value.size !== file.size) throw new Error(`wrong size, the listing says ${file.size} bytes and the open file ${value.size}`);
-    return { value, text: `${file.name.split('/').pop()}, ${value.size} bytes.` };
+    return { value, text: `${value.size} bytes.` };
   });
   const bytes = await step('read', async () => {
     let got;
@@ -190,11 +190,16 @@ class Link {
     await this.#within(this.#response.startNotifications(), this.#limits.reply);
   }
 
-  /** Writes one allowed request and gives each frame to [take] until it returns something. Each frame starts the wait anew. */
+  /**
+   * Writes one allowed request and gives each frame to [take] until it returns something. Each frame starts the wait anew. It ends
+   * after the write is confirmed too, since a browser refuses a second operation while one is open.
+   */
   async ask(request, take) {
     allowed(request);
     let timer;
-    const answer = new Promise((resolve, reject) => {
+    let reject;
+    const failed = new Promise((_, no) => { reject = no; });
+    const answer = new Promise((resolve) => {
       const wait = () => {
         clearTimeout(timer);
         timer = setTimeout(() => reject(new Error(`no answer for ${seconds(this.#limits.reply)}`)), this.#limits.reply);
@@ -206,13 +211,15 @@ class Link {
           const frame = decode(bytes);
           if (frame.type === 'ERROR' && (frame.op === request[0] || frame.op === 0)) throw new Error(`the board answered ${describeError(frame.code, frame.detail)}`);
           const done = take(frame);
-          if (done !== undefined) resolve(done);
+          if (done === undefined) return;
+          this.#take = null;
+          resolve(done);
         } catch (error) { reject(error); }
       };
       wait();
-      this.#control.writeValueWithResponse(request).catch(reject);
     });
-    try { return await Promise.race([answer, this.#lost]); } finally { clearTimeout(timer); this.#take = null; }
+    const written = this.#control.writeValueWithResponse(request);
+    try { return (await Promise.race([Promise.all([answer, written]), failed, this.#lost]))[0]; } finally { clearTimeout(timer); this.#take = null; }
   }
 
   /** Whether there was a link to close. */
