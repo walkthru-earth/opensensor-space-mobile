@@ -5,6 +5,10 @@ package space.opensensor.data.local.database
 import androidx.room3.useReaderConnection
 import androidx.room3.useWriterConnection
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.await
 import kotlinx.coroutines.cancelAndJoin
@@ -32,6 +36,7 @@ import space.opensensor.storage.OpfsFiles
 import space.opensensor.storage.WebStorageException
 import space.opensensor.storage.WebStorageProblem
 import space.opensensor.webtest.webFixtureBytes
+import kotlin.coroutines.CoroutineContext
 import kotlin.js.Promise
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -58,10 +63,7 @@ class WebArchiveDeleterTest {
         val pruned = RoomPrunedFiles(database.daos.prunedFiles)
         val engine = SyncEngine(deleter.store, deleter.index, coordinator = DeviceCoordinator(pruned))
 
-        fun end() {
-            files.close()
-            database.close()
-        }
+        fun end() = database.close()
 
         suspend fun add(thing: String, name: String = NAME, bytes: ByteArray = recording(1)): FileOutcome = deleter.whileWriting {
             engine.storeWhole(thing, "file", name, bytes.size.toLong(), {}, { WholeRead.Bytes(bytes, ParquetVerify.crc32(bytes)) }) {}
@@ -73,11 +75,12 @@ class WebArchiveDeleterTest {
 
     @AfterTest
     fun endTabs() {
+        arm(false)
         tabs.forEach { it.end() }
         MemoryFiles.shared.delete(DERIVED)
     }
 
-    /** What runs on in a closed tab here would take the lock again. A page that sleeps does not, and its memory goes with it. */
+    /** The other tabs of this window sleep with it. The memory of a page goes with the page. */
     private fun Tab.die() {
         hide()
         end()
@@ -96,7 +99,9 @@ class WebArchiveDeleterTest {
 
     /** A tab over new storage, with a recording, a partial, a day file and a row in every table for both sensors. */
     private suspend fun full(): Tab {
-        eventually { clearSite("opensensor", "opensensor-deletions", "opensensor-db").await<JsBoolean>().toBoolean() }
+        var held = ""
+        val isCleared = runCatching { eventually { clearSite("opensensor", "opensensor-deletions", "opensensor-db").await<JsString>().toString().also { held = it }.isEmpty() } }.isSuccess
+        assertTrue(isCleared, "the storage is not free before the test begins, $held")
         return tab().whenOpen().apply {
             for ((i, thing) in listOf(GONE, STAYS).withIndex()) {
                 assertIs<FileOutcome.Synced>(add(thing, bytes = recording(i)))
@@ -180,6 +185,23 @@ class WebArchiveDeleterTest {
         assertFalse(MemoryFiles.shared.isFile("$DERIVED/$thing/day=2026-01-01.parquet"))
     }
 
+    /** Also one that still opens or deletes, as after a test that failed. Else every later test would fail with it. */
+    @Test
+    fun aTabThatEndsInAnyStateHoldsNothing() = runTest(timeout = LIMIT) {
+        for (ms in listOf(0, 1, 2, 5, 10, 20, 40, 80, 160)) {
+            for (busy in listOf<suspend Tab.() -> Unit>({ database.gate.tryOpen() }, { whenOpen().deleter.deleteEverything() })) {
+                full().end()
+                val tab = tab()
+                val work = launch(Dispatchers.Default) { runCatching { tab.busy() } }
+                sleep(ms).await<JsAny?>()
+                tab.end()
+                full().end()
+                work.cancelAndJoin()
+                assertFalse(tab.files.isOpen, "$ms ms")
+            }
+        }
+    }
+
     @Test
     fun oneSensorGoesAndTheOtherStaysByteForByte() = runTest(timeout = LIMIT) {
         val tab = full()
@@ -244,6 +266,131 @@ class WebArchiveDeleterTest {
         assertIs<FileOutcome.Synced>(tab.add(GONE))
         assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before), "the files of now are other ones")
         assertEquals(listOf(GONE), tab.deleter.index.things())
+    }
+
+    /** What a question about [thing] holds, or about all when it is null. */
+    private suspend fun Tab.asked(thing: String?): Map<ArchiveKey, String> = recordings(deleter.index.observeAll().first().filter { thing == null || it.thing == thing })
+
+    /** [block] in another tab while this one sleeps with its question open. */
+    private suspend fun Tab.whileAsleep(block: suspend Tab.() -> Unit) {
+        hide()
+        tab().whenOpen().run {
+            block()
+            die()
+        }
+        sleep(100).await<JsAny?>()
+        wake()
+        eventually { runCatching { files.open() }.isSuccess }
+    }
+
+    /** Asks about [thing], or about all, and deletes after [change]. Then [left] files of the changed sensor are here, and a new question works. */
+    private suspend fun assertChanged(thing: String?, left: Int, change: suspend Tab.() -> Unit) {
+        val tab = full()
+        suspend fun delete(asked: Map<ArchiveKey, String>) = if (thing == null) tab.deleter.deleteEverything(asked = asked) else tab.deleter.deleteThing(thing, asked)
+        val asked = tab.asked(thing)
+        tab.change()
+        assertEquals(DeleteResult.CHANGED, delete(asked))
+        assertEquals(left, tab.stored(GONE).size)
+        tab.assertHolds(STAYS)
+        assertEquals(emptyList(), tab.files.deletions())
+        assertEquals(DeleteResult.DONE, delete(tab.asked(thing)))
+        assertEquals(emptyMap(), tab.stored(GONE))
+    }
+
+    private val addedHere: suspend Tab.() -> Unit = { assertIs<FileOutcome.Synced>(add(GONE, OTHER_NAME, recording(7))) }
+    private val addedElsewhere: suspend Tab.() -> Unit = { whileAsleep(addedHere) }
+    private val goneElsewhere: suspend Tab.() -> Unit = { whileAsleep { assertEquals(DeleteResult.DONE, deleter.deleteThing(GONE)) } }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWithAnImportOfThisTab() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 4, addedHere) }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWithAnImportOfAnotherTab() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 4, addedElsewhere) }
+
+    @Test
+    fun aQuestionAboutOneSensorEndsWhenItsFilesWentAway() = runTest(timeout = LIMIT) { assertChanged(GONE, left = 0, goneElsewhere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWithAnImportOfThisTab() = runTest(timeout = LIMIT) { assertChanged(null, left = 4, addedHere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWithAnImportOfAnotherTab() = runTest(timeout = LIMIT) { assertChanged(null, left = 4, addedElsewhere) }
+
+    @Test
+    fun aQuestionAboutAllFilesEndsWhenSomeWentAway() = runTest(timeout = LIMIT) { assertChanged(null, left = 0, goneElsewhere) }
+
+    @Test
+    fun aQuestionAboutOneSensorIsNotAboutTheOthersAndKnowsOtherBytes() = runTest(timeout = LIMIT) {
+        val tab = full()
+        val asked = tab.asked(GONE)
+        assertIs<FileOutcome.Synced>(tab.add(STAYS, OTHER_NAME, recording(7)))
+        val key = asked.keys.single()
+        tab.deleter.index.update(key) { it.copy(sha256 = "0".repeat(64)) }
+        assertEquals(DeleteResult.CHANGED, tab.deleter.deleteThing(GONE, asked))
+        tab.deleter.index.update(key) { it.copy(sha256 = asked.getValue(key)) }
+        assertEquals(DeleteResult.DONE, tab.deleter.deleteThing(GONE, asked))
+        assertEquals(2, tab.asked(STAYS).size)
+    }
+
+    /** Holds a coroutine back before its step number [step], as a page that sleeps between two answers of its workers. */
+    private class PausedAt(private val step: Int) : CoroutineDispatcher() {
+        private val held = ArrayList<Pair<CoroutineContext, Runnable>>()
+        private var steps = 0
+        private var goesOn = false
+        val isPaused get() = held.isNotEmpty()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (++steps < step || goesOn) Dispatchers.Default.dispatch(context, block) else held += context to block
+        }
+
+        fun goOn() {
+            goesOn = true
+            held.forEach { (context, block) -> Dispatchers.Default.dispatch(context, block) }
+            held.clear()
+        }
+    }
+
+    /**
+     * Runs [delete] with a sleep before its first step, then before its second, until it runs through. During each sleep another tab
+     * adds a recording, after it ended what was noted. That recording must stay, its file and its row.
+     */
+    private suspend fun CoroutineScope.sleepEverywhere(prepare: suspend Tab.() -> Unit = {}, delete: suspend Tab.(Map<ArchiveKey, String>) -> DeleteResult, all: Boolean = false) {
+        val lost = ArrayList<String>()
+        val key = ArchiveKey(GONE, OTHER_NAME)
+        var step = 1
+        while (true) {
+            val tab = full()
+            val asked = tab.asked(if (all) null else GONE)
+            tab.prepare()
+            val pause = PausedAt(step)
+            val deletion = async(pause) { tab.delete(asked) }
+            while (!pause.isPaused && deletion.isActive) sleep(1).await<JsAny?>()
+            if (!pause.isPaused) break
+            tab.whileAsleep { assertIs<FileOutcome.Synced>(add(GONE, OTHER_NAME, recording(7))) }
+            pause.goOn()
+            val message = "step $step, ${deletion.await()}"
+            tab.whenOpen()
+            assertEquals(DeleteResult.DONE, tab.finishAll(), message)
+            if (!tab.files.exists(ArchiveLayout.finalPath(key))) lost += "$message, the file"
+            if (tab.deleter.index.get(key) == null) lost += "$message, the row"
+            if (!all) tab.assertHolds(STAYS)
+            tab.die()
+            step++
+        }
+        assertEquals(emptyList(), lost, "lost in $step steps")
+        assertTrue(step > 5, "$step steps")
+    }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfOneSensorLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteThing(GONE, it) }) }
+
+    @Test
+    fun aSleepAtAnyStepOfADeletionOfAllFilesLosesNothingNew() = runTest(timeout = LIMIT) { sleepEverywhere(delete = { deleter.deleteEverything(asked = it) }, all = true) }
+
+    /** The deletion was noted and cut short, so the other tab ends it first. */
+    @Test
+    fun aSleepAtAnyStepOfTheEndOfACutDeletionLosesNothingNew() = runTest(timeout = LIMIT) {
+        sleepEverywhere(prepare = { assertTrue(files.removeFolders(GONE, "no/such/folder")) }, delete = { deleter.finish() })
     }
 
     @Test
@@ -804,13 +951,17 @@ private fun wake(): Unit = js("{ window.dispatchEvent(new Event('pageshow')); }"
 
 private fun sleep(ms: Int): Promise<JsAny?> = js("new Promise((resolve) => setTimeout(() => resolve(null), ms))")
 
-/** False while a worker that ended still holds a file. */
-private fun clearSite(archive: String, mark: String, database: String): Promise<JsBoolean> = js(
+/** Empty once all is gone. Else what is in the way, such as a file that a worker still holds, and the locks somebody has. */
+private fun clearSite(archive: String, mark: String, database: String): Promise<JsString> = js(
     """navigator.storage.getDirectory().then(async (root) => {
         for (const name of [archive, mark, database]) {
-            try { await root.removeEntry(name, { recursive: true }); } catch (e) { if (e.name !== "NotFoundError") return false; }
+            try { await root.removeEntry(name, { recursive: true }); } catch (e) {
+                if (e.name === "NotFoundError") continue;
+                const locks = (await navigator.locks.query()).held.map((lock) => lock.name);
+                return name + " " + e.name + ", locks held [" + locks + "]";
+            }
         }
-        return true;
+        return "";
     })""",
 )
 

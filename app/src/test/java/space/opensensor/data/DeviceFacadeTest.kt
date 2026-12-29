@@ -1341,6 +1341,29 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a page 11 read for an open card takes no command slot and stays quiet while the link is in use`() = harnessTest(chunkDelayMs = 1) { h ->
+        assertNull("no link", h.repo.peekUploadStatus())
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        // The demo board has no page 11, so its refusal shows that a request reached it.
+        h.factory.getConfigDelayMs = 2_000
+        val asked = { h.factory.requests.count { it == Opcode.GET_CONFIG } }
+        var before = asked()
+        val open = h.test.async { runCatching { h.repo.peekUploadStatus() } }
+        h.advance(100)
+        assertEquals(before + 1, asked())
+        assertFalse("nothing shows as busy", h.repo.busy.value)
+        h.repo.syncAll()
+        h.until { h.repo.busy.value }
+        h.until { open.isCompleted }
+        before = asked()
+        assertNull("a sync holds the link", h.repo.peekUploadStatus())
+        assertEquals(before, asked())
+        h.until(120_000) { h.repo.collectionState.value is CollectionState.Done && !h.repo.busy.value }
+        assertEquals(emptyList<DeviceEvent>(), h.events.filter { it is DeviceEvent.Error || it == DeviceEvent.Info(DeviceMessage.Busy) })
+    }
+
+    @Test
     fun `an upload key refused on LAN throws before any write and a plain upload key goes`() = harnessTest { h ->
         h.knownDao.upsert(h.enrolled(token = OLD_TOKEN))
         h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
@@ -1966,6 +1989,7 @@ class DeviceFacadeTest {
         var listFailure: Exception? = null
         var listDelayMs = 0L
         var configDelayMs = 0L
+        var getConfigDelayMs = 0L
         val requests = CopyOnWriteArrayList<Int>()
 
         /** The `ls` of a board that has `LIST_SINCE`, null for one without it. */
@@ -2045,6 +2069,7 @@ class DeviceFacadeTest {
                 }
                 if (op == Opcode.LIST_SINCE && mount != null) return answerListSince(request)
                 if (op == Opcode.SET_CONFIG) delay(configDelayMs)
+                if (op == Opcode.GET_CONFIG) delay(getConfigDelayMs)
                 device.writeControl(request)
             }
         }

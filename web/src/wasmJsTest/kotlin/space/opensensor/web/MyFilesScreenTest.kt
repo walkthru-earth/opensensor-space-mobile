@@ -76,7 +76,9 @@ class MyFilesScreenTest {
         NotAddedReason.entries.map { NotAdded("$it.parquet", null, it) },
     )
 
-    private val two = Here(listOf(HereSensor("aaaaaaaa-1", "Board A", 2), HereSensor("bbbbbbbb-2", null, 1)))
+    private fun sensor(thing: String, board: String?, recordings: Int) = HereSensor(thing, board, (1..recordings).associate { ArchiveKey(thing, "$it.parquet") to "hash $it" })
+
+    private val two = Here(listOf(sensor("aaaaaaaa-1", "Board A", 2), sensor("bbbbbbbb-2", null, 1)))
 
     @Test
     fun aDeletionIsConfirmedFirstAndItsWordsStay() = renderTests {
@@ -108,7 +110,53 @@ class MyFilesScreenTest {
             left = DeleteResult.TRACES_LEFT
             go.complete(Unit)
             awaitUntil { "some of its averages may still be found on this device" in words() }
-            assertEquals(listOf<ToDelete>(ToDelete.Sensor("aaaaaaaa-1")), asked)
+            assertEquals(listOf<ToDelete>(two.sensors[0].toDelete), asked)
+        }
+    }
+
+    @Test
+    fun aQuestionClosesWhenItsFilesChangeAndDoesNotComeBack() = renderTests {
+        val (a, b) = two.sensors
+        val moreOfA = Here(listOf(sensor(a.thing, a.board, 3), b))
+        val question = "from this browser?"
+        val open = ArrayList<String>()
+        for ((all, later) in listOf(true to moreOfA, true to Here(listOf(a)), false to moreOfA, false to Here(listOf(b)))) {
+            render {
+                val asked = ArrayList<ToDelete>()
+                val deleting = Deleting(scope) { asked += it; DeleteResult.DONE }
+                var here by mutableStateOf(two)
+                setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+                awaitContent()
+                (if (all) onNodeWithText("Delete all files") else onNodeWithContentDescription("Delete the files of Board A")).performScrollTo().performClick()
+                awaitUntil { question in words() }
+                here = later
+                awaitContent()
+                if (question in words()) open += "all $all, ${later.sensors.map { it.recordings }}"
+                here = two
+                awaitContent()
+                if (question in words()) open += "all $all, ${later.sensors.map { it.recordings }}, back"
+                assertEquals(emptyList(), asked)
+            }
+        }
+        assertEquals(emptyList(), open, "still asks")
+    }
+
+    @Test
+    fun aQuestionAboutOneSensorStaysWhenOnlyAnotherOneChanges() = renderTests {
+        render {
+            val (a, b) = two.sensors
+            val asked = ArrayList<ToDelete>()
+            val deleting = Deleting(scope) { asked += it; DeleteResult.DONE }
+            var here by mutableStateOf(two)
+            setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
+            awaitContent()
+            onNodeWithContentDescription("Delete the files of Board A").performScrollTo().performClick()
+            awaitUntil { "Delete the files of Board A from this browser?" in words() }
+            here = Here(listOf(a, sensor(b.thing, b.board, 2)))
+            awaitContent()
+            onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+            awaitUntil { asked.isNotEmpty() }
+            assertEquals(listOf<ToDelete>(a.toDelete), asked)
         }
     }
 
@@ -121,7 +169,7 @@ class MyFilesScreenTest {
                     render {
                         val deleting = Deleting(scope) { result }
                         show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting, left = result.takeIf { it == DeleteResult.UNFINISHED || it == DeleteResult.TRACES_LEFT })
-                        deleting.start(ToDelete.All)
+                        deleting.start(two.toDelete)
                         awaitUntil { deleting.state.value == DeleteState.Ended(result) }
                         awaitContent()
                         assertTrue(getString(result.words) in words(), "$language $result")
@@ -167,7 +215,7 @@ class MyFilesScreenTest {
     @Test
     fun aFailedDoorSaysThatADeletionIsNotFinished() = renderTests {
         val doors = ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.Failed(ArchiveProblem.OTHER, DAMAGED) + ArchiveDoor.InUse
-        val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(ToDelete.All) }
+        val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(two.toDelete) }
         for (door in doors) {
             for ((deleting, left) in listOf(ended to DeleteResult.UNFINISHED, ended to null, Deleting(scope) { DeleteResult.DONE } to DeleteResult.UNFINISHED, Deleting(scope) { DeleteResult.DONE } to null)) {
                 render {
@@ -187,7 +235,7 @@ class MyFilesScreenTest {
         for (result in listOf(DeleteResult.UNFINISHED, DeleteResult.TRACES_LEFT)) {
             val said = getString(result.words)
             render {
-                val deleting = Deleting(scope) { result }.apply { start(ToDelete.All) }
+                val deleting = Deleting(scope) { result }.apply { start(two.toDelete) }
                 var here by mutableStateOf(Here(emptyList()))
                 var left by mutableStateOf<DeleteResult?>(result)
                 setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, left, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
@@ -210,7 +258,7 @@ class MyFilesScreenTest {
             show(mine, two, deleting = deleting)
             mine.add(listOf(NoBytes("a.zip")))
             awaitUntil { "1 recording added and checked" in words() }
-            deleting.start(ToDelete.All)
+            deleting.start(two.toDelete)
             awaitUntil { "The files are deleted." in words() }
             assertFalse("added and checked" in words())
         }
@@ -328,7 +376,7 @@ class MyFilesScreenTest {
             render {
                 val deleting = Deleting(scope) { refused }
                 show(MyFiles(scope, { _, _ -> everyReason }), Here(emptyList()), deleting = deleting, left = DeleteResult.UNFINISHED)
-                deleting.start(ToDelete.All)
+                deleting.start(two.toDelete)
                 awaitUntil { deleting.state.value == DeleteState.Ended(refused) }
                 awaitContent()
                 assertTrue(getString(refused.words) in words(), "$refused")
@@ -347,12 +395,12 @@ class MyFilesScreenTest {
             val deleting = Deleting(scope) { go.await(); result }
             render {
                 show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
-                deleting.start(ToDelete.All)
+                deleting.start(two.toDelete)
                 deleting.forget()
                 assertEquals(DeleteState.Running, deleting.state.value)
                 go.complete(Unit)
                 awaitUntil { deleting.state.value == end }
-                deleting.start(ToDelete.All)
+                deleting.start(two.toDelete)
                 awaitUntil { deleting.state.value == DeleteState.Ended(result) }
             }
         }
@@ -363,7 +411,7 @@ class MyFilesScreenTest {
         render {
             val go = CompletableDeferred<Unit>()
             val deleting = Deleting(scope) { go.await(); DeleteResult.FAILED }
-            val many = Here(List(12) { HereSensor("aaaaaaaa-$it", "Board $it", 2) })
+            val many = Here(List(12) { sensor("aaaaaaaa-$it", "Board $it", 2) })
             setContent {
                 OpenSensorTheme {
                     Box(Modifier.size(360.dp, 500.dp)) { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, null, many, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } }
@@ -392,7 +440,7 @@ class MyFilesScreenTest {
             lateinit var over: (Boolean) -> Unit
             lateinit var drop: (List<ImportSource>) -> Unit
             val mine = MyFiles(scope, { files, _ -> everyReason.also { got += files.map { file -> file.name } } })
-            show(mine, Here(listOf(HereSensor("t1", null, 1_200))), { opened++ }) { onOver, onDropped ->
+            show(mine, Here(listOf(sensor("t1", null, 1_200))), { opened++ }) { onOver, onDropped ->
                 over = onOver
                 drop = onDropped
                 {}

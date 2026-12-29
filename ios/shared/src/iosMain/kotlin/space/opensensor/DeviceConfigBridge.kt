@@ -332,6 +332,10 @@ internal class IosDeviceConfigSource(
         return borrow { it.getUploadStatus() } ?: throw IllegalStateException("link busy")
     }
 
+    /** Page 11 for a card left open. A command that starts meanwhile waits in [lent] for the one read. */
+    override suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? =
+        if (state.syncBusy || working.value || lent.isLocked) null else borrow { it.getUploadStatus() }
+
     /**
      * Borrows one link for a whole upload plan and holds it to the commit or discard, as the board
      * binds a draft to the link that opened it. With [bluetoothOnly], set for a plan with a key, only

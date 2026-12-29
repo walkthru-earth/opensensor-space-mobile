@@ -144,4 +144,18 @@ val smokeWebSite = tasks.register<Exec>("smokeWebSite") {
     doFirst { (this as Exec).executable = nodePath.get() }
     args(script.asFile, site.get().asFile, done.get().asFile)
 }
-rootProject.tasks.named { it == "verifyWeb" }.configureEach { dependsOn(checkWebBundle, smokeWebSite) }
+
+// The tests of a bench page that is no part of the site. They live here because this build has the Node and asks for Chrome.
+val testBleBench = tasks.register<Exec>("testBleBench") {
+    group = "verification"
+    description = "Tests the Bluetooth bench page of tools/ against a fake board, in Node and in headless Chrome"
+    val node = rootProject.extensions.getByType<WasmNodeJsEnvSpec>()
+    with(node) { dependsOn(rootProject.nodeJsSetupTaskProvider) }
+    val bench = tools.dir("ble-web-test")
+    val tests = listOf("check", "page", "site").map { bench.file("test/$it.test.mjs").asFile }
+    val nodePath = node.executable
+    doFirst { (this as Exec).executable = nodePath.get() }
+    args("--test")
+    args(tests)
+}
+rootProject.tasks.named { it == "verifyWeb" }.configureEach { dependsOn(checkWebBundle, smokeWebSite, testBleBench) }

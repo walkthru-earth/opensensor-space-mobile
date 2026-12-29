@@ -164,8 +164,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         val thing = (what as? ToDelete.Sensor)?.thing
         val result = try {
             when (what) {
-                is ToDelete.Sensor -> deleter.deleteThing(what.thing)
-                ToDelete.All -> deleter.deleteEverything()
+                is ToDelete.Sensor -> deleter.deleteThing(what.thing, what.files)
+                is ToDelete.All -> deleter.deleteEverything(asked = what.files)
                 is ToDelete.Damaged -> deleter.deleteEverything(only = what.era)
             }
         } catch (e: CancellationException) {
@@ -385,10 +385,7 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 
     /** Ends the workers and gives the files back, as a closed tab does. */
-    internal fun close() {
-        files.close()
-        database.close()
-    }
+    internal fun close() = database.close()
 
     private companion object {
         const val ASK_AGAIN_MS = 1_000L

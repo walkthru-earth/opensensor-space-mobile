@@ -281,6 +281,22 @@ class OpfsFilesTest {
         assertContentEquals(byteArrayOf(3), next.read("a/p"))
     }
 
+    /** Another tab may have had the files since the caller looked at them. */
+    @Test
+    fun aRemovalForAnEarlierHoldOfTheLockDoesNotBegin() = runTest {
+        val files = tab()
+        files.put("a/one/p", byteArrayOf(1))
+        val before = files.opened
+        files.close()
+        eventually { files.open() }
+        assertFalse(files.removeFolders("one", "a/one", only = before))
+        assertFalse(files.removeEverything(only = before))
+        assertEquals(emptyList(), files.deletions())
+        assertContentEquals(byteArrayOf(1), files.read("a/one/p"))
+        assertTrue(files.removeFolders("one", "a/one", only = files.opened))
+        assertEquals(emptyMap(), files.list("a"))
+    }
+
     @Test
     fun aFolderWhereAFileShouldBeIsAnError() = runTest {
         val files = tab()

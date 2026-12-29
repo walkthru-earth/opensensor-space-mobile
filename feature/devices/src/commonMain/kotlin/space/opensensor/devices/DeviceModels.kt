@@ -38,7 +38,7 @@ data class KnownSensor(
 @Immutable
 data class WifiSensor(val name: String, val thing: String?)
 
-/** Where an open link stands, in the words the list shows. */
+/** Where a link stands, in the words the list shows. After [FAILED] there is none ([DeviceListMerge]). */
 enum class LinkPhase { CONNECTING, PAIRING, CONNECTED, RECONNECTING, FAILED }
 
 /**
@@ -95,6 +95,8 @@ data class DeviceRow(
      * it, so it is shown and never handed to an action or saved.
      */
     val wifiName: String? = null,
+    /** The last connection to it failed, so the row says so. It has no link now. */
+    val failed: Boolean = false,
 ) {
     val nearby: Boolean get() = rssi != null
 
@@ -103,8 +105,8 @@ data class DeviceRow(
 }
 
 /**
- * The merged list. [active] links first, then [nearby] sensors by signal, then [known] sensors that
- * do not advertise now, then [wifiOnly] sensors on the Wi-Fi that this phone does not know.
+ * The merged list. [active] links that are open or opening first, then [nearby] sensors by signal, then [known]
+ * sensors that do not advertise now, then [wifiOnly] sensors on the Wi-Fi that this phone does not know.
  */
 @Immutable
 data class DeviceList(

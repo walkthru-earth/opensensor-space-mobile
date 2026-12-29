@@ -63,6 +63,7 @@ import space.opensensor.device.resources.upload_test_hosted_button
 import space.opensensor.device.resources.upload_test_hosted_confirm
 import space.opensensor.device.resources.upload_test_unknown_confirm
 import space.opensensor.device.resources.upload_unknown_place
+import space.opensensor.model.SiteField
 import space.opensensor.model.ThingSite
 import space.opensensor.settings.DetailLevel
 import kotlin.io.encoding.Base64
@@ -211,8 +212,25 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         statusCalls++
         statusGate?.await()
         if (statusFails) throw error(ProtocolError.BUSY, "busy")
-        if (testStatuses.isEmpty()) return status
-        return testStatuses[minOf(statusReads++, testStatuses.lastIndex)]
+        // A new object for each answer, as each one is parsed anew. The state keeps the old object when both are equal.
+        if (testStatuses.isEmpty()) return status.copy()
+        return testStatuses[minOf(statusReads++, testStatuses.lastIndex)].copy()
+    }
+
+    /** The reads of page 11 for a card left open, and what holds each until completed, when set. */
+    var peeks = 0
+    var peekGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** The platform found the link in use, or the read failed. */
+    var peekRefused = false
+    var peekFails = false
+
+    override suspend fun peekUploadStatus(): UploadStatus? {
+        peeks++
+        val answer = status
+        peekGate?.await()
+        if (peekFails) throw error(ProtocolError.BUSY, "busy")
+        return answer.copy().takeUnless { peekRefused }
     }
 
     /** Holds each write until completed, when set. */
@@ -1001,6 +1019,291 @@ class DeviceUploadControllerTest {
         assertFalse(upload.testing)
         assertEquals(done, upload.test)
         assertNull(upload.result)
+    }
+
+    /** A board that uploads to the owner's own storage, with the card on the screen. */
+    private fun uploadingSource() = UploadSource().apply {
+        target = generic(keys = true).copy(on = true)
+        status = UploadStatus(state = UploadState.UPLOADING, collection = CollectionState.OK, queued = 2)
+    }
+    private val idle = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, queued = 0)
+    private val DeviceConfigController.shownStatus get() = state.value.upload.status
+
+    @Test
+    fun anOpenCardFollowsTheUploadUntilItIsAtRest() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        c.showUpload(true)
+        advanceTimeBy(60_000)
+        assertEquals(UploadState.UPLOADING, c.shownStatus?.state)
+        source.status = idle
+        advanceTimeBy(30_001)
+        assertEquals(idle, c.shownStatus, "the card says so without a refresh")
+        val reads = source.peeks
+        advanceTimeBy(3_600_000)
+        assertEquals(reads, source.peeks, "nothing is read once the uploader rests")
+    }
+
+    /** The board reads the Items of files the store has already, then `queued` is 0 while it still works. */
+    @Test
+    fun theStateAndNotTheQueueSaysThatTheBoardIsAtRest() = runTest {
+        val source = uploadingSource().apply { status = status.copy(queued = 0, taken = 3) }
+        val c = controller(source)
+        c.showUpload(true)
+        advanceTimeBy(60_000)
+        assertTrue(source.peeks >= 3)
+        source.status = idle.copy(queued = 4)
+        advanceTimeBy(30_001)
+        val reads = source.peeks
+        advanceTimeBy(600_000)
+        assertEquals(source.status, c.shownStatus)
+        assertEquals(reads, source.peeks)
+    }
+
+    @Test
+    fun aLongUploadIsReadAtMostTwiceAMinute() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        c.showUpload(true)
+        advanceTimeBy(1_800_001)
+        assertTrue(source.peeks in 55..62, "${source.peeks} reads in half an hour")
+    }
+
+    @Test
+    fun aCardThatIsNotOnTheScreenReadsNothing() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        advanceTimeBy(600_000)
+        assertEquals(0, source.peeks, "never shown")
+        c.showUpload(true)
+        advanceTimeBy(5_001)
+        assertEquals(1, source.peeks)
+        c.showUpload(false)
+        advanceTimeBy(600_000)
+        assertEquals(1, source.peeks, "gone from the screen")
+        c.showUpload(true)
+        source.status = idle
+        advanceTimeBy(5_001)
+        assertEquals(idle, c.shownStatus, "and back on it")
+    }
+
+    @Test
+    fun aBoardAtRestIsNotRead() = runTest {
+        for (state in listOf(UploadState.IDLE, UploadState.STOPPED, UploadState.NO_TARGET, null)) {
+            val source = uploadingSource().apply { status = UploadStatus(state = state) }
+            controller(source).showUpload(true)
+            advanceTimeBy(600_000)
+            assertEquals(0, source.peeks, "$state")
+        }
+        val off = uploadingSource().apply {
+            target = target?.copy(on = false)
+            status = UploadStatus(state = UploadState.OFF)
+        }
+        controller(off).showUpload(true)
+        advanceTimeBy(600_000)
+        assertEquals(0, off.peeks, "off")
+    }
+
+    /** Each use of the link by something else, and the reads go on when it ends. */
+    @Test
+    fun theFollowingReadsWaitWhileTheLinkIsInUse() = runTest {
+        val uses = listOf<(DeviceConfigSnapshot) -> DeviceConfigSnapshot>({ it.copy(syncRunning = true) }, { it.copy(busy = true) }, { it.copy(heldInBackground = true) })
+        for ((i, use) in uses.withIndex()) {
+            val source = uploadingSource()
+            val c = controller(source)
+            c.showUpload(true)
+            val free = source.snapshot.value
+            source.snapshot.value = use(free)
+            advanceTimeBy(600_000)
+            assertEquals(0, source.peeks, "use $i")
+            source.status = idle
+            source.snapshot.value = free
+            advanceTimeBy(1)
+            assertEquals(idle, c.shownStatus, "use $i")
+        }
+    }
+
+    @Test
+    fun noFollowingReadRunsDuringATestOrARequestOfTheCard() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        c.showUpload(true)
+        source.gate = kotlinx.coroutines.CompletableDeferred()
+        c.setUploadOn(false)
+        assertTrue(c.state.value.upload.working)
+        advanceTimeBy(600_000)
+        assertEquals(0, source.peeks, "a request")
+        source.gate?.complete(Unit)
+        source.gate = null
+        source.testStatuses = listOf(source.status.copy(test = UploadTest(state = UploadTestState.RUNNING)))
+        c.testUpload()
+        assertTrue(c.state.value.upload.testing)
+        val before = source.peeks
+        advanceTimeBy(100_000)
+        assertTrue(c.state.value.upload.testing)
+        assertEquals(before, source.peeks, "a test")
+    }
+
+    /** The read left before the tap, so what it says is older than what the tap read back. */
+    @Test
+    fun aReadOvertakenByATurnOffIsDropped() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        c.showUpload(true)
+        source.peekGate = kotlinx.coroutines.CompletableDeferred()
+        advanceTimeBy(5_001)
+        assertEquals(1, source.peeks)
+        source.status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+        c.setUploadOn(false)
+        assertEquals(DeviceUploadResult.TURNED_OFF, c.state.value.upload.result, "the open read stops no tap")
+        source.peekGate?.complete(Unit)
+        advanceTimeBy(1)
+        assertEquals(UploadState.OFF, c.shownStatus?.state)
+    }
+
+    @Test
+    fun aReadOfTheLastLinkSaysNothingOnTheNextOne() = runTest {
+        val source = uploadingSource()
+        val c = controller(source)
+        c.showUpload(true)
+        source.peekGate = kotlinx.coroutines.CompletableDeferred()
+        advanceTimeBy(5_001)
+        val ready = source.snapshot.value
+        source.snapshot.value = ready.copy(connection = ConnectionState.Disconnected)
+        source.status = idle
+        source.snapshot.value = ready
+        source.peekGate?.complete(Unit)
+        advanceTimeBy(1)
+        assertEquals(idle, c.shownStatus)
+    }
+
+    /** Page 11 follows `up.on` and `up.retry` only when the task of the board took its first step. */
+    @Test
+    fun aStartThatPage11DoesNotShowYetIsFollowedForAMoment() = runTest {
+        for ((start, before) in listOf(UploadStart.ON to UploadState.OFF, UploadStart.RETRY to UploadState.STOPPED)) {
+            for (starts in listOf(true, false)) {
+                val source = uploadingSource().apply {
+                    target = target?.copy(on = start == UploadStart.RETRY)
+                    status = UploadStatus(state = before, collection = CollectionState.OK)
+                }
+                val c = controller(source)
+                c.showUpload(true)
+                c.start(start)
+                c.confirm()
+                assertEquals(before, c.shownStatus?.state, "$start")
+                assertEquals(0, source.peeks)
+                if (starts) source.status = idle
+                advanceTimeBy(600_000)
+                assertEquals(if (starts) UploadState.IDLE else before, c.shownStatus?.state, "$start")
+                assertEquals(if (starts) 1 else 3, source.peeks, "$start $starts, an answer equal to the last one counts too")
+            }
+        }
+    }
+
+    /** A read the link had no room for, or that failed, is no answer of the board. */
+    @Test
+    fun aStartIsFollowedUntilTheBoardAnswersAndNotForever() = runTest {
+        for (refused in listOf(true, false)) {
+            val source = uploadingSource().apply {
+                target = target?.copy(on = false)
+                status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+            }
+            val c = controller(source)
+            c.showUpload(true)
+            c.start(UploadStart.ON)
+            c.confirm()
+            source.peekRefused = refused
+            source.peekFails = !refused
+            advanceTimeBy(100_000)
+            assertTrue(source.peeks > 3, "${source.peeks} reads")
+            source.peekRefused = false
+            source.peekFails = false
+            source.status = idle
+            advanceTimeBy(30_001)
+            assertEquals(UploadState.IDLE, c.shownStatus?.state, "the card is right once the board answers")
+        }
+        val silent = uploadingSource().apply {
+            status = UploadStatus(state = UploadState.OFF, collection = CollectionState.OK)
+            peekRefused = true
+        }
+        controller(silent).showUpload(true)
+        advanceTimeBy(600_000)
+        val reads = silent.peeks
+        assertTrue(reads in 4..12, "$reads reads")
+        advanceTimeBy(3_600_000)
+        assertEquals(reads, silent.peeks, "a board that never answers is left alone")
+    }
+
+    /** A save of the site reads page 11 again and does not end the following, so an open read can come back after it. */
+    private suspend fun TestScope.overtakenBySiteSave(source: UploadSource, late: UploadStatus, newer: UploadStatus): DeviceConfigController {
+        source.site = ThingSite()
+        val c = controller(source)
+        c.showUpload(true)
+        source.status = late
+        source.peekGate = kotlinx.coroutines.CompletableDeferred()
+        advanceTimeBy(5_001)
+        assertEquals(1, source.peeks)
+        source.status = newer
+        c.editSite(SiteField.PROVIDER, "Example")
+        assertEquals(DeviceSiteResult.SAVED, c.saveSiteAndWait())
+        advanceTimeBy(1)
+        assertEquals(newer, c.shownStatus, "read after the save")
+        source.peekGate?.complete(Unit)
+        source.peekGate = null
+        advanceTimeBy(1)
+        return c
+    }
+
+    @Test
+    fun aReadOvertakenByTheReadAfterASiteSaveIsDropped() = runTest {
+        val source = uploadingSource()
+        val newer = source.status.copy(queued = 1)
+        val c = overtakenBySiteSave(source, late = source.status.copy(queued = 7), newer = newer)
+        assertEquals(newer, c.shownStatus, "the late answer is older")
+    }
+
+    /** The late answer says to wait for ten minutes, the one that counts says that the board uploads. */
+    @Test
+    fun theNextPauseComesFromTheStatusThatCounts() = runTest {
+        val source = uploadingSource()
+        val c = overtakenBySiteSave(source, late = UploadStatus(state = UploadState.BACKOFF, retrySeconds = 600), newer = source.status.copy(queued = 1))
+        source.status = idle
+        advanceTimeBy(30_001)
+        assertEquals(idle, c.shownStatus)
+    }
+
+    @Test
+    fun aBoardThatWaitsForItsNextTryIsReadAfterIt() = runTest {
+        val source = uploadingSource().apply { status = UploadStatus(state = UploadState.BACKOFF, retrySeconds = 600) }
+        val c = controller(source)
+        c.showUpload(true)
+        advanceTimeBy(600_000)
+        assertEquals(1, source.peeks, "once for a fresh time, then not before the try")
+        source.status = idle
+        advanceTimeBy(10_000)
+        assertEquals(idle, c.shownStatus)
+    }
+
+    @Test
+    fun aFollowingReadThatFailsChangesNothingAndIsTriedAgain() = runTest {
+        for (refused in listOf(true, false)) {
+            val source = uploadingSource()
+            val c = controller(source)
+            val notices = notices(c)
+            c.showUpload(true)
+            val shown = c.state.value.upload
+            source.peekRefused = refused
+            source.peekFails = !refused
+            advanceTimeBy(40_000)
+            assertTrue(source.peeks >= 3)
+            assertEquals(shown, c.state.value.upload)
+            assertEquals(emptyList(), notices)
+            source.peekRefused = false
+            source.peekFails = false
+            source.status = idle
+            advanceTimeBy(30_001)
+            assertEquals(idle, c.shownStatus)
+        }
     }
 
     @Test

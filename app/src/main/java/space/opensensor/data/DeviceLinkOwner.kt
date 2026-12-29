@@ -1661,6 +1661,15 @@ class DeviceLinkOwner @Inject constructor(
     }
 
     /**
+     * Page 11 for a card left open, null while a command, a collection or a lend holds the link. It takes no command
+     * slot and sends no event, so whatever starts meanwhile is not refused and its request goes right after this one.
+     */
+    suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? {
+        val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
+        return session?.takeIf { it.isUsable }?.getUploadStatus()
+    }
+
+    /**
      * Runs [block] for one upload plan on the session open now, under the command guard from the first
      * request to the commit or discard, since the board binds a draft to the link that opened it.
      * [block] gets that session and a reader of the session a new request would take now, which the

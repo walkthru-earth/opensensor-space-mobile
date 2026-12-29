@@ -30,6 +30,7 @@ kotlin {
             api(project(":ui:designsystem"))
             // Shared action words such as Cancel.
             implementation(project(":ui:strings"))
+            implementation(libs.jetbrains.lifecycle.runtime.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)

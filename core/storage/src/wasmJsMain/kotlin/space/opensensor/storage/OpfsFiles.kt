@@ -67,6 +67,7 @@ class OpfsFiles(
     private val opening = Mutex()
     private var line: WorkerLine? = null
     private var asked = false
+    private var isOver = false
 
     /** The worker that has the lock and answered. */
     private var owner: WorkerLine? = null
@@ -100,6 +101,12 @@ class OpfsFiles(
     /** Ends the worker and gives the lock back. Calls in flight fail, and the next one opens again. */
     fun close() {
         line?.end(CLOSED)
+    }
+
+    /** [close], and every later call fails with [WebStorageProblem.CLOSED]. Also while it still opens. */
+    fun closeForGood() {
+        isOver = true
+        close()
     }
 
     suspend fun peek(path: String, meta: String): Partial {
@@ -146,11 +153,13 @@ class OpfsFiles(
     /**
      * Removes the folders at [paths] with all they hold. The [deletion] is noted first and stays in [deletions], and the caller
      * calls [endDeletion] once the rest of it is done. False when it is surely not noted, and then nothing was removed and nothing
-     * goes later. After an error it may be noted.
+     * goes later. After an error it may be noted. [only] is as for [removeEverything].
      */
-    suspend fun removeFolders(deletion: String, vararg paths: String): Boolean {
+    suspend fun removeFolders(deletion: String, vararg paths: String, only: Int? = null): Boolean {
+        val line = connected()
+        if (only != null && only != opened) return false
         partials.keys.removeAll { path -> paths.any { path.startsWith("$it/") } }
-        return asBoolean(connected().value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
+        return asBoolean(line.value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
     }
 
     /** The names that [endDeletion] did not end yet. Fails while the browser does not store them safely. */
@@ -189,7 +198,7 @@ class OpfsFiles(
 
     private suspend fun connected(): WorkerLine = opening.withLock {
         line?.takeIf { it.lost() == null }?.let { return it }
-        if (page.asleep()) throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
+        if (isOver || page.asleep()) throw WebStorageException(WebStorageProblem.CLOSED, CLOSED)
         val next = try {
             openLine(workerUrl, silenceMs) { onEnd() }
         } catch (e: Throwable) {

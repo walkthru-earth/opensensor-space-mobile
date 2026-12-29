@@ -400,6 +400,18 @@ data class DeviceUploadState(
     /** The card warns of [keysDropped], unless the result line under it already says so. */
     val showsKeysDroppedWarning: Boolean get() = keysDropped && result != DeviceUploadResult.KEYS_NEEDED
 
+    /**
+     * Whether page 11 changes with no act of the owner, so an open card has to read it again. The state decides and not
+     * `queued`, which can be 0 while the board still works. Page 11 follows `up.on` and `up.retry` only once the board
+     * took them up, so upload that is on and reads `off`, and a stop right after a retry, count too.
+     */
+    val moves: Boolean get() = supported == true && !working && !testing && when (status?.state) {
+        UploadState.UPLOADING, UploadState.BACKOFF, UploadState.WAIT_NETWORK, UploadState.WAIT_CLOCK, UploadState.WAIT_STORAGE -> true
+        UploadState.OFF -> stored?.on == true
+        UploadState.STOPPED -> result == DeviceUploadResult.RETRYING
+        UploadState.IDLE, UploadState.NO_TARGET, null -> false
+    }
+
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
     val shown: Boolean get() = supported == true || (supported == null && result != null)
 
