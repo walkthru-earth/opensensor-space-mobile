@@ -146,11 +146,13 @@ class OpfsFiles(
     /**
      * Removes the folders at [paths] with all they hold. The [deletion] is noted first and stays in [deletions], and the caller
      * calls [endDeletion] once the rest of it is done. False when it is surely not noted, and then nothing was removed and nothing
-     * goes later. After an error it may be noted.
+     * goes later. After an error it may be noted. [only] is as for [removeEverything].
      */
-    suspend fun removeFolders(deletion: String, vararg paths: String): Boolean {
+    suspend fun removeFolders(deletion: String, vararg paths: String, only: Int? = null): Boolean {
+        val line = connected()
+        if (only != null && only != opened) return false
         partials.keys.removeAll { path -> paths.any { path.startsWith("$it/") } }
-        return asBoolean(connected().value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
+        return asBoolean(line.value(removeFoldersMessage(deletion, paths.joinToString("\n")))!!)
     }
 
     /** The names that [endDeletion] did not end yet. Fails while the browser does not store them safely. */

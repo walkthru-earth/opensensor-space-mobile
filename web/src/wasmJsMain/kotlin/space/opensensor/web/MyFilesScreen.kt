@@ -310,6 +310,9 @@ private data class Doomed(val what: ToDelete, val name: String?)
 @Composable
 private fun Delete(here: Here, enabled: Boolean, onDelete: (ToDelete) -> Unit) {
     var asked by remember { mutableStateOf<Doomed?>(null) }
+    // A question about other files than those of now closes, and does not come back with them.
+    val offers = remember(here) { here.sensors.map { it.toDelete } + here.toDelete }
+    LaunchedEffect(offers) { if (asked?.what !in offers) asked = null }
     val boards = here.sensors.associate { it.thing to it.board }
     val unnamed = stringResource(SharedRes.string.sensor_unnamed)
     Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,12 +325,12 @@ private fun Delete(here: Here, enabled: Boolean, onDelete: (ToDelete) -> Unit) {
                     drawnParts(name).let { BodyText(it, Modifier.readsPlain(it)) }
                     InfoNote(pluralStringResource(Res.plurals.web_recordings, sensor.recordings, sensor.recordings))
                 }
-                TextButton({ asked = Doomed(ToDelete.Sensor(sensor.thing), name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
+                TextButton({ asked = Doomed(sensor.toDelete, name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
             }
         }
-        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = Doomed(ToDelete.All, null) }, enabled = enabled)
+        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = Doomed(here.toDelete, null) }, enabled = enabled)
     }
-    asked?.let { doomed ->
+    asked?.takeIf { it.what in offers }?.let { doomed ->
         DeleteDialog(doomed.name) { yes ->
             asked = null
             if (yes) onDelete(doomed.what)

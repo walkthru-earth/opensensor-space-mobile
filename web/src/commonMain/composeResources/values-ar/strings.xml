@@ -36,6 +36,7 @@
     <string name="web_delete_in_use">لم يُحذف شيء الآن، لأن ملفاتك مفتوحة في علامة تبويب أخرى. أغلقها ثم حاول مرة أخرى.</string>
     <string name="web_delete_not_open">لم تُفتح ملفاتك، لذلك لم يبدأ هذا الحذف. وقد يستمر حذف بدأته من قبل. أعد تحميل هذه الصفحة.</string>
     <string name="web_delete_unfinished">لم يكتمل الحذف. ربما حُذفت بعض الملفات وبقي بعضها هنا. وفّر بعض المساحة على هذا الجهاز ثم أعد تحميل هذه الصفحة. إذا لم ينفع ذلك فاحذف كل الملفات.</string>
+    <string name="web_delete_changed">لم يُحذف شيء، لأن ملفاتك تغيّرت بعد السؤال. راجع القائمة ثم حاول مرة أخرى.</string>
     <string name="web_delete_failed">لم يستطع المتصفح بدء الحذف. لم يُحذف شيء.</string>
     <string name="web_door_opening">جارٍ فتح ملفاتك</string>
     <string name="web_door_in_use">ملفاتك مفتوحة في علامة تبويب أخرى</string>

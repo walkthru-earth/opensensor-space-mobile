@@ -164,8 +164,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         val thing = (what as? ToDelete.Sensor)?.thing
         val result = try {
             when (what) {
-                is ToDelete.Sensor -> deleter.deleteThing(what.thing)
-                ToDelete.All -> deleter.deleteEverything()
+                is ToDelete.Sensor -> deleter.deleteThing(what.thing, what.files)
+                is ToDelete.All -> deleter.deleteEverything(asked = what.files)
                 is ToDelete.Damaged -> deleter.deleteEverything(only = what.era)
             }
         } catch (e: CancellationException) {

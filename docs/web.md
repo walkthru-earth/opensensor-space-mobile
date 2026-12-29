@@ -70,7 +70,8 @@ leaves the browser, and there is no export.
 - **Which sensor.** History opens on the sensor of the last import, else on the one with the newest reading. Its chips and the list for
   deleting name a sensor by its board, and by the start of its id where two have the same one.
 - **Averages.** The day files lie in memory, 16 MiB at most, and are built again after a reload. The hourly averages are in the database.
-- **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
+- **Deleting.** One sensor or everything, after a dialog. The question holds the recordings the list showed (`ToDelete`), by name and SHA-256.
+  It closes when they are other ones, and `WebArchiveDeleter` compares them again under the lock and answers `CHANGED`. `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
   offers to delete everything, which makes a new database. The offer names the database it was made for (`DatabaseEra` in `ArchiveDoor.Failed.damaged`), and a tap on it deletes only that one,
