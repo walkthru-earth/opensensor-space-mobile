@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -245,7 +247,8 @@ fun BandColumnChart(
         val drawn = ArrayList<DrawnLabel>()
         val marks = ArrayList<Rect>()
         fun put(label: DrawnLabel) {
-            drawText(label.layout, topLeft = label.at)
+            // Android keeps the style of the last draw of a layout, so the outline would stay without Fill.
+            drawText(label.layout, topLeft = label.at, drawStyle = Fill)
             drawn += label
         }
 
@@ -336,7 +339,7 @@ fun BandColumnChart(
     // One node per bar with a reading, laid over the canvas at the drawn LTR positions. Semantics only
     // (no pointer input), so a finger still lands on the canvas. Activating a bar selects it.
     ExactTouchBounds {
-        BoxWithConstraints(Modifier.matchParentSize()) {
+        BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
             val left = with(density) { margins.left.toDp() }
             val top = with(density) { margins.top.toDp() }
             val plotHeight = maxHeight - top - with(density) { margins.bottom.toDp() }

@@ -450,7 +450,7 @@ Gradle starts. Then it checks the signer of the APK with `apksigner`, and of the
 `keytool` and `openssl`, which also refuse an unsigned entry and a certificate outside its dates. After that
 come the scans for ABIs, 16 KB pages, required features, the demo sensor and public readings. The files stay
 as a workflow artifact for 14 days, the organisation maximum. The expected certificate is
-`CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
+`CN=AQ Sync, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
 **Publish job.** It is the only job that can write tags and releases. It attests the files first
 (`actions/attest`), then moves the tag and the release, so a signing failure changes nothing public. A rolling

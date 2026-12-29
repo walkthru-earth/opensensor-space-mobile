@@ -1,12 +1,15 @@
 package space.opensensor.history
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -27,6 +31,7 @@ import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.settings.DetailLevel
 import space.opensensor.uitest.awaitContent
+import space.opensensor.units.UnitFormatter
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,6 +88,50 @@ class ChartNodeBoundsTest {
         CalendarHeatmap(march, AirMetrics.PM25, marchFrom, marchTo, onPickDay = {}, zone = TimeZone.UTC)
     }
 
+    /** Time runs left to right in Arabic too, so the nodes stay on their marks on a page that reads from the right. */
+    @Test
+    fun dayBarNodesStayOnTheirBarsInArabic() = check(day.size, vertical = false, LayoutDirection.Rtl) {
+        BandColumnChart(day, AirMetrics.PM25, HistoryRange.DAY, 0, DAY, selected = null, onSelect = {}, zone = TimeZone.UTC, level = DetailLevel.SIMPLE)
+    }
+
+    @Test
+    fun calendarDayNodesStayOnTheirCellsInArabic() = check(march.size, vertical = true, LayoutDirection.Rtl) {
+        CalendarHeatmap(march, AirMetrics.PM25, marchFrom, marchTo, onPickDay = {}, zone = TimeZone.UTC)
+    }
+
+    /** The ring records no drawing, so its hours are compared with the English page, one above the other. */
+    @Test
+    fun ringHourNodesStayOnTheirSegmentsInArabic() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Column(Modifier.width(360.dp)) {
+                    for (direction in LayoutDirection.entries) {
+                        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                            Box(Modifier.testTag(direction.name)) {
+                                DayRing(day, AirMetrics.PM25, 0, DAY, mean = 17f, coverage = 1f, nowS = null, selected = null, zone = TimeZone.UTC, units = UnitFormatter.Metric, showStep = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        awaitContent()
+        val (ltr, rtl) = LayoutDirection.entries.map { direction ->
+            val ring = onNodeWithTag(direction.name, useUnmergedTree = true).fetchSemanticsNode()
+            val hours = ArrayList<Offset>()
+            fun walk(node: SemanticsNode) {
+                if ((node.config.getOrElseNullable(SemanticsProperties.TraversalIndex) { null } ?: -1f) >= 0f) hours += node.boundsInRoot.center - ring.boundsInRoot.topLeft
+                node.children.forEach(::walk)
+            }
+            walk(ring)
+            hours
+        }
+        assertEquals(day.size, ltr.size, "hour nodes")
+        assertEquals(day.size, rtl.size, "hour nodes in Arabic")
+        val off = ltr.indices.filter { (ltr[it] - rtl[it]).getDistance() > SLACK_PX }
+        assertTrue(off.isEmpty(), "hours $off moved in Arabic, ${off.map { ltr[it] to rtl[it] }}")
+    }
+
     @Test
     fun monthCalendarDaysAreFullTouchTargets() = runComposeUiTest {
         setContent {
@@ -106,12 +155,12 @@ class ChartNodeBoundsTest {
     }
 
     /** A bar node spans the plot height, so only its horizontal centre is the bar's. */
-    private fun checkBars(count: Int, chart: @Composable () -> Unit) = check(count, vertical = false, chart)
+    private fun checkBars(count: Int, chart: @Composable () -> Unit) = check(count, vertical = false, chart = chart)
 
-    private fun check(count: Int, vertical: Boolean, chart: @Composable () -> Unit) = runComposeUiTest {
+    private fun check(count: Int, vertical: Boolean, direction: LayoutDirection = LayoutDirection.Ltr, chart: @Composable () -> Unit) = runComposeUiTest {
         var frame: ChartDrawing? = null
         setContent {
-            CompositionLocalProvider(LocalChartDrawRecorder provides { frame = it }) {
+            CompositionLocalProvider(LocalChartDrawRecorder provides { frame = it }, LocalLayoutDirection provides direction) {
                 MaterialTheme {
                     Box(Modifier.width(360.dp).testTag(CHART)) { chart() }
                 }

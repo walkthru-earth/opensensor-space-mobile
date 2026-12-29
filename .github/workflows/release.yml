@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: walkthru-earth/opensensor-space-firmware
-          ref: 48fec039cc4aa974d4891eb7e9d7f367a0349150
+          ref: bcb31e840df29718a7bd4cea24cee892e2ed1756
           path: opensensor-space-firmware
           persist-credentials: false
           sparse-checkout: |
@@ -443,7 +443,7 @@ jobs:
       - name: Publish (create or replace)
         if: needs.build.outputs.channel == 'tag' || steps.rolling.outputs.publish == 'true'
         id: publish
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           target_commitish: ${{ github.sha }}

@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -201,7 +202,7 @@ internal fun DayRing(
             }
             // One node per hour with a reading, centred on its segment, each exactly its size (#141).
             ExactTouchBounds {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
                     val minDim = minOf(maxWidth, maxHeight)
                     val outer = minDim / 2 - with(density) { marginPx.toDp() }
                     val thickness = outer * RING_THICKNESS

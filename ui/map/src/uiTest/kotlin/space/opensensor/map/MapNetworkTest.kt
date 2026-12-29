@@ -10,6 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +112,38 @@ class MapNetworkTest {
         dark = false
         waitForIdle()
         assertEquals(listOf(true, false), asked)
+    }
+
+    @Test
+    fun aThemeChangeWhileTheBasemapIsReadDrawsNoPaper() = runComposeUiTest {
+        var dark by mutableStateOf(true)
+        val light = CompletableDeferred<String>()
+        var cancelled = false
+        setContent {
+            OpenSensorTheme(darkTheme = dark) {
+                CompositionLocalProvider(LocalMapNetwork provides true) {
+                    drawn += rememberMapStyle(Color.White) { asksDark ->
+                        if (asksDark) {
+                            // Compose reports a cancelled read of a file in a browser as a missing file.
+                            try {
+                                awaitCancellation()
+                            } catch (_: CancellationException) {
+                                cancelled = true
+                                throw IllegalStateException("no file")
+                            }
+                        }
+                        light.await()
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        dark = false
+        waitForIdle()
+        assertTrue(cancelled)
+        light.complete(ONLINE)
+        waitForIdle()
+        assertEquals(listOf(null, ONLINE), drawn.distinct())
     }
 
     private companion object {
