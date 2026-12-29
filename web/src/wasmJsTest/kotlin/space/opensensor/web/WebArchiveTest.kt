@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.family.air.AirFamily
@@ -142,14 +143,19 @@ class WebArchiveTest {
     }
 
     /** BUSY while the janitor of the start runs, so a deletion is asked for again, as a person would. */
-    private suspend fun WebArchive.deleteSoon(thing: String?): DeleteResult = soon {
-        var result = delete(thing)
+    private suspend fun WebArchive.deleteSoon(what: ToDelete): DeleteResult = soon {
+        var result = delete(what)
         while (result == DeleteResult.BUSY) {
             delay(50)
-            result = delete(thing)
+            result = delete(what)
         }
         result
     }
+
+    /** What a tap on "Delete all files" at the door asks for, once the door offers it. */
+    private suspend fun WebArchive.offer(): ToDelete.Damaged = soon { ToDelete.Damaged(door.first { it.isOffer }.let { (it as ArchiveDoor.Failed).damaged!! }) }
+
+    private val ArchiveDoor.isOffer: Boolean get() = this is ArchiveDoor.Failed && problem == ArchiveProblem.OTHER && damaged != null
 
     @Test
     fun deletedFilesAreGoneAfterAReloadAndCanBeAddedAgain() = runTest(timeout = 120.seconds) {
@@ -159,15 +165,15 @@ class WebArchiveTest {
         val added = soon { first.import(boards()) }.added
         first.showInHistory(ImportResult(added.take(1), emptyList(), emptyList()))
         soon { first.history.state.first { it.thing == added[0].thing } }
-        assertEquals(DeleteResult.DONE, first.deleteSoon(added[0].thing))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.Sensor(added[0].thing)))
         assertEquals(added.drop(1).map { it.thing }.toSet(), soon { first.index.here().first { it.recordings == 2 } }.sensors.map { it.thing }.toSet())
         soon { first.history.state.first { it.thing != null && it.thing != added[0].thing } }
         assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
 
-        assertEquals(DeleteResult.DONE, first.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.All))
         assertEquals(0, soon { first.index.here().first { it.recordings == 0 } }.sensors.size)
         assertEquals(1, soon { first.import(boards().take(1)) }.added.size)
-        assertEquals(DeleteResult.DONE, first.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, first.deleteSoon(ToDelete.All))
         closePage(first)
 
         val second = page()
@@ -186,8 +192,7 @@ class WebArchiveTest {
         soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
 
         val second = page()
-        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { second.door.first { it is ArchiveDoor.Failed } })
-        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, second.deleteSoon(second.offer()))
         second.open()
         assertEquals(0, soon { second.index.here().first() }.recordings)
         assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
@@ -200,7 +205,7 @@ class WebArchiveTest {
         val first = page(halfDeletingWorker())
         first.open()
         soon { first.import(boards()) }
-        assertEquals(DeleteResult.UNFINISHED, first.deleteSoon(null))
+        assertEquals(DeleteResult.UNFINISHED, first.deleteSoon(ToDelete.All))
         assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER), soon { first.door.first { it is ArchiveDoor.Failed } })
         assertEquals(DeleteResult.UNFINISHED, first.left.value)
         closePage(first)
@@ -263,10 +268,10 @@ class WebArchiveTest {
         }
         soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
         val archive = page()
-        soon { archive.door.first { it is ArchiveDoor.Failed } }
+        val offer = archive.offer()
         val doors = ArrayList<ArchiveDoor>()
         val deleting = Deleting(CoroutineScope(Dispatchers.Default), delete = { archive.delete(it).also { doors += archive.door.value } })
-        deleting.start(null)
+        deleting.start(offer)
         soon { deleting.state.first { it is DeleteState.Ended } }
         assertEquals(DeleteState.Ended(DeleteResult.DONE), deleting.state.value)
         assertEquals(false, doors.single() is ArchiveDoor.Failed)
@@ -280,7 +285,7 @@ class WebArchiveTest {
         archive.open()
         soon { archive.import(boards()) }
         val deleting = Deleting(CoroutineScope(Dispatchers.Default), delete = { archive.deleteSoon(it) })
-        deleting.start(null)
+        deleting.start(ToDelete.All)
         soon { archive.door.first { it is ArchiveDoor.Failed } }
         soon { deleting.state.first { it == DeleteState.Ended(DeleteResult.UNFINISHED) } }
         assertEquals(listOf(DeleteResult.UNFINISHED), deleting.state.value.ends(archive.left.value))
@@ -321,7 +326,7 @@ class WebArchiveTest {
         second.open()
         soon { second.left.first { it == DeleteResult.TRACES_LEFT } }
         assertEquals(1, soon { second.index.here().first() }.recordings)
-        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, second.deleteSoon(ToDelete.All))
         assertEquals(null, second.left.value)
         closePage(second)
     }
@@ -336,18 +341,15 @@ class WebArchiveTest {
         note(thing)
         soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
         val second = page()
-        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { second.door.first { it is ArchiveDoor.Failed } })
+        val offer = second.offer()
         assertEquals(DeleteResult.UNFINISHED, second.left.value)
-        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, second.deleteSoon(offer))
         second.open()
         assertEquals(null, second.left.value)
     }
 
-    /**
-     * The first tab says "damaged" and sleeps. A second one makes a new archive with one recording meanwhile and closes. Answers
-     * the first one, still asleep.
-     */
-    private suspend fun oldOfferOfADamagedDatabase(): WebArchive {
+    /** An archive of three recordings whose tab closed, and whose database is damaged. */
+    private suspend fun damagedArchive() {
         fresh()
         page().run {
             open()
@@ -355,16 +357,23 @@ class WebArchiveTest {
             closePage(this)
         }
         soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+    }
+
+    /**
+     * The first tab says "damaged" and sleeps. A second one makes a new archive with one recording meanwhile and closes. Answers
+     * the first one, still asleep, and what it offers.
+     */
+    private suspend fun oldOfferOfADamagedDatabase(): Pair<WebArchive, ToDelete> {
+        damagedArchive()
         val first = page()
-        assertEquals(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), soon { first.door.first { it is ArchiveDoor.Failed } })
+        val offer = first.offer()
         sleep()
         val second = page()
-        soon { second.door.first { it is ArchiveDoor.Failed } }
-        assertEquals(DeleteResult.DONE, second.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, second.deleteSoon(second.offer()))
         second.open()
         assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
         closePage(second)
-        return first
+        return first to offer
     }
 
     /** The page leaves the old door by itself, and the new archive is whole. */
@@ -376,11 +385,11 @@ class WebArchiveTest {
     /** A refused deletion opens the database too, so the look at the door beside it finds it busy. Neither proves damage. */
     @Test
     fun anOldOfferOfADamagedDatabaseDoesNotDeleteTheNewArchive() = runTest(timeout = 120.seconds) {
-        val first = oldOfferOfADamagedDatabase()
+        val (first, offer) = oldOfferOfADamagedDatabase()
         val looks = CoroutineScope(Dispatchers.Default)
         wake()
         try {
-            val refused = looks.async { first.deleteSoon(null) }
+            val refused = looks.async { first.deleteSoon(offer) }
             // The page looks at the door in the middle of the deletion.
             repeat(5) {
                 looks.launch { withTimeoutOrNull(900) { first.watch() } }
@@ -388,32 +397,96 @@ class WebArchiveTest {
             }
             assertEquals(DeleteResult.FAILED, soon { refused.await() })
             // The person taps again, while the page may still show the offer.
-            if (first.door.value != ArchiveDoor.Open) assertEquals(DeleteResult.FAILED, first.deleteSoon(null))
+            assertEquals(DeleteResult.FAILED, first.deleteSoon(offer))
             first.assertHoldsTheNewArchive()
         } finally {
             looks.cancel()
         }
     }
 
+    /** The person tapped the offer, and the page worked that off after its door had opened on the new archive of the other tab. */
+    @Test
+    fun aTapOnTheOfferThatRunsOnceTheDoorIsOpenDeletesNothing() = runTest(timeout = 120.seconds) {
+        val (first, offer) = oldOfferOfADamagedDatabase()
+        wake()
+        first.open()
+        assertEquals(DeleteResult.FAILED, first.deleteSoon(offer))
+        first.assertHoldsTheNewArchive()
+    }
+
+    /** A second tap right after a deletion at the door. No other tab had the files, but the page made a new database and has a new file. */
+    @Test
+    fun aSecondTapOnTheOfferDoesNotDeleteWhatCameAfterTheFirst() = runTest(timeout = 120.seconds) {
+        damagedArchive()
+        val archive = page()
+        val offer = archive.offer()
+        assertEquals(DeleteResult.DONE, archive.deleteSoon(offer))
+        assertEquals(false, archive.door.value.isOffer)
+        assertEquals(1, soon { archive.import(boards().take(1)) }.added.size)
+        assertEquals(DeleteResult.FAILED, archive.deleteSoon(offer))
+        archive.assertHoldsTheNewArchive()
+    }
+
+    /** The page wakes while the other tab still has the new archive, and gets it once that one closes. */
+    @Test
+    fun aTapOnAnOldOfferWhileAnotherTabHasTheFilesDeletesNothing() = runTest(timeout = 120.seconds) {
+        damagedArchive()
+        val first = page()
+        val offer = first.offer()
+        sleep()
+        val second = page()
+        assertEquals(DeleteResult.DONE, second.deleteSoon(second.offer()))
+        second.open()
+        assertEquals(1, soon { second.import(boards().take(1)) }.added.size)
+        wake()
+        assertEquals(DeleteResult.IN_USE, soon { first.delete(offer) })
+        soon { first.door.first { it == ArchiveDoor.InUse } }
+        assertEquals(DeleteResult.IN_USE, soon { first.delete(offer) })
+        closePage(second)
+        first.assertHoldsTheNewArchive()
+    }
+
+    /** The files went, but the new database could not be made at once. The page makes it later, under the same lock. */
+    @Test
+    fun aDatabaseMadeLaterIsNeverOfferedForTheOldDamage() = runTest(timeout = 120.seconds) {
+        damagedArchive()
+        val archive = page()
+        val offer = archive.offer()
+        val doors = ArrayList<ArchiveDoor>()
+        val looks = CoroutineScope(Dispatchers.Default)
+        try {
+            val repair = breakDatabaseWorkers()
+            try {
+                assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(offer))
+                looks.launch { archive.door.collect { doors += it } }
+                // The page looks every second.
+                soon { delay(1_500) }
+            } finally {
+                repair()
+            }
+            archive.tryAgain()
+            archive.open()
+            assertEquals(1, soon { archive.import(boards().take(1)) }.added.size)
+            soon { delay(1_500) }
+        } finally {
+            looks.cancel()
+        }
+        assertEquals(emptyList(), doors.filter { it.isOffer })
+        archive.assertHoldsTheNewArchive()
+    }
+
     /** Nobody touched the damaged archive while the page slept. The first tap only makes it look again, and says no more than that. */
     @Test
     fun aDamagedDatabaseIsLookedAtAgainAfterASleep() = runTest(timeout = 120.seconds) {
-        fresh()
-        page().run {
-            open()
-            soon { import(boards()) }
-            closePage(this)
-        }
-        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        damagedArchive()
         val archive = page()
-        val damaged = ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true)
-        soon { archive.door.first { it == damaged } }
+        val offer = archive.offer()
         sleep()
         wake()
-        assertEquals(DeleteResult.FAILED, archive.deleteSoon(null))
+        assertEquals(DeleteResult.FAILED, archive.deleteSoon(offer))
         assertEquals(null, archive.left.value)
         // The offer counts again once the damage was found again.
-        soon { while (archive.delete(null) != DeleteResult.DONE) delay(200) }
+        soon { while (archive.delete(archive.offer()) != DeleteResult.DONE) delay(200) }
         archive.open()
         assertEquals(0, soon { archive.index.here().first() }.recordings)
     }
@@ -424,7 +497,7 @@ class WebArchiveTest {
      */
     @Test
     fun aBusyDatabaseAfterASleepIsNoProofOfDamage() = runTest(timeout = 120.seconds) {
-        val first = oldOfferOfADamagedDatabase()
+        val (first, offer) = oldOfferOfADamagedDatabase()
         val release = soon { holdDatabase().await<JsAny>() }
         val doors = ArrayList<ArchiveDoor>()
         try {
@@ -435,8 +508,7 @@ class WebArchiveTest {
         } finally {
             soon { let(release).await<JsAny?>() }
         }
-        val isOffered = (first.door.value as? ArchiveDoor.Failed)?.mayDelete == true
-        if (isOffered) assertEquals(DeleteResult.FAILED, first.deleteSoon(null), "a tap on the offer")
+        (first.door.value as? ArchiveDoor.Failed)?.damaged?.let { assertEquals(DeleteResult.FAILED, first.deleteSoon(ToDelete.Damaged(it)), "a tap on the offer") }
         assertEquals(emptyList(), doors.filter { it is ArchiveDoor.Failed })
         first.assertHoldsTheNewArchive()
     }
@@ -444,21 +516,13 @@ class WebArchiveTest {
     /** The offer is about the files from before the sleep, so it goes before they are read again, and comes back with the damage. */
     @Test
     fun anOfferGoesWhileTheFilesAreReadAgainAfterASleep() = runTest(timeout = 120.seconds) {
-        fresh()
-        page().run {
-            open()
-            soon { import(boards()) }
-            closePage(this)
-        }
-        soon { while (!damageDatabase().await<JsBoolean>().toBoolean()) delay(100) }
+        damagedArchive()
         val archive = page()
-        val damaged = ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true)
-        soon { archive.door.first { it == damaged } }
+        archive.offer()
         sleep()
         wake()
         soon { archive.door.first { it == ArchiveDoor.Opening } }
-        soon { archive.door.first { it == damaged } }
-        assertEquals(DeleteResult.DONE, archive.deleteSoon(null))
+        assertEquals(DeleteResult.DONE, archive.deleteSoon(archive.offer()))
     }
 
     /** The door of a page that slept is still open, and another tab was closed in the middle of a deletion meanwhile. */
@@ -482,11 +546,11 @@ class WebArchiveTest {
         val archive = page(halfDeletingWorker())
         archive.open()
         val (first, second, third) = soon { archive.import(boards()) }.added.map { it.thing }
-        assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(first))
+        assertEquals(DeleteResult.UNFINISHED, archive.deleteSoon(ToDelete.Sensor(first)))
         assertEquals(DeleteResult.UNFINISHED, archive.left.value)
         val end = makeRoom()
         try {
-            assertEquals(DeleteResult.DONE, archive.deleteSoon(second))
+            assertEquals(DeleteResult.DONE, archive.deleteSoon(ToDelete.Sensor(second)))
             // Nothing says "finished" while the first one is still there.
             assertEquals(listOf(third), soon { archive.index.here().first() }.sensors.map { it.thing })
             soon { archive.left.first { it == null } }
@@ -498,8 +562,9 @@ class WebArchiveTest {
     @Test
     fun onlyProvenDamageOffersToDeleteEverything() {
         for (problem in DatabaseProblem.entries) {
-            assertEquals(false, failedDoor(problem, isDamaged = false).mayDelete, "$problem")
-            assertEquals(problem == DatabaseProblem.OTHER, failedDoor(problem, isDamaged = true).mayDelete, "$problem")
+            val files = DatabaseEra(opened = 1, made = 0)
+            assertEquals(null, failedDoor(problem, damaged = null).damaged, "$problem")
+            assertEquals(files.takeIf { problem == DatabaseProblem.OTHER }, failedDoor(problem, files).damaged, "$problem")
         }
     }
 
@@ -511,7 +576,7 @@ class WebArchiveTest {
         val second = page()
         soon { second.door.first { it == ArchiveDoor.InUse } }
         assertFailsWith<ImportNotStarted> { soon { second.import(boards().take(1)) } }
-        assertEquals(DeleteResult.IN_USE, soon { second.delete(null) })
+        assertEquals(DeleteResult.IN_USE, soon { second.delete(ToDelete.All) })
     }
 
     @Test
@@ -619,3 +684,14 @@ private fun fileOf(address: String, name: String): Promise<JsAny> =
     js("fetch(address).then((answer) => { if (!answer.ok) throw new Error('no fixture ' + address); return answer.blob(); }).then((blob) => new File([blob], name))")
 
 private fun brokenFile(): JsAny = js("({ name: 'x', size: 4, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) }) })")
+
+/** Every worker of the database that starts now ends with an error at once, until the answer is called. The one of the files works. */
+private fun breakDatabaseWorkers(): () -> Unit = js(
+    """(() => {
+        const Real = window.Worker;
+        window.Worker = function (url, options) {
+            return String(url).includes("opfs-worker") ? new Real(url, options) : new Real(URL.createObjectURL(new Blob(["throw new Error('broken')"], { type: "text/javascript" })));
+        };
+        return () => { window.Worker = Real; };
+    })()""",
+)

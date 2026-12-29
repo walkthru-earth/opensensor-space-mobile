@@ -73,8 +73,10 @@ leaves the browser, and there is no export.
 - **Deleting.** One sensor or everything, after a dialog. `DeleteResult.words` has a text for each answer. An import that could not
   begin, because the files are not open or an older deletion cannot be finished, says that nothing was added.
 - **A damaged database.** Only SQLite's codes 11 and 26 and a failed check of the pages count (`DatabaseGate.isDamaged`). The page then
-  offers to delete everything, which makes a new database. That holds only while this page keeps the lock it found the damage under
-  (`OpfsFiles.opened`). After a sleep another tab may have made a new archive, so the offer goes and the page reads the files again. A busy database, or one that takes long, proves nothing. The page then asks again and offers nothing (`DatabaseGate.look`). Every other failure can pass, so it offers no deletion.
+  offers to delete everything, which makes a new database. The offer names the database it was made for (`DatabaseEra` in `ArchiveDoor.Failed.damaged`), and a tap on it deletes only that one,
+  whatever the page shows by then. After a sleep another tab may have made a new archive, and a deletion makes a new database, so the offer
+  goes and the page reads the files again. A busy database, or one that takes long, proves nothing. The page then asks again and offers
+  nothing (`DatabaseGate.look`). A check that ends after the page stopped waiting is heard at the next look, once. Every other failure can pass, so it offers no deletion.
 - **An open that takes long.** The browser may still download SQLite, so the open goes on. After a minute (`ArchiveDoor.StillOpening`) the
   page offers Try again, which ends the worker of the database and starts a new one. It offers no deletion.
 - **What a deletion left.** `WebArchive.left` holds `UNFINISHED` or `TRACES_LEFT`, of this visit or found at the start. It alone
@@ -224,7 +226,7 @@ A run ends after 8 minutes at most, and stops its Chrome and removes its profile
 or changed file, on a source map, on a path of the computer that built it and on any file whose name is not in the list of `check_web_bundle.py`, which keeps
 readings out in any format. It writes the sizes to `web/build/reports/checkWebBundle.txt`. CI runs it with a
 version. Without one, a wasm file keeps the paths of the checkout in the names of private functions, so checkouts
-can share the build cache (`WebConventions.kt`), and only those names may hold one.
+can share the build cache (`WebConventions.kt`), and only those names, in its import section, may hold one.
 
 ## Publish
 

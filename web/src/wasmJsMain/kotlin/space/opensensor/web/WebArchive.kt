@@ -80,8 +80,11 @@ internal sealed interface ArchiveDoor {
     /** Another tab of the app has them. This page asks again by itself. */
     data object InUse : ArchiveDoor
 
-    /** [mayDelete] when the database is proven to be damaged. Then only a new one helps, which deleting everything makes. */
-    data class Failed(val problem: ArchiveProblem, val mayDelete: Boolean = false) : ArchiveDoor
+    /**
+     * [damaged] is the database this page has read and found damaged. Then only a new one helps, which deleting everything makes, so
+     * the door offers that, for this one and no other. Null offers nothing.
+     */
+    data class Failed(val problem: ArchiveProblem, val damaged: DatabaseEra? = null) : ArchiveDoor
 }
 
 internal enum class ArchiveProblem { FULL, REFUSED, NOT_LOADED, NEWER_VERSION, OTHER }
@@ -153,11 +156,18 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
         }
     }
 
-    /** Deletes the files of [thing] and all that was made from them, or of every sensor when it is null. */
-    suspend fun delete(thing: String?): DeleteResult {
+    /**
+     * Deletes what the person confirmed, and all that was made from it. What they saw decides, never the [door] of this moment. By the
+     * time it runs that can be open on the new archive of another tab.
+     */
+    suspend fun delete(what: ToDelete): DeleteResult {
+        val thing = (what as? ToDelete.Sensor)?.thing
         val result = try {
-            // The door offered it for a database it found damaged. Another tab may have made a new one since, before the door knows.
-            if (thing == null) deleter.deleteEverything(only = if (_door.value == ArchiveDoor.Open) null else judged) else deleter.deleteThing(thing)
+            when (what) {
+                is ToDelete.Sensor -> deleter.deleteThing(what.thing)
+                ToDelete.All -> deleter.deleteEverything()
+                is ToDelete.Damaged -> deleter.deleteEverything(only = what.era)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -173,7 +183,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
             // A database that did not open may be a new one now.
             tryAgain()
             // What did not open is gone, so its door is not shown beside the words of the deletion until [watch] asks.
-            if (result != DeleteResult.UNFINISHED && _door.value is ArchiveDoor.Failed) _door.value = ArchiveDoor.Opening
+            // An offer goes with every deletion that began, since it was for the files from before it.
+            (_door.value as? ArchiveDoor.Failed)?.let { _door.value = if (result == DeleteResult.UNFINISHED) it.copy(damaged = null) else ArchiveDoor.Opening }
         }
         return result
     }
@@ -302,19 +313,14 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     /** The files the database last answered about. */
     private var answered: DatabaseEra? = null
 
-    /**
-     * [OpfsFiles.opened] while a try to open the database proved the damage that the door shows, else [NEVER]. Only such a proof sets
-     * it. A busy database, one that takes long and what an earlier try found are none, and nothing is deleted at the door then.
-     */
-    private var judged = NEVER
-
     private suspend fun ask(): ArchiveDoor {
         val before = _door.value
-        // Damage was found with the files open, and they are asked again once this page gave them back.
-        val isOld = before is ArchiveDoor.Failed && before.mayDelete && (!files.isOpen || files.opened != judged)
+        val damaged = (before as? ArchiveDoor.Failed)?.damaged
+        // Damage was found with the files open, and they are asked again once this page gave them back or made a new database.
+        val isOld = damaged != null && (!files.isOpen || damaged != database.era)
         if (before is ArchiveDoor.Failed && !retry && !isOld) return before
         // The offer holds only for what was read last, so it does not stand while the files are read again.
-        if (before is ArchiveDoor.Failed && before.mayDelete) _door.value = ArchiveDoor.Opening
+        if (damaged != null) _door.value = ArchiveDoor.Opening
         val again = retry
         retry = false
         try {
@@ -329,7 +335,6 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 WebStorageProblem.FAILED -> ArchiveDoor.Failed(ArchiveProblem.OTHER)
             }
         }
-        judged = NEVER
         val gate = database.gate
         var era = database.era
         // A failed read closes the gate too, and only a try at the whole file proves damage.
@@ -353,11 +358,8 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
                 ArchiveDoor.Open
             }
             DatabaseState.Opening -> ArchiveDoor.Opening
-            is DatabaseState.Failed -> {
-                val isDamaged = answer?.isDamaged == true
-                if (isDamaged) judged = era.opened
-                failedDoor(state.problem, isDamaged)
-            }
+            // Only the answer of this look proves damage. A busy database, one that takes long and what an earlier try found do not.
+            is DatabaseState.Failed -> failedDoor(state.problem, era.takeIf { answer?.isDamaged == true })
         }
     }
 
@@ -389,9 +391,6 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
     }
 
     private companion object {
-        /** No [OpfsFiles.opened] of open files. */
-        const val NEVER = 0
-
         const val ASK_AGAIN_MS = 1_000L
         const val BUSY_AGAIN_MS = 5_000L
 
@@ -404,12 +403,12 @@ internal class WebArchive(workerUrl: String, private val scope: CoroutineScope, 
 }
 
 /** Every other failure can pass, and the recordings are there again. So nothing but damage offers to delete them. */
-internal fun failedDoor(problem: DatabaseProblem, isDamaged: Boolean): ArchiveDoor.Failed = when (problem) {
+internal fun failedDoor(problem: DatabaseProblem, damaged: DatabaseEra?): ArchiveDoor.Failed = when (problem) {
     DatabaseProblem.STORAGE_FULL -> ArchiveDoor.Failed(ArchiveProblem.FULL)
     DatabaseProblem.NEWER_VERSION -> ArchiveDoor.Failed(ArchiveProblem.NEWER_VERSION)
     DatabaseProblem.STORAGE_REFUSED -> ArchiveDoor.Failed(ArchiveProblem.REFUSED)
     DatabaseProblem.NOT_LOADED -> ArchiveDoor.Failed(ArchiveProblem.NOT_LOADED)
-    DatabaseProblem.OTHER -> ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = isDamaged)
+    DatabaseProblem.OTHER -> ArchiveDoor.Failed(ArchiveProblem.OTHER, damaged)
 }
 
 /** Nothing of an import was added, since an earlier deletion cannot be finished ([unfinished]) or the files are not open. */

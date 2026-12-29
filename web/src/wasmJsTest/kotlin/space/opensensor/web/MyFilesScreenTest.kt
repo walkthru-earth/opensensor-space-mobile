@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import space.opensensor.archive.ArchiveKey
+import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.designsystem.OpenSensorTheme
 import space.opensensor.imports.ImportProgress
@@ -80,7 +81,7 @@ class MyFilesScreenTest {
     @Test
     fun aDeletionIsConfirmedFirstAndItsWordsStay() = renderTests {
         render {
-            val asked = ArrayList<String?>()
+            val asked = ArrayList<ToDelete>()
             val go = CompletableDeferred<Unit>()
             val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.TRACES_LEFT }
             var here by mutableStateOf(two)
@@ -107,7 +108,7 @@ class MyFilesScreenTest {
             left = DeleteResult.TRACES_LEFT
             go.complete(Unit)
             awaitUntil { "some of its averages may still be found on this device" in words() }
-            assertEquals(listOf<String?>("aaaaaaaa-1"), asked)
+            assertEquals(listOf<ToDelete>(ToDelete.Sensor("aaaaaaaa-1")), asked)
         }
     }
 
@@ -120,7 +121,7 @@ class MyFilesScreenTest {
                     render {
                         val deleting = Deleting(scope) { result }
                         show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting, left = result.takeIf { it == DeleteResult.UNFINISHED || it == DeleteResult.TRACES_LEFT })
-                        deleting.start(null)
+                        deleting.start(ToDelete.All)
                         awaitUntil { deleting.state.value == DeleteState.Ended(result) }
                         awaitContent()
                         assertTrue(getString(result.words) in words(), "$language $result")
@@ -165,8 +166,8 @@ class MyFilesScreenTest {
     /** A door never says that nothing was deleted, since it cannot know. In History and Files it offers no deletion. */
     @Test
     fun aFailedDoorSaysThatADeletionIsNotFinished() = renderTests {
-        val doors = ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true) + ArchiveDoor.InUse
-        val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(null) }
+        val doors = ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.Failed(ArchiveProblem.OTHER, DAMAGED) + ArchiveDoor.InUse
+        val ended = Deleting(scope) { DeleteResult.UNFINISHED }.apply { start(ToDelete.All) }
         for (door in doors) {
             for ((deleting, left) in listOf(ended to DeleteResult.UNFINISHED, ended to null, Deleting(scope) { DeleteResult.DONE } to DeleteResult.UNFINISHED, Deleting(scope) { DeleteResult.DONE } to null)) {
                 render {
@@ -186,7 +187,7 @@ class MyFilesScreenTest {
         for (result in listOf(DeleteResult.UNFINISHED, DeleteResult.TRACES_LEFT)) {
             val said = getString(result.words)
             render {
-                val deleting = Deleting(scope) { result }.apply { start(null) }
+                val deleting = Deleting(scope) { result }.apply { start(ToDelete.All) }
                 var here by mutableStateOf(Here(emptyList()))
                 var left by mutableStateOf<DeleteResult?>(result)
                 setContent { OpenSensorTheme { MyFilesScreen(MyFiles(scope, { _, _ -> everyReason }), deleting, left, here, {}, {}, {}, Keeping({ true }, { true })) { _, _ -> {} } } }
@@ -209,7 +210,7 @@ class MyFilesScreenTest {
             show(mine, two, deleting = deleting)
             mine.add(listOf(NoBytes("a.zip")))
             awaitUntil { "1 recording added and checked" in words() }
-            deleting.start(null)
+            deleting.start(ToDelete.All)
             awaitUntil { "The files are deleted." in words() }
             assertFalse("added and checked" in words())
         }
@@ -327,7 +328,7 @@ class MyFilesScreenTest {
             render {
                 val deleting = Deleting(scope) { refused }
                 show(MyFiles(scope, { _, _ -> everyReason }), Here(emptyList()), deleting = deleting, left = DeleteResult.UNFINISHED)
-                deleting.start(null)
+                deleting.start(ToDelete.All)
                 awaitUntil { deleting.state.value == DeleteState.Ended(refused) }
                 awaitContent()
                 assertTrue(getString(refused.words) in words(), "$refused")
@@ -346,12 +347,12 @@ class MyFilesScreenTest {
             val deleting = Deleting(scope) { go.await(); result }
             render {
                 show(MyFiles(scope, { _, _ -> everyReason }), two, deleting = deleting)
-                deleting.start(null)
+                deleting.start(ToDelete.All)
                 deleting.forget()
                 assertEquals(DeleteState.Running, deleting.state.value)
                 go.complete(Unit)
                 awaitUntil { deleting.state.value == end }
-                deleting.start(null)
+                deleting.start(ToDelete.All)
                 awaitUntil { deleting.state.value == DeleteState.Ended(result) }
             }
         }
@@ -412,13 +413,31 @@ class MyFilesScreenTest {
         }
     }
 
+    /** The person was asked about the first one, so a yes may not count for the second. */
+    @Test
+    fun theDialogClosesWhenTheDoorOffersAnotherDatabase() = renderTests {
+        render {
+            val asked = ArrayList<ToDelete>()
+            val deleting = Deleting(scope) { asked += it; DeleteResult.FAILED }
+            var damaged by mutableStateOf(DAMAGED)
+            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, damaged), null, {}, deleting, null) } }
+            awaitContent()
+            onNodeWithText("Delete all files").performScrollTo().performClick()
+            awaitUntil { "Delete all files from this browser?" in words() }
+            damaged = DAMAGED.copy(made = 1)
+            awaitContent()
+            assertFalse("Delete all files from this browser?" in words())
+            assertEquals(emptyList(), asked)
+        }
+    }
+
     @Test
     fun aDamagedDatabaseOffersToDeleteEverything() = renderTests {
         render {
-            val asked = ArrayList<String?>()
+            val asked = ArrayList<ToDelete>()
             val go = CompletableDeferred<Unit>()
             val deleting = Deleting(scope) { asked += it; go.await(); DeleteResult.UNFINISHED }
-            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, mayDelete = true), null, {}, deleting, DeleteResult.UNFINISHED) } }
+            setContent { OpenSensorTheme { DoorScreen(ArchiveDoor.Failed(ArchiveProblem.OTHER, DAMAGED), null, {}, deleting, DeleteResult.UNFINISHED) } }
             awaitContent()
             onNodeWithText("Delete all files").performScrollTo().performClick()
             awaitUntil { "Delete all files from this browser?" in words() }
@@ -429,7 +448,7 @@ class MyFilesScreenTest {
             onNodeWithText("Delete all files").assertIsNotEnabled()
             go.complete(Unit)
             awaitUntil { UNFINISHED_AT_THE_DOOR in words() }
-            assertEquals(listOf<String?>(null), asked)
+            assertEquals(listOf<ToDelete>(ToDelete.Damaged(DAMAGED)), asked)
         }
         for (door in ArchiveProblem.entries.map { ArchiveDoor.Failed(it) } + ArchiveDoor.InUse) {
             render {
@@ -472,6 +491,7 @@ class MyFilesScreenTest {
     }
 
     private companion object {
+        val DAMAGED = DatabaseEra(opened = 1, made = 0)
         const val UNFINISHED_AT_THE_DOOR = "A deletion is not finished."
     }
 }

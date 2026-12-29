@@ -234,13 +234,16 @@ class WebArchiveDeleterTest {
         val tab = full()
         val before = tab.database.era
         assertEquals(before, tab.database.gate.look()?.era)
-        assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before.opened - 1))
+        assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before.copy(opened = before.opened - 1)))
         assertEquals(before, tab.database.era)
         tab.assertHolds(GONE)
-        assertEquals(DeleteResult.DONE, tab.deleter.deleteEverything(only = before.opened))
+        assertEquals(DeleteResult.DONE, tab.deleter.deleteEverything(only = before))
         assertEquals(before.copy(made = before.made + 1), tab.database.era)
         tab.whenOpen()
         assertEquals(tab.database.era, tab.database.gate.look()?.era)
+        assertIs<FileOutcome.Synced>(tab.add(GONE))
+        assertEquals(DeleteResult.FAILED, tab.deleter.deleteEverything(only = before), "the files of now are other ones")
+        assertEquals(listOf(GONE), tab.deleter.index.things())
     }
 
     @Test

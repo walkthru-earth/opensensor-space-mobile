@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.CardGap
@@ -184,13 +185,14 @@ internal fun DoorScreen(door: ArchiveDoor, onBack: (() -> Unit)?, onTryAgain: ()
         // Neither a page without its files nor one from before an update is helped by asking again.
         val reload = door.problem == ArchiveProblem.NOT_LOADED || door.problem == ArchiveProblem.NEWER_VERSION
         PillButton(stringResource(if (reload) Res.string.web_door_reload else SharedRes.string.action_try_again), onClick = if (reload) ::reloadPage else onTryAgain, enabled = deletion != DeleteState.Running, arrow = false)
-        if (door.mayDelete && onBack == null) DeleteAtTheDoor(enabled = deletion != DeleteState.Running) { deleting.start(null) }
+        if (door.damaged != null && onBack == null) DeleteAtTheDoor(door.damaged, enabled = deletion != DeleteState.Running) { deleting.start(ToDelete.Damaged(door.damaged)) }
     }
 }
 
 @Composable
-private fun DeleteAtTheDoor(enabled: Boolean, onDelete: () -> Unit) {
-    var asked by remember { mutableStateOf(false) }
+private fun DeleteAtTheDoor(damaged: DatabaseEra, enabled: Boolean, onDelete: () -> Unit) {
+    // A dialog about other files closes.
+    var asked by remember(damaged) { mutableStateOf(false) }
     SectionCard(stringResource(Res.string.web_delete_title)) {
         BodyText(stringResource(Res.string.web_door_delete))
         OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = true }, Modifier.padding(top = 12.dp), enabled = enabled)
@@ -303,10 +305,10 @@ internal fun MyFilesScreen(
 }
 
 /** What a dialog asks about, one sensor or all of them. */
-private data class Doomed(val thing: String?, val name: String?)
+private data class Doomed(val what: ToDelete, val name: String?)
 
 @Composable
-private fun Delete(here: Here, enabled: Boolean, onDelete: (thing: String?) -> Unit) {
+private fun Delete(here: Here, enabled: Boolean, onDelete: (ToDelete) -> Unit) {
     var asked by remember { mutableStateOf<Doomed?>(null) }
     val boards = here.sensors.associate { it.thing to it.board }
     val unnamed = stringResource(SharedRes.string.sensor_unnamed)
@@ -320,15 +322,15 @@ private fun Delete(here: Here, enabled: Boolean, onDelete: (thing: String?) -> U
                     drawnParts(name).let { BodyText(it, Modifier.readsPlain(it)) }
                     InfoNote(pluralStringResource(Res.plurals.web_recordings, sensor.recordings, sensor.recordings))
                 }
-                TextButton({ asked = Doomed(sensor.thing, name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
+                TextButton({ asked = Doomed(ToDelete.Sensor(sensor.thing), name) }, Modifier.semantics { contentDescription = description }, enabled) { FitText(stringResource(Res.string.web_delete)) }
             }
         }
-        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = Doomed(null, null) }, enabled = enabled)
+        OutlinePillButton(stringResource(Res.string.web_delete_all), { asked = Doomed(ToDelete.All, null) }, enabled = enabled)
     }
     asked?.let { doomed ->
         DeleteDialog(doomed.name) { yes ->
             asked = null
-            if (yes) onDelete(doomed.thing)
+            if (yes) onDelete(doomed.what)
         }
     }
 }

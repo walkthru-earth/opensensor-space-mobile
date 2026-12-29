@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.data.local.database.DatabaseEra
 import space.opensensor.data.local.database.DeleteResult
 import space.opensensor.history.observeBoards
 import space.opensensor.web.resources.Res
@@ -33,6 +34,17 @@ internal fun ArchiveIndex.here(): Flow<Here> = combine(observeAll(), observeBoar
     Here(records.groupBy { it.thing }.map { (thing, own) -> HereSensor(thing, boards[thing], own.size) }.sortedWith(compareBy(nullsLast<String>()) { sensor: HereSensor -> sensor.board }.thenBy { it.thing }))
 }
 
+/** What a person confirmed. */
+internal sealed interface ToDelete {
+    data class Sensor(val thing: String) : ToDelete
+
+    /** Every file, from the list of an open archive. */
+    data object All : ToDelete
+
+    /** Every file, but only while they are the ones of [era], which the door offered since their database is damaged. */
+    data class Damaged(val era: DatabaseEra) : ToDelete
+}
+
 internal sealed interface DeleteState {
     data object Idle : DeleteState
 
@@ -42,19 +54,18 @@ internal sealed interface DeleteState {
 }
 
 /** Deletes for a person who confirmed it, one deletion at a time. It lives as long as the page, as [MyFiles] does. */
-internal class Deleting(private val scope: CoroutineScope, private val onStart: () -> Unit = {}, private val delete: suspend (thing: String?) -> DeleteResult) {
+internal class Deleting(private val scope: CoroutineScope, private val onStart: () -> Unit = {}, private val delete: suspend (ToDelete) -> DeleteResult) {
     private val _state = MutableStateFlow<DeleteState>(DeleteState.Idle)
     val state: StateFlow<DeleteState> = _state.asStateFlow()
 
-    /** The files of [thing], or all when it is null. */
-    fun start(thing: String?) {
+    fun start(what: ToDelete) {
         if (_state.value == DeleteState.Running) return
         _state.value = DeleteState.Running
         isOld = false
         onStart()
         scope.launch {
             val result = try {
-                delete(thing)
+                delete(what)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
