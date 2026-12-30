@@ -38,7 +38,8 @@ internal class FakePort : SetupPort {
     override fun stopFind() { finding = false; calls += "stopFind" }
     override fun connect(id: String, name: String?) { calls += "connect $id" }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
-    override suspend fun nickname(id: String): String? = nicknames[id]
+    var naming: CompletableDeferred<Unit>? = null
+    override suspend fun nickname(id: String): String? { naming?.await(); return nicknames[id] }
     var saving: CompletableDeferred<Unit>? = null
     override suspend fun saveNickname(id: String, nickname: String?) { saving?.await(); if (full) error("no space left"); nicknames[id] = nickname; calls += "saveNickname $id" }
 
@@ -634,6 +635,26 @@ class SetupControllerTest {
         assertEquals(listOf("cc"), told.added)
         c.finish()
         assertTrue(told.closed.isEmpty())
+    }
+
+    @Test
+    fun closingWhileTheNicknameIsReadDoesNotDismissTheSensorJustPaired() = runTest(UnconfinedTestDispatcher()) {
+        val told = Told()
+        val port = FakePort().apply { naming = CompletableDeferred() }
+        val c = wizard(port, told, pick = cc, offer = true)
+        c.choose(SetupCandidate("cc", "OS-3", added = false))
+        port.ready("cc")
+        assertEquals(listOf("cc"), told.added)
+        c.requestClose()
+        assertTrue(c.state.value.closed)
+        assertTrue(told.closed.isEmpty())
+
+        // Another sensor paired in that moment is still not the offered one.
+        val other = wizard(port, told, pick = cc, offer = true)
+        other.choose(port.nearby.value.first())
+        port.ready("AA")
+        other.requestClose()
+        assertEquals(listOf("CC"), told.closed)
     }
 
     @Test

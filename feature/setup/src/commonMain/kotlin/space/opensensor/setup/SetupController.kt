@@ -183,6 +183,9 @@ class SetupController(
     private var nearbyJob: Job? = null
     private val offered: SetupCandidate? = pick?.takeIf { offer }
 
+    /** The [offered] sensor paired in this run. Set before the nickname is read, so a close during that read does not dismiss it. */
+    private var offeredPaired = false
+
     /** A [pick] is listed on Find even before a scan hears it, so its row shows while it pairs. */
     private val picked: SetupCandidate? = pick
 
@@ -248,6 +251,7 @@ class SetupController(
             return
         }
         if (_state.value.paired) return
+        if (candidate.id.equals(offered?.id, ignoreCase = true)) offeredPaired = true
         added(candidate.id)
         val nickname = port.nickname(candidate.id).orEmpty()
         _state.update { it.copy(pairing = false, paired = true, page = SetupPage.Loading, nickname = nickname) }
@@ -409,7 +413,7 @@ class SetupController(
     fun finish() {
         val s = _state.value
         (s.selected ?: offered)?.let { opened(it.id) }
-        offered?.takeUnless { s.paired && s.selected?.id.equals(it.id, ignoreCase = true) }?.let { offerClosed(it.id) }
+        offered?.takeUnless { offeredPaired }?.let { offerClosed(it.id) }
         port.stopFind()
         linkJob?.cancel()
         nearbyJob?.cancel()
