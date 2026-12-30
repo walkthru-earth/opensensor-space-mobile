@@ -157,6 +157,56 @@ class CompanionTodaySourceTest {
         assertEquals(7, source.snapshot.value.sync.filesTotal)
     }
 
+    @Test fun theSyncThatEndedLastShowsWhileBothLinksAreOpen() = runTest {
+        val state = connected()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        var now = 1_000L
+        state.clock = { now }
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(51, 53, 0, 0, 0.0))
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.FILES_NOT_SAVED, 53, 51, 2))
+        settle(this)
+        assertEquals(1_000L, source.snapshot.value.sync.finishedAtEpochMs, "no Wi-Fi sync ran yet")
+        assertEquals(2, source.snapshot.value.sync.failures.size)
+
+        now = 2_000L
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 2, 0, 0.0)
+        state.lanSyncFinished("OS-kitchen", true, SyncResult(SyncEnd.COMPLETE, 2, 2, 0))
+        settle(this)
+        assertEquals(2_000L, source.snapshot.value.sync.finishedAtEpochMs)
+        assertEquals(2, source.snapshot.value.sync.filesTotal)
+
+        state.lanSessionNoticed("OS-kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 2, 2, 0, 0.0)
+        settle(this)
+        assertEquals(2_000L, source.snapshot.value.sync.finishedAtEpochMs, "also when Wi-Fi closed since")
+        assertEquals(2, source.snapshot.value.sync.filesTotal)
+
+        now = 3_000L
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(1, 1, 0, 0, 0.0))
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 1, 1, 0))
+        settle(this)
+        assertEquals(3_000L, source.snapshot.value.sync.finishedAtEpochMs)
+        assertEquals(1, source.snapshot.value.sync.filesTotal)
+    }
+
+    @Test fun aWifiSyncThatWaitsForItsLinkKeepsItsCount() = runTest {
+        val state = CompanionState()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 7, 0, 0.0)
+        state.lanSessionNoticed("OS-kitchen", false, true, CompanionNotice.LAN_PAUSED, 2, 7, 0, 0.0)
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(2, source.snapshot.value.sync.filesDone)
+        assertEquals(7, source.snapshot.value.sync.filesTotal)
+    }
+
     @Test fun closedLanSyncNeverLooksCaughtUp() = runTest {
         val state = CompanionState()
         val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })

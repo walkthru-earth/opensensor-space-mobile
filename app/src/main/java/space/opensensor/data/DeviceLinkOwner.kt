@@ -427,7 +427,8 @@ class DeviceLinkOwner @Inject constructor(
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
      * holds the device or a forget runs and the connect was refused. Over
-     * Bluetooth [name] is saved, unless the hardware id is new, as [SensorName] then picks the name. A tap in My devices or the wizard
+     * Bluetooth [name] is saved, unless the hardware id is new or [name] is from an older one, as [SensorName] then picks the name.
+     * A tap in My devices or the wizard
      * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
      * reconnect passes null. An accepted connect clears the last failure.
      */
@@ -832,11 +833,12 @@ class DeviceLinkOwner @Inject constructor(
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
             // With a new hardware id the saved name, the tapped one and the one Android holds can all be from before it,
-            // so [SensorName] picks by the id itself.
+            // so [SensorName] picks by the id itself. Later an old tapped name is left out while the saved one is right.
             val displayName = when {
                 !authenticatedBle -> null
                 continuity.hardwareRepinned -> SensorName.afterReflash(previous?.name, transport.displayName, previous?.deviceId, info.dev)
-                else -> name ?: transport.displayName.takeIf { previous?.name == null }
+                else -> (name ?: transport.displayName.takeIf { previous?.name == null })
+                    ?.takeIf { it == SensorName.onConnect(previous?.name, it, info.dev) }
             }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {

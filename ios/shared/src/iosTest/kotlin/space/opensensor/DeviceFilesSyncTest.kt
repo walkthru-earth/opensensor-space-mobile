@@ -1,16 +1,19 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, ExperimentalCoroutinesApi::class)
 
 package space.opensensor
 
 import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
@@ -18,6 +21,7 @@ import platform.Foundation.NSUUID
 import space.opensensor.archive.IosArchiveStore
 import space.opensensor.data.archive.IosArchiveDatabase
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -29,8 +33,13 @@ class DeviceFilesSyncTest {
     private val wifi = "OS-5566"
     private val info = "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st-files-sync\"}"
 
+    /** The file list asks for the link on Main. `runBlocking` holds the real one, so a wrong run would hang the test. */
+    @BeforeTest
+    fun freeMain() = Dispatchers.setMain(Dispatchers.Default)
+
     @AfterTest
     fun cleanUp() {
+        Dispatchers.resetMain()
         database.close()
         NSFileManager.defaultManager.removeItemAtPath(base, null)
     }
@@ -42,7 +51,7 @@ class DeviceFilesSyncTest {
         override suspend fun things(peripheral: String) = emptyList<String>()
     }
 
-    private data class Shown(val running: Boolean, val done: Int, val total: Int)
+    private data class Shown(val running: Boolean, val done: Int, val total: Int, val notSaved: Int = 0)
 
     /** Both links open to one sensor, then [change], and what Files shows once it settled on [expected]. */
     private fun shows(expected: Shown, change: CompanionState.() -> Unit) = runBlocking {
@@ -58,7 +67,7 @@ class DeviceFilesSyncTest {
         try {
             val files = IosDeviceFiles(id, devices, DeviceFilesActions({ null }, {}, { _, _ -> }, {}), scope, database.index, database.pruned)
             Snapshot.sendApplyNotifications()
-            fun shown() = files.state.value.sync.let { Shown(it.running, it.filesDone, it.filesTotal) }
+            fun shown() = files.state.value.sync.let { Shown(it.running, it.filesDone, it.filesTotal, it.failures.size) }
             withTimeoutOrNull(5_000) { while (!files.state.value.ready || shown() != expected) delay(20) }
             assertEquals(expected, shown())
         } finally {
@@ -85,5 +94,15 @@ class DeviceFilesSyncTest {
 
     @Test fun aRunningBluetoothSyncShowsWhileWifiIsOpen() = shows(Shown(running = true, done = 12, total = 53)) {
         bluetoothSync(12, 53)
+    }
+
+    @Test fun anEndedBluetoothSyncShowsWhatItDidNotSaveWhileWifiIsOpen() = shows(Shown(running = false, done = 51, total = 53, notSaved = 2)) {
+        bluetoothSync(51, 53)
+        bluetoothSyncFinished(SyncResult(SyncEnd.FILES_NOT_SAVED, 53, 51, 2))
+    }
+
+    @Test fun aWifiSyncThatWaitsForItsLinkKeepsItsCount() = shows(Shown(running = true, done = 2, total = 7)) {
+        wifiSync(2, 7)
+        lanSessionNoticed(wifi, false, true, CompanionNotice.LAN_PAUSED, 2, 7, 0, 0.0)
     }
 }

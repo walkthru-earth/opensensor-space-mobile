@@ -560,6 +560,14 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `an old tapped name never replaces the right one`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(name = "OS-6b40"))
+        assertEquals("OS-6b40", h.nameAfterReflash(held = "OS-0001", tapped = "OS-0001"))
+        assertEquals("a name of another form is saved", "Porch", h.nameAfterReflash(held = "OS-0001", tapped = "Porch"))
+        assertEquals("the right one too", "OS-6b40", h.nameAfterReflash(held = "OS-0001", tapped = "OS-6b40"))
+    }
+
+    @Test
     fun `with a new hardware id a name of another form stays`() = harnessTest { h ->
         h.reflashedUnder("Kitchen")
         assertEquals("Kitchen", h.nameAfterReflash(held = "OS-6b40"))
@@ -1429,14 +1437,14 @@ class DeviceFacadeTest {
         assertEquals("the name Android holds fills a missing one", "OS-6b40", h.knownDao.get(ADDRESS)?.name)
 
         h.repo.disconnectNow()
-        h.repo.connect(ADDRESS, "OS-9f9f", demo = true)
+        h.repo.connect(ADDRESS, "Porch", demo = true)
         h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
-        assertEquals("the scan heard the new name", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
+        assertEquals("the scan heard the new name", "Porch", h.knownDao.get(ADDRESS)?.name)
 
         h.repo.disconnectNow()
         h.repo.connect(ADDRESS, null, demo = true)
         h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
-        assertEquals("the older name Android holds does not come back", "OS-9f9f", h.knownDao.get(ADDRESS)?.name)
+        assertEquals("the older name Android holds does not come back", "Porch", h.knownDao.get(ADDRESS)?.name)
     }
 
     @Test

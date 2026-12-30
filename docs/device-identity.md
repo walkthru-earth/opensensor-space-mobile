@@ -71,8 +71,8 @@ to upper and lower case. It never decides trust.
   such as Kitchen, never changes here. Without a saved name the one of the link is saved.
 - **A scan** that hears a name saves it on Android, so it also repairs a wrong one. A name it saves while the
   connection is written stays (`recordRepinnedConnection`). iOS saves the name on the next connection.
-- **On a later connection** iOS leaves out a name that CoreBluetooth or an earlier scan holds from an older
-  `dev`, while the saved one is right.
+- **On a later connection** a name from an older `dev` is left out while the saved one is right. On iOS
+  CoreBluetooth or an earlier scan can hold it, on Android the tapped row can show it.
 - **Pages** show the saved name, and the one of the link or the scan only while none is saved. A list of
   nearby sensors shows the name just heard, else the saved one, else the one the phone holds.
 - The nickname of the owner lives in the settings, and nothing here reads or writes it.

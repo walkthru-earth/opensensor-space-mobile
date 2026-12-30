@@ -6,39 +6,38 @@ import space.opensensor.data.SyncProgress as RunProgress
 
 /**
  * The sync that Today and Files show for the sensor at [address], which records [thing]. Bluetooth and Wi-Fi can both be
- * open to it, so the running sync comes first. With none running it is the last one over Wi-Fi while Wi-Fi is open or
- * Bluetooth is not, else the last one over Bluetooth. Read it inside `snapshotFlow`.
+ * open to it, so the running sync comes first. With none running it is the one that ended last. Read it inside
+ * `snapshotFlow`.
  */
 internal fun CompanionState.runFor(address: String, thing: String?): RunProgress {
-    val wifi = connectedLanForThing(thing)
-    val wifiRun = wifi?.let(lanRuns::get)
-        ?: thing?.let { wanted -> lanRuns.values.filter { it.thing == wanted }.maxByOrNull { it.startedAtEpochMs ?: Long.MIN_VALUE } }
-    val selected = selectedId.equals(address, ignoreCase = true)
+    val open = connectedLanForThing(thing)
+    // A run that waits for its link has no open service, so its count is read under the name the run has.
+    val service = open?.takeIf { it in lanRuns }
+        ?: thing?.let { wanted -> lanRuns.entries.filter { it.value.thing == wanted }.maxByOrNull { it.value.startedAtEpochMs ?: Long.MIN_VALUE }?.key }
+    val wifi = service?.let { wifiProgress(it, lanRuns.getValue(it)) }
     // A run whose Bluetooth link dropped is dialling it again, so it still counts.
-    val bluetooth = selected || reconnectingId.equals(address, ignoreCase = true)
+    val bluetooth = bluetoothProgress().takeIf { selectedId.equals(address, ignoreCase = true) || reconnectingId.equals(address, ignoreCase = true) }
     return when {
-        wifiRun?.running == true -> wifiProgress(wifi, wifiRun)
-        bluetooth && syncBusy -> bluetoothProgress()
-        wifi != null || (!selected && wifiRun != null) -> wifiProgress(wifi, wifiRun)
-        bluetooth -> bluetoothProgress()
-        else -> RunProgress()
+        wifi?.running == true -> wifi
+        bluetooth?.running == true -> bluetooth
+        else -> listOfNotNull(wifi, bluetooth).maxByOrNull { it.finishedAtEpochMs ?: Long.MIN_VALUE } ?: RunProgress()
     }
 }
 
-private fun CompanionState.wifiProgress(name: String?, run: LanRunState?): RunProgress {
-    val session = name?.let(lanSessions::get)
+private fun CompanionState.wifiProgress(name: String, run: LanRunState): RunProgress {
+    val session = lanSessions[name]
     return RunProgress(
-        running = run?.running == true,
+        running = run.running,
         filesDone = session?.filesDone ?: 0,
         filesTotal = session?.filesTotal ?: 0,
         bytesDone = session?.bytesDone ?: 0,
         bytesTotal = session?.bytesTotal ?: 0,
         bytesPerSecond = session?.bytesPerSecond ?: 0.0,
-        outcomes = notSaved(run?.result),
-        startedAtEpochMs = run?.startedAtEpochMs,
-        finishedAtEpochMs = run?.finishedAtEpochMs,
+        outcomes = notSaved(run.result),
+        startedAtEpochMs = run.startedAtEpochMs,
+        finishedAtEpochMs = run.finishedAtEpochMs,
         endReason = when {
-            run == null || run.running -> null
+            run.running -> null
             run.result != null -> run.result.endReason
             // The session closed under the run before it reported a result.
             run.interrupted -> SyncEndReason.LINK_LOST
