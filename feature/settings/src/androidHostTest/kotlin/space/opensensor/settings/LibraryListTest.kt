@@ -28,7 +28,7 @@ class LibraryListTest {
     /** MapLibre Native's own notice, BSD-2-Clause with its copyright lines, ships in both apps. */
     @Test
     fun theMapLibreNativeNoticeIsBundled() {
-        val text = File(notices, "libraries/org.maplibre.nativeffi/maplibre-native.md").readText()
+        val text = File(notices, "libraries/org.maplibre.nativeffi/mln-rs.md").readText()
         assertTrue("Copyright (c) 2021 MapLibre contributors" in text)
         assertTrue("Redistributions in binary form must reproduce the above copyright" in text)
     }

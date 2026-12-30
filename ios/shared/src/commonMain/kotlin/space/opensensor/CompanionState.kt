@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.lan.LanServiceMatch
@@ -35,8 +36,14 @@ import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.text
 import kotlin.time.Clock
 
-/** One scan result. [advertFlags] is the advert flags byte, null without service data. [seenMs] is when it was heard. */
-internal data class NearbyDevice(val id: String, val name: String, val rssi: Int, val advertFlags: Int? = null, val seenMs: Long? = null)
+/**
+ * One scan result. [name] is the one the advert carried, null when it had none. [heldName] is the one CoreBluetooth keeps,
+ * which can be from before a reflash. [advertFlags] is the advert flags byte, null without service data. [seenMs] is when it was heard.
+ */
+internal data class NearbyDevice(val id: String, val name: String?, val rssi: Int, val advertFlags: Int? = null, val seenMs: Long? = null, val heldName: String? = null) {
+    /** The name for a list, with [saved] as the one this phone keeps for the sensor. */
+    fun shownName(saved: String?): String? = name ?: saved ?: heldName
+}
 
 /**
  * Main-thread callbacks from the native BLE adapter. Never contains pairing or Wi-Fi secrets.
@@ -107,6 +114,25 @@ class CompanionState {
     internal var outdatedId by mutableStateOf<String?>(null)
         private set
 
+    /** The sensor whose identity Bluetooth refused as different hardware, until a new connection starts. */
+    internal var refusedId by mutableStateOf<String?>(null)
+        private set
+
+    /** The things whose hardware id was new over Wi-Fi, until Wi-Fi opens them or Bluetooth accepts or refuses the board. */
+    private var lanRefusedThings by mutableStateOf<Set<String>>(emptySet())
+
+    /** The Wi-Fi service [name] answered with a new hardware id. Only Bluetooth may accept it, so a page says so when that fails. */
+    fun lanIdentityRefused(name: String) {
+        lanThings[name]?.takeIf { it.isNotEmpty() }?.let { lanRefusedThings = lanRefusedThings + it }
+    }
+
+    /** Why the board of this sensor was refused, or null. What Bluetooth said counts first. */
+    internal fun identityRefusal(address: String, thing: String?): DeviceMessage? = when {
+        refusedId.equals(address, ignoreCase = true) -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED)
+        thing != null && thing in lanRefusedThings -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+        else -> null
+    }
+
     /** True while an Auto-sync step owns the Bluetooth link. */
     internal var bluetoothBackground by mutableStateOf(false)
         private set
@@ -132,6 +158,9 @@ class CompanionState {
 
     /** The Things this phone knows, saved records and Keychain credentials. [DevicesBridge] sets it. */
     internal var knownThings: () -> Collection<String> = { emptyList() }
+
+    /** The Thing saved for a peripheral id, or null. [DevicesBridge] sets it. */
+    internal var knownThingOf: (String) -> String? = { null }
 
     /**
      * The known Thing whose hash is the TXT [thash] of a `_ossync._tcp` service, or null. TXT carries
@@ -247,6 +276,8 @@ class CompanionState {
     private fun lanSession(name: String, connected: Boolean, busy: Boolean, message: UiText, filesDone: Int, filesTotal: Int, bytesDone: Long, bytesPerSecond: Double, bytesTotal: Long) {
         val rate = bytesPerSecond.takeIf { connected && busy && it.isFinite() && it > 0.0 } ?: 0.0
         lanSessions = lanSessions + (name to LanSessionState(connected, busy, message, filesDone, filesTotal, bytesDone, rate, bytesTotal))
+        // A new try over Wi-Fi answers again.
+        if (connected || busy) lanThings[name]?.let { lanRefusedThings = lanRefusedThings - it }
         if (!connected) {
             lanReadings = lanReadings - name
             lanInfo = lanInfo - name
@@ -482,11 +513,9 @@ class CompanionState {
         scanning = false
     }
 
-    fun deviceFound(id: String, name: String, rssi: Int) = deviceFound(id, name, rssi, advertFlags = null)
-
     /** A scan result with its advert flags, which carry the setup bit (#272). */
-    internal fun deviceFound(id: String, name: String, rssi: Int, advertFlags: Int?) {
-        val device = NearbyDevice(id, name, rssi, advertFlags, clock())
+    internal fun deviceFound(id: String, name: String?, rssi: Int, advertFlags: Int? = null, heldName: String? = null) {
+        val device = NearbyDevice(id, name, rssi, advertFlags, clock(), heldName)
         devices = (devices.filterNot { it.id == id } + device).sortedByDescending { it.rssi }
     }
 
@@ -494,6 +523,7 @@ class CompanionState {
         failedId = null
         closedId = null
         outdatedId = null
+        refusedId = null
         if (reconnectingId != id) reconnectingId = null
         selectedId = id
         connected = false
@@ -522,6 +552,7 @@ class CompanionState {
         }
         info = decoded
         connected = true
+        decoded.thing?.let { lanRefusedThings = lanRefusedThings - it }
         reconnectingId = null
         message = UiText.of(Res.string.companion_live)
         return true
@@ -565,12 +596,18 @@ class CompanionState {
         if (opening && notice != CompanionNotice.DISCONNECTED) closedId = id
         if (notice == CompanionNotice.PAIRING_REMOVED) failedId = id
         if (notice == CompanionNotice.FIRMWARE_UPDATE) outdatedId = id
+        if (notice == CompanionNotice.HARDWARE_CHANGED) {
+            refusedId = id
+            // Bluetooth has checked the board, so the page no longer asks for that.
+            id?.let(knownThingOf)?.let { lanRefusedThings = lanRefusedThings - it }
+        }
     }
 
     /** The user forgot this sensor, so nothing is left to repair or reconnect. */
     fun sensorForgotten(id: String) {
         if (failedId.equals(id, ignoreCase = true)) failedId = null
         if (closedId.equals(id, ignoreCase = true)) closedId = null
+        if (refusedId.equals(id, ignoreCase = true)) refusedId = null
         if (reconnectingId.equals(id, ignoreCase = true)) reconnectingId = null
     }
 

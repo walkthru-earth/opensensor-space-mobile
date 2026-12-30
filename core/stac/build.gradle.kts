@@ -1,4 +1,4 @@
-// The STAC File Item of a synced device file, as the stac-opensensor v0.1.0 profile describes it
+// The STAC File Item of a synced device file, as the stac-opensensor v0.2.0 profile describes it
 // (#190). The board writes the Item, the phone regenerates it to check it. A pure function over the
 // verified file bytes, its footer and its board template. It never uploads, reads Room or touches the
 // network. Geometry comes from H3 cells only, never coordinates.
@@ -33,6 +33,8 @@ tasks.withType<Test>().configureEach {
     systemProperty("stac.fixture.root", stacFixtureRoot.absolutePath)
     inputs.dir(stacFixtureRoot).withPropertyName("stacFixtures")
 }
+
+webTestFixtures(layout.projectDirectory.dir("src/commonTest/fixtures/stac-opensensor"))
 
 // FirmwareCollectionStorageTest and FirmwareCollectionCasesTest read the firmware Collection cases and
 // the board templates they name from outside the build, so a cached result never stands in for a run

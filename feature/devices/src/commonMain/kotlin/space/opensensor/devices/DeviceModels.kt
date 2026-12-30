@@ -1,8 +1,10 @@
 package space.opensensor.devices
 
 import androidx.compose.runtime.Immutable
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
+import space.opensensor.data.readsFileList
 
 /**
  * A Bluetooth advertisement seen in the current scan. [id] is the platform's peripheral id (the
@@ -38,7 +40,7 @@ data class KnownSensor(
 @Immutable
 data class WifiSensor(val name: String, val thing: String?)
 
-/** Where an open link stands, in the words the list shows. */
+/** Where a link stands, in the words the list shows. After [FAILED] there is none ([DeviceListMerge]). */
 enum class LinkPhase { CONNECTING, PAIRING, CONNECTED, RECONNECTING, FAILED }
 
 /**
@@ -54,7 +56,15 @@ data class ActiveLink(
     val filesDone: Int = 0,
     val filesTotal: Int = 0,
     val background: Boolean = false,
-)
+    /** Why a [LinkPhase.FAILED] link failed, when the row can say more than that it could not connect. */
+    val failure: DeviceMessage? = null,
+) {
+    /** The running sync reads its file list over a ready link. Before that the row says only that it connects. */
+    val listing: Boolean get() = phase == LinkPhase.CONNECTED && readsFileList(collecting, filesTotal)
+
+    /** The running sync knows its total, so there is a count to show. */
+    val counting: Boolean get() = collecting && filesTotal > 0
+}
 
 /**
  * What the archive on this phone says about one thing, never a live link. [lastDay] is the last UTC
@@ -90,13 +100,25 @@ data class DeviceRow(
     val archive: ArchiveGlance?,
     /** The sensor asks for setup (#272). A known row shows Finish setup, a new one a tag. */
     val needsSetup: Boolean = false,
+    /**
+     * The name announced on the Wi-Fi, only when [name] is null. Any device on the network can choose
+     * it, so it is shown and never handed to an action or saved.
+     */
+    val wifiName: String? = null,
+    /** The last connection to it failed, so the row says so. It has no link now. */
+    val failed: Boolean = false,
+    /** Why, when that is known ([ActiveLink.failure]). */
+    val failure: DeviceMessage? = null,
 ) {
     val nearby: Boolean get() = rssi != null
+
+    /** The name the row shows. */
+    val shownName: String? get() = name ?: wifiName
 }
 
 /**
- * The merged list. [active] links first, then [nearby] sensors by signal, then [known] sensors that
- * do not advertise now, then [wifiOnly] sensors on the Wi-Fi that this phone does not know.
+ * The merged list. [active] links that are open or opening first, then [nearby] sensors by signal, then [known]
+ * sensors that do not advertise now, then [wifiOnly] sensors on the Wi-Fi that this phone does not know.
  */
 @Immutable
 data class DeviceList(
@@ -118,8 +140,9 @@ data class DevicesUiState(
     val scanProblem: ScanProblem? = null,
     val collecting: Boolean = false,
     /**
-     * How many sensors ask for setup now (#272). From two on, the screen shows one compact prompt
-     * with the count, [DevicesAction.SetupMany], and the wizard never opens by itself.
+     * How many sensors ask for setup now (#272), dismissed ones too. From two on, the screen shows one
+     * compact prompt with the count, [DevicesAction.SetupMany]. The wizard still opens by itself when
+     * all but one of them are dismissed.
      */
     val setupCount: Int = 0,
 ) {

@@ -2,7 +2,7 @@ package space.opensensor.data.history.parquet
 
 import kotlin.test.Test
 
-/** The `expect` gzip: `java.util.zip` on the JVM, the system zlib on iOS, same answers. */
+/** The `expect` gzip: `java.util.zip` on the JVM, the system zlib on iOS, [PortableGzip] in the browser, same answers. */
 class GzipTest {
 
     @Test

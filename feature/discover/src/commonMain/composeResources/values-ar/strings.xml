@@ -90,13 +90,14 @@
         <item quantity="many">%1$d مستشعرًا</item>
         <item quantity="other">%1$d مستشعر</item>
     </plurals>
+    <!-- The no-break spaces keep the number and its unit on one line. -->
     <plurals name="discover_updated_hours_ago">
-        <item quantity="zero">حُدّثت قبل %1$d ساعة</item>
-        <item quantity="one">حُدّثت قبل %1$d ساعة</item>
-        <item quantity="two">حُدّثت قبل %1$d ساعتين</item>
-        <item quantity="few">حُدّثت قبل %1$d ساعات</item>
-        <item quantity="many">حُدّثت قبل %1$d ساعة</item>
-        <item quantity="other">حُدّثت قبل %1$d ساعة</item>
+        <item quantity="zero">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
+        <item quantity="one">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
+        <item quantity="two">حُدّثت قبل&#160;%1$d&#160;ساعتين</item>
+        <item quantity="few">حُدّثت قبل&#160;%1$d&#160;ساعات</item>
+        <item quantity="many">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
+        <item quantity="other">حُدّثت قبل&#160;%1$d&#160;ساعة</item>
     </plurals>
     <!-- The map's spoken name, followed by the chosen measurement (DiscoverScreen). -->
     <string name="discover_map_label">خريطة مناطق المستشعرات العامة</string>
@@ -131,6 +132,9 @@
     <string name="discover_real_title">بيانات OpenAQ</string>
     <string name="discover_real_info">القراءات من OpenAQ، متوسطات يومية من مستشعر عام واحد أو أكثر لكل منطقة، لآخر يوم من البيانات. يحتفظ كل مزوّد بيانات برخصته الخاصة.</string>
     <!-- The feed could not be read, with Retry beside it. -->
+    <string name="discover_map_failed">تعذّر تحميل الخريطة</string>
+    <string name="discover_map_slow">ما زالت الخريطة قيد التحميل</string>
+    <string name="discover_reload">أعد التحميل</string>
     <string name="discover_load_failed">تعذّر تحميل المستشعرات العامة</string>
     <string name="discover_window_latest_day">آخر يوم</string>
     <string name="discover_window_short_latest_day">يوم</string>
@@ -142,7 +146,6 @@
     <string name="discover_sheet_collapse">عرض أقل</string>
     <string name="discover_clear_filter">إلغاء التصفية</string>
     <string name="discover_own_heading">مستشعراتك</string>
-    <string name="discover_own_unnamed">مستشعر</string>
     <string name="discover_own_show">عرض %1$s على الخريطة</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">مباشر</string>

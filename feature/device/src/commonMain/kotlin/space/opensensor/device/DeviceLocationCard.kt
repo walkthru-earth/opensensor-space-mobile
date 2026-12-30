@@ -14,8 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,12 +40,12 @@ import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.FitText
-import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.InfoNote
 import space.opensensor.designsystem.OutlinePillButton
 import space.opensensor.designsystem.PillButton
+import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.device_back
@@ -161,26 +159,19 @@ fun DeviceLocationForm(state: DeviceConfigUiState, onAction: (DeviceConfigAction
 private fun MobilityChoice(stored: ThingMobility, enabled: Boolean, onAction: (DeviceConfigAction) -> Unit) {
     val title = stringResource(Res.string.location_mobility_title)
     CardHeader(title, info = InfoContent(title, stringResource(Res.string.location_mobility_info)))
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        MOBILITIES.forEachIndexed { i, option ->
-            SegmentedButton(
-                selected = option == stored,
-                onClick = { if (option != stored) onAction(DeviceConfigAction.SetMobility(option)) },
-                enabled = enabled,
-                shape = FloatingControl.segmentShape(i, MOBILITIES.size),
-                colors = FloatingControl.segmentedColors(),
-                label = {
-                    FitText(
-                        stringResource(
-                            when (option) {
-                                ThingMobility.FIXED -> Res.string.location_mobility_fixed
-                                ThingMobility.MOVING -> Res.string.location_mobility_moving
-                            }
-                        )
-                    )
-                },
-            )
-        }
+    SegmentedChoice(
+        MOBILITIES,
+        selected = stored,
+        onSelect = { if (it != stored) onAction(DeviceConfigAction.SetMobility(it)) },
+        modifier = Modifier.padding(bottom = 8.dp),
+        enabled = enabled,
+    ) {
+        stringResource(
+            when (it) {
+                ThingMobility.FIXED -> Res.string.location_mobility_fixed
+                ThingMobility.MOVING -> Res.string.location_mobility_moving
+            }
+        )
     }
 }
 

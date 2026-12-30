@@ -1,8 +1,8 @@
 # Shared core modules
 
 All Kotlin code lives under `space.opensensor`. No Android, Hilt, `Context` or `android.util.Log`
-in any `:core:*` module. Room appears only in `:core:database`, the shared Room KMP database for
-both phones. No core module names air quality. The WHO 2021 scales, the EPA correction, the moods
+in any `:core:*` module. Room appears only in `:core:database`, the shared Room KMP database.
+No core module names air quality. The WHO 2021 scales, the EPA correction, the moods
 and the air metrics live in `:family:air` (`family/air/`), and `CoreStaysAirFreeTest` fails the
 gate when a `:core` source names one. Open the doc of the module you change.
 
@@ -17,9 +17,11 @@ gate when a `:core` source names one. Open the doc of the module you change.
 | `storage/testkit/` | `FakeStorageBudget` for tests | [data model](../docs/data-model.md) |
 | `archive/` | The archive layout, the verifier, records, `HivePartition`, the `ArchiveWriters` gates and the `ArchiveStore` and `ArchiveIndex` ports | [data model](../docs/data-model.md) |
 | `sync/` | `LinkSession`, `DeviceSession`, `SyncEngine`, `ArchiveCollector`, `CollectionController` in `collection/`, `DeviceCoordinator`, `StorageJanitor`, `SmartSyncPolicy` | [sync engine](../docs/sync-engine.md), [transports](../docs/transports.md) |
+| `usb/` | `SerialPort`, the byte stream port of a serial console, `SerialArchiveClient` for the read only `parquet` commands and `SerialCollector`. `SerialCommand` is the closed list of what the app may write there. No platform opens a port yet | [transports](../docs/transports.md#usb-serial-console) |
+| `imports/` | `ArchiveImporter` for files a person chooses, `StoredZip` (the reader of the phone's zip) and `ImportPlace`, which places a file by its path or by its footer and first row. No screen uses it yet | [sync engine](../docs/sync-engine.md#files-a-person-chooses) |
 | `history/` | Metrics, indexing, tiers, daily Parquet, `HistoryOrchestrator`, `HistoryStartup`, `DeviceCapabilities`, `ServedTemplates`, `TemplateLink`, `LegacyFileCleanup` | [history pipeline](../docs/history-pipeline.md) |
 | `templates/` | `BoardDescriptors` (a template the board serves over `GET_DESCRIPTOR`) and `TemplateHrefs` (a template a file footer links to), both filling `ServedTemplates` | [history pipeline](../docs/history-pipeline.md) |
-| `database/` | The Room KMP database (`AppDatabase`), its DAOs, migrations and exported schemas | [data model](../docs/data-model.md) |
+| `database/` | The Room 3 KMP database (`AppDatabase`), its DAOs, migrations and exported schemas | [data model](../docs/data-model.md) |
 | `publicfeed/` | The Discover feed port, H3 (`H3Grid`) and the viewport cover | [devices and discovery](../docs/devices-and-discovery.md) |
 | `units/` | Display units and the UCUM symbols (`UcumDisplay`) | [screens](../docs/screens.md) |
 | `settings/` | Shared DataStore preferences, `SettingsKeys`, units and detail level, with the iOS Application Support path | [data model](../docs/data-model.md) |
@@ -30,7 +32,7 @@ gate when a `:core` source names one. Open the doc of the module you change.
 
 Rules that hold across modules.
 
-- Every file writer goes through `AtomicFiles`. `StorageJanitor` sweeps Scratch at start, enforces
+- Every file writer goes through `AtomicFiles`, except `OpfsArchiveStore` in the browser, whose worker commits. `StorageJanitor` sweeps Scratch at start, enforces
   the derived quota and never deletes Durable data. Only the user's old format cleanup in Settings
   (`LegacyFileCleanup`) removes archive files, phone only, and leaves a `PrunedFiles` record.
 - One `DeviceCoordinator` per archive owns thing admission and tombstones, and delegates the writer
@@ -64,7 +66,7 @@ Rules that hold across modules.
   a code branch or a schema string check in a screen. `:core:model` holds
   the data model (#183) and the bundled board templates under
   `core/model/bundled/` (#184). `bundled/templates/` is opensensor-space-firmware `docs/shared/templates` copied
-  byte for byte at `48fec03`, four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
+  byte for byte at `cf2bf82`, four boards (M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW
   CrowPanel e-paper SEN63C, `elecrow-crowpanel-epaper-42`, and Waveshare ESP32-S3-ePaper-3.97 SEN63C,
   `waveshare-esp32-s3-epaper-397`), marked `-text` and excluded from the whitespace hooks. `BundledTemplateBytesTest`
   checks each file's SHA-256 against its `index.json` desc and its pinned hash, `index.json`
@@ -94,19 +96,32 @@ Rules that hold across modules.
   digits 0 to 6 down to the resolution and 7 below, no deleted K axis under a pentagon) and its
   hex parser. `H3Index.isCell` delegates to it, so `:core:protocol` and `:core:sync` check cells
   without `publicfeed`. `LocationConfig.hasCell()` (in `:feature:device`) uses it, and `H3Grid.isValidCell` defaults to it, so a fake grid checks
-  cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM and iOS bindings keep their library call, and `H3IsCellTest` holds
+  cells correctly. `H3Grid.gridDisk(cell, k)` lists a cell and its k rings on the platform binding. The JVM, iOS and browser (`h3-js`) bindings keep their library call, and `H3IsCellTest` holds
   `isCell` to the H3 library.
 - Keep protocol and sensor-domain analysis pure and reusable by Android, iOS and
   host tools. Android files/DAO integration belongs in `:app` adapters, and Apple OS
   integration belongs in `ios/` adapters.
 - Every `:core` module is Kotlin Multiplatform with the standard layout.
-  `src/commonMain` compiles for JVM and iOS, except in `:core:database`, which targets Android and
-  iOS. `src/jvmMain` and `src/iosMain` keep the platform
-  edges (files, streams, SHA-256, positional `FileChannel` and `pread` reads, gzip, H3). Calendar math uses
+  `src/commonMain` compiles for the JVM, iOS and the browser, except in `:core:database`, which targets
+  Android, iOS and the browser. Its `src/phoneMain` and `src/phoneTest` belong to Android and iOS alone.
+  `src/jvmMain`, `src/iosMain` and `src/wasmJsMain` keep the platform
+  edges (files, streams, SHA-256, positional `FileChannel` and `pread` reads, gzip, H3, HTTP). Calendar math uses
   kotlinx-datetime (`TimeZone`, `LocalDate`), never `java.time`, in common code. Parquet bytes come
   through `ByteReader` (blocking, `ParquetFile`) or `RangeSource` (suspending, `ParquetReader`)
   (docs/parquet.md), so a new source (a cache, another transport) implements `RangeSource`
   instead of touching the decoder. The decoder reads `ByteView`s in place and never copies them.
+- The browser has one thread and no blocking file reads. Blocking file work in common code runs on
+  `ioDispatcher` of `:core:storage`, never on `Dispatchers.IO`, which has no browser version. A test that
+  blocks a thread lives in `core/sync/src/threadedTest`, which the JVM and iOS run. In the browser
+  `AtomicFiles`, `StorageTree`, `BlockStore` files and `LocalFile` live in `MemoryFiles`, so they are gone
+  when the tab closes. Settings last (`openWebSettings`, `localStorage`), and so do the database and recordings
+  (`OpfsArchiveStore` over `OpfsFiles`, [web](../docs/web.md#browser-storage)). `ArchiveStore.reader` and
+  `PartialWriter.writeAt` and `sync` suspend for it alone. The phone stores run them on the caller's thread. SHA-256 and gzip are
+  the Kotlin `PortableSha256` and `PortableGzip`, which the JVM and iOS tests hold to the platform's own.
+  A JavaScript error arrives as `JsException`, which is no `Exception`, so shared `catch` blocks miss it. Every
+  call in `wasmJsMain` that can throw turns it into the exception type the phones throw.
+- `:core:archive` loads the named time zones for every browser program (`TimeZones.web.kt`). Without them
+  `TimeZone.of("Asia/Kolkata")` throws there. `LaunchCheck` is not strict in the browser until the app sets it.
 - Module build files apply a convention plugin from `../build-logic/`, `opensensor.kmp.library`, or
   `opensensor.kmp.android-library` for `:core:database`. Change targets, bytecode level, test wiring or gate membership there, once, not in a module.
   See `../build-logic/AGENTS.md` and `docs/architecture.md`.

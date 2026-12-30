@@ -2,8 +2,6 @@ package space.opensensor.templates
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +17,7 @@ import space.opensensor.model.BoardTemplate
 import space.opensensor.model.BundledCatalog
 import space.opensensor.model.TemplateKey
 import space.opensensor.net.BlockStore
+import space.opensensor.storage.ioDispatcher
 
 /** What [BoardDescriptors.ensure] did for one device. */
 sealed interface DescriptorOutcome {
@@ -56,7 +55,7 @@ class BoardDescriptors(
     private val store: BlockStore,
     private val served: ServedTemplates = ServedTemplates.shared,
     private val bundled: List<BoardTemplate> = BundledCatalog.templates,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
 ) {
     private val mutex = Mutex()
 

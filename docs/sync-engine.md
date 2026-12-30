@@ -6,7 +6,7 @@
 `DeviceLinkOwner.kt`, `data/archive/` and `data/sync/FileArchive.kt`. iOS `core/archive`
 iosMain and `ios/shared` iosMain `SensorSync.kt`, `IosLink.kt` and `FilesBridge.kt`.
 **Tests:** Shared `LinkSessionTest`, `DeviceSessionTest`, `SyncEngineTest`,
-`ArchiveCollectorTest`, `ListSinceCollectorTest`, `CollectionControllerTest`, drain, owed CLOSE and window recovery
+`WholeFileTest`, `ArchiveCollectorTest`, `ListSinceCollectorTest`, `CollectionControllerTest`, drain, owed CLOSE and window recovery
 regressions. Android facade and `ConcurrentArchiveTest`. iOS simulator `SensorSyncTest`.
 **Related:** [transports.md](transports.md) (the pipe underneath), [data-model.md](data-model.md) (what is recorded), [history-pipeline.md](history-pipeline.md) (what runs after).
 
@@ -40,7 +40,7 @@ sentence for them.
 | One link per sensor | `DeviceIdentityClaims` refuses a second endpoint of the same board | `SensorCollections` refuses a second run for the same sensor with `SyncEnd.IN_USE` |
 | LAN `AUTH_FAILED` | Renews the token over BLE and falls back to Bluetooth | Drops the saved Keychain token (`SyncResult.dropsLanToken`). A sensor open can fall back to an already permitted Bluetooth link, and the next Bluetooth link fetches a new token quietly (`tokenWanted`) |
 | LAN busy | Falls back to Bluetooth with no message | A sensor open can fall back to Bluetooth when permitted. An already running sync reports `msg_sync_end_busy` without interrupting its link |
-| HELLO mismatch | `msg_identity_*` | Same keys. A different hardware ID and a different thing give different notices |
+| HELLO mismatch | `msg_identity_*`. A new hardware ID goes on to Bluetooth first | Same keys and the same step to Bluetooth. A new hardware ID and a different thing both say that Bluetooth must check it |
 | Today Smart Sync | Syncs over the link the router picked | Routes to Wi-Fi when an idle LAN session for the same sensor is open. The shared Today card shows its progress and result |
 | Phone storage fault | `msg_file_failed` for that file, the run goes on | The run goes on and ends with `msg_sync_end_storage`. The link stays |
 | Lost foreground sync | Shared `CollectionController` retries preparation and transfer while PROCESS remains held | The same controller and `RetryPolicy` through `SensorCollections`. A retry that finds no open link asks Swift to dial again. Stop and disconnect cancel pending attempts |
@@ -102,6 +102,61 @@ Leaving the screen holds the queue (`holdInterrupted`). Forget and a deliberate 
 for another sensor and is dropped (`ResumeOutcome.SKIPPED`). Today shows how a run ended
 (`SyncMood` STOPPED or FAILED with one `syncEndLine`), and its Stop ends only this phone's running
 sync, never a worker's.
+
+### A link that reads whole files
+
+The USB serial console prints one whole file and gives its CRC-32 last, so it has no `OPEN`, window or
+resume. `ArchiveCollector.collectWhole` runs the same plan, free space check, progress and summary for
+it, and `SyncEngine.storeWhole` the same name check, tombstone check, writer lease, commit and record.
+The bytes are checked in memory for size, CRC-32 and `PAR1` first. Bad bytes never touch a partial that
+Bluetooth or Wi-Fi left. Good bytes are written from zero, read back, checked again and committed. They
+take the place of such a partial, so both free space checks count a file without its partial, while the
+progress total counts it whole. The listing never counts as whole, so it forgets no record. Since
+a file may be refused, a Thing gets its `thing_source` with its first stored file and not with the listing. Its
+callers are `:core:usb` ([transports](transports.md#usb-serial-console)) and `:core:imports`.
+
+### Files a person chooses
+
+`ArchiveImporter` in `:core:imports` takes any number of chosen files at once, the archive zip of the phone
+(`ArchiveExport`), single recordings, or a folder of them. It reads each one through `ImportSource`, in slices, first
+finds every recording and its place, then compares and stores them per sensor through `collectWhole` with
+`sourceDevice = "import"`. Every file ends in one list of `ImportResult`, added, already here, or not added with a
+`NotAddedReason`. Only what the operating system adds (`__MACOSX`, `.DS_Store`) is passed over and in none of them.
+
+- **What a chosen file is** is read from its first bytes, never from its extension. The extension only picks the reason when
+  they are neither a zip nor Parquet. Inside a zip, only an entry that ends in `.parquet` is read.
+- **The zip** (`StoredZip`) must hold stored entries. A compressed or locked one is refused as a whole
+  (`ZIP_COMPRESSED`), and so is the daily export (`DAILY_EXPORT`). The numbers in the zip are not trusted. Every
+  range must lie in the file, no two entries may share a byte, and each entry's own header must agree.
+- **The place in a zip or a folder** is its path, `<thing>/<archive name>`, or a card path from `thing=` on. The footer
+  must name the same sensor, and the first row must lie in the day and the slot of a dated path, so a date that does not
+  exist is refused too (`OTHER_TIME`). So is a file with more than 24 hours between its earliest and its latest row, told
+  from the decoded rows. The longest real one spans 1,790 s. The index takes its times from the footer, so a file whose
+  footer states other times than its rows have is `DAMAGED`.
+- **A footer of an older version** is refused with `OLD_NAME`, in a zip and as a single file, since the app has no code that
+  reads it ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)).
+- **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
+  row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
+  or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands
+  only in the name, so a file under any other name is refused and never placed by a guess. A file whose first
+  row has no time has no place. Folders from `thing=` on that are no archive path, or
+  that hold a second copy such as `data_1300-1.parquet`, must still be those of the sensor and the day.
+- **The same or another file** is told by size and CRC-32, not by the size alone as for a board. Another file under a taken
+  name is `CONFLICT`, and the stored copy stays. For a zip it is the CRC-32 its directory states, so a second import of a
+  large zip reads none of the files that are here. A record whose file is gone does not count, the file is stored again. `SyncEngine` drops such a record before it stores other bytes in its place, so
+  a failed write of the new record leaves a file without one, which the next import or the janitor takes in. An import that finds only such files writes a missing `thing_source`.
+- **Before the store** the bytes must match their CRC-32, belong to their place, decode in every column and index. A
+  single file has no CRC-32 from anywhere, so the second read must match the first.
+- **A failure** of one file or one sensor leaves the others alone. Only a full storage ends the import.
+- **Memory.** One recording at a time, at most 16 MiB (`MAX_FILE_BYTES`), and the directory of the zip, at most 100,000
+  entries. A few kilobytes of Parquet can decode to gigabytes, so one file may cost 32 MiB of pages and values, 100,000 rows
+  and 1,000 columns (`DecodeBudget`, [parquet](parquet.md#corrupt-files)). More is `TOO_LARGE`. The largest of 3,432
+  recordings measured on 2026-12-26 has 88 KB, 180 rows and 74 KB of pages, and the widest has 88 columns.
+- **The page of a browser** gets its turn after every 50,000 values or 5,000 zip entries (`Pauses`).
+
+The checks alone took 2.2 ms for each file of 15 KB from a zip in Chrome on a MacBook Air, 2026-12-26
+(`speedOfTheChecks`), with an archive in memory. The browser storage took 17.7 ms for each
+(5.3 s for 300 files, [web](web.md)), so most of an import's time goes there and to the database.
 
 ## Planner (`SyncPlanner`)
 
@@ -216,9 +271,9 @@ drains it, then sends the `CLOSE` and consumes `CLOSED` before the next request.
 Before any `OPEN`, a run needs the plan's missing bytes plus 32 MiB headroom in the Durable
 class of `StorageBudget` (#60), through `requireRoom` in `ArchiveRoom.kt`. When they fit, it
 reserves them. If not, it ends with `InsufficientSpaceException` and nothing is opened or
-removed. After a file fails to store, the check runs again for what is left, so a disk that
+removed. Free space that cannot be read also opens nothing, but ends as a storage error and never as "not enough space". After a file fails to store, the check runs again for what is left, so a disk that
 filled mid-run ends the run with its partial kept. Android uses `AndroidStorageBudget` and shows
-"Not enough space on this phone". iOS uses `IosStorageBudget` and ends as `STORAGE_FAILED`.
+"Not enough space on this phone". iOS uses `IosStorageBudget`, which takes the larger of the important usage figure and the plain free space (`IosVolumeSpace`), and ends as `STORAGE_FAILED`.
 
 ## Concurrent archive safety
 
@@ -260,7 +315,7 @@ re-`OPEN` confirms `size`/`crc32` are unchanged.
 `ArchiveLayout` in `core/archive` builds every path above and decides the resume once.
 `ArchiveLayout.resumeFrom` resumes at the partial's length only when the partial exists, its meta
 decodes to the OPENED size and CRC, and it is not longer than that size. Anything else gives 0 and
-the store resets the partial. Android `FileArchive` and iOS `IosArchiveStore` only do the file I/O.
+the store resets the partial. Android `FileArchive`, iOS `IosArchiveStore` and the web's `OpfsArchiveStore` only do the file I/O.
 
 ## Lost window (`DeviceSession.read` + `SyncEngine`)
 
@@ -453,7 +508,8 @@ retryable cause `Busy`, so the run waits and starts again. `AUTH_FAILED` becomes
 and ends the run at once. Any other `ERROR` with op 0 ends it as `CollectionFailure.Device`. A protocol
 fault, such as a wrong handle or a frame that cannot be decoded, is `FramingViolation` and is not retried
 either. The last two read as `SyncEndReason.OTHER`, with the `msg_sync_aborted` words
-(`ArchiveCollectorTest`, `CollectionControllerTest`).
+(`ArchiveCollectorTest`, `CollectionControllerTest`). Hardware that Bluetooth refused is `Rejected` with its
+identity reason, reads as `DIFFERENT_HARDWARE` and is not retried.
 
 **This phone's storage fails one file.** Every `ArchiveStore` and `ArchiveIndex`
 call in `SyncEngine` (exists, open, write, sync, verify read, discard, commit, receipt) turns a
@@ -593,18 +649,23 @@ it.
 - Advert flags count only when heard after that sensor's last page 1 read, as above. A sighting with
   no heard time counts only before the first session end.
 - `DevicesController` turns the needs into a `needsSetup` row flag and a `setupCount`. Only when
-  exactly one sensor needs setup and it was not opened this session does `setupOpens` emit it, a
+  exactly one sensor that was not dismissed needs setup and it was not opened this session does `setupOpens` emit it, a
   one-shot event My devices collects while it is on screen. `claimAutoOpen` caps these automatic
-  opens at one per foreground session across all sensors. With two or more, My devices shows one
-  count chip that opens Find, and never opens the wizard by itself.
+  opens at one per foreground session across all sensors. With two or more sensors that need setup, dismissed ones
+  included, My devices shows one count chip that opens Find.
+- `DismissedSetups` keeps the sensors whose automatic wizard was closed (`offerClosed`). `SetupController` reports it only for a run
+  that opened as an offer and closed without pairing the offered sensor, so a wizard opened by a tap does not count. Pairing a sensor
+  in the wizard takes it off the list (`added`), and forgetting a sensor does not. The list lives in a file of its own
+  (`DismissedSetupStore`, the newest 64) that is in no backup, and it is never sent to a sensor and never logged. Until the phone read it after a start every sensor
+  counts as dismissed, so no wizard opens too early. A choice counts at once, before it is saved.
 - `TabNavigator.finishSetup` acts only while the My devices root is on top. An automatic open always
   lands on Find with the sensor offered (`SetupKey.offer`), added or not, so nothing connects until
   the user taps it. A tap on "Finish setup" resumes an added sensor at its first step not done. Any wizard run for a
   sensor spends its open (`opened`).
 - Leaving the foreground calls `endSession`, which forgets the page 1 reads, the opens and the cap,
   and skips any advert heard before it. A scan result kept from the last session cannot open the
-  wizard, and firmware without bit 6 asks again only after a fresh page 1 read. Everything stays in
-  memory.
+  wizard, and firmware without bit 6 asks again only after a fresh page 1 read. All of this stays in
+  memory. Only the dismissed sensors outlive the session.
 - The watch sends nothing. Pairing stays the user's tap on Find, and every save stays an explicit
   SET_CONFIG from the wizard or Device settings.
 

@@ -56,7 +56,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * #260. A file footer whose desc nothing resolves gets its template from the footer href, once, only on
  * the firmware template host, only under the network switch, and only when the bytes hash to the desc.
- * Runs on the JVM and the iOS simulator.
+ * Runs on every target.
  */
 class TemplateHrefsTest {
     init {
@@ -344,7 +344,7 @@ class TemplateHrefsTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             opens++
             return ByteArrayReader(files.getValue(key))
         }
@@ -491,7 +491,7 @@ class TemplateHrefsTest {
     private fun soilTemplateJson(dict: String) = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "soil-probe-v1",
   "instruments": ["probe"],
   "opensensor:sample_interval_s": 60,

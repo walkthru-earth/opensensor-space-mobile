@@ -1,5 +1,6 @@
 package space.opensensor
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,7 +33,6 @@ import platform.Foundation.localTimeZone
 import platform.Foundation.timeIntervalSince1970
 import space.opensensor.archive.IosExportSpace
 import space.opensensor.data.ble.TransportKind
-import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.debug.DebugController
 import space.opensensor.debug.DebugScreen
@@ -59,10 +59,8 @@ import space.opensensor.files.FileMetricsScreen
 import space.opensensor.files.FilesController
 import space.opensensor.files.FilesScreen
 import space.opensensor.files.filesTitle
-import space.opensensor.history.HistoryController
 import space.opensensor.history.HistoryScreen
 import space.opensensor.history.HistoryTopBar
-import space.opensensor.history.archiveThings
 import space.opensensor.history.historyTitle
 import space.opensensor.ios.resources.Res
 import space.opensensor.map.LocalMapNetwork
@@ -73,12 +71,14 @@ import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.AccessStatus
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.permissions.rememberOpenAppSettings
+import space.opensensor.permissions.rememberPermissionStates
 import space.opensensor.publicfeed.OpenAqAggregatesFeed
 import space.opensensor.publicfeed.platformH3Grid
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.SettingsController
 import space.opensensor.settings.SettingsRepository
 import space.opensensor.settings.SettingsScreen
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.settings.iosSettingsRepository
 import space.opensensor.setup.SetupCandidate
 import space.opensensor.shell.AppShell
@@ -225,7 +225,9 @@ internal fun AppRoot(
     val leases = remember { PeripheralLeases(closeIdle) }
     // The Settings network switch, read by every map that may fetch a basemap.
     CompositionLocalProvider(LocalMapNetwork provides showPublic) {
-        OpenSensorTheme {
+        val theme = prefs?.theme
+        LaunchedEffect(theme) { theme?.let(::applyTheme) }
+        OpenSensorTheme(darkTheme = (theme ?: ThemeChoice.SYSTEM).isDark(isSystemInDarkTheme())) {
             AppShell(
                 database = IosArchive.gate,
                 entries = { nav ->
@@ -325,6 +327,9 @@ internal fun AppRoot(
                     entry<SettingsKey> {
                         SettingsScreen(
                             controller = settings,
+                            language = rememberLanguageControl(),
+                            permissions = rememberPermissionStates(),
+                            onOpenPermissions = rememberOpenAppSettings(),
                             appVersion = version,
                             automaticUnits = systemUnits,
                             // Generated at build time into the iOS resources (ios/shared/build.gradle.kts).
@@ -488,32 +493,13 @@ private fun DiscoverEntry(devices: DevicesBridge, level: DetailLevel, units: Uni
     )
 }
 
-/**
- * History reads the same offline index the sync runner writes. A sensor entry offers only that
- * sensor's thing generations; the My devices shortcut offers the whole phone archive.
- */
+/** Keeps the History of one entry, wired in [historyController]. */
 private class HistoryHolder(address: String, devices: DevicesBridge) : ViewModel() {
-    private val wholePhone = address == PHONE_ARCHIVE
-    private val things = if (wholePhone) {
-        IosArchive.index.observeAll().map(::archiveThings)
-    } else {
-        devices.known.map { devices.thingsFor(address).asReversed() }
-    }
-    val controller = HistoryController(
-        scope = viewModelScope,
-        reader = IosArchive.reader,
-        tiers = IosArchive.tiers,
-        index = IosArchive.index,
-        catalog = MetricCatalog.shared,
-        templates = FileTemplates.SERVED,
-        currentThing = if (wholePhone) things.map { it.lastOrNull() } else devices.known.map { devices.thingFor(address) },
-        things = things,
-        trackWindow = IosArchive.tracks::observeWindow,
-    )
+    val controller = historyController(address, devices, viewModelScope, IosArchive.reader, IosArchive.tiers, IosArchive.index, IosArchive.tracks)
 }
 
 /** A separate key for the whole phone archive, reached from My devices. */
-private const val PHONE_ARCHIVE = "archive"
+internal const val PHONE_ARCHIVE = "archive"
 
 /** Offline History. Index repair runs from launch ([sharedSensorSync]) and is started here too. */
 @Composable

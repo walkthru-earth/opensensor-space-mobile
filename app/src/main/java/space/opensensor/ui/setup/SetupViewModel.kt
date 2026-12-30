@@ -75,8 +75,8 @@ class SetupViewModel @AssistedInject constructor(
 
     private val port = object : SetupPort {
         override val nearby: Flow<List<SetupCandidate>> = combine(adverts.seen, knownDeviceDao.observeAll()) { seen, known ->
-            val added = known.mapTo(HashSet()) { it.address }
-            seen.values.sortedByDescending { it.rssi }.map { SetupCandidate(it.address, it.name, added = it.address in added) }
+            val saved = known.associate { it.address to it.name }
+            seen.values.sortedByDescending { it.rssi }.map { SetupCandidate(it.address, it.shownName(saved[it.address]), added = it.address in saved) }
         }
 
         override fun startFind() {
@@ -133,10 +133,12 @@ class SetupViewModel @AssistedInject constructor(
         viewModelScope,
         port,
         resumeId = resume,
-        resumeName = resume?.let { manager.controller(it).currentDisplayName },
+        resumeName = resume?.let { manager.controller(it).displayName.value },
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
         opened = setupWatch::opened,
+        offerClosed = setupWatch::offerClosed,
+        added = setupWatch::added,
     )
 
     override fun onCleared() {
@@ -156,7 +158,7 @@ class SetupViewModel @AssistedInject constructor(
  * that failed the same way leaves an equal state that a StateFlow does not emit. A connect that ends
  * at once with no failure stays hidden until the lagging state moves on.
  */
-internal fun Flow<ConnectionState>.skipStale(stale: ConnectionState.Failed?, running: Flow<Int>, failure: Flow<String?>): Flow<ConnectionState> =
+internal fun Flow<ConnectionState>.skipStale(stale: ConnectionState.Failed?, running: Flow<Int>, failure: Flow<Any?>): Flow<ConnectionState> =
     if (stale == null) {
         this
     } else {

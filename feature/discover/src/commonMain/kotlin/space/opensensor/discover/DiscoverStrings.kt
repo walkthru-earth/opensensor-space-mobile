@@ -29,7 +29,9 @@ import space.opensensor.discover.resources.discover_includes_own
 import space.opensensor.discover.resources.discover_live
 import space.opensensor.discover.resources.discover_load_failed
 import space.opensensor.discover.resources.discover_loading
+import space.opensensor.discover.resources.discover_map_failed
 import space.opensensor.discover.resources.discover_map_label
+import space.opensensor.discover.resources.discover_map_slow
 import space.opensensor.discover.resources.discover_max
 import space.opensensor.discover.resources.discover_min
 import space.opensensor.discover.resources.discover_months_short
@@ -43,7 +45,6 @@ import space.opensensor.discover.resources.discover_not_measured
 import space.opensensor.discover.resources.discover_off_scale
 import space.opensensor.discover.resources.discover_own_heading
 import space.opensensor.discover.resources.discover_own_show
-import space.opensensor.discover.resources.discover_own_unnamed
 import space.opensensor.discover.resources.discover_public_off
 import space.opensensor.discover.resources.discover_public_turn_on
 import space.opensensor.discover.resources.discover_range_summary
@@ -53,6 +54,7 @@ import space.opensensor.discover.resources.discover_real_cached
 import space.opensensor.discover.resources.discover_real_data_to
 import space.opensensor.discover.resources.discover_real_info
 import space.opensensor.discover.resources.discover_real_title
+import space.opensensor.discover.resources.discover_reload
 import space.opensensor.discover.resources.discover_retry
 import space.opensensor.discover.resources.discover_scale_info1
 import space.opensensor.discover.resources.discover_scale_info2
@@ -96,6 +98,8 @@ import space.opensensor.map.osmCredit
 import space.opensensor.map.searchMapInfo
 import space.opensensor.publicfeed.StepScale
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resources.sensor_unnamed
+import space.opensensor.strings.resources.Res as SharedRes
 
 /**
  * Every word Discover shows, read from this module's Compose resources
@@ -177,6 +181,13 @@ class DiscoverStrings internal constructor(
     /** The data attribution, opening the OpenAQ licenses. */
     val dataOpenAq: String,
     val realInfo: InfoText,
+    /** The map engine did not open, and with it no reading loads. [reload] beside it where the app can start again. */
+    val mapFailed: String,
+
+    /** The map engine takes long to open, with [reload] beside it. */
+    val mapSlow: String,
+    val reload: String,
+
     /** The feed could not be read, with [retry] beside it. */
     val loadFailed: String,
     /** Short month names, January first, for [dayMonth]. */
@@ -303,13 +314,16 @@ fun discoverStrings(thisYear: Int = localDay(nowEpochMillis()).year): DiscoverSt
     publicTurnOn = stringResource(Res.string.discover_public_turn_on),
     dataOpenAq = stringResource(Res.string.discover_data_openaq),
     realInfo = InfoText(stringResource(Res.string.discover_real_title), listOf(stringResource(Res.string.discover_real_info))),
+    mapFailed = stringResource(Res.string.discover_map_failed),
+    mapSlow = stringResource(Res.string.discover_map_slow),
+    reload = stringResource(Res.string.discover_reload),
     loadFailed = stringResource(Res.string.discover_load_failed),
     monthsShort = stringArrayResource(Res.array.discover_months_short),
     sheetExpand = stringResource(Res.string.discover_sheet_expand),
     sheetCollapse = stringResource(Res.string.discover_sheet_collapse),
     clearFilter = stringResource(Res.string.discover_clear_filter),
     ownHeading = stringResource(Res.string.discover_own_heading),
-    ownUnnamed = stringResource(Res.string.discover_own_unnamed),
+    ownUnnamed = stringResource(SharedRes.string.sensor_unnamed),
     live = stringResource(Res.string.discover_live),
     includesOwn = stringResource(Res.string.discover_includes_own),
     ago = rememberAgoFormatter(seconds = false),

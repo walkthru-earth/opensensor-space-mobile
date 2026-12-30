@@ -2,8 +2,10 @@
 // Android app and the iOS framework. The map itself, its styles, zoom, tile cache and Near me come
 // from :ui:map. Discover draws the public cells, own pins and legend on it.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 kotlin {

@@ -11,7 +11,6 @@
     <string name="files_none_simple">لا ملفات بعد.</string>
     <string name="files_none_simple_recording">لا ملفات بعد. يحفظ المستشعر ملفًا كل بضع دقائق.</string>
     <string name="files_none_detailed">لا ملفات مكتملة بعد. استخدم الإنهاء في شاشة اليوم لإنشاء ملف.</string>
-    <string name="files_listing">جارٍ قراءة قائمة الملفات…</string>
     <string name="files_list_failed_simple">تعذّرت قراءة قائمة الملفات.</string>
     <string name="files_in_archive">%1$d في الأرشيف، %2$s</string>
     <string name="files_refresh">تحديث القائمة</string>
@@ -139,6 +138,7 @@
     <string name="fm_decode_time">وقت فك الترميز</string>
     <string name="fm_decode_ms">%1$d ms لكل الأعمدة</string>
     <string name="fm_benchmark">نسخة قياس أداء من صفوف مكررة، الغرض %1$s. مستبعدة من السجل.</string>
+    <string name="fm_other_format">هذا الملف بتنسيق لا يقرؤه هذا التطبيق. لا يعرض السجل منه إلا متوسطات حسبها إصدار أقدم من التطبيق، إن وُجدت.</string>
     <string name="fm_time">الوقت</string>
     <string name="fm_utc_rows">صفوف UTC</string>
     <string name="fm_first">الأول</string>

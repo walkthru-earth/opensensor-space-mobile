@@ -335,7 +335,7 @@ class BoardDescriptorsTest {
     private fun template(dict: String) = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "served-board-v1",
   "instruments": ["probe"],
   "opensensor:sample_interval_s": 10,

@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.BackgroundSyncResult
 import space.opensensor.data.ble.DeviceSession
 import space.opensensor.data.ble.TransportKind
@@ -383,6 +384,31 @@ class AutoSyncRunnerTest {
         assertTrue(gateway.dao.rows.all { it.isIndexed })
     }
 
+    /** A board that still runs firmware of the old footer. The app that reads only the new one was updated first. */
+    @Test
+    fun `a file of an old footer version is copied once and never stops the others`() {
+        val payload = checkNotNull(javaClass.classLoader?.getResourceAsStream("parquet/device/v1-none-90rows-dated.parquet")).use { it.readBytes() }
+        fun file(name: String, version: String) = DemoSensor.DemoFile("legacy-parquet/$name.parquet", thingParquetFixture(payload, gateway.fake.thing, version))
+        gateway.fake.files.clear()
+        gateway.fake.files += listOf(file("a-old", "0.1.0"), file("b-new", "0.2.0"), file("c-old", "0.1.0"))
+        gateway.devices += device(token = null)
+        gateway.bonded += bleAddr
+
+        val first = run()
+        assertEquals(3, first.newFiles)
+        assertEquals(0, first.failures)
+        assertFalse(first.transientFailure)
+        val records = gateway.dao.rows.associateBy { it.name.substringAfter('/') }
+        assertEquals(ArchiveRecord.OTHER_FORMAT, records.getValue("a-old.parquet").indexError)
+        assertTrue(records.getValue("b-new.parquet").isIndexed)
+        assertEquals(ArchiveRecord.OTHER_FORMAT, records.getValue("c-old.parquet").indexError)
+
+        val again = run()
+        assertEquals(0, again.newFiles)
+        assertEquals(0, again.failures)
+        assertEquals(3, gateway.dao.rows.size)
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     /**
@@ -429,6 +455,7 @@ class AutoSyncRunnerTest {
         }
 
         override fun isBonded(address: String) = address in bonded
+        override suspend fun refusedOverBluetooth(address: String) = false
 
         override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult {
             val label = if (link is BackgroundSyncLink.Lan) "LAN" else "Bluetooth"

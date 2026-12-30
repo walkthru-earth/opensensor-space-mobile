@@ -12,7 +12,8 @@ package space.opensensor.data
  * creates the salt changes it while the Thing stays. So a changed `dev` is re-pinned quietly
  * ([Decision.Accept.hardwareRepinned]) only over authenticated Bluetooth, only with the same
  * Thing, and only when INFO `fw` differs from the [Identity.firmware] of the last session. Any
- * other changed `dev` is [Reason.HARDWARE_CHANGED], and over LAN it always is.
+ * other changed `dev` is [Reason.HARDWARE_CHANGED]. Over LAN no changed `dev` is ever accepted. It
+ * is [Reason.HARDWARE_CHANGE_REQUIRES_BLE], which sends the caller on to bonded Bluetooth.
  */
 object DeviceContinuityPolicy {
     /** [firmware] is INFO `fw`, for the saved side the one of the last accepted session. */
@@ -32,6 +33,9 @@ object DeviceContinuityPolicy {
     enum class Reason {
         ENDPOINT_CHANGED,
         HARDWARE_CHANGED,
+
+        /** Seen over LAN only. Bonded Bluetooth decides, see `DisconnectCause.bluetoothDecides`. */
+        HARDWARE_CHANGE_REQUIRES_BLE,
         HARDWARE_MISSING,
         HARDWARE_MALFORMED,
         THING_MISSING,
@@ -56,10 +60,10 @@ object DeviceContinuityPolicy {
         if (previousId != null) {
             if (observed.deviceId == null) return Decision.Reject(Reason.HARDWARE_MISSING)
             if (!previousId.equals(observed.deviceId, ignoreCase = true)) {
-                return if (reflashed(expected, observed, authenticatedBle)) {
-                    Decision.Accept(hardwareRepinned = true)
-                } else {
-                    Decision.Reject(Reason.HARDWARE_CHANGED)
+                return when {
+                    !authenticatedBle -> Decision.Reject(Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+                    reflashed(expected, observed) -> Decision.Accept(hardwareRepinned = true)
+                    else -> Decision.Reject(Reason.HARDWARE_CHANGED)
                 }
             }
         }
@@ -75,9 +79,8 @@ object DeviceContinuityPolicy {
         return Decision.Accept(thingChanged = true, invalidateLanToken = true)
     }
 
-    /** The salt making reflash: bonded Bluetooth, the same Thing, and a firmware other than last time. */
-    private fun reflashed(expected: Identity, observed: Identity, authenticatedBle: Boolean): Boolean {
-        if (!authenticatedBle) return false
+    /** The salt making reflash, asked over bonded Bluetooth only. The same Thing and a firmware other than last time. */
+    private fun reflashed(expected: Identity, observed: Identity): Boolean {
         if (expected.thing.isNullOrBlank() || expected.thing != observed.thing) return false
         val before = expected.firmware?.takeIf { it.isNotBlank() } ?: return false
         val now = observed.firmware?.takeIf { it.isNotBlank() } ?: return false

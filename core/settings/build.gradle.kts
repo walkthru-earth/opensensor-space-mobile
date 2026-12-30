@@ -3,7 +3,8 @@
 // The detail level, the Smart Sync clock consent, the Discover network switch, the units and the
 // cache quotas. Pure
 // Kotlin, no Compose, no Hilt. Android passes the file path from its Hilt module, iOS gets it from
-// iosMain (Application Support).
+// iosMain (Application Support). The sensors whose Add sensor sheet was closed are in a second store that is
+// in no backup (DismissedSetupStore).
 plugins {
     id("opensensor.kmp.library")
 }

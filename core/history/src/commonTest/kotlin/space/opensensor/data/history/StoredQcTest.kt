@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -53,7 +54,7 @@ class StoredQcTest {
         fun hour(id: String): MetricAgg? = pass.buckets.single { it.resolution == Resolution.HOUR }.metrics[id]
     }
 
-    private fun build(bytes: ByteArray, checks: RowChecks, templates: FileTemplates = FileTemplates.BUNDLED): Day {
+    private suspend fun build(bytes: ByteArray, checks: RowChecks, templates: FileTemplates = FileTemplates.BUNDLED): Day {
         val record = record(bytes, templates = templates)
         val day = record.firstUtcNs!! / 86_400_000_000_000L
         val sink = MemorySink()
@@ -63,7 +64,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun theDayFileStoresEachRowsFlagsBesideTheUnchangedValues() {
+    fun theDayFileStoresEachRowsFlagsBesideTheUnchangedValues() = runTest {
         val day = build(humidPm25Parquet(), above100)
         val flags = day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32
         assertContentEquals(intArrayOf(0, 4, 0, 0, 0), flags.values)
@@ -76,7 +77,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun theTiersKeepEveryRowAndAddTheFlaggedAndCleanCompanions() {
+    fun theTiersKeepEveryRowAndAddTheFlaggedAndCleanCompanions() = runTest {
         val day = build(humidPm25Parquet(), above100)
         val raw = assertNotNull(day.hour(AirMetrics.PM25.id))
         assertEquals(4, raw.n)
@@ -98,7 +99,7 @@ class StoredQcTest {
 
     /** A flag takes its row out of the corrected PM2.5 whatever the board names the column it is made from. */
     @Test
-    fun aBoardWithOtherColumnNamesGetsTheSameCleanCompanions() {
+    fun aBoardWithOtherColumnNamesGetsTheSameCleanCompanions() = runTest {
         val source = Metrics.of(renamedTemplate).single { it.id == AirMetrics.PM25_CORRECTED.id }.column
         assertTrue(source != AirMetrics.PM25_CORRECTED.column)
         val check = object : RowCheck by Above100 { override val judged = setOf(AirMetrics.PM25.column, source) }
@@ -111,7 +112,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun noCheckWritesNoColumnNoKeyAndNoCompanion() {
+    fun noCheckWritesNoColumnNoKeyAndNoCompanion() = runTest {
         val day = build(humidPm25Parquet(), RowChecks.NONE)
         assertTrue(day.file.leaves.none { it.name == RowChecks.FLAGS_COLUMN })
         assertNull(day.file.metadata.keyValueMetadata[RowChecks.CHECKS_KEY])
@@ -119,7 +120,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun aRowNoFlagIsRaisedOnHasNoCompanions() {
+    fun aRowNoFlagIsRaisedOnHasNoCompanions() = runTest {
         val day = build(humidPm25Parquet(), RowChecks { listOf(object : RowCheck by Above100 { override val id = "test-none-v1"; override fun flags(timeMs: LongArray, values: List<RowValues>) = IntArray(timeMs.size) }) })
         assertContentEquals(IntArray(5), (day.file.readColumn(RowChecks.FLAGS_COLUMN) as ColumnValues.Int32).values)
         assertNull(day.hour(RowChecks.FLAGS_ID))
@@ -127,7 +128,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun ofTwoChecksWithOneKeyOnlyTheOneThatRanIsNamed() {
+    fun ofTwoChecksWithOneKeyOnlyTheOneThatRanIsNamed() = runTest {
         val broken = object : RowCheck by Above100 {
             override val id = "test-broken-v1"
             override val judged = setOf("relative_humidity_percent")
@@ -143,7 +144,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun aCancellationInAFamilyIsNoFault() {
+    fun aCancellationInAFamilyIsNoFault() = runTest {
         val stopped = object : RowCheck by Above100 {
             override fun flags(timeMs: LongArray, values: List<RowValues>): IntArray = throw CancellationException("stop")
         }
@@ -165,7 +166,7 @@ class StoredQcTest {
     }
 
     @Test
-    fun theInstalledAirCheckOnTheRealBoardArchiveMatchesItsOwnColumns() {
+    fun theInstalledAirCheckOnTheRealBoardArchiveMatchesItsOwnColumns() = runTest {
         val bytes = withCoreS3Dict(fixtureBytes("parquet/device/v3-board-2rg-180rows.parquet"))
         val day = build(bytes, RowChecks.INSTALLED)
         val check = RowChecks.INSTALLED.of(coreS3Template).single() as AirQc

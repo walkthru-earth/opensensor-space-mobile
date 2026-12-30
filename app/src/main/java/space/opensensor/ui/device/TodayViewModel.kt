@@ -24,6 +24,7 @@ import space.opensensor.data.DeviceEvent
 import space.opensensor.data.DeviceFacade
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.DeviceOwnership
+import space.opensensor.data.ManifestState
 import space.opensensor.data.ReconnectState
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.TimedLive
@@ -84,7 +85,6 @@ class TodayViewModel @AssistedInject constructor(
         scope = viewModelScope,
         repository = repository,
         address = deviceAddress,
-        enrolled = enrolled,
         todaySoFar = todaySoFar(repository.info, history::observeHourlyDay),
     )
 
@@ -105,7 +105,7 @@ class TodayViewModel @AssistedInject constructor(
     }
 
     fun reconnectLanOnly() {
-        repository.connect(deviceAddress, controller.state.value.snapshot.name, preference = TransportPreference.LAN_ONLY)
+        repository.connect(deviceAddress, name = null, preference = TransportPreference.LAN_ONLY)
     }
 }
 
@@ -133,11 +133,10 @@ internal suspend fun forgetWhenFree(
 internal const val FORGET_ATTEMPTS = 5
 
 /** [DeviceFacade] as the shared Today port. Every verb is a call the old screen made. */
-private class RepositoryTodaySource(
+internal class RepositoryTodaySource(
     scope: CoroutineScope,
     private val repository: DeviceFacade,
     private val address: String,
-    enrolled: Flow<KnownDevice?>,
     todaySoFar: Flow<TodaySoFar?>,
 ) : TodaySource {
     private val demoEndpoint = repository.isDemoAddress(address)
@@ -145,7 +144,7 @@ private class RepositoryTodaySource(
     override val snapshot: StateFlow<TodaySnapshot> = combine(
         repository.session, repository.connectionState, repository.info, repository.status, repository.live,
         repository.sync, repository.reconnecting, repository.activeTransport, todaySoFar, repository.archiveTimeSummary,
-        enrolled, repository.config, repository.ownership,
+        repository.displayName, repository.config, repository.ownership, repository.manifest,
     ) { values ->
         val session = values[0] as DeviceSession?
         val connection = values[1] as ConnectionState
@@ -155,7 +154,7 @@ private class RepositoryTodaySource(
         val archive = values[9] as ArchiveTimeSummary
         TodaySnapshot(
             address = session?.address ?: address,
-            name = session?.transport?.displayName ?: (values[10] as KnownDevice?)?.name,
+            name = values[10] as String?,
             connection = connection,
             // From the repository's own flow, not from the session object, see activeTransport.
             transport = values[7] as TransportKind?,
@@ -171,6 +170,8 @@ private class RepositoryTodaySource(
             needsPairingRepair = BleConnectionFailure.needsPairingRepair(connection),
             todaySoFar = values[8] as TodaySoFar?,
             heldInBackground = values[12] == DeviceOwnership.BACKGROUND,
+            // A closed link can leave its last LIST unanswered.
+            listing = connection.isReady && (values[13] as ManifestState).isLoading,
         )
     }.stateIn(scope, SharingStarted.Eagerly, TodaySnapshot(address = address))
 
@@ -185,7 +186,7 @@ private class RepositoryTodaySource(
     override fun stopSync() = repository.cancelSync()
 
     override fun reconnect() {
-        repository.connect(address, snapshot.value.name, demo = demoEndpoint)
+        repository.connect(address, name = null, demo = demoEndpoint)
     }
 
     override fun disconnect() = repository.disconnect()

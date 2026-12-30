@@ -1,15 +1,15 @@
 package space.opensensor.data.local.database
 
-import androidx.room.ColumnInfo
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.migration.Migration
+import androidx.room3.ColumnInfo
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 
 /**
  * Where one Thing's data comes from, keyed by its UUID (#223). [kind] and [kindVersion] are the
@@ -46,8 +46,8 @@ interface ThingSourceDao {
  * stay fixed here whatever the kind becomes later, as a migration always runs on version 2 data.
  */
 object Migration2To3 : Migration(2, 3) {
-    override fun migrate(connection: SQLiteConnection) {
-        connection.execSQL(
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.executeSQL(
             "CREATE TABLE IF NOT EXISTS `thing_source` (`thing_uuid` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
                 "`kind_version` INTEGER NOT NULL, `config_json` TEXT NOT NULL, PRIMARY KEY(`thing_uuid`))",
         )
@@ -56,7 +56,7 @@ object Migration2To3 : Migration(2, 3) {
             "SELECT thing FROM thing_epoch",
             "SELECT DISTINCT thing FROM archived_file",
         )) {
-            connection.execSQL(
+            connection.executeSQL(
                 "INSERT OR IGNORE INTO thing_source (thing_uuid, kind, kind_version, config_json) " +
                     "SELECT thing, 'opensensor-board', 1, '{}' FROM ($select) WHERE thing IS NOT NULL AND trim(thing) != ''",
             )

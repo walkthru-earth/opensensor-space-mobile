@@ -60,6 +60,8 @@ data class HistorySeries(
     val flaggedRows: Long = 0,
     val flags: Int = 0,
     val cleanMean: Float? = null,
+    /** No row of the span could be read, but averages derived earlier cover it, so Week, Month and Year show them. */
+    val averagesOnly: Boolean = false,
 ) {
     /**
      * The series without its flagged rows, for Simple, which judges the step on the rows left

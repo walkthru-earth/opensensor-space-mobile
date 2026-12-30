@@ -37,6 +37,14 @@ class FocusContrastTest {
         return Color(0xFF000000 or hex.toLong(16))
     }
 
+    @Test
+    fun aMapIsCoveredInTheBackgroundOfItsBasemap() {
+        for (flavour in listOf("light", "dark")) {
+            val style = File("src/commonMain/composeResources/files/basemap/$flavour.json").readText()
+            assertEquals(layerColour(flavour, "background"), MapStyles.ground(style), flavour)
+        }
+    }
+
     private fun grounds(flavour: String) = listOf("background", "earth", "water").associateWith { layerColour(flavour, it) }
 
     @Test

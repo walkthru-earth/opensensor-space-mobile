@@ -43,10 +43,11 @@ history stays reachable after a thing change. Missing identity fields never matc
 | Firmware or dictionary change | Refreshes the profile. Unknown interpretation stays unavailable |
 | Device away longer than the retries | Android tries three reconnects five seconds apart (`RECONNECT_ATTEMPTS`), iOS has no retry loop, then the device waits for a wake, periodic work or an explicit connect ([transports.md](transports.md#lost-link-and-reconnect)) |
 | Same device and `dev`, new thing | Adds an epoch, drops the stale LAN token and fetches a new one over bonded BLE |
-| Same device and thing, new `dev` and new `fw`, over bonded BLE | The reflash that salts the id. Pins the new `dev` quietly (`Decision.Accept.hardwareRepinned`). iOS keys its Keychain credential by `dev`, so it drops the credential of the old `dev` and fetches a new token. Android keys the LAN token by the Bluetooth address and keeps it, because the board keeps its token in NVS over the reflash and HELLO checks the new `dev`. Android writes the diagnostic line "hardware id pinned again after reflash", with no id |
+| Same device and thing, new `dev` and new `fw`, over bonded BLE | The reflash that salts the id. Pins the new `dev` quietly (`Decision.Accept.hardwareRepinned`). iOS keys its Keychain credential by `dev`, so it drops the credential of the old `dev` and fetches a new token. Android keys the LAN token by the Bluetooth address and keeps it, because the board keeps its token in NVS over the reflash and HELLO checks the new `dev`. Android writes the diagnostic line "hardware id pinned again after reflash", with no id. The name of the sensor changes with `dev`, see [name of a sensor](#name-of-a-sensor) |
 | Token refused or unreadable ciphertext | Clears only that device's token and refreshes it over BLE |
 | Firmware lost its bond keys | Retries stop and the page shows the pairing repair message. Android finds a stale bond with `BleStaleBondDetector` too ([transports.md](transports.md#reset-reflash-and-identity-continuity)). Other devices keep collecting |
-| `dev` changes any other way, over LAN, or a changed address without continuity | Rejected as an identity mismatch. The user enrolls the replacement |
+| New `dev` seen over LAN | Never accepted there (`HARDWARE_CHANGE_REQUIRES_BLE`). The app goes on to bonded Bluetooth once, in the same connect or collection, and the row above decides. When Bluetooth is off, not allowed or left out, or the board is out of its reach, the page says that the sensor ID changed and that Bluetooth must check it. Once holds per try. When the board does not answer over Bluetooth, the normal bounded retries ask Wi-Fi and Bluetooth again. A lost pairing or an old firmware keeps its own words |
+| `dev` changes any other way over bonded BLE, or a changed address without continuity | Rejected as an identity mismatch, and the page says that this is different hardware. An idle reconnect stops, and a background run leaves Bluetooth out for this sensor until a connection over Bluetooth is accepted ([background-sync.md](background-sync.md)). The user enrolls the replacement |
 
 The app never re-pairs silently, never uses hidden bond APIs, never forgets a bond on its own and
 never sends configuration or reset commands to recover. A name, its `OS-xxxx` suffix, advert boot
@@ -56,6 +57,25 @@ field or mDNS TXT never authorises replacing trust. TXT carries only `proto`, `t
 two known Things, is skipped. HELLO after the token still confirms the Thing and `dev`. The LAN bearer
 token authenticates the phone to the device, not the reverse, so TXT and INFO comparisons are
 consistency checks only.
+
+## Name of a sensor
+
+A board names itself with its prefix and the last four digits of `dev`, in Bluetooth adverts, in GAP and in
+mDNS (firmware `ble-sync-protocol.md`, Advertising). So the name changes when `dev` changes, and Android and
+iOS can hold the older one for long. `SensorName` in `:core:sync` compares a name with `dev`, without regard
+to upper and lower case. It never decides trust.
+
+- **After a reflash with a new `dev`** a saved name of the new `dev` stays. Else the name the phone holds for
+  the link is saved when it is one of the new `dev`. Else a saved name of the old `dev` gets the last four
+  digits of the new one, so it is right without a scan. Else the saved name stays. A saved name of another form,
+  such as Kitchen, never changes here. Without a saved name the one of the link is saved.
+- **A scan** that hears a name saves it on Android, so it also repairs a wrong one. A name it saves while the
+  connection is written stays (`recordRepinnedConnection`). iOS saves the name on the next connection.
+- **On a later connection** a name from an older `dev` is left out while the saved one is right. On iOS
+  CoreBluetooth or an earlier scan can hold it, on Android the tapped row can show it.
+- **Pages** show the saved name, and the one of the link or the scan only while none is saved. A list of
+  nearby sensors shows the name just heard, else the saved one, else the one the phone holds.
+- The nickname of the owner lives in the settings, and nothing here reads or writes it.
 
 ## Files from another thing on the same SD card
 

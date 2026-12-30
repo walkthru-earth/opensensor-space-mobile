@@ -1,6 +1,6 @@
 // The Thing plugin contract (#219): ThingKind, its DataSource and PublishPolicy, the ThingKinds
 // registry of a plain list, the opensensor-board kind (#222), and the
-// PublishGate, the one caller of FileItems (#224). Pure commonMain for JVM and iOS, no network.
+// PublishGate, the one caller of FileItems (#224). Pure commonMain, no network.
 plugins {
     id("opensensor.kmp.library")
 }

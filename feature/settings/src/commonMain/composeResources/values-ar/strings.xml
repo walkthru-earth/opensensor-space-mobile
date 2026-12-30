@@ -24,6 +24,14 @@
     <string name="units_imperial">إمبراطورية</string>
     <string name="settings_units_auto">يتبع منطقة هاتفك، حاليًا %1$s</string>
 
+    <string name="settings_theme">المظهر</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+
+    <string name="settings_language">اللغة</string>
+    <string name="settings_language_system">يفتح تطبيق الإعدادات. يُعاد تشغيل هذا التطبيق لتطبيق اللغة.</string>
+
     <string name="settings_public_sensors">عرض المستشعرات العامة</string>
     <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة.</string>
 
@@ -72,7 +80,6 @@
     </plurals>
     <string name="storage_old_files_history_later">يتحدث السجل لاحقًا</string>
     <string name="storage_old_files_all_dates">كل التواريخ</string>
-    <string name="storage_old_files_dates">من %1$s إلى %2$s</string>
     <string name="storage_old_files_pick_dates">اختيار التواريخ</string>
     <string name="storage_date_start">تاريخ البداية</string>
     <string name="storage_date_end">تاريخ النهاية</string>
@@ -90,16 +97,33 @@
     <string name="storage_old_files_info2">لا يُرسل شيء إلى المستشعر. تتخطى المزامنة الملفات المحذوفة حتى تختار التنزيل مرة أخرى.</string>
     <string name="storage_old_files_info3">التواريخ بتوقيت UTC. تُضمَّن الملفات بلا تاريخ فقط عند اختيار كل التواريخ.</string>
 
-    <string name="settings_about">حول التطبيق</string>
     <string name="settings_about_body">opensensor.space %1$s</string>
     <!-- Opens the published policy, or the bundled draft while no address is configured. -->
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
     <string name="settings_privacy_draft">مسودة لم تُنشر بعد. لا تظهر التفاصيل التي لم تُحدّد بعد. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
+    <string name="settings_privacy_intro">اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
     <string name="settings_privacy_copy">لم تُفتح صفحة الويب، لذا هذه هي النسخة الموجودة في التطبيق. اضغط على عنوان لقراءته. النص باللغة الإنجليزية.</string>
     <string name="settings_fonts">خطا Quicksand وCairo بموجب رخصة SIL Open Font License 1.1. شعار الطاووس من opensensor.space.</string>
+    <!-- Under Privacy policy or Third-party notices when its text could not be read. -->
+    <string name="settings_text_failed">تعذّر فتح النص</string>
     <!-- Opens the sheet of NOTICE and the licence texts the app ships, files/notices. -->
     <string name="settings_notices">إشعارات الأطراف الثالثة</string>
     <string name="settings_notices_body">الرخص والإشعارات المذكورة أدناه، للمكتبات والخطوط وبيانات الخرائط التي بُني بها هذا التطبيق. اضغط على عنوان لقراءته. النصوص باللغة الإنجليزية.</string>
     <string name="settings_notices_font">خط %1$s، رخصة SIL للخطوط المفتوحة 1.1</string>
     <string name="settings_notices_libraries">المكتبات في هذا التطبيق</string>
+
+    <string name="settings_group_display">العرض</string>
+    <string name="settings_group_data">البيانات</string>
+    <string name="settings_group_permissions">الأذونات</string>
+    <string name="settings_group_about">حول التطبيق والمساعدة</string>
+    <string name="permission_notifications">الإشعارات</string>
+    <string name="permission_local_network">الشبكة المحلية</string>
+    <string name="permission_not_asked">لم يُطلب بعد</string>
+    <string name="permission_restricted">مقيّد</string>
+    <string name="permission_unknown">غير معروف</string>
+    <string name="permission_allowed">مسموح</string>
+    <string name="permission_not_allowed">غير مسموح</string>
+    <string name="settings_help">المساعدة والملاحظات</string>
+    <string name="settings_help_body">يفتح تطبيق البريد لديك مع إصدار التطبيق وإصدار النظام وطراز الهاتف.</string>
+    <string name="settings_help_no_mail">لم يُفتح أي تطبيق بريد. راسلنا على %1$s</string>
 </resources>

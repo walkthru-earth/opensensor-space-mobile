@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import space.opensensor.settings.AppPrefs
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.units.UnitSystem
 
 /**
@@ -209,13 +210,22 @@ class SettingsController(
     fun setUnitSystem(system: UnitSystem) {
         save(SettingChoice.UNITS) { repository.setUnitSystem(system) }
     }
+
+    fun setTheme(theme: ThemeChoice) {
+        save(SettingChoice.THEME) { repository.setTheme(theme) }
+    }
+
+    /** The language of Android 12, where the app keeps it. Null is Automatic. */
+    fun setLanguage(tag: String?) {
+        save(SettingChoice.LANGUAGE) { repository.setLanguage(tag) }
+    }
 }
 
 /** What the Storage card clears. */
 enum class StorageClear { HISTORY_CACHE, MAP_CACHE, REMOVED_FILES }
 
 /** The choices [SettingsController] saves. */
-enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS }
+enum class SettingChoice { DETAIL_LEVEL, UNITS, PUBLIC_SENSORS, LANGUAGE, THEME }
 
 /** The steps of the old format cleanup in the Storage card. */
 sealed interface OldFilesState {

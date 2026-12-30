@@ -133,6 +133,12 @@ data class DeviceConfigUiState(
     /** A moving sensor that uploads, or may be uploading ([DeviceUploadState.mayBeOn]), so its card says what the files show. */
     val mayUploadATrack: Boolean get() = location.mobility == ThingMobility.MOVING && upload.mayBeOn
 
+    /** The sensor is set to Moving and its target is the gateway of Walkthru.Earth, which takes no file of it. */
+    val movingAtGateway: Boolean get() = location.mobility == ThingMobility.MOVING && UploadPreset.atGateway(upload.stored)
+
+    /** Why the form does not offer the place that Walkthru.Earth runs at source.coop, null when it does. */
+    val hostedRefusal: HostedRefusal? get() = HostedRefusal.of(upload.stored, location.mobility)
+
     /** What this device can do, from `INFO` (shared mapping, no schema strings in the UI). */
     val capabilities: DeviceCapabilities get() = DeviceCapabilities.from(snapshot.info)
     val isV2: Boolean get() = capabilities.configurable
@@ -248,6 +254,12 @@ interface DeviceConfigSource {
 
     /** Page 11, the uploader status and the last test. Null when this platform cannot read it. */
     suspend fun readUploadStatus(): UploadStatus? = null
+
+    /**
+     * Page 11 for a card left open, which nobody waits for. Null when something else uses the link. It must not make a
+     * command or a sync that starts meanwhile fail, show the platform as busy or tell the owner anything.
+     */
+    suspend fun peekUploadStatus(): UploadStatus? = null
 
     /**
      * Runs [block] on one link held under the platform command guard, for every request of one upload

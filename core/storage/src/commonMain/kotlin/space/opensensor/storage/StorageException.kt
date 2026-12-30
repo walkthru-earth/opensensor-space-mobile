@@ -3,8 +3,14 @@ package space.opensensor.storage
 /**
  * A storage write that did not reach the disk as asked. Messages name the step, never the path:
  * archive paths carry thing ids (AGENTS.md).
+ *
+ * @property outOfSpace true only when it failed because the storage is full, as [cause] tells by default.
  */
-open class StorageException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class StorageException(
+    message: String,
+    cause: Throwable? = null,
+    val outOfSpace: Boolean = cause != null && isOutOfSpace(cause),
+) : Exception(message, cause)
 
 /**
  * A no-replace commit found its destination already there. The existing file is untouched and the
@@ -14,15 +20,14 @@ open class StorageException(message: String, cause: Throwable? = null) : Excepti
 class AlreadyCommitted : StorageException("destination already exists, nothing was replaced")
 
 /**
- * True when [error] or one of its causes is the platform's out of space failure (POSIX `ENOSPC`,
- * "No space left on device"). Platform file APIs report it as a plain I/O error, so callers map it
- * to [StorageException] by message.
+ * True when [error] or one of its causes is a full storage, by [StorageException.outOfSpace] or by the message of a
+ * plain platform error (POSIX `ENOSPC`, "No space left on device"). Any other [StorageException] is not.
  */
 fun isOutOfSpace(error: Throwable): Boolean {
     var t: Throwable? = error
     var depth = 0
     while (t != null && depth++ < 8) {
-        if (t is StorageException) return true
+        if (t is StorageException && t.outOfSpace) return true
         val m = t.message.orEmpty()
         if ("ENOSPC" in m || m.contains("No space left", ignoreCase = true)) return true
         t = t.cause

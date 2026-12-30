@@ -34,9 +34,8 @@ class DeviceContinuityPolicyTest {
 
     @Test
     fun sameThingCannotDisguiseChangedHardwareOnBleOrLan() {
-        for (ble in listOf(true, false)) {
-            assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), decide(known.copy(deviceId = "a4cb8fd77500"), ble))
-        }
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), decide(known.copy(deviceId = "a4cb8fd77500"), ble = true))
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGE_REQUIRES_BLE), decide(known.copy(deviceId = "a4cb8fd77500"), ble = false))
     }
 
     @Test
@@ -50,7 +49,11 @@ class DeviceContinuityPolicyTest {
     fun aChangedHardwareIdIsNeverRepinnedOverLan() {
         val saved = known.copy(firmware = "fw-old")
         val reflashed = saved.copy(deviceId = "a4cb8fd77500", firmware = "fw-new")
-        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, reflashed, authenticatedBle = false))
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGE_REQUIRES_BLE), DeviceContinuityPolicy.evaluate(saved, reflashed, authenticatedBle = false))
+        // Another Thing is no reason to accept it either. Bluetooth is asked and refuses it.
+        val other = reflashed.copy(thing = "thing-new")
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGE_REQUIRES_BLE), DeviceContinuityPolicy.evaluate(saved, other, authenticatedBle = false))
+        assertEquals(Decision.Reject(Reason.HARDWARE_CHANGED), DeviceContinuityPolicy.evaluate(saved, other, authenticatedBle = true))
     }
 
     @Test

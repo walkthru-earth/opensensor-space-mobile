@@ -7,8 +7,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.first
+import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.settings.SettingsKeys
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.createDismissedSetupStore
 import space.opensensor.settings.createSettingsDataStore
 import java.io.File
 import javax.inject.Singleton
@@ -26,12 +28,22 @@ object SettingsModule {
     fun provideSettingsRepository(@ApplicationContext context: Context): SettingsRepository =
         SettingsRepository(createSettingsDataStore(File(context.filesDir, SettingsKeys.RELATIVE_PATH).absolutePath))
 
+    /** The sensors whose Add sensor wizard was closed, in a file that `data_extraction_rules.xml` leaves out. */
+    @Provides
+    @Singleton
+    fun provideDismissedSetupStore(@ApplicationContext context: Context): DismissedSetupStore =
+        createDismissedSetupStore { File(context.filesDir, DismissedSetupStore.RELATIVE_PATH).absolutePath }
+
     @Provides
     fun provideDeveloperLevel(settings: SettingsRepository): DeveloperLevel =
         DeveloperLevel { settings.detailLevel.first().developer }
 
     @Provides
-    fun provideSensorSettings(settings: SettingsRepository): SensorSettings = SensorSettings { settings.forgetSensor(it) }
+    fun provideSensorSettings(settings: SettingsRepository): SensorSettings = object : SensorSettings {
+        override suspend fun forget(address: String) = settings.forgetSensor(address)
+        override suspend fun setBluetoothRefused(address: String, refused: Boolean) = settings.setBluetoothRefused(address, refused)
+        override suspend fun isBluetoothRefused(address: String): Boolean = settings.isBluetoothRefused(address)
+    }
 }
 
 /**
@@ -42,7 +54,12 @@ fun interface DeveloperLevel {
     suspend fun developer(): Boolean
 }
 
-/** The phone only settings kept per sensor, its nickname, dropped when it is forgotten. */
-fun interface SensorSettings {
+/** What the phone keeps per sensor outside the database, its nickname and a refusal over Bluetooth, dropped when it is forgotten. */
+interface SensorSettings {
     suspend fun forget(address: String)
+
+    /** Bonded Bluetooth [refused] the identity of [address], or accepted it again. */
+    suspend fun setBluetoothRefused(address: String, refused: Boolean)
+
+    suspend fun isBluetoothRefused(address: String): Boolean
 }

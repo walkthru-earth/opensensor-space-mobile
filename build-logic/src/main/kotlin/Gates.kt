@@ -7,14 +7,16 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinSharedNativeCompilation
 import org.jetbrains.kotlin.konan.target.HostManager
 
 /**
- * The root gates. `verify` is the host gate (Android lint and APK plus every host test) and
- * `verifyIos` is the iOS gate (simulator tests plus the framework link). The root build script
- * registers both tasks. Each convention plugin adds its own module tasks to them, so a module is
- * gated as soon as it applies a convention and no hand kept list can miss one.
+ * The root gates. `verify` is the host gate (Android lint and APK plus every host test),
+ * `verifyIos` is the iOS gate (simulator tests plus the framework link) and `verifyWeb` is the browser
+ * gate (tests in headless Chrome), which `verify` never runs. The root build script registers the
+ * tasks. Each convention plugin adds its own module tasks to them, so a module is gated as soon as it
+ * applies a convention and no hand kept list can miss one.
  */
 internal object Gates {
     const val HOST: String = "verify"
     const val IOS: String = "verifyIos"
+    const val WEB: String = "verifyWeb"
 }
 
 /** Makes the root task [gate] depend on [taskNames] of this project. */

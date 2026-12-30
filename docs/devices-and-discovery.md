@@ -19,7 +19,7 @@ means readings from public sensors nearby, shown as hexagon cells, never as exac
 ### Model
 
 The model follows the observation model of the firmware (`table-and-observation-model.md`,
-SensorThings concepts) and the stac-opensensor v0.1.0 profile, so the phone, the firmware and a
+SensorThings concepts) and the stac-opensensor v0.2.0 profile, so the phone, the firmware and a
 host agree on names. The types live in `:core:model` unless the table says otherwise.
 
 | Type | Meaning |
@@ -74,7 +74,7 @@ Rules.
    `core/model/bundled/templates/`, byte for byte, with
    `rsync -a --delete ../opensensor-space-firmware/docs/shared/templates/ core/model/bundled/templates/` from the
    repo root. Set the firmware checkout `ref` in `.github/workflows/verify.yml` and `release.yml` to the commit
-   copied, so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `48fec03` and holds
+   copied, so CI checks the copy against it with `FirmwareTemplatesTest`. The bundle is at `cf2bf82` and holds
    four boards, M5Stack CoreS3, Waveshare ESP32-S3 SIM7670G, ELECROW CrowPanel e-paper SEN63C
    (`elecrow-crowpanel-epaper-42`) and Waveshare ESP32-S3-ePaper-3.97 SEN63C (`waveshare-esp32-s3-epaper-397`). Labels, decimals, scales and the primary come from the
    template hints and the registry. `BundledCatalog` reads the
@@ -250,7 +250,9 @@ an info button.
   and the window reads, cancels a read in flight and makes no request. The sheet says "Public
   sensors are off, so the map uses no internet" with a "Turn on public sensors" button that saves the
   switch on (`turnOnPublicSensors`). A failed read shows "Could not load public sensors" with Retry
-  (`retry`). Both come ahead of the first-run card. A feed that answers with nothing published, or a
+  (`retry`). Both come ahead of the first-run card. Readings load for the area in view, so when the map engine did not
+  open (`mapEngineFailed`) the sheet says "Could not load the map" ahead of everything else, in the browser
+  with Reload. A feed that answers with nothing published, or a
   view with no cells, says "No public data in this area yet", with the countries the data covers under
   it, as in "Data covers Ghana, Egypt". The countries come from the feed's cells of the last 7
   days that the view's own read left in memory (`PublicFeed.heldCells`) and the country outlines
@@ -405,9 +407,12 @@ allow it cleanly. Precise location is never requested on either platform.
 - Code. A tonal my-location button sits bottom right above the
   attribution. One shared implementation in `ui/map` `NearMe.kt` uses maplibre-compose
   location (`rememberDefaultLocationProvider`, `rememberLocationState` with
-  `LocationAccuracy.Low`, `LocationIndicatorLayer` for the puck). Only the prompt is per platform
+  `LocationAccuracy.Low`, `LocationPuckLayer` for the puck, drawn by the engine plugin that
+  `MapCache.configure` registers). Only the prompt is per platform
   (`NearMe.android.kt` asks for `ACCESS_COARSE_LOCATION` alone, `NearMe.ios.kt` calls
-  `requestWhenInUseAuthorization`). No provider exists before the tap. After a grant the camera
+  `requestWhenInUseAuthorization`). In a browser the shared provider asks `navigator.geolocation` on the tap, with high
+  accuracy off, and rounds the answer to 0.01 degrees (`NearMe.web.kt`), since a browser may still give an exact one.
+  No provider exists before the tap. After a grant the camera
   moves to the centre of the resolution 6 cell holding the first fix (`nearMeTarget`), at zoom
   10.5, and the puck follows the fix while the map is open. A fix that does not arrive within
   15 seconds leaves the map where it is. A "Location not found" note shows beside the button
@@ -478,8 +483,10 @@ from the kept index.
 Snapping a home to a hexagon does not make its data anonymous. Temperature, humidity, CO2 and
 particle series reveal occupancy, cooking and even how many people are home. The rules below
 treat each public series as personal data until it is aggregated. Rules 3 to 9 bind the
-opensensor publisher and per-device sharing, which are not built. The phone uploads nothing, and
-the board uploads only to the owner's own storage ([Cloud upload from the board](#cloud-upload-from-the-board)). The
+opensensor publisher and per-device sharing, which are not built. The phone uploads nothing. The board uploads
+to the owner's own storage or to a place of Walkthru.Earth hosted by source.coop
+([Cloud upload from the board](#cloud-upload-from-the-board)). A hosted place is public and does not follow rules 3 to 9. It
+holds every row at its full rate, indoor ones too, with the Thing ID, the device ID and the owner fields. The
 feed on screen is OpenAQ, public licensed stations with one or more per cell
 (`crowd_rule = none` in its metadata).
 
@@ -576,18 +583,64 @@ the device's registered public key and keeps raw rows private until the hourly r
 
 ### Cloud upload from the board
 
-The board, not the phone, uploads its own files to object storage the owner holds (firmware
-decision record 0006 and the upload target section of `ble-sync-protocol.md`). The phone only sets
+The board, not the phone, uploads its own files (firmware
+decision record 0006 and the upload target section of `ble-sync-protocol.md`). An owner with object storage uses
+their own. An owner without it can ask Walkthru.Earth for a place on source.coop, and what is there is public under
+CC BY 4.0 (owner decision, 2026-12-28). The phone only sets
 the target, from the **Cloud upload** card of that device's settings, shown when page 8 answers.
 It is off by default. `up.on=1` is sent only after a confirmation that lists what the board
 uploads (every row, the H3 res 8 cell, the Thing ID, the footer with the device ID, the
 sensor serial and the owner fields), says that files of a moving sensor hold a dated track of areas,
-states CC BY 4.0 and says a public bucket cannot be taken back. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
+states CC BY 4.0 and says that anyone can see files in a public bucket and that they cannot be taken back. For a place of Walkthru.Earth it says that source.coop hosts the files and Walkthru.Earth runs the place, that anyone
+may use them, that indoor readings can show when people are home, that everyone who lives or works there must know and agree, that files made while Moving are not taken, and that copies
+cannot be called back (`upload_on_consent_hosted`).
+
+**The app sends nothing that starts an upload or a test at a place of Walkthru.Earth before the owner said yes to that
+place.** Two rules in `DeviceUploadController` hold this for every path of the app. They say nothing about a board that was
+turned on by a command line or another app.
+
+- **One gate.** Turning upload on, *Test upload* and *Try again now* all go through `begin`. It reads the target again, as
+  another phone or the command line may have moved it, and asks with the words for that target
+  (`DeviceConfigDialog.UploadConsent`). A yes counts for that target only, so the confirm reads once more and asks again when
+  the target is another one. Before the request goes, `gen` of page 8 must still be the one it read, and a lost answer for it
+  is asked for once more. A read that fails sends nothing. The owner's own storage is asked about only for turning on. A
+  target with a kind, address, bucket or host value that the app cannot read could be such a place, so it asks too and says
+  so (`placeKnown`).
+- **A commit there always turns upload off.** A commit leaves `up.on` as it was, so one that names such a place carries
+  `up.on=0` in the same request, whatever the last read said, also for a change of values at the same place. The board keeps
+  no word on what its owner agreed to, so the owner confirms again. *Turn off never overwrite* commits every value again, so
+  it reads first and sends nothing when the target is another one. The board runs a test that waits for a running upload at
+  the target it holds when the test starts. So such a save reads page 11 first, and sends nothing while a test runs or waits,
+  or when page 11 does not say (`TEST_WAITS`, `TEST_UNKNOWN`).
+
+**The gap.** The board has no request that says "only for this target". A commit of another phone or a command line can land
+between the last read and the request, about one round trip. A test then writes its two small files at the new place, and a
+retry sends the files that wait if upload is on there. A test that another phone starts between the read of page 11 and the
+commit can run at the new place too. Only the firmware can close this.
+
+A turn on is checked after it. The app reads the target back, in up to three tries.
+
+- **Another target.** The app turns upload off, whoever owns the storage, and says so (`OFF_AGAIN`). Files can go up until
+  then. When the turn off fails as well, the card says that upload may be on (`MAY_BE_ON`), its switch still turns it off,
+  and the next good read tries again.
+- **No answer, at the owner's own storage.** Upload stays on, as another target is unlikely and a sync can hold the link for
+  longer than the tries. The card says that it is not confirmed (`ON_NOT_CONFIRMED`), and the next good read checks it.
+- **No answer, at a place of Walkthru.Earth or one the app cannot recognise.** As for another target.
+
+The check stays open for 5 minutes at most, over a dropped link too, for the same sensor and only in memory, so not after the
+screen or the app is gone. A start and *Turn off never overwrite* settle it with the target they read. When that is another
+one, a start turns upload off and does nothing else, and *Turn off never overwrite* sends nothing. A save whose read back was
+lost while the check is open leaves it open, so the next good read turns upload off and the owner turns it on again.
+
+`UploadPreset.atWalkthru` knows such a place by an endpoint or host link under `opensensor.space`, `walkthru.earth` or
+`walkthru-earth.workers.dev`, by the bucket `walkthru-earth` read at source.coop, by the source.coop account, by a host link in
+that account or by the host name Walkthru.Earth of older targets. The host name Source Cooperative alone says nothing, since an
+owner with an account of their own there may give it. So values typed by hand count too. *Forget storage* sends `up.forget=1` after its own confirmation and tells the owner to
 revoke the key at the provider.
 
 The board uploads its files even when it cannot publish the Thing Collection beside them, and then
 people who find the files see no license, no units and dead links. Page 11 `collection` says why.
-Before the confirmation the switch reads page 11 again (`DeviceUploadController.checkCollection`).
+Before the confirmation the switch reads page 11 again (`DeviceUploadController.begin`).
 For any value but `ok`, a missing one, one this app does not know and a failed read included, the app
 names what is missing and offers to fill in the owner details or to upload anyway (`CollectionGap`).
 It never blocks the owner from their own data. Upload anyway still goes through the confirmation
@@ -598,9 +651,22 @@ Once the board asked for the original data link, the open storage form keeps tha
 Page 11 `err` `io` means a file the board could not read or too little memory to start the upload. The
 card words it as both, and says the sensor tries again by itself while `state` is `backoff`. It does not
 say that the sensor keeps recording, as page 11 does not tell.
-Page 11 `taken` counts names the store already holds with other content. The board leaves the store as it
-is and keeps its own files on the card. Above 0 the card says how many files that is and that
-they are still on the card.
+Page 11 `taken` counts names the store already holds. The board reads only that a name is taken and compares
+no size, checksum or ETag, so the files there can be the same or others. A change of the target starts a new
+record on the board, which then offers its whole card again, and each file the store has counts in `taken`. The
+board leaves those files as they are and keeps its own on the card. Above 0 the card says how many files that
+is, that nothing was written over them, when that is normal and that the files are still on the card. Nothing
+tells the app that a file differs, so this is a neutral note (`InfoNote`) and there is no warning for that.
+
+**Following an upload.** The board pushes nothing about its uploader, so an open Cloud upload card reads page 11
+again (`DeviceUploadController.follow`). It does so only while the card is on the screen and the state still moves by
+itself (`DeviceUploadState.moves`), which is `uploading`, `backoff` and the three `wait_` states. `state` decides and not
+`queued`, which can be 0 while the board still works. At `idle`, `stopped`, `no_target` and `off` nothing is read. The
+board can show the old state for a moment after a turn on or a retry. The app then reads until 3 answers still show
+the old state, or until 10 tries when the board gives no answer. The first read comes after 5 seconds, the pause doubles up to 30 seconds, and in `backoff` it reaches to the next
+try. A read waits while a sync, a command, a save or a test uses the link (`DeviceConfigSource.peekUploadStatus`). It
+takes no command slot on Android, shows nothing as busy, and a read that fails says nothing. An answer that a tap, a
+new link or another read overtook is dropped.
 
 **Keys.** The owner types the access key, secret, `sck_` key or SAS into the card.
 
@@ -656,7 +722,25 @@ goes alone, never in the request that drops the keys.
 refuses what the board would.
 
 Each preset links to its section of the firmware's `upload-providers.md`, which shows how to make a key
-scoped to one Thing prefix.
+scoped to one Thing prefix. The preset *Hosted by source.coop via Walkthru.Earth* links to `docs/hosting.md` of
+walkthru-earth/opensensor-registry instead. All hosted Things share one store on source.coop, each with its own
+`thing=<uuid>/` folder, and upload through a gateway that Walkthru.Earth runs. The preset fills in the values that
+`boardSettings` in that repository's `scripts/lib/hosting.mjs` lists (`UploadPreset.hostedDraft`). The address of the
+gateway (`HOST_ENDPOINT`, `https://upload.opensensor.space`) and the folder in the store (`HOST_PREFIX`) stand in one constant each. The
+host is Source Cooperative with the page of the product there, since it holds the files. Both must equal `boardSettings`. The
+source URL is the page of the owner, or the row of the Thing in the registry.
+
+- **Needs `up.public_endpoint`.** The gateway only takes uploads. People read at source.coop, and the Collection must name
+  that address. Firmware that does not know the key has no `public_endpoint` on page 9, and then the preset is off and says
+  that the sensor needs an update. The app never sends the key to such a board (`UploadProblem.NEEDS_UPDATE`).
+- **Fixed sensors only.** The gateway refuses files made while the sensor was set to Moving, so the preset is off for such a
+  sensor, and Save is too for the same address typed by hand. The board stops at a refused file and tries it again first,
+  so one such file on the card stops uploads there also after a change back to Fixed. This follows from the firmware
+  source and was not tested on a board. The confirmations say it.
+- **Keys.** The access key ID is the Thing UUID and is not secret. The app sends it with the secret, which the owner types.
+  A key opens the folder of one Thing only. So a change to or from this preset always asks for the key again, also at the
+  same endpoint (`DeviceUploadState.storedForForm`).
+- **Never overwrite** stays on. The gateway takes no data file without that header.
 
 ### Reading the feed on the phone
 
@@ -676,7 +760,7 @@ a view reads cached blocks with no request. Android `DiscoverViewModel` and iOS 
 feed per process, over `OkHttpRangeEngine` and `UrlSessionRangeEngine`. The engines send
 `Accept-Encoding: identity`, so byte offsets stay true, check `If-Range` against the ETag, so a replaced
 file is read again from its new footer, and follow a redirect only on the scheme, host and port first
-asked. The reader itself is in [parquet.md](parquet.md).
+asked. The browser engine, `FetchRangeEngine`, follows none, because `fetch` does not show where one leads. The reader itself is in [parquet.md](parquet.md).
 
 A feed file must use SNAPPY or LZ4_RAW, not ZSTD. `:core:parquet` reads ZSTD, but app builds already
 installed without that decoder refuse it and would show no data. Its columns are flat, in the encodings
@@ -788,17 +872,30 @@ the other metrics are neutral.
 **What we do not copy from the website.** The EOX Sentinel-2 cloudless basemap, whose licence
 restricts commercial use, and the deck.gl globe view. Some current website datasets also still
 store H3 as strings with a geometry column in one large row group. The phone does not read them, since
-`ParquetFeedReader` needs an INT64 `h3_index`.
+`ParquetFeedReader` needs an INT64 `h3_index`, and numbers (INT32, INT64, FLOAT or DOUBLE) in every other column it
+reads. It refuses any other type from the schema, before the scan.
 
 ### Map technology
 
 - **Renderer.** `org.maplibre.compose:maplibre-compose`, pinned as `maplibreCompose` in
-  `gradle/libs.versions.toml`. It renders through `maplibre-native-ffi` instead of the platform
-  SDKs. Android needs one runtime artifact (`maplibre-compose-runtime-opengl-android`). iOS
-  needs no CocoaPods or SPM, only `-lc++ -lz` and the system frameworks (CoreFoundation,
-  CoreGraphics, CoreText, Foundation, ImageIO, Metal, QuartzCore), which fits our direct Xcode
-  framework setup. Minimum iOS 15.5. Android and iOS are Beta and minor releases may break, so
-  pin the exact version and upgrade deliberately.
+  `gradle/libs.versions.toml`. It renders through `maplibre-native-ffi`, MapLibre Native's Rust
+  engine, instead of the platform SDKs. The Android runtime holds Vulkan and OpenGL ES, and
+  `mapRenderOptions` (`ui/map` `MapEngine.android.kt`) asks for OpenGL ES, since the engine does not
+  fall back when a phone's Vulkan driver fails. iOS draws with Metal and
+  needs no CocoaPods or SPM, only `-liconv -lobjc` and the system frameworks (CoreFoundation,
+  CoreGraphics, CoreText, Foundation, IOSurface, Metal, Network, QuartzCore, UIKit), which fits our
+  direct Xcode framework setup. Its tile cache uses the SQLite that Room bundles into the same
+  framework, so the Xcode project names no `-lsqlite3` and a missing symbol fails the link. Android and
+  iOS are Beta and minor releases may break, so pin the exact version and upgrade deliberately.
+- **Gestures.** `BaseMap` turns rotation, tilt and the spring past a zoom or pan limit off. A layer that
+  covers the map takes `onClick(secondTapGestures = true)`, so a double tap on a cell still zooms. A fit
+  that is still pending gives way to a gesture that began since, which the engine names once at its
+  start (`HandMoves`).
+- **Opening on Android.** From API 34 the library cuts a hole in the window before the engine's first
+  frame is ready, and an empty hole is black. `FirstFrameCover` draws the background colour of the map's own
+  style over it until the next frame after the first, or until two drawn frames of the app after `Idle`,
+  which the engine sends together with a frame. A style that failed has no cover, and touches pass
+  through. The Metal layer of iOS is clear while empty, so iOS has no cover (`mapOpensBlack`).
 - **Fallback.** If a future pin breaks it, wrap MapLibre Native directly behind the same
   composable (`BaseMap` in `:ui:map`).
 - **Cells.** One GeoJSON source built from the loaded rows, with a data-driven fill expression
@@ -808,17 +905,19 @@ store H3 as strings with a geometry column in one large row group. The phone doe
   `onClick`.
 - **H3 on the phone.** Required, because the files carry no geometry. Behind one interface in
   `:core:publicfeed` (`H3Grid`), `com.uber:h3` (`h3` in the catalog) on Android and the JVM and
-  the vendored H3 C library through cinterop on iOS, for `polygonToCells`, `cellToBoundary` and
-  `latLngToCell`. Descendant ranges need no library. A `commonTest` checks both platforms against vectors from Python `h3`.
+  the vendored H3 C library through cinterop on iOS and `h3-js` in the browser, for `polygonToCells`, `cellToBoundary` and
+  `latLngToCell`. Descendant ranges need no library. `H3GridVectorsTest` checks every platform against vectors from Python `h3`.
 - **Basemap online.** The Protomaps OpenStreetMap PMTiles build on source.coop, read through
   `pmtiles://` (the URL is in `ui/map` `files/basemap/light.json` and `dark.json`). The light
   and dark styles are written by `tools/discover-fixture/make_basemap_style.mjs` from
   `@protomaps/basemaps`, with glyphs and sprites from `protomaps.github.io`.
-- **Right-to-left labels on iOS (#53).** The Apple build of `maplibre-native-ffi` links ICU, so
-  Arabic names shape and run right to left, and Android and iOS load the same `light` and `dark`
+- **Right-to-left labels (#53).** The engine shapes Arabic names and runs them right to left on both
+  phones, and Android and iOS load the same `light` and `dark`
   styles. Arabic labels on an iPhone need a dated check in `docs/status.md`.
 - **Basemap offline.** Nothing is bundled. Without network, or with "Show public sensors" off, the cells draw on the plain
-  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache`).
+  paper style (`MapStyles`). Settings sizes and clears the tile cache (`MapCache.kt`
+  in `src/phoneMain`), one file in the cache directory that each phone app names at start. A browser has no such cache. There the basemap is read as ranges with
+  `cache: 'no-store'` (`WebMap.kt`), because Chrome holds back parallel ranges of one address while it fills its own.
 - **Ornaments.** The app draws its own attribution. No rotation or tilt, flat Web Mercator, no
   globe.
 
@@ -834,16 +933,16 @@ shared sensors, the app must first add filtering, reporting, blocking and a cont
 
 | Module | Owns |
 | --- | --- |
-| `:core:model` | `BoardTemplate`, `TemplateKey`, `TemplateIndex`, `Datastream`, `ObservedProperty`, `Sensor`, `AppProfile`, `ThingCollection`, `Scale`, `ValidityGate`, `Aggregate`, `Role` and the `Thing` join, parsed from stac-opensensor v0.1.0 JSON (#183). A template column's display hints (titles and descriptions per language, decimals, `DisplayGroup`, scale, `BitField`s), the template's `opensensor:primary` and `opensensor:scales`, and the `SetupManifest` of its `firmware` block (`setup` and `settings`, each entry with an optional `label` and `label_i18n`, and typed `config_keys`) parse too. The setup wizard walks `setup` and Device settings draw `settings`, while `AppProfile.derive` turns the titles, decimals, scales and primary of the template and the registries into what every screen shows, and Files names the set bits of a `BitField` column. No screen shows a column's description or `DisplayGroup` yet. `BundledCatalog` and `LiveColumns` read the bundled templates in `core/model/bundled/` (#184), and `BundledCatalog.properties` and `.scales` the stac-opensensor property and scale registries copied byte for byte to `bundled/registry/`. `Capability` ids and the `SensorFamily` contract live here too. `LiveReading`, `DeviceCapabilities` (a `Capability` set), the batch estimate and `Metrics` in `:core:history` use them |
-| `:core:publicfeed` | `PublicFeed` and `FeedReader` ports, `ParquetFeedReader` (common, one `ParquetReader.scan` filtered on `h3_index` with page pruning, `CellsTable` reports pages read of total), the `H3Grid` interface (`com.uber:h3` on Android and JVM, the vendored H3 C library through cinterop on iOS), `H3Index` bit arithmetic and descendant ranges, `ViewportCover`, `DiscoverCollection` (the discover STAC Collection, which gives a column its label, `opensensor:property` and scale, see [Scales in the feed](#scales-in-the-feed)), `CellScale` (`StepScale` from the property's published scale, else `PercentileScale`), `StepAxis`, `PropertyRanking`, `CellGeoJson`, `TimeZoneRegions`, `OpenAqAggregatesFeed` over `:core:net`, the daily schema in `ParquetFeedReader` and `DailyCellFold`. Its reads go through the `:core:net` block cache (#94) |
+| `:core:model` | `BoardTemplate`, `TemplateKey`, `TemplateIndex`, `Datastream`, `ObservedProperty`, `Sensor`, `AppProfile`, `ThingCollection`, `Scale`, `ValidityGate`, `Aggregate`, `Role` and the `Thing` join, parsed from stac-opensensor v0.2.0 JSON (#183). A template column's display hints (titles and descriptions per language, decimals, `DisplayGroup`, scale, `BitField`s), the template's `opensensor:primary` and `opensensor:scales`, and the `SetupManifest` of its `firmware` block (`setup` and `settings`, each entry with an optional `label` and `label_i18n`, and typed `config_keys`) parse too. The setup wizard walks `setup` and Device settings draw `settings`, while `AppProfile.derive` turns the titles, decimals, scales and primary of the template and the registries into what every screen shows, and Files names the set bits of a `BitField` column. No screen shows a column's description or `DisplayGroup` yet. `BundledCatalog` and `LiveColumns` read the bundled templates in `core/model/bundled/` (#184), and `BundledCatalog.properties` and `.scales` the stac-opensensor property and scale registries copied byte for byte to `bundled/registry/`. `Capability` ids and the `SensorFamily` contract live here too. `LiveReading`, `DeviceCapabilities` (a `Capability` set), the batch estimate and `Metrics` in `:core:history` use them |
+| `:core:publicfeed` | `PublicFeed` and `FeedReader` ports, `ParquetFeedReader` (common, one `ParquetReader.scan` filtered on `h3_index` with page pruning, `CellsTable` reports pages read of total), the `H3Grid` interface (`com.uber:h3` on Android and JVM, the vendored H3 C library through cinterop on iOS, `h3-js` in the browser), `H3Index` bit arithmetic and descendant ranges, `ViewportCover`, `DiscoverCollection` (the discover STAC Collection, which gives a column its label, `opensensor:property` and scale, see [Scales in the feed](#scales-in-the-feed)), `CellScale` (`StepScale` from the property's published scale, else `PercentileScale`), `StepAxis`, `PropertyRanking`, `CellGeoJson`, `TimeZoneRegions`, `OpenAqAggregatesFeed` over `:core:net`, the daily schema in `ParquetFeedReader` and `DailyCellFold`. Its reads go through the `:core:net` block cache (#94) |
 | `:core:stac` | The File Item and the Thing Collection of a board, as pure functions with no upload, network or Room. See [Items and Collections](#items-and-collections) |
-| `:core:thing` | The `ThingKind` contract (`KindId`, `Evidence`, `Recognition`, `DataSource`, `PublishPolicy`), `OpenSensorBoardKind` (recognized by its GATT service, `_ossync._tcp` or its `INFO`, capabilities from `DeviceCapabilities`, `PullSync` with `OptInCcBy` at res 8) and the `ThingKinds` registry, built from `AppFamilies.KINDS` in `:family:registry` (#222). `PublishGate` issues a `PublishTicket` only for a Recording kind with `OptInCcBy` and an opted in Thing (`UploadConsent`, none by default) (#224). For a `PullSync` board file it rebuilds the Item at the policy's `publishedRes` only to check the board's sidecar and clears the sidecar as written. A file that gets no Item gives `NoItem` first, whatever the sidecar holds. A sidecar that lists a stac-opensensor schema or profile URL other than v0.1.0 gives `UnknownProfileVersion`. Any other difference gives `SidecarDiffers`. For a `PhoneLog` file of this phone's own install it clears the Item the phone built, and it refuses a board file there (#266). Each file asks consent again. No upload. `PlatformNeedsTable` lists what the app shell and each kind ask of the Android manifest and the iOS bundle, which `ManifestPermissionsTest` and `IosBundleGateTest` hold the files to (#227). `:core:thing:testkit` holds `ThingKindContract` |
+| `:core:thing` | The `ThingKind` contract (`KindId`, `Evidence`, `Recognition`, `DataSource`, `PublishPolicy`), `OpenSensorBoardKind` (recognized by its GATT service, `_ossync._tcp` or its `INFO`, capabilities from `DeviceCapabilities`, `PullSync` with `OptInCcBy` at res 8) and the `ThingKinds` registry, built from `AppFamilies.KINDS` in `:family:registry` (#222). `PublishGate` issues a `PublishTicket` only for a Recording kind with `OptInCcBy` and an opted in Thing (`UploadConsent`, none by default) (#224). For a `PullSync` board file it rebuilds the Item at the policy's `publishedRes` only to check the board's sidecar and clears the sidecar as written. A file that gets no Item gives `NoItem` first, whatever the sidecar holds. A sidecar that lists a stac-opensensor schema or profile URL other than v0.2.0 gives `UnknownProfileVersion`. Any other difference gives `SidecarDiffers`. For a `PhoneLog` file of this phone's own install it clears the Item the phone built, and it refuses a board file there (#266). Each file asks consent again. No upload. `PlatformNeedsTable` lists what the app shell and each kind ask of the Android manifest and the iOS bundle, which `ManifestPermissionsTest` and `IosBundleGateTest` hold the files to (#227). `:core:thing:testkit` holds `ThingKindContract` |
 | `:core:archive`, `:core:sync` | File identity (#273). `FileIdentity` keys a file by its Thing, File Item id and SHA-256 (`file:checksum`). `CatchUpPlanner` plans a restore or catch up of an owned Thing from a remote listing. It matches a file by its full Hive path, since `data_1300` comes back every day. It skips a file already archived with the same path and checksum, surfaces the same name with other bytes as a conflict and never plans a second copy. Each UTC day reads raw or compacted files, never both, and an archived day keeps the tree it has. `ArchiveIndex.markUploaded` sets the uploaded marker from an upload status listing. No network code. See [history-pipeline.md](history-pipeline.md#file-identity-and-cloud-catch-up-273) |
 | `:core:templates` | `BoardDescriptors` caches the template a board serves over `GET_DESCRIPTOR`, and `TemplateHrefs` fetches the one a file footer links to. Each binds only when its SHA-256 is the expected desc and adds it to History's `ServedTemplates` |
-| `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |
+| `:core:net` | `HttpRangeSource` and the `HttpRangeEngine` port, `OkHttpRangeEngine` (OkHttp, `okhttp` in `gradle/libs.versions.toml`, Android and JVM), `UrlSessionRangeEngine` (`NSURLSession`, iOS), `FetchRangeEngine` (`fetch`, browser). Used by `OpenAqAggregatesFeed` and `TemplateHrefs` in both apps |
 | `:core:parquet` | The portable reader, with `RangeSource`, `ParquetReader` (footer cache, coalesced reads, one-pass decoding), row group pruning by INT64 statistics and page pruning by the column and offset indexes |
-| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit, tried again when the map size or the insets change if the insets left no room for it and nobody moved the map since, and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when `LocalMapNetwork` is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android and iOS, not the JVM |
-| `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps. Targets Android (`com.android.kotlin.multiplatform.library`) and iOS, not the JVM |
+| `:ui:map` | The shared map of both apps, CMP `commonMain`. `BaseMap` and `rememberBaseMapState` with the zoom limits, no rotation or tilt, the camera rest callback (`CameraRest`), a one time fit, tried again when the map size or the insets change if the insets left no room for it and nobody moved the map since, and a content slot for the caller's sources and layers. `MapStyles` and `rememberMapStyle` give the bundled basemap styles (Compose resources) or a paper style when `LocalMapNetwork` is off. `ZoomControls`, `MapCache` (the tile cache Settings sizes and clears), `CellOutlines` (plain H3 cell outlines as GeoJSON) Near me (`rememberNearMe`, `NearMeButton`, `NearMeLayer`, `nearMeTarget`), the offline place search (`PlaceSearch`, `PlaceSearchField`) and the resolution 8 area picker of setup and Device settings (`CellPicker`, `CellPickerGrid`). Its own string catalogue holds the zoom, Near me, search and picker labels and the map credits. Depends on `:core:publicfeed`, `:ui:designsystem` and `:ui:permissions` only, so any feature can use it. `:feature:discover`, `:feature:device` and `:feature:history` use it. Targets Android, iOS and the browser, not the JVM |
+| `:feature:discover` | CMP `commonMain` map screen (`DiscoverScreen`) on `:ui:map`, `DiscoverController` state holder, the public cell layers and legend, the own Things layer (`OwnThingGeoJson`, `knownOwnThings`), `DiscoverStrings` read from its Compose resources, one copy for both apps. Targets Android (`com.android.kotlin.multiplatform.library`), iOS and the browser, not the JVM |
 | `tools/discover-fixture/` | `make_hourly_fixture.py` writes the hourly test fixture (Python `h3`, PyArrow, SNAPPY, one row group per file sorted by `h3_index`, 16-row pages with page indexes, about 270 KB for 18 files, made-up cells around Berlin, Cairo, Lisbon, Nairobi, New York, Jakarta and Accra). `make_basemap_style.mjs` writes the light and dark styles from `@protomaps/basemaps`. `make_openaq_fixture.py` writes the OpenAQ and STAC test fixtures. The feed fixtures are committed under `core/publicfeed/src/commonTest/fixtures/`, the styles under `ui/map/src/commonMain/composeResources/files/basemap/` |
 
 `:feature:discover` is shared Compose, so Android and iOS show the same screens. Platform code
@@ -853,7 +952,7 @@ H3 binding, the HTTP engine and the cache directory.
 ### Items and Collections
 
 The board writes both. The phone rebuilds them to check and to preview, and uploads neither. The shapes
-belong to the stac-opensensor v0.1.0 profile.
+belong to the stac-opensensor v0.2.0 profile.
 
 **File Item.** The board writes one sidecar `.json` beside each `.parquet`. `FileItems.build` rebuilds it from
 one verified device file, its `opensensor` footer and its `BoardTemplate`, and the result must equal the
@@ -934,7 +1033,7 @@ Map technology
 - maplibre-compose releases, https://github.com/maplibre/maplibre-compose/releases
 - maplibre-compose version catalogue, https://raw.githubusercontent.com/maplibre/maplibre-compose/main/gradle/libs.versions.toml
 - maplibre-compose docs, https://maplibre.org/maplibre-compose/getting-started/ , https://maplibre.org/maplibre-compose/controls/ , https://maplibre.org/maplibre-compose/interaction/
-- MapLibre Native releases, https://github.com/maplibre/maplibre-native/releases
+- MapLibre Native FFI releases, https://github.com/maplibre/maplibre-native-ffi/releases
 - PMTiles on Android, https://maplibre.org/maplibre-native/android/examples/data/PMTiles/
 - MapLibre Native iOS changelog, https://raw.githubusercontent.com/maplibre/maplibre-native/main/platform/ios/CHANGELOG.md
 - FFI data updates, https://maplibre.org/maplibre-native-ffi/guides/update-data/

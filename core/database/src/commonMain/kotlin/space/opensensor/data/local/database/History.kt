@@ -1,13 +1,13 @@
 package space.opensensor.data.local.database
 
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Transaction
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Index
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -80,6 +80,10 @@ interface MetricBucketDao {
 
     @Query("SELECT COUNT(DISTINCT startEpochS) FROM metric_bucket WHERE thing = :thing AND resolution = 86400")
     fun observeDayCount(thing: String): Flow<Int>
+
+    /** Days over the limits of one day, which end in `DerivedDayRecord.TOO_LARGE`. */
+    @Query("SELECT COUNT(*) FROM derived_day WHERE thing = :thing AND sourceSignature LIKE '%:too-large'")
+    fun observeTooLargeDays(thing: String): Flow<Int>
 
     /** Every thing's day buckets of one metric, newest first. Home picks the latest per thing. */
     @Query("SELECT * FROM metric_bucket WHERE metricId = :metricId AND resolution = 86400 ORDER BY startEpochS DESC")

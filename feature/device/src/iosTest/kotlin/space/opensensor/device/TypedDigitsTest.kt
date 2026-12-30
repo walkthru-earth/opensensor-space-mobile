@@ -1,9 +1,11 @@
 package space.opensensor.device
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.LayoutDirection
 import space.opensensor.data.WifiScanState
 import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
@@ -99,6 +102,26 @@ class TypedDigitsTest {
         val number = FieldType.IntBetween(-100, 5000)
         assertEquals("1250", typedOnBoard(number, "١٢٥٠"))
         assertEquals("-46", typedOnBoard(number, "-۴۶"))
+    }
+
+    /** In Arabic a limit or a choice below zero is marked for drawing, and read without the marks. */
+    @Test
+    fun aBoardLimitBelowZeroKeepsItsSignInArabic() = runComposeUiTest {
+        val fields = listOf(FieldType.IntBetween(-10, 50), FieldType.Choice(listOf("-10", "auto")))
+            .mapIndexed { i, type -> PlanField(ConfigField("acme.key$i", type, Applies.IMMEDIATELY), label = null) }
+        var range = ""
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    range = allowedRange(FieldType.IntBetween(-10, 50))
+                    GenericFieldsForm(state.copy(board = DeviceBoardState(supported = true)), fields) {}
+                }
+            }
+        }
+        waitForIdle()
+        assertEquals("\u2068-10\u2069 to 50", range)
+        onNodeWithText("-10 to 50", useUnmergedTree = true).assertExists()
+        onNodeWithText("-10", useUnmergedTree = true).assertExists()
     }
 
     @Test

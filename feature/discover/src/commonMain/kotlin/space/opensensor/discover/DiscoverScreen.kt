@@ -82,12 +82,15 @@ import space.opensensor.designsystem.Peacock
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.moodLine
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.peacockExpressionFor
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenAs
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
@@ -102,9 +105,11 @@ import space.opensensor.map.MapZoom
 import space.opensensor.map.NearMeButton
 import space.opensensor.map.ZoomControls
 import space.opensensor.map.countryName
+import space.opensensor.map.mapEngineFailed
 import space.opensensor.map.moveCamera
 import space.opensensor.map.rememberMapStyle
 import space.opensensor.map.rememberNearMe
+import space.opensensor.map.rememberSlowToOpen
 import space.opensensor.model.HealthScale
 import space.opensensor.publicfeed.CellRow
 import space.opensensor.publicfeed.CellScale
@@ -144,20 +149,24 @@ private const val OWN_CLUSTER_STEP = 2
  * the host's resolved Settings choice (METRIC or IMPERIAL). It changes labels only, never the scale.
  * [level] is the host's Settings detail level. Simple speaks in moods, Detailed and Developer show the WHO scale.
  * The public readings follow the same switch through [followPhone], the one wiring both apps use.
+ * [onAddSensor] is null where no sensor can be added, as in a browser, and nothing offers it then.
+ * [onReload] starts the app again when the map engine did not open or takes long, which only a browser can. It is
+ * null on the phones, where the engine is part of the app, and the sheet then only says that the map failed.
  */
 @Composable
 fun DiscoverScreen(
     controller: DiscoverController,
     level: DetailLevel,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     modifier: Modifier = Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit = { info, m -> DefaultInfoButton(info, m) },
     units: UnitSystem = UnitSystem.METRIC,
+    onReload: (() -> Unit)? = null,
 ) {
     val (now, strings) = datedStrings()
     val formatter = remember(units) { UnitFormatter(units) }
     CompositionLocalProvider(LocalDiscoverUnits provides formatter) {
-        DiscoverContent(controller, strings, now, level == DetailLevel.SIMPLE, onAddSensor, modifier, infoButton)
+        DiscoverContent(controller, strings, now, level == DetailLevel.SIMPLE, onAddSensor, onReload, modifier, infoButton)
     }
 }
 
@@ -183,7 +192,8 @@ private fun DiscoverContent(
     strings: DiscoverStrings,
     now: Long,
     simple: Boolean,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
+    onReload: (() -> Unit)?,
     modifier: Modifier,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
 ) {
@@ -205,6 +215,13 @@ private fun DiscoverContent(
     // Where the map moves next for an own Thing, its pin from the list or a cluster badge tapped.
     // Null zoom steps in from the current one.
     var ownMove by remember { mutableStateOf<Pair<Position, Double?>?>(null) }
+    val mapDue = state.start != null && styleJson != null
+    var mapSlow by remember { mutableStateOf(false) }
+    val mapTrouble = when {
+        mapDue && mapEngineFailed -> MapTrouble.FAILED
+        mapSlow && onReload != null -> MapTrouble.SLOW
+        else -> null
+    }
     fun expand() = scope.launch { catchingNonCancel { sheet.bottomSheetState.expand() } }
     fun peek() = scope.launch { catchingNonCancel { sheet.bottomSheetState.partialExpand() } }
 
@@ -227,6 +244,7 @@ private fun DiscoverContent(
         },
     )
     val reduceMotion = LocalReduceMotion.current
+    val addSensor = onAddSensor?.let { add -> { controller.dismissFirstRun(); add() } }
 
     BoxWithConstraints(modifier) {
         val fontScale = LocalDensity.current.fontScale
@@ -249,13 +267,15 @@ private fun DiscoverContent(
                     simple = simple,
                     showAll = showAll,
                     infoButton = infoButton,
-                    onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
+                    onAddSensor = addSensor,
                     onExplore = { controller.dismissFirstRun() },
                     onPickProperty = { id -> controller.selectProperty(id); showAll = false; peek() },
                     onShowProperty = controller::selectProperty,
                     onRetry = controller::retryWindows,
                     onRetryLoad = controller::retry,
                     onTurnOn = controller::turnOnPublicSensors,
+                    mapTrouble = mapTrouble,
+                    onReload = onReload,
                     onPickCell = { hex -> controller.selectCell(hex) },
                     onPickOwn = { pin ->
                         ownMove = Position(longitude = pin.lng, latitude = pin.lat) to OWN_ZOOM
@@ -271,7 +291,7 @@ private fun DiscoverContent(
             Box(Modifier.fillMaxSize()) {
                 val start = state.start
                 val style = styleJson
-                if (start != null && style != null) {
+                if (start != null && style != null && mapTrouble != MapTrouble.FAILED) {
                     val selectedHex = state.selected?.let { H3Index.toHex(it.h3) }
                     val nearMe = rememberNearMe()
                     // A rotation rebuilds the map. It resumes at the last camera, not the region fit.
@@ -294,6 +314,8 @@ private fun DiscoverContent(
                         showAll = false
                         if (hex != null) expand() else peek()
                     }
+                    val slow = rememberSlowToOpen(mapState)
+                    LaunchedEffect(slow) { mapSlow = slow }
                     LaunchedEffect(ownMove) {
                         val (centre, zoom) = ownMove ?: return@LaunchedEffect
                         catchingNonCancel { mapState.moveCamera(centre, zoom ?: MapZoom.stepped(mapState.cameraPosition.zoom, OWN_CLUSTER_STEP), reduceMotion) }
@@ -335,7 +357,7 @@ private fun DiscoverContent(
                         onSearching = { searching = it },
                         infoButton = infoButton,
                         sources = sources,
-                        onAddSensor = { controller.dismissFirstRun(); onAddSensor() },
+                        onAddSensor = addSensor,
                         onPlace = { place ->
                             scope.launch { mapState.moveCamera(Position(longitude = place.lng, latitude = place.lat), PLACE_ZOOM, reduceMotion) }
                         },
@@ -417,7 +439,7 @@ internal fun SheetContent(
     simple: Boolean,
     showAll: Boolean,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     onExplore: () -> Unit,
     onPickProperty: (String) -> Unit,
     onShowProperty: (String) -> Unit,
@@ -430,16 +452,20 @@ internal fun SheetContent(
     clearSignal: Int,
     onHighlight: (ValueBand?) -> Unit,
     now: Long,
+    mapTrouble: MapTrouble? = null,
+    onReload: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth().heightIn(min = PEEK_HEIGHT - 24.dp).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-        val body = state.sheetBody(showAll, simple)
+        val body = state.sheetBody(showAll, simple, mapTrouble)
         when (body) {
             SheetBody.UNAVAILABLE -> DiscoverStateMessage(strings.unavailable, PeacockExpression.CONCERNED)
             SheetBody.ALL_PROPERTIES -> AllProperties(state, strings, onPickProperty)
             SheetBody.SIMPLE_CELL -> SimpleCellDetail(state, strings, now, onShowProperty, onRetry)
             SheetBody.CELL -> CellDetail(state.selected!!, state, strings, now, clearSignal, onHighlight, onShowProperty)
             SheetBody.PUBLIC_OFF -> PublicOff(strings.publicOff, strings.publicTurnOn, onTurnOn)
-            SheetBody.LOAD_FAILED -> LoadFailed(strings, onRetryLoad)
+            SheetBody.MAP_FAILED -> LoadFailed(strings.mapFailed, strings.reload, onReload)
+            SheetBody.MAP_SLOW -> LoadFailed(strings.mapSlow, strings.reload, onReload, PeacockExpression.WORKING)
+            SheetBody.LOAD_FAILED -> LoadFailed(strings.loadFailed, strings.retry, onRetryLoad)
             SheetBody.FIRST_RUN -> FirstRunCard(state, strings, onAddSensor, onExplore)
             SheetBody.IN_VIEW -> InView(state, strings, simple, now, highlight, clearSignal, onHighlight, onPickCell)
         }
@@ -447,27 +473,36 @@ internal fun SheetContent(
     }
 }
 
-internal enum class SheetBody { UNAVAILABLE, ALL_PROPERTIES, SIMPLE_CELL, CELL, PUBLIC_OFF, LOAD_FAILED, FIRST_RUN, IN_VIEW }
+internal enum class SheetBody { UNAVAILABLE, MAP_FAILED, MAP_SLOW, ALL_PROPERTIES, SIMPLE_CELL, CELL, PUBLIC_OFF, LOAD_FAILED, FIRST_RUN, IN_VIEW }
+
+/** Why there is no map. Readings load for the area in view, so without a map none do. */
+internal enum class MapTrouble { FAILED, SLOW }
 
 /**
  * Whether the sheet lists the own Things under its body. The map draws their pins in every state,
  * so every body that is not a cell or the property list lists them for screen readers.
  */
 internal val SheetBody.listsOwn: Boolean
-    get() = this == SheetBody.UNAVAILABLE || this == SheetBody.PUBLIC_OFF || this == SheetBody.LOAD_FAILED || this == SheetBody.FIRST_RUN || this == SheetBody.IN_VIEW
+    get() = when (this) {
+        SheetBody.UNAVAILABLE, SheetBody.MAP_FAILED, SheetBody.MAP_SLOW, SheetBody.PUBLIC_OFF, SheetBody.LOAD_FAILED, SheetBody.FIRST_RUN, SheetBody.IN_VIEW -> true
+        SheetBody.ALL_PROPERTIES, SheetBody.SIMPLE_CELL, SheetBody.CELL -> false
+    }
 
 /**
- * What the sheet shows. Public sensors off comes before a property list left open, which would be empty.
+ * What the sheet shows. A map that failed comes first, since nothing else works without it. A slow one only takes
+ * the place of the loading line. Public sensors off comes before a property list left open, which would be empty.
  * A failed load comes before the first run card, so a first open without a network still shows the error
  * and its Retry.
  */
-internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean): SheetBody = when {
+internal fun DiscoverUiState.sheetBody(showAll: Boolean, simple: Boolean, map: MapTrouble? = null): SheetBody = when {
     !available -> SheetBody.UNAVAILABLE
+    map == MapTrouble.FAILED -> SheetBody.MAP_FAILED
     publicSensors == false -> SheetBody.PUBLIC_OFF
     showAll -> SheetBody.ALL_PROPERTIES
     selected != null && simple -> SheetBody.SIMPLE_CELL
     selected != null -> SheetBody.CELL
     loadFailed -> SheetBody.LOAD_FAILED
+    map == MapTrouble.SLOW && viewContent == ViewContent.LOADING -> SheetBody.MAP_SLOW
     firstRun -> SheetBody.FIRST_RUN
     else -> SheetBody.IN_VIEW
 }
@@ -483,13 +518,15 @@ internal fun PublicOff(message: String, action: String, onTurnOn: () -> Unit) = 
     Button(onClick = onTurnOn) { FitText(action) }
 }
 
-/** The feed could not be read. An error with Retry, never a stand in value in its place. */
+/** Nothing could be read. An error with a way to try again, if there is one, never a stand in value in its place. */
 @Composable
-private fun LoadFailed(strings: DiscoverStrings, onRetry: () -> Unit) {
+private fun LoadFailed(message: String, action: String, onRetry: (() -> Unit)?, expression: PeacockExpression = PeacockExpression.CONCERNED) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        DiscoverStateMessage(strings.loadFailed, PeacockExpression.CONCERNED, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onRetry) { Text(strings.retry) }
+        DiscoverStateMessage(message, expression, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+        if (onRetry != null) {
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onRetry) { Text(action) }
+        }
     }
 }
 
@@ -523,7 +560,7 @@ private const val COVERED_SHOWN = 3
  * the data covers, or the areas on the map, "near you" only when one is ([DiscoverUiState.nearYou]).
  */
 @Composable
-internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: () -> Unit, onExplore: () -> Unit) {
+internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAddSensor: (() -> Unit)?, onExplore: () -> Unit) {
     val content = state.viewContent
     val (line, expression) = when (content) {
         ViewContent.LOADING -> strings.loading to PeacockExpression.WORKING
@@ -541,7 +578,7 @@ internal fun FirstRunCard(state: DiscoverUiState, strings: DiscoverStrings, onAd
     Spacer(Modifier.height(12.dp))
     // At a large font the second action takes its own line, so neither splits a word.
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(MinTouchSpacing)) {
-        Button(onClick = onAddSensor) { FitText(strings.addSensor) }
+        if (onAddSensor != null) Button(onClick = onAddSensor) { FitText(strings.addSensor) }
         OutlinedButton(onClick = onExplore) { FitText(strings.explore) }
     }
 }
@@ -624,8 +661,7 @@ private fun InView(
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    val shown = "${formatMean(value, property, units)} ${unitLabel(property, units)}"
-                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
+                    MeanWithUnit(value, property, units, say)
                     val stepText = if (mood != null) moodWord(mood) else step?.takeIf { steps.namesSteps(simple) }?.let { strings.stepName(steps, it) }
                     if (stepText != null) Text(stepText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -633,6 +669,15 @@ private fun InView(
             }
         }
     }
+}
+
+/** A public [mean] with its unit, read with a word for a sign beside a bound ([say]). */
+@Composable
+private fun MeanWithUnit(mean: Double, property: FeedProperty, units: UnitFormatter, say: (String) -> String) {
+    val value = formatMean(mean, property, units)
+    val unit = unitLabel(property, units)
+    val shown = "${drawnNumbers(value)} ${drawnUnit(unit)}"
+    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, "${say(value)} $unit"))
 }
 
 /**
@@ -671,7 +716,9 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
         val metric = latest?.metric
         val metricName = metric?.let { metricLabel(it) }
 
-        fun line(value: String) = "$metricName $value ${units.unit(metric?.unit.orEmpty())}".trimEnd()
+        val unit = units.unit(metric?.unit.orEmpty())
+
+        fun line(value: String, unit: String) = "$metricName $value $unit".trimEnd()
         val flags = if (simple) 0 else latest?.flags ?: 0
         val freshness = ownFreshness(thingStatus, now)
         Row(
@@ -686,7 +733,10 @@ private fun OwnList(own: List<OwnPin>, status: Map<String, OwnStatus>, now: Long
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
-                if (value != null) Text(line(value), style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(line(value), line(say(value))))
+                if (value != null) {
+                    val shown = line(drawnNumbers(value), drawnUnit(unit))
+                    Text(shown, style = MaterialTheme.typography.bodyMedium, color = muted, modifier = Modifier.spokenAs(shown, line(say(value), unit)))
+                }
                 if (flags != 0) QcFlagLine(flags, color = muted)
             }
             when (freshness) {
@@ -755,24 +805,40 @@ internal fun DiscoverStateMessage(text: String, expression: PeacockExpression, m
 /** Label, unit and window over a chart, with an optional [trailing] note. */
 @Composable
 internal fun ChartTitle(property: FeedProperty, strings: DiscoverStrings, state: DiscoverUiState, trailing: String? = null, trailingSpoken: String? = trailing) {
+    ChartTitleLine(
+        "${property.shownLabel()}  ${drawnUnit(unitLabel(property, LocalDiscoverUnits.current))}",
+        "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
+        trailing,
+        trailingSpoken,
+    )
+}
+
+/**
+ * [title] may carry a [drawnUnit], which is read without its marks. [trailing] is drawn as given, so its caller marks numbers below zero.
+ * The [trailing] note sits at the end of the line while all three parts fit. A part with no room
+ * beside the others goes to the start of a line of its own. No part has a weight, because a flow row
+ * breaks before a weighted part only when its longest word does not fit, and squeezes it otherwise.
+ */
+@Composable
+internal fun ChartTitleLine(title: String, window: String, trailing: String?, trailingSpoken: String? = trailing) {
+    val style = MaterialTheme.typography.labelMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     // One heading for the chart below, read as label, unit, window and the trailing note.
-    Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.Bottom) {
-        FitText("${property.shownLabel()}  ${unitLabel(property, LocalDiscoverUnits.current)}", style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            "${strings.avg}  ${windowLabel(state.window, strings, state.daily)}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (trailing != null) {
-            Text(
-                trailing,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing),
-            )
+    FlowRow(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.Bottom,
+    ) {
+        FlowRow(
+            // The least gap before the note, which SpaceBetween does not keep.
+            Modifier.padding(end = if (trailing == null) 0.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.Bottom,
+        ) {
+            FitText(title, Modifier.readsPlain(title), style = MaterialTheme.typography.titleSmall)
+            Text(window, style = style, color = color)
         }
+        if (trailing != null) Text(trailing, style = style, color = color, modifier = Modifier.spokenAs(trailing, trailingSpoken ?: trailing))
     }
 }
 
@@ -801,7 +867,7 @@ private fun CellDetail(
             val max = stat.max
             fun span(value: (String) -> String) =
                 if (min != null && max != null) "${strings.min} ${value(formatMean(min, property, units))}  ${strings.max} ${value(formatMean(max, property, units))}" else null
-            ChartTitle(property, strings, state, span { it }, span(say))
+            ChartTitle(property, strings, state, span { it }?.let { drawnNumbers(it) }, span(say))
             Spacer(Modifier.height(8.dp))
             SpreadChart(
                 state.rows.mapNotNull { it.mean(property.id) },
@@ -825,9 +891,9 @@ private fun CellDetail(
                     heading()
                 },
             ) {
-                Text(formatMean(headline, property, units), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
+                Text(drawnNumbers(formatMean(headline, property, units)), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(6.dp))
-                Text(unit, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                 Spacer(Modifier.width(10.dp))
                 Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
             }
@@ -904,10 +970,10 @@ private fun SimpleCellDetail(
                 Column {
                     if (word != null) Text(word, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     Row {
-                        Text(shown, style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
+                        Text(drawnNumbers(shown), style = MaterialTheme.typography.titleLarge, modifier = Modifier.alignByBaseline())
                         if (value != null) {
                             Spacer(Modifier.width(6.dp))
-                            Text(unit, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                            Text(drawnUnit(unit), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(property.shownLabel(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
@@ -964,8 +1030,7 @@ private fun SimpleCellDetail(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(p.shownLabel(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    val shown = mean?.let { "${formatMean(it, p, units)} ${unitLabel(p, units)}" } ?: notAvailableText()
-                    Text(shown, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.spokenAs(shown, say(shown)))
+                    if (mean != null) MeanWithUnit(mean, p, units, say) else Text(notAvailableText(), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }

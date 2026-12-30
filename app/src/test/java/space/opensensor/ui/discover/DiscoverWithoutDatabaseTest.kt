@@ -2,7 +2,7 @@ package space.opensensor.ui.discover
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
+import androidx.room3.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +30,7 @@ import space.opensensor.data.history.CellTrackReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.GatedDaos
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.discover.DiscoverController
 import space.opensensor.discover.DiscoverPorts
@@ -62,7 +63,7 @@ class DiscoverWithoutDatabaseTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = false
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no files")
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = error("no files")
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = emptyList()
     }

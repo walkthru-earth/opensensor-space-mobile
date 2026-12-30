@@ -16,14 +16,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import space.opensensor.archive.ArchiveIndex
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.PrunedFile
+import space.opensensor.archive.PrunedFiles
 import space.opensensor.data.ManifestState
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ThingStatus
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.sync.ArchivedIdentity
-import space.opensensor.data.sync.FileOutcome
 import space.opensensor.data.sync.SyncPlanner
 import space.opensensor.files.DeviceFiles
 import space.opensensor.files.DeviceFilesAction
@@ -49,6 +50,8 @@ internal class IosDeviceFiles(
     private val devices: DevicesBridge,
     private val actions: DeviceFilesActions,
     private val scope: CoroutineScope,
+    index: ArchiveIndex = IosArchive.index,
+    pruned: PrunedFiles = IosArchive.pruned,
 ) {
     private val listing = MutableStateFlow<ManifestState>(ManifestState.Idle)
     private val listMutex = Mutex()
@@ -59,20 +62,11 @@ internal class IosDeviceFiles(
         val connected = lan != null || ble
         val device = lan?.let { devices.state.lanInfo[it]?.dev }
             ?: devices.state.info?.dev?.takeIf { ble }
-        val run = lan?.let { devices.state.lanRuns[it] }
-        val lanProgress = lan?.let { devices.state.lanSessions[it] }
-        // A run whose Bluetooth link dropped is dialling it again, so it still counts as running.
-        val reconnecting = devices.state.syncBusy && devices.state.reconnectingId.equals(address, ignoreCase = true)
-        val progress = if (ble || reconnecting) devices.state.syncProgress else null
-        val result = run?.result ?: devices.state.lastSyncResult.takeIf { ble }
         return SensorFilesLink(
             thing,
             device,
             connected,
-            run?.running == true || (ble && devices.state.syncBusy) || reconnecting,
-            progress,
-            lanProgress,
-            result,
+            devices.state.runFor(address, thing),
             devices.state.savesRows(address),
         )
     }
@@ -89,6 +83,7 @@ internal class IosDeviceFiles(
             pairingLost = devices.state.failedId.equals(address, ignoreCase = true),
             connecting = devices.state.reconnectingId.equals(address, ignoreCase = true) ||
                 devices.state.selectedId.equals(address, ignoreCase = true),
+            refused = devices.state.identityRefusal(address, thing),
         )
         FilesChrome(
             transport = transport,
@@ -101,7 +96,7 @@ internal class IosDeviceFiles(
 
     private val selected = combine(devices.known, snapshotFlow { currentLink() }) { _, _ -> currentLink() }.distinctUntilChanged()
 
-    val state = combine(selected, listing, IosArchive.index.observeAll(), IosArchive.pruned.observeAll()) { link, manifest, records, removed ->
+    val state = combine(selected, listing, index.observeAll(), pruned.observeAll()) { link, manifest, records, removed ->
         Inputs(link, manifest, records, removed)
     }.mapLatest { (link, manifest, records, removed) ->
         val plan = if (link.thing != null && manifest.last != null) {
@@ -110,21 +105,12 @@ internal class IosDeviceFiles(
         } else {
             null
         }
-        val p = link.progress
         DeviceFiles(
             ready = link.connected,
             savesRows = link.savesRows,
             manifest = manifest,
             plan = plan,
-            sync = ScreenSyncProgress(
-                running = link.running,
-                filesDone = p?.filesDone ?: link.lanProgress?.filesDone ?: 0,
-                filesTotal = p?.filesTotal ?: link.lanProgress?.filesTotal ?: 0,
-                bytesDone = p?.receivedBytes ?: link.lanProgress?.bytesDone ?: 0,
-                bytesTotal = p?.bytesTotal ?: link.lanProgress?.bytesTotal ?: 0,
-                bytesPerSecond = p?.bytesPerSecond ?: link.lanProgress?.bytesPerSecond ?: 0.0,
-                outcomes = link.result?.failures?.map { FileOutcome.Failed(it.name, it.problem.name, it.problem.name == "STORAGE") }.orEmpty(),
-            ),
+            sync = link.sync,
         )
     }.stateIn(scope, SharingStarted.Eagerly, DeviceFiles(false, ManifestState.Idle, null, ScreenSyncProgress()))
 
@@ -141,9 +127,9 @@ internal class IosDeviceFiles(
                 }
                 if (link.connected && !priorReady && link.thing != null) refresh()
                 // The sync's lease ended before Swift heard its result, so LIST can go at once.
-                if (link.connected && priorRunning && !link.running) refresh()
+                if (link.connected && priorRunning && !link.sync.running) refresh()
                 priorReady = link.connected
-                priorRunning = link.running
+                priorRunning = link.sync.running
             }
         }
     }
@@ -164,7 +150,7 @@ internal class IosDeviceFiles(
                 val linkState = selected.first()
                 val thing = linkState.thing ?: return@launch
                 val hardware = linkState.device ?: return@launch
-                if (!linkState.connected || linkState.running) return@launch
+                if (!linkState.connected || linkState.sync.running) return@launch
                 listing.value = listing.value.refreshing()
                 val link = withContext(Dispatchers.Main) { actions.openLink(hardware) }
                     ?: run {
@@ -191,10 +177,7 @@ internal class IosDeviceFiles(
         val thing: String?,
         val device: String?,
         val connected: Boolean,
-        val running: Boolean,
-        val progress: SyncProgress?,
-        val lanProgress: LanSessionState?,
-        val result: SyncResult?,
+        val sync: ScreenSyncProgress,
         val savesRows: Boolean,
     )
 }

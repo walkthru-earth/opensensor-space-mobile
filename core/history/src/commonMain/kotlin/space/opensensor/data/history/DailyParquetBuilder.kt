@@ -18,7 +18,7 @@ import space.opensensor.data.history.parquet.ParquetWriter
  * source fills (#98). It closes each file before it opens the next, so a day holds at most one source
  * file open (#61). [open] must give a fresh [ParquetFile] on every call.
  */
-data class DailyParquetSource(val record: ArchiveRecord, val open: () -> ParquetFile)
+data class DailyParquetSource(val record: ArchiveRecord, val open: suspend () -> ParquetFile)
 
 data class DailyParquetContribution(val record: ArchiveRecord, val rowsUsed: Int)
 
@@ -47,6 +47,8 @@ class DayPassResult(
     val failedSources: List<ArchiveRecord>,
     /** Why the daily file was not written although the sink was given, logged by the caller. */
     val dailyError: Exception?,
+    /** Columns of the sources that opened, each name once, also when the daily file was not written. */
+    val columns: Int = 0,
 )
 
 /**
@@ -58,10 +60,11 @@ class DayPassResult(
  *
  * A source that fails to open, decode or close is left out of the tiers and stops the daily file, which
  * is retried on the next pass. When some of its rows were already in the tiers, the other sources are read
- * once more without it. Sources open one at a time (#61).
+ * once more without it. A day with more rows than [DayLimits] allows throws [DayTooLargeException], before a source
+ * is opened when the index tells. One that is too large in another way keeps its tiers, and [DayPassResult.dailyError] says so. Sources open one at a time (#61).
  */
 object DayPass {
-    fun run(
+    suspend fun run(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -92,7 +95,7 @@ object DayPass {
  * The rows are written in timeline order with a page index and `sorting_columns = [utc]`. GEOMETRY and GEOGRAPHY columns are left out, the day file carries no `geo` key.
  */
 object DailyParquetBuilder {
-    fun build(
+    suspend fun build(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -139,7 +142,7 @@ object DailyParquetBuilder {
      * the [RowChecks.flagsColumn] of each check in the daily file and to the tier companions, never into a value.
      * [seen] is the duplicate row set, empty at the start and cleared once every source was read.
      */
-    internal fun pass(
+    internal suspend fun pass(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -152,6 +155,7 @@ object DailyParquetBuilder {
         seen: RowKeys = RowKeys(),
     ): DayPassResult {
         require(ArchiveLayout.isSafeThing(thing)) { "unsafe thing id" }
+        DayLimits.checkRows(DayLimits.rowsOf(sources.map { it.record }))
         val first = read(thing, epochDay, sources, sink, nowEpochS, tiers, strict, templates, checks, seen)
         if (!first.spoiled) return first.result
         // The tiers cannot give rows back, and the keys of the failed source hid their copies in the later
@@ -161,7 +165,7 @@ object DailyParquetBuilder {
         while (true) {
             val next = read(thing, epochDay, sources.filterNot { it.record in failed }, null, nowEpochS, tiers, strict, templates, checks, seen)
             failed += next.result.failedSources
-            if (!next.spoiled) return DayPassResult(next.result.buckets, null, first.result.rowsRead, failed, first.result.dailyError)
+            if (!next.spoiled) return DayPassResult(next.result.buckets, null, first.result.rowsRead, failed, first.result.dailyError, maxOf(first.result.columns, next.result.columns))
         }
     }
 
@@ -169,7 +173,7 @@ object DailyParquetBuilder {
     private class Read(val result: DayPassResult, val spoiled: Boolean = false)
 
     /** One read of [sources] for [pass], and the daily file when no source failed. */
-    private fun read(
+    private suspend fun read(
         thing: String,
         epochDay: Long,
         sources: List<DailyParquetSource>,
@@ -193,6 +197,7 @@ object DailyParquetBuilder {
         // feed them to the tiers and close it before the next (#61). No other column is decoded yet (#98).
         val opened = ArrayList<Src>()
         val columnOrder = LinkedHashMap<String, ParquetType>()
+        val names = HashSet<String>()
         val timestampColumns = HashSet<String>()
         // Output name to the sources' field_id. Older files have none and take the id of the same name
         // from a newer source, dictionaries being append only. Ids that disagree, or that two names share,
@@ -218,7 +223,7 @@ object DailyParquetBuilder {
                     val md = pf.metadata
                     val footer = md.footer
                     require(footer == null || footer.thingId == thing) { "Parquet source belongs to another thing" }
-                    rowsRead += pf.numRows
+                    rowsRead += DayLimits.counted(pf.numRows)
                     val cache = HashMap<String, ColumnValues?>()
                     fun col(name: String): ColumnValues? = cache.getOrPut(name) { md.leaf(name)?.let { pf.readColumn(it) } }
                     val utc = UtcColumns.readEventNs(pf)?.let(LongColumn::of) ?: return@use null
@@ -243,6 +248,7 @@ object DailyParquetBuilder {
                         for (c in checked) qc.add(c, kept, i, tierColumns)
                         kept++
                     }
+                    if (names.size <= DayLimits.MAX_COLUMNS) pf.leaves.mapTo(names) { it.name }
                     val keepCount = kept - first
                     if (writing) {
                         try {
@@ -289,15 +295,22 @@ object DailyParquetBuilder {
             } ?: continue
             starts += first
             opened += one
+            // The index and the file could disagree.
+            DayLimits.checkRows(rowsRead)
         }
         // Every row is kept or dropped by now. The keys of a 1 s day take 3 MB, and a local that is no longer
         // read may stay reachable until this function returns, so they are dropped here (#98).
         seen.clear()
-        if (spoiled && tiers != null) return Read(DayPassResult(emptyList(), null, rowsRead, failed, dailyError), spoiled = true)
+        if (spoiled && tiers != null) return Read(DayPassResult(emptyList(), null, rowsRead, failed, dailyError, names.size), spoiled = true)
         // The checks run on the kept rows in timeline order, and flag them in the tiers before these roll up.
         val rowFlags = qc.flags(keptUtc, kept)
         val buckets = aggregator?.buckets().orEmpty()
-        if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError))
+        if (writing && columnOrder.size > DayLimits.MAX_COLUMNS) {
+            dailyError = DayTooLargeException("${columnOrder.size} columns")
+            if (strict) throw dailyError
+            writing = false
+        }
+        if (!writing || opened.isEmpty() || kept == 0) return Read(DayPassResult(buckets, null, rowsRead, failed, dailyError, names.size))
         starts += kept
 
         // 2. Sort the kept rows by timeline, keeping source order for ties.
@@ -365,19 +378,43 @@ object DailyParquetBuilder {
         val lastGroup = IntArray(opened.size) { -1 }
         for (g in 0 until bounds.size - 1) for (j in bounds[g] until bounds[g + 1]) lastGroup[rows.source(j)] = g
         val live = arrayOfNulls<Map<String, ColumnValues>>(opened.size)
+        // The bytes [live] holds, and its text by column.
+        var held = 0L
+        val text = HashMap<String, Long>()
+        fun count(source: Map<String, ColumnValues>, sign: Int) {
+            for ((name, column) in source) {
+                held += sign * DayLimits.bytesOf(column)
+                val bytes = DayLimits.textOf(column)
+                if (bytes > 0) text[name] = (text[name] ?: 0L) + sign * bytes
+            }
+        }
+        var footerText = 0L
         var groups = 0
         try {
             writer.begin()
             for (g in 0 until bounds.size - 1) {
                 val from = bounds[g]
                 val to = bounds[g + 1]
+                // The hour is checked with every column of the day before a file is decoded, and again after each one.
+                DayLimits.checkHour(to - from, columns, held, text)
                 for (j in from until to) {
                     val s = rows.source(j)
-                    if (live[s] == null) live[s] = decode(opened[s])
+                    if (live[s] != null) continue
+                    val decoded = decode(opened[s])
+                    live[s] = decoded
+                    count(decoded, 1)
+                    DayLimits.checkHour(to - from, columns, held, text)
                 }
-                writer.rowGroup(gather(columns, opened, live, rows, flags, from, to))
+                val hour = gather(columns, opened, live, rows, flags, from, to)
+                footerText += hour.sumOf(DayLimits::footerTextOf)
+                DayLimits.checkFooterText(footerText)
+                writer.rowGroup(hour)
                 groups++
-                for (s in opened.indices) if (lastGroup[s] == g) live[s] = null
+                for (s in opened.indices) {
+                    if (lastGroup[s] != g) continue
+                    live[s]?.let { count(it, -1) }
+                    live[s] = null
+                }
             }
             writer.finish()
         } catch (e: CancellationException) {
@@ -385,11 +422,11 @@ object DailyParquetBuilder {
         } catch (e: SourceFailure) {
             if (strict) throw e.cause
             failed += e.record
-            return Read(DayPassResult(buckets, null, rowsRead, failed, e.cause))
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e.cause, names.size))
         } catch (e: Exception) {
             if (strict) throw e
             // The daily output is rebuildable. A failed sink must not discard the already decoded tiers.
-            return Read(DayPassResult(buckets, null, rowsRead, failed, e))
+            return Read(DayPassResult(buckets, null, rowsRead, failed, e, names.size))
         }
         val daily = DailyParquetResult(
             kept,
@@ -398,14 +435,14 @@ object DailyParquetBuilder {
             complete,
             opened.map { s -> DailyParquetContribution(s.row, s.keepCount) },
         )
-        return Read(DayPassResult(buckets, daily, rowsRead, failed, null))
+        return Read(DayPassResult(buckets, daily, rowsRead, failed, null, names.size))
     }
 
     /**
      * Every column of [src], reopened, by canonical name. UTC instants are stored in microseconds under
      * their current name, whatever the source wrote. Each leaf is read the way the tiers' cache read it.
      */
-    private fun decode(src: Src): Map<String, ColumnValues> = try {
+    private suspend fun decode(src: Src): Map<String, ColumnValues> = try {
         src.source.open().use { pf ->
             if (pf.numRows != src.numRows) throw ParquetFormatException("source changed between passes")
             val md = pf.metadata

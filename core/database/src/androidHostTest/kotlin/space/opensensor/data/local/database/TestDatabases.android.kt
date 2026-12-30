@@ -2,7 +2,7 @@ package space.opensensor.data.local.database
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
+import androidx.room3.Room
 import java.io.File
 import java.nio.file.Files
 
@@ -14,17 +14,20 @@ private class PathContext : ContextWrapper(null) {
 
 actual fun inMemoryAppDatabase(): AppDatabase = AppDatabase.configured(Room.inMemoryDatabaseBuilder<AppDatabase>(PathContext()))
 
-actual fun fileAppDatabase(path: String): AppDatabase {
+fun fileAppDatabase(path: String): AppDatabase {
     File(path).parentFile?.mkdirs()
     return AppDatabase.configured(Room.databaseBuilder<AppDatabase>(PathContext(), path))
 }
 
-actual fun newTempDir(): String = Files.createTempDirectory("app-database-test").toFile().absolutePath
+fun newTempDir(): String = Files.createTempDirectory("app-database-test").toFile().absolutePath
 
-actual fun fileBytes(path: String): ByteArray = File(path).readBytes()
+fun fileBytes(path: String): ByteArray = File(path).readBytes()
 
-actual fun deleteTempDir(dir: String) {
+fun deleteTempDir(dir: String) {
     File(dir).deleteRecursively()
 }
 
-actual fun writeFile(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)
+fun writeFile(path: String, bytes: ByteArray) = File(path).writeBytes(bytes)
+
+fun fixtureBytes(path: String): ByteArray =
+    File(System.getProperty("database.fixture.root") ?: error("database.fixture.root is not set"), path).readBytes()

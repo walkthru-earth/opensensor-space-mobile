@@ -35,6 +35,9 @@ internal actual fun latinDatePickerFormatter(): DatePickerFormatter = object : D
         material.formatDate(dateMillis, locale, forContentDescription)?.let(::latinDigits)
 }
 
+internal actual fun DateRangePickerState.dateText(formatter: DatePickerFormatter, millis: Long?, spoken: Boolean): String? =
+    formatter.formatDate(millis, locale, forContentDescription = spoken)
+
 @Composable
 internal actual fun localDatePattern(): String = NSDateFormatter().apply {
     locale = NSLocale(NSLocale.preferredLanguages.first() as String)

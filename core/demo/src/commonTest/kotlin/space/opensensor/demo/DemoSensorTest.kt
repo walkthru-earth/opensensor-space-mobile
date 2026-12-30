@@ -143,6 +143,15 @@ class DemoSensorTest {
         assertEquals("moving", demo.mobility)
     }
 
+    /** The app confirms a saved area only when the cell and the country both read back. */
+    @Test
+    fun aSavedAreaReadsBackWithItsCountry() = runTest {
+        val session = open(sensor(), backgroundScope)
+        session.setConfig(ConfigPatch.build { location("887576942dfffff", "GH") })
+        val saved = session.getLocationPage()?.location
+        assertEquals("887576942dfffff" to "GH", saved?.cell to saved?.country)
+    }
+
     @Test
     fun theLanVariantRefusesTheToken() = runTest {
         val demo = sensor(simulateLan = true)

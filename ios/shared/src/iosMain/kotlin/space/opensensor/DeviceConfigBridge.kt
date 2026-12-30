@@ -119,6 +119,7 @@ internal class IosDeviceConfigSource(
                 pairingLost = state.failedId.equals(address, ignoreCase = true),
                 connecting = state.reconnectingId.equals(address, ignoreCase = true) ||
                     state.selectedId.equals(address, ignoreCase = true),
+                refused = state.identityRefusal(address, devices.thingFor(address)),
             ),
             info = info,
             transport = if (bleReady) TransportKind.BLE else TransportKind.LAN,
@@ -331,6 +332,10 @@ internal class IosDeviceConfigSource(
         if (state.syncBusy) throw IllegalStateException("a sync holds the link")
         return borrow { it.getUploadStatus() } ?: throw IllegalStateException("link busy")
     }
+
+    /** Page 11 for a card left open. A command that starts meanwhile waits in [lent] for the one read. */
+    override suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? =
+        if (state.syncBusy || working.value || lent.isLocked) null else borrow { it.getUploadStatus() }
 
     /**
      * Borrows one link for a whole upload plan and holds it to the commit or discard, as the board

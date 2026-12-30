@@ -48,7 +48,7 @@ class ExportRotationTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = error("read only")
         override suspend fun exists(key: ArchiveKey): Boolean = true
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(bytes)
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(bytes)
         override suspend fun commit(key: ArchiveKey) = error("read only")
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = listOf(record.key)
     }
@@ -74,7 +74,7 @@ class ExportRotationTest {
     private lateinit var presenter: ExportPresenter
 
     private fun ComponentActivity.showScreen() {
-        setContent { presenter = rememberScreenPresenter(controller) }
+        setContent { presenter = checkNotNull(rememberScreenPresenter(controller)) }
         settle()
     }
 

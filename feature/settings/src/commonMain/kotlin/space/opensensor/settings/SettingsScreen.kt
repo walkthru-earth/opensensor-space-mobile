@@ -3,6 +3,7 @@ package space.opensensor.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,9 +22,7 @@ import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SelectableDates
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
@@ -63,32 +62,37 @@ import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.ScreenPadding
+import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.cardSemantics
 import space.opensensor.designsystem.listSeparator
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenList
+import space.opensensor.permissions.AccessKind
+import space.opensensor.permissions.AccessStatus
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.resources.Res
-import space.opensensor.settings.resources.info_settings_body1
-import space.opensensor.settings.resources.info_settings_body2
 import space.opensensor.settings.resources.level_detailed
 import space.opensensor.settings.resources.level_developer
 import space.opensensor.settings.resources.level_simple
-import space.opensensor.settings.resources.settings_about
 import space.opensensor.settings.resources.settings_about_body
 import space.opensensor.settings.resources.settings_detail_level
 import space.opensensor.settings.resources.settings_fonts
-import space.opensensor.settings.resources.settings_level_detailed
+import space.opensensor.settings.resources.settings_group_about
+import space.opensensor.settings.resources.settings_group_data
+import space.opensensor.settings.resources.settings_group_display
+import space.opensensor.settings.resources.settings_group_permissions
+import space.opensensor.settings.resources.settings_language_system
 import space.opensensor.settings.resources.settings_level_developer
-import space.opensensor.settings.resources.settings_level_simple
 import space.opensensor.settings.resources.settings_notices
 import space.opensensor.settings.resources.settings_privacy_policy
 import space.opensensor.settings.resources.settings_public_sensors
 import space.opensensor.settings.resources.settings_public_sensors_body
 import space.opensensor.settings.resources.settings_storage
 import space.opensensor.settings.resources.settings_storage_body
+import space.opensensor.settings.resources.settings_text_failed
+import space.opensensor.settings.resources.settings_theme
 import space.opensensor.settings.resources.settings_title
 import space.opensensor.settings.resources.settings_units
-import space.opensensor.settings.resources.settings_units_auto
 import space.opensensor.settings.resources.storage_apply
 import space.opensensor.settings.resources.storage_cancel
 import space.opensensor.settings.resources.storage_clear
@@ -102,7 +106,6 @@ import space.opensensor.settings.resources.storage_old_files_all_dates
 import space.opensensor.settings.resources.storage_old_files_confirm_body
 import space.opensensor.settings.resources.storage_old_files_confirm_title
 import space.opensensor.settings.resources.storage_old_files_count
-import space.opensensor.settings.resources.storage_old_files_dates
 import space.opensensor.settings.resources.storage_old_files_failed
 import space.opensensor.settings.resources.storage_old_files_find
 import space.opensensor.settings.resources.storage_old_files_find_named
@@ -129,13 +132,13 @@ import space.opensensor.settings.resources.storage_removed_files_confirm_body
 import space.opensensor.settings.resources.storage_removed_files_confirm_title
 import space.opensensor.settings.resources.storage_sensor_files
 import space.opensensor.settings.resources.storage_temporary
+import space.opensensor.settings.resources.theme_dark
+import space.opensensor.settings.resources.theme_light
+import space.opensensor.settings.resources.theme_system
 import space.opensensor.settings.resources.units_auto
 import space.opensensor.settings.resources.units_imperial
 import space.opensensor.settings.resources.units_metric
-import space.opensensor.strings.resources.info_privacy
-import space.opensensor.strings.resources.setting_not_saved
 import space.opensensor.units.UnitSystem
-import space.opensensor.strings.resources.Res as SharedRes
 
 /** The Settings title, also the tab label on iOS. */
 @Composable
@@ -148,10 +151,13 @@ fun settingsTitle(): String = stringResource(Res.string.settings_title)
  *
  * [appVersion] is the host's version name. [automaticUnits] is what Automatic resolves to on this
  * phone now (METRIC or IMPERIAL). Device UTC is automatic on every connection.
- * [libraryList] returns the library list the host app's build generated, shown under About,
+ * [libraryList] returns the library list the host app's build generated, shown under *About and help*,
  * *Third-party notices* (build-logic LibraryNotices.kt). [privacyPolicy] is where *Privacy policy*
- * under About leads. Both hosts keep the default, the configured value. [infoButton] lets the host reuse its own
- * info affordance.
+ * under *About and help* leads. Both phones keep the default, the configured value. [detailLevels] are the
+ * levels to choose from. A host without the Debug screen leaves out Developer. [infoButton] lets the host
+ * reuse its own info affordance. [language] is how this platform changes the app language, null
+ * hides the row. [permissions] are the states of the Permissions row, empty hides it, and
+ * [onOpenPermissions] opens the phone's settings.
  */
 @Composable
 fun SettingsScreen(
@@ -161,16 +167,36 @@ fun SettingsScreen(
     libraryList: suspend () -> String,
     modifier: Modifier = Modifier,
     privacyPolicy: PrivacyPolicy = PrivacyPolicy.Configured,
+    detailLevels: List<DetailLevel> = DetailLevel.entries,
     infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit = { t, b, m -> InfoButton(InfoContent(t, b), m) },
+    language: LanguageControl? = null,
+    permissions: Map<AccessKind, AccessStatus> = emptyMap(),
+    onOpenPermissions: () -> Unit = {},
+) {
+    SettingsContent(controller, appVersion, automaticUnits, libraryList, modifier, privacyPolicy, detailLevels, infoButton, language, permissions, onOpenPermissions, SUPPORT_EMAIL)
+}
+
+/** [SettingsScreen] with the support address as a value, so a test can show both cases. */
+@Composable
+internal fun SettingsContent(
+    controller: SettingsController,
+    appVersion: String,
+    automaticUnits: UnitSystem,
+    libraryList: suspend () -> String,
+    modifier: Modifier,
+    privacyPolicy: PrivacyPolicy,
+    detailLevels: List<DetailLevel>,
+    infoButton: @Composable (title: String, body: List<String>, modifier: Modifier) -> Unit,
+    language: LanguageControl?,
+    permissions: Map<AccessKind, AccessStatus>,
+    onOpenPermissions: () -> Unit,
+    supportEmail: String,
 ) {
     val stored by controller.prefs.collectAsState()
     val notSaved by controller.notSaved.collectAsState()
     val colors = MaterialTheme.colorScheme
     val title = settingsTitle()
-    val infoBody = listOfNotNull(
-        stringResource(Res.string.info_settings_body1),
-        stringResource(Res.string.info_settings_body2),
-    )
+    val infoBody = settingsCopy.info.map { stringResource(it) }
     Column(modifier.fillMaxSize().background(colors.background)) {
         TopAppBar(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
@@ -187,16 +213,23 @@ fun SettingsScreen(
                 .padding(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(CardGap),
         ) {
+            GroupTitle(stringResource(Res.string.settings_group_display))
+            if (language != null) {
+                BrandCard {
+                    LanguageRow(language)
+                    if (notSaved == SettingChoice.LANGUAGE) NotSaved()
+                    if (language is LanguageControl.SystemPage) Caption(stringResource(Res.string.settings_language_system), top = 0.dp)
+                }
+            }
             BrandCard {
                 Choice(
-                    label = stringResource(Res.string.settings_detail_level),
-                    options = DetailLevel.entries,
-                    selected = prefs.detailLevel,
-                    optionLabel = { stringResource(levelLabel(it)) },
-                    onSelect = controller::setDetailLevel,
+                    label = stringResource(Res.string.settings_theme),
+                    options = ThemeChoice.entries,
+                    selected = prefs.theme,
+                    optionLabel = { stringResource(themeLabel(it)) },
+                    onSelect = controller::setTheme,
                 )
-                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
-                Caption(stringResource(levelCaption(prefs.detailLevel)))
+                if (notSaved == SettingChoice.THEME) NotSaved()
             }
             BrandCard {
                 Choice(
@@ -208,36 +241,49 @@ fun SettingsScreen(
                 )
                 if (notSaved == SettingChoice.UNITS) NotSaved()
                 if (prefs.unitSystem == UnitSystem.AUTO) {
-                    Caption(stringResource(Res.string.settings_units_auto, stringResource(unitLabel(automaticUnits))))
+                    Caption(stringResource(settingsCopy.unitsAuto, stringResource(unitLabel(automaticUnits))))
                 }
             }
+            BrandCard {
+                Choice(
+                    label = stringResource(Res.string.settings_detail_level),
+                    options = detailLevels,
+                    selected = prefs.detailLevel,
+                    optionLabel = { stringResource(levelLabel(it)) },
+                    onSelect = controller::setDetailLevel,
+                )
+                if (notSaved == SettingChoice.DETAIL_LEVEL) NotSaved()
+                Caption(stringResource(levelCaption(prefs.detailLevel)))
+            }
+            GroupTitle(stringResource(Res.string.settings_group_data))
             BrandCard {
                 PublicSensorsRow(prefs.showPublicSensors, controller::setShowPublicSensors)
                 if (notSaved == SettingChoice.PUBLIC_SENSORS) NotSaved()
                 Caption(stringResource(Res.string.settings_public_sensors_body), top = 0.dp)
             }
             if (controller.hasStorage) StorageCard(controller, infoButton)
-            About(appVersion, libraryList, privacyPolicy)
+            if (permissions.isNotEmpty()) {
+                GroupTitle(stringResource(Res.string.settings_group_permissions))
+                BrandCard { PermissionsRow(permissions, onOpenPermissions) }
+            }
+            GroupTitle(stringResource(Res.string.settings_group_about))
+            About(appVersion, libraryList, privacyPolicy, supportEmail)
         }
     }
 }
 
-/** A titled single choice row. Signal blue marks only the selected segment. */
+/** The heading over a group of cards. */
+@Composable
+private fun GroupTitle(text: String) {
+    FitText(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
+}
+
+/** A titled single choice row. */
 @Composable
 private fun <T> Choice(label: String, options: List<T>, selected: T, optionLabel: @Composable (T) -> String, onSelect: (T) -> Unit) {
     Eyebrow(label, heading = true)
     Spacer(Modifier.height(8.dp))
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, option ->
-            SegmentedButton(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                shape = FloatingControl.segmentShape(i, options.size),
-                colors = FloatingControl.segmentedColors(),
-                label = { FitText(optionLabel(option)) },
-            )
-        }
-    }
+    SegmentedChoice(options, selected, onSelect, label = optionLabel)
 }
 
 /** The whole row toggles and reads as one switch with its state, with a touch target of at least [MinTouchTarget]. */
@@ -480,7 +526,7 @@ private fun DateRangePickerState.range(): OldFilesRange? {
 @Composable
 private fun OldFilesChoice.text(): String = when (this) {
     OldFilesChoice.EveryDate -> stringResource(Res.string.storage_old_files_all_dates)
-    is OldFilesChoice.Days -> stringResource(Res.string.storage_old_files_dates, isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
+    is OldFilesChoice.Days -> rangeText(isoDate(range.fromEpochDay), isoDate(range.toEpochDay))
 }
 
 /**
@@ -525,14 +571,19 @@ internal fun OldFilesDates(range: OldFilesRange?, days: LongRange?, onDismiss: (
             TextButton(enabled = chosen != null, onClick = { chosen?.let { onChoose(OldFilesChoice.Days(it)) } }) { FitText(stringResource(Res.string.storage_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
-            TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            // Android's date picker dialog lays the content of one slot on top of each other.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onChoose(OldFilesChoice.EveryDate) }) { FitText(stringResource(Res.string.storage_old_files_all_dates)) }
+                TextButton(onClick = onDismiss) { FitText(stringResource(Res.string.storage_cancel)) }
+            }
         },
     ) {
         if (typing) {
             DateRangeEntry(state, draft, format, formatter, title)
         } else {
-            DateRangePicker(state, dateFormatter = formatter, title = title)
+            DateRangePicker(state, dateFormatter = formatter, title = title, headline = {
+                DateRangeHeadline(state.selectedStartDateMillis, state.selectedEndDateMillis, state, formatter, Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp))
+            })
         }
     }
 }
@@ -574,27 +625,19 @@ private fun StorageRow(label: String, bytes: Long, enabled: Boolean = true, onCl
 }
 
 @Composable
-private fun About(appVersion: String, libraryList: suspend () -> String, privacyPolicy: PrivacyPolicy) {
+private fun About(appVersion: String, libraryList: suspend () -> String, privacyPolicy: PrivacyPolicy, supportEmail: String) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val about = stringResource(Res.string.settings_about)
     Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FitText(
-            about.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = muted,
-            // Read as written, not as capitals a screen reader might spell out.
-            modifier = Modifier.semantics {
-                contentDescription = about
-                heading()
-            },
-        )
+        if (supportEmail.isNotBlank()) HelpRow(supportEmail, appVersion)
         BodyText(stringResource(Res.string.settings_about_body, appVersion), style = MaterialTheme.typography.bodySmall, color = muted)
-        BodyText(stringResource(SharedRes.string.info_privacy), style = MaterialTheme.typography.bodySmall, color = muted)
+        BodyText(stringResource(settingsCopy.privacy), style = MaterialTheme.typography.bodySmall, color = muted)
         BodyText(stringResource(Res.string.settings_fonts), style = MaterialTheme.typography.bodySmall, color = muted)
         val uriHandler = LocalUriHandler.current
         var policy by rememberSaveable { mutableStateOf(false) }
+        var policyFailed by remember { mutableStateOf(false) }
         TextButton(
             onClick = {
+                policyFailed = false
                 when (privacyPolicy) {
                     PrivacyPolicy.Bundled -> policy = true
                     is PrivacyPolicy.Published -> runCatching { uriHandler.openUri(privacyPolicy.url) }.onFailure { policy = true }
@@ -604,18 +647,45 @@ private fun About(appVersion: String, libraryList: suspend () -> String, privacy
         ) {
             FitText(stringResource(Res.string.settings_privacy_policy))
         }
-        if (policy) PrivacyPolicySheet(published = privacyPolicy is PrivacyPolicy.Published, onDismiss = { policy = false })
+        if (policyFailed) Problem(stringResource(Res.string.settings_text_failed))
+        if (policy) {
+            PrivacyPolicySheet(
+                published = privacyPolicy is PrivacyPolicy.Published,
+                onFailed = {
+                    policy = false
+                    policyFailed = true
+                },
+                onDismiss = { policy = false },
+            )
+        }
         var notices by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { notices = true }, modifier = Modifier.heightIn(min = MinTouchTarget)) {
+        var noticesFailed by remember { mutableStateOf(false) }
+        TextButton(
+            onClick = {
+                noticesFailed = false
+                notices = true
+            },
+            modifier = Modifier.heightIn(min = MinTouchTarget),
+        ) {
             FitText(stringResource(Res.string.settings_notices))
         }
-        if (notices) NoticesSheet(libraryList, onDismiss = { notices = false })
+        if (noticesFailed) Problem(stringResource(Res.string.settings_text_failed))
+        if (notices) {
+            NoticesSheet(
+                libraryList,
+                onFailed = {
+                    notices = false
+                    noticesFailed = true
+                },
+                onDismiss = { notices = false },
+            )
+        }
     }
 }
 
 /** Under a control that shows its stored value again after a failed save. */
 @Composable
-private fun NotSaved() = Problem(stringResource(SharedRes.string.setting_not_saved))
+private fun NotSaved() = Problem(stringResource(settingsCopy.notSaved))
 
 /** One line under what failed, read out when it appears. */
 @Composable
@@ -645,9 +715,15 @@ internal fun levelLabel(level: DetailLevel): StringResource = when (level) {
 }
 
 internal fun levelCaption(level: DetailLevel): StringResource = when (level) {
-    DetailLevel.SIMPLE -> Res.string.settings_level_simple
-    DetailLevel.DETAILED -> Res.string.settings_level_detailed
+    DetailLevel.SIMPLE -> settingsCopy.simpleLevel
+    DetailLevel.DETAILED -> settingsCopy.detailedLevel
     DetailLevel.DEVELOPER -> Res.string.settings_level_developer
+}
+
+private fun themeLabel(theme: ThemeChoice): StringResource = when (theme) {
+    ThemeChoice.SYSTEM -> Res.string.theme_system
+    ThemeChoice.LIGHT -> Res.string.theme_light
+    ThemeChoice.DARK -> Res.string.theme_dark
 }
 
 internal fun unitLabel(system: UnitSystem): StringResource = when (system) {

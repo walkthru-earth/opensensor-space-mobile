@@ -2,8 +2,8 @@ package space.opensensor.data.sync
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
-import androidx.room.useWriterConnection
+import androidx.room3.Room
+import androidx.room3.useWriterConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,8 +31,10 @@ import space.opensensor.data.history.HistoryRepository
 import space.opensensor.data.history.MetricCatalog
 import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.GatedDaos
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.demo.DemoSensor
+import space.opensensor.family.air.AirFamily
 import space.opensensor.files.FilesController
 import space.opensensor.history.HistoryController
 import space.opensensor.storage.DatabaseGate
@@ -67,6 +69,7 @@ class SyncOnFullDiskTest {
 
     @Before
     fun setUp() {
+        AirFamily.install()
         Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
         open()
     }

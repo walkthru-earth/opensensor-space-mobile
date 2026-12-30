@@ -1,11 +1,13 @@
 package space.opensensor.files
 
+import androidx.compose.material3.SnackbarDuration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -13,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -31,6 +34,7 @@ import space.opensensor.archive.StagedFile
 import space.opensensor.data.history.DailyManifest
 import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
+import space.opensensor.storage.StorageException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -57,7 +61,7 @@ class FilesControllerTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("exports never write the archive")
         override suspend fun discardPartial(key: ArchiveKey) = error("exports never write the archive")
         override suspend fun exists(key: ArchiveKey): Boolean = key in finals
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
             check(!partial)
             reads++
             onFirstRead?.also { onFirstRead = null }?.invoke()
@@ -711,6 +715,29 @@ class FilesControllerTest {
         assertFalse(f.controller.state.value.exporting)
     }
 
+    /** Each of three tries on a full phone says so, also when the daily files take a while to build first (#390). */
+    @Test
+    fun everyFailedTryToShareDailyFilesSaysSo() = runTest {
+        val f = fixture(daily = { day("s", nameA) }, holdDaily = {
+            delay(5_000)
+            it()
+        })
+        f.space.free = 10
+        val messages = mutableListOf<FilesMessage>()
+        collectMessages(f.controller, messages)
+        advanceUntilIdle()
+        val p = Presenter()
+        repeat(3) {
+            f.controller.shareDaily(p)
+            // Background work, the pause included, does not count for advanceUntilIdle.
+            advanceTimeBy(5_001)
+        }
+        assertEquals(List<FilesMessage>(3) { FilesMessage.NoSpace }, messages)
+        assertTrue(p.shared.isEmpty())
+        assertEquals(SnackbarDuration.Long, FilesMessage.NoSpace.duration, "a failure stays up long enough to be read")
+        assertEquals(SnackbarDuration.Long, FilesMessage.ExportFailed.duration)
+    }
+
     @Test
     fun aFullDiskDuringAStreamingSaveSaysNoSpace() = runTest {
         val f = fixture()
@@ -723,6 +750,19 @@ class FilesControllerTest {
         advanceUntilIdle()
         assertEquals(listOf<FilesMessage>(FilesMessage.NoSpace, FilesMessage.NoSpace), messages)
         assertFalse(f.controller.state.value.exporting)
+    }
+
+    @Test
+    fun onlyAFullStorageSaysNoSpace() = runTest {
+        val f = fixture()
+        val messages = mutableListOf<FilesMessage>()
+        collectMessages(f.controller, messages)
+        advanceUntilIdle()
+        for (full in listOf(true, false)) {
+            f.controller.saveZip(Presenter(streams = true, onWrite = { throw StorageException("cannot write", outOfSpace = full) }))
+            advanceUntilIdle()
+        }
+        assertEquals(listOf(FilesMessage.NoSpace, FilesMessage.ExportFailed), messages)
     }
 
     @Test

@@ -7,9 +7,13 @@ package space.opensensor.devices
  * - A nearby sensor is matched to a known one by id. Nearby rows sort by signal, strongest first.
  * - A known sensor that does not advertise is listed under known, most recently seen first.
  * - A known sensor whose thing is on the Wi-Fi carries a Wi-Fi tag, with or without access.
+ * - A known sensor saved without a name shows the name it announces on the Wi-Fi
+ *   ([DeviceRow.wifiName]), which is never saved. An iPhone that holds only a sensor's Wi-Fi token has no saved name.
  * - A Wi-Fi sensor whose thing matches no known sensor is listed on its own. It cannot be opened
  *   until it is connected over Bluetooth once, because the token comes over Bluetooth only.
  * - The archive glance is keyed by thing.
+ * - Only a link that is open or opening is active. A [LinkPhase.FAILED] one is no link, so its sensor stays with the
+ *   nearby or known ones and its row says that the connection failed. A failed sensor in neither list shows nowhere.
  * - A row whose id is in [setup] (lowercase) asks for setup, from the shared ThingSetupWatch.
  */
 object DeviceListMerge {
@@ -22,7 +26,10 @@ object DeviceListMerge {
         setup: Set<String> = emptySet(),
     ): DeviceList {
         val knownById = known.associateBy { it.id }
+        val failed = active.filter { it.phase == LinkPhase.FAILED }.associate { it.id.lowercase() to it.failure }
         val wifiThings = wifi.mapNotNull { it.thing }.toSet()
+
+        fun wifiName(thing: String?): String? = thing?.let { t -> wifi.firstOrNull { it.thing == t }?.name }
 
         fun wifiTag(k: KnownSensor?): WifiTag? = when {
             k?.thing == null || k.thing !in wifiThings -> null
@@ -32,9 +39,10 @@ object DeviceListMerge {
 
         val nearbyRows = nearby.distinctBy { it.id }.sortedByDescending { it.rssi }.map { n ->
             val k = knownById[n.id]
+            val name = n.name ?: k?.name
             DeviceRow(
                 id = n.id,
-                name = n.name ?: k?.name,
+                name = name,
                 thing = k?.thing,
                 rssi = n.rssi,
                 bonded = n.bonded,
@@ -43,6 +51,9 @@ object DeviceListMerge {
                 lastSeenMs = k?.lastSeenMs,
                 archive = k?.thing?.let(archive::get),
                 needsSetup = n.id.lowercase() in setup,
+                wifiName = if (name == null) wifiName(k?.thing) else null,
+                failed = n.id.lowercase() in failed,
+                failure = failed[n.id.lowercase()],
             )
         }
         val nearbyIds = nearbyRows.map { it.id }.toSet()
@@ -60,12 +71,15 @@ object DeviceListMerge {
                     lastSeenMs = k.lastSeenMs,
                     archive = k.thing?.let(archive::get),
                     needsSetup = k.id.lowercase() in setup,
+                    wifiName = if (k.name == null) wifiName(k.thing) else null,
+                    failed = k.id.lowercase() in failed,
+                    failure = failed[k.id.lowercase()],
                 )
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()
         val wifiOnly = wifi.filter { it.thing == null || it.thing !in knownThings }.distinctBy { it.name }.sortedBy { it.name }
         return DeviceList(
-            active = active.distinctBy { it.id },
+            active = active.filter { it.phase != LinkPhase.FAILED }.distinctBy { it.id },
             nearby = nearbyRows,
             known = knownRows,
             wifiOnly = wifiOnly,

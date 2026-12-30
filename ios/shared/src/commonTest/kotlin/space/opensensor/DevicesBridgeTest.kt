@@ -1,6 +1,9 @@
 package space.opensensor
 
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -14,17 +17,24 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.DeviceContinuityPolicy
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
+import space.opensensor.data.sync.DismissedSetups
+import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
+import space.opensensor.devices.DeviceListMerge
 import space.opensensor.devices.DevicesAction
 import space.opensensor.devices.KnownSensor
 import space.opensensor.devices.LinkPhase
+import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.SetupRequest
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.strings.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,6 +133,43 @@ class DevicesBridgeTest {
         controller.state.first { s -> s.list.nearby.any { it.needsSetup } }
         runCurrent()
         assertEquals(2, opens.size, "the next session opens once it hears the sensor again")
+    }
+
+    @Test fun aDismissedSensorStaysClosedAfterARestartUntilItIsAdded() = runTest {
+        val store = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = transform(data.value).also { data.value = it }
+        }
+
+        /** The app from its start. Returns the sensors whose wizard opened by itself and the setup watch. */
+        suspend fun start(vararg near: String): Pair<List<String>, ThingSetupWatch> {
+            val saved = DismissedSetupStore(store)
+            val state = CompanionState().apply {
+                clock = { 5 }
+                near.forEach { deviceFound(it, "OS", -50, advertFlags = Advertisement.FLAG_SETUP) }
+            }
+            val bridge = DevicesBridge(
+                state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+                dismissedSetups = DismissedSetups(saved.ids, backgroundScope, saved::set),
+            )
+            val controller = bridge.controller(backgroundScope)
+            val opens = mutableListOf<String>()
+            backgroundScope.launch { controller.setupOpens.collect { opens += it.id } }
+            controller.state.first { s -> s.list.nearby.count { it.needsSetup } == near.size }
+            runCurrent()
+            return opens to bridge.setup
+        }
+
+        val (first, watch) = start(b)
+        assertEquals(listOf(b), first)
+        watch.offerClosed(b)
+        runCurrent()
+        assertEquals(emptyList(), start(b).first, "a restart leaves it closed")
+        val (withAnother, later) = start(b, a)
+        assertEquals(listOf(a), withAnother, "another new sensor still opens")
+        later.added(b)
+        runCurrent()
+        assertEquals(listOf(b), start(b).first, "an added sensor left the list")
     }
 
     @Test fun mergeListsRecordsAndCredentialsOncePerPeripheral() {
@@ -464,6 +511,43 @@ class DevicesBridgeTest {
         assertTrue(wifi[1].background)
     }
 
+    /** A lost bond keeps its phase for the row, and the shared list puts it under the sensors in range. */
+    @Test fun aSensorWithALostBondIsListedInRangeAndNotAsConnected() {
+        val links = IosKnown.active(null, false, false, 0, 0, "Kitchen", emptyMap(), failedId = a)
+        val list = DeviceListMerge.merge(listOf(NearbySensor(a, "Kitchen", -60)), emptyList(), emptyList(), links, emptyMap())
+        assertTrue(list.active.isEmpty())
+        assertEquals(listOf(a to true), list.nearby.map { it.id to it.failed })
+    }
+
+    /** Bluetooth refused another board at this address, so the row says that instead of a failed connection. */
+    @Test fun aSensorRefusedOverBluetoothSaysWhyOnItsRow() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        state.connectionStarted(a)
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        val link = bridge.activeNow().single()
+        assertEquals(LinkPhase.FAILED, link.phase)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), link.failure)
+        state.connectionStarted(a)
+        assertNull(bridge.activeNow().single().failure)
+    }
+
+    /** Bluetooth decides over Wi-Fi, also after the next connection to any sensor cleared its refusal. */
+    @Test fun aBluetoothRefusalEndsTheOlderWifiCause() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        assertTrue(bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff").accepted)
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("os-kitchen"), listOf("st-a"))
+        state.lanIdentityRefused("os-kitchen")
+        state.connectionStarted(a)
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), state.identityRefusal(a, "st-a"))
+
+        state.connectionStarted(b)
+        assertNull(state.identityRefusal(a, "st-a"))
+    }
+
     @Test fun onlyPeripheralIdsOpenOverBluetooth() {
         assertTrue(IosKnown.isPeripheral(a))
         assertFalse(IosKnown.isPeripheral("wifi:aq-b"))
@@ -676,6 +760,53 @@ class DevicesBridgeTest {
         bridge.collectFinished(calls.collected.single().first, ok = false)
         assertEquals(1, calls.collected.size, "an open stops a pass on Bluetooth, no further step")
         assertTrue(!bridge.collectAllRunning)
+    }
+
+    @Test fun aReflashGivesTheNameOfTheNewHardwareIdWhileThePhoneHoldsTheOldOne() {
+        val storage = MemoryStorage()
+        val bridge = bridge(storage = storage)
+        bridge.sensorOpened(a, "OS-eeff", "st-a", "aabbccddeeff", "fw-1")
+        assertTrue(bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2").accepted)
+        assertEquals("OS-5566", storage.records.single().name)
+        assertTrue(bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2").accepted)
+        assertEquals("OS-5566", storage.records.single().name, "the old name CoreBluetooth holds does not come back")
+        bridge.sensorOpened(a, "Porch", "st-a", "112233445566", "fw-2")
+        assertEquals("Porch", storage.records.single().name, "a name of another form is the one of the board")
+    }
+
+    @Test fun aWrongSavedNameIsRepairedByTheRightOne() {
+        val storage = MemoryStorage()
+        val bridge = bridge(storage = storage)
+        bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-eeff", storage.records.single().name)
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-5566", storage.records.single().name)
+    }
+
+    @Test fun aPageShowsTheSavedNameBeforeTheOneOfTheScan() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        state.deviceFound(a, null, -50, heldName = "OS-eeff")
+        assertEquals("OS-eeff", bridge.nameFor(a), "nothing is saved yet")
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-5566", bridge.nameFor(a))
+        state.connectionStarted(a)
+        assertEquals("OS-5566", bridge.activeNow().single().name)
+    }
+
+    @Test fun theListShowsAHeardNameThenTheSavedOneThenTheHeldOne() = runTest {
+        val state = CompanionState()
+        // The list waits for the archive index, so this one emits an empty index.
+        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        state.deviceFound(a, null, -40, heldName = "OS-eeff")
+        state.deviceFound(b, null, -50, heldName = "OS-held")
+        val controller = bridge.controller(backgroundScope)
+        Snapshot.sendApplyNotifications()
+        assertEquals(listOf("OS-5566", "OS-held"), controller.state.first { it.list.nearby.size == 2 }.list.nearby.map { it.name })
+        state.deviceFound(a, "OS-new", -40, heldName = "OS-eeff")
+        Snapshot.sendApplyNotifications()
+        assertEquals("OS-new", controller.state.first { s -> s.list.nearby.any { it.name == "OS-new" } }.list.nearby.first().name)
     }
 
     @Test fun collectAllSkipsTheOpenLink() {

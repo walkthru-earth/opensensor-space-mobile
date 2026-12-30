@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import space.opensensor.archive.ArchiveRecord
-import space.opensensor.collection.SyncEndReason
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -21,7 +20,6 @@ import space.opensensor.data.history.TodaySoFar
 import space.opensensor.data.protocol.DeviceInfo
 import space.opensensor.data.protocol.DeviceStatus
 import space.opensensor.data.protocol.LiveSample
-import space.opensensor.data.sync.FileOutcome
 import space.opensensor.today.TodayArchive
 import space.opensensor.today.TodaySnapshot
 import space.opensensor.today.TodaySource
@@ -63,23 +61,18 @@ internal class CompanionTodaySource(
         val info: DeviceInfo?,
         val status: DeviceStatus?,
         val live: LiveSample?,
-        val syncBusy: Boolean,
-        val progress: SyncProgress?,
-        val result: SyncResult?,
+        val sync: RunProgress,
         val statusAt: Long?,
         val liveAt: Long?,
-        val startedAt: Long?,
-        val finishedAt: Long?,
         val reconnecting: Boolean,
         val failed: Boolean,
+        val refused: DeviceMessage?,
         val lanName: String?,
         val lanInfo: DeviceInfo?,
         val lanStatus: DeviceStatus?,
         val lanLive: LiveSample?,
         val lanStatusAt: Long?,
         val lanLiveAt: Long?,
-        val lanSession: LanSessionState?,
-        val lanRun: LanRunState?,
         val heldInBackground: Boolean,
     )
 
@@ -89,35 +82,26 @@ internal class CompanionTodaySource(
     private val stamped: Flow<Stamped> = snapshotFlow {
         val thing = thingFor(address)
         val lanName = state.connectedLanForThing(thing)
-        val lanRun = lanName?.let(state.lanRuns::get)
-            ?: thing?.let { wanted ->
-                state.lanRuns.values.filter { it.thing == wanted }.maxByOrNull { it.startedAtEpochMs ?: Long.MIN_VALUE }
-            }
         Seen(
             selectedId = state.selectedId,
             connected = state.connected,
-            name = state.devices.firstOrNull { it.id == address }?.name ?: nameFor(address),
+            name = nameFor(address) ?: state.devices.firstOrNull { it.id == address }?.shownName(saved = null),
             info = state.info,
             status = state.status,
             live = state.live,
-            syncBusy = state.syncBusy,
-            progress = state.syncProgress,
-            result = state.lastSyncResult,
+            sync = state.runFor(address, thing),
             // The instants come from when each message arrived, so a recomposition never moves them.
             statusAt = state.statusAtEpochMs,
             liveAt = state.liveAtEpochMs,
-            startedAt = state.syncStartedAtEpochMs,
-            finishedAt = state.syncFinishedAtEpochMs,
             reconnecting = state.reconnectingId == address,
             failed = state.failedId == address,
+            refused = state.identityRefusal(address, thing),
             lanName = lanName,
             lanInfo = lanName?.let(state.lanInfo::get),
             lanStatus = lanName?.let(state.lanStatus::get),
             lanLive = lanName?.let(state.lanLive::get),
             lanStatusAt = lanName?.let(state.lanStatusAtEpochMs::get),
             lanLiveAt = lanName?.let(state.lanLiveAtEpochMs::get),
-            lanSession = lanName?.let(state.lanSessions::get),
-            lanRun = lanRun,
             heldInBackground = state.heldInBackground(address, thing),
         )
     }.runningFold<Seen, Stamped?>(null) { previous, seen ->
@@ -129,17 +113,15 @@ internal class CompanionTodaySource(
         val seen = s.seen
         // The one Bluetooth link may belong to another sensor now. This Today then shows its own as closed.
         val mine = seen.selectedId == address
-        val overLan = seen.lanName != null && seen.lanSession?.connected == true && seen.lanInfo != null
+        val overLan = seen.lanName != null && seen.lanInfo != null
         val connected = overLan || (mine && seen.connected)
         val thing = if (overLan) seen.lanInfo.thing else seen.info?.thing?.takeIf { mine } ?: thingFor(address)
         TodaySnapshot(
             address = address,
             name = s.name,
             connection = when {
-                connected -> ConnectionState.Ready(0)
-                mine || seen.reconnecting -> ConnectionState.Connecting
-                seen.failed -> ConnectionState.Failed(PAIRING_REPAIR)
-                else -> ConnectionState.Disconnected
+                !connected && (mine || seen.reconnecting) -> ConnectionState.Connecting
+                else -> SensorLink.state(ready = connected, pairingLost = seen.failed, connecting = false, refused = seen.refused)
             },
             transport = when {
                 overLan -> TransportKind.LAN
@@ -151,11 +133,7 @@ internal class CompanionTodaySource(
             statusAtEpochMs = (if (overLan) seen.lanStatusAt else seen.statusAt?.takeIf { mine })?.takeIf { connected },
             live = if (overLan) seen.lanLive else seen.live?.takeIf { mine },
             liveAtEpochMs = (if (overLan) seen.lanLiveAt else seen.liveAt?.takeIf { mine })?.takeIf { connected },
-            sync = when {
-                overLan || (!mine && seen.lanRun != null) -> lanProgress(seen.lanSession, seen.lanRun)
-                mine || seen.reconnecting -> runProgress(seen)
-                else -> RunProgress()
-            },
+            sync = seen.sync,
             archive = if (thing == null) TodayArchive() else TodayArchive.of(records.filter { it.thing == thing }),
             todaySoFar = today?.takeIf { connected },
             needsPairingRepair = !connected && !mine && seen.failed,
@@ -202,51 +180,4 @@ internal class CompanionTodaySource(
     }
 
     private val lanBusy: Boolean get() = state.connectedLanForThing(thingFor(address))?.let { state.lanSessions[it]?.busy } == true
-
-    private fun lanProgress(session: LanSessionState?, run: LanRunState?): RunProgress = RunProgress(
-        running = run?.running == true,
-        filesDone = session?.filesDone ?: 0,
-        filesTotal = session?.filesTotal ?: 0,
-        bytesDone = session?.bytesDone ?: 0,
-        bytesTotal = session?.bytesTotal ?: 0,
-        bytesPerSecond = session?.bytesPerSecond ?: 0.0,
-        outcomes = fileFailures(run?.result, run?.result?.notSaved ?: 0),
-        startedAtEpochMs = run?.startedAtEpochMs,
-        finishedAtEpochMs = run?.finishedAtEpochMs,
-        endReason = when {
-            run == null || run.running -> null
-            run.result != null -> run.result.endReason
-            // The session closed under the run before it reported a result.
-            run.interrupted -> SyncEndReason.LINK_LOST
-            else -> null
-        },
-    )
-
-    private fun runProgress(seen: Seen): RunProgress {
-        val progress = seen.progress
-        // iOS reports how many files were not saved, not which. The card shows the count only.
-        val notSaved = seen.result?.notSaved ?: 0
-        return RunProgress(
-            running = seen.syncBusy,
-            filesDone = progress?.filesDone ?: 0,
-            filesTotal = progress?.filesTotal ?: 0,
-            bytesDone = progress?.receivedBytes ?: 0,
-            bytesTotal = progress?.bytesTotal ?: 0,
-            bytesPerSecond = progress?.bytesPerSecond ?: 0.0,
-            outcomes = fileFailures(seen.result, notSaved),
-            startedAtEpochMs = seen.startedAt,
-            finishedAtEpochMs = seen.finishedAt.takeIf { !seen.syncBusy && seen.result != null },
-            endReason = seen.result?.endReason?.takeIf { !seen.syncBusy },
-        )
-    }
-
-    private fun fileFailures(result: SyncResult?, count: Int): List<FileOutcome> {
-        val known = result?.failures.orEmpty().map { FileOutcome.Failed(name = it.name, message = it.problem.name) }
-        return known + List((count - known.size).coerceAtLeast(0)) { FileOutcome.Failed(name = "", message = "") }
-    }
-
-    private companion object {
-        /** The technical reason behind a lost bond. Today shows its own repair words for it. */
-        const val PAIRING_REPAIR = "BOND_MISSING"
-    }
 }

@@ -1,6 +1,5 @@
 package space.opensensor.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,18 +44,19 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expression.dsl.const
 import org.maplibre.compose.interaction.ClickResult
-import org.maplibre.compose.layers.FillLayer
-import org.maplibre.compose.layers.LineLayer
-import org.maplibre.compose.sources.GeoJsonData
-import org.maplibre.compose.sources.rememberGeoJsonSource
+import org.maplibre.compose.layer.FillLayer
+import org.maplibre.compose.layer.LineLayer
+import org.maplibre.compose.source.GeoJsonData
+import org.maplibre.compose.source.rememberGeoJsonSource
 import org.maplibre.spatialk.geojson.Position
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.FloatingIconButton
 import space.opensensor.designsystem.FloatingSurface
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.LocalDarkTheme
 import space.opensensor.designsystem.LocalReduceMotion
 import space.opensensor.designsystem.MinTouchSpacing
 import space.opensensor.map.resources.Res
@@ -221,30 +221,47 @@ private fun PickerMap(
     val focusedJson = remember(focusedCell) { CellOutlines.geoJson(h3, listOfNotNull(focusedCell)) }
     val selectedJson = remember(chosenCell) { CellOutlines.geoJson(h3, listOfNotNull(chosenCell), chosenCell) }
     // The same light or dark choice as the basemap style (rememberMapStyle).
-    val focusTint = FloatingControl.focused(isSystemInDarkTheme())
+    val focusTint = FloatingControl.focused(LocalDarkTheme.current)
     val mapState = rememberBaseMapState(
         style = style,
         center = start ?: region?.let { LatLng((it.south + it.north) / 2, (it.west + it.east) / 2) } ?: LatLng(0.0, 0.0),
         zoom = if (start != null) CellPickerGrid.PICK_ZOOM else 3.0,
     ) {
         val focused = rememberGeoJsonSource(GeoJsonData.JsonString(focusedJson))
-        FillLayer(id = "picker-focused-fill", source = focused, color = const(focusTint), opacity = const(0.28f))
-        LineLayer(id = "picker-focused-outline", source = focused, color = const(focusTint), width = const(2.5.dp))
+        FillLayer(id = "picker-focused-fill", source = focused) {
+            color = const(focusTint)
+            opacity = const(0.28f)
+        }
+        LineLayer(id = "picker-focused-outline", source = focused) {
+            color = const(focusTint)
+            width = const(2.5.dp)
+        }
         val grid = rememberGeoJsonSource(GeoJsonData.JsonString(gridJson))
-        // Transparent, so the whole cell takes the tap, not only its outline.
-        FillLayer(
-            id = "picker-cells-hit",
-            source = grid,
-            color = const(Color.Transparent),
-            onClick = { features ->
-                pick(CellPickerGrid.tapped(features.firstOrNull()?.properties))
-                ClickResult.Consume
-            },
-        )
-        LineLayer(id = "picker-cells-outline", source = grid, color = const(ink), opacity = const(0.55f), width = const(1.dp))
+        // Transparent, so the whole cell takes the tap, not only its outline. The cells cover the map, so a
+        // second tap still zooms it.
+        FillLayer(id = "picker-cells-hit", source = grid) {
+            color = const(Color.Transparent)
+            interactions {
+                onClick(secondTapGestures = true) { event ->
+                    pick(CellPickerGrid.tapped(event.hits.firstOrNull()?.feature?.properties))
+                    ClickResult.Consume
+                }
+            }
+        }
+        LineLayer(id = "picker-cells-outline", source = grid) {
+            color = const(ink)
+            opacity = const(0.55f)
+            width = const(1.dp)
+        }
         val chosen = rememberGeoJsonSource(GeoJsonData.JsonString(selectedJson))
-        FillLayer(id = "picker-selected-fill", source = chosen, color = const(FloatingControl.Selected), opacity = const(0.35f))
-        LineLayer(id = "picker-selected-outline", source = chosen, color = const(FloatingControl.Selected), width = const(3.dp))
+        FillLayer(id = "picker-selected-fill", source = chosen) {
+            color = const(FloatingControl.Selected)
+            opacity = const(0.35f)
+        }
+        LineLayer(id = "picker-selected-outline", source = chosen) {
+            color = const(FloatingControl.Selected)
+            width = const(3.dp)
+        }
     }
     val reduce = LocalReduceMotion.current
     val scope = rememberCoroutineScope()

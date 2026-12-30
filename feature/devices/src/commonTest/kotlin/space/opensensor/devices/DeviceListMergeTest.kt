@@ -1,5 +1,7 @@
 package space.opensensor.devices
 
+import space.opensensor.data.DeviceContinuityPolicy
+import space.opensensor.data.DeviceMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -54,6 +56,25 @@ class DeviceListMergeTest {
     }
 
     @Test
+    fun aKnownSensorSavedWithoutANameShowsItsWifiNameAndNeverPassesItOn() {
+        val unnamed = KnownSensor("D", null, "st-d", lastSeenMs = null, hasWifiAccess = true)
+        val wifi = listOf(WifiSensor("OS-1a2b", "st-d"), WifiSensor("OS-3c4d", "st-a"))
+        val away = DeviceListMerge.merge(emptyList(), listOf(a, unnamed, c), wifi, emptyList(), emptyMap())
+        val row = away.known.first { it.id == "D" }
+        assertEquals("OS-1a2b", row.shownName)
+        assertNull(row.name, "a name from the Wi-Fi goes to no action")
+        val kitchen = away.known.first { it.id == "A" }
+        assertEquals("Kitchen", kitchen.shownName, "a saved name wins")
+        assertNull(kitchen.wifiName)
+        assertNull(away.known.first { it.id == "C" }.shownName, "no thing, so no Wi-Fi name is its own")
+        val near = DeviceListMerge.merge(listOf(NearbySensor("D", null, -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
+        assertEquals("OS-1a2b", near.shownName)
+        assertNull(near.name)
+        val heard = DeviceListMerge.merge(listOf(NearbySensor("D", "OS-9f9f", -60)), listOf(unnamed), wifi, emptyList(), emptyMap()).nearby.single()
+        assertEquals("OS-9f9f", heard.shownName, "the Bluetooth name wins")
+    }
+
+    @Test
     fun aKnownSensorOffTheWifiHasNoTag() {
         val list = DeviceListMerge.merge(emptyList(), listOf(a), listOf(WifiSensor("aq-z", "st-z")), emptyList(), emptyMap())
         assertNull(list.known.single().wifi)
@@ -73,6 +94,20 @@ class DeviceListMergeTest {
         val list = DeviceListMerge.merge(emptyList(), listOf(a), emptyList(), listOf(link, link), emptyMap())
         assertEquals(listOf(link), list.active)
         assertEquals(listOf("A"), list.known.map { it.id })
+    }
+
+    /** As after a pairing the owner cancelled. The sensor is in range, or only known, and has no link. */
+    @Test
+    fun aSensorWhoseConnectionFailedIsNotConnected() {
+        val refused = DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED)
+        val failed = listOf(ActiveLink("x", "New", LinkPhase.FAILED), ActiveLink("B", "Balcony", LinkPhase.FAILED, failure = refused))
+        val open = LinkPhase.entries.filter { it != LinkPhase.FAILED }.map { ActiveLink(it.name, null, it) }
+        val list = DeviceListMerge.merge(listOf(NearbySensor("X", "New", -80), NearbySensor("A", null, -50)), listOf(a, b, c), emptyList(), failed + open, emptyMap())
+        assertEquals(open, list.active, "only a sensor with a link, or one that opens, counts as connected")
+        assertEquals(listOf("A" to false, "X" to true), list.nearby.map { it.id to it.failed })
+        assertEquals(listOf("B" to true, "C" to false), list.known.map { it.id to it.failed })
+        assertEquals(listOf(null, null), list.nearby.map { it.failure })
+        assertEquals(listOf(refused, null), list.known.map { it.failure }, "the row says why when that is known")
     }
 
     @Test

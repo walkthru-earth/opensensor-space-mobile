@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import space.opensensor.settings.AppPrefs
 import space.opensensor.settings.DetailLevel
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.ThemeChoice
 import space.opensensor.units.UnitSystem
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,6 +113,30 @@ class SettingsControllerTest {
         controller.setShowPublicSensors(false)
         controller.setUnitSystem(UnitSystem.METRIC)
         assertEquals(AppPrefs(DetailLevel.DETAILED, showPublicSensors = false, unitSystem = UnitSystem.METRIC), controller.prefs.value)
+    }
+
+    @Test
+    fun theThemeReachesTheStore() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val controller = SettingsController(scope, SettingsRepository(MemoryStore()))
+        controller.setTheme(ThemeChoice.DARK)
+        assertEquals(ThemeChoice.DARK, controller.prefs.value?.theme)
+    }
+
+    @Test
+    fun theLanguageReachesTheStoreAndAutomaticClearsIt() = runTest {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val store = MemoryStore()
+        val controller = SettingsController(scope, SettingsRepository(store))
+        controller.setLanguage("ar")
+        assertEquals("ar", controller.prefs.value?.language)
+        store.full = true
+        controller.setLanguage(null)
+        assertEquals("ar", controller.prefs.value?.language)
+        assertEquals(SettingChoice.LANGUAGE, controller.notSaved.value)
+        store.full = false
+        controller.setLanguage(null)
+        assertNull(controller.prefs.value?.language)
     }
 
     @Test

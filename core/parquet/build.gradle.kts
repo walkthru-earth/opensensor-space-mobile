@@ -22,6 +22,10 @@ kotlin {
             // RangeSource is suspending, and CoalescingRangeSource bounds its parallel requests.
             api(libs.kotlinx.coroutines.core)
         }
+        wasmJsMain.dependencies {
+            // A browser has no files, so LocalFile reads the MemoryFiles of the tab.
+            implementation(project(":core:storage"))
+        }
         commonTest.dependencies {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.coroutines.test)
@@ -68,3 +72,4 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     environment("SIMCTL_CHILD_PARQUET_FIXTURES", fixtureDir.asFile.absolutePath)
     inputs.dir(fixtureDir).withPropertyName("parquetFixtures")
 }
+webTestFixtures(fixtureDir)

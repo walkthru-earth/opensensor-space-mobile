@@ -9,7 +9,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.abs
 
 /**
- * Equality under the canonical form of the stac-opensensor v0.1.0 profile, as `differences` in
+ * Equality under the canonical form of the stac-opensensor v0.2.0 profile, as `differences` in
  * `scripts/canonical.mjs` compares two documents. Two documents are equal when they are the same JSON
  * value. Object key order does not matter, array order does. Numbers compare as doubles, so `10` equals
  * `10.0`, and a string never equals a number. Under `geometry`, `bbox` and `extent.spatial` numbers may

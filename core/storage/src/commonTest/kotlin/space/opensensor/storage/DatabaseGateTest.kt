@@ -67,6 +67,71 @@ class DatabaseGateTest {
         assertTrue(logged.none { "/" in it }, "the log names no file, got $logged")
     }
 
+    /** A look that found nothing out must not repeat what an earlier one proved. */
+    @Test
+    fun onlyATryThatEndedProvesDamage() = runTest(dispatcher) {
+        var tab = 1
+        var found: suspend () -> Unit = { throw Damaged() }
+        val gate = DatabaseGate(context = dispatcher, open = { found() }, failureOf = { if (it is Damaged) DatabaseFailure.DAMAGE else DatabaseFailure.BUSY }, era = { tab })
+        assertEquals(DatabaseAnswer(DatabaseProblem.OTHER, isDamaged = true, era = 1), gate.look())
+        found = { throw Busy() }
+        assertEquals(null, gate.look(), "busy")
+        assertTrue(gate.isDamaged, "the state still says what the first try found")
+        found = { delay(60_000) }
+        assertEquals(null, gate.look(), "longer than a caller waits")
+        advanceUntilIdle()
+        assertEquals(DatabaseAnswer(null, isDamaged = false, era = 1), gate.look())
+    }
+
+    /** The page asks as here, a look and then a second. A check that ended in that second was lost, and the next one began at the start. */
+    @Test
+    fun aCheckThatEndsBetweenTwoLooksIsHeard() {
+        val never = ArrayList<Long>()
+        for (takes in listOf(1_000L, 7_900L, 8_000L, 8_100L, 8_500L, 8_900L, 9_000L, 9_500L, 12_000L, 16_900L, 17_500L, 20_000L)) {
+            val dispatcher = StandardTestDispatcher()
+            runTest(dispatcher) {
+                val gate = DatabaseGate(context = dispatcher, open = { delay(takes); throw Damaged() }, failureOf = { DatabaseFailure.DAMAGE })
+                var rounds = 0
+                var answer: DatabaseAnswer? = null
+                while (answer == null && rounds < 200) {
+                    rounds++
+                    answer = gate.look()
+                    if (answer == null) delay(1_000)
+                }
+                if (answer?.isDamaged != true) never += takes
+            }
+        }
+        assertEquals(emptyList(), never, "how long the checks take that nobody hears of")
+    }
+
+    @Test
+    fun aLateAnswerIsGivenOnceAndOnlyForItsFile() = runTest(dispatcher) {
+        var tab = 1
+        var tries = 0
+        val gate = DatabaseGate(context = dispatcher, open = { tries++; delay(8_500); throw Damaged() }, failureOf = { DatabaseFailure.DAMAGE }, era = { tab })
+        val damaged = DatabaseAnswer(DatabaseProblem.OTHER, isDamaged = true, era = 1)
+        assertEquals(null, gate.look())
+        delay(1_000)
+        assertEquals(damaged, gate.look())
+        assertEquals(1, tries)
+
+        assertEquals(null, gate.look(), "a new try, since the answer was given")
+        assertEquals(damaged, gate.look(), "heard while it still ran")
+        assertEquals(null, gate.look(), "so nothing is kept of it")
+        assertEquals(3, tries)
+        delay(1_000)
+        tab = 2
+        assertEquals(null, gate.look(), "that one was about another file")
+        assertEquals(4, tries)
+    }
+
+    @Test
+    fun damageFoundBeforeTheFileChangedHandsIsNoAnswer() = runTest(dispatcher) {
+        var tab = 1
+        val gate = DatabaseGate(context = dispatcher, open = { tab++; throw Damaged() }, failureOf = { DatabaseFailure.DAMAGE }, era = { tab })
+        assertEquals(null, gate.look())
+    }
+
     @Test
     fun aWaiterOpensOnceAndNeverLoops() = runTest(dispatcher) {
         var rows = emptyList<Int>()

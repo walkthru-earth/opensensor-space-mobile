@@ -33,6 +33,22 @@
         <item quantity="many">%1$d نسخة تتبع مستشعرًا آخر</item>
         <item quantity="other">%1$d نسخة تتبع مستشعرًا آخر</item>
     </plurals>
+    <plurals name="history_too_large_days">
+        <item quantity="zero">%1$d يوم فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
+        <item quantity="one">يوم واحد (%1$d) فيه قراءات أكثر مما يمكن معالجته. تبقى ملفاته في الملفات.</item>
+        <item quantity="two">يومان (%1$d) فيهما قراءات أكثر مما يمكن معالجته. تبقى ملفاتهما في الملفات.</item>
+        <item quantity="few">%1$d أيام فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+        <item quantity="many">%1$d يومًا فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+        <item quantity="other">%1$d يوم فيها قراءات أكثر مما يمكن معالجته. تبقى ملفاتها في الملفات.</item>
+    </plurals>
+    <plurals name="history_other_format_files">
+        <item quantity="zero">%1$d ملف بتنسيق لا يقرؤه هذا التطبيق. يبقى في الملفات.</item>
+        <item quantity="one">ملف واحد (%1$d) بتنسيق لا يقرؤه هذا التطبيق. يبقى في الملفات.</item>
+        <item quantity="two">ملفان (%1$d) بتنسيق لا يقرؤه هذا التطبيق. يبقيان في الملفات.</item>
+        <item quantity="few">%1$d ملفات بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
+        <item quantity="many">%1$d ملفًا بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
+        <item quantity="other">%1$d ملف بتنسيق لا يقرؤه هذا التطبيق. تبقى في الملفات.</item>
+    </plurals>
     <plurals name="history_untimed_files">
         <item quantity="zero">%1$d ملف بلا وقت</item>
         <item quantity="one">ملف واحد (%1$d) بلا وقت</item>
@@ -57,6 +73,7 @@
     </plurals>
     <string name="history_low_coverage">أقل من نصف هذه الفترة فيها قراءات.</string>
     <string name="history_no_readings">لا توجد قراءات بوقت في هذه الفترة.</string>
+    <string name="history_averages_only">لا يستطيع هذا التطبيق عرض القراءات المفردة لهذا اليوم. تظهر متوسطاته في الأسبوع والشهر والسنة.</string>
     <string name="history_latest">أحدث القراءات من %1$s.</string>
     <string name="history_tap_day">اضغط على يوم لفتحه.</string>
     <string name="history_week_of">أسبوع %1$s</string>

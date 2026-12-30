@@ -1,11 +1,13 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -27,6 +29,8 @@ import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
 import space.opensensor.data.history.parquet.ParquetLogicalType
+import space.opensensor.data.history.parquet.ParquetType
+import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.data.protocol.ParquetVerify
 import space.opensensor.data.protocol.sha256Hex
 import space.opensensor.data.sync.StorageJanitor
@@ -52,7 +56,7 @@ import kotlin.test.assertFailsWith
 
 /**
  * The one deriver of both phones over an in-memory archive and the platform's real derived files.
- * It runs on the JVM and on the iOS simulator, so a day is checked, signed and built the same way on both.
+ * It runs on every target, so a day is checked, signed and built the same way on each.
  */
 class HistoryDeriverTest {
     init {
@@ -67,11 +71,15 @@ class HistoryDeriverTest {
 
         /** The file whose close fails after its rows were read. */
         var failsOnClose: String? = null
+
+        /** The names of the files opened, in order. */
+        val opened = ArrayList<String>()
         override suspend fun partialLengths(thing: String): Map<String, Long> = emptyMap()
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+            opened += key.name
             val bytes = ByteArrayReader(files[key] ?: throw ArchiveFileMissingException("gone"))
             if (key.name != failsOnClose) return bytes
             return object : ByteReader by bytes {
@@ -113,10 +121,14 @@ class HistoryDeriverTest {
     private class Days : DerivedDays {
         val rows = mutableListOf<DerivedDayRecord>()
         val buckets = mutableListOf<Bucket>()
+
+        /** The day whose tiers cannot be stored, as with a database error. */
+        var failsOnReplace: Long? = null
         override suspend fun things() = rows.map { it.thing }.distinct()
         override suspend fun forThing(thing: String) = rows.filter { it.thing == thing }
         override suspend fun get(thing: String, epochDay: Long) = rows.firstOrNull { it.thing == thing && it.epochDay == epochDay }
         override suspend fun replace(day: DerivedDayRecord, buckets: List<Bucket>) {
+            if (day.epochDay == failsOnReplace) error("the database failed")
             dropBuckets(day.thing, day.epochDay)
             this.buckets += buckets
             upsert(day)
@@ -158,6 +170,7 @@ class HistoryDeriverTest {
         val days = Days()
         val anchors = Anchors()
         val derived = DerivedStore(tmp, atomic, derivedFiles)
+        val lines = ArrayList<String>()
         val repair = ArchiveIndexRepair(store, index, nowEpochMs = { 42L }, templates = templates)
         val orchestrator = HistoryOrchestrator(repair, index)
 
@@ -169,7 +182,7 @@ class HistoryDeriverTest {
         })
         val deriver = HistoryDeriver(
             store, index, days, derived, repair, anchors, quota, orchestrator,
-            templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays,
+            templates = templates, backfill = backfill, io = Dispatchers.Default, batchDays = batchDays, log = { lines += it },
         )
 
         suspend fun put(name: String, resource: String, crc: Long = 1, syncedAt: Long = 1, bytes: ByteArray = fixtureBytes("parquet/$resource")): ArchiveRecord {
@@ -209,6 +222,15 @@ class HistoryDeriverTest {
 
     private fun signatureOf(version: Int, lines: List<String>): String =
         ParquetVerify.sha256Hex(("derive-v$version\n" + lines.sorted().joinToString("") { "$it\n" }).encodeToByteArray())
+
+    /** A run that stops while a file opens must not leave a record that says the file is unreadable. */
+    @Test
+    fun aCancelledReadIsNoIndexError() = runTest {
+        val record = ArchiveRecord("t", "a.parquet", 1, 1, "s", 1, "d")
+        val repair = Rig().repair
+        assertFailsWith<CancellationException> { repair.indexed(record, { throw CancellationException("stopped") }) }
+        assertEquals("I/O: gone", repair.indexed(record, { error("gone") }).indexError)
+    }
 
     @Test
     fun tiersAndDailyCacheOfThePreviousDeriveVersionRebuildWithoutASourceChange() = runTest {
@@ -1148,6 +1170,239 @@ class HistoryDeriverTest {
         }
     }
 
+    /** A file of [rows] rows on [epochDay] with [columns] float columns behind its time. */
+    private fun plainFile(epochDay: Long, rows: Int, columns: Int, lastSecond: Long = (rows - 1L) % 3_600L, firstSequence: Long = 1L, text: Int = 0): ByteArray {
+        val sink = MemorySink()
+        val header = listOf(ParquetWriter.Column(ParquetIndexer.SEQ, ParquetType.INT64), ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS))
+        val note = if (text > 0) listOf(ParquetWriter.Column("note", ParquetType.BYTE_ARRAY, utf8 = true)) else emptyList()
+        val writer = ParquetWriter(sink, header + List(columns) { ParquetWriter.Column("c$it", ParquetType.FLOAT) } + note, keyValueMetadata = coreS3Footer(thing = thing))
+        // Many rows share a second, so all of them stay in one hour.
+        val seconds = LongArray(rows) { if (it == rows - 1) lastSecond else it % 3_600L }
+        val one = ColumnValues.Float32(FloatArray(rows), null)
+        writer.begin()
+        writer.rowGroup(
+            listOf(ColumnValues.Int64(LongArray(rows) { firstSequence + it }, null), ColumnValues.Int64(LongArray(rows) { (epochDay * DAY_S + seconds[it]) * 1_000_000L }, null)) + List(columns) { one } +
+                note.map { ColumnValues.Binary(IntArray(rows + 1) { it * text }, ByteArray(rows * text) { 'a'.code.toByte() }, null) },
+        )
+        writer.finish()
+        return sink.toByteArray()
+    }
+
+    /** The time of the tiers is spent once, and the day is refused before its hour is built. */
+    private suspend fun Rig.assertRefusedOnce() {
+        assertEquals(1, deriver.deriveStale().daysRebuilt)
+        assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+        assertFalse(isDayFile(SEP_08))
+        assertEquals(0, deriver.deriveStale().daysRebuilt)
+    }
+
+    /** Under the limits of rows and of columns, and 495 MB as one table. */
+    @Test
+    fun manyRowsInOneFileAndManyColumnsInAnotherAreRefused() = runTest {
+        withRig(Rig()) {
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 100_000, columns = 0))
+            put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 990, lastSecond = 1, firstSequence = 200_000))
+            assertRefusedOnce()
+        }
+    }
+
+    /** Two reads, the second one without the damaged file. Asking whether the rest is too large would take two more. */
+    @Test
+    fun aSmallDayWithAnUnreadableSourceIsNotReadOnceMore() = runTest {
+        withRig(Rig()) {
+            val good = put("good.parquet", board, bytes = plainFile(SEP_08, rows = 50, columns = 5))
+            store.failsOnClose = put("bad.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1, lastSecond = 9, firstSequence = 300_000)).name
+            deriver.deriveStale()
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertEquals(50, days.get(thing, SEP_08)!!.rows)
+            assertEquals(2, store.opened.count { it == good.name })
+        }
+    }
+
+    @Test
+    fun theLargestRealDaysAreClearlySmall() {
+        assertTrue(DayLimits.clearlySmall(rows = 8_640, columns = 88, files = 97))
+        assertFalse(DayLimits.clearlySmall(rows = 86_400, columns = 88, files = 97))
+        assertFalse(DayLimits.clearlySmall(rows = 1, columns = 1_001, files = 1))
+        assertFalse(DayLimits.clearlySmall(rows = Long.MAX_VALUE / 100, columns = 1, files = 1))
+    }
+
+    /** The day is named as too large although a source fails, and only that source is read again. */
+    @Test
+    fun aRefusedDayWithAnUnreadableSourceIsMarkedAndComesBackWithIt() = runTest {
+        withRig(Rig()) {
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 100_000, columns = 0))
+            val wide = put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 990, lastSecond = 1, firstSequence = 200_000))
+            val bad = put("bad.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1, lastSecond = 9, firstSequence = 300_000))
+            store.failsOnClose = bad.name
+            assertRefusedOnce()
+            assertEquals(100_001, days.get(thing, SEP_08)!!.rows)
+            store.opened.clear()
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals(setOf(bad.name), store.opened.toSet())
+
+            store.failsOnClose = null
+            assertRefusedOnce()
+            assertEquals("its rows are in the averages now", 100_006, days.get(thing, SEP_08)!!.rows)
+            store.opened.clear()
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertTrue(store.opened.isEmpty())
+
+            // A day under the limits with an unreadable source is still retried as before.
+            index.remove(wide.key)
+            store.failsOnClose = bad.name
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            store.failsOnClose = null
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(isDayFile(SEP_08))
+        }
+    }
+
+    /** Each file is a few KB and holds 2 MB of text, so only the decoded size tells. */
+    @Test
+    fun manySmallFilesOfTextInOneSlotAreRefused() = runTest {
+        withRig(Rig()) {
+            repeat(99) { n ->
+                val bytes = plainFile(SEP_08, rows = 1_000, columns = 0, firstSequence = 1L + n * 1_000L, text = 2_000)
+                assertTrue("${bytes.size}", bytes.size < 40_000)
+                put("text-$n.parquet", board, bytes = bytes)
+            }
+            assertRefusedOnce()
+        }
+    }
+
+    /** Each hour is small, but its longest text stays for the footer of the day. */
+    @Test
+    fun oneLongTextInEachHourIsRefused() = runTest {
+        withRig(Rig()) {
+            repeat(24) { n -> put("long-$n.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 0, lastSecond = n * 3_600L, firstSequence = 1L + n, text = 1_000_000)) }
+            assertRefusedOnce()
+        }
+    }
+
+    /** Two small files, one with many rows and one with many columns, give more than the limit in one hour. */
+    @Test
+    fun aDayTooLargeToGatherKeepsItsTiersAndIsNotTriedAgain() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            put("rows.parquet", board, bytes = plainFile(SEP_08, rows = 50_000, columns = 0))
+            put("wide.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = 1_990, lastSecond = 1))
+
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            val refused = days.get(thing, SEP_08)!!
+            assertTrue(refused.isTooLarge)
+            assertNull(refused.dailyFile)
+            assertFalse(isDayFile(SEP_08))
+            assertTrue(days.buckets.any { it.startEpochS >= SEP_08 * DAY_S && it.startEpochS < (SEP_08 + 1) * DAY_S })
+            assertTrue("the other day is built", isDayFile(SEP_17))
+
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertEquals("the export does not try it again either", refused, days.get(thing, SEP_08))
+
+            index.remove(ArchiveKey(thing, "wide.parquet"))
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertTrue(isDayFile(SEP_08))
+        }
+    }
+
+    @Test
+    fun aDayWithTooManyRowsOpensNoFileAndLosesItsOldTiers() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            put("a.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+            assertEquals(2, deriver.deriveStale().daysRebuilt)
+            assertTrue(isDayFile(SEP_08))
+
+            // A read of it would fail, and a day with a source that failed is not marked as too large.
+            val more = put("b.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+            index.put(more.copy(rows = DayLimits.MAX_ROWS))
+            store.failsOnClose = more.name
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+            assertFalse(isDayFile(SEP_08))
+            assertTrue(days.buckets.none { it.startEpochS < SEP_17 * DAY_S })
+            assertTrue(isDayFile(SEP_17))
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    @Test
+    fun countsThatOverflowDoNotHideATooLargeDay() = runTest {
+        withRig(Rig()) {
+            for (name in listOf("a.parquet", "b.parquet")) index.put(put(name, board, bytes = plainFile(SEP_08, rows = 5, columns = 1)).copy(rows = Long.MAX_VALUE))
+            assertEquals(1, deriver.deriveStale().daysRebuilt)
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+        }
+    }
+
+    /** The limits came without a new derive version, so only a day above them is looked at again. */
+    @Test
+    fun aDayBuiltBeforeTheRowLimitIsRefusedWithoutReadingAFile() = runTest {
+        for (export in listOf(false, true)) {
+            withRig(Rig()) {
+                put("thing=$thing/day=2026-09-17/raw.parquet", board)
+                val large = put("a.parquet", board, bytes = plainFile(SEP_08, rows = 5, columns = 1))
+                assertEquals(2, deriver.deriveStale().daysRebuilt)
+                val other = days.get(thing, SEP_17)
+                // The count is not part of the signature, so the record stays that of a built day.
+                index.put(large.copy(rows = DayLimits.MAX_ROWS + 1))
+                store.failsOnClose = large.name
+                if (export) deriver.ensureDailyFiles() else assertEquals(1, deriver.deriveStale().daysRebuilt)
+                assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+                assertFalse(isDayFile(SEP_08))
+                assertTrue(days.buckets.none { it.startEpochS < SEP_17 * DAY_S })
+                assertEquals("the other day stays as it was", other, days.get(thing, SEP_17))
+                assertEquals(0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun aDayBuiltBeforeAnotherLimitIsRefusedOnceItsFileIsGone() = runTest {
+        withRig(Rig()) {
+            put("thing=$thing/day=2026-09-17/raw.parquet", board)
+            put("a.parquet", board, bytes = plainFile(SEP_08, rows = 1, columns = DayLimits.MAX_COLUMNS + 1, lastSecond = 1))
+            deriver.deriveStale()
+            val refused = days.get(thing, SEP_08)!!
+            if (!refused.isTooLarge) error("the test needs a day over a limit")
+            // As an app without the limits left it, and the files of both days evicted since.
+            assertTrue(derived.files.delete(derived.dayFile(thing, SEP_17)))
+            val sources = index.observeThing(thing).first().filter { it.name == "a.parquet" }
+            days.upsert(refused.copy(sourceSignature = deriver.signature(sources), dailyFile = "derived/v1/$thing/day=2026-09-08.parquet"))
+            // A database error on that day is logged, and the export goes on with the next one.
+            days.failsOnReplace = SEP_08
+            assertEquals(1, deriver.ensureDailyFiles())
+            assertTrue(isDayFile(SEP_17))
+            assertFalse(days.get(thing, SEP_08)!!.isTooLarge)
+            assertTrue(lines.any { it.startsWith("daily file retry needed") })
+
+            days.failsOnReplace = null
+            assertEquals(0, deriver.ensureDailyFiles())
+            assertTrue(days.get(thing, SEP_08)!!.isTooLarge)
+        }
+    }
+
+    /** A sync takes any verified file, so one with a wrong time must not stand for each day of centuries. */
+    @Test
+    fun aFileOfCenturiesBuildsOnlyItsTwoEnds() = runTest {
+        withRig(Rig()) {
+            val centuries = 85_000L
+            put("long.parquet", board, bytes = plainFile(SEP_08, rows = 2, columns = 1, lastSecond = centuries * DAY_S))
+            val result = deriver.deriveStale()
+            assertEquals(2, result.daysChecked)
+            assertEquals(listOf(SEP_08, SEP_08 + centuries), days.rows.map { it.epochDay }.sorted())
+            assertEquals(listOf(1, 1), days.rows.map { it.rows })
+            assertEquals(0, deriver.deriveStale().daysRebuilt)
+            deriver.ensureDailyFiles()
+            assertEquals(listOf("a file spans 85001 days, only its first and last day are in History"), lines.filter { "spans" in it })
+        }
+    }
+
     private companion object {
         const val DAY_S = 86_400L
         const val LIGHT = "light_ch0_raw"
@@ -1159,4 +1414,200 @@ class HistoryDeriverTest {
         /** Midnight UTC of 2026-09-09 plus a submillisecond fraction. */
         const val MIDNIGHT_NS = 1_788_912_000_123_456_000L
     }
+
+    /** The recording at [first], under a footer of [version]. */
+    private fun ofVersion(version: String, first: ByteArray = fixtureBytes("parquet/$board")): ByteArray = withCoreS3Dict(first, edit = {
+        it.replace("\"version\":\"0.2.0\"", "\"version\":\"$version\"").replace("\"id\":\"thing-a\"", "\"id\":\"$thing\"")
+    })
+
+    @Test
+    fun aRecordingOfAnotherFooterVersionStaysOutOfHistoryAndInTheArchive() = runTest {
+        for (version in listOf("0.1.0", "0.3.0")) {
+            withRig(Rig()) {
+                val old = put("old.parquet", board, bytes = ofVersion(version))
+                assertTrue(version, old.isOtherFormat)
+                assertFalse(old.isIndexed || old.awaitsIndex || old.needsIndex)
+
+                deriver.deriveStale()
+                assertTrue(version, days.rows.isEmpty())
+                assertTrue(version, days.buckets.isEmpty())
+                // The file and its record are still there, and nothing opens it again.
+                assertEquals(setOf(old.key), store.files.keys)
+                assertEquals(listOf(old), index.rows.value)
+                store.opened.clear()
+                assertEquals(0, repair.backfill())
+                deriver.deriveStale()
+                assertEquals(0, deriver.ensureDailyFiles())
+                assertEquals(listOf(old), index.rows.value)
+            }
+        }
+    }
+
+    @Test
+    fun anOldRecordingNeverStopsTheOthersOfItsSensor() = runTest {
+        withRig(Rig()) {
+            put("old.parquet", board, bytes = ofVersion("0.1.0"))
+            val current = put("current.parquet", board, bytes = ofVersion("0.2.0"))
+            assertTrue(current.isIndexed)
+            deriver.deriveStale()
+            val day = days.rows.single()
+            assertEquals(105, day.rows)
+            assertEquals(105, days.dayPm25Rows())
+            assertEquals(2, store.files.size)
+        }
+    }
+
+    /** An older app indexed the recording and built its day. The step to this version reopens the record ([ArchiveRecord.awaitsIndex]). */
+    @Test
+    fun whatAnOlderAppDerivedFromAnOldRecordingStays() = runTest {
+        withRig(Rig()) {
+            val bytes = ofVersion("0.2.0")
+            val before = put("old.parquet", board, bytes = bytes)
+            deriver.deriveStale()
+            val day = days.rows.single()
+            val buckets = days.buckets.toList()
+            assertTrue(buckets.isNotEmpty())
+
+            store.files[before.key] = ofVersion("0.1.0")
+            index.put(before.copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            val after = index.rows.value.single()
+            assertTrue(after.isOtherFormat)
+            assertEquals(before.firstUtcNs, after.firstUtcNs)
+            assertNull(after.templateSha256)
+
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(listOf(day), days.rows)
+            assertEquals(buckets, days.buckets)
+            assertTrue(isDayFile(day.epochDay))
+        }
+    }
+
+    /** The app before could not read the footer of a new recording, so its record names no template. The same step brings the readings. */
+    @Test
+    fun aRecordingTheOlderAppCouldNotReadGetsItsReadings() = runTest {
+        withRig(Rig(templates = FileTemplates.BUNDLED)) {
+            val record = put("new.parquet", board, bytes = ofVersion("0.2.0"))
+            index.put(record.copy(dictionarySha256 = null, templateSha256 = null))
+            deriver.deriveStale()
+            // What the older app left, a day signed without a template and without a value.
+            days.buckets.clear()
+            deriver.deriveStale()
+            assertNull(days.dayPm25Rows())
+
+            index.put(index.rows.value.single().copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            deriver.deriveStale()
+            assertEquals(105, days.dayPm25Rows())
+        }
+    }
+
+    /** A record that failed for another reason takes the answer, so it is not tried at every pass. */
+    @Test
+    fun aFailedRecordThatIsOfAnotherFormatSaysSo() = runTest {
+        withRig(Rig()) {
+            val old = put("old.parquet", board, bytes = ofVersion("0.1.0"))
+            index.put(old.copy(indexError = ArchiveRecord.FILE_MISSING))
+            repair.backfillAll()
+            assertTrue(index.rows.value.single().isOtherFormat)
+        }
+    }
+
+    /** The averages are all that is left of such a recording, so they stay when its file is lost too. */
+    @Test
+    fun theDayOfAnOldRecordingStaysWhenItsFileIsLost() = runTest {
+        withRig(Rig()) {
+            val before = put(data0930, board, bytes = ofVersion("0.2.0"))
+            deriver.deriveStale()
+            val averages = days.buckets.toList()
+            assertTrue(averages.isNotEmpty())
+            store.files[before.key] = ofVersion("0.1.0")
+            index.put(before.copy(indexedAtEpochMs = null))
+            repair.backfillAll()
+            assertTrue(index.rows.value.single().isOtherFormat)
+
+            store.files.clear()
+            assertEquals(1, sweep().dropped)
+            assertTrue(index.rows.value.isEmpty())
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+            assertEquals(setOf(data0930), days.rows.single().waitsFor)
+        }
+    }
+
+    /** The app can never read what came back, so the day goes on like one whose recording the sensor lost. */
+    @Test
+    fun aDayDoesNotWaitForARecordingThatCameBackInAnOldFormat() = runTest {
+        for (pass in listOf("pass", "export")) {
+            withRig(Rig()) {
+                val averages = lostOne()
+                assertTrue(put(data0930, board, 4, syncedAt = Long.MAX_VALUE, bytes = ofVersion("0.1.0")).isOtherFormat)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+                assertEquals(pass, 0, deriver.ensureDailyFiles())
+                assertEquals("$pass, nothing newer can be read, so the last copy stays", averages, days.buckets)
+
+                put("thing=$thing/year=2026/month=09/day=17/data_1100.parquet", board, 3, syncedAt = Long.MAX_VALUE)
+                // The sensor still names the old recording.
+                deriver.releaseUnlisted(thing, names())
+                assertEquals(pass, 1, if (pass == "pass") deriver.deriveStale().daysRebuilt else deriver.ensureDailyFiles())
+                assertEquals(pass, 2, days.rows.single().sourceFiles)
+                assertEquals(pass, 0, deriver.deriveStale().daysRebuilt)
+            }
+        }
+    }
+
+    @Test
+    fun theOnlyRecordingOfADayBackInAnOldFormatLeavesItsAverages() = runTest {
+        withRig(Rig()) {
+            put(data0930, board)
+            deriver.deriveStale()
+            val averages = days.buckets.toList()
+            store.files.clear()
+            assertEquals(1, sweep().dropped)
+            put(data0930, board, 4, syncedAt = Long.MAX_VALUE, bytes = ofVersion("0.1.0"))
+            deriver.deriveStale()
+            deriver.ensureDailyFiles()
+            assertEquals(averages, days.buckets)
+        }
+    }
+
+    /** An update reopens every record, and the start sweep, which marks the days of a lost file, can fail before the index pass. */
+    @Test
+    fun aLostFileTheSweepDidNotSeeKeepsItsDay() = runTest {
+        for (pass in listOf("pass", "export")) {
+            for (alone in listOf(true, false)) {
+                withRig(Rig()) {
+                    val case = "$pass, alone $alone"
+                    val gone = put(data0930, board, 1)
+                    if (!alone) put("thing=$thing/year=2026/month=09/day=17/data_1000.parquet", board, 2)
+                    assertEquals(case, 1, deriver.deriveStale().daysRebuilt)
+                    val averages = days.buckets.toList()
+                    val bytes = store.files.remove(gone.key)!!
+                    index.rows.value.forEach { index.put(it.copy(indexedAtEpochMs = null)) }
+                    repair.backfillAll()
+                    assertTrue(case, index.get(gone.key)!!.isFileMissing)
+
+                    suspend fun assertKept() {
+                        if (pass == "pass") deriver.deriveStale() else deriver.ensureDailyFiles()
+                        assertEquals(case, averages, days.buckets)
+                        assertEquals(case, if (alone) 1 else 2, days.rows.single().sourceFiles)
+                    }
+                    assertKept()
+                    // The next start sweeps, and the day waits for the file.
+                    assertEquals(case, 1, sweep().dropped)
+                    assertKept()
+                    assertEquals(case, setOf(data0930), days.rows.single().waitsFor)
+
+                    store.files[gone.key] = bytes
+                    index.put(gone)
+                    assertEquals(case, 1, deriver.deriveStale().daysRebuilt)
+                    assertEquals(case, deriver.signature(index.rows.value), days.rows.single().sourceSignature)
+                }
+            }
+        }
+    }
+
+    private val data0930 = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
 }

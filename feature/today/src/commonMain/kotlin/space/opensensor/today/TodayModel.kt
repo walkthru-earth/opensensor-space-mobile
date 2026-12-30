@@ -75,9 +75,11 @@ data class TodaySnapshot(
     val todaySoFar: TodaySoFar? = null,
     /** A background worker or Collect all holds this device. The page waits, it never offers Reconnect. */
     val heldInBackground: Boolean = false,
+    /** This phone reads the sensor's file list, as it does after a connect. It holds the link, so a sync waits. */
+    val listing: Boolean = false,
 ) {
     /** The status every thing page reads, see [ThingStatus]. */
-    val thing: ThingStatus get() = ThingStatus(connection, reconnecting != null, sync.running, heldInBackground)
+    val thing: ThingStatus get() = ThingStatus(connection, reconnecting != null, sync.running, heldInBackground, listing)
 }
 
 /**
@@ -214,13 +216,16 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
 /**
  * Plain-language sync state, derived only from what the platform reports. A run that ended early
  * is [STOPPED] (the user, another action or the OS ended it) or [FAILED], never caught up.
+ * [LISTING] is the file list read after a connect, or by a running sync until its total is known.
  */
-enum class SyncMood { RUNNING, CAUGHT_UP, SOME_FAILED, STOPPED, FAILED, READY, EMPTY }
+enum class SyncMood { RUNNING, LISTING, CAUGHT_UP, SOME_FAILED, STOPPED, FAILED, READY, EMPTY }
 
-fun syncMood(sync: SyncProgress, archive: TodayArchive): SyncMood {
+fun syncMood(sync: SyncProgress, archive: TodayArchive, listing: Boolean = false): SyncMood {
     val reason = sync.endReason
     return when {
+        sync.listing -> SyncMood.LISTING
         sync.running -> SyncMood.RUNNING
+        listing -> SyncMood.LISTING
         reason == SyncEndReason.STOPPED || reason == SyncEndReason.INTERRUPTED -> SyncMood.STOPPED
         reason != null && reason != SyncEndReason.COMPLETED -> SyncMood.FAILED
         sync.finishedAtEpochMs != null && sync.failures.isNotEmpty() -> SyncMood.SOME_FAILED

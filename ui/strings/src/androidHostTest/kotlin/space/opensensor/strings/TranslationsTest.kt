@@ -16,8 +16,8 @@ import kotlin.test.assertTrue
  * languages.
  */
 class TranslationsTest {
-    /** The languages the apps ship besides English. Adding one here makes every check below cover it. `pluralSample` in AgoText.kt must fit its plural forms too. */
-    private val languages = listOf("ar")
+    /** The languages the apps ship besides English, from [Languages], so every check below covers a new one. `pluralSample` in AgoText.kt must fit its plural forms too. */
+    private val languages = Languages.shipped.map { it.tag } - "en"
 
     /** CLDR plural categories a language uses. Android and Compose resources choose among these. */
     private val pluralForms = mapOf("ar" to listOf("zero", "one", "two", "few", "many", "other"))
@@ -30,6 +30,15 @@ class TranslationsTest {
     private fun defaults(): List<File> = Catalogues.all().filter { it.parentFile?.name == "values" }
 
     private fun translation(default: File, language: String) = File(default.parentFile?.parentFile, "values-$language/strings.xml")
+
+    @Test
+    fun theLanguageListIsTheCataloguesThereAre() {
+        val folders = defaults().flatMap { file -> file.parentFile?.parentFile?.listFiles().orEmpty().toList() }
+            .filter { File(it, "strings.xml").isFile }
+            .mapNotNull { Regex("""values-([a-z]{2,3})""").matchEntire(it.name)?.groupValues?.get(1) }
+            .toSet()
+        assertEquals(folders + "en", Languages.shipped.map { it.tag }.toSet())
+    }
 
     @Test
     fun everyCatalogueHasEveryLanguage() {
@@ -89,6 +98,10 @@ class TranslationsTest {
         val manifest = File(Catalogues.root, "app/src/main/AndroidManifest.xml").readText()
         assertTrue("android:localeConfig=\"@xml/locales_config\"" in manifest)
         assertTrue("android:supportsRtl=\"true\"" in manifest)
+        // The words of AndroidX in other languages would make Android pick a language the app lacks.
+        val build = File(Catalogues.root, "app/build.gradle.kts").readText()
+        val kept = Regex("""localeFilters \+= listOf\(([^)]*)\)""").find(build)?.groupValues?.get(1).orEmpty()
+        assertEquals(listed, Regex(""""([^"]+)"""").findAll(kept).map { it.groupValues[1] }.toSet())
     }
 
     @Test

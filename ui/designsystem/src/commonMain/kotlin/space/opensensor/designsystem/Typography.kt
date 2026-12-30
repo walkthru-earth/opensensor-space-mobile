@@ -2,6 +2,7 @@ package space.opensensor.designsystem
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -13,6 +14,8 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -30,8 +33,26 @@ const val TABULAR = "tnum"
 /** The one fixed width face, for file names, endpoints, frames and logs. Screens reach it through [mono]. */
 val MonoFamily: FontFamily = FontFamily.Monospace
 
-/** [this] style set in [MonoFamily]. */
-fun TextStyle.mono(): TextStyle = copy(fontFamily = MonoFamily)
+/** [this] style set in [MonoFamily], for a text that is a code as a whole ([codeDirection]). */
+@Composable
+fun TextStyle.mono(): TextStyle = copy(fontFamily = MonoFamily).codeDirection()
+
+/**
+ * [this] style for an address, a hash, a path, a file name or other code that runs left to right in every language.
+ * In a line read from right to left `12:AB:34` draws as `AB:34:12`. The text stays at the side where the page starts
+ * and gets no marks, so a copy of it is plain. For a code inside a sentence use [drawnValue], for a block of several
+ * lines or a line that scrolls sideways use [LeftToRight].
+ */
+@Composable
+fun TextStyle.codeDirection(): TextStyle =
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right) else this
+
+/**
+ * [content] laid out from left to right in every language, for a block of code or a line that scrolls sideways. It
+ * opens at the start of its lines and keeps their indents, where a line set at the right would open at its end.
+ */
+@Composable
+fun LeftToRight(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 /**
  * Shared line and scale limits so system font scaling up to 200 percent wraps instead of clipping
@@ -97,7 +118,7 @@ internal val CairoWeights = listOf(400, 500, 600, 700, 800)
  * One bundled variable TTF per face, pinned to each weight through the `wght` axis. Compose
  * resources pass [FontVariation.Settings] to Android's `Typeface` builder and to Skia's
  * `Typeface.makeClone` on iOS, and the font cache key includes the weight and the settings, so
- * every weight is its own instance on both platforms.
+ * every weight is its own instance on every platform.
  */
 @Composable
 private fun variableFamily(resource: FontResource, weights: List<Int>): FontFamily = FontFamily(
@@ -172,9 +193,13 @@ fun preferredLanguage(): String = appLocale().language
  * 700 with slightly negative tracking). Body text stays at Material sizes for a phone. Display
  * styles carry numbers and use [numbers], capping their rendered `dp` size through [density] at
  * [TypographyLimits.MaxDisplayFontScale] times their 1.0x size ([clampedDisplaySizeSp]).
+ *
+ * With [arabicScript] no style is tightened. Arabic letters join, and Android measures a joined word with
+ * negative tracking narrower than it draws it, so a title with room to spare lost its last letter.
  */
-fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = Density(1f, 1f)): Typography {
+fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = Density(1f, 1f), arabicScript: Boolean = false): Typography {
     val base = Typography()
+    fun tight(tracking: Double) = if (arabicScript) 0.sp else tracking.sp
     fun TextStyle.brand(weight: FontWeight) = copy(fontFamily = text, fontWeight = weight)
     fun number(weight: FontWeight, size: Int, lineHeight: Int, tracking: Double): TextStyle {
         val clampedFontSize = clampedDisplaySizeSp(size.toFloat(), density)
@@ -184,7 +209,7 @@ fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = De
             fontWeight = weight,
             fontSize = clampedFontSize,
             lineHeight = (lineHeight * scaleRatio).sp,
-            letterSpacing = (tracking * scaleRatio).sp,
+            letterSpacing = tight(tracking * scaleRatio),
             fontFeatureSettings = TABULAR,
             lineHeightStyle = TrimmedNumbers,
         )
@@ -198,8 +223,8 @@ fun brandTypography(text: FontFamily, numbers: FontFamily, density: Density = De
         displayLarge = number(FontWeight.ExtraBold, DisplaySizes.LARGE, 88, -2.0),
         displayMedium = number(FontWeight.Bold, DisplaySizes.MEDIUM, 54, -1.0),
         displaySmall = number(FontWeight.SemiBold, DisplaySizes.SMALL, 38, -0.5),
-        headlineLarge = base.headlineLarge.brand(FontWeight.Bold).copy(letterSpacing = (-0.5).sp),
-        headlineMedium = base.headlineMedium.brand(FontWeight.Bold).copy(letterSpacing = (-0.4).sp),
+        headlineLarge = base.headlineLarge.brand(FontWeight.Bold).copy(letterSpacing = tight(-0.5)),
+        headlineMedium = base.headlineMedium.brand(FontWeight.Bold).copy(letterSpacing = tight(-0.4)),
         headlineSmall = base.headlineSmall.brand(FontWeight.Bold),
         titleLarge = base.titleLarge.brand(FontWeight.Bold),
         titleMedium = base.titleMedium.brand(FontWeight.Bold),
@@ -242,6 +267,6 @@ fun rememberBrandTypography(
     val quicksand = quicksandFontFamily()
     val cairo = cairoFontFamily()
     return remember(arabicScript, quicksand, cairo, density) {
-        brandTypography(text = if (arabicScript) cairo else quicksand, numbers = cairo, density = density)
+        brandTypography(text = if (arabicScript) cairo else quicksand, numbers = cairo, density = density, arabicScript = arabicScript)
     }
 }

@@ -55,6 +55,11 @@ class SyncNotifications @Inject constructor(
     private val manager: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
     private val peacockIcons = PeacockNotificationIcons(context, applicationScope, ioDispatcher)
 
+    /** Renames the channels this app already made, after the language changed. */
+    fun refreshChannels() {
+        if (manager.getNotificationChannel(CHANNEL_PROGRESS) != null) ensureChannels()
+    }
+
     fun ensureChannels() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_PROGRESS, context.getString(R.string.notif_channel_progress), NotificationManager.IMPORTANCE_LOW).apply {

@@ -13,6 +13,7 @@ Host scripts and two Gradle modules. None of them ships in an app. See
 | `check_apk_abis.py` | Fails when an APK or AAB ships native code for an ABI the app does not support. `verify.yml` and `release.yml` run it |
 | `check_page_size.py` | Fails when a 64-bit native library of an APK or AAB cannot load with 16 KB memory pages, or an AAB has no `BundleConfig.pb`. `verify.yml` runs it with `--self-test` and on the debug APK, `release.yml` on the release APK and AAB |
 | `check_required_features.py` | Fails when an APK requires a device feature outside its list, declared or implied, since Play hides the app from devices without it. Reads `aapt2 dump badging`. `verify.yml` runs it with `--self-test` and on the debug APK, `release.yml` on the release APK |
+| `check_manifest_constructors.py` | Fails when a class that the manifest of an APK names, a component or a library registrar in `<meta-data>`, is missing or lost its constructor without arguments to R8. Reads `aapt2` and `dexdump`. `verify.yml` runs its `--self-test`, `release.yml` runs it on the release APK |
 | `check_no_demo.py` | Fails when a release APK or AAB, its R8 mapping or an iOS Release `.app` carries the debug demo sensor of `:core:demo`. `release.yml` runs it on the release APK and AAB. `verify.yml` runs it with `--expect-present` on the debug APK and the Debug simulator app. `ios-device-release.yml` runs it on the device Release app |
 | `check_no_cells_feed.py` | Fails when a built APK, AAB or iOS `.app` bundles a cells file of the public feed. `verify.yml` runs it on the debug APK and the Debug simulator app, `ios-device-release.yml` on the device Release app, `release.yml` on the release APK and AAB |
 | `check_live_key_drift.py` | Fails when the firmware has a LIVE dictionary digest the app fixtures do not know. `live-key-drift.yml` runs it |
@@ -29,7 +30,14 @@ Host scripts and two Gradle modules. None of them ships in an app. See
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
 | `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 1.36 MB, with DuckDB spatial |
 | `ci/requirements.txt` | The pinned `pre-commit` that the hooks job of `verify.yml` installs |
-| `pins/` | `:tools:pins`, tests that the version pins outside the version catalog agree (ktlint, pre-commit, the firmware commit, the vendored H3) and that the privacy policy names the hosts the code calls |
+| `web_site.py` | Lays the production files of `:web` out for a static server, each build in a folder of its own, and keeps the build before with `--previous` ([web.md](../docs/web.md)). `:web:webSite` runs it |
+| `web_publish.py` | The decisions of `web-publish.yml`. Refuses a commit that is not ready, fetches the build that is online and checks the live address ([web.md](../docs/web.md), Publish) |
+| `check_web_bundle.py` | Fails when that site holds the demo sensor, public readings, a source map or a file its list does not name, misses or changed one, or holds a path of the computer that built it. `--publish` also asks for a version, and refuses such a path in the name of a private function too. Runs the two checks above and prints the sizes. `:web:checkWebBundle` in `verifyWeb` runs it |
+| `web_smoke.mjs` | Opens that site in headless Chrome without internet and fails when a screen has no words or a missing file is not said, or when the file worker of the archive loses or half writes a file. `:web:smokeWebSite` in `verifyWeb` runs it with the Node of the build |
+| `ble-web-test/` | A bench page that shows if Chrome can pair with a board and read one file (#469). It only reads, and it is no part of the site. `:web:testBleBench` in `verifyWeb` tests it against a fake board. Its README has the steps for a real one |
+| `web-test/` | The Karma settings, which also serve the Compose resources, the fixture reader and the HTTP range server that every module's browser tests share (`WebConventions.kt` in `build-logic`) |
+| `ui-test/` | The helpers of the rendered Compose tests that run on the iOS simulator and in the browser (`ComposeWebConventionPlugin` in `build-logic`) |
+| `pins/` | `:tools:pins`, tests that the version pins outside the version catalog agree (ktlint, pre-commit, the firmware commit, the vendored H3 and `h3-js`) and that the privacy policy names the hosts the code calls |
 | `history-benchmark/` | `:tools:history-benchmark`, a kotlinx-benchmark of the History derive on a synthetic day. Its README has the commands, and its results do not qualify phone latency |
 
 ## Rules

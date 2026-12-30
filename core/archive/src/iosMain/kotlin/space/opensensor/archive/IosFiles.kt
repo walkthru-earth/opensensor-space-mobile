@@ -38,6 +38,7 @@ import platform.posix.errno
 import platform.posix.lstat
 import platform.posix.memcpy
 import platform.posix.stat
+import space.opensensor.storage.createProtectedDirectory
 
 /**
  * Foundation file helpers shared by [IosArchiveStore] and [LegacyReceiptImport]. Every type check
@@ -100,7 +101,7 @@ internal object IosFiles {
 
     fun mkdirs(dir: String) {
         if (kind(dir) == Kind.DIRECTORY) return
-        check(fm.createDirectoryAtPath(dir, true, protection, null)) { "cannot create archive directory" }
+        createProtectedDirectory(dir, "cannot create archive directory")
     }
 
     /** Creates [root] with the protection class and excludes it, and so everything below, from backups. */

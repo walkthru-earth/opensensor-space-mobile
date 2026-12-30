@@ -35,7 +35,7 @@ import space.opensensor.strings.resources.tab_my_devices
 
 /**
  * The app root on Android and iOS. One bottom bar (Discover, My devices, Settings) around one
- * Navigation 3 [NavDisplay]. Discover is always the start tab, and nothing is asked at launch.
+ * Navigation 3 [NavDisplay]. Nothing is asked at launch.
  *
  * Each tab keeps its own back stack, decorated separately so a device left open in My devices keeps
  * its saved state and ViewModels while another tab shows. A key leaves its stack only on a real pop,
@@ -50,19 +50,20 @@ import space.opensensor.strings.resources.tab_my_devices
  * it opens.
  *
  * [entries] supplies each platform's screens until they move to common. [bottomBar] defaults to
- * [ShellBottomBar].
+ * [ShellBottomBar]. The phones start on Discover. A web link may name another [startTab].
  */
 @Composable
 fun AppShell(
     database: DatabaseGate,
     entries: EntryProviderScope<NavKey>.(TabNavigator) -> Unit,
     modifier: Modifier = Modifier,
+    startTab: TopTab = TopTab.DISCOVER,
     bottomBar: @Composable (TabNavigator) -> Unit = { ShellBottomBar(it) },
 ) {
     val discover = rememberNavBackStack(AppNavConfig, TopTab.DISCOVER.root)
     val devices = rememberNavBackStack(AppNavConfig, TopTab.MY_DEVICES.root)
     val settings = rememberNavBackStack(AppNavConfig, TopTab.SETTINGS.root)
-    var tab by rememberSaveable { mutableStateOf(TopTab.DISCOVER) }
+    var tab by rememberSaveable { mutableStateOf(startTab) }
     val nav = remember(discover, devices, settings) {
         TabNavigator(
             stacks = mapOf(TopTab.DISCOVER to discover, TopTab.MY_DEVICES to devices, TopTab.SETTINGS to settings),
@@ -126,13 +127,16 @@ fun AppShell(
     }
 }
 
-/** The shared bottom bar ([BrandBottomBar]) with the three tabs, the same on both apps. */
+/**
+ * The shared bottom bar ([BrandBottomBar]) with the three tabs, the same on both phone apps. The web app connects no
+ * sensor, so its middle tab is [middle], over the same stack.
+ */
 @Composable
-fun ShellBottomBar(nav: TabNavigator, modifier: Modifier = Modifier) {
+fun ShellBottomBar(nav: TabNavigator, modifier: Modifier = Modifier, middle: BottomBarTab<TopTab>? = null) {
     BrandBottomBar(
         tabs = listOf(
             BottomBarTab(TopTab.DISCOVER, stringResource(Res.string.tab_discover), AppIcons.Outlined.Map),
-            BottomBarTab(TopTab.MY_DEVICES, stringResource(Res.string.tab_my_devices), AppIcons.Outlined.Sensors),
+            middle ?: BottomBarTab(TopTab.MY_DEVICES, stringResource(Res.string.tab_my_devices), AppIcons.Outlined.Sensors),
             BottomBarTab(TopTab.SETTINGS, stringResource(Res.string.nav_settings), AppIcons.Outlined.Settings),
         ),
         selected = nav.tab,

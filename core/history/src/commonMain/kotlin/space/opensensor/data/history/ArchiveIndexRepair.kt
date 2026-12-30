@@ -24,8 +24,8 @@ import kotlin.time.Clock
  *
  * [indexed] describes one file. [backfill] walks records that were never indexed (or whose last try
  * failed) in small batches, idempotently, safe to interrupt anywhere. [clearEstimates] takes the
- * estimated span an older app gave a file without UTC. A file the reader refuses gets
- * `indexError` and stays out of History. It remains in the archive untouched, the raw copy is the
+ * estimated span an older app gave a file without UTC. A file the reader refuses, or whose footer has
+ * another version ([ArchiveRecord.OTHER_FORMAT]), gets `indexError` and stays out of History. It remains in the archive untouched, the raw copy is the
  * source of truth and the index only describes it. Each row update runs under the thing gate of the
  * [writers], so a row the old file cleanup removed is never written back.
  */
@@ -58,7 +58,7 @@ class ArchiveIndexRepair(
      * that indexes to [onTemplateDigest], and its [TemplateLink] to [onTemplateLink] when no template
      * resolves that desc. Never throws, except to cancel.
      */
-    suspend fun indexed(record: ArchiveRecord, reader: () -> ByteReader, nowEpochMs: Long = this.nowEpochMs()): ArchiveRecord {
+    suspend fun indexed(record: ArchiveRecord, reader: suspend () -> ByteReader, nowEpochMs: Long = this.nowEpochMs()): ArchiveRecord {
         var footer: OpenSensorFooter? = null
         val indexed = indexRecord(record, reader, nowEpochMs) { footer = it }
         footer?.let(::unresolvedLink)?.let { link ->
@@ -86,7 +86,7 @@ class ArchiveIndexRepair(
     private fun unresolvedLink(footer: OpenSensorFooter): TemplateLink? =
         TemplateLink.of(footer)?.takeIf { templates.template(footer.dictionarySha256, footer.templateSha256) == null }
 
-    private fun indexRecord(record: ArchiveRecord, reader: () -> ByteReader, nowEpochMs: Long, seen: (OpenSensorFooter) -> Unit): ArchiveRecord = try {
+    private suspend fun indexRecord(record: ArchiveRecord, reader: suspend () -> ByteReader, nowEpochMs: Long, seen: (OpenSensorFooter) -> Unit): ArchiveRecord = try {
         val producer = producerThing(record.name)
         if (producer != null && producer != record.thing) {
             record.copy(
@@ -98,31 +98,38 @@ class ArchiveIndexRepair(
                 val footer = file.metadata.footer
                 val owner = FooterOrigin.of(file.metadata.keyValueMetadata).thingId
                 require(owner == null || owner == record.thing) { "file metadata belongs to another thing" }
+                if (OpenSensorFooter.isOtherFormat(file.metadata.keyValueMetadata)) return@use null
                 ParquetIndexer.index(file, templates).also { footer?.let(seen) }
             }
-            record.copy(
-                indexedAtEpochMs = nowEpochMs,
-                indexError = null,
-                rows = index.rows,
-                rowGroups = index.rowGroups,
-                bootId = index.bootId,
-                purpose = index.purpose,
-                utcRows = index.utcRows,
-                firstUtcNs = index.firstUtcNs,
-                lastUtcNs = index.lastUtcNs,
-                firstMonoUs = index.firstMonoUs,
-                lastMonoUs = index.lastMonoUs,
-                firstSeq = index.firstSeq,
-                lastSeq = index.lastSeq,
-                dictionarySha256 = index.dictionarySha256,
-                templateSha256 = index.templateSha256,
-            )
+            // The columns could be read, but not what they mean. The span of an older index stays, for [ThingDays.held].
+            index?.let { indexColumns(record, it, nowEpochMs) }
+                ?: record.copy(indexedAtEpochMs = nowEpochMs, indexError = ArchiveRecord.OTHER_FORMAT, dictionarySha256 = null, templateSha256 = null)
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: ParquetFormatException) {
         record.copy(indexedAtEpochMs = nowEpochMs, indexError = e.message ?: "unreadable Parquet")
     } catch (e: Exception) {
         record.copy(indexedAtEpochMs = nowEpochMs, indexError = "I/O: ${e.message}")
     }
+
+    private fun indexColumns(record: ArchiveRecord, index: ParquetIndex, nowEpochMs: Long): ArchiveRecord = record.copy(
+        indexedAtEpochMs = nowEpochMs,
+        indexError = null,
+        rows = index.rows,
+        rowGroups = index.rowGroups,
+        bootId = index.bootId,
+        purpose = index.purpose,
+        utcRows = index.utcRows,
+        firstUtcNs = index.firstUtcNs,
+        lastUtcNs = index.lastUtcNs,
+        firstMonoUs = index.firstMonoUs,
+        lastMonoUs = index.lastMonoUs,
+        firstSeq = index.firstSeq,
+        lastSeq = index.lastSeq,
+        dictionarySha256 = index.dictionarySha256,
+        templateSha256 = index.templateSha256,
+    )
 
     /**
      * Indexes up to [limit] records that need it and returns how many were updated (0 means nothing
@@ -137,10 +144,11 @@ class ArchiveIndexRepair(
                 val updated = if (store.exists(record.key)) {
                     indexed(record, { store.reader(record.key) })
                 } else {
-                    record.copy(indexedAtEpochMs = nowEpochMs(), indexError = "file missing from archive")
+                    record.copy(indexedAtEpochMs = nowEpochMs(), indexError = ArchiveRecord.FILE_MISSING)
                 }
                 // A failed retry of an already failed record changes nothing. Skip the write so the loop ends.
-                if (record.indexError != null && updated.indexError != null) continue
+                // One of another format is written, so it is not listed again.
+                if (record.indexError != null && updated.indexError != null && (record.isOtherFormat || !updated.isOtherFormat)) continue
                 // Only the index columns are repair's. The engine may have changed the rest meanwhile.
                 writers.withThing(record.thing) { index.update(record.key) { latest -> withIndexColumns(latest, updated) } }
                 done++

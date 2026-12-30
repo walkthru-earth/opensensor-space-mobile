@@ -8,8 +8,10 @@ import org.gradle.api.tasks.testing.Test
 // Android `strings.xml` in the repository, and PresentationLiteralsTest keeps English literals out
 // of the shared presentation code (iOS, permissions, features). Both join `verify` through the convention plugin.
 // opensensor.kmp.compose-feature sets the Android and iOS targets, Compose and the resources package.
+// opensensor.kmp.compose-web adds the browser.
 plugins {
     id("opensensor.kmp.compose-feature")
+    id("opensensor.kmp.compose-web")
 }
 
 // Other modules read this catalogue, so its Res class is public (the convention keeps it internal).

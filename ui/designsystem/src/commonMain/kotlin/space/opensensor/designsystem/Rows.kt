@@ -79,7 +79,10 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Int = 10) {
     )
 }
 
-/** Two-column key/value line for compact stat rows, read as one element ("Battery, 80 %"). */
+/**
+ * Two-column key/value line for compact stat rows, read as one element ("Battery, 80 %"). [value] is drawn as given,
+ * since it may be a name. A caller with a number that can be below zero gives it through [drawnNumbers].
+ */
 @Composable
 fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
     BoxWithConstraints(modifier.fillMaxWidth().cardSemantics(mergeDescendants = true)) {
@@ -100,7 +103,7 @@ fun StatLine(label: String, value: String, modifier: Modifier = Modifier, valueC
                 value,
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor,
-                modifier = Modifier.widthIn(max = maxValueWidth),
+                modifier = Modifier.widthIn(max = maxValueWidth).readsPlain(value),
                 textAlign = TextAlign.End,
                 maxLines = TypographyLimits.StatValueMaxLines,
             )
@@ -131,18 +134,20 @@ fun SwitchRow(
     }
 }
 
-/** A labelled number with its unit, for the secondary measurements on a metric card, read as one element. */
+/** A labelled number with its unit, both as plain text, for the secondary measurements on a metric card, read as one element. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BigValue(label: String, value: String, unit: String, modifier: Modifier = Modifier) {
+    val number = drawnNumbers(value)
+    val drawn = drawnUnit(unit)
     Column(modifier.cardSemantics(mergeDescendants = true)) {
         Eyebrow(label, uppercase = false)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            FitText(value, style = MaterialTheme.typography.displaySmall, modifier = Modifier.alignByBaseline(), maxLines = 1)
-            FitText(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline(), maxLines = 1)
+            FitText(number, style = MaterialTheme.typography.displaySmall, modifier = Modifier.alignByBaseline().readsPlain(number), maxLines = 1)
+            FitText(drawn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline().readsPlain(drawn), maxLines = 1)
         }
     }
 }
@@ -196,7 +201,8 @@ fun rememberNowMillis(periodMs: Long = 1000): Long {
  * A leaf text that re-renders with the current time at 1 Hz visually, while quantising its
  * accessibility [contentDescription] to 10 second steps so TalkBack and VoiceOver are not
  * interrupted every second. [spokenText] is what a screen reader gets when it differs from the
- * shown text, such as a unit without its word joiner.
+ * shown text, such as a unit without its word joiner. A [sentence] is [BodyText], which keeps the
+ * user's full size and wraps as long as it needs. Anything else is a label of at most [maxLines] lines.
  */
 @Composable
 fun TickingText(
@@ -205,11 +211,16 @@ fun TickingText(
     style: TextStyle = MaterialTheme.typography.labelSmall,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = TypographyLimits.TickingMaxLines,
+    sentence: Boolean = false,
     spokenText: (nowMs: Long) -> String = text,
 ) {
     val now = rememberNowMillis()
     val anchor = remember { now }
     val spoken = spokenText(quantiseSpokenMillis(now, anchor))
+    if (sentence) {
+        BodyText(text(now), modifier = modifier.semantics { contentDescription = spoken }, style = style, color = color)
+        return
+    }
     // FitText reruns its size search on every tick because the text changes. That is a few layouts
     // a second on one short leaf, and the size only moves when the digits change width.
     FitText(

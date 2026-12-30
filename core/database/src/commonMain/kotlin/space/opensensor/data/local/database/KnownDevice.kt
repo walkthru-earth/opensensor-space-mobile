@@ -1,16 +1,16 @@
 package space.opensensor.data.local.database
 
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.Upsert
-import androidx.room.migration.Migration
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.Upsert
+import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.background.BackgroundSyncDevice
 
@@ -102,6 +102,18 @@ interface KnownDeviceDao {
     )
     suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long)
 
+    /**
+     * [recordConnection] for a hardware id that was pinned again after a reflash. The caller picked [name] from
+     * [savedName], the one it read before, so a name that a scan saved since then stays. It is one statement, so
+     * that is also true for a scan just before it.
+     */
+    @Query(
+        "UPDATE known_device SET name = CASE WHEN name IS :savedName THEN COALESCE(:name, name) ELSE name END, " +
+            "thing = :thing, deviceId = :deviceId, " +
+            "firmware = :firmware, lastSeenEpochMs = :epochMs, lastConnectedEpochMs = :epochMs WHERE address = :address",
+    )
+    suspend fun recordRepinnedConnection(address: String, savedName: String?, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long)
+
     @Query("SELECT * FROM known_device WHERE thing = :thing LIMIT 1")
     suspend fun findByThing(thing: String): KnownDevice?
 
@@ -151,8 +163,8 @@ interface KnownDeviceDao {
  * fixed here, as a migration always runs on version 7 data.
  */
 object Migration7To8 : Migration(7, 8) {
-    override fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("PRAGMA secure_delete = ON")
-        connection.execSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.executeSQL("PRAGMA secure_delete = ON")
+        connection.executeSQL("UPDATE `known_device` SET `lanToken` = NULL, `lanPort` = NULL WHERE `lanToken` IS NOT NULL AND substr(`lanToken`, 1, 5) != 'enc1:'")
     }
 }

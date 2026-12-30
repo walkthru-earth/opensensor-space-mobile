@@ -1,7 +1,8 @@
 # The gate from AGENTS.md, enforced: `./gradlew verify` = :app lintDebug + assembleDebug +
 # testDebugUnitTest + every shared module's host tests (each convention plugin adds its module),
 # plus the same pre-commit hooks a developer runs. On Linux `verify` skips iOS. The iOS job runs
-# `verifyIos` (every shared module's simulator tests) and an unsigned simulator build. The device
+# `verifyIos` (every shared module's simulator tests) and an unsigned simulator build. The web job runs
+# `verifyWeb` (the shared modules' tests in headless Chrome), which `verify` leaves out. The device
 # Release build (ios-device-release.yml) and the Swift simulator run (ios-swift-tests.yml) are nightly.
 # Real BLE, mDNS, permissions and background behavior still need dated phone evidence.
 # The gradle job also checks out opensensor-space-firmware at the pinned commit, so the bundled
@@ -17,9 +18,9 @@ name: verify
 on:
   push:
     branches: [main]
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   pull_request:
-    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "**/composeResources/**"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/privacy-policy.md", "docs/privacy-policy-web.md", "**/composeResources/**"]
   workflow_dispatch:
 
 permissions:
@@ -71,6 +72,7 @@ jobs:
         run: |
           python3 -I tools/check_page_size.py --self-test
           python3 -I tools/check_required_features.py --self-test
+          python3 -I tools/check_manifest_constructors.py --self-test
       - name: Save pre-commit environments
         if: github.ref == 'refs/heads/main' && steps.pre-commit-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -95,7 +97,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: walkthru-earth/opensensor-space-firmware
-          ref: 48fec039cc4aa974d4891eb7e9d7f367a0349150
+          ref: cf2bf827ed13a5b05cedb412fd417abd8e64a991
           path: opensensor-space-firmware
           persist-credentials: false
           sparse-checkout: |
@@ -114,6 +116,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # The action's own dependency entry has two versions that take turns, since it drops what a run did not
+      # use. The idle one can be evicted while the next run still asks for it, and then 1 GB comes from Maven
+      # Central, which answered 429. Every run restores this entry, so it never becomes the oldest.
+      - name: Restore dependency files
+        id: dependency-files
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: dependency-files-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-
+          restore-keys: dependency-files-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}-
       - id: konan-key
         uses: ./.github/actions/konan-cache-key
       # Pull requests restore the Kotlin/Native toolchain and never save it.
@@ -127,6 +139,19 @@ jobs:
       - run: ./gradlew --no-daemon verify
         env:
           OPENSENSOR_FIRMWARE_DIR: ${{ github.workspace }}/opensensor-space-firmware
+      # The key ends with the hash of the file names, so main saves again only when a file was added.
+      - name: List dependency files
+        if: github.ref == 'refs/heads/main'
+        id: dependency-list
+        run: echo "hash=$(cd ~/.gradle/caches/modules-2/files-2.1 && find . -type f | LC_ALL=C sort | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Save dependency files
+        if: >-
+          github.ref == 'refs/heads/main' && steps.dependency-files.outputs.cache-matched-key
+          != format('{0}{1}', steps.dependency-files.outputs.cache-primary-key, steps.dependency-list.outputs.hash)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: ${{ steps.dependency-files.outputs.cache-primary-key }}${{ steps.dependency-list.outputs.hash }}
       # Only main saves, once per key. The compilers of older Kotlin versions go first, so an entry
       # restored through the prefix does not carry them into the new one.
       - name: Drop older Kotlin Native compilers
@@ -167,6 +192,39 @@ jobs:
           path: |
             app/build/reports/lint-results-debug.html
             **/build/reports/tests/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The shared modules' tests in headless Chrome, which the runner image installs. The npm lockfile is
+  # committed, and a stale one fails the build.
+  web:
+    name: ./gradlew verifyWeb
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The build JDK is pinned once, in gradle/gradle-daemon-jvm.properties, which Gradle enforces.
+      - id: jdk
+        uses: ./.github/actions/build-jdk-version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.jdk.outputs.version }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # With a version, so the web app is built and checked as one to publish.
+      - run: ./gradlew --no-daemon verifyWeb
+        env:
+          OPENSENSOR_VERSION_NAME: 0.0.0-ci
+      - name: Upload browser test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-${{ github.sha }}
+          path: "**/build/reports/tests/"
           retention-days: 14
           if-no-files-found: ignore
 

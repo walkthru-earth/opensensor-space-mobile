@@ -6,13 +6,13 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The bytes of [path] under `src/commonTest/fixtures/stac-opensensor`, the files copied byte for byte
- * from stac-opensensor v0.1.0. The JVM and the iOS simulator both read them from the host file system.
+ * from stac-opensensor v0.2.0. The JVM and the iOS simulator read them from the host file system, the browser from Karma.
  */
 expect fun stacFile(path: String): ByteArray
 
 /**
  * The fixture template the stac-opensensor footer [footer] names, `templates/<board>/<dictionary>.json`.
- * The v0.1.0 examples were built from these bytes, which can be older than the bundled template of the
+ * The v0.2.0 examples were built from these bytes, which can be older than the bundled template of the
  * same board.
  */
 fun stacTemplatePath(footer: JsonObject): String {

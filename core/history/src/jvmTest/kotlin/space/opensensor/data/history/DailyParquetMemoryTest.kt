@@ -1,7 +1,10 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import space.opensensor.archive.ArchiveRecord
@@ -9,17 +12,21 @@ import space.opensensor.data.history.parquet.ByteArrayReader
 import space.opensensor.data.history.parquet.ByteReader
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
+import space.opensensor.data.history.parquet.ParquetLogicalType
 import space.opensensor.data.history.parquet.ParquetSink
+import space.opensensor.data.history.parquet.ParquetType
 import space.opensensor.data.history.parquet.ParquetWriter
 import space.opensensor.family.air.AirFamily
 import space.opensensor.model.RowCheck
 import space.opensensor.model.RowValues
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * #98. Peak heap of one thing-day build, the streaming [DailyParquetBuilder] against the builder
  * that held every decoded column of the day ([PreStreamingDailyParquetBuilder]). The heap is probed
  * after a full GC at every source open and every sink write, so the peak is what the build keeps
  * reachable, not what it allocates on the way. A JVM measurement, the 2 GB phone is still to measure.
+ * The full GCs take 10 to 40 s a test on a Mac and longer on a CI runner, hence the longer timeout.
  */
 class DailyParquetMemoryTest {
     init {
@@ -113,7 +120,7 @@ class DailyParquetMemoryTest {
      * build runs untouched and only its time counts. [checks] applies to the streaming builder only, the
      * old one predates them.
      */
-    private fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
+    private suspend fun measure(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, streaming: Boolean, probed: Boolean, checks: RowChecks = RowChecks.NONE): Measured {
         val probe = Probe()
         val ran = if (!probed || checks === RowChecks.NONE) checks else probedChecks(checks, probe)
         var writes = 0
@@ -149,7 +156,7 @@ class DailyParquetMemoryTest {
         fun toByteArray() = inner.toByteArray()
     }
 
-    private fun report(label: String, rowsPerFile: Int): Pair<Measured, Measured> {
+    private suspend fun report(label: String, rowsPerFile: Int): Pair<Measured, Measured> {
         val epochDay = 20_000L
         val files = day(epochDay, rowsPerFile)
         // Warm both up, so class loading and JIT do not land in the timing.
@@ -170,7 +177,7 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aSourceThatFillsManyHoursIsOpenedTwiceNotOncePerHour() {
+    fun aSourceThatFillsManyHoursIsOpenedTwiceNotOncePerHour() = runTest {
         // Once to time its rows, once for the hours it fills. Dropping a source after every hour
         // instead of after its last one writes the same bytes but opens it again for each hour.
         val epochDay = 20_000L
@@ -184,14 +191,14 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() {
+    fun aTenSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest(timeout = 5.minutes) {
         val (old, new) = report("10 s cadence", 90)
         // Measured 5.5x apart alone and 3.6x under a parallel build. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
     }
 
     @Test
-    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() {
+    fun aOneSecondDayHoldsAboutOneHourOfColumnsNotTheDay() = runTest(timeout = 5.minutes) {
         val (old, new) = report("1 s cadence", 900)
         // Measured 2.9x to 4.6x apart, the hour of 1 s columns swings with GC. Holding the day again gives about 1x.
         assertTrue("before ${old.peakBytes}, after ${new.peakBytes}", new.peakBytes * 2 < old.peakBytes)
@@ -203,7 +210,7 @@ class DailyParquetMemoryTest {
      * bound is the one of the cases without checks. The heap is probed as the check starts and ends too,
      * when the day is still held.
      */
-    private fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
+    private suspend fun checkedDayStaysUnderTheBound(label: String, rowsPerFile: Int) {
         val epochDay = 20_000L
         val files = day(epochDay, rowsPerFile)
         val old = measure(files, epochDay, streaming = false, probed = true)
@@ -222,14 +229,53 @@ class DailyParquetMemoryTest {
         assertTrue("before ${old.peakBytes}, checked ${checked.peakBytes}", checked.peakBytes * 2 < old.peakBytes)
     }
 
+    /** The most rows an hour takes with every column of the board, which is the most memory a day may ask for. */
     @Test
-    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("10 s cadence", 90)
+    fun theLargestDayThatIsStillBuiltStaysNearItsLimit() = runTest(timeout = 5.minutes) {
+        val epochDay = 20_000L
+        suspend fun peak(rowsPerFile: Int): Long? = try {
+            measure(day(epochDay, rowsPerFile), epochDay, streaming = true, probed = true, checks = RowChecks.INSTALLED).peakBytes
+        } catch (e: DayTooLargeException) {
+            null
+        }
+        var largest = 900
+        var bytes = checkNotNull(peak(largest))
+        for (rows in listOf(1_800, 2_700, 3_600, 4_500, 5_200)) bytes = peak(rows)?.also { largest = rows } ?: break
+        println("DailyParquetMemoryTest largest day, 96 files × $largest rows: peak ${bytes / 1024} KiB")
+        assertTrue("$largest", largest > 900)
+        assertTrue("$bytes", bytes < 3 * DayLimits.MAX_HOUR_BYTES)
+    }
+
+    /** A crafted day at the limits of the rows and of an hour, 23 hours of bare rows and one with many columns. */
+    @Test
+    fun aCraftedDayAtTheLimitsStaysNearThem() = runTest(timeout = 5.minutes) {
+        val epochDay = 20_000L
+        val time = ParquetWriter.Column(UtcColumns.EVENT_US, ParquetType.INT64, timestampUtc = ParquetLogicalType.TimeUnit.MICROS)
+        fun file(hour: Int, rows: Int, columns: Int): Pair<ArchiveRecord, ByteArray> {
+            val sink = MemorySink()
+            val writer = ParquetWriter(sink, listOf(time) + List(columns) { ParquetWriter.Column("c$it", ParquetType.FLOAT) }, keyValueMetadata = coreS3Footer())
+            val one = ColumnValues.Float32(FloatArray(rows), null)
+            writer.begin()
+            writer.rowGroup(listOf(ColumnValues.Int64(LongArray(rows) { (epochDay * 86_400L + hour * 3_600L + it % 3_600) * 1_000_000L }, null)) + List(columns) { one })
+            writer.finish()
+            val bytes = sink.toByteArray()
+            return ArchiveRecord("thing-a", "memory/$hour.parquet", bytes.size.toLong(), hour.toLong(), "sha-$hour", 1, "fixture", indexedAtEpochMs = 1, rows = rows.toLong()) to bytes
+        }
+        suspend fun peak(wideRows: Int): Long = measure(List(23) { file(it, 21_000, 0) } + file(23, wideRows, 280), epochDay, streaming = true, probed = true).peakBytes
+        val bytes = peak(11_000)
+        println("DailyParquetMemoryTest crafted day at the limits: peak ${bytes / 1024} KiB")
+        assertTrue("$bytes", bytes < 3 * DayLimits.MAX_HOUR_BYTES)
+        assertThrows(DayTooLargeException::class.java) { runBlocking { peak(13_000) } }
+    }
 
     @Test
-    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = checkedDayStaysUnderTheBound("1 s cadence", 900)
+    fun aTenSecondDayWithRowChecksStaysUnderTheSameBound() = runTest(timeout = 5.minutes) { checkedDayStaysUnderTheBound("10 s cadence", 90) }
+
+    @Test
+    fun aOneSecondDayWithRowChecksStaysUnderTheSameBound() = runTest(timeout = 5.minutes) { checkedDayStaysUnderTheBound("1 s cadence", 900) }
 
     /** The peak in bytes while the tiers of [files] are read with the installed checks, the file at [bad] failing on close. */
-    private fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
+    private suspend fun tierReadPeak(files: List<Pair<ArchiveRecord, ByteArray>>, epochDay: Long, bad: Int?): Long {
         val probe = Probe()
         val checks = probedChecks(RowChecks.INSTALLED, probe)
         var opens = 0
@@ -261,7 +307,7 @@ class DailyParquetMemoryTest {
     }
 
     @Test
-    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() {
+    fun aOneSecondDayWithAFailedFileIsReadAgainWithoutHoldingTheFirstRead() = runTest {
         val epochDay = 20_000L
         val files = day(epochDay, 900)
         val good = tierReadPeak(files, epochDay, bad = null)

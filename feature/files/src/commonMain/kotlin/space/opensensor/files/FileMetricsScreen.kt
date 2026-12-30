@@ -47,9 +47,13 @@ import space.opensensor.designsystem.SectionCard
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
 import space.opensensor.designsystem.WarningNote
+import space.opensensor.designsystem.drawnShortCode
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.headingSemantics
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.rangeText
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.files.resources.Res
 import space.opensensor.files.resources.fm_benchmark
@@ -70,10 +74,7 @@ import space.opensensor.files.resources.fm_columns_codec
 import space.opensensor.files.resources.fm_columns_decoded
 import space.opensensor.files.resources.fm_decode_ms
 import space.opensensor.files.resources.fm_decode_time
-import space.opensensor.files.resources.fm_failed_archive_safe
-import space.opensensor.files.resources.fm_failed_missing
 import space.opensensor.files.resources.fm_failed_refused
-import space.opensensor.files.resources.fm_failed_unreadable
 import space.opensensor.files.resources.fm_file
 import space.opensensor.files.resources.fm_first
 import space.opensensor.files.resources.fm_index_footer
@@ -82,6 +83,7 @@ import space.opensensor.files.resources.fm_index_source
 import space.opensensor.files.resources.fm_last
 import space.opensensor.files.resources.fm_loading
 import space.opensensor.files.resources.fm_metadata
+import space.opensensor.files.resources.fm_other_format
 import space.opensensor.files.resources.fm_row_groups
 import space.opensensor.files.resources.fm_row_groups_note
 import space.opensensor.files.resources.fm_rows
@@ -145,14 +147,14 @@ fun FileMetricsScreen(state: FileMetricsState, level: DetailLevel, name: String,
                 WarningNote(
                     stringResource(
                         when (state.reason) {
-                            FailReason.NOT_IN_ARCHIVE -> Res.string.fm_failed_missing
+                            FailReason.NOT_IN_ARCHIVE -> filesCopy.failedMissing
                             FailReason.READER_REFUSED -> Res.string.fm_failed_refused
-                            FailReason.UNREADABLE -> Res.string.fm_failed_unreadable
+                            FailReason.UNREADABLE -> filesCopy.failedUnreadable
                         },
                     ),
                 )
                 if (level.developer) state.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall.mono(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (state.reason != FailReason.NOT_IN_ARCHIVE) InfoNote(stringResource(Res.string.fm_failed_archive_safe))
+                if (state.reason != FailReason.NOT_IN_ARCHIVE) InfoNote(stringResource(filesCopy.failedArchiveSafe))
             }
             is FileMetricsState.Loaded -> Loaded(state, padding, level.developer, rows, onRowPage)
         }
@@ -185,7 +187,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 )
                 // The sensors the footer names, the main one first. A second one shows the start of its column names.
                 idx.sensors.forEach { sensor ->
-                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).joinToString(" · "))
+                    StatLine(stringResource(SharedRes.string.notif_device), listOfNotNull(sensor.model, sensor.firmware, sensor.serial, sensor.prefix.ifEmpty { null }).map { drawnValue(it) }.joinToString(" · "))
                 }
                 if (developer) {
                     StatLine(stringResource(Res.string.fm_writer), idx.createdBy ?: NO_VALUE)
@@ -197,22 +199,26 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                     Spacer(Modifier.height(8.dp))
                     WarningNote(stringResource(Res.string.fm_benchmark, idx.purpose ?: NO_VALUE))
                 }
+                if (s.otherFormat) {
+                    Spacer(Modifier.height(8.dp))
+                    WarningNote(stringResource(Res.string.fm_other_format))
+                }
             }
         }
         item(key = "time") {
             SectionCard(stringResource(Res.string.fm_time)) {
                 if (idx.hasUtc) {
                     StatLine(stringResource(Res.string.fm_utc_rows), stringResource(SharedRes.string.history_of, idx.utcRows, idx.rows))
-                    StatLine(stringResource(Res.string.fm_first), idx.firstUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
-                    StatLine(stringResource(Res.string.fm_last), idx.lastUtcNs?.let(::formatUtcNs) ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_first), utcText(idx.firstUtcNs))
+                    StatLine(stringResource(Res.string.fm_last), utcText(idx.lastUtcNs))
                 } else {
                     StatLine(stringResource(Res.string.fm_utc), stringResource(Res.string.fm_utc_none))
                 }
                 idx.validRows?.let { valid -> StatLine(stringResource(Res.string.fm_valid_rows), stringResource(SharedRes.string.history_of, valid, idx.rows)) }
                 if (developer) {
-                    StatLine(stringResource(Res.string.fm_uptime_span), "${idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE} → ${idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE}")
-                    StatLine(stringResource(Res.string.fm_sequence), "${idx.firstSeq ?: NO_VALUE} → ${idx.lastSeq ?: NO_VALUE}")
-                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.take(12)?.plus("…") ?: NO_VALUE)
+                    StatLine(stringResource(Res.string.fm_uptime_span), rangeText(idx.firstMonoUs?.let(::formatMonoUs) ?: NO_VALUE, idx.lastMonoUs?.let(::formatMonoUs) ?: NO_VALUE))
+                    StatLine(stringResource(Res.string.fm_sequence), rangeText(idx.firstSeq?.toString() ?: NO_VALUE, idx.lastSeq?.toString() ?: NO_VALUE))
+                    StatLine(stringResource(Res.string.fm_boot), idx.bootId?.let { drawnShortCode(it, 12) } ?: NO_VALUE)
                 }
             }
         }
@@ -224,7 +230,7 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                         val last = g.lastUtcNs
                         StatLine(
                             "#${g.ordinal} · " + pluralStringResource(SharedRes.plurals.fm_rows_count, g.rows.toInt(), g.rows) + " · " + formatBytes(g.bytes),
-                            if (first != null && last != null) "${formatUtcNs(first).substring(11)} → ${formatUtcNs(last).substring(11)}" else NO_VALUE,
+                            if (first != null && last != null) rangeText(formatUtcNs(first).substring(11), formatUtcNs(last).substring(11)) else NO_VALUE,
                         )
                     }
                     InfoNote(stringResource(Res.string.fm_row_groups_note))
@@ -264,6 +270,10 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
     }
 }
 
+/** [ns] in UTC as drawn, its date before its clock in Arabic too. */
+@Composable
+internal fun utcText(ns: Long?): String = ns?.let { drawnValue(formatUtcNs(it)) } ?: NO_VALUE
+
 /**
  * One decoded column. A status column shows in place of its lowest and highest number what it had set in
  * any row, one name to a line, since a range of bit masks says nothing.
@@ -283,27 +293,37 @@ internal fun ColumnRow(c: ColumnSummary, developer: Boolean) {
             if (bits != null) {
                 StatusLines(bits, Modifier.weight(2.8f))
             } else {
-                Cell(c.min, 1.4f)
-                Cell(c.max, 1.4f)
+                Cell(drawnValue(c.min), 1.4f)
+                Cell(drawnValue(c.max), 1.4f)
             }
         }
         if (developer) {
-            val statsMin = c.statsMin
-            val statsMax = c.statsMax
-            val parts = listOfNotNull(
-                c.type.name.lowercase(),
-                c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
-                stringResource(Res.string.fm_col_first_last, c.first, c.last).takeIf { c.first != NO_VALUE },
-                if (statsMin != null && statsMax != null) {
-                    if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, statsMin, statsMax)
-                } else {
-                    null
-                },
-            )
-            BodyText(parts.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val line = columnDetails(c)
+            BodyText(line, Modifier.readsPlain(line), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+/** The technical line under a column as drawn, each value whole ([drawnValue]). */
+@Composable
+internal fun columnDetails(c: ColumnSummary): String {
+    val statsMin = c.statsMin
+    val statsMax = c.statsMax
+    return listOfNotNull(
+        c.type.name.lowercase(),
+        c.timestampUnit?.let { stringResource(Res.string.fm_col_timestamp, it) },
+        stringResource(Res.string.fm_col_first_last, drawnValue(c.first), drawnValue(c.last)).takeIf { c.first != NO_VALUE },
+        if (statsMin != null && statsMax != null) {
+            if (statsMin == c.min && statsMax == c.max) stringResource(Res.string.fm_col_footer_agrees) else stringResource(Res.string.fm_col_footer_says, drawnValue(statsMin), drawnValue(statsMax))
+        } else {
+            null
+        },
+    ).joinToString(" · ")
+}
+
+/** One row of the file as drawn, each cell whole. */
+@Composable
+internal fun rowLine(row: Long, cells: List<String>): String = "#$row  " + cells.map { drawnValue(it) }.joinToString(" · ")
 
 /** The most lines of one status column. A long field can hold thousands of values in one file. */
 private const val STATUS_LINES_MAX = 6
@@ -363,8 +383,10 @@ private fun RowsCard(state: RowsState, onPage: (Long) -> Unit) {
         Text(page.columns.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         page.rows.forEachIndexed { k, cells ->
+            val line = rowLine(page.from + k, cells)
             Text(
-                "#${page.from + k}  " + cells.joinToString(" · "),
+                line,
+                Modifier.readsPlain(line),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = MonoFamily,
                 maxLines = 2,
@@ -394,6 +416,6 @@ private fun RowScope.Cell(text: String, weight: Float, mono: Boolean = false) {
     BodyText(
         text,
         modifier = Modifier.weight(weight).padding(end = 4.dp),
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = if (mono) MonoFamily else null),
+        style = MaterialTheme.typography.bodySmall.let { if (mono) it.mono() else it },
     )
 }

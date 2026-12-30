@@ -1,5 +1,6 @@
 package space.opensensor.files
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -87,7 +88,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPageFormatsOnlyItsOwnRowsKeyedByRowIndex() {
+    fun aPageFormatsOnlyItsOwnRowsKeyedByRowIndex() = runTest {
         val pf = ParquetFile.wrap(bytes)
         val asked = ArrayList<Int>()
         // Rows 40 until 60 straddle the first two row groups.
@@ -114,7 +115,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPageReadsOnlyTheRowGroupsItOverlaps() {
+    fun aPageReadsOnlyTheRowGroupsItOverlaps() = runTest {
         val offsets = ArrayList<Long>()
         val reader = object : ByteReader {
             private val inner = ByteArrayReader(bytes)
@@ -134,7 +135,7 @@ class FileInspectorTest {
     }
 
     @Test
-    fun aPagePastTheEndShowsTheLastRows() {
+    fun aPagePastTheEndShowsTheLastRows() = runTest {
         val pf = ParquetFile.wrap(bytes)
         val last = FileInspector.page(pf, from = 1_000, size = 20)
         assertEquals(130L, last.from)
@@ -147,7 +148,7 @@ class FileInspectorTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = error("read only")
         override suspend fun exists(key: ArchiveKey): Boolean = key in finals
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(finals.getValue(key))
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(finals.getValue(key))
         override suspend fun commit(key: ArchiveKey) = error("read only")
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = finals.keys.toList()
     }
@@ -219,8 +220,33 @@ class FileInspectorTest {
         assertIs<FileMetricsState.Loaded>(controller.state.value)
     }
 
+    /** The first file is still being read when the second is opened. Its late result must not show under the second name. */
     @Test
-    fun aGeometryCellShowsThePointNotItsBytes() {
+    fun aFileStillBeingReadGivesWayToTheNextOne() = runTest {
+        val io = StandardTestDispatcher(testScheduler)
+        val other = "thing=s/year=2026/month=09/day=17/data_1000.parquet"
+        val gate = CompletableDeferred<Unit>()
+        val files = Store(mapOf(ArchiveKey("s", name) to bytes, ArchiveKey("s", other) to bytes))
+        val slow = object : ArchiveStore by files {
+            override suspend fun exists(key: ArchiveKey): Boolean {
+                if (key.name == name) gate.await()
+                return files.exists(key)
+            }
+        }
+        val controller = FileMetricsController(CoroutineScope(backgroundScope.coroutineContext + io), slow, io)
+        controller.load("s", name)
+        runCurrent()
+        assertEquals(FileMetricsState.Loading, controller.state.value)
+        controller.load("s", other)
+        runCurrent()
+        assertEquals(other, assertIs<FileMetricsState.Loaded>(controller.state.value).name)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(other, assertIs<FileMetricsState.Loaded>(controller.state.value).name)
+    }
+
+    @Test
+    fun aGeometryCellShowsThePointNotItsBytes() = runTest {
         val cells = listOf(wkbPoint(31.2357123, 30.0444196), wkbPoint(Double.NaN, Double.NaN))
         val offsets = IntArray(cells.size + 1)
         cells.forEachIndexed { i, c -> offsets[i + 1] = offsets[i] + c.size }
@@ -256,5 +282,14 @@ class FileInspectorTest {
             for (k in 0 until 8) out[at + k] = (bits ushr (8 * k)).toByte()
         }
         return out
+    }
+
+    @Test
+    fun aFileOfAnotherFooterVersionOpensAndSaysSo() = runTest {
+        for ((version, other) in listOf("0.1.0" to true, "0.2.0" to false, "0.3.0" to true)) {
+            val loaded = assertIs<FileMetricsState.Loaded>(FileInspector.describe(Store(mapOf(ArchiveKey("s", name) to recorded("fixed", version = version))), "s", name), version)
+            assertEquals(other, loaded.otherFormat, version)
+            assertEquals(1L, loaded.index.rows, version)
+        }
     }
 }

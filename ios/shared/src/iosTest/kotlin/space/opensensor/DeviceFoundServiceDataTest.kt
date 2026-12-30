@@ -17,17 +17,17 @@ class DeviceFoundServiceDataTest {
 
     @Test fun aVersionOneAdvertCarriesItsFlags() {
         val state = CompanionState()
-        state.deviceFound(id, "OS-b", -50, advert(Advertisement.VERSION, Advertisement.FLAG_SETUP))
+        state.deviceFound(id, "OS-b", null, -50, advert(Advertisement.VERSION, Advertisement.FLAG_SETUP))
         assertEquals(Advertisement.FLAG_SETUP, state.devices.single().advertFlags)
     }
 
     @Test fun noServiceDataOrAnUnknownAdvertCarriesNoFlags() {
         val state = CompanionState()
-        state.deviceFound(id, "OS-b", -50, serviceData = null)
+        state.deviceFound(id, "OS-b", null, -50, serviceData = null)
         assertNull(state.devices.single().advertFlags)
-        state.deviceFound(id, "OS-b", -50, advert(Advertisement.VERSION + 1, Advertisement.FLAG_SETUP))
+        state.deviceFound(id, "OS-b", null, -50, advert(Advertisement.VERSION + 1, Advertisement.FLAG_SETUP))
         assertNull(state.devices.single().advertFlags, "an unknown version is not read")
-        state.deviceFound(id, "OS-b", -50, advert(Advertisement.VERSION, Advertisement.FLAG_SETUP, size = 4))
+        state.deviceFound(id, "OS-b", null, -50, advert(Advertisement.VERSION, Advertisement.FLAG_SETUP, size = 4))
         assertNull(state.devices.single().advertFlags, "a short payload is not read")
     }
 }

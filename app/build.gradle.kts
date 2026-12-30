@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
-// The library list under Settings, About, Third-party notices. Each variant's list is generated
+// The library list under Settings, About and help, Third-party notices. Each variant's list is generated
 // into its resources as R.raw.aboutlibraries (build-logic LibraryNotices.kt), and
 // checkLibraryNotices in `verify` fails for a shipped library without a licence or its notices.
 configureLibraryNotices()
@@ -18,7 +18,7 @@ checkLibraryNotices(
     },
     // The release AARs and jars of the index.txt lines with from= folders, to compare notices.
     noticeArchives("releaseRuntimeClasspath", "aar", "jar"),
-    ios = false,
+    gate = "verify",
 )
 
 // Google Play takes an app bundle, so building one needs the published privacy policy address. The
@@ -107,6 +107,12 @@ android {
         }
     }
 
+    // Only the languages of the app. AndroidX brings its own words in 80 more, and with those in the APK
+    // Android answers a French then Arabic phone in French, which this app shows in English.
+    androidResources {
+        localeFilters += listOf("en", "ar")
+    }
+
     // Every language ships in the base APK. The per-app language picker and AppLanguage (which moves
     // the resolved language to the front) then never meet a language whose resources Play left out.
     bundle {
@@ -133,6 +139,8 @@ android {
     testOptions {
         // Lets JVM tests exercise classes that call android.util.Log (TcpLinkDriver loopback test).
         unitTests.isReturnDefaultValues = true
+        // The app resources for AppLanguageChoiceTest.
+        unitTests.isIncludeAndroidResources = true
     }
 
     lint {
@@ -251,6 +259,8 @@ dependencies {
     // (checkNoDemoShipped, #310).
     debugImplementation(project(":core:demo"))
     testImplementation(project(":core:demo"))
+    // Android resources and LocaleList on the host (AppLanguageChoiceTest).
+    testImplementation(libs.robolectric)
     implementation(project(":core:storage"))
     // The ThingKinds registry and the PublishGate in front of FileItems.
     implementation(project(":core:thing"))
@@ -338,6 +348,11 @@ dependencies {
 
     // Auto-sync: WorkManager periodic/expedited worker with a Hilt-injected factory
     implementation(libs.androidx.work.runtime.ktx)
+    // WorkManager's own database stays on the Room 2 that the published builds ran. Alone it asks for an
+    // older one, made for a much older androidx.sqlite than the one Room 3 brings.
+    constraints {
+        implementation(libs.androidx.work.room) { because("keeps background sync on the Room 2 the published builds ran") }
+    }
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
 }
@@ -409,9 +424,34 @@ val checkNoCellsFeedShipped = tasks.register("checkNoCellsFeedShipped") {
     }
     extra["shippedAssets"] = shippedAssets
 }
+// Every bundled file reaches the app under its own name and in its own bytes. The Android asset merge
+// unzips a file that ends in `.gz` and drops that ending, so the app does not find it (the place search
+// had no places on Android). This compares the Compose files of the shared modules with the merged assets.
+val checkBundledFilesShipped = tasks.register("checkBundledFilesShipped") {
+    group = "verification"
+    description = "Fails when a bundled Compose file is missing from the release assets or changed there"
+    val shippedAssets = objects.fileCollection()
+    val sources = listOf("ui", "feature").map { group -> fileTree(rootDir.resolve(group)) { include("*/src/commonMain/composeResources/files/**") } }
+    inputs.files(shippedAssets).withPropertyName("shippedAssets").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(sources).withPropertyName("bundledFiles").withPathSensitivity(PathSensitivity.RELATIVE)
+    val report = layout.buildDirectory.file("reports/checkBundledFilesShipped.txt")
+    outputs.file(report)
+    doLast {
+        fun nameOf(file: File) = file.invariantSeparatorsPath.substringAfter("/composeResources/").let { "files/" + it.substringAfter("files/") }
+        val bundled = sources.flatMap { it.files }.filterNot { it.name.startsWith(".") }
+        if (bundled.isEmpty()) throw GradleException("No bundled Compose files found, so this check sees nothing")
+        val shipped = shippedAssets.asFileTree.files.filter { "/composeResources/" in it.invariantSeparatorsPath }.groupBy(::nameOf)
+        val lost = bundled.filter { source -> shipped[nameOf(source)].orEmpty().none { it.readBytes().contentEquals(source.readBytes()) } }
+        if (lost.isNotEmpty()) throw GradleException("The release assets lost or changed these bundled files\n" + lost.joinToString("\n"))
+        report.get().asFile.writeText("${bundled.size} bundled files, all in the release assets\n")
+    }
+    extra["shippedAssets"] = shippedAssets
+}
 androidComponents {
     onVariants(selector().withName("release")) { variant ->
         val assets = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.ASSETS)
-        checkNoCellsFeedShipped.configure { (extra["shippedAssets"] as ConfigurableFileCollection).from(assets) }
+        listOf(checkNoCellsFeedShipped, checkBundledFilesShipped).forEach { check ->
+            check.configure { (extra["shippedAssets"] as ConfigurableFileCollection).from(assets) }
+        }
     }
 }

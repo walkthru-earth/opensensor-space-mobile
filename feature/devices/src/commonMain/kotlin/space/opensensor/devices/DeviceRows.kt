@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
@@ -41,11 +42,15 @@ import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.SignalBars
 import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
+import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
 import space.opensensor.designsystem.moodWord
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.devices.resources.Res
@@ -85,12 +90,15 @@ import space.opensensor.family.air.stepOf
 import space.opensensor.model.ScaleStep
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_failed
 import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.scan_files
+import space.opensensor.strings.resources.sync_listing
+import space.opensensor.strings.text
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -106,20 +114,14 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
     ) {
         Text(link.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        val (phase, color) = when (link.phase) {
-            LinkPhase.CONNECTING -> SharedRes.string.conn_connecting to MaterialTheme.colorScheme.onSurfaceVariant
-            LinkPhase.PAIRING -> SharedRes.string.conn_pairing to MaterialTheme.colorScheme.tertiary
-            LinkPhase.CONNECTED -> SharedRes.string.conn_ready to MaterialTheme.colorScheme.primary
-            LinkPhase.RECONNECTING -> SharedRes.string.conn_link_lost to MaterialTheme.colorScheme.onSurfaceVariant
-            LinkPhase.FAILED -> SharedRes.string.conn_failed to MaterialTheme.colorScheme.error
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusDot(color)
-            Text(stringResource(phase), style = MaterialTheme.typography.bodyMedium)
-        }
-        if (link.collecting) {
+        PhaseLine(link.phase)
+        if (link.listing || link.counting) {
             Text(
-                pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal),
+                if (link.listing) {
+                    stringResource(SharedRes.string.sync_listing)
+                } else {
+                    pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 // The sync progress line, read out politely as files arrive.
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -127,6 +129,22 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
         } else if (link.background) {
             Text(stringResource(Res.string.scan_background), style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+/** Where the link of a sensor stands, or that its last one failed, with [failure] when the reason is known. */
+@Composable
+private fun PhaseLine(phase: LinkPhase, failure: DeviceMessage? = null) {
+    val (words, color) = when (phase) {
+        LinkPhase.CONNECTING -> SharedRes.string.conn_connecting to MaterialTheme.colorScheme.onSurfaceVariant
+        LinkPhase.PAIRING -> SharedRes.string.conn_pairing to MaterialTheme.colorScheme.tertiary
+        LinkPhase.CONNECTED -> SharedRes.string.conn_ready to MaterialTheme.colorScheme.primary
+        LinkPhase.RECONNECTING -> SharedRes.string.conn_link_lost to MaterialTheme.colorScheme.onSurfaceVariant
+        LinkPhase.FAILED -> SharedRes.string.conn_failed to MaterialTheme.colorScheme.error
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusDot(color)
+        Text(failure?.text()?.resolve() ?: stringResource(words), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -143,7 +161,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(row.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleLarge)
+                Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(2.dp))
                 // Tags wrap to a new line at large text instead of squeezing each other.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -153,6 +171,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                     if (row.needsSetup && !row.known) Tag(stringResource(Res.string.scan_tag_setup))
                 }
+                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
                 ArchiveLine(row.archive, level)
                 if (row.needsSetup && row.known) SetupChip(stringResource(Res.string.scan_finish_setup), onSetup)
             }
@@ -173,9 +192,10 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(row.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
+                    Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                 }
+                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
                 row.lastSeenMs?.let { seen ->
                     val seenTemplate = stringResource(Res.string.scan_seen)
                     val ago = rememberAgoFormatter()
@@ -291,6 +311,9 @@ internal fun wholeUnit(unit: String): String = unit.replace("/", "/$WORD_JOINER"
 
 private const val WORD_JOINER = '\u2060'
 
+/** The parts of an archive line that are there, joined with the list [comma] of the language. */
+internal fun archiveLine(comma: String, vararg parts: String?): String = spokenList(parts.filterNotNull(), comma)
+
 /**
  * From the archive on this phone, never from a live link. The last UTC day with valid readings,
  * with its mood on a WHO scale, its step name on any other scale and a neutral dot without one, or the file
@@ -305,6 +328,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
     val files = pluralStringResource(SharedRes.plurals.scan_files, glance.files, glance.files)
     val syncedTemplate = stringResource(Res.string.scan_synced)
     val ago = rememberAgoFormatter()
+    val comma = listSeparator()
     if (day != null && line != null) {
         val metric = day.metric
         val language = preferredLanguage()
@@ -321,21 +345,21 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
             DeviceText.fill(template, label, value, unit, date)
         }
         val coverage = day.coverage?.takeIf { level.detailed }
-            ?.let { ", " + stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") } ?: ""
-        val fileCount = if (level.detailed) ", $files" else ""
-        val shown = sentence(line.value, wholeUnit(line.unit)) + coverage + fileCount
-        val spoken = sentence(spokenValues()(line.value), line.unit) + coverage + fileCount
+            ?.let { stringResource(Res.string.scan_archive_coverage, "${(it * 100).toInt()} %") }
+        val fileCount = files.takeIf { level.detailed }
+        val shown = archiveLine(comma, sentence(drawnNumbers(line.value), drawnUnit(wholeUnit(line.unit))), coverage, fileCount)
+        val spoken = archiveLine(comma, sentence(spokenValues()(line.value), line.unit), coverage, fileCount)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             StatusDot(line.color ?: MaterialTheme.colorScheme.onSurfaceVariant)
             val synced = glance.lastSyncedMs
             if (synced != null) {
                 TickingText(
-                    { now -> "$shown, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    { now -> archiveLine(comma, shown, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     // The whole line stays readable at large text, it wraps instead of shrinking or cutting.
-                    maxLines = Int.MAX_VALUE,
-                    spokenText = { now -> "$spoken, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                    sentence = true,
+                    spokenText = { now -> archiveLine(comma, spoken, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                 )
             } else {
                 Text(shown, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { contentDescription = spoken })
@@ -352,7 +376,7 @@ private fun ArchiveLine(glance: ArchiveGlance?, level: DetailLevel) {
         val synced = glance.lastSyncedMs
         if (synced != null) {
             TickingText(
-                { now -> "$files, " + DeviceText.fill(syncedTemplate, ago(now - synced)) },
+                { now -> archiveLine(comma, files, DeviceText.fill(syncedTemplate, ago(now - synced))) },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )

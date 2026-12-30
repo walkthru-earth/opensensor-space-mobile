@@ -1,14 +1,21 @@
 # Fails a pull request that adds a dependency with a known vulnerability of high severity or above.
-# It reads GitHub's dependency graph, which must be enabled in the repository settings. The graph covers
-# GitHub Actions and tools/ci/requirements.txt. It does not cover Gradle dependencies, which would need a
-# dependency submission job.
+# It reads GitHub's dependency graph, which is on in the repository settings and has to stay on. The graph
+# holds the GitHub Actions, tools/ci/requirements.txt and kotlin-js-store/wasm/yarn.lock. It does not hold
+# the Gradle packages of the apps, because automatic dependency submission is off.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: dependency-review
 
-on: pull_request
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "**/*.md"]
 
 permissions:
   contents: read
+
+# As in verify.yml, a newer push to a pull request replaces its run.
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   dependency-review:

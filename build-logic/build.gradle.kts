@@ -41,5 +41,13 @@ gradlePlugin {
             id = "opensensor.kmp.compose-feature"
             implementationClass = "ComposeFeatureConventionPlugin"
         }
+        register("composeWeb") {
+            id = "opensensor.kmp.compose-web"
+            implementationClass = "ComposeWebConventionPlugin"
+        }
+        register("webApp") {
+            id = "opensensor.web-app"
+            implementationClass = "WebAppConventionPlugin"
+        }
     }
 }

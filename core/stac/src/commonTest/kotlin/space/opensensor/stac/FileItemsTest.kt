@@ -111,7 +111,7 @@ class FileItemsTest {
 
     @Test
     fun theFixedGeometryIsTheProfileExampleRing() {
-        // The fixed example Item of stac-opensensor v0.1.0 (e9981360c2229a98d5659ef0038a3b6114953f73).
+        // The fixed example Item of stac-opensensor v0.2.0 (770f0886eb8c72a7b3a3abd609f17c245ea10ec0).
         // Every writer builds the same ring, within the 1e-9 degrees its own check allows, because H3
         // builds differ in the last bits.
         val cell = H3Index.fromHex("887576970bfffff")
@@ -135,7 +135,7 @@ class FileItemsTest {
 
     @Test
     fun theMovingGeometryIsTheProfileExampleUnion() {
-        // The moving example Item of stac-opensensor v0.1.0 (e9981360c2229a98d5659ef0038a3b6114953f73),
+        // The moving example Item of stac-opensensor v0.2.0 (770f0886eb8c72a7b3a3abd609f17c245ea10ec0),
         // three cells in Cairo visited out of order. H3 C 4.5.0 is the reference, within 1e-9 degrees.
         val cells = listOf("883e628e67fffff", "883e628e05fffff", "883e628e29fffff").map(H3Index::fromHex)
         val rows = cells.mapIndexed { i, cell -> Row((HOUR_S + 10L * i) * 1_000_000L, cell) }

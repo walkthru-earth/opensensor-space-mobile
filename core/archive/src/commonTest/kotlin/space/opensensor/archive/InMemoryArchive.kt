@@ -27,7 +27,7 @@ class InMemoryArchiveStore : ArchiveStore {
         files[metaPath] = ArchiveLayout.encodeMeta(meta).encodeToByteArray()
         return object : PartialWriter {
             override val resumeFrom: Long = resumeFrom
-            override fun writeAt(offset: Long, payload: ByteArray) {
+            override suspend fun writeAt(offset: Long, payload: ByteArray) {
                 val old = files.getValue(path)
                 val end = maxOf(old.size, offset.toInt() + payload.size)
                 val grown = old.copyOf(end)
@@ -35,7 +35,7 @@ class InMemoryArchiveStore : ArchiveStore {
                 files[path] = grown
             }
             override fun length(): Long = files.getValue(path).size.toLong()
-            override fun sync() = Unit
+            override suspend fun sync() = Unit
             override fun close() = Unit
         }
     }
@@ -47,7 +47,7 @@ class InMemoryArchiveStore : ArchiveStore {
 
     override suspend fun exists(key: ArchiveKey): Boolean = ArchiveLayout.finalPath(key) in files
 
-    override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
         val path = if (partial) ArchiveLayout.partialPath(key) else ArchiveLayout.finalPath(key)
         return ByteArrayReader(files[path] ?: throw ArchiveFileMissingException(path))
     }
@@ -86,7 +86,7 @@ class InMemoryArchiveIndex : ArchiveIndex {
     }
 
     override suspend fun unindexed(limit: Int): List<ArchiveRecord> = rows.value
-        .filter { !it.isIndexed }
+        .filter { it.needsIndex }
         .sortedWith(compareBy<ArchiveRecord> { !it.awaitsIndex }.thenBy { it.name })
         .take(limit)
 

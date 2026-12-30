@@ -25,6 +25,15 @@ class ThingStatusTest {
     }
 
     @Test
+    fun aFileListInFlightTakesNoCommandAndShowsNoBanner() {
+        val status = ThingStatus(ConnectionState.Ready(247), listing = true)
+        assertFalse(status.canCommand)
+        assertFalse(status.busy)
+        assertFalse(status.showsBanner)
+        assertFalse(TodaySnapshot(connection = ConnectionState.Ready(247), listing = true).thing.canCommand)
+    }
+
+    @Test
     fun backgroundWorkShowsAWaitingBannerWithoutReconnect() {
         val closed = ThingStatus(ConnectionState.Disconnected, heldInBackground = true)
         assertTrue(closed.busy)

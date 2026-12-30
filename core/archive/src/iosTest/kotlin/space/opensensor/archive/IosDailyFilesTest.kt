@@ -2,6 +2,7 @@
 
 package space.opensensor.archive
 
+import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
@@ -37,7 +38,7 @@ class IosDailyFilesTest {
     private fun manifest(thing: String) = write(ArchiveLayout.derivedManifestPath(thing, day), "{}")
 
     @Test
-    fun entriesCarryTheAndroidZipNames() {
+    fun entriesCarryTheAndroidZipNames() = runTest {
         dayFile(a)
         manifest(a)
         val entries = ArchiveExport.dailyEntries(directoryEntries(derived, ArchiveLayout.DERIVED), setOf(a))!!
@@ -79,7 +80,7 @@ class IosDailyFilesTest {
     }
 
     @Test
-    fun aDayFileGoneAfterTheListingIsLeftOutOfTheZip() {
+    fun aDayFileGoneAfterTheListingIsLeftOutOfTheZip() = runTest {
         dayFile(a)
         dayFile(b)
         val entries = ArchiveExport.dailyEntries(directoryEntries(derived, ArchiveLayout.DERIVED), setOf(a, b))!!

@@ -204,6 +204,7 @@ private fun SyncEndReason.words(): SyncEndWords = when (this) {
     SyncEndReason.NO_SPACE -> SyncEndWords(Res.string.msg_sync_end_no_space)
     SyncEndReason.STORAGE_ERROR -> SyncEndWords(Res.string.msg_sync_end_storage)
     SyncEndReason.LINK_LOST -> SyncEndWords(Res.string.msg_sync_end_link_lost)
+    SyncEndReason.DIFFERENT_HARDWARE -> SyncEndWords(Res.string.msg_identity_hardware_changed)
     SyncEndReason.OTHER -> SyncEndWords(Res.string.msg_sync_aborted)
 }
 
@@ -239,7 +240,7 @@ private fun DeviceContinuityPolicy.Reason.resource(): StringResource = when (thi
     DeviceContinuityPolicy.Reason.THING_MISSING -> Res.string.msg_identity_thing_missing
     DeviceContinuityPolicy.Reason.THING_MALFORMED -> Res.string.msg_identity_thing_malformed
     DeviceContinuityPolicy.Reason.ENROLLMENT_REQUIRES_BLE -> Res.string.msg_identity_enroll_ble
-    DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_BLE -> Res.string.msg_identity_thing_ble
+    DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_BLE, DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE -> Res.string.msg_identity_thing_ble
     DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_HARDWARE -> Res.string.msg_identity_thing_hardware
 }
 

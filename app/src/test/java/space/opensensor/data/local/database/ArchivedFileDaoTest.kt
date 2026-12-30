@@ -1,9 +1,9 @@
 package space.opensensor.data.local.database
 
 import android.content.ContextWrapper
-import androidx.room.Room
-import androidx.room.execSQL
-import androidx.room.useWriterConnection
+import androidx.room3.Room
+import androidx.room3.executeSQL
+import androidx.room3.useWriterConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import app.cash.turbine.test
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.ManifestState
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.archive.toRecord
@@ -75,6 +76,21 @@ class ArchivedFileDaoTest {
 
         assertEquals(listOf("ok.parquet"), dao.withUtcBetween("a", 0, 1000).map { it.name })
         assertEquals(rows.filter { it.toRecord().onTimeline(0, 1000) }.map { it.name }, dao.withUtcBetween("a", 0, 1000).map { it.name })
+    }
+
+    @Test
+    fun `a file of another format is not tried again and is not in History`() = runBlocking {
+        val rows = listOf(
+            file("a", "new.parquet"),
+            file("a", "failed.parquet", indexedAt = 5, indexError = "bad"),
+            file("a", "other.parquet", indexedAt = 5, indexError = ArchiveRecord.OTHER_FORMAT, lastUtcNs = 200, utcRows = 3).copy(firstUtcNs = 100, purpose = "telemetry"),
+            file("a", "ok.parquet", indexedAt = 5),
+        )
+        rows.forEach { dao.upsert(it) }
+        assertEquals(listOf("new.parquet", "failed.parquet"), dao.unindexed(10).map { it.name })
+        assertEquals(rows.filter { it.toRecord().needsIndex }.map { it.name }, dao.unindexed(10).map { it.name })
+        assertEquals(emptyList<ArchivedFile>(), dao.withUtcBetween("a", 0, 1000))
+        assertEquals(4, dao.forThing("a").size)
     }
 
     @Test

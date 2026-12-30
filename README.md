@@ -35,9 +35,10 @@ or later. A board describes itself, so a new board or sensor needs no app change
   Android system transfer copies your files, sensor records and history to the new phone. Phone backups
   can hold the app's settings, but not your readings. The app has no account and no analytics of its
   own, and it uploads nothing.
-- **A sensor can upload its own files to storage you own.** This is off by default. You turn it on per
-  sensor in its settings, after a confirmation that lists what is uploaded and states CC BY 4.0. The
-  storage keys go to the sensor over bonded Bluetooth, and the phone never stores them.
+- **A sensor can upload its own files, to storage you own or to a place of Walkthru.Earth hosted by source.coop.** This is off
+  by default. You turn it on per sensor in its settings, after a confirmation that lists what is uploaded and
+  states CC BY 4.0. What is at that place is public under CC BY 4.0. The storage keys go to the sensor over
+  bonded Bluetooth, and the phone never stores them.
 - **The app's own downloads are anonymous and read only.** They are the public readings, the basemap, and
   a board template when a file names one the phone lacks. The one switch *Show public sensors* in Settings
   turns these downloads off.
@@ -86,8 +87,9 @@ permanent release. Signing, CI and releases are in [docs/build-and-release.md](d
 ## Layout
 
 The module list is `settings.gradle.kts`. Every `:core`, `:family`, `:ui` and `:feature` module is
-Kotlin Multiplatform. `:core` and `:family:air` target the JVM and iOS, and `:core:database`,
-`:family:registry`, `:ui` and `:feature` target Android and iOS.
+Kotlin Multiplatform. `:core` and `:family:air` target the JVM, iOS and the browser, and `:core:database`,
+`:family:registry`, `:ui` and `:feature` target Android and iOS. `:core:database`, `:ui`, `:feature:discover`, `:feature:files`,
+`:feature:history`, `:feature:settings` and `:feature:shell` also target the browser. `:web` is the web app, Discover, My files and Settings, online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27 ([docs/web.md](docs/web.md)).
 
 ```
 app/              Android app · data/{ble,lan,background,history,archive,sync,storage,settings,local,coroutines,demo,di} · ui/ screen hosts (Routes, ViewModels)
@@ -102,9 +104,11 @@ core/net/         HTTP range reads and the disk block cache
 core/storage/     storage classes, atomic files, budget, retention
 core/archive/     archive layout, verifier, ArchiveStore and ArchiveIndex ports
 core/sync/        LinkSession, DeviceSession, SyncEngine, CollectionController, clock and token policy
+core/usb/         read only client for files over a sensor's USB serial console, no platform port yet
+core/imports/     takes the phone's zip or single recordings a person chooses into the archive, no screen yet
 core/history/     metrics from board templates, file index, tiers, daily Parquet
 core/templates/   board templates a device serves or a file footer links to
-core/database/    the Room KMP database of both phones
+core/database/    the Room KMP database
 core/publicfeed/  Discover feed port, OpenAQ feed, H3
 core/units/       display units
 core/settings/    DataStore preferences, detail level
@@ -143,10 +147,10 @@ Walkthru.Earth original code in this repository (`app/`, `core/`, `feature/`, `u
 | [Cairo](https://github.com/Gue3bara/Cairo) font v3.130, from google/fonts `ofl/cairo` at commit `a2c83daed9bc723922de8d0a9512990bd3d91df4`, `slnt` axis pinned to 0 with fontTools | `ui/designsystem/src/commonMain/composeResources/` | SIL OFL 1.1, see [`Cairo-OFL.txt`](ui/designsystem/src/commonMain/composeResources/files/licenses/Cairo-OFL.txt) | Copyright 2009 The Cairo Project Authors |
 | Quicksand font, the variable TTF from google/fonts `ofl/quicksand` | `ui/designsystem/src/commonMain/composeResources/` | SIL OFL 1.1, see [`Quicksand-OFL.txt`](ui/designsystem/src/commonMain/composeResources/files/licenses/Quicksand-OFL.txt) | Copyright 2011 The Quicksand Project Authors |
 | [Uber H3](https://github.com/uber/h3) core library v4.5.0, `src/h3lib` only, `include/h3api.h` is `h3api.h.in` with the version filled in | `core/publicfeed/src/nativeInterop/h3c/`, compiled into the iOS app | Apache-2.0, see [`LICENSE`](core/publicfeed/src/nativeInterop/h3c/LICENSE) and [`NOTICE`](core/publicfeed/src/nativeInterop/h3c/NOTICE) | Copyright Uber Technologies, Inc., see the per-file headers |
-| [GeoNames](https://www.geonames.org) cities15000, from [download.geonames.org/export/dump](https://download.geonames.org/export/dump/), modified by `tools/places/make_places.py` (fewer columns, rounded coordinates and population, curated Arabic names added) | `ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz` | CC BY 4.0, see [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Provided as is, without warranty of accuracy, timeliness or completeness | © GeoNames, credited in the map info of both apps |
+| [GeoNames](https://www.geonames.org) cities15000, from [download.geonames.org/export/dump](https://download.geonames.org/export/dump/), modified by `tools/places/make_places.py` (fewer columns, rounded coordinates and population, curated Arabic names added) | `ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip` | CC BY 4.0, see [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/). Provided as is, without warranty of accuracy, timeliness or completeness | © GeoNames, credited in the map info of both apps |
 | [Natural Earth](https://www.naturalearthdata.com) Admin 0 Countries 1:10m, version 5.1.1, simplified by `tools/places/make_countries.py` | `ui/map/src/commonMain/composeResources/files/places/countries.parquet` | Public domain, see [naturalearthdata.com/about/terms-of-use](https://www.naturalearthdata.com/about/terms-of-use/) | Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com |
 | [@protomaps/basemaps](https://github.com/protomaps/basemaps) 5.7.2, the light and dark map styles written by `tools/discover-fixture/make_basemap_style.mjs` | `ui/map/src/commonMain/composeResources/files/basemap/` | Code BSD-3-Clause, visual design CC0 1.0, see [`LICENSE.md`](feature/settings/src/commonMain/composeResources/files/notices/libraries/protomaps-basemaps/LICENSE.md) | Copyright 2019-2023 Protomaps LLC, Kelso Cartography |
 
-Both apps show [`NOTICE`](NOTICE), the licence texts and the list of the libraries they ship under Settings, About, *Third-party notices*. `BundledNoticesTest` keeps the copies in `feature/settings` byte for byte equal to these files.
+Both apps show [`NOTICE`](NOTICE), the licence texts and the list of the libraries they ship under Settings, *About and help*, *Third-party notices*. `BundledNoticesTest` keeps the copies in `feature/settings` byte for byte equal to these files.
 
-Libraries pulled in by Gradle (for example AndroidX, Kotlin, Compose Multiplatform, MapLibre and OkHttp) are not copied into this repository. Each keeps its own license. The [AboutLibraries](https://github.com/mikepenz/AboutLibraries) Gradle plugin 15.3.0 lists them at build time from the resolved runtime dependencies of the Android app and of the iOS framework, and both apps show that list. `checkLibraryNotices` fails the build for a shipped library without a licence, under a licence outside the allowed set, or under MIT or BSD without its own notice in [`files/notices/libraries/`](feature/settings/src/commonMain/composeResources/files/notices/libraries/index.txt). The same check requires a line for MapLibre Native FFI, Skiko and OkHttp, whose binaries carry code under other licences, and compares the MapLibre and DataStore notices byte for byte with those inside their resolved archives. That folder holds MapLibre Native's notices for its binaries (BSD-2-Clause and the parts it builds in, with the C++ runtime and the Rust standard library), Skia and the libraries Skiko links into the iOS app, MapLibre Compose, Spatial K, the protobuf code repackaged in AndroidX DataStore, the MPL-2.0 text for OkHttp's copy of the Public Suffix List and Protomaps basemaps. See [`docs/build-and-release.md`](docs/build-and-release.md#third-party-notices).
+Libraries pulled in by Gradle (for example AndroidX, Kotlin, Compose Multiplatform, MapLibre and OkHttp) are not copied into this repository. Each keeps its own license. The [AboutLibraries](https://github.com/mikepenz/AboutLibraries) Gradle plugin 15.3.0 lists them at build time from the resolved runtime dependencies of the Android app and of the iOS framework, and both apps show that list. `checkLibraryNotices` fails the build for a shipped library without a licence, under a licence outside the allowed set, or under MIT, BSD or ISC without its own notice in [`files/notices/libraries/`](feature/settings/src/commonMain/composeResources/files/notices/libraries/index.txt). The same check requires a line for MapLibre Native FFI, Skiko and OkHttp, whose binaries carry code under other licences, and compares the MapLibre and DataStore notices byte for byte with those inside their resolved archives. That folder holds MapLibre Native's notices for its binaries (BSD-2-Clause, with those of its Rust crates, the Rust standard library and the Android NDK), Skia and the libraries Skiko links into the iOS app, MapLibre Compose, Regional Preferences, Spatial K, the protobuf code repackaged in AndroidX DataStore, the MPL-2.0 text for OkHttp's copy of the Public Suffix List and Protomaps basemaps. See [`docs/build-and-release.md`](docs/build-and-release.md#third-party-notices).

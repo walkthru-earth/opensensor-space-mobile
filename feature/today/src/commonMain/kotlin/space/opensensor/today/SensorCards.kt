@@ -1,11 +1,9 @@
 package space.opensensor.today
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -15,7 +13,6 @@ import space.opensensor.data.history.stateOf
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
-import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.model.Role
@@ -53,10 +50,7 @@ fun otherSensors(thing: Thing, headline: ThingDatastream, unshown: Set<String> =
 internal fun OtherSensorsCard(state: TodayUiState, modifier: Modifier = Modifier) {
     val reading = state.reading
     BrandCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.sensors_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(state.snapshot.liveAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.sensors_title), state.snapshot.liveAtEpochMs)
         state.otherSensors.forEach { sensor ->
             val now = sensor.stateIn(reading)
             Spacer(Modifier.height(12.dp))

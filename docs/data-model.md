@@ -20,9 +20,11 @@ thing/Hive paths. Partial downloads are not exported. The original archive stays
 export is available without connecting a sensor. See [ios.md](ios.md)
 for lifecycle and validation limits.
 
+The web app has the same layout in the storage of the browser, see [web.md](web.md#browser-storage). No screen uses it yet.
+
 ## Room schema (`opensensor.db`)
 
-One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on the bundled SQLite driver. Android
+One Room KMP schema in `:core:database` serves both phones, now at version 9 (`AppDatabase`), on Room 3 and the bundled SQLite driver. Android
 keeps the file in its app database directory. iOS keeps it at
 `Application Support/database/opensensor.db`, excluded from backup, and uses every table but
 `sensor_installation`, which only the Android Device screen writes. Its
@@ -183,8 +185,8 @@ lists in whole because the phone holds no file of it.
 `thing_source` says where each Thing's data comes from, keyed by its UUID (#223). Its `kind` and
 `kind_version` name the `ThingKind` that records it, and `config_json` holds that kind's settings,
 never a PIN, a Wi-Fi password, a LAN token or a location. `known_device` stays the Bluetooth
-adapter row of a board, so forgetting a board keeps its source. Every listing records the board's
-source once through `ArchiveCollector`, behind the `ThingSources` port in `:core:sync`
+adapter row of a board, so forgetting a board keeps its source. Every listing over Bluetooth or
+Wi-Fi, or the first stored file of a link that reads whole files, records the board's source once through `ArchiveCollector`, behind the `ThingSources` port in `:core:sync`
 (`RoomThingSources`), and a failed write never stops the run. In code a collection, a keep alive
 lease and the iOS bridges name the Thing they reach by a `ThingId` (`:core:model`), a
 `BleAddress` for a board or a `PhoneInstall` for this phone's own install.
@@ -224,7 +226,9 @@ reopens every row indexed without an error so the back-fill reads them. Version 
 `AutoMigration(from = 5, to = 6)`, and every file starts as not uploaded. Version 7 adds
 `moving` to `thing_place` through `AutoMigration(from = 6, to = 7)`, and every stored place starts
 as fixed. Version 8 changes no table, see
-[Thing generations](#thing-generations-and-device-continuity). A schema change adds an
+[Thing generations](#thing-generations-and-device-continuity). Version 9 changes no table either. `Migration8To9`
+reopens every row indexed without an error, because the app reads another footer version from then on
+([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). No row goes. A schema change adds an
 explicit or auto migration and the next `core/database/schemas/<n>.json`.
 
 `sensor_installation` is an owner-entered identity record, not evidence of a calibration. It stores
@@ -271,6 +275,60 @@ with no step fails to open and keeps its rows (`Migration7To8Test`). Version 8 (
 The phone fetches a new token on the next bonded Bluetooth session with that sensor. Until then it cannot sync
 with it over Wi-Fi, and Bluetooth sync keeps working.
 
+Published builds up to 2026-12 wrote the file with Room 2. Room 3 keeps its tables, version and identity hash, so
+such a file opens as it is, with the rows an update left in `opensensor.db-wal`. `Room2FilesTest` opens real files
+of Room 2 on the Android host and the iOS simulator (`core/database/src/phoneTest/fixtures/room2`, invented rows).
+`AppDatabaseConcurrencyTest` holds what the apps rely on in Room. A cancelled or failed transaction leaves no row and
+no lock, a list never sees half of a transaction, and four opens of one file in one process run its steps once. The
+steps of one start are one transaction, so when one fails the version, the tables and the rows stay as they were, and
+the next start runs them again (`Migration7To8Test`).
+
+WorkManager keeps its own database with Room 2. `:app` holds that Room at `androidxWorkRoom` (`libs.versions.toml`),
+since WorkManager alone asks for an older one than the published builds ran.
+
+In a browser `WebDatabase` opens the same schema, version and migrations, at `opensensor.db` in the folder
+`opensensor-db/` of the browser's private storage (OPFS). My files opens it ([web.md](web.md#my-files)). SQLite is
+the npm package `@sqlite.org/sqlite-wasm` in a worker of its own (`sqlite-worker.mjs`), in the mode
+`opfs-sahpool`, which needs no COOP and COEP headers. `WebSqliteDriver` talks to it. The driver of androidx.sqlite
+is not used, because it sends a `Long` as a JavaScript number and so rounds the times in nanoseconds of
+`archived_file`.
+
+- Only `WebArchiveDeleter` deletes the database, for a person who asked for it ([web.md](web.md#deleting)). No other path of ours
+  may delete or empty it. The npm package does both by itself, the first when its files do
+  not open at the start and the second when a file header is damaged. `sqlite-worker.mjs` turns the first off and
+  checks the headers before the second. A database whose header lost its name is refused as damaged (code 11) and
+  stays as it is.
+- One tab has the archive and the database. The worker of `OpfsFiles` holds the lock of the page ([web.md](web.md#browser-storage)),
+  and the one of the database runs only while that one does. It starts after the lock is there and ends before the
+  lock goes. In another tab every open is busy (SQLite code 5), and the gate asks again.
+- A page that the browser freezes or keeps for the Back button ends both workers. Until it wakes every call is busy, so nothing
+  takes the lock again on the way to sleep. A page that used the database reads again when it wakes, and its open lists show
+  what another tab wrote.
+- The browser frees the files of an ended worker late, so the first open of a new one waits up to 3 seconds for them.
+- A full storage is SQLite code 13 as on the phones. SQLite itself says 10 or 14 there, so the worker remembers why.
+  `DatabaseProblem` has two more values for the web, `STORAGE_REFUSED` for a browser that gives no storage and `NOT_LOADED` when a
+  worker or SQLite did not arrive. A worker that crashed or a browser without memory is `OTHER`. Only a browser that ends the
+  worker without a word before SQLite is there looks like a slow line, and is called `NOT_LOADED` too.
+- A worker that ends or answers nothing for 60 seconds counts as lost and is terminated, 5 minutes until it says
+  that SQLite is there because of the download. The next open or statement starts a new one. So no migration may hold one single statement
+  that can take 60 seconds, as it would be ended and rolled back at every start. Split it into steps.
+- Room never replaces its connection, so `WebSqliteConnection` opens the file again below it and repeats the settings and the
+  change table of Room. It does not create a missing file and refuses one of another version. A transaction that was
+  open is rolled back and all its statements fail.
+- The connection makes Room's change triggers for every table itself and keeps them. Room notes a table as watched before
+  its triggers are there, so a list whose start failed would hear of no write until a reload.
+- A write whose worker was lost before it answered may be saved. `mayBeSaved` says so for its error, and the open lists are
+  read again. A caller looks at the rows before it sends such a write again.
+- One statement returns all its rows in one message, which are then in memory twice for a moment. A screen that lists
+  many rows needs a `LIMIT` or pages (#466).
+- One connection serves reads and writes, with a rollback journal. A tab that closes inside a transaction
+  leaves the rows before it.
+- The browser may delete the file with the other data of the site.
+- A module that links `:core:database` for the browser copies `sqlite-worker.mjs` into its own resources in
+  `wasmJsProcessResources`. Kotlin does not copy the resources of a library, and webpack then does not find it.
+
+`WebDatabaseTest` and `WebOwnerTabTest` hold this in Chrome with a server that sends neither header.
+
 One `DatabaseGate` (`:core:storage`, built by `databaseGate` in `:core:database`) opens the database on both
 phones. `tryOpen` reads the small tables nothing can rebuild, and after a failure also checks every page. It
 never deletes, renames or resets the file. A failure is one of three problems, a full phone (SQLite code 13, or
@@ -316,7 +374,7 @@ What a person would lose with the database file, and where it comes back from:
 | --- | --- |
 | The list of recordings, History and daily files | By itself at the next app start, from the files on the phone |
 | Sensor module records (`sensor_installation`), each serial, batch and date | Never. The board returns only the sticker it holds now |
-| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain. On Android the recordings of a sensor have no page until then |
+| Known sensors, names and last seen times | Connect to each sensor again. iOS still lists a sensor whose token is in the Keychain, and shows the name it announces on the Wi-Fi while it is there, else Unnamed sensor. That name is never saved, since any device on the network can choose it. On Android the recordings of a sensor have no page until then |
 | Auto-sync and wake when nearby on Android | Set them again. iOS keeps Auto-sync in its settings |
 | LAN tokens on Android | The next bonded Bluetooth session |
 | Saved cells of own Things | The next location read. The last cell of a moving Thing that never returns is gone |
@@ -341,7 +399,7 @@ Unrelated crypto, programming and database failures also propagate.
 ### Write semantics
 
 - **`@Upsert` on an entity with an auto id and a unique index updates nothing** (it runs `UPDATE … WHERE id = ?` with id 0). `archived_file` and `derived_day` use `@Insert(onConflict = REPLACE)`, the id carries no meaning. `known_device` (address is the PK) may use `@Upsert`.
-- **`openSession` never writes a `KnownDevice` snapshot.** `connect()` already inserts a placeholder row with `insertIfAbsent` before the link opens. After `info`, `openSession` calls `insertIfAbsent` again with default settings, which adds a row only if it is still missing and returns -1 otherwise. An existing row gets `recordConnection`, which writes identity and timestamps only, so Auto-sync, the companion association and the LAN credential keep their latest value. Identity checks run before that write, and a thing change clears the old token and port first with `setLanToken`. Clearing an unusable credential, or a token the LAN refused or rotated, uses `clearLanTokenIfStored`, one conditional update on the ciphertext that failed.
+- **`openSession` never writes a `KnownDevice` snapshot.** `connect()` already inserts a placeholder row with `insertIfAbsent` before the link opens. After `info`, `openSession` calls `insertIfAbsent` again with default settings, which adds a row only if it is still missing and returns -1 otherwise. An existing row gets `recordConnection`, which writes identity and timestamps only, so Auto-sync, the companion association and the LAN credential keep their latest value. A hardware id pinned again after a reflash goes through `recordRepinnedConnection` instead, which writes the name that `SensorName` picked, unless a scan saved another one since the row was read ([device-identity.md](device-identity.md#name-of-a-sensor)). Identity checks run before that write, and a thing change clears the old token and port first with `setLanToken`. Clearing an unusable credential, or a token the LAN refused or rotated, uses `clearLanTokenIfStored`, one conditional update on the ciphertext that failed.
 - **`ArchiveIndex.update` is one Room transaction** (`ArchivedFileDao.update`, `@Transaction`), so index repair and a sync never lose each other's columns. `RoomArchiveIndexTest` (`:core:database` commonTest, Android host and iOS simulator) runs 64 concurrent updates on one key.
 - `derived_day.dailyFile == null` means the daily Parquet failed → its signature is treated as stale next pass.
 
@@ -351,19 +409,38 @@ One Preferences DataStore on both platforms, `datastore/settings.preferences_pb`
 under `filesDir` (the file the old `preferencesDataStore("settings")` wrote, so an upgrade keeps every
 value). iOS keeps it under Application Support and imports its old `NSUserDefaults` keys
 `discover.showPublicSensors` and `settings.unitSystem` once, then removes them. Android reads it
-through `AppSettings`. `SettingsRepositoryTest` holds the golden key list.
+through `AppSettings`. `SettingsRepositoryTest` holds the golden key list. In the browser
+`openWebSettings` keeps the same preferences in `localStorage` under `opensensor.settings`, so they
+outlive the tab. A browser may still clear them, for example Safari after seven days of use without a visit.
+
+- A browser that refuses `localStorage` gets settings in memory with public sensors off, as for a damaged file.
+  They last until the page closes, and `WebSettings.kept` is false so the web app can say so.
+- A full `localStorage` still gives the saved values. A save then fails with an `IOException`, as on a full phone.
+- Another open tab of the app reads a change when the browser tells it about the write. Nothing locks the
+  settings between tabs, so two tabs that save at the same moment can lose one of the two changes.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `detail_level` | string (`SIMPLE` / `DETAILED` / `DEVELOPER`) | the detail level |
 | `show_public_sensors` | boolean | Discover network switch, missing = on |
 | `unit_system` | string (`AUTO` / `METRIC` / `IMPERIAL`) | display units, missing = `AUTO`. Display only, Room, Parquet and exports stay SI |
+| `language` | string (BCP 47 tag) | the chosen app language, missing = Automatic. Android 12 only, Android 13 and later and iOS keep it in the system |
+| `theme` | string (`SYSTEM` / `LIGHT` / `DARK`) | the colour theme, missing or unknown = `SYSTEM` |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
+| `ble_refused:<id>` | boolean | set while bonded Bluetooth refuses the identity of the sensor, else missing. Android only, iOS keeps it with the Auto-sync switch |
 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
 what the file holds for a sensor when the owner forgets it.
+
+The sensors whose Add sensor wizard opened by itself and was closed are in a small Preferences DataStore of their
+own, `not-backed-up/dismissed_setups.preferences_pb` (`DismissedSetupStore`), under the same directories as the
+settings. Its one key `setup_dismissed` holds the lowercase ids with a comma between them, the newest last, at most 64
+([sync-engine.md](sync-engine.md#thing-setup)). They can be of sensors of other people, so the file is in no
+backup, and they are never sent to a sensor and never logged. A file that cannot be read counts as an empty list. Forgetting
+a sensor does not change the list. A sensor that was added in the wizard is not on it, so after Forget the wizard may open
+by itself for that sensor again.
 
 Android keeps a second Preferences DataStore, `datastore/discover.preferences_pb` (`DiscoverStore`).
 It holds what the Discover map remembers, the last camera (`camera_lat`, `camera_lng`,
@@ -378,6 +455,7 @@ archive-partial/<thing>/<name>.partial(.meta)    in-progress downloads          
 clock-anchors/                                   boot clock receipts                             (time-reconciliation)
 storage-tmp/.ostmp-*                             temps of the atomic writes below
 datastore/                                       the two Preferences files above
+not-backed-up/                                   the dismissed sensors, in no backup
 ```
 
 Derived day files live in the OS cache directory, Android `cacheDir/derived/v1/` and
@@ -400,7 +478,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
 | Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota, day files only. The map and feed block caches have caps of their own, and the template cache keeps the newest 16 (`BoardDescriptors.MAX_TEMPLATES`) |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
-| Settings | `datastore/` | never deletes |
+| Settings | `datastore/`, `not-backed-up/` | never deletes |
 
 Every writer goes through `AtomicFiles`. Temps are `storage-tmp/.ostmp-*` beside the roots, on the
 same volume. `commitNoReplace` refuses an existing destination with `AlreadyCommitted` and leaves
@@ -485,7 +563,7 @@ so does Download again.
 
 ## Backup
 
-Android follows `res/xml/data_extraction_rules.xml`. iOS excludes the archive and the database directory from backup.
+Android follows `res/xml/data_extraction_rules.xml`. iOS excludes the archive, the database directory and `not-backed-up/` from backup.
 
 ```mermaid
 flowchart LR
@@ -496,6 +574,7 @@ flowchart LR
   AR["archive/"] --> T
   CA["clock-anchors/"] --> T
   AP["archive-partial/"] -.excluded.-> X[( )]
+  DS["not-backed-up/"] -.excluded.-> X
   KEY["Android Keystore key"] -.never backed up.-> X
 ```
 
@@ -516,6 +595,6 @@ which is what Android 12 and newer read.
 | `archived_file` index columns | `ArchivedFile.toRecord()` and `ArchiveRecord` (pure), `ArchiveIndexRepair`, `HistoryIndexer`, `withUtcBetween` (filters `purpose`) |
 | `metric_bucket` meaning | bump `DeriveSignature.VERSION` (part of every day's signature on both phones) |
 | `derived_day.sourceSignature` inputs | which days rebuild after a sync, keep `name:crc32` + anchor |
-| `known_device` columns | `insertIfAbsent` defaults and `recordConnection` in `openSession`; `KnownDevice.toString` redaction |
+| `known_device` columns | `insertIfAbsent` defaults, `recordConnection` and `recordRepinnedConnection` in `openSession`; `KnownDevice.toString` redaction |
 | `thing_epoch` / continuity policy | History's generation picker, reset provenance, credential renewal; never archive path rewriting |
 | `FileArchive.root` | `data_extraction_rules.xml` device-transfer include, Export zips, `HistoryIndexer` |

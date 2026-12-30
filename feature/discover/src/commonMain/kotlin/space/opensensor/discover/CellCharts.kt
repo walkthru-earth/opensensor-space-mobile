@@ -60,10 +60,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.LocalReduceMotion
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.orSnap
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.swatchBorderColor
@@ -162,10 +166,11 @@ internal fun SpreadChart(
     // Geometry stays on the feed's SI values. Only the labels and the spoken summary convert.
     val units = LocalDiscoverUnits.current
     val unit = unitLabel(property, units)
+    val drawn = drawnUnit(unit)
     val low = if (axis != null) edgeLabel(axis, domain.low, property, units) else formatValue(domain.low, property, units)
     val high = if (axis != null) edgeLabel(axis, domain.high, property, units) else formatValue(domain.high, property, units)
     val say = spokenValues()
-    val offScale = offScaleMax?.let { strings.offScale("${formatMean(it, property, units)} $unit") }
+    val offScale = offScaleMax?.let { strings.offScale(drawnNumbers("${formatMean(it, property, units)} $drawn")) }
     val offScaleSpoken = offScaleMax?.let { strings.offScale("${say(formatMean(it, property, units))} $unit") }
     fun binFrom(i: Int) = domain.low + (domain.high - domain.low) * i / bins
     fun binTo(i: Int) = domain.low + (domain.high - domain.low) * (i + 1) / bins
@@ -183,16 +188,20 @@ internal fun SpreadChart(
         if (offScaleSpoken != null) append(". ").append(offScaleSpoken)
     }
     val separator = listSeparator()
-    fun binRange(i: Int) = "${formatValue(binFrom(i), property, units)} ${strings.to} ${formatValue(binTo(i), property, units)} $unit"
-    val readout = active?.let { i ->
+    fun binRange(i: Int, unit: String) = "${formatValue(binFrom(i), property, units)} ${strings.to} ${formatValue(binTo(i), property, units)} $unit"
+
+    @Composable
+    fun binText(i: Int, unit: String): String {
         val step = steps?.stepOf(binMid(i, domain, bins))?.let { strings.stepName(steps, it) }
-        spokenList(listOfNotNull(binRange(i), strings.areaCount(counts[i]), step), separator)
+        return spokenList(listOfNotNull(binRange(i, unit), strings.areaCount(counts[i]), step), separator)
     }
+    val readout = active?.let { binText(it, drawn) }
+    val readoutSpoken = active?.let { binText(it, unit) }
     // Screen readers pin a bar through an action, one per bar that holds areas, and let go of it the
     // same way, since the scrub gesture is for fingers.
     val clearLabel = strings.clearFilter
     val binActions = counts.indices.filter { counts[it] > 0 }.map { i ->
-        CustomAccessibilityAction(spokenList(listOf(binRange(i), strings.areaCount(counts[i])), separator)) {
+        CustomAccessibilityAction(spokenList(listOf(binRange(i, unit), strings.areaCount(counts[i])), separator)) {
             pinned = i
             true
         }
@@ -204,7 +213,7 @@ internal fun SpreadChart(
         Column(
             Modifier.fillMaxWidth().clearAndSetSemantics {
                 contentDescription = spoken
-                if (readout != null) stateDescription = readout
+                if (readoutSpoken != null) stateDescription = readoutSpoken
                 customActions = actions
             },
         ) {
@@ -392,8 +401,9 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
     ) {
         Column(Modifier.weight(0.9f)) {
             FitText(p.shownLabel(), style = MaterialTheme.typography.bodyLarge)
-            FitText(unit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (stepName != null) FitText(stepName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FitText(drawnUnit(unit), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            // A step name can be a sentence, so it wraps at the user's full size.
+            if (stepName != null) BodyText(stepName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
         Canvas(Modifier.weight(1.3f).height(24.dp)) {
@@ -417,7 +427,7 @@ internal fun RangeRow(range: MetricRange, strings: DiscoverStrings, onClick: () 
             marker(Offset(r + meanX * w, y), dot, ink, r - 1.dp.toPx())
         }
         Text(
-            formatMean(range.mean, p, units),
+            drawnNumbers(formatMean(range.mean, p, units)),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
@@ -484,12 +494,17 @@ internal fun edgeLabel(scale: StepScale, value: Double, property: FeedProperty, 
 /**
  * Texts placed along a width, each centred on its fraction (0 at the left, 1 at the right, as the
  * Canvas axes run in every language) and kept inside the bounds. For edge values and the guideline
- * mark. `place` does not mirror, so the labels stay over their marks in right-to-left layouts.
+ * mark, a number below zero as plain text. `place` does not mirror, so the labels stay over their marks in right-to-left layouts.
  */
 @Composable
 internal fun PositionedLabels(labels: List<Pair<Float, String>>, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     Layout(
-        content = { labels.forEach { (_, text) -> FitText(text, style = style, color = color, maxLines = 1) } },
+        content = {
+            labels.forEach { (_, text) ->
+                val drawn = drawnNumbers(text)
+                FitText(drawn, Modifier.readsPlain(drawn), style = style, color = color, maxLines = 1)
+            }
+        },
         modifier = modifier.fillMaxWidth(),
     ) { measurables, constraints ->
         val width = constraints.maxWidth

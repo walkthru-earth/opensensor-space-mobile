@@ -109,6 +109,8 @@ class SetupScreenTest {
         var controller: SetupController? = null
         var config: DeviceConfigController? = null
         var closes = 0
+        val opened = ArrayList<String>()
+        val offersClosed = ArrayList<String>()
     }
 
     private fun ComposeUiTest.show(
@@ -116,11 +118,12 @@ class SetupScreenTest {
         source: LocationSource? = null,
         pick: SetupCandidate? = null,
         manifest: SetupManifest = SetupManifest.NONE,
+        offer: Boolean = false,
     ): Run {
         val run = Run()
         setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                MaterialTheme { Screen(run, port, source, pick, manifest) }
+                MaterialTheme { Screen(run, port, source, pick, manifest, offer) }
             }
         }
         waitForIdle()
@@ -128,9 +131,9 @@ class SetupScreenTest {
     }
 
     @Composable
-    private fun Screen(run: Run, port: FakePort, source: LocationSource?, pick: SetupCandidate?, manifest: SetupManifest) {
+    private fun Screen(run: Run, port: FakePort, source: LocationSource?, pick: SetupCandidate?, manifest: SetupManifest, offer: Boolean) {
         val scope = rememberCoroutineScope()
-        val c = run.controller ?: SetupController(scope, port, pick = pick).also { run.controller = it }
+        val c = run.controller ?: SetupController(scope, port, pick = pick, offer = offer, offerClosed = { run.offersClosed += it }).also { run.controller = it }
         val config = source?.let { s ->
             run.config ?: DeviceConfigController(
                 scope,
@@ -146,7 +149,7 @@ class SetupScreenTest {
             bluetooth = null,
             onConfigAction = {},
             onClose = { run.closes++ },
-            onOpenSensor = {},
+            onOpenSensor = { run.opened += it },
         )
     }
 
@@ -209,6 +212,38 @@ class SetupScreenTest {
         waitForIdle()
         assertFalse(run.controller!!.state.value.askClose)
         assertEquals(1, run.closes)
+    }
+
+    /** The sheet opened by itself for CC, and the person added AA in it, up to the last page. */
+    private fun ComposeUiTest.addAnotherThanTheOffered(): Run {
+        val port = FakePort()
+        val manifest = Plans.manifest(Plans.step("wifi"))
+        val source = LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = ""), mobility = "fixed")
+        source.written = Plans.page(cell = Plans.CELL, setupV = SetupAck.version(manifest.setup.map { it.id.id }), ack = 0b1)
+        val run = show(port, source, pick = SetupCandidate("CC", "OS-3", added = false), manifest = manifest, offer = true)
+        pair(port, run.controller!!)
+        onNode(hasText("Next") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(SetupPage.Done, run.controller!!.state.value.page)
+        return run
+    }
+
+    @Test
+    fun openSensorDismissesTheOfferedSensorThatWasNotAdded() = runComposeUiTest {
+        val run = addAnotherThanTheOffered()
+        onNode(hasText("Open sensor") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(listOf("AA"), run.opened)
+        assertEquals(listOf("CC"), run.offersClosed)
+    }
+
+    @Test
+    fun closeOnTheLastPageDismissesTheOfferedSensorThatWasNotAdded() = runComposeUiTest {
+        val run = addAnotherThanTheOffered()
+        onNode(hasText("Close") and hasClickAction()).performClick()
+        waitForIdle()
+        assertEquals(1, run.closes)
+        assertEquals(listOf("CC"), run.offersClosed)
     }
 
     @Test

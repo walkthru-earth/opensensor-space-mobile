@@ -1,17 +1,18 @@
 package space.opensensor.data.local.database
 
-import androidx.room.Dao
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
-import androidx.room.Query
-import androidx.room.Transaction
-import androidx.room.migration.Migration
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Index
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.PrimaryKey
+import androidx.room3.Query
+import androidx.room3.Transaction
+import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
+import androidx.sqlite.async.executeSQL
 import kotlinx.coroutines.flow.Flow
+import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.FileTemplates
 import space.opensensor.data.history.TemplateUse
 import space.opensensor.model.BoardTemplate
@@ -216,8 +217,8 @@ interface ArchivedFileDao {
         get(thing, name)?.let { upsert(transform(it)) }
     }
 
-    /** Rows not yet indexed (pre-v4 rows, or a previous attempt that failed and should be retried after an app update). */
-    @Query("SELECT * FROM archived_file WHERE (indexedAtEpochMs IS NULL OR indexError IS NOT NULL) AND $READ ORDER BY (indexedAtEpochMs IS NULL) DESC, name LIMIT :limit")
+    /** Rows not yet indexed, or whose last attempt failed and may pass now, the SQL form of [ArchiveRecord.needsIndex]. */
+    @Query("SELECT * FROM archived_file WHERE (indexedAtEpochMs IS NULL OR (indexError IS NOT NULL AND indexError != '${ArchiveRecord.OTHER_FORMAT}')) AND $READ ORDER BY (indexedAtEpochMs IS NULL) DESC, name LIMIT :limit")
     suspend fun unindexed(limit: Int): List<ArchivedFile>
 
     /**
@@ -282,11 +283,22 @@ interface ArchivedFileDao {
  * indexed, so a template change asks in one query whether any file names it.
  */
 object Migration4To5 : Migration(4, 5) {
-    override fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("ALTER TABLE `archived_file` ADD COLUMN `dictionarySha256` TEXT")
-        connection.execSQL("ALTER TABLE `archived_file` ADD COLUMN `templateSha256` TEXT")
-        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_templateSha256` ON `archived_file` (`templateSha256`)")
-        connection.execSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_dictionarySha256` ON `archived_file` (`dictionarySha256`)")
-        connection.execSQL("UPDATE `archived_file` SET `indexedAtEpochMs` = NULL WHERE `indexedAtEpochMs` IS NOT NULL AND `indexError` IS NULL")
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.executeSQL("ALTER TABLE `archived_file` ADD COLUMN `dictionarySha256` TEXT")
+        connection.executeSQL("ALTER TABLE `archived_file` ADD COLUMN `templateSha256` TEXT")
+        connection.executeSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_templateSha256` ON `archived_file` (`templateSha256`)")
+        connection.executeSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_dictionarySha256` ON `archived_file` (`dictionarySha256`)")
+        connection.executeSQL("UPDATE `archived_file` SET `indexedAtEpochMs` = NULL WHERE `indexedAtEpochMs` IS NOT NULL AND `indexError` IS NULL")
+    }
+}
+
+/**
+ * Version 8 to 9 changes no table. The app reads another footer version since then, so what an older app
+ * noted about a file can be wrong both ways. Every row indexed without error is reopened and the back-fill reads
+ * each footer once. No row and no file goes. Until then a row awaits its index and holds its days in History.
+ */
+object Migration8To9 : Migration(8, 9) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.executeSQL("UPDATE `archived_file` SET `indexedAtEpochMs` = NULL WHERE `indexedAtEpochMs` IS NOT NULL AND `indexError` IS NULL")
     }
 }

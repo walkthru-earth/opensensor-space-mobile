@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,14 +27,15 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
-import org.maplibre.compose.layers.LocationIndicatorLayer
+import org.maplibre.compose.MaplibreComposable
 import org.maplibre.compose.location.LocationAccuracy
+import org.maplibre.compose.location.LocationProvider
+import org.maplibre.compose.location.LocationPuckLayer
+import org.maplibre.compose.location.LocationPuckStyle
 import org.maplibre.compose.location.LocationRequest
 import org.maplibre.compose.location.LocationState
-import org.maplibre.compose.location.rememberDefaultLocationProvider
 import org.maplibre.compose.location.rememberLocationState
 import org.maplibre.compose.map.MapState
-import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Position
 import org.maplibre.spatialk.units.extensions.meters
 import space.opensensor.designsystem.FloatingControl
@@ -63,14 +65,21 @@ import kotlin.time.Duration.Companion.seconds
  * Approximate foreground location, asked only from the "Near me" tap (docs/devices-and-discovery.md,
  * "Centring the map and Near me"), through the shared permission policy (`:ui:permissions`).
  * Android asks for ACCESS_COARSE_LOCATION alone, iOS for When In Use with reduced accuracy as the
- * default (Info.plist). After a denial the system no longer asks, so the tap offers settings.
+ * default (Info.plist). After a denial the system no longer asks, so the tap offers settings. A browser
+ * asks for location with high accuracy off and has no settings page to offer.
  */
 @Composable
 internal expect fun rememberApproximateLocationAccess(): RuntimeAccess
 
-/** False on a device without a location service. The library's provider would crash there. */
+/**
+ * Whether a refused location can be changed on a settings page this app can open. Where it cannot, a
+ * refused tap says that no location was found, so the button never stays silent.
+ */
+internal expect val locationSettingsLink: Boolean
+
+/** The coarse location of this platform, null on a device without a location service. Called only after a granted tap. */
 @Composable
-internal expect fun hasLocationService(): Boolean
+internal expect fun rememberCoarseLocationProvider(): LocationProvider?
 
 /**
  * "Near me" for one map session, from [rememberNearMe]. Its location stays null until the user taps
@@ -82,6 +91,7 @@ class NearMe internal constructor(
     internal val location: LocationState?,
     internal val recenter: Int,
     internal val access: RuntimeAccess,
+    internal val refused: Boolean = false,
     internal val onTap: () -> Unit,
 )
 
@@ -102,14 +112,17 @@ fun rememberNearMe(): NearMe {
     val access = rememberApproximateLocationAccess()
     var active by remember { mutableStateOf(false) }
     var recenter by remember { mutableIntStateOf(0) }
-    val location = if (active && hasLocationService()) rememberLocationState(provider = rememberDefaultLocationProvider(), request = NEAR_ME_REQUEST) else null
-    return NearMe(location, recenter, access) {
+    var refused by remember { mutableStateOf(false) }
+    val provider = if (active) rememberCoarseLocationProvider() else null
+    val location = provider?.let { rememberLocationState(provider = it, request = NEAR_ME_REQUEST) }
+    return NearMe(location, recenter, access, refused) {
+        refused = false
         if (active) {
             recenter++
         } else {
             // A fresh "no" leaves the map as it is. A later tap offers settings once the system
             // stops asking (PermissionFlow).
-            access.run {
+            access.run(onDeclined = { refused = !locationSettingsLink }) {
                 active = true
                 recenter++
             }
@@ -118,15 +131,28 @@ fun rememberNearMe(): NearMe {
 }
 
 /**
- * The library's standard blue puck and accuracy circle for [nearMe], nothing before the first
- * granted tap. Call it last in the map's content, so it draws above the caller's layers.
+ * A blue puck and accuracy circle for [nearMe], nothing before the first granted tap. Call it last in
+ * the map's content, so it draws above the caller's layers. [MapCache.configure] gives the engine the
+ * plugin it draws with.
  */
 @Composable
 @MaplibreComposable
 fun NearMeLayer(nearMe: NearMe) {
     val location = nearMe.location ?: return
-    LocationIndicatorLayer(id = "map-near-me", locationState = location)
+    LocationPuckLayer(id = "map-near-me", locationState = location) { style = PUCK }
 }
+
+private val PUCK = LocationPuckStyle(
+    color = Color.Blue,
+    shadowRadius = 13.dp,
+    shadowColor = Color.Black.copy(alpha = 0.4f),
+    bearingArrowColor = Color.Blue,
+    bearingAccuracyRadius = 48.dp,
+    bearingAccuracyColor = Color.Blue.copy(alpha = 0.35f),
+    accuracyColor = Color.Blue.copy(alpha = 0.15f),
+    accuracyBorderWidth = 0.5.dp,
+    accuracyBorderColor = Color.Blue,
+)
 
 /**
  * Where "Near me" points the camera. The centre of the resolution [NEAR_ME_RES] cell holding the
@@ -171,6 +197,7 @@ fun NearMeButton(
         val centre = latestTarget(fix.position.latitude, fix.position.longitude) ?: return@LaunchedEffect
         mapState.moveCamera(Position(longitude = centre.lng, latitude = centre.lat), NEAR_ME_ZOOM, reduce)
     }
+    val noted = missed || nearMe.refused
     // The miss is shown beside the button as well as spoken. The note takes no width of its own, so
     // the legend beside the controls never shrinks for it. It goes on the next tap.
     Layout(
@@ -179,13 +206,13 @@ fun NearMeButton(
                 onClick = nearMe.onTap,
                 contentDescription = label,
                 modifier = Modifier.semantics {
-                    if (missed) stateDescription = none
+                    if (noted) stateDescription = none
                     liveRegion = LiveRegionMode.Polite
                 },
             ) {
                 Icon(MapIcons.MyLocation, contentDescription = null)
             }
-            if (missed) {
+            if (noted) {
                 FloatingSurface(Modifier.clearAndSetSemantics {}, shape = FloatingControl.SmallShape) {
                     Text(none, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
                 }

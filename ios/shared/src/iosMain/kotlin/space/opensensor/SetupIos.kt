@@ -32,8 +32,8 @@ private class IosSetupPort(private val devices: DevicesBridge, private val openS
     private val state get() = devices.state
 
     override val nearby: Flow<List<SetupCandidate>> = combine(snapshotFlow { state.devices }, devices.known) { seen, known ->
-        val added = known.mapTo(HashSet()) { it.peripheral.lowercase() }
-        seen.sortedByDescending { it.rssi }.map { SetupCandidate(it.id, it.name, added = it.id.lowercase() in added) }
+        val saved = known.associate { it.peripheral.lowercase() to it.name }
+        seen.sortedByDescending { it.rssi }.map { SetupCandidate(it.id, it.shownName(saved[it.id.lowercase()]), added = it.id.lowercase() in saved) }
     }
 
     override fun startFind() = devices.startFind()
@@ -76,6 +76,8 @@ private class SetupHolder(devices: DevicesBridge, openSensor: (String) -> Unit, 
         pick = pick,
         offer = offer,
         opened = devices.setup::opened,
+        offerClosed = devices.setup::offerClosed,
+        added = devices.setup::added,
     )
 }
 

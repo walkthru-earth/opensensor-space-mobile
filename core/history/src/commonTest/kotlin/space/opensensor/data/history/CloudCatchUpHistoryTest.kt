@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
  * #273 acceptance. A cloud file that is already in the archive, the same name and checksum, is
  * skipped and adds no rows. The archive keeps one record and one file, and the History tiers hold the
  * same buckets and rows before and after the catch up. The same name with other bytes is a conflict
- * that changes nothing. Runs on the JVM and the iOS simulator.
+ * that changes nothing. Runs on every target.
  */
 class CloudCatchUpHistoryTest {
     private val thing = "53315f5f-cb85-4d8d-b623-d56266084189"
@@ -47,7 +47,7 @@ class CloudCatchUpHistoryTest {
         override suspend fun openPartial(key: ArchiveKey, meta: PartialMeta): PartialWriter = error("read only")
         override suspend fun discardPartial(key: ArchiveKey) = Unit
         override suspend fun exists(key: ArchiveKey): Boolean = key in files
-        override fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(files.getValue(key))
+        override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader = ByteArrayReader(files.getValue(key))
         override suspend fun commit(key: ArchiveKey) = Unit
         override suspend fun listFinal(thing: String?): List<ArchiveKey> = files.keys.filter { thing == null || it.thing == thing }
     }

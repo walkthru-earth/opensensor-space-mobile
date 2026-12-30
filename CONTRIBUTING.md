@@ -55,6 +55,13 @@ It skips it only when a branch changes nothing but documents without a test.
 `verify` runs the iOS checks too on a Mac with Xcode. CI uses Xcode 27.2. Without Xcode it skips them and
 prints a notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` to skip them without it.
 
+The shared modules also run their tests in headless Chrome. This is a gate of its own, because `verify`
+needs no browser. Set `CHROME_BIN` when Chrome is not where the system installs it.
+
+```sh
+./gradlew --no-daemon verifyWeb
+```
+
 `FirmwareTemplatesTest`, `FirmwareNoticesTest`, `FirmwareCollectionCasesTest` and
 `FirmwareCollectionStorageTest` compare the bundled board templates, the notice bits and the Collection
 cases with the firmware repository. They run when `opensensor-space-firmware` is cloned next to this

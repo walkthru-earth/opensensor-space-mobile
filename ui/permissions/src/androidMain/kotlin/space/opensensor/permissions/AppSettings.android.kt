@@ -17,7 +17,7 @@ fun openAppSettings(context: Context) {
 }
 
 @Composable
-actual fun rememberOpenAppSettings(): () -> Unit {
+fun rememberOpenAppSettings(): () -> Unit {
     val context = LocalContext.current
     return remember(context) { { openAppSettings(context) } }
 }

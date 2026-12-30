@@ -16,7 +16,8 @@ import space.opensensor.storage.AtomicFiles
  * the record and then the final file through `StorageTree`, and leaves a [PrunedFile] so sync skips it.
  *
  * Android adapts `FileArchive` (`filesDir`). iOS uses `IosArchiveStore` (Application Support, protection
- * class, backup exclusion, symlink checks), which keeps the finals of earlier iPhone builds in place.
+ * class, backup exclusion, symlink checks), which keeps the finals of earlier iPhone builds in place. The
+ * web app uses `OpfsArchiveStore`, over the browser's own storage.
  */
 interface ArchiveStore {
     /** Byte counts of the resumable partials of [thing], keyed by Hive name, for the planner. */
@@ -34,8 +35,12 @@ interface ArchiveStore {
     /** True when the verified copy of [key] is in the archive. */
     suspend fun exists(key: ArchiveKey): Boolean
 
-    /** Random access to the final copy, or with [partial] to the download in progress, for [ArchiveVerifier] and `ParquetFile.open`. */
-    fun reader(key: ArchiveKey, partial: Boolean = false): ByteReader
+    /**
+     * Random access to the final copy, or with [partial] to the download in progress, for [ArchiveVerifier]
+     * and `ParquetFile.open`. It suspends for the browser, which opens a file only asynchronously. The phones
+     * open it on the caller's thread.
+     */
+    suspend fun reader(key: ArchiveKey, partial: Boolean = false): ByteReader
 
     /**
      * Moves a verified partial into the archive, atomically and durably ([AtomicFiles.commitNoReplace]).
@@ -48,17 +53,21 @@ interface ArchiveStore {
     suspend fun listFinal(thing: String? = null): List<ArchiveKey>
 }
 
-/** Writes CHUNK payloads at their absolute offsets. Closing syncs to storage. */
+/**
+ * Writes CHUNK payloads at their absolute offsets. Closing syncs to storage. [writeAt] and [sync] suspend for the
+ * browser, where another thread writes. The phones write on the caller's thread. [close] never suspends, so
+ * a cancelled run can close too.
+ */
 interface PartialWriter : AutoCloseable {
     /** Bytes already on disk when the partial was opened, where the transfer continues. */
     val resumeFrom: Long
 
-    fun writeAt(offset: Long, payload: ByteArray)
+    suspend fun writeAt(offset: Long, payload: ByteArray)
 
     fun length(): Long
 
     /** Forces written bytes to storage, before a window is acknowledged. */
-    fun sync()
+    suspend fun sync()
 }
 
 /**
@@ -140,7 +149,7 @@ interface ArchiveIndex {
         (get(key) != null).also { if (it) remove(key) }
     }
 
-    /** Records never indexed, then those whose last attempt failed, by name. */
+    /** Records never indexed, then those whose last attempt failed, by name. Without those of another format ([ArchiveRecord.needsIndex]). */
     suspend fun unindexed(limit: Int): List<ArchiveRecord>
 
     /** Records with [ArchiveRecord.onTimeline] in `[fromNs, toNs)`, in [ArchiveRecord.TIMELINE_ORDER]. */

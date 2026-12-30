@@ -1,5 +1,6 @@
 package space.opensensor.data.history
 
+import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.history.parquet.ColumnValues
 import space.opensensor.data.history.parquet.ParquetFile
@@ -131,7 +132,7 @@ class RowCheckPassTest {
     }
 
     @Test
-    fun theDuplicateKeysAreGoneBeforeTheFirstWrite() {
+    fun theDuplicateKeysAreGoneBeforeTheFirstWrite() = runTest {
         // They take 3 MB on a 1 s day. A local no longer read may or may not be collected, so this looks at the set.
         val seen = RowKeys()
         val fresh = seen.capacity
@@ -158,9 +159,9 @@ class RowCheckPassTest {
     }
 
     @Test
-    fun theDailyFileOfTheHardDayIsTheSameWithTheRowsInAnyFileOrder() {
+    fun theDailyFileOfTheHardDayIsTheSameWithTheRowsInAnyFileOrder() = runTest {
         // The builder sorts its sources, so the capture order is the same and so is every byte.
-        fun build(sources: List<Pair<ArchiveRecord, ByteArray>>): ByteArray {
+        suspend fun build(sources: List<Pair<ArchiveRecord, ByteArray>>): ByteArray {
             val sink = MemorySink()
             DailyParquetBuilder.build("thing-a", HARD_DAY, sources.map { (r, b) -> DailyParquetSource(r) { ParquetFile.wrap(b) } }, sink, 0, templates = CoreS3Files)
             return sink.toByteArray()

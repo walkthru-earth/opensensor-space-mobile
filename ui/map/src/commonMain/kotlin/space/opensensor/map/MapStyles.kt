@@ -1,12 +1,14 @@
 package space.opensensor.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import space.opensensor.designsystem.LocalDarkTheme
 import space.opensensor.map.resources.Res
 import space.opensensor.publicfeed.SequentialRamp
 
@@ -23,14 +25,25 @@ object MapStyles {
 
     /**
      * The style to draw. With [networkAllowed] off it is [paper] and [basemap] is never called, so
-     * no style or tile URL is read. On it is the basemap, or [paper] when that fails.
+     * no style or tile URL is read. On it is the basemap, or [paper] when that fails. A cancelled read gives
+     * no style, since the one that replaces it still loads.
      */
-    suspend fun choose(networkAllowed: Boolean, paper: () -> String, basemap: suspend () -> String): String =
-        if (networkAllowed) catchingNonCancel { basemap() }.getOrNull() ?: paper() else paper()
+    suspend fun choose(networkAllowed: Boolean, paper: () -> String, basemap: suspend () -> String): String {
+        if (!networkAllowed) return paper()
+        val style = catchingNonCancel { basemap() }.getOrNull()
+        // In a browser Compose reports a cancelled read as a missing file.
+        currentCoroutineContext().ensureActive()
+        return style ?: paper()
+    }
 
     /** A style with no network sources, one background of [color]. */
     fun paper(color: Color): String =
         "{\"version\":8,\"sources\":{},\"layers\":[{\"id\":\"paper\",\"type\":\"background\",\"paint\":{\"background-color\":\"${hex(color)}\"}}]}"
+
+    private val GROUND = Regex("\"background-color\":\"#([0-9a-fA-F]{6})\"")
+
+    /** The plain background colour of [style], what a map shows before its tiles. Null without one. */
+    fun ground(style: String): Color? = GROUND.find(style)?.let { Color((0xFF shl 24) or it.groupValues[1].toInt(16)) }
 
     private fun hex(color: Color): String {
         fun c(v: Float) = (v * 255).toInt().coerceIn(0, 255)
@@ -39,7 +52,7 @@ object MapStyles {
 }
 
 /**
- * The style for the system theme. The basemap while [LocalMapNetwork] is on, or the paper style in
+ * The style for the app theme ([LocalDarkTheme]). The basemap while [LocalMapNetwork] is on, or the paper style in
  * [paper] while it is off or when the basemap fails to load. Null while the basemap loads. The switch is
  * read here and no screen passes its own, so a screen opened again never starts from an old value.
  */
@@ -50,7 +63,7 @@ fun rememberMapStyle(paper: Color = MaterialTheme.colorScheme.surfaceContainerLo
 @Composable
 internal fun rememberMapStyle(paper: Color, basemap: suspend (dark: Boolean) -> String): String? {
     val allowed = LocalMapNetwork.current
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     val style by produceState<String?>(null, allowed, dark) {
         value = MapStyles.choose(allowed, { MapStyles.paper(paper) }) { basemap(dark) }
     }

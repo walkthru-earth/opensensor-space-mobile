@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.DeviceMessage
@@ -34,6 +38,7 @@ import space.opensensor.data.protocol.CaChange
 import space.opensensor.data.protocol.ConfigProblem
 import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadField
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.sync.PlanField
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.CardGap
@@ -59,6 +64,7 @@ import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
 import space.opensensor.device.resources.lan_reconnect_ble
+import space.opensensor.device.resources.location_moving_hosted_confirm
 import space.opensensor.device.resources.location_moving_upload_button
 import space.opensensor.device.resources.location_moving_upload_confirm
 import space.opensensor.device.resources.location_moving_upload_title
@@ -81,8 +87,18 @@ import space.opensensor.device.resources.rotate_title
 import space.opensensor.device.resources.upload_forget
 import space.opensensor.device.resources.upload_forget_button
 import space.opensensor.device.resources.upload_forget_confirm
+import space.opensensor.device.resources.upload_forget_confirm_hosted
 import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
+import space.opensensor.device.resources.upload_on_consent_hosted
+import space.opensensor.device.resources.upload_on_consent_moving
+import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_retry
+import space.opensensor.device.resources.upload_test
+import space.opensensor.device.resources.upload_test_hosted_button
+import space.opensensor.device.resources.upload_test_hosted_confirm
+import space.opensensor.device.resources.upload_test_unknown_confirm
+import space.opensensor.device.resources.upload_unknown_place
 import space.opensensor.model.SiteField
 import space.opensensor.permissions.RuntimeAccess
 import space.opensensor.strings.load
@@ -158,6 +174,9 @@ sealed interface DeviceConfigAction {
     /** Reads the upload pages again after a failed read. */
     data object UploadRetryRead : DeviceConfigAction
 
+    /** The Cloud upload card came on the screen or left it ([FollowUpload]). */
+    data class UploadShown(val shown: Boolean) : DeviceConfigAction
+
     /** Opens the upload target form. Nothing is sent until [UploadSave]. */
     data object UploadOpen : DeviceConfigAction
     data class UploadPresetChosen(val preset: UploadPreset) : DeviceConfigAction
@@ -227,6 +246,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         is DeviceConfigAction.BoardAction -> requestBoardAction(action.action)
         is DeviceConfigAction.SaveBoard -> saveBoard(action.fields)
         DeviceConfigAction.UploadRetryRead -> retryUploadRead()
+        is DeviceConfigAction.UploadShown -> showUpload(action.shown)
         DeviceConfigAction.UploadOpen -> openUploadForm()
         is DeviceConfigAction.UploadPresetChosen -> chooseUploadPreset(action.preset)
         is DeviceConfigAction.UploadValue -> editUpload(action.field, action.value)
@@ -303,8 +323,21 @@ fun LazyListScope.deviceSettingsItems(
                 )
             }
             is DeviceSection.Board -> item(key = "board-${section.id.id}") { BoardSettingsCard(state, section, onAction) }
-            DeviceSection.Upload -> item(key = "upload") { CloudUploadCard(state, onAction) }
+            DeviceSection.Upload -> item(key = "upload") {
+                FollowUpload(onAction)
+                CloudUploadCard(state, onAction)
+            }
         }
+    }
+}
+
+/** Keeps the Cloud upload card up to date while it is on the screen. Scrolled away or in the background nothing is read. */
+@Composable
+internal fun FollowUpload(onAction: (DeviceConfigAction) -> Unit) {
+    val latestOnAction by rememberUpdatedState(onAction)
+    LifecycleStartEffect(Unit) {
+        latestOnAction(DeviceConfigAction.UploadShown(true))
+        onStopOrDispose { latestOnAction(DeviceConfigAction.UploadShown(false)) }
     }
 }
 
@@ -330,35 +363,69 @@ fun DeviceConfigEffects(
             }
         }
     }
-    dialog?.let { DeviceConfigDialogs(it, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
+    val state by controller.state.collectAsState()
+    dialog?.let { DeviceConfigDialogs(it, state.upload.stored, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
-/** The open confirmation, one at a time. Cancel and a tap outside send nothing. */
+/**
+ * The words the owner says yes to before upload turns on at [target], and for a place of Walkthru.Earth the
+ * paragraph in them about files of a moving sensor, which its gateway does not take.
+ */
+internal fun consentText(target: UploadTarget): Pair<StringResource, StringResource?> = when {
+    UploadPreset.atGateway(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_refused
+    UploadPreset.atWalkthru(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving
+    else -> Res.string.upload_on_consent to null
+}
+
+/** The words of one [DeviceConfigDialog.UploadConsent]. [before] is a paragraph ahead of [body], [moving] the one inside it. */
+internal data class ConsentWords(val title: StringResource, val body: StringResource, val button: StringResource, val moving: StringResource? = null, val before: StringResource? = null)
+
+internal fun consentWords(question: DeviceConfigDialog.UploadConsent): ConsentWords {
+    val (body, moving) = consentText(question.target)
+    val hosted = UploadPreset.atWalkthru(question.target)
+    val before = if (hosted || question.target.placeKnown) null else Res.string.upload_unknown_place
+    return when (question.start) {
+        UploadStart.ON -> ConsentWords(Res.string.upload_on_button, body, Res.string.upload_on_button, moving, before)
+        UploadStart.TEST -> ConsentWords(Res.string.upload_test, if (hosted) Res.string.upload_test_hosted_confirm else Res.string.upload_test_unknown_confirm, Res.string.upload_test_hosted_button, before = before)
+        // A retry sends the files that wait, as a turn on does.
+        UploadStart.RETRY -> ConsentWords(Res.string.upload_retry, body, Res.string.upload_on_button, moving, before)
+    }
+}
+
+/**
+ * The open confirmation, one at a time. Cancel and a tap outside send nothing. An upload question brings the
+ * target it is about. [stored] is the target on the card, for the words about forgetting it.
+ */
 @Composable
-fun DeviceConfigDialogs(dialog: DeviceConfigDialog, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
+fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onConfirm: () -> Unit, onUploadAnyway: () -> Unit, onDismiss: () -> Unit) {
     if (dialog is DeviceConfigDialog.UploadGap) {
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
     }
+    val consent = (dialog as? DeviceConfigDialog.UploadConsent)?.let(::consentWords)
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
         DeviceConfigDialog.RotateToken -> Triple(Res.string.rotate_title, Res.string.rotate_confirm, Res.string.rotate_button)
         DeviceConfigDialog.ForgetBonds -> Triple(Res.string.bonds_forget, Res.string.bonds_confirm, Res.string.bonds_forget_button)
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
-        DeviceConfigDialog.UploadOn -> Triple(Res.string.upload_on_button, Res.string.upload_on_consent, Res.string.upload_on_button)
+        is DeviceConfigDialog.UploadConsent -> consentWords(dialog).let { Triple(it.title, it.body, it.button) }
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
-        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, Res.string.upload_forget_confirm, Res.string.upload_forget_button)
+        DeviceConfigDialog.MovingWhileHosted -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_hosted_confirm, Res.string.location_moving_upload_button)
+        DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (UploadPreset.atWalkthru(stored)) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
         is DeviceConfigDialog.UploadGap -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
     // A board action is named by its template label, else its key.
     val heading = title?.let { stringResource(it) }
         ?: (dialog as DeviceConfigDialog.BoardAction).action.let { it.label?.get(preferredLanguage()) ?: it.field.key }
+    val words = consent?.moving?.let { stringResource(body, stringResource(it)) } ?: stringResource(body)
+    val text = listOfNotNull(consent?.before?.let { stringResource(it) }, words).joinToString("\n\n")
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = if (dialog == DeviceConfigDialog.Reboot) ({ Icon(AppIcons.RestartAlt, contentDescription = null) }) else null,
         title = { Text(heading, Modifier.semantics { heading() }) },
-        text = { Text(stringResource(body)) },
+        // The consent is long, and at large text it is taller than a phone.
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(button)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(SharedRes.string.action_cancel)) } },
     )

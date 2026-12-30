@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-/** Fixed wire vectors, not just encoder/decoder round trips. Executed on JVM and iOS. */
+/** Fixed wire vectors, not just encoder/decoder round trips. Executed on every target. */
 class PortableProtocolTest {
     @Test fun lanEnvelopeAndHandshakeMatchFirmwareBytes() {
         assertEquals("010007", LanProtocol.encode(Request.Status.encode()).toHex())

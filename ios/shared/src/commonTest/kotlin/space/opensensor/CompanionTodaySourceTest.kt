@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -135,6 +136,75 @@ class CompanionTodaySourceTest {
         state.lanSessionNoticed("OS-kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 1, 1, 1024, 0.0)
         settle(this)
         assertTrue(source.snapshot.value.sync.finishedAtEpochMs != null, "completion remains visible after the socket closes")
+    }
+
+    @Test fun theRunningSyncShowsWhileBothLinksAreOpen() = runTest {
+        val state = connected()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(12, 53, 0, 0, 0.0))
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(53, source.snapshot.value.sync.filesTotal)
+
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 53, 53, 0))
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 7, 0, 0.0)
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(7, source.snapshot.value.sync.filesTotal)
+    }
+
+    @Test fun theSyncThatEndedLastShowsWhileBothLinksAreOpen() = runTest {
+        val state = connected()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        var now = 1_000L
+        state.clock = { now }
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(51, 53, 0, 0, 0.0))
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.FILES_NOT_SAVED, 53, 51, 2))
+        settle(this)
+        assertEquals(1_000L, source.snapshot.value.sync.finishedAtEpochMs, "no Wi-Fi sync ran yet")
+        assertEquals(2, source.snapshot.value.sync.failures.size)
+
+        now = 2_000L
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 2, 0, 0.0)
+        state.lanSyncFinished("OS-kitchen", true, SyncResult(SyncEnd.COMPLETE, 2, 2, 0))
+        settle(this)
+        assertEquals(2_000L, source.snapshot.value.sync.finishedAtEpochMs)
+        assertEquals(2, source.snapshot.value.sync.filesTotal)
+
+        state.lanSessionNoticed("OS-kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 2, 2, 0, 0.0)
+        settle(this)
+        assertEquals(2_000L, source.snapshot.value.sync.finishedAtEpochMs, "also when Wi-Fi closed since")
+        assertEquals(2, source.snapshot.value.sync.filesTotal)
+
+        now = 3_000L
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(1, 1, 0, 0, 0.0))
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 1, 1, 0))
+        settle(this)
+        assertEquals(3_000L, source.snapshot.value.sync.finishedAtEpochMs)
+        assertEquals(1, source.snapshot.value.sync.filesTotal)
+    }
+
+    @Test fun aWifiSyncThatWaitsForItsLinkKeepsItsCount() = runTest {
+        val state = CompanionState()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 7, 0, 0.0)
+        state.lanSessionNoticed("OS-kitchen", false, true, CompanionNotice.LAN_PAUSED, 2, 7, 0, 0.0)
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(2, source.snapshot.value.sync.filesDone)
+        assertEquals(7, source.snapshot.value.sync.filesTotal)
     }
 
     @Test fun closedLanSyncNeverLooksCaughtUp() = runTest {
@@ -307,5 +377,44 @@ class CompanionTodaySourceTest {
         settle(this)
         assertEquals(ConnectionState.Connecting, source.snapshot.value.connection)
         assertFalse(source.snapshot.value.needsPairingRepair)
+    }
+
+    private fun CompanionTodaySource.failure(): DeviceMessage? = (snapshot.value.connection as? ConnectionState.Failed)?.message
+
+    @Test fun aNewHardwareIdOnWifiSaysThatBluetoothChecksItUntilBluetoothAnswered() = runTest {
+        val state = CompanionState()
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("os-kitchen"), listOf("st"))
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanIdentityRefused("os-kitchen")
+        settle(this)
+        val overWifi = DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+        assertEquals(overWifi, source.failure())
+        assertFalse(source.snapshot.value.needsPairingRepair)
+
+        state.connectionStarted("device")
+        settle(this)
+        assertEquals(ConnectionState.Connecting, source.snapshot.value.connection)
+        state.connectionClosedNoticed(CompanionNotice.BLUETOOTH_OFF)
+        settle(this)
+        assertEquals(overWifi, source.failure(), "Bluetooth did not answer, so the cause stays")
+
+        state.connectionStarted("device")
+        assertTrue(state.receiveInfo("{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}"))
+        state.connectionClosedNoticed(CompanionNotice.DISCONNECTED)
+        settle(this)
+        assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
+    }
+
+    @Test fun aSensorRefusedOverBluetoothSaysSoUntilANewConnectionOrForget() = runTest {
+        val state = CompanionState()
+        val source = source(state, Calls(), mutableListOf())
+        state.connectionStarted("device")
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        settle(this)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), source.failure())
+        state.sensorForgotten("DEVICE")
+        settle(this)
+        assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
     }
 }

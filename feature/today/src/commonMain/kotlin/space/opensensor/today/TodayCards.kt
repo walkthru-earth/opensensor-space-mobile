@@ -49,6 +49,7 @@ import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
 import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
 import space.opensensor.designsystem.MonoFamily
 import space.opensensor.designsystem.OutlinePillButton
@@ -61,6 +62,10 @@ import space.opensensor.designsystem.StatusDot
 import space.opensensor.designsystem.TickingText
 import space.opensensor.designsystem.WarningNote
 import space.opensensor.designsystem.describe
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnShortCode
+import space.opensensor.designsystem.drawnUnit
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.labelText
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
@@ -70,6 +75,7 @@ import space.opensensor.designsystem.peacockExpressionFor
 import space.opensensor.designsystem.pm25CorrectionInfo
 import space.opensensor.designsystem.pm25Label
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.rememberNowMillis
 import space.opensensor.designsystem.spokenList
 import space.opensensor.family.air.AirProperty
@@ -91,6 +97,7 @@ import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.row_groups
+import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.uptimeText
@@ -271,6 +278,22 @@ internal fun FreshnessLabel(receivedAtEpochMs: Long?, color: Color = MaterialThe
     }
 }
 
+/** The title of a card and the age of its reading, which moves below the title when one line has no room for both. */
+@Composable
+internal fun CardHeaderWithAge(title: String, receivedAtEpochMs: Long?, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, info: InfoContent? = null) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(title, color = color, heading = true, modifier = Modifier.weight(1f, fill = false))
+            if (info != null) InfoButton(info, tint = color)
+        }
+        FreshnessLabel(receivedAtEpochMs, color = color)
+    }
+}
+
 /**
  * The hero of Today, PM2.5 now as a peacock, a big number, the mood in words and one line of
  * advice. The number is the NowCast of the last 12 hours when the phone archive has them, else the
@@ -299,16 +322,13 @@ internal fun MetricHeroCard(
         // Large text or a narrow card puts the peacock above the number, so the value keeps the width.
         val stacked = heroStacked(maxWidth, fontScale)
         BrandCard(tone = CardTone.HERO) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val title = stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading)
-                CardHeader(
-                    title,
-                    modifier = Modifier.weight(1f),
-                    info = InfoContent(title, stringResource(averagingNoteRes(averaging, level)), stringResource(nowInfoBodyRes(level)), pm25CorrectionInfo()),
-                    color = quiet,
-                )
-                FreshnessLabel(receivedAtEpochMs, color = quiet)
-            }
+            val title = stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading)
+            CardHeaderWithAge(
+                title,
+                receivedAtEpochMs,
+                color = quiet,
+                info = InfoContent(title, stringResource(averagingNoteRes(averaging, level)), stringResource(nowInfoBodyRes(level)), pm25CorrectionInfo()),
+            )
             Spacer(Modifier.height(4.dp))
             val portrait: @Composable () -> Unit = {
                 PeacockPortrait(
@@ -430,10 +450,7 @@ internal fun EnvironmentCard(
     modifier: Modifier = Modifier,
 ) {
     BrandCard(modifier = modifier, tone = if (hero) CardTone.SOFT else CardTone.PLAIN) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.env_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(receivedAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.env_title), receivedAtEpochMs)
         Spacer(Modifier.height(12.dp))
         when (support) {
             LiveSupport.PENDING -> {
@@ -481,7 +498,8 @@ internal fun TodaySoFarCard(today: TodaySoFar?, clockMissing: Boolean, level: De
         // The current reading owns the page's character. This summary adds the average and coverage.
         Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(Res.string.today_average, todayMean(today), LocalTodayUnits.current.unit(today.metric.unit)), style = MaterialTheme.typography.titleLarge)
+                val average = stringResource(Res.string.today_average, drawnNumbers(todayMean(today)), drawnUnit(LocalTodayUnits.current.unit(today.metric.unit)))
+                Text(average, Modifier.readsPlain(average), style = MaterialTheme.typography.titleLarge)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("${(today.coverage * 100).toInt()} %", style = MaterialTheme.typography.displaySmall)
@@ -512,8 +530,9 @@ internal fun SmartSyncCard(
     onSync: () -> Unit,
     modifier: Modifier = Modifier,
     onStop: (() -> Unit)? = null,
+    listing: Boolean = false,
 ) {
-    val mood = syncMood(sync, archive)
+    val mood = syncMood(sync, archive, listing)
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -521,6 +540,7 @@ internal fun SmartSyncCard(
                 Text(
                     when (mood) {
                         SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
+                        SyncMood.LISTING -> stringResource(SharedRes.string.sync_listing)
                         SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
                         SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
                         SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()
@@ -533,10 +553,10 @@ internal fun SmartSyncCard(
                 )
             }
         }
-        if (mood == SyncMood.RUNNING) {
+        if (mood == SyncMood.RUNNING || mood == SyncMood.LISTING) {
             Spacer(Modifier.height(10.dp))
-            // Without a byte total yet (the plan is still being read, or the platform counts files only) the bar runs.
-            if (sync.bytesTotal > 0) {
+            // Without a byte total yet (the file list or the plan is still being read, or the platform counts files only) the bar runs.
+            if (mood == SyncMood.RUNNING && sync.bytesTotal > 0) {
                 LinearProgressIndicator(progress = { sync.fraction }, modifier = Modifier.fillMaxWidth())
             } else {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -619,8 +639,10 @@ internal fun ClockCard(status: DeviceStatus?, live: LiveReading?, modifier: Modi
             Text(stringResource(Res.string.clock_generation, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         live?.utc?.let { instant ->
+            val shown = stringResource(Res.string.clock_last_sample, drawnValue(instant.toString()))
             Text(
-                stringResource(Res.string.clock_last_sample, instant.toString()),
+                shown,
+                Modifier.readsPlain(shown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontFamily = MonoFamily,
@@ -639,10 +661,7 @@ internal fun ReadingsCard(live: LiveReading?, receivedAtEpochMs: Long?, level: D
     val showPm = live != null && (!live.pmGated || live.pmValid)
     val sizes = particleSizes(live).map { it to if (showPm) live?.value(it.name) else null }
     BrandCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.readings_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(receivedAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.readings_title), receivedAtEpochMs)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for ((pm, value) in sizes) {
@@ -684,8 +703,8 @@ internal fun ParticlesCard(live: LiveReading?, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(8.dp))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             counts.forEach { (label, n) ->
-                // The count and its size bin read as one element.
-                Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                // The count and its size bin read as one element. The padding keeps full rows of four digits apart.
+                Column(Modifier.semantics(mergeDescendants = true) {}.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(n?.toString() ?: notAvailableText(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -927,15 +946,15 @@ fun DeviceInfoCard(
         )
         if (level.detailed) {
             Spacer(Modifier.height(8.dp))
-            StatLine(stringResource(Res.string.device_firmware), info?.fw ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_firmware), info?.fw?.let { drawnValue(it) } ?: notAvailableText())
             StatLine(stringResource(Res.string.device_protocol), info?.proto?.let { "v$it" } ?: notAvailableText())
         }
         if (level.developer) {
             StatLine(stringResource(Res.string.device_schema), stringResource(Res.string.device_schema_cols, info?.schema ?: notAvailableText(), info?.cols?.toString() ?: notAvailableText()))
-            StatLine(stringResource(Res.string.device_thing), info?.thing ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_id), info?.dev ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_boot), info?.boot?.take(16)?.plus("…") ?: notAvailableText())
-            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.take(12)?.plus("…") ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_thing), info?.thing?.let { drawnValue(it) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_id), info?.dev?.let { drawnValue(it) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_boot), info?.boot?.let { drawnShortCode(it, 16) } ?: notAvailableText())
+            StatLine(stringResource(Res.string.device_dictionary), info?.dict?.let { drawnShortCode(it, 12) } ?: notAvailableText())
             // A check that did not run leaves values without flags, so it is named here and never looks passed.
             leftOut?.let { left ->
                 if (left.metrics.isNotEmpty()) StatLine(stringResource(Res.string.device_metrics_left_out), spokenList(left.metrics, listSeparator()))
@@ -945,7 +964,7 @@ fun DeviceInfoCard(
             val payload = (connection as? ConnectionState.Ready)?.mtu?.takeIf { it > 3 }?.let { stringResource(Res.string.device_payload, it - 3) }
             StatLine(
                 stringResource(Res.string.device_link),
-                spokenList(listOfNotNull(transport?.labelText(), endpoint, payload), listSeparator()).ifEmpty { notAvailableText() },
+                spokenList(listOfNotNull(transport?.labelText(), endpoint?.let { drawnValue(it) }, payload), listSeparator()).ifEmpty { notAvailableText() },
             )
             if (configReadAtEpochMs != null) {
                 val label = stringResource(Res.string.device_config_read)

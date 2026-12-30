@@ -77,7 +77,7 @@ object PlatformNeedsTable {
         android = AndroidNeeds(
             permissions = setOf(
                 "android.permission.INTERNET",
-                // Merged from the maplibre-compose manifest for the Discover map, a normal permission.
+                // Auto-sync hears when Wi-Fi arrives and the map's HttpEngine needs it, a normal permission.
                 "android.permission.ACCESS_NETWORK_STATE",
                 "android.permission.ACCESS_COARSE_LOCATION",
             ),

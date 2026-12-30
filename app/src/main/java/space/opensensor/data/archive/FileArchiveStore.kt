@@ -35,9 +35,9 @@ class FileArchiveStore @Inject constructor(
         val (writer, resumeFrom) = archive.openPartial(key, meta)
         object : PartialWriter {
             override val resumeFrom: Long = resumeFrom
-            override fun writeAt(offset: Long, payload: ByteArray) = writer.writeAt(offset, payload)
+            override suspend fun writeAt(offset: Long, payload: ByteArray) = writer.writeAt(offset, payload)
             override fun length(): Long = writer.length()
-            override fun sync() = writer.sync()
+            override suspend fun sync() = writer.sync()
             override fun close() = writer.close()
         }
     }
@@ -46,7 +46,7 @@ class FileArchiveStore @Inject constructor(
 
     override suspend fun exists(key: ArchiveKey): Boolean = withContext(io) { archive.exists(key.thing, key.name) }
 
-    override fun reader(key: ArchiveKey, partial: Boolean): ByteReader =
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader =
         openArchiveFile(File(base, if (partial) ArchiveLayout.partialPath(key) else ArchiveLayout.finalPath(key)))
 
     override suspend fun commit(key: ArchiveKey) {

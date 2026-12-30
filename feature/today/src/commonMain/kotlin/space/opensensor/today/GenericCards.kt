@@ -16,15 +16,16 @@ import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.protocol.LiveReading
 import space.opensensor.designsystem.BodyText
 import space.opensensor.designsystem.BrandCard
-import space.opensensor.designsystem.CardHeader
 import space.opensensor.designsystem.CardTone
-import space.opensensor.designsystem.Eyebrow
 import space.opensensor.designsystem.FitText
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.StatusDot
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.hintColor
 import space.opensensor.designsystem.notAvailableText
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.family.air.stepOf
 import space.opensensor.model.ThingDatastream
 import space.opensensor.strings.resources.now_waiting
@@ -51,13 +52,15 @@ internal fun formatReading(value: Double?, column: ThingDatastream, units: UnitF
     return units.format(value!!, unit, column.decimals)
 }
 
-/** The value of [column] in [reading] with its unit, or the words for a missing one. */
+/** The value of [column] in [reading] with its unit, both as drawn ([drawnNumbers], [drawnUnit]), or the words for a missing one. */
 @Composable
 internal fun readingText(reading: LiveReading?, column: ThingDatastream): String {
     val units = LocalTodayUnits.current
     val value = formatReading(reading?.value(column.name), column, units) ?: return notAvailableText()
     val unit = column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let(units::unit)
-    return if (unit == null) value else "$value $unit"
+    // The title of a class is a name, not a number.
+    val drawn = if (column.datastream.classes.isEmpty()) drawnNumbers(value) else value
+    return if (unit == null) drawn else "$drawn ${drawnUnit(unit)}"
 }
 
 /**
@@ -74,10 +77,7 @@ internal fun GenericMetricHero(state: TodayUiState, modifier: Modifier = Modifie
     val quiet = heroQuiet(onCard, MaterialTheme.colorScheme.primaryContainer)
     val column = state.capabilities.thing?.let(::heroColumn)
     BrandCard(modifier = modifier, tone = CardTone.HERO) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CardHeader(stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading), modifier = Modifier.weight(1f), color = quiet)
-            FreshnessLabel(receivedAt, color = quiet)
-        }
+        CardHeaderWithAge(stringResource(if (fresh) Res.string.now_right_now else Res.string.now_last_reading), receivedAt, color = quiet)
         Spacer(Modifier.height(8.dp))
         when {
             state.liveSupport == LiveSupport.PENDING -> BodyText(stringResource(SharedRes.string.now_waiting), style = MaterialTheme.typography.headlineSmall)
@@ -95,9 +95,11 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
     // Label, value and unit read as one element ("Soil moisture, 31, %").
     Column(Modifier.semantics(mergeDescendants = true) {}) {
         FitText(column.localLabel(), style = MaterialTheme.typography.titleMedium, color = quiet)
-        FitText(formatReading(raw, column, units) ?: notAvailableText(), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
+        val value = drawnNumbers(formatReading(raw, column, units) ?: notAvailableText())
+        FitText(value, Modifier.readsPlain(value), style = MaterialTheme.typography.displayLarge, color = if (fresh) onCard else quiet, maxLines = 1)
         column.displayUnit?.takeIf { it.isNotEmpty() && column.datastream.classes.isEmpty() }?.let {
-            FitText(units.unit(it), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
+            val unit = drawnUnit(units.unit(it))
+            FitText(unit, Modifier.readsPlain(unit), style = MaterialTheme.typography.titleMedium, color = quiet, maxLines = 1)
         }
     }
     val step = raw?.let { column.scale?.stepOf(it) }
@@ -118,10 +120,7 @@ internal fun HeroValue(column: ThingDatastream, reading: LiveReading?, fresh: Bo
 @Composable
 internal fun MetricsCard(state: TodayUiState, modifier: Modifier = Modifier) {
     BrandCard(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(stringResource(Res.string.metrics_title), modifier = Modifier.weight(1f), heading = true)
-            FreshnessLabel(state.snapshot.liveAtEpochMs)
-        }
+        CardHeaderWithAge(stringResource(Res.string.metrics_title), state.snapshot.liveAtEpochMs)
         Spacer(Modifier.height(8.dp))
         state.presenter.otherReadings(state).forEach { StatLine(it.localLabel(), readingText(state.reading, it)) }
     }

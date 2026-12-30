@@ -7,19 +7,19 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSDate
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSNumber
 import platform.Foundation.NSTemporaryDirectory
-import platform.Foundation.NSURL
-import platform.Foundation.NSURLVolumeAvailableCapacityForOpportunisticUsageKey
 import platform.Foundation.NSUUID
 import platform.Foundation.timeIntervalSince1970
 import platform.posix.O_CREAT
 import platform.posix.O_EXCL
 import platform.posix.O_WRONLY
+import platform.posix.errno
 import platform.posix.open
 import platform.posix.write
 import space.opensensor.archive.IosFiles.Kind
+import space.opensensor.storage.IosSpaceUse
+import space.opensensor.storage.IosVolumeSpace
+import space.opensensor.storage.posixFailure
 
 /**
  * [ExportSpace] in the app's temporary directory, `tmp/opensensor-export/run-<uuid>/`. The share
@@ -27,7 +27,11 @@ import space.opensensor.archive.IosFiles.Kind
  * [ExportRuns]. The screen removes its run when the sheet closes, and a run it could not remove ages
  * out after [ExportRuns.MAX_AGE_MS].
  */
-class IosExportSpace(private val root: String, private val clock: () -> Long = ::wallClockMs) : ExportSpace {
+class IosExportSpace(
+    private val root: String,
+    private val space: IosVolumeSpace = IosVolumeSpace(),
+    private val clock: () -> Long = ::wallClockMs,
+) : ExportSpace {
     override fun newRun(): ExportRun {
         sweepExpired()
         val name = ExportRuns.PREFIX + NSUUID().UUIDString
@@ -54,13 +58,8 @@ class IosExportSpace(private val root: String, private val clock: () -> Long = :
         }
     }
 
-    /** Scratch capacity, the "opportunistic usage" figure that excludes what iOS would purge (#61). */
-    override fun freeBytes(): Long? {
-        var dir = root
-        while (dir.length > 1 && !NSFileManager.defaultManager.fileExistsAtPath(dir)) dir = dir.substringBeforeLast('/').ifEmpty { "/" }
-        val key = NSURLVolumeAvailableCapacityForOpportunisticUsageKey
-        return (NSURL.fileURLWithPath(dir, true).resourceValuesForKeys(listOf(key), null)?.get(key) as? NSNumber)?.longLongValue
-    }
+    /** The space for data the person asked for, which an export is. Null when iOS gives no figure, and then the write itself finds a full phone. */
+    override fun freeBytes(): Long? = space.freeBytes(root, IosSpaceUse.IMPORTANT)
 
     companion object {
         /** The default space, `NSTemporaryDirectory()/opensensor-export`. */
@@ -82,7 +81,7 @@ private class IosExportRun(private val dir: String, private val name: String, pr
     override fun create(name: String): ExportSink {
         val path = path(name)
         val fd = open(path, O_WRONLY or O_CREAT or O_EXCL, 0x180)
-        check(fd >= 0) { "cannot create the export file" }
+        if (fd < 0) throw posixFailure("cannot create the export file", errno)
         return PosixSink(fd)
     }
 
@@ -98,19 +97,24 @@ private class IosExportRun(private val dir: String, private val name: String, pr
     }
 }
 
-private class PosixSink(private val fd: Int) : ExportSink {
+/** @param writeBytes the `write` call, so a test can fail it. It returns what the call returns, or the negative `errno`. */
+internal class PosixSink(
+    private val fd: Int,
+    private val writeBytes: (bytes: ByteArray, offset: Int, count: Int) -> Long = { bytes, offset, count ->
+        val n: Long = bytes.usePinned { write(fd, it.addressOf(offset), count.convert()) }.convert()
+        if (n < 0) -errno.toLong() else n
+    },
+) : ExportSink {
     private var closed = false
 
     override fun write(bytes: ByteArray, offset: Int, length: Int) {
         require(offset >= 0 && length >= 0 && offset + length <= bytes.size)
         if (length == 0) return
-        bytes.usePinned { pinned ->
-            var done = 0
-            while (done < length) {
-                val n = write(fd, pinned.addressOf(offset + done), (length - done).convert())
-                check(n > 0) { "cannot write the export file" }
-                done += n.toInt()
-            }
+        var done = 0
+        while (done < length) {
+            val n = writeBytes(bytes, offset + done, length - done)
+            if (n <= 0) throw posixFailure("cannot write the export file", (-n).toInt())
+            done += n.toInt()
         }
     }
 

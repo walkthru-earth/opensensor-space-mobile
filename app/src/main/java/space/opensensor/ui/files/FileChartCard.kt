@@ -41,8 +41,12 @@ import space.opensensor.designsystem.BrandCard
 import space.opensensor.designsystem.FloatingControl
 import space.opensensor.designsystem.InfoButton
 import space.opensensor.designsystem.InfoContent
+import space.opensensor.designsystem.appLocale
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.mono
+import space.opensensor.designsystem.rangeText
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.BandColumnChart
 import space.opensensor.strings.resources.chart_touch
@@ -76,7 +80,8 @@ fun FileChartCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    // The title wraps at a large font, the info button keeps its size.
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
                     InfoButton(InfoContent(title, stringResource(R.string.info_file_chart_body)))
                 }
                 if (state != null) {
@@ -114,10 +119,10 @@ fun FileChartCard(
         }
         val columns = remember(state.page, state.metric) { state.page.mapIndexed { i, s -> s.column(i, state.metric) } }
         var selected by remember(state.page, state.metric) { mutableStateOf<HistoryColumn?>(null) }
-        val fmt = remember(zone) { DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(zone) }
+        val fmt = remember(zone, appLocale()) { DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(zone) }
         // X labels: the first file of the page, then every ~quarter, by the file's first row.
         val noTime = stringResource(R.string.chart_no_time)
-        val labels = remember(state.page, zone, noTime) {
+        val labels = remember(state.page, fmt, noTime) {
             val n = state.page.size
             val step = maxOf(1, n / 4)
             (0 until n step step).map { i -> i.toLong() to (state.page[i].firstS?.let { fmt.format(Instant.ofEpochSecond(it)) } ?: noTime) }
@@ -169,7 +174,7 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
     val first = s.firstS
     val last = s.lastS
     val span = if (first != null && last != null) {
-        val range = "${fmt.format(Instant.ofEpochSecond(first))} → ${fmt.format(Instant.ofEpochSecond(last))}"
+        val range = rangeText(fmt.format(Instant.ofEpochSecond(first)), fmt.format(Instant.ofEpochSecond(last)))
         if (s.timedRows == 0) stringResource(R.string.file_chart_estimated, range) else range
     } else {
         stringResource(R.string.file_chart_unplaced)
@@ -185,13 +190,13 @@ private fun SelectedFile(s: FileSummary, metric: MetricSpec, fmt: DateTimeFormat
 
         // The line as [value] writes each number, shown as it is and spoken with a word for a sign beside a bound.
         @Composable
-        fun stats(value: (String) -> String) = if (a != null) {
-            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), units.unit(u), value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
+        fun stats(unit: String, value: (String) -> String) = if (a != null) {
+            stringResource(R.string.file_chart_stats, value(fileValue(a.mean, metric, units)), unit, value(fileValue(a.min, metric, units)), value(fileValue(a.max, metric, units)))
         } else {
             stringResource(R.string.file_chart_no_valid, metricLabel(metric))
         }
-        val shown = stats { it }
-        val spoken = stats(say)
+        val shown = drawnNumbers(stats(drawnUnit(units.unit(u))) { it })
+        val spoken = stats(units.unit(u), say)
         Text(
             shown,
             style = MaterialTheme.typography.bodySmall,

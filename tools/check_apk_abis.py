@@ -12,6 +12,7 @@ import zipfile
 SUPPORTED = {"arm64-v8a", "armeabi-v7a"}
 REQUIRED = {
     "maplibre": re.compile(r"^libmaplibre-native-c\.so$"),
+    "location puck": re.compile(r"^libmln_location_puck\.so$"),
     "h3": re.compile(r"^libh3-java\.so$"),
 }
 

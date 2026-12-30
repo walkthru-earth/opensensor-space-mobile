@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import org.maplibre.compose.location.LocationProvider
+import org.maplibre.compose.location.rememberDefaultLocationProvider
 import space.opensensor.permissions.AccessHooks
 import space.opensensor.permissions.AccessKind
 import space.opensensor.permissions.RuntimeAccess
@@ -36,10 +38,14 @@ internal actual fun rememberApproximateLocationAccess(): RuntimeAccess {
     return access
 }
 
+internal actual val locationSettingsLink: Boolean = true
+
+/** The library's provider would crash on a device without a location service. */
 @Composable
-internal actual fun hasLocationService(): Boolean {
+internal actual fun rememberCoarseLocationProvider(): LocationProvider? {
     val context = LocalContext.current
-    return remember(context) { context.getSystemService(LocationManager::class.java) != null }
+    val service = remember(context) { context.getSystemService(LocationManager::class.java) != null }
+    return if (service) rememberDefaultLocationProvider() else null
 }
 
 private const val COARSE = Manifest.permission.ACCESS_COARSE_LOCATION

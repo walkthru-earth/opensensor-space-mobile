@@ -2,7 +2,7 @@ package space.opensensor.ui.history
 
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.room.Room
+import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +28,7 @@ import space.opensensor.data.local.database.AppDatabase
 import space.opensensor.data.local.database.ArchivedFile
 import space.opensensor.data.local.database.GatedDaos
 import space.opensensor.data.local.database.KnownDevice
+import space.opensensor.data.local.database.configured
 import space.opensensor.data.local.database.databaseGate
 import space.opensensor.data.local.di.DatabaseModule
 import space.opensensor.data.sync.FileArchive

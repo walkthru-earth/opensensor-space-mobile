@@ -98,7 +98,9 @@ import space.opensensor.link.LinkClosedException
 import space.opensensor.link.LinkLog
 import space.opensensor.link.LinkState
 import space.opensensor.link.TimeoutPhase
+import space.opensensor.link.bluetoothDecides
 import space.opensensor.link.describe
+import space.opensensor.link.retryable
 import space.opensensor.templates.BoardDescriptors
 import space.opensensor.templates.DescriptorOutcome
 import java.util.Collections
@@ -227,7 +229,7 @@ class DeviceLinkOwner @Inject constructor(
 
     private val _session = MutableStateFlow<DeviceSession?>(null)
     private val identityReady = MutableStateFlow(false)
-    private val connectionFailure = MutableStateFlow<String?>(null)
+    private val connectionFailure = MutableStateFlow<ConnectionState.Failed?>(null)
 
     /**
      * Accepted [connect] calls whose job has not ended, cancelled ones included. A failure the state
@@ -246,7 +248,7 @@ class DeviceLinkOwner @Inject constructor(
      * The failure [connectionState] is built from, read without its lag. An accepted [connect] clears
      * it at once, so a non null value after that is a failure recorded since.
      */
-    val connectFailure: StateFlow<String?> = connectionFailure.asStateFlow()
+    val connectFailure: StateFlow<ConnectionState.Failed?> = connectionFailure.asStateFlow()
 
     @Volatile private var closing = false
     val session: StateFlow<DeviceSession?> = _session.asStateFlow()
@@ -257,7 +259,7 @@ class DeviceLinkOwner @Inject constructor(
         connectionFailure,
     ) { state, verified, failure ->
         if (failure != null) {
-            ConnectionState.Failed(failure)
+            failure
         } else if (state.isReady && !verified) {
             ConnectionState.Authenticating
         } else {
@@ -375,7 +377,13 @@ class DeviceLinkOwner @Inject constructor(
     private val _events = MutableSharedFlow<DeviceEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<DeviceEvent> = _events.asSharedFlow()
 
-    val currentDisplayName: String? get() = _session.value?.transport?.displayName
+    /**
+     * What every page calls this sensor, the saved name, or the one of the link while none is saved. The name Android
+     * holds for a Bluetooth link can be from before a reflash.
+     */
+    val displayName: StateFlow<String?> = combine(_session, bound, knownDeviceDao.observeAll()) { session, address, known ->
+        known.firstOrNull { it.address == address }?.name ?: session?.transport?.displayName
+    }.stateIn(scope, SharingStarted.Eagerly, null)
     val isDemo: Boolean get() = _session.value?.transport?.let(transportFactory::isDemo) == true
 
     /** True when [address] belongs to a demo sensor, never in a release build. */
@@ -418,7 +426,11 @@ class DeviceLinkOwner @Inject constructor(
      * reason fall back to BLE and say so. [preference] = [TransportPreference.BLE_ONLY] skips LAN
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
-     * holds the device or a forget runs and the connect was refused. An accepted connect clears the last failure.
+     * holds the device or a forget runs and the connect was refused. Over
+     * Bluetooth [name] is saved, unless the hardware id is new or [name] is from an older one, as [SensorName] then picks the name.
+     * A tap in My devices or the wizard
+     * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
+     * reconnect passes null. An accepted connect clears the last failure.
      */
     fun connect(address: String, name: String?, demo: Boolean = false, preference: TransportPreference = TransportPreference.AUTO): Boolean {
         check(boundAddress == null || boundAddress == address) { "controller belongs to another device" }
@@ -478,7 +490,7 @@ class DeviceLinkOwner @Inject constructor(
             // the existing link watcher the new claim so future loss still reconnects it. A link a
             // collection opened now belongs to the UI too and stays open after the collection.
             lendOwned = null
-            watchLink(existing, address, name, demo, claim, preference)
+            watchLink(existing, address, demo, claim, preference)
             return true
         }
         closeSessionLocked()
@@ -500,28 +512,48 @@ class DeviceLinkOwner @Inject constructor(
         }
         if (transport == null) {
             if (preference == TransportPreference.LAN_ONLY) {
-                connectionFailure.value = "Wi-Fi connection failed"
+                fail("Wi-Fi connection failed")
                 return false
             }
-            transport = try {
-                transportFactory.ble(address)
-            } catch (e: TransportUnavailableException) {
-                reportOpenFailure(LinkClosedException(DisconnectCause.Unavailable(e.kind), e))
-                return false
-            }
+            transport = bluetoothOrReport(address) ?: return false
         }
+        val bluetoothMayDecide = preference != TransportPreference.LAN_ONLY
+        var opened = openOrClose { openSession(transport, address, name, demo, claim = claim, preference = preference, bluetoothNext = bluetoothMayDecide) }
+        if (!opened && bluetoothMayDecide && lastOpenFailure?.bluetoothDecides == true) {
+            // Wi-Fi never accepts a new hardware id. Bonded Bluetooth is asked, once.
+            resetDerivedState()
+            val ble = bluetoothOrReport(address)
+            if (ble == null) {
+                // The event names what keeps Bluetooth away, the page why Bluetooth is needed.
+                failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+                return false
+            }
+            opened = openOrClose { openSession(ble, address, name, demo, claim = claim, preference = preference) }
+            if (!opened) keepIdentityCause()
+        }
+        if (!opened) return false
+        if (listAfter) refreshManifest()
+        return true
+    }
+
+    /** The Bluetooth link to [address], or null after the reason it cannot be used was reported. */
+    private fun bluetoothOrReport(address: String): AndroidLink? = try {
+        transportFactory.ble(address)
+    } catch (e: TransportUnavailableException) {
+        reportOpenFailure(LinkClosedException(DisconnectCause.Unavailable(e.kind), e))
+        null
+    }
+
+    /** Runs [open], one [openSession], and closes the session when it did not open or was cancelled. */
+    private suspend fun openOrClose(open: suspend () -> Boolean): Boolean {
         val opened = try {
-            openSession(transport, address, name, demo, claim = claim, preference = preference)
+            open()
         } catch (e: CancellationException) {
             withContext(NonCancellable) { closeSessionLocked() }
             throw e
         }
-        if (!opened) {
-            closeSessionLocked()
-            return false
-        }
-        if (listAfter) refreshManifest()
-        return true
+        if (!opened) closeSessionLocked()
+        return opened
     }
 
     private sealed interface LanAttempt {
@@ -592,35 +624,52 @@ class DeviceLinkOwner @Inject constructor(
         }
     }
 
+    /** The failure the pages show. [message] replaces the general words when more is known. */
+    private fun fail(reason: String, message: DeviceMessage? = null) {
+        connectionFailure.value = ConnectionState.Failed(reason, message = message)
+    }
+
+    /** The pages say that the policy refused the peer for [reason]. */
+    private fun failIdentity(reason: DeviceContinuityPolicy.Reason) = fail(reason.name, DeviceMessage.IdentityRejected(reason))
+
+    /**
+     * Bluetooth was asked about a new hardware id and gave no answer, as for a board out of reach. The page then
+     * says why Bluetooth is needed. An answer, an old firmware or a lost pairing has its own words, which stay.
+     */
+    private fun keepIdentityCause() {
+        val cause = lastOpenFailure ?: return
+        if (cause.retryable || cause == DisconnectCause.Auth(AuthKind.BOND_FAILED)) failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+    }
+
     private fun reportOpenFailure(e: LinkClosedException) {
         lastOpenFailure = e.disconnectCause
         when (val cause = e.disconnectCause) {
             is DisconnectCause.UpdateFirmware -> {
                 Log.w(TAG, "firmware update required (proto ${cause.reported})")
-                connectionFailure.value = BleConnectionFailure.FIRMWARE_UPDATE_MESSAGE
+                fail(BleConnectionFailure.FIRMWARE_UPDATE_MESSAGE)
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.FirmwareUpdateRequired(cause.reported, cause.required)))
             }
             is DisconnectCause.FramingViolation -> {
                 // Connected, but the info reply was missing or malformed.
                 Log.w(TAG, "device verification failed (${cause.describe()})")
-                connectionFailure.value = "verification failed"
+                fail("verification failed")
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.VerificationFailed))
             }
             is DisconnectCause.Unavailable -> {
                 // Bluetooth is off, missing or not permitted. Nothing was attempted.
                 Log.w(TAG, "connect not started (${cause.describe()})")
-                connectionFailure.value = e.message ?: "Bluetooth unavailable"
+                fail(e.message ?: "Bluetooth unavailable")
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.BluetoothUnavailable(cause.kind)))
             }
             is DisconnectCause.Auth if BleDisconnectCauses.needsPairingRepair(cause) -> {
                 // The bond keys failed. Reconnecting cannot help until the user pairs again.
                 Log.w(TAG, "connect failed (${cause.describe()})")
-                connectionFailure.value = BleConnectionFailure.PAIRING_REPAIR_MESSAGE
+                fail(BleConnectionFailure.PAIRING_REPAIR_MESSAGE)
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.PairingRepair))
             }
             else -> {
                 Log.w(TAG, "connect failed (${cause.describe()})")
-                connectionFailure.value = e.message ?: "connection failed"
+                fail(e.message ?: "connection failed")
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.ConnectFailed))
             }
         }
@@ -698,9 +747,19 @@ class DeviceLinkOwner @Inject constructor(
     /**
      * Connect [transport] (if not already), read `info`, persist identity, fetch token/config.
      * [watch] = false (background sync) skips the lost-link auto-reconnect: the worker has no user
-     * to keep informed and simply tries again at its next period.
+     * to keep informed and simply tries again at its next period. With [bluetoothNext] a refusal that
+     * Bluetooth decides ([bluetoothDecides]) is only returned, not shown, as the caller goes on to Bluetooth.
      */
-    private suspend fun openSession(transport: AndroidLink, address: String, name: String?, demo: Boolean, watch: Boolean = true, claim: Long? = null, preference: TransportPreference = TransportPreference.AUTO): Boolean {
+    private suspend fun openSession(
+        transport: AndroidLink,
+        address: String,
+        name: String?,
+        demo: Boolean,
+        watch: Boolean = true,
+        claim: Long? = null,
+        preference: TransportPreference = TransportPreference.AUTO,
+        bluetoothNext: Boolean = false,
+    ): Boolean {
         // The LAN probe arrives already open on this link. A link opens once.
         val session = _session.value?.takeIf { it.transport === transport && it.link.state.value !is LinkState.Closed }
             ?: newSession(transport)
@@ -715,7 +774,7 @@ class DeviceLinkOwner @Inject constructor(
         } catch (e: Exception) {
             Log.w(TAG, "device verification failed (${e.message})")
             lastOpenFailure = DisconnectCause.FramingViolation("info unreadable")
-            connectionFailure.value = "verification failed (${e.message})"
+            fail("verification failed (${e.message})")
             _events.tryEmit(DeviceEvent.Error(DeviceMessage.VerificationFailed))
             return false
         }
@@ -723,7 +782,7 @@ class DeviceLinkOwner @Inject constructor(
         val thing = info.thing ?: run {
             Log.w(TAG, "device verification failed (info has no thing)")
             lastOpenFailure = DisconnectCause.FramingViolation("info without thing")
-            connectionFailure.value = "verification failed (info has no thing)"
+            fail("verification failed (info has no thing)")
             _events.tryEmit(DeviceEvent.Error(DeviceMessage.VerificationFailed))
             return false
         }
@@ -742,17 +801,21 @@ class DeviceLinkOwner @Inject constructor(
             val continuity = DeviceContinuityPolicy.evaluate(expected, DeviceContinuityPolicy.Identity(address, info.dev, info.thing, info.fw), authenticatedBle)
             if (continuity is DeviceContinuityPolicy.Decision.Reject) {
                 Log.w(TAG, "identity rejected (${continuity.reason})")
-                lastOpenFailure = DisconnectCause.Rejected("identity ${continuity.reason.name}")
-                connectionFailure.value = continuity.reason.name
+                val refused = DisconnectCause.Rejected("identity ${continuity.reason.name}", continuity.reason)
+                lastOpenFailure = refused
+                if (authenticatedBle) rememberBluetoothRefusal(address, refused = true)
+                if (bluetoothNext && refused.bluetoothDecides) return false
+                failIdentity(continuity.reason)
                 _events.tryEmit(DeviceEvent.Error(DeviceMessage.IdentityRejected(continuity.reason)))
                 return false
             }
+            if (authenticatedBle) rememberBluetoothRefusal(address, refused = false)
             continuity as DeviceContinuityPolicy.Decision.Accept
             if (identityLease == null && info.dev != null) {
                 identityLease = identityClaims.claim(info.dev!!, this)
                 if (identityLease == null) {
                     lastOpenFailure = DisconnectCause.Rejected("hardware in use")
-                    connectionFailure.value = "hardware already connected through another endpoint"
+                    fail("hardware already connected through another endpoint")
                     _events.tryEmit(DeviceEvent.Error(DeviceMessage.HardwareInUse))
                     return false
                 }
@@ -766,10 +829,24 @@ class DeviceLinkOwner @Inject constructor(
             }
             // Enrollment writes identity fields only. Auto-sync, the companion association and the
             // credential keep whatever the row holds now, never the snapshot read above (#106).
-            val displayName = name ?: transport.displayName
+            // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
+            // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
+            // Android holds can be from before a rename, so it only fills a missing one.
+            // With a new hardware id the saved name, the tapped one and the one Android holds can all be from before it,
+            // so [SensorName] picks by the id itself. Later an old tapped name is left out while the saved one is right.
+            val displayName = when {
+                !authenticatedBle -> null
+                continuity.hardwareRepinned -> SensorName.afterReflash(previous?.name, transport.displayName, previous?.deviceId, info.dev)
+                else -> (name ?: transport.displayName.takeIf { previous?.name == null })
+                    ?.takeIf { it == SensorName.onConnect(previous?.name, it, info.dev) }
+            }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
-                knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                if (continuity.hardwareRepinned) {
+                    knownDeviceDao.recordRepinnedConnection(address, previous?.name, displayName, info.thing, info.dev, info.fw, now)
+                } else {
+                    knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                }
             }
             // The reflash that salts `dev` (#172), logged once the new id is saved above. The LAN token
             // is kept: it is stored by address, the board keeps it in NVS over the reflash, and HELLO
@@ -813,7 +890,7 @@ class DeviceLinkOwner @Inject constructor(
             Log.w(TAG, "device verification failed (${e.message})")
             // A link lost during setup keeps its own, possibly retryable, cause.
             lastOpenFailure = (e as? LinkClosedException)?.disconnectCause ?: DisconnectCause.Rejected("setup failed")
-            connectionFailure.value = "verification failed (${e.message})"
+            fail("verification failed (${e.message})")
             _events.tryEmit(DeviceEvent.Error(DeviceMessage.VerificationFailed))
             return false
         }
@@ -821,8 +898,14 @@ class DeviceLinkOwner @Inject constructor(
         setupDone.complete(Unit)
         // Verification and enrollment must finish before link loss can start an automatic
         // reconnect. A rejected or half-open session must never re-enroll itself later.
-        if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, name, demo, claim, preference)
+        if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, demo, claim, preference)
         return true
+    }
+
+    /** A background run leaves Bluetooth out while it refuses this board, see `BackgroundSyncGateway.refusedOverBluetooth`. */
+    private suspend fun rememberBluetoothRefusal(address: String, refused: Boolean) {
+        suspendRunCatching { sensorSettings.setBluetoothRefused(address, refused) }
+            .onFailure { Log.w(TAG, "Bluetooth refusal not saved (${it::class.simpleName})") }
     }
 
     private suspend fun fetchTokenLocked(session: DeviceSession, address: String, quiet: Boolean): Boolean = try {
@@ -1063,18 +1146,21 @@ class DeviceLinkOwner @Inject constructor(
         }
         if (link == null) {
             if (prefer == LinkPreference.LAN) throw LinkClosedException(lastOpenFailure ?: DisconnectCause.Unreachable)
-            link = try {
-                if (background == null) transportFactory.ble(address) else transportFactory.bleUnattended(address, background.bleConnectTimeoutMs)
-            } catch (e: TransportUnavailableException) {
-                // The radio, adapter or permission is missing. Retrying cannot help until the user acts.
-                throw LinkClosedException(DisconnectCause.Unavailable(e.kind), e)
-            }
+            link = bluetoothForLend(address, background)
         }
-        val opened = try {
-            openSession(link, address, name, demo = transportFactory.isDemo(link), watch = false)
-        } catch (e: CancellationException) {
-            withContext(NonCancellable) { closeSessionLocked() }
-            throw e
+        // A background run asks Bluetooth itself, in its next step. A collection here goes on in this one.
+        val bluetoothNext = background != null || prefer != LinkPreference.LAN
+        var opened = openOrClose { openSession(link, address, name = null, demo = transportFactory.isDemo(link), watch = false, bluetoothNext = bluetoothNext) }
+        if (!opened && prefer != LinkPreference.LAN && lastOpenFailure?.bluetoothDecides == true) {
+            resetDerivedState()
+            val ble = try {
+                bluetoothForLend(address, background)
+            } catch (e: LinkClosedException) {
+                failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+                throw e
+            }
+            opened = openOrClose { openSession(ble, address, name = null, demo = false, watch = false) }
+            if (!opened) keepIdentityCause()
         }
         val session = _session.value
         if (!opened || session == null) {
@@ -1083,6 +1169,13 @@ class DeviceLinkOwner @Inject constructor(
         }
         lendOwned = session.takeUnless { background == null && uiConnectionWanted.get() }
         return session
+    }
+
+    private fun bluetoothForLend(address: String, background: BackgroundLinkRequest?): AndroidLink = try {
+        if (background == null) transportFactory.ble(address) else transportFactory.bleUnattended(address, background.bleConnectTimeoutMs)
+    } catch (e: TransportUnavailableException) {
+        // The radio, adapter or permission is missing. Retrying cannot help until the user acts.
+        throw LinkClosedException(DisconnectCause.Unavailable(e.kind), e)
     }
 
     /** One lend came back. The last one closes a session that only collections used. */
@@ -1095,7 +1188,7 @@ class DeviceLinkOwner @Inject constructor(
                     if (lendOwned === session) {
                         closeSessionLocked()
                     } else if (uiConnectionWanted.get() && session.isUsable && connectionIntent.owns(uiClaim)) {
-                        watchLink(session, session.address, session.transport.displayName, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
+                        watchLink(session, session.address, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
                     }
                 }
             }
@@ -1121,7 +1214,7 @@ class DeviceLinkOwner @Inject constructor(
      * AUTO uses LAN when discovered and Bluetooth otherwise; LAN_ONLY cannot use Bluetooth.
      * An active collection owns reconnect and resume itself, so its loss is never retried here.
      */
-    private fun watchLink(session: DeviceSession, address: String, name: String?, demo: Boolean, claim: Long, preference: TransportPreference = TransportPreference.AUTO) {
+    private fun watchLink(session: DeviceSession, address: String, demo: Boolean, claim: Long, preference: TransportPreference = TransportPreference.AUTO) {
         val watch = scope.launch(start = CoroutineStart.LAZY) {
             // A link that closed on its own counts as lost even while the transport still says Ready.
             val lost = combine(session.connectionState, session.link.state) { transport, link ->
@@ -1134,12 +1227,12 @@ class DeviceLinkOwner @Inject constructor(
             if (linkCause is DisconnectCause.Auth) {
                 // A refused or missing credential repeats on every attempt. Only stale keys ask to pair again.
                 Log.w(TAG, "link lost (${linkCause.describe()}); no auto-reconnect")
-                connectionFailure.value = BleConnectionFailure.authLossMessage(linkCause, reason)
+                fail(BleConnectionFailure.authLossMessage(linkCause, reason))
                 return@launch
             }
             if (collectionActive.value) return@launch
             Log.w(TAG, "link lost ($reason); idle auto-reconnect starts")
-            val reconnect = scope.launch(start = CoroutineStart.LAZY) { reconnectLoop(address, name, demo, reason, claim, preference) }
+            val reconnect = scope.launch(start = CoroutineStart.LAZY) { reconnectLoop(address, demo, reason, claim, preference) }
             val me = coroutineContext[Job]
             val start = stateLock.withLock {
                 // A close replaced this watcher, or a Stop arrived after the loss was seen: no reconnect.
@@ -1170,7 +1263,7 @@ class DeviceLinkOwner @Inject constructor(
         if (published) watch.start() else watch.cancel()
     }
 
-    private suspend fun reconnectLoop(address: String, name: String?, demo: Boolean, reason: String, claim: Long, preference: TransportPreference) {
+    private suspend fun reconnectLoop(address: String, demo: Boolean, reason: String, claim: Long, preference: TransportPreference) {
         try {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
                 val allowed = stateLock.withLock {
@@ -1190,7 +1283,7 @@ class DeviceLinkOwner @Inject constructor(
                     val cur = _session.value
                     if (cur != null && cur.isUsable) return@withLock true
                     lastOpenFailure = null
-                    val opened = connectLocked(address, name, demo, preference, claim, listAfter = true)
+                    val opened = connectLocked(address, name = null, demo, preference, claim, listAfter = true)
                     if (!connectionIntent.owns(claim)) {
                         closeSessionLocked()
                         null
@@ -1198,6 +1291,10 @@ class DeviceLinkOwner @Inject constructor(
                         // The bond keys failed. Every later attempt fails the same way and would
                         // clear the repair banner it just set, so stop until the user pairs again.
                         Log.w(TAG, "reconnect stopped, pairing needs repair")
+                        null
+                    } else if (!opened && (lastOpenFailure as? DisconnectCause.Rejected)?.identity != null) {
+                        // The same board answers every attempt and is refused every time.
+                        Log.w(TAG, "reconnect stopped, identity refused")
                         null
                     } else {
                         opened
@@ -1369,7 +1466,7 @@ class DeviceLinkOwner @Inject constructor(
                         // or the device stays "owned" and every background worker skips it.
                         closeSessionLocked()
                     } else if (uiConnectionWanted.get() && connectionIntent.owns(uiClaim)) {
-                        watchLink(session, session.address, session.transport.displayName, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
+                        watchLink(session, session.address, transportFactory.isDemo(session.transport), uiClaim, uiPreference)
                     }
                 }
             }
@@ -1402,7 +1499,8 @@ class DeviceLinkOwner @Inject constructor(
      * says so once, an open failure that already reported it is not repeated.
      */
     internal fun collectionNeedsPairingRepair() {
-        if (connectionFailure.getAndUpdate { BleConnectionFailure.PAIRING_REPAIR_MESSAGE } == BleConnectionFailure.PAIRING_REPAIR_MESSAGE) return
+        val repair = ConnectionState.Failed(BleConnectionFailure.PAIRING_REPAIR_MESSAGE)
+        if (connectionFailure.getAndUpdate { repair } == repair) return
         _events.tryEmit(DeviceEvent.Error(DeviceMessage.PairingRepair))
     }
 
@@ -1656,6 +1754,15 @@ class DeviceLinkOwner @Inject constructor(
     }
 
     /**
+     * Page 11 for a card left open, null while a command, a collection or a lend holds the link. It takes no command
+     * slot and sends no event, so whatever starts meanwhile is not refused and its request goes right after this one.
+     */
+    suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? {
+        val session = stateLock.withLock { _session.value.takeUnless { _busy.value || _collectionActive.value || lending || lends.get() != 0 } }
+        return session?.takeIf { it.isUsable }?.getUploadStatus()
+    }
+
+    /**
      * Runs [block] for one upload plan on the session open now, under the command guard from the first
      * request to the commit or discard, since the board binds a draft to the link that opened it.
      * [block] gets that session and a reader of the session a new request would take now, which the
@@ -1738,7 +1845,6 @@ class DeviceLinkOwner @Inject constructor(
         }
         if (!tryBeginCommand()) return refuseBusy()
         val address = session.address
-        val name = session.transport.displayName
         val demo = isDemo
         val claim = connectionIntent.claim()
         uiClaim = claim
@@ -1756,7 +1862,7 @@ class DeviceLinkOwner @Inject constructor(
                 delay(REBOOT_RECONNECT_DELAY_MS)
                 connectMutex.withLock {
                     if (!connectionIntent.owns(claim)) return@withLock
-                    connectLocked(address, name, demo, TransportPreference.AUTO, claim)
+                    connectLocked(address, name = null, demo, TransportPreference.AUTO, claim)
                     if (!connectionIntent.owns(claim)) closeSessionLocked()
                 }
             } catch (e: DeviceErrorException) {
@@ -1770,7 +1876,7 @@ class DeviceLinkOwner @Inject constructor(
             } finally {
                 // A rejected reboot keeps the original session. The new explicit intent invalidated
                 // its old link watcher, so re-arm it if that session still belongs to this action.
-                if (connectionIntent.owns(claim) && _session.value === session) watchLink(session, address, name, demo, claim)
+                if (connectionIntent.owns(claim) && _session.value === session) watchLink(session, address, demo, claim)
                 endCommand()
             }
         }

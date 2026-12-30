@@ -16,9 +16,10 @@ import space.opensensor.storage.RetentionPolicy
 import space.opensensor.units.UnitSystem
 
 /**
- * The app preferences on one Preferences DataStore, shared by Android and iOS. [prefs] emits the
+ * The app preferences on one Preferences DataStore, shared by Android, iOS and the browser. [prefs] emits the
  * current [AppPrefs], each setter writes only its own keys. Keep one instance per file per process
  * (DataStore's rule): Hilt provides a singleton on Android, `AppRoot` holds one on iOS.
+ * A key goes with `-=`, since in the browser `remove` of a missing key throws a cast error.
  */
 class SettingsRepository(private val store: DataStore<Preferences>) {
     val prefs: Flow<AppPrefs> = store.data.map { it.toAppPrefs() }.distinctUntilChanged()
@@ -43,6 +44,15 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[SettingsKeys.UNIT_SYSTEM] = system.name }
     }
 
+    /** Null is Automatic. */
+    suspend fun setLanguage(tag: String?) {
+        store.edit { if (tag == null) it -= SettingsKeys.LANGUAGE else it[SettingsKeys.LANGUAGE] = tag }
+    }
+
+    suspend fun setTheme(theme: ThemeChoice) {
+        store.edit { it[SettingsKeys.THEME] = theme.name }
+    }
+
     suspend fun setRetention(policy: RetentionPolicy) {
         store.edit {
             it[SettingsKeys.DERIVED_QUOTA_BYTES] = policy.derivedQuotaBytes
@@ -65,12 +75,23 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setNickname(id: String, nickname: String?) {
         val key = SettingsKeys.nickname(id)
         val value = nickname?.trim().orEmpty()
-        store.edit { if (value.isEmpty()) it.remove(key) else it[key] = value }
+        store.edit { if (value.isEmpty()) it -= key else it[key] = value }
     }
 
-    /** Drops the nickname of a forgotten sensor. */
+    /** Whether bonded Bluetooth refused the identity of sensor [id] and accepted none since. */
+    suspend fun isBluetoothRefused(id: String): Boolean = store.data.first()[SettingsKeys.bluetoothRefused(id)] ?: false
+
+    suspend fun setBluetoothRefused(id: String, refused: Boolean) {
+        val key = SettingsKeys.bluetoothRefused(id)
+        store.edit { if (refused) it[key] = true else it -= key }
+    }
+
+    /** Drops what is kept for a forgotten sensor. */
     suspend fun forgetSensor(id: String) {
-        store.edit { it.remove(SettingsKeys.nickname(id)) }
+        store.edit {
+            it -= SettingsKeys.nickname(id)
+            it -= SettingsKeys.bluetoothRefused(id)
+        }
     }
 }
 
@@ -83,6 +104,8 @@ fun Preferences.toAppPrefs(): AppPrefs {
         detailLevel = level,
         showPublicSensors = this[SettingsKeys.SHOW_PUBLIC_SENSORS] ?: defaults.showPublicSensors,
         unitSystem = UnitSystem.parse(this[SettingsKeys.UNIT_SYSTEM]),
+        language = this[SettingsKeys.LANGUAGE],
+        theme = ThemeChoice.parse(this[SettingsKeys.THEME]),
         retention = RetentionPolicy(
             derivedQuotaBytes = this[SettingsKeys.DERIVED_QUOTA_BYTES]?.takeIf { it >= 0 } ?: defaults.retention.derivedQuotaBytes,
             mapCacheBytes = this[SettingsKeys.MAP_CACHE_BYTES]?.takeIf { it >= 0 } ?: defaults.retention.mapCacheBytes,
@@ -96,12 +119,17 @@ fun Preferences.toAppPrefs(): AppPrefs {
  * sensors stay off until the person turns them on, since the lost choice may have been off. A file of zero
  * bytes is not damaged, removing the last value leaves one, so it reads as the defaults.
  * [migrations] run once before the first read (iOS imports its old UserDefaults values this way).
+ * For Android and iOS only, the browser has `openWebSettings`.
  */
 fun createSettingsDataStore(
     absolutePath: String,
     migrations: List<DataMigration<Preferences>> = emptyList(),
 ): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(
-    corruptionHandler = ReplaceFileCorruptionHandler { mutablePreferencesOf(SettingsKeys.SHOW_PUBLIC_SENSORS to false) },
+    corruptionHandler = settingsCorruptionHandler(),
     migrations = migrations,
     produceFile = { absolutePath.toPath() },
 )
+
+/** Damaged settings are the defaults with public sensors off, see [createSettingsDataStore]. */
+internal fun settingsCorruptionHandler(): ReplaceFileCorruptionHandler<Preferences> =
+    ReplaceFileCorruptionHandler { mutablePreferencesOf(SettingsKeys.SHOW_PUBLIC_SENSORS to false) }

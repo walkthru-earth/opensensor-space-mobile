@@ -29,15 +29,15 @@ class BundledTemplateBytesTest {
 
     /** The lean column templates of firmware decision 0008, `docs/shared/templates`. The template pins equal their index desc. */
     private val pinned = mapOf(
-        "templates/index.json" to "737874c38bdc3e77406fe2eec1513bfe224bf78fe66bca350febdcffd0beb181",
+        "templates/index.json" to "d74bad27c3ad1d036a2597cbf755b80645add09ca675c40768072db71c1fbb2e",
         "templates/elecrow-crowpanel-epaper-42/4d346d345f8035bdf6e51f88e28e182223ef916e125bb33f7febc8e03907ed12.json" to
-            "652a65adab044132ab473c06d4bfa67307c6c2eef73e14064ce8ef11a01a54ae",
+            "70026c8c0f79b2fbce6d01e95e02851408d4c3119df7a9876287f76b2088b75e",
         "templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json" to
-            "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13",
+            "e5df3fbdd5296f2249354b94f70983085bff161a5d0881a1748a91183748c425",
         "templates/waveshare-esp32-s3-epaper-397/158c62c61074d1d1cd48622792f693b94f24255b8c3ae8d52e5ac0f9ad923c63.json" to
-            "964d137d78e9f055f0cf08824a6e5c83033e02d18bd853ca986cdcd18d09e234",
+            "e419f1ddbe5f356d06ffb74eea094989d0a639d4647058606a1d292edeef23ae",
         "templates/waveshare-esp32-s3-sim7670g/af5cb12e6541840adcf96908b8c48766f564d10306617aa93329a6cb86492b1c.json" to
-            "00fa3381673873e446264449fed5e9cf1b2006f6ab0726c0f230e648b886af08",
+            "19eaf306ba90f8e204f666c1180ca25585d4a8872b965dbc2b894de5cf8af40f",
     )
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

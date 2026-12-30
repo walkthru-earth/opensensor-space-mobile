@@ -75,9 +75,10 @@
         <item quantity="one">%1$d sensor</item>
         <item quantity="other">%1$d sensors</item>
     </plurals>
+    <!-- The no-break spaces keep the number and its unit on one line. -->
     <plurals name="discover_updated_hours_ago">
-        <item quantity="one">Updated %1$d h ago</item>
-        <item quantity="other">Updated %1$d h ago</item>
+        <item quantity="one">Updated %1$d&#160;h&#160;ago</item>
+        <item quantity="other">Updated %1$d&#160;h&#160;ago</item>
     </plurals>
     <!-- The map's spoken name, followed by the chosen measurement (DiscoverScreen). -->
     <string name="discover_map_label">Map of public sensor areas</string>
@@ -112,6 +113,9 @@
     <string name="discover_real_title">OpenAQ data</string>
     <string name="discover_real_info">Readings come from OpenAQ, as daily means from one or more public sensors per area, for the latest day of data. Each data provider keeps its own license.</string>
     <!-- The feed could not be read, with Retry beside it. -->
+    <string name="discover_map_failed">Could not load the map</string>
+    <string name="discover_map_slow">The map is still loading</string>
+    <string name="discover_reload">Reload</string>
     <string name="discover_load_failed">Could not load public sensors</string>
     <string name="discover_window_latest_day">Latest day</string>
     <string name="discover_window_short_latest_day">Day</string>
@@ -124,7 +128,6 @@
     <string name="discover_sheet_collapse">Show less</string>
     <string name="discover_clear_filter">Clear filter</string>
     <string name="discover_own_heading">Your sensors</string>
-    <string name="discover_own_unnamed">Sensor</string>
     <string name="discover_own_show">Show %1$s on the map</string>
     <!-- Own sensors on the map (#273). Their newest reading on this phone, Live while linked. -->
     <string name="discover_live">Live</string>

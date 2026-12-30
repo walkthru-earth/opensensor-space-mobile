@@ -3,16 +3,17 @@ package space.opensensor.data.history
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveIndex
+import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.archive.ClockAnchor
 import space.opensensor.archive.ClockAnchorStore
 import space.opensensor.storage.DerivedQuota
+import space.opensensor.storage.ioDispatcher
 import kotlin.time.Clock
 
 /** Brings derived history up to date after new files arrive, [HistoryDeriver] on both phones. */
@@ -59,7 +60,7 @@ class HistoryDeriver(
     private val orchestrator: HistoryOrchestrator,
     private val templates: FileTemplates = FileTemplates.SERVED,
     private val backfill: DeriveBackfill = DeriveBackfill {},
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher = ioDispatcher,
     private val log: (String) -> Unit = {},
     /** Lines a healthy pass writes, kept apart so a platform can log them at debug level. */
     private val debug: (String) -> Unit = {},
@@ -105,12 +106,12 @@ class HistoryDeriver(
         }
     }
 
-    /** One whose index failed is in no day, the rule of [ThingDays.held]. */
+    /** One whose index failed is in no day, but one of another format or without its file holds the days it had, the rule of [ThingDays.held]. */
     private fun ArchiveRecord.mayBeIn(epochDay: Long): Boolean {
-        if (!isTelemetry || (!isIndexed && !awaitsIndex)) return false
+        if (!isTelemetry || (!isIndexed && !awaitsIndex && !isOtherFormat && !isFileMissing)) return false
         val first = timelineFirstNs ?: return false
         val last = timelineLastNs ?: return false
-        return epochDay in ThingDays.dayOf(first)..ThingDays.dayOf(last)
+        return epochDay in ThingDays.daysOf(first, last)
     }
 
     /**
@@ -144,15 +145,15 @@ class HistoryDeriver(
 
     /**
      * The days of [known] that stay as they are. One that waits for a missing recording stays until all it
-     * waits for are back, on the phone and indexed. One whose recording the sensor no longer has stays until
-     * one of its [sources] is newer than its last build.
+     * waits for are back, on the phone and indexed. One whose recording the sensor no longer has, or sent in a
+     * format this app does not read, stays until one of its [sources] is newer than its last build.
      */
     private suspend fun keptDays(known: Collection<DerivedDayRecord>, files: List<ArchiveRecord>, sources: Map<Long, List<ArchiveRecord>>): Set<Long> {
         val kept = known.filter { it.isKept }
         if (kept.isEmpty()) return emptySet()
         val byName = files.associateBy { it.name }
         return kept.filter { day ->
-            val waits = day.waitsFor
+            val waits = day.waitsFor.filterNot { byName[it]?.isOtherFormat == true }
             if (waits.isEmpty()) {
                 sources[day.epochDay].orEmpty().none { it.syncedAtEpochMs > day.builtAtEpochMs }
             } else {
@@ -165,12 +166,13 @@ class HistoryDeriver(
     }
 
     /**
-     * True when [day], about to be built from [sources], stays as it is because one of them is missing on
-     * the phone while its record is still there. The day then waits for it, as after [keepDaysOf].
+     * True when [day], about to be built from [sources], stays as it is because one of them, or another of the
+     * [files] of its thing that was in it, is missing on the phone while its record is still there. The day then
+     * waits for it, as after [keepDaysOf].
      */
-    private suspend fun keptForMissing(day: DerivedDayRecord?, sources: List<ArchiveRecord>): Boolean {
+    private suspend fun keptForMissing(day: DerivedDayRecord?, sources: List<ArchiveRecord>, files: List<ArchiveRecord>): Boolean {
         if (day == null) return false
-        val missing = sources.filter { !store.exists(it.key) }
+        val missing = sources.filter { !store.exists(it.key) } + files.filter { it.isFileMissing && it.mayBeIn(day.epochDay) }
         if (missing.isEmpty()) return false
         days.putRecords(listOf(day.keptFor(day.waitsFor + missing.map { it.name })))
         return true
@@ -230,6 +232,7 @@ class HistoryDeriver(
                 val thingDays = wanted[thing] ?: emptySet()
                 val known = days.forThing(thing).associateBy { it.epochDay }
                 // One listing for every day of the thing, not a time query per day (#63).
+                noteLongSpans(files)
                 val sourcesByDay = sourcesByDay(files)
                 val waiting = keptDays(known.values, files, sourcesByDay)
                 for (day in thingDays.sorted()) {
@@ -245,12 +248,14 @@ class HistoryDeriver(
                     val cached = known[day]
                     // A missing day file with a current signature was evicted by the quota or the OS. It is a
                     // cache miss, rebuilt when the export reads it, not here, so eviction never churns.
-                    if (cached?.sourceSignature == signature(sources) && cached.dailyFile != null) continue
+                    // A day over the limits is current too, so its files are not read again at every start.
+                    val sig = signature(sources)
+                    if (cached != null && ((isBuilt(cached, sig, sources) && cached.dailyFile != null) || staysRefused(cached, sig, sources))) continue
                     if (touched != null && day !in touched.getValue(thing)) {
                         deferred++
                         continue
                     }
-                    if (keptForMissing(cached, sources)) continue
+                    if (keptForMissing(cached, sources, files)) continue
                     rows += buildDay(thing, day, sources)
                     rebuilt++
                     built++
@@ -285,6 +290,7 @@ class HistoryDeriver(
             val things = if (thing != null) listOf(thing) else (days.things() + index.things()).distinct()
             for (s in things) {
                 val files = index.observeThing(s).first()
+                noteLongSpans(files)
                 val sourcesByDay = sourcesByDay(files)
                 val known = days.forThing(s).associateBy { it.epochDay }
                 val kept = ThingDays.kept(known.keys, sourcesByDay.keys, ThingDays.held(files))
@@ -295,7 +301,8 @@ class HistoryDeriver(
                     val sig = signature(sources)
                     val day = known[epochDay]
                     when {
-                        day == null || day.sourceSignature != sig -> DayWork(epochDay, sources, sig, stale = true)
+                        day != null && staysRefused(day, sig, sources) -> null
+                        day == null || !isBuilt(day, sig, sources) -> DayWork(epochDay, sources, sig, stale = true)
                         day.dailyFile != null && !derived.files.isFile(derived.dayFile(s, epochDay)) -> DayWork(epochDay, sources, sig, stale = false)
                         else -> null
                     }
@@ -304,12 +311,18 @@ class HistoryDeriver(
                 for (w in work) {
                     try {
                         if (w.stale) {
-                            if (keptForMissing(known[w.epochDay], w.sources)) continue
+                            if (keptForMissing(known[w.epochDay], w.sources, files)) continue
                             buildDay(s, w.epochDay, w.sources)
                             if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
                         } else {
-                            withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, nowEpochMs() / 1000) } ?: continue
-                            rebuilt++
+                            val built = try {
+                                withContext(cpu) { dailyBuilder.build(s, w.epochDay, w.sources, w.signature, nowEpochMs() / 1000) }
+                            } catch (e: DayTooLargeException) {
+                                // Built before a limit it is over. It is recorded as refused, or every export would read it again.
+                                buildDay(s, w.epochDay, w.sources)
+                                null
+                            }
+                            if (built != null) rebuilt++
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -322,6 +335,30 @@ class HistoryDeriver(
             rebuilt
         }
     }
+
+    /**
+     * Whether [day] was built from [sources]. A day with too many rows never counts as built, so one from before that limit is
+     * refused by the next pass, which opens none of its files. All other days stay as they are.
+     */
+    private fun isBuilt(day: DerivedDayRecord, signature: String, sources: List<ArchiveRecord>): Boolean =
+        day.sourceSignature == signature && !DayLimits.tooManyRows(sources)
+
+    /** A refused day is not read again, only the sources of it that could not be read. One that reads now brings the day back. */
+    private suspend fun staysRefused(day: DerivedDayRecord, signature: String, sources: List<ArchiveRecord>): Boolean {
+        val unread = day.unreadWhenRefused(signature) ?: return false
+        return withContext(cpu) { sources.none { it.name in unread && dailyBuilder.reads(it) } }
+    }
+
+    /** Says once for each file that spans too many days that History has only its two ends. */
+    private fun noteLongSpans(files: List<ArchiveRecord>) {
+        for (file in files) {
+            val days = ThingDays.leftOut(file) ?: continue
+            if (longFiles.add(file.key)) log("a file spans $days days, only its first and last day are in History")
+        }
+    }
+
+    /** The files [noteLongSpans] named. Only a derive pass touches it, one at a time. */
+    private val longFiles = HashSet<ArchiveKey>()
 
     /**
      * Drops a day no source touches any more, true once it is gone. The files go first and the record
@@ -362,16 +399,25 @@ class HistoryDeriver(
 
     /**
      * Aggregates one thing-day from [sources], replaces its tiers and writes its daily file, from one
-     * decode of each source (#63). Returns the rows read.
+     * decode of each source (#63). A day over the [DayLimits] is recorded as such, without tiers when it has too
+     * many rows. Returns the rows read.
      */
     suspend fun buildDay(thing: String, epochDay: Long, sources: List<ArchiveRecord>): Long {
         val sig = signature(sources)
-        val run = withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, nowEpochMs() / 1000) }
+        val run = try {
+            withContext(cpu) { dailyBuilder.pass(thing, epochDay, sources, sig, nowEpochMs() / 1000) }
+        } catch (e: DayTooLargeException) {
+            DailyDerivedPass(DayPassResult(emptyList(), null, 0, emptyList(), e), null)
+        }
         val pass = run.pass
+        val unread = pass.failedSources.map { it.name }
+        val tooLarge = pass.dailyError is DayTooLargeException ||
+            // The rest is read once more only when it could be, so a damaged file in a usual day costs nothing extra.
+            (unread.isNotEmpty() && !DayLimits.clearlySmall(pass.rowsRead, pass.columns, sources.size) && withContext(cpu) { dailyBuilder.isTooLarge(thing, epochDay, sources.filterNot { it.name in unread }) })
         if (pass.failedSources.isNotEmpty()) log("${pass.failedSources.size} source reads failed")
         // A failed daily file keeps the tiers and leaves `dailyFile` null, the next derive pass retries it.
         val daily = run.daily
-        pass.dailyError?.let { log("daily file retry needed (${it::class.simpleName})") }
+        pass.dailyError?.let { log(if (tooLarge) "a day is over the limits and was not built" else "daily file retry needed (${it::class.simpleName})") }
         // The pass keeps only buckets that start inside this day. A file straddling midnight contributes
         // its other rows when the neighbouring day is built (it is in that day's source set too).
         days.replace(
@@ -379,7 +425,13 @@ class HistoryDeriver(
                 thing = thing,
                 epochDay = epochDay,
                 // A missing daily file marks the day stale so it is retried on the next pass.
-                sourceSignature = if (daily != null) sig else "$sig:no-daily-file",
+                sourceSignature = if (daily != null) {
+                    sig
+                } else if (tooLarge) {
+                    DerivedDayRecord.tooLarge(sig, unread)
+                } else {
+                    "$sig:no-daily-file"
+                },
                 sourceFiles = sources.size,
                 rows = pass.buckets.filter { it.resolution == Resolution.DAY }.sumOf { it.rows },
                 builtAtEpochMs = nowEpochMs(),

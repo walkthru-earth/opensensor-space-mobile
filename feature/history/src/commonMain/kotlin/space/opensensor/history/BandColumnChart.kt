@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,7 +22,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +64,7 @@ import space.opensensor.data.history.HistoryRange
 import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.data.history.startOfDay
+import space.opensensor.designsystem.appLocale
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
@@ -117,7 +121,8 @@ import kotlin.math.roundToLong
  * outliers are clipped to a small cap that states their value. Touch or drag to inspect a slot.
  * Axis margins are measured from the labels, so large font sizes never clip them, labels that would
  * touch are thinned out ([placeAxisLabels]), and the guideline label wraps to two lines or falls back
- * to a shorter one ([fitGuideLabel]) so it never leaves the canvas.
+ * to a shorter one ([fitGuideLabel]) so it never leaves the canvas. An outline in the surface colour keeps
+ * it readable where it crosses a bar.
  *
  * Screen readers get a summary, then one node per bar with a reading, in time order, naming the
  * slot, the mean with its unit, its step in words ([stepWords]) and estimated time. Activating a bar selects it, as a touch does.
@@ -164,7 +169,7 @@ fun BandColumnChart(
     val guideline = ChartAxes.guidelineOf(metric)?.takeIf { it in axis.min..yMax }
     // Geometry, data and bands stay on the SI values. Ticks are chosen round in the unit shown.
     val yTicks = remember(axis, metric.unit, metric.decimals, units.system) { yAxisTicks(axis, metric.unit, units.system, metric.decimals) }
-    val xTicks = remember(xLabels, range, fromS, toS, zone) { xLabels ?: timeTicks(range, fromS, toS, zone) }
+    val xTicks = remember(xLabels, range, fromS, toS, zone, appLocale()) { xLabels ?: timeTicks(range, fromS, toS, zone) }
     // Every label the canvas draws, measured and placed once, so a large font size never clips one.
     val canvasSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     val labels = remember(canvasSize, axis, fromS, toS, yTicks, xTicks, guideline, guideLabels, labelStyle, capStyle, guideStyle, gapPx, measurer) {
@@ -242,7 +247,8 @@ fun BandColumnChart(
         val drawn = ArrayList<DrawnLabel>()
         val marks = ArrayList<Rect>()
         fun put(label: DrawnLabel) {
-            drawText(label.layout, topLeft = label.at)
+            // Android keeps the style of the last draw of a layout, so the outline would stay without Fill.
+            drawText(label.layout, topLeft = label.at, drawStyle = Fill)
             drawn += label
         }
 
@@ -252,27 +258,14 @@ fun BandColumnChart(
         }
         labels.y.forEach(::put)
 
-        // Off-scale columns: label only the tallest of each contiguous run, or the labels pile up.
-        val labelCap = BooleanArray(columns.size)
-        run {
-            fun peak(k: Int) = columns[k].max?.takeIf(Float::isFinite) ?: columns[k].mean?.takeIf(Float::isFinite) ?: 0f
-            fun over(k: Int) = peak(k) > yMax
-            var i = 0
-            while (i < columns.size) {
-                if (!over(i)) {
-                    i++
-                    continue
-                }
-                var j = i
-                var best = i
-                while (j < columns.size && over(j)) {
-                    if (peak(j) > peak(best)) best = j
-                    j++
-                }
-                labelCap[best] = true
-                i = j
-            }
-        }
+        // Off-scale columns: the tallest of each contiguous run is labelled where its label has room.
+        val caps = offScalePeaks(columns, yMax).associateWith { measurer.measure(metric.valueText(peakOf(columns[it]), units), capStyle) }
+        val capAt = placeCapLabels(
+            caps.map { (i, layout) -> CapLabel(i, peakOf(columns[i]), (x(columns[i].startS) + x(columns[i].endS)) / 2, layout.size.width.toFloat()) },
+            plot.left,
+            plot.right,
+            gapPx,
+        )
         val slotW = if (columns.isNotEmpty()) x(columns[0].endS) - x(columns[0].startS) else 0f
         val gap = (slotW * 0.18f).coerceIn(1f, 6f)
         val radius = CornerRadius((slotW * 0.3f).coerceAtMost(8f))
@@ -311,11 +304,7 @@ fun BandColumnChart(
                     close()
                 }
                 drawPath(cap, color)
-                if (labelCap[ci]) {
-                    val layout = measurer.measure(metric.valueText(peak ?: m, units), capStyle)
-                    val tw = layout.size.width.toFloat()
-                    put(DrawnLabel(LabelKind.CAP, layout, Offset((x0 + w / 2 - tw / 2).coerceIn(plot.left, max(plot.left, plot.right - tw)), 0f)))
-                }
+                capAt[ci]?.let { left -> put(DrawnLabel(LabelKind.CAP, caps.getValue(ci), Offset(left, 0f))) }
             }
             if (isSel) {
                 drawRoundRect(onSurface, Offset(x0 - 1f, topY - 1f), Size(w + 2f, barHeight + 2f), radius, style = Stroke(2f))
@@ -329,7 +318,10 @@ fun BandColumnChart(
         guideline?.let { g ->
             val yy = y(g)
             drawLine(onSurface.copy(alpha = 0.75f), Offset(plot.left, yy), Offset(plot.right, yy), 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-            labels.guide?.let(::put)
+            labels.guide?.let { label ->
+                drawText(label.layout, surface, label.at, drawStyle = Stroke(gapPx, join = StrokeJoin.Round))
+                put(label)
+            }
         }
         selected?.let { s ->
             val cx = (x(s.startS) + x(s.endS)) / 2
@@ -347,7 +339,7 @@ fun BandColumnChart(
     // One node per bar with a reading, laid over the canvas at the drawn LTR positions. Semantics only
     // (no pointer input), so a finger still lands on the canvas. Activating a bar selects it.
     ExactTouchBounds {
-        BoxWithConstraints(Modifier.matchParentSize()) {
+        BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
             val left = with(density) { margins.left.toDp() }
             val top = with(density) { margins.top.toDp() }
             val plotHeight = maxHeight - top - with(density) { margins.bottom.toDp() }
@@ -447,6 +439,44 @@ internal fun placeAxisLabels(
         Offset(max(plot.left, plot.right - w), top)
     }
     return AxisLabels(y, x, guide)
+}
+
+/** The highest reading of a column, 0 when it has none. */
+private fun peakOf(c: HistoryColumn): Float = c.max?.takeIf(Float::isFinite) ?: c.mean?.takeIf(Float::isFinite) ?: 0f
+
+/** The tallest column of each run of neighbours above [yMax], as indices. */
+private fun offScalePeaks(columns: List<HistoryColumn>, yMax: Float): List<Int> = buildList {
+    var best = -1
+    for ((i, c) in columns.withIndex()) {
+        // A column with no mean draws no bar, so it takes no label.
+        if (c.mean?.isFinite() == true && peakOf(c) > yMax) {
+            if (best < 0 || peakOf(c) > peakOf(columns[best])) best = i
+        } else if (best >= 0) {
+            add(best)
+            best = -1
+        }
+    }
+    if (best >= 0) add(best)
+}
+
+/** The value label of the off-scale column [index], [width] px wide around [center]. */
+internal class CapLabel(val index: Int, val peak: Float, val center: Float, val width: Float)
+
+/**
+ * The left edge of each label kept, by column index. All of them share one line above the plot, so the
+ * highest reading is placed first and a lower one that would come closer than [gap] to it is left out.
+ * Its column keeps the off-scale mark, and a tap on it still reads the value.
+ */
+internal fun placeCapLabels(labels: List<CapLabel>, left: Float, right: Float, gap: Float): Map<Int, Float> {
+    val kept = LinkedHashMap<Int, Float>()
+    val taken = ArrayList<ClosedFloatingPointRange<Float>>()
+    for (l in labels.sortedByDescending { it.peak }) {
+        val at = (l.center - l.width / 2).coerceIn(left, max(left, right - l.width))
+        if (taken.any { at < it.endInclusive + gap && at + l.width + gap > it.start }) continue
+        taken += at..(at + l.width)
+        kept[l.index] = at
+    }
+    return kept
 }
 
 /** What a label is on the chart. */

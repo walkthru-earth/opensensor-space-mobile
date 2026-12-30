@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -41,9 +42,12 @@ import space.opensensor.data.history.MetricSpec
 import space.opensensor.data.history.localDateOf
 import space.opensensor.designsystem.AirQualityPeacock
 import space.opensensor.designsystem.FitText
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.preferredLanguage
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.history.resources.Res
@@ -198,7 +202,7 @@ internal fun DayRing(
             }
             // One node per hour with a reading, centred on its segment, each exactly its size (#141).
             ExactTouchBounds {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = AbsoluteAlignment.TopLeft) {
                     val minDim = minOf(maxWidth, maxHeight)
                     val outer = minDim / 2 - with(density) { marginPx.toDp() }
                     val thickness = outer * RING_THICKNESS
@@ -231,13 +235,16 @@ internal fun DayRing(
 @Composable
 private fun RingValue(mean: Float?, metric: MetricSpec, coverage: Float, units: UnitFormatter, showStep: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val value = drawnNumbers(mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value))
     Text(
-        mean?.let { metric.valueText(it, units) } ?: stringResource(Res.string.history_no_value),
+        value,
+        Modifier.readsPlain(value),
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.SemiBold,
         color = metric.valueTextColor(mean?.decimal()),
     )
-    Text(if (mean == null) stringResource(Res.string.history_no_readings_short) else units.unit(metric.unit), style = MaterialTheme.typography.labelSmall, color = muted)
+    val below = if (mean == null) stringResource(Res.string.history_no_readings_short) else drawnUnit(units.unit(metric.unit))
+    Text(below, Modifier.readsPlain(below), style = MaterialTheme.typography.labelSmall, color = muted)
     // No mascot speaks for a scale without moods, so its step is named here.
     if (mean != null && metric.moodScale == null && metric.namesSteps(showStep)) {
         metric.stepName(mean.decimal(), preferredLanguage())?.let { FitText(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center) }

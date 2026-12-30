@@ -96,6 +96,7 @@ import space.opensensor.designsystem.MinTouchTarget
 import space.opensensor.designsystem.MoodLegend
 import space.opensensor.designsystem.PeacockExpression
 import space.opensensor.designsystem.SwatchShape
+import space.opensensor.designsystem.drawnUnit
 import space.opensensor.designsystem.labelFloorWidth
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.moodLegendText
@@ -186,7 +187,7 @@ internal fun MapOverlay(
     onSearching: (Boolean) -> Unit,
     infoButton: @Composable (InfoText, Modifier) -> Unit,
     sources: List<String>,
-    onAddSensor: () -> Unit,
+    onAddSensor: (() -> Unit)?,
     onPlace: (Place) -> Unit,
     onProperty: (String) -> Unit,
     onMore: () -> Unit,
@@ -263,9 +264,11 @@ internal fun MapOverlay(
                 )
             }
             if (!searching) {
-                Control(Slot.ADD) {
-                    FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
-                        Icon(DiscoverIcons.Sensors, contentDescription = null)
+                if (onAddSensor != null) {
+                    Control(Slot.ADD) {
+                        FloatingIconButton(onClick = onAddSensor, contentDescription = strings.addSensor, primary = true) {
+                            Icon(DiscoverIcons.Sensors, contentDescription = null)
+                        }
                     }
                 }
                 Control(Slot.CHIPS) { Chips(state, strings, onProperty, onMore) }
@@ -604,7 +607,7 @@ private fun Legend(
     val units = LocalDiscoverUnits.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val unit = unitLabel(property, units)
-    val title = "${property.shownLabel()}  $unit"
+    val title = "${property.shownLabel()}  ${drawnUnit(unit)}"
     when (scale) {
         is CellScale.Steps -> {
             val steps = scale.scale

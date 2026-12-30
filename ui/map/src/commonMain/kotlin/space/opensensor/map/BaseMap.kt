@@ -19,18 +19,16 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
-import org.maplibre.compose.camera.CameraFit
-import org.maplibre.compose.camera.CameraMoveReason
+import org.maplibre.compose.MaplibreComposable
+import org.maplibre.compose.camera.CameraConstraints
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.interaction.ClickResult
+import org.maplibre.compose.interaction.GestureOptions
 import org.maplibre.compose.interaction.MapInteractions
-import org.maplibre.compose.map.CameraConstraints
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.style.BaseStyle
-import org.maplibre.compose.util.DpPadding
-import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 import space.opensensor.publicfeed.GeoBounds
@@ -92,24 +90,18 @@ fun BaseMap(
     onMapClick: () -> Unit = {},
     movable: Boolean = true,
 ) {
+    val hand = remember(state) { HandMoves(gestureGoesOn = { state.cameraMotion.gestureInProgress }) }
     FitAndRestEffects(
         map = state,
         shown = {
-            state.viewport?.let {
-                val seen = it.visibleBounds
-                MapFit.View(it.size, it.cameraPosition, GeoBounds(seen.west, seen.south, seen.east, seen.north))
+            state.viewport?.let { view ->
+                view.visibleBounds()?.let { MapFit.View(view.size, view.cameraPosition, GeoBounds(it.west, it.south, it.east, it.north)) }
             }
         },
-        cameraOver = { area ->
-            // No camera padding, or the engine reads the current one from a copy that may still
-            // hold the insets of a moment ago, and new insets that leave room look too large.
-            state.cameraForBounds(
-                BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north),
-                CameraFit(cameraPadding = DpPadding.Zero),
-            )
-        },
-        moveMap = state::setCameraPosition,
-        lastMoveByHand = { state.cameraMoveReason == CameraMoveReason.Gesture },
+        // The engine runs its commands in order, so this fit reads the insets given just before it.
+        cameraOver = { area -> state.cameraForBounds(BoundingBox(west = area.west, south = area.south, east = area.east, north = area.north)) },
+        moveMap = { state.moveCamera(it.toCameraUpdate()) },
+        hand = hand,
         viewportInsets = viewportInsets,
         fitOnce = fitOnce,
         movable = movable,
@@ -124,32 +116,35 @@ fun BaseMap(
             minZoom = MapZoom.MIN
             maxZoom = MapZoom.MAX
         },
-        interactions = MapInteractions {
-            camera {
-                rotate { enabled = false }
-                pitch { enabled = false }
-                if (!movable) {
-                    pan { enabled = false }
-                    zoom { enabled = false }
-                }
+        renderOptions = mapRenderOptions,
+        gestureOptions = GestureOptions {
+            rotate { enabled = false }
+            pitch { enabled = false }
+            // Both stop at their limit, with no spring past it, so a pinch never shows a zoom the buttons cannot.
+            pan {
+                enabled = movable
+                elasticity { enabled = false }
             }
-            callbacks {
-                click {
-                    onUnhandled {
-                        onMapClick()
-                        ClickResult.Consume
-                    }
-                }
+            zoom {
+                enabled = movable
+                elasticity { enabled = false }
             }
         },
-        overlay = {},
+        interactions = MapInteractions {
+            onGestureStart(hand::gestureStarted)
+            onUnhandledClick {
+                onMapClick()
+                ClickResult.Consume
+            }
+        },
+        overlay = { FirstFrameCover(state) },
     )
 }
 
 /**
  * Fits [fitOnce] and reports each rest of the camera, for [BaseMap]. [map] is the map they belong to.
- * It is reached only through [shown], [cameraOver], [moveMap] and [lastMoveByHand], which is true when a gesture
- * made the last move, so a test runs this without an engine.
+ * It is reached only through [shown], [cameraOver], [moveMap] and [hand], which hears of its gestures, so a
+ * test runs this without an engine.
  */
 @Composable
 internal fun FitAndRestEffects(
@@ -157,7 +152,7 @@ internal fun FitAndRestEffects(
     shown: () -> MapFit.View?,
     cameraOver: suspend (GeoBounds) -> CameraPosition?,
     moveMap: (CameraPosition) -> Unit,
-    lastMoveByHand: () -> Boolean,
+    hand: HandMoves,
     viewportInsets: PaddingValues,
     fitOnce: GeoBounds?,
     movable: Boolean,
@@ -169,7 +164,6 @@ internal fun FitAndRestEffects(
     val view by rememberUpdatedState(shown)
     val fit by rememberUpdatedState(cameraOver)
     val moveTo by rememberUpdatedState(moveMap)
-    val hand by rememberUpdatedState(lastMoveByHand)
     // A map the person moves fits once, kept across a rotation, so a rebuilt map never refits over
     // their view. A still map fits each new area, so cells that arrive later stay in sight.
     var fitted by rememberSaveable { mutableStateOf(false) }
@@ -187,7 +181,7 @@ internal fun FitAndRestEffects(
             // Null when the insets leave no room. An unready map counts as that too. Cancellation propagates.
             cameraFor = { catchingNonCancel { fit(area) }.getOrNull() },
             move = { moveTo(it) },
-            byHand = { hand() },
+            hand = hand,
             // Reported before it counts, so a rotation at any moment finds this view or fits again.
             onFitted = { seen ->
                 report(seen, pending = false)
@@ -213,6 +207,25 @@ internal fun FitAndRestEffects(
             if (last != null && last != now) onMove()
             last = now
         }
+    }
+}
+
+/**
+ * Whether the person moved the map since its fit began, for [MapFit.whenRoom]. The engine names a gesture
+ * once, when it starts to move the camera ([gestureStarted]), and gives no cause for any other move. So a fit
+ * forgets the gestures before it ([fitBegins]), and the fit itself, a search or a button never counts as one.
+ * A gesture from before the fit still counts while [gestureGoesOn], because it is not named again.
+ */
+internal class HandMoves(private val gestureGoesOn: () -> Boolean = { false }) {
+    var sinceFit = false
+        private set
+
+    fun gestureStarted() {
+        sinceFit = true
+    }
+
+    fun fitBegins() {
+        sinceFit = sinceFit && gestureGoesOn()
     }
 }
 
@@ -248,8 +261,8 @@ object MapFit {
      * [cameraFor] is the camera that shows the area. It is null when nothing fits, for example with no
      * room between the insets. `fitCameraToBounds` skips such a fit without saying so, so this asks for
      * the camera. [move] only sends it to the engine, so [onFitted] waits for the view it leads to. An
-     * engine that shows it a little differently is taken at its word after [SEEN_MS]. A gesture, for
-     * which [byHand] is true, wins over a fit that is still worked out or not yet seen. After a skipped
+     * engine that shows it a little differently is taken at its word after [SEEN_MS]. A gesture, which
+     * [hand] hears of, wins over a fit that is still worked out or not yet seen. After a skipped
      * fit, a camera that moves while the size stays the same reaches [onMovedAway], whatever moved it.
      * A new size cancels a fit still running for the old one.
      */
@@ -258,12 +271,13 @@ object MapFit {
         due: () -> Boolean,
         cameraFor: suspend () -> CameraPosition?,
         move: (CameraPosition) -> Unit,
-        byHand: () -> Boolean,
+        hand: HandMoves,
         onFitted: (View) -> Unit,
         onMovedAway: (View) -> Unit,
     ) {
         views.map { it.size }.distinctUntilChanged().collectLatest { size ->
             if (!due()) return@collectLatest
+            hand.fitBegins()
             val asked = views.first()
             val camera = cameraFor()
             if (camera != null) {
@@ -272,9 +286,9 @@ object MapFit {
                 fun View.left() = size != before.size || moved(before.camera, this.camera)
 
                 fun View.shows() = !moved(camera, this.camera)
-                if (byHand() && moved(asked.camera, before.camera)) return@collectLatest onMovedAway(before)
+                if (hand.sinceFit && moved(asked.camera, before.camera)) return@collectLatest onMovedAway(before)
                 move(camera)
-                val seen = withTimeoutOrNull(SEEN_MS) { views.first { it.shows() || (byHand() && it.left()) } }
+                val seen = withTimeoutOrNull(SEEN_MS) { views.first { it.shows() || (hand.sinceFit && it.left()) } }
                     ?: views.first { it.shows() || it.left() }
                 // The next size runs its own fit.
                 if (seen.size == size) onFitted(seen)

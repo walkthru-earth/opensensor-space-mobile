@@ -12,10 +12,13 @@ flowchart LR
   P[push] --> V["pre-push: ./gradlew verify"]
   V --> T[":app lintDebug + assembleDebug + testDebugUnitTest<br/>+ every shared module's host tests<br/>+ verifyIos on a Mac"]
   GH[GitHub PR or push to main] --> W["verify.yml: pre-commit --all-files + ./gradlew verify → debug APK + reports"]
+  GH --> B["verify.yml: ./gradlew verifyWeb → shared tests in headless Chrome"]
   GH --> I["verify.yml: macOS → Kotlin iOS tests + one simulator Debug build of the app and the Swift test target"]
+  M[by hand on main] --> U["web-publish.yml: checks and builds the web app → GitHub Pages"]
   N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, on a v* tag an unsigned archive"]
   N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
   GH --> Q["codeql.yml: actions, C, JS and Python scans on Linux · Swift scan on macOS 26 weekly and by hand only"]
+  GP[GitHub PR only] --> DR["dependency-review.yml: new dependencies with a known vulnerability"]
   GH --> R["release.yml: build job (read-only, R8 + signing) → publish job (contents: write) · main → rolling 'latest' · v* tag → permanent release"]
 ```
 
@@ -23,6 +26,7 @@ flowchart LR
 export JAVA_HOME="/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"   # a JDK 25, see Build JDK below
 tools/setup-hooks.sh                 # once per clone
 ./gradlew --no-daemon clean verify   # the gate; on a Mac with Xcode it includes verifyIos
+./gradlew --no-daemon verifyWeb      # the shared tests in headless Chrome, not part of verify
 ./gradlew --no-daemon :app:assembleRelease -Popensensor.localRelease=true   # R8 check, debug key, never publish
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -42,7 +46,7 @@ The repository is public, so standard GitHub-hosted runners, `xcode-27` included
 [free and unlimited](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 macOS runners are scarce, though, and a job can wait for one, so `verify.yml` runs once per change.
 Pull requests run on `pull_request` only, not again on the branch push. `main` runs on push.
-Changes to `docs/` or Markdown alone skip the gate, except `docs/privacy-policy.md`, which tests read, and files
+Changes to `docs/` or Markdown alone skip the gate, except the two privacy policies, which tests read, and files
 under `composeResources/`, which the apps ship. The one list is `paths` in `verify.yml`. The pre-push hook
 reads it too (`tools/docs_only_push.py`) and skips Gradle when every file changed since `origin/main` is
 such a document. A missing `origin/main`, a commit that is not checked out or an unreadable range still runs it.
@@ -82,7 +86,10 @@ rely on it.
 
 `retry-ios-runner.yml` reruns the failed jobs of `verify.yml` and of the two nightly workflows when an
 iOS job never got a runner. GitHub cancels such a job after about 15 minutes with no steps, and the run
-concludes as failure. `tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
+concludes as failure. When another job of that run is then rerun by hand, the new attempt carries the iOS job over and
+concludes as cancelled, like a run that a newer push or a person cancelled. So a cancelled run is retried only
+when GitHub's annotation on the job says "The job was not acquired by Runner", and then only that job runs again.
+`tools/retry_unstarted_ios.py` holds the rule. It reruns only when every other job
 passed or was skipped and the attempt is below 3. A pull request run also needs its pull request open with
 the same head. That head is read again right before the rerun, because a rerun of an old head would
 cancel the newer run. Scheduled, manual and `main` runs have no pull request, so they retry without that
@@ -182,12 +189,46 @@ commit the file. The root `build.gradle.kts` configures that task to write no do
 | --- | --- |
 | Language / UI | Kotlin (`kotlin`), Jetpack Compose through its BOM (`androidxComposeBom`, material3 included), the shared `:ui:designsystem` theme and vendored icons (no dynamic color, no `material-icons-extended`), Navigation 3 (`nav3Core` and `jetbrainsNavigation3`). Versions are the `gradle/libs.versions.toml` keys named here |
 | DI / data | Hilt (`hilt`), Room (`androidxRoom`, schema `AppDatabase.version`, exported under `core/database/schemas/`), DataStore Preferences (`androidxDatastore`), WorkManager (`androidxWork`) + `androidx.hilt:hilt-work` (`androidxHilt`), kotlinx.serialization (`kotlinxSerialization`), kotlinx-datetime (`kotlinxDatetime`, shared calendar math), coroutines (`coroutines`). Versions are the `gradle/libs.versions.toml` keys named here |
-| Native | Discover adds `maplibre-compose` (`maplibreCompose`) with its OpenGL Android runtime (MapLibre Native through `maplibre-native-ffi`) and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases |
-| Build | Gradle as `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` names it (configuration cache on), with the daemon on JDK 25 through the Daemon JVM criteria (see Build JDK). AGP (`androidGradlePlugin`), KSP (`ksp`) and Compose Multiplatform (`composeMultiplatform`) as `gradle/libs.versions.toml` pins them. R8 for release. Every `:core` module and `:family:air` target JVM (Java 17) and iOS, except `:core:database`, which targets Android and iOS (`opensensor.kmp.android-library`). Every `:ui` and `:feature` module uses `opensensor.kmp.compose-feature`, Compose Multiplatform for Android (`com.android.kotlin.multiplatform.library`) and iOS, with no JVM target. `:ios:shared` targets iOS only |
+| Native | Discover adds `maplibre-compose` (`maplibreCompose`, MapLibre Native's Rust engine through `maplibre-native-ffi`, on OpenGL ES on Android), its `location` library for the Near me puck, and `com.uber:h3` (`h3`, JNI). `app/build.gradle.kts` (`ExtractH3Jni`) copies the h3 arm64 and arm libraries out of the jar into `jniLibs` and excludes the jar copies. The APK packages only arm64-v8a and armeabi-v7a because H3 lacks x86 builds. `tools/check_apk_abis.py` checks that set. iOS compiles the vendored H3 C library (`core/publicfeed/src/nativeInterop/h3c`, its README names the version) with `xcrun clang` and binds it through cinterop. `H3VersionPinTest` (`:tools:pins`) fails when the C major and minor differ from `com.uber:h3`. The patch may differ, because h3-java numbers its own releases. The browser target uses the npm package `h3-js` (`h3Js`), whose major and minor the same test holds to the C library and to the lockfile |
+| Build | Gradle as `distributionUrl` in `gradle/wrapper/gradle-wrapper.properties` names it (configuration cache on), with the daemon on JDK 25 through the Daemon JVM criteria (see Build JDK). AGP (`androidGradlePlugin`), KSP (`ksp`) and Compose Multiplatform (`composeMultiplatform`) as `gradle/libs.versions.toml` pins them. R8 for release. Every `:core` module and `:family:air` target JVM (Java 17), iOS and the browser (`wasmJs`), except `:core:database`, which targets Android and iOS (`opensensor.kmp.android-library`). Every `:ui` and `:feature` module uses `opensensor.kmp.compose-feature`, Compose Multiplatform for Android (`com.android.kotlin.multiplatform.library`) and iOS, with no JVM target. `:ios:shared` targets iOS only |
 | SDK | `compileSdk` **37.2** (the Android 17 QPR2 minor SDK, `release(37) { minorApiLevel = 2 }`), `targetSdk` **37**, `minSdk` **31** (modern Bluetooth permission model; no legacy branches). One place, `build-logic` `OpenSensorConventions`, for `:app` and every shared Android target. A minor SDK adds APIs only, and `targetSdk` takes a major level |
 | Style | ktlint `intellij_idea`, `max_line_length = off`, house rules off (`{ a; b }` one-liners, compact `when`, one-line enums, `_x` backing fields, `function-signature`) |
 
 Bump `libs.versions.toml` only to versions you have verified build.
+
+## Web build
+
+`opensensor.kmp.library` gives every `:core` module and `:family:air`, and `opensensor.kmp.android-library` gives
+`:core:database`, a `wasmJs` browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
+`:ui` module, `:feature:discover`, `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell`. The web app is `:web`
+([web.md](web.md)), which `web-publish.yml` puts online by hand. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
+`wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
+
+- `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
+  the HTTP range server that `FetchRangeEngineTest` runs against. It also serves the Compose resources of a UI module,
+  whose strings, fonts and pictures a browser loads after the first frame.
+  Its `opensensor.js` lets a page stay busy for 2 minutes, since Karma otherwise drops one that does not answer a ping within 5 s. A
+  frozen Chrome fails the task in under 3 minutes and a crashed one in under 6.
+- `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
+  is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
+  `opensensor.web-app` sets it as well.
+- One `.wasm` links at a time in the whole build (`linkOneWasmAtATime`). A UI module links all of Compose, which takes
+  up to 2 GB of the Kotlin daemon's 3 GB, and several links at once run it out of memory.
+- Gradle downloads Node, Yarn and Binaryen from the three repositories `settings.gradle.kts` declares. Each
+  one serves its own module and nothing else, so `FAIL_ON_PROJECT_REPOS` stays on. The Kotlin plugin fixes only their
+  versions, so `gradle/verification-metadata.xml` holds their SHA-256 for macOS and Linux and every build checks them. A Kotlin
+  bump that brings another version fails until its checksums are there. Take them from `SHASUMS256.txt` of the Node release
+  and the `.sha256` files of the Binaryen release. That file trusts every other dependency, so Maven libraries have no checksum here.
+- Karma, webpack and their dependencies are not in our `yarn.lock`. The Kotlin plugin installs them from a lockfile of its own, which
+  is inside its jar (`KotlinToolingSetupTask`, `YarnBasics.prepareTooling`). In 2.5.0 it has the integrity hash of 487 of 488 packages. The
+  other one is Karma, a fork on GitHub fixed by its commit, which only the browser tests run.
+- `kotlin-js-store/wasm/yarn.lock` pins the npm packages the modules use, `h3-js` and
+  `@js-joda/timezone`, the named time zones of kotlinx-datetime. The build
+  fails when it is out of date. Run `./gradlew kotlinWasmUpgradeYarnLock` and commit the result. Dependabot
+  does not read npm versions in Gradle files, so bump `h3Js` by hand together with the vendored H3 C library, and
+  `jsJodaTimezone` when kotlinx-datetime moves to a newer `@js-joda/core`, for current time zone rules.
+- Gradle does not see these packages, so the library notices of the web app name them by hand in
+  `config/aboutlibraries-web/`. `WebNoticesTest` fails when a version differs from the lockfile.
 
 ## iOS build
 
@@ -311,6 +352,11 @@ keep rules live in `app/src/main/keepRules/opensensor.keep`, the source set the 
 | `-keepnames class * implements NavKey` | Navigation 3 saves keys by class name and restores them with `Class.forName` |
 | `-keepattributes SourceFile,LineNumberTable` | readable stack traces after retrace |
 | `-keep class com.uber.h3core.** { *; }` | the h3 JNI library binds `NativeMethods` by name and constructs `LatLng`, `H3Exception` and `ArrayList` from native code |
+| `-keepclassmembers` for the constructor of every `ComponentRegistrar` | ML Kit, behind the sticker scanner, makes them by name from its manifest. Its `firebase-components` 16.1.0 keeps only the classes, and since AGP 9 (`android.r8.strictFullModeForKeepRules`) that no longer keeps the constructor |
+
+`tools/check_manifest_constructors.py app/build/outputs/apk/release/app-release.apk` fails when a class
+the manifest names is missing or lost that constructor. The release workflow runs it on the release APK.
+The AAB comes from the same R8 run. A new library that makes classes by name needs the same look at its rules.
 
 Each release publishes `mapping-<version>.txt.gz` next to the APK, and the release workflow fails if
 the mapping is missing. The workflow compresses it with `gzip -9 -n`, so the same mapping always
@@ -324,7 +370,7 @@ The flag is refused when `CI` is set, so it can not produce a published artifact
 release can not update an installed release build, so uninstall first when testing it on a phone.
 
 `ndk.abiFilters` keeps `arm64-v8a` and `armeabi-v7a`. `tools/check_apk_abis.py` fails the verify
-and release workflows when the APK or AAB holds any other ABI or one ABI lacks MapLibre or h3.
+and release workflows when the APK or AAB holds any other ABI or one ABI lacks MapLibre, its location puck plugin or h3.
 `tools/check_page_size.py` fails them when a 64-bit library cannot load with 16 KB memory pages, which
 Play requires. It reads the alignment of the LOAD and RELRO segments, the offsets in the APK, and the
 alignment the AAB asks Play for.
@@ -346,7 +392,7 @@ merged manifest to it ([store-compliance.md](store-compliance.md#per-kind-gates-
 | --- | --- | --- |
 | `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_CONNECT` | the BLE pipe | yes |
 | `INTERNET` | LAN sockets to hosts from mDNS `_ossync._tcp` discovery, and anonymous read-only GETs that "Show public sensors" turns off. These are the OpenAQ aggregates feed and the Protomaps PMTiles basemap on `data.source.coop` (`OpenAqAggregatesFeed.DEFAULT_ROOT`, `ui/map` `files/basemap/*.json`), glyphs and sprites from `protomaps.github.io`, and a board template by its footer href on `raw.githubusercontent.com` (`TemplateHrefs`). No other endpoint | – |
-| `ACCESS_NETWORK_STATE` | merged from the maplibre-compose library manifest (not in our source manifest), a normal permission | – |
+| `ACCESS_NETWORK_STATE` | `SyncTriggers` hears when Wi-Fi arrives, and the map engine asks for its tiles through Android's `HttpEngine`, which needs it. A normal permission | – |
 | `ACCESS_LOCAL_NETWORK` | mDNS + LAN on API 37+; denial leaves BLE working | yes, API 37+ only |
 | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` + `FOREGROUND_SERVICE_CONNECTED_DEVICE` | `SyncForegroundService` (types `connectedDevice` and `dataSync`) and the worker's `setForeground` | – |
 | `POST_NOTIFICATIONS` | progress + summary notifications | yes, API 33+ |
@@ -405,7 +451,7 @@ Gradle starts. Then it checks the signer of the APK with `apksigner`, and of the
 `keytool` and `openssl`, which also refuse an unsigned entry and a certificate outside its dates. After that
 come the scans for ABIs, 16 KB pages, required features, the demo sensor and public readings. The files stay
 as a workflow artifact for 14 days, the organisation maximum. The expected certificate is
-`CN=OpenSensor, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
+`CN=AQ Sync, O=walkthru.earth`, SHA-256 `b039d9e8…f04f3f7`.
 
 **Publish job.** It is the only job that can write tags and releases. It attests the files first
 (`actions/attest`), then moves the tag and the release, so a signing failure changes nothing public. A rolling
@@ -490,6 +536,12 @@ pre-commit version CI installs (pip, `tools/ci/requirements.txt`), after a seven
 update must pass `verify.yml`. Real BLE, LAN and background behavior after an update still needs a
 phone run before a release.
 
+`dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of high severity
+or above. It runs on pull requests only, can only read the repository and writes no comment. It reads the
+dependency graph of GitHub, which is on in the repository settings. The graph holds the GitHub Actions,
+`tools/ci/requirements.txt` and `kotlin-js-store/wasm/yarn.lock`. It does not hold the Gradle packages of the
+apps, because automatic dependency submission is off, so this check says nothing about them.
+
 Three pins live outside the files Dependabot reads, and `:tools:pins` checks them in `verify`.
 
 | Pin | Check |
@@ -498,11 +550,7 @@ Three pins live outside the files Dependabot reads, and `:tools:pins` checks the
 | Firmware commit of the `opensensor-space-firmware` checkout in `verify.yml` and `release.yml` | `FirmwareRefPinTest`. Both workflows name the same full commit. The weekly `live-key-drift.yml` compares the templates with firmware `main` |
 | pre-commit in CI | `PreCommitPinTest`. The hooks job installs `tools/ci/requirements.txt`, one exact version, never a floating `pipx run pre-commit` |
 
-`dependency-review.yml` fails a pull request that adds an action or pip package with a known vulnerability
-of high severity or above. It needs the dependency graph of the repository settings and does not see
-Gradle dependencies.
-
-`H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`
+`H3VersionPinTest` in the same module compares the vendored H3 C library with `com.uber:h3`, `h3-js` and the npm lockfile
 (Stack, Native). `PolicyHostsTest` there compares the hosts written in shipped code with the privacy
 policy. A new host fails until the policy names it or the test lists why the app does not request it. The
 storage addresses offered for the sensor's own upload are listed exactly as written, so another host of
@@ -518,6 +566,7 @@ job restores only.
 | Cache | Saved by | Read by |
 | --- | --- | --- |
 | Gradle on Linux (`setup-gradle`, `cache-read-only` off `main`) | the Linux gradle job on `main` | the Linux gradle and release jobs |
+| Dependency files on Linux (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job on `main`, when a file was added | the Linux gradle job |
 | Gradle home on macOS (`actions/cache/restore` and `actions/cache/save`) | "iOS native validation" on every `main` push | "iOS native validation" and "iOS device Release build" |
 | `~/.konan` (`actions/cache/restore` and `actions/cache/save`) | the Linux gradle job and "iOS native validation" on `main`, when the exact key missed | the Gradle jobs of `verify.yml`, `release.yml` and `ios-device-release.yml` |
 | pre-commit hook environments | the hooks job on `main`, when the exact key missed | the hooks job |
@@ -539,6 +588,12 @@ A module that resolves other transitive versions than `:ios:shared` makes its ow
 shipped framework resolves, through dependency constraints that add no library. When a new split
 appears, add the library to that list and to the catalog.
 
+The Gradle action removes the dependencies a run did not use before it saves, so a small and a full run on `main` leave
+two different dependency entries of 1 GB that take turns. The home entry names one of them. Saving a key that exists does not count as a use, so the
+idle one could be evicted while the next run still asked for it, and Maven Central then answered 429 to the full
+download. The dependency files have an entry of their own for that reason. Every Linux gradle run restores it by the hash of the catalog,
+so it is never the oldest, and `main` saves it again only when a file was added.
+
 The Linux Gradle action keys its home entry by job id and falls back to the newest entry of the
 same OS. The read-only release job has never saved one, so it restores the newest Linux entry the
 verify gradle job saved on `main`. The macOS Gradle home key is a hash of the catalog, the wrapper,
@@ -557,10 +612,12 @@ run that times out does not leave every later run cold too.
 
 One in-process board, `DemoSensor` in `:core:demo` `commonMain`, drives both apps in debug builds
 (#310). It implements the `DeviceTransport` port, so the shared `DeviceSession`, `SyncEngine` and
-every screen run over it as over a radio. It speaks proto 3 with three small `PAR1…PAR1` files plus
-one **1 MiB** benchmark file (about 8 s at its chunk pace, enough to watch the notification, Stop
-and a `.partial` resume), correct CRCs, `live` JSON every **10 s** built from the bundled CoreS3
-board template (`DemoLive`, so it names no sensor), a configuration on `GET_CONFIG`, where page 1 is the location page and pages 0 and 2 to 7 all
+every screen run over it as over a radio. It speaks proto 3 with three small files of 90, 60 and 30 rows
+on 2026-09-15 plus one benchmark file of about **1 MiB** (about 8 s at its chunk pace, enough to watch the
+notification, Stop and a `.partial` resume), correct CRCs, `live` JSON every **10 s** built from the
+bundled CoreS3 board template (`DemoLive`, so it names no sensor). `DemoParquet` writes the files from the
+same template, real Parquet with the `opensensor` footer, so History, the inspector and exports have demo
+data. It gives a configuration on `GET_CONFIG`, where page 1 is the location page and pages 0 and 2 to 7 all
 answer the page 0 snapshot (pairing, Wi-Fi, LAN, with no site or board keys), and pages 8 to 12 and any
 longer body answer `ERROR` 1 `page` like a board without the upload layer (firmware `dc55ab8`), a Wi-Fi
 scan list (`home`, `walkthru-field` and `CoffeeShop Guest` can be joined, anything else `failed`), a
@@ -598,11 +655,14 @@ It persists for the process, like NVS. Fault hooks for tests are `dropLeadingChu
   release assets hold a Parquet file with an `h3_index` column, so no reading for the Discover map,
   real or made up, can ship. `tools/check_no_cells_feed.py` scans the debug and release APKs, the
   AAB of a tag, the Debug simulator app that CI offers for download and the iOS Release app the same way.
+- **Every bundled file arrives.** `:app:checkBundledFilesShipped` runs in `verify`. It fails when a file under
+  `composeResources/files/` of a shared module is missing from the merged release assets or has other bytes there.
+  The Android asset merge unzips a file that ends in `.gz` and drops that ending, so a gzip file ends in `.gzip`.
 
 ## Bundled places
 
 The offline place search ships GeoNames cities15000 (CC BY 4.0) as
-`ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gz`, 34,208 places in
+`ui/map/src/commonMain/composeResources/files/places/cities15000.tsv.gzip`, 34,208 places in
 523,936 bytes. `uv run tools/places/make_places.py` downloads the dump and writes it again,
 byte for byte the same for the same download. `BundledPlacesTest` keeps it under 700,000 bytes.
 
@@ -616,15 +676,15 @@ excludes two files, this one and the Rust standard library notice of MapLibre Na
 
 ## Third-party notices
 
-Settings, About, *Third-party notices* shows the same sheet on both phones (`NoticesSheet` in
+Settings, *About and help*, *Third-party notices* shows the same sheet in every app (`NoticesSheet` in
 `:feature:settings`). It has `NOTICE`, the list of the libraries the app ships, the licence texts
-that list names, the own notices of its MIT and BSD libraries and of the libraries whose binaries
+that list names, the own notices of its MIT, BSD and ISC libraries and of the libraries whose binaries
 carry code under other licences, and the two font licences. Each section opens on a tap, so the
 494 KB Android NDK notice and the Rust standard library notice (HTML in the AAR, shown as text) are
 laid out only when read. A heading row says whether it is expanded or collapsed.
 
 The library list comes from the [AboutLibraries](https://github.com/mikepenz/AboutLibraries)
-Gradle plugin 15.3.0, applied to `:app` and `:ios:shared` and configured once in
+Gradle plugin 15.3.0, applied to `:app`, `:ios:shared` and `:web` and configured once in
 `build-logic/src/main/kotlin/LibraryNotices.kt`. It reads the resolved runtime dependencies at build
 time, offline, with the SPDX licence texts and the extra entries of `config/aboutlibraries/`
 (and `@protomaps/basemaps`, which npm and not Gradle supplies).
@@ -633,14 +693,17 @@ Android generates one list per variant into its resources as `R.raw.aboutlibrari
 resources as `files/aboutlibraries.json`. The plugin's per target task (`exportLibraryDefinitionsIosArm64`)
 finds no library on a native target, as it looks for a `<target>RuntimeClasspath` configuration, so
 `:ios:shared` uses the module task filtered to `iosArm64CompileKlibraries`, the klibs the device
-framework links.
+framework links. `:web` filters it to `wasmJsRuntimeClasspath` and adds `config/aboutlibraries-web/`, the npm packages and the
+C code in its `.wasm` files. The texts of all three are in one folder, so each app ships those of the others too, and shows
+only the ones its list names.
 
 Strict mode fails the list task for a library without a licence (`requireLicense`) or with a
 licence outside Apache-2.0, MIT, BSD-2-Clause and BSD-3-Clause. The Android SDK License and the
-ML Kit terms are allowed only for the Google groups that the code scanner brings (`ALLOWED_FOR`).
+ML Kit terms are allowed only for the Google groups that the code scanner brings, and ISC only for the
+`regional-preferences` library that MapLibre Compose brings (`ALLOWED_FOR`).
 `checkLibraryNotices` (in `verify` for the Android debug and release lists, in `verifyIos` for the
-iOS list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
-licence has neither text nor address, or when an MIT or BSD library has no line at its resolved
+iOS list, in `verifyWeb` for the web list) then fails when Apache-2.0, MIT or a BSD licence has no text in the list, when another
+licence has neither text nor address, or when an MIT, BSD or ISC library has no line at its resolved
 version in `files/notices/libraries/index.txt` of `:feature:settings`. The Android SDK License and the
 ML Kit terms come with an address and no text, so the sheet shows their name and address. The check
 does not require their text.
@@ -648,7 +711,8 @@ MapLibre Native FFI, Skiko and OkHttp need a line whatever licence the list name
 their binaries carry code under other licences (`ALWAYS_NEEDS_NOTICE`), and every line that matches a
 listed library must be at its resolved version. A line with `from=` folders names where the
 library's own archive keeps its notices, the MapLibre runtime AAR and iOS klib and the DataStore
-protobuf jar. The check opens the resolved archive and fails for a file in those folders that the
+protobuf jar. Where the AAR and the klib hold different files of one name, `rust.md`, the iOS one is
+shipped under `ios/` and the browser one under `web/`. The check opens the resolved archive and fails for a file in those folders that the
 line does not ship, or ships with other bytes. Git keeps the folder's bytes (`-text` in
 `.gitattributes`), and the end-of-file, whitespace and large-file hooks skip it. Skiko's klib carries
 no notices, so its line lists the licence files of Skia and the libraries it links at the commits
@@ -665,7 +729,7 @@ artifact or tag, as the comments in `index.txt` say. To add a library, add it, r
 | `verify` task in root `build.gradle.kts`, `build-logic/src/main/kotlin/Gates.kt` | pre-push hook and `verify.yml` (both call it) |
 | manifest permissions | AGENTS.md non-negotiables; `LanPermission`, `NotificationPermission`, `RuntimeAccess` |
 | `DemoSensor` behaviour | `DemoSensorTest`, `DeviceFacadeTest`, `AutoSyncRunnerTest`, `ConcurrentArchiveTest`, `IosDemoTest` and the debug demo on both phones |
-| a dependency in `libs.versions.toml` or a module's dependencies | the generated library lists of both apps; `checkLibraryNotices` in `verify` and `verifyIos` |
+| a dependency in `libs.versions.toml` or a module's dependencies | the generated library lists of the apps; `checkLibraryNotices` in `verify`, `verifyIos` and `verifyWeb` |
 | `.editorconfig` ktlint rules | the pre-commit hook and CI's `pre-commit --all-files` |
 | `app/src/main/keepRules/*.keep` or the release `optimization` block | the published APK; needs a host `-Popensensor.localRelease=true` build and a phone run |
 | `app/lint-baseline.xml` | `lintDebug` in `verify`; new warnings fail the gate |

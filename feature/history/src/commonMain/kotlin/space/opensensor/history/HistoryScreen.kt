@@ -3,7 +3,9 @@ package space.opensensor.history
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -22,8 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,9 +32,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,14 +48,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.history.ChartAxes
 import space.opensensor.data.history.Columns
 import space.opensensor.data.history.HistoryColumn
 import space.opensensor.data.history.HistoryRange
@@ -72,18 +83,25 @@ import space.opensensor.designsystem.PeacockIcon
 import space.opensensor.designsystem.QcFlagLine
 import space.opensensor.designsystem.ScreenPadding
 import space.opensensor.designsystem.SectionCard
+import space.opensensor.designsystem.SegmentedChoice
 import space.opensensor.designsystem.StatLine
 import space.opensensor.designsystem.ThingTopBar
+import space.opensensor.designsystem.drawnNumbers
+import space.opensensor.designsystem.drawnParts
+import space.opensensor.designsystem.drawnUnit
+import space.opensensor.designsystem.drawnValue
 import space.opensensor.designsystem.listSeparator
 import space.opensensor.designsystem.metricLabel
 import space.opensensor.designsystem.metricLabelRes
 import space.opensensor.designsystem.pm25CorrectionInfo
+import space.opensensor.designsystem.rangeText
+import space.opensensor.designsystem.readsPlain
 import space.opensensor.designsystem.spokenList
 import space.opensensor.designsystem.spokenValues
 import space.opensensor.designsystem.touchTarget
 import space.opensensor.history.resources.Res
-import space.opensensor.history.resources.history_archive
 import space.opensensor.history.resources.history_average
+import space.opensensor.history.resources.history_averages_only
 import space.opensensor.history.resources.history_coverage
 import space.opensensor.history.resources.history_covered
 import space.opensensor.history.resources.history_current
@@ -106,12 +124,12 @@ import space.opensensor.history.resources.history_latest
 import space.opensensor.history.resources.history_loading
 import space.opensensor.history.resources.history_loading_short
 import space.opensensor.history.resources.history_low_coverage
-import space.opensensor.history.resources.history_never_connected
 import space.opensensor.history.resources.history_no_readings
 import space.opensensor.history.resources.history_no_readings_short
 import space.opensensor.history.resources.history_no_value
 import space.opensensor.history.resources.history_none_yet
 import space.opensensor.history.resources.history_nothing_indexed
+import space.opensensor.history.resources.history_other_format_files
 import space.opensensor.history.resources.history_other_thing
 import space.opensensor.history.resources.history_page_earlier
 import space.opensensor.history.resources.history_page_later
@@ -128,6 +146,7 @@ import space.opensensor.history.resources.history_tap_day
 import space.opensensor.history.resources.history_thing_chip
 import space.opensensor.history.resources.history_title
 import space.opensensor.history.resources.history_today
+import space.opensensor.history.resources.history_too_large_days
 import space.opensensor.history.resources.history_untimed
 import space.opensensor.history.resources.history_untimed_files
 import space.opensensor.history.resources.history_waiting_index
@@ -142,8 +161,10 @@ import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.resources.action_back
 import space.opensensor.strings.resources.chart_touch
 import space.opensensor.strings.resources.history_of
+import space.opensensor.strings.resources.sensor_unnamed
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
+import kotlin.math.roundToInt
 import space.opensensor.strings.resources.Res as SharedRes
 
 /**
@@ -181,17 +202,7 @@ fun HistoryScreen(
                 item(key = "thing-epochs") { ThingChips(state, level, controller::selectThing) }
             }
             item(key = "range") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    HistoryRange.entries.forEachIndexed { i, r ->
-                        SegmentedButton(
-                            selected = state.range == r,
-                            onClick = { controller.setRange(r) },
-                            shape = FloatingControl.segmentShape(i, HistoryRange.entries.size),
-                            colors = FloatingControl.segmentedColors(),
-                            label = { Text(rangeLabel(r)) },
-                        )
-                    }
-                }
+                SegmentedChoice(HistoryRange.entries, selected = state.range, onSelect = controller::setRange) { rangeLabel(it) }
             }
             item(key = "span") {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -253,7 +264,7 @@ fun HistoryScreen(
                         )
                         StatLine(stringResource(Res.string.history_dev_points), s?.points?.size?.toString() ?: noValue)
                         StatLine(stringResource(Res.string.history_dev_valid_rows), s?.validRows?.toString() ?: noValue)
-                        StatLine(stringResource(Res.string.history_dev_thing), state.thing ?: noValue)
+                        StatLine(stringResource(Res.string.history_dev_thing), state.thing?.let { drawnValue(it) } ?: noValue)
                     }
                 }
             }
@@ -282,33 +293,70 @@ fun historyTitle(): String = stringResource(Res.string.history_title)
 /**
  * Thing generations as chips. The newest is "Current", older ones "Earlier", and Developer adds
  * the first characters of the thing id and reads the full id. Simple and Detailed read the label only.
+ * Chips of different sensors ([HistoryUiState.boards]) name the sensor instead ([thingLabel]). A chip is
+ * never wider than the row, so the end of a long name, which can be all that tells two apart, stays in view.
+ *
+ * The row scrolls to the selected chip when it is first shown, and again when another one is selected or the names change its
+ * width. It moves nothing but itself, and not again when the list around it brings it back on the screen.
  */
 @Composable
-internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) {
+internal fun ThingChips(state: HistoryUiState, level: DetailLevel, onSelect: (String) -> Unit) = BoxWithConstraints {
+    val rowWidth = maxWidth
+    val scroll = rememberScrollState()
+    // Where the selected chip starts and ends, counted from the start of the row in either reading direction.
+    var chosen by remember { mutableStateOf(0..0) }
+    val shows = listOf(state.thing, state.things, state.boards, state.sensorNames).hashCode()
+    var shown by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(shows) {
+        if (shown == shows) return@LaunchedEffect
+        // The chips have no place before their first frame.
+        withFrameNanos {}
+        val target = scrollToShow(chosen, scroll.value, scroll.viewportSize)
+        if (shown == null) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+        shown = shows
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column {
         Text(stringResource(Res.string.history_from), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.things.forEach { thing ->
                 val current = thing == state.things.last()
-                val base = stringResource(if (current) Res.string.history_current else Res.string.history_earlier)
-                val label = if (level.developer) "$base · ${thing.take(8)}" else base
+                val earlier = stringResource(Res.string.history_earlier)
+                val generation = if (current) stringResource(Res.string.history_current) else earlier
+                val label = thingLabel(thing, state, stringResource(SharedRes.string.sensor_unnamed), earlier, generation, withId = level.developer)
                 val chipDescription = if (level.developer) stringResource(Res.string.history_thing_chip, label, thing) else null
+                val spoken = if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier
                 FilterChip(
                     selected = state.thing == thing,
                     onClick = { onSelect(thing) },
-                    label = { Text(label) },
+                    // A screen reader gets the plain name, and the text keeps its layout.
+                    label = { FitText(drawnParts(label), Modifier.semantics { text = AnnotatedString(label) }) },
                     shape = FloatingControl.SmallShape,
                     colors = FloatingControl.chipColors(),
-                    modifier = if (chipDescription != null) Modifier.semantics { contentDescription = chipDescription } else Modifier,
+                    modifier = Modifier.widthIn(max = rowWidth)
+                        .then(if (state.thing == thing) spoken.onPlaced { chip -> chosen = chip.spanInRow(rtl) } else spoken),
                 )
             }
         }
     }
 }
 
+private fun LayoutCoordinates.spanInRow(rtl: Boolean): IntRange {
+    val left = positionInParent().x.roundToInt()
+    val start = if (rtl) (parentLayoutCoordinates?.size?.width ?: 0) - left - size.width else left
+    return start..start + size.width
+}
+
+/** The scroll that shows [chip], with the least movement from [now]. One wider than the [viewport] shows its start. */
+internal fun scrollToShow(chip: IntRange, now: Int, viewport: Int): Int = when {
+    chip.first < now || chip.last - chip.first > viewport -> chip.first
+    chip.last > now + viewport -> chip.last - viewport
+    else -> now
+}
+
 @Composable
 internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
-    val archiveTitle = stringResource(Res.string.history_archive)
+    val archiveTitle = stringResource(historyCopy.archive)
     val files = state.files
     SectionCard(
         archiveTitle,
@@ -337,6 +385,9 @@ internal fun ArchiveCard(state: HistoryUiState, level: DetailLevel) {
         if (unreadable > 0) StatLine(stringResource(Res.string.history_read_failed), unreadable.toString())
         if (files.estimated > 0) StatLine(stringResource(Res.string.history_estimated), files.estimated.toString())
         if (files.otherThing > 0) InfoNote(pluralStringResource(Res.plurals.history_other_thing, files.otherThing, files.otherThing))
+        val tooLarge = state.days.tooLarge
+        if (tooLarge > 0) InfoNote(pluralStringResource(Res.plurals.history_too_large_days, tooLarge, tooLarge))
+        if (files.otherFormat > 0) InfoNote(pluralStringResource(Res.plurals.history_other_format_files, files.otherFormat, files.otherFormat))
         if (files.untimed > 0) InfoNote(pluralStringResource(Res.plurals.history_untimed_files, files.untimed, files.untimed))
     }
 }
@@ -376,6 +427,21 @@ internal fun metricInfo(listed: List<MetricSpec>, level: DetailLevel): List<Stri
 /** The archive info line about PM colours. Simple never names WHO. */
 internal fun colourInfoRes(level: DetailLevel): StringResource = if (level.detailed) Res.string.info_history_body5 else Res.string.info_history_body5_simple
 
+/** The metric of the chart with its unit, and how much of the span has readings, below them when one line has no room for all. */
+@Composable
+internal fun ChartHeader(label: String, unit: String, covered: String?) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        // A label that names its sensor is long, so it wraps and the unit keeps its room.
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(label, Modifier.weight(1f, fill = false), heading = true)
+            Spacer(Modifier.width(6.dp))
+            val drawn = drawnUnit(unit)
+            Eyebrow(drawn, Modifier.readsPlain(drawn), uppercase = false)
+        }
+        if (covered != null) Eyebrow(covered, uppercase = false)
+    }
+}
+
 /**
  * The picture depends on the span: a day is a ring plus hourly columns, a week hourly columns, a
  * month or a year a calendar of days plus daily or weekly columns. Touch a column to read it.
@@ -387,18 +453,14 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     val zone = state.zone
     var selected by remember(state.range, state.toS, state.metric) { mutableStateOf<HistoryColumn?>(null) }
     BrandCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // A label that names its sensor is long, so it wraps and the unit and coverage keep their room.
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Eyebrow(metricLabel(state.metric), Modifier.weight(1f, fill = false), heading = true)
-                Spacer(Modifier.width(6.dp))
-                Eyebrow(units.unit(state.metric.unit), uppercase = false)
-            }
-            if (s != null && !s.isEmpty) Eyebrow(stringResource(Res.string.history_covered, (s.coverage * 100).toInt()), uppercase = false)
-        }
+        ChartHeader(
+            metricLabel(state.metric),
+            units.unit(state.metric.unit),
+            if (s != null && !s.isEmpty) stringResource(Res.string.history_covered, (s.coverage * 100).toInt()) else null,
+        )
         Spacer(Modifier.height(8.dp))
         when {
-            state.thing == null -> HistoryStateMessage(stringResource(Res.string.history_never_connected))
+            state.thing == null -> HistoryStateMessage(stringResource(historyCopy.noThing))
             s == null -> HistoryStateMessage(stringResource(Res.string.history_loading_short), PeacockExpression.WORKING)
             s.isEmpty -> EmptySpan(state)
             else -> {
@@ -455,7 +517,7 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-                SelectedColumn(selected, state, units, level.detailed)
+                SelectedColumn(selected, columns, state, units, level.detailed)
                 Spacer(Modifier.height(8.dp))
                 Summary(s, units, level.detailed)
                 if (level.detailed && s.flags != 0) QcFlagLine(s.flags, Modifier.padding(top = 4.dp), rows = s.flaggedRows)
@@ -464,9 +526,12 @@ private fun ChartCard(state: HistoryUiState, units: UnitFormatter, nowS: Long, l
     }
 }
 
-/** What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not. */
+/**
+ * What the touched column says: slot in local time, value with its step in words, peak, coverage, estimated or not.
+ * The peak shows when it is far from the value, or above the axis of [columns], where the chart can have left its label out.
+ */
 @Composable
-internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
+internal fun SelectedColumn(c: HistoryColumn?, columns: List<HistoryColumn>, state: HistoryUiState, units: UnitFormatter, stepNamed: Boolean) {
     val zone = state.zone
     val say = spokenValues()
     // The shown line, and the same line for a screen reader, which gets a word for a sign beside a bound.
@@ -483,16 +548,17 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
         val slot = when (state.range) {
             HistoryRange.MONTH -> start
             HistoryRange.YEAR -> stringResource(Res.string.history_week_of, start)
-            else -> start + " → " + formatEpoch(c.endS, zone, "HH:mm")
+            else -> rangeText(start, formatEpoch(c.endS, zone, "HH:mm"))
         }
         val m = c.mean
-        val unit = state.metric.unit
+        val unit = units.unit(state.metric.unit)
         val words = stepWords(state.metric, stepNamed)
         if (m == null) {
             (slot + " · " + stringResource(Res.string.history_no_readings_short)).let { it to it }
         } else {
             val value = state.metric.valueText(m, units)
-            val peak = c.max?.takeIf { it > m * 1.15f }?.let { state.metric.valueText(it, units) }
+            val axisMax = remember(columns, state.metric) { ChartAxes.of(columns, state.metric).max }
+            val peak = c.max?.takeIf { it > m * 1.15f || it > axisMax }?.let { state.metric.valueText(it, units) }?.takeIf { it != value }
             val rest = listOfNotNull(
                 stringResource(Res.string.history_covered, (c.coverage * 100).toInt()),
                 if (c.estimated) stringResource(Res.string.history_estimated_time) else null,
@@ -500,11 +566,11 @@ internal fun SelectedColumn(c: HistoryColumn?, state: HistoryUiState, units: Uni
             val steps = words(m.decimal())
 
             @Composable
-            fun line(value: String, peak: String?) = (
-                listOf(slot, value + " " + units.unit(unit)) + steps +
+            fun line(value: String, unit: String, peak: String?) = (
+                listOf(slot, "$value $unit") + steps +
                     listOfNotNull(peak?.let { stringResource(Res.string.history_peak_value, it) }) + rest
                 ).joinToString(" · ")
-            line(value, peak) to line(say(value), peak?.let(say))
+            line(drawnNumbers(value), drawnUnit(unit), peak?.let { drawnNumbers(it) }) to line(say(value), unit, peak?.let(say))
         }
     }
     // Wraps between words at any size, and a new pick is read out without moving focus.
@@ -525,14 +591,17 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
     val noValue = stringResource(Res.string.history_no_value)
     // The value colours carry the step, so each figure also states it in words.
     val words = stepWords(s.metric, stepNamed)
-    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
-    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+    val comma = listSeparator()
+    val meanState = s.mean?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
+    val peakState = s.max?.let { words(it.decimal()) }?.takeIf { it.isNotEmpty() }?.let { spokenList(it, comma) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val mean = s.mean?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_average), mean, meanState)) {
             Eyebrow(stringResource(Res.string.history_average))
+            val drawn = drawnNumbers(mean)
             Text(
-                mean,
+                drawn,
+                Modifier.readsPlain(drawn),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = s.metric.valueTextColor(s.mean?.decimal()),
@@ -541,8 +610,10 @@ internal fun Summary(s: HistorySeries, units: UnitFormatter, stepNamed: Boolean)
         val peak = s.max?.let { s.metric.valueText(it, units) } ?: noValue
         Column(Modifier.figureSemantics(stringResource(Res.string.history_peak), peak, peakState)) {
             Eyebrow(stringResource(Res.string.history_peak))
+            val drawn = drawnNumbers(peak)
             Text(
-                peak,
+                drawn,
+                Modifier.readsPlain(drawn),
                 style = MaterialTheme.typography.headlineSmall,
                 color = s.metric.valueTextColor(s.max?.decimal()),
             )
@@ -575,11 +646,12 @@ private fun Modifier.figureSemantics(label: String, value: String, state: String
 }
 
 @Composable
-private fun EmptySpan(state: HistoryUiState) {
+internal fun EmptySpan(state: HistoryUiState) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PeacockIcon(PeacockExpression.CONFUSED, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(Res.string.history_no_readings), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val said = if (state.series?.averagesOnly == true) Res.string.history_averages_only else Res.string.history_no_readings
+            Text(stringResource(said), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val lastDay = state.days.lastDayS
             if (lastDay != null && localDateOf(lastDay, state.zone) < localDateOf(state.window.fromS, state.zone)) {
                 Spacer(Modifier.height(4.dp))
@@ -612,14 +684,15 @@ private fun rangeLabel(range: HistoryRange): String = stringResource(
 )
 
 /** The visible span as a heading, its last day inclusive. */
+@Composable
 internal fun spanLabel(range: HistoryRange, window: HistoryWindow): String {
     val zone = window.zone
     val from = window.fromS
     val to = window.toS - 1
     return when (range) {
         HistoryRange.DAY -> formatEpoch(from, zone, "EEEE d MMMM")
-        HistoryRange.WEEK, HistoryRange.MONTH -> formatEpoch(from, zone, "d MMM") + " → " + formatEpoch(to, zone, "d MMM")
-        HistoryRange.YEAR -> formatEpoch(from, zone, "MMM yyyy") + " → " + formatEpoch(to, zone, "MMM yyyy")
+        HistoryRange.WEEK, HistoryRange.MONTH -> rangeText(formatEpoch(from, zone, "d MMM"), formatEpoch(to, zone, "d MMM"))
+        HistoryRange.YEAR -> rangeText(formatEpoch(from, zone, "MMM yyyy"), formatEpoch(to, zone, "MMM yyyy"))
     }
 }
 

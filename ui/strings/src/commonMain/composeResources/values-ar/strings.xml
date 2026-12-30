@@ -19,12 +19,20 @@
     <string name="conn_disconnected">غير متصل</string>
     <string name="action_not_now">ليس الآن</string>
     <string name="action_back">رجوع</string>
+    <!-- A sensor without a name of its own. -->
+    <string name="sensor_unnamed">مستشعر</string>
     <string name="action_try_again">حاول مجددًا</string>
     <!-- The one message when the saved sensors cannot be read, on both apps (DatabaseProblemScreen). -->
     <string name="database_full_title">مساحة الهاتف ممتلئة</string>
     <string name="database_full_body">احذف بعض الصور أو مقاطع الفيديو أو التطبيقات، ثم حاول مجددًا.</string>
     <string name="database_newer_title">حدّث التطبيق</string>
     <string name="database_newer_body">المستشعرات المحفوظة من إصدار أحدث من هذا التطبيق. ثبّت أحدث إصدار، ثم افتح التطبيق من جديد.</string>
+    <string name="database_refused_title">هذا المتصفح لا يحفظ البيانات</string>
+    <string name="database_refused_body">يحدث هذا غالبًا في نافذة التصفح الخاص. افتح التطبيق في نافذة عادية.</string>
+    <string name="database_not_loaded_title">لم يكتمل تحميل التطبيق</string>
+    <string name="database_not_loaded_body">تحقق من اتصالك بالإنترنت، ثم أعد تحميل هذه الصفحة.</string>
+    <string name="database_web_newer_body">حُفظت ملفاتك بإصدار أحدث من هذا التطبيق. أعد تحميل هذه الصفحة للحصول عليه.</string>
+    <string name="database_web_other_title">تعذر فتح ملفاتك</string>
     <string name="database_other_title">تعذر فتح المستشعرات المحفوظة</string>
     <string name="database_other_body">حاول مجددًا. إذا لم ينجح ذلك، فأعد تشغيل هاتفك.</string>
     <string name="database_safe">لم يُحذف أي شيء. لم تتغير تسجيلاتك على هذا الهاتف ولا على المستشعر. لا تحذف التطبيق، لأن حذفه يحذف ما حفظه على هذا الهاتف.</string>
@@ -93,6 +101,7 @@
         <item quantity="many">تمت مزامنة %1$d من %2$d ملفًا</item>
         <item quantity="other">تمت مزامنة %1$d من %2$d ملف</item>
     </plurals>
+    <string name="sync_listing">جارٍ قراءة قائمة الملفات…</string>
     <plurals name="sync_some_failed">
         <item quantity="zero">لم تتم مزامنة %1$d ملف. حاول مرة أخرى.</item>
         <item quantity="one">لم تتم مزامنة %1$d ملف. حاول مرة أخرى.</item>
@@ -271,7 +280,7 @@
     <string name="upload_title">الرفع إلى السحابة</string>
     <string name="setting_not_saved">لم يُحفظ التغيير. تحقق من المساحة الفارغة على هذا الهاتف وحاول مرة أخرى.</string>
     <!-- The privacy note of Settings, About and My devices. Keep it in step with docs/privacy-policy.md. -->
-    <string name="info_privacy">تبقى ملفاتك على هذا الهاتف ما لم تشاركها أو تنقلها إلى هاتف جديد. لا يرفع الهاتف أيًا منها. لا يرفع المستشعر ملفاته إلى مساحة تخزين تملكها إلا بعد أن تفعّل ذلك. يُستخدم الموقع التقريبي فقط لتحريك الخريطة أو اقتراح منطقة، ولا يصل إلى مستشعرك إلا المنطقة التي تحفظها. لا تُنزَّل القراءات العامة والخرائط وأوصاف المستشعرات إلا عند تشغيل عرض المستشعرات العامة. قد تُحمَّل الخرائط أيضًا من خوادم أخرى، فترى عنوان شبكتك وأجزاء الخريطة المطلوبة. لا حساب ولا إعلانات.</string>
+    <string name="info_privacy">تبقى ملفاتك على هذا الهاتف ما لم تشاركها أو تنقلها إلى هاتف جديد. لا يرفع الهاتف أيًا منها. لا يرفع المستشعر ملفاته إلا بعد أن تفعّل ذلك، إلى مساحة تخزين تملكها أو إلى مكان على استضافة source.coop تديره Walkthru.Earth. كل ما فيه منشور لأي شخص بموجب رخصة CC BY 4.0. يُستخدم الموقع التقريبي فقط لتحريك الخريطة أو اقتراح منطقة، ولا يصل إلى مستشعرك إلا المنطقة التي تحفظها. لا تُنزَّل القراءات العامة والخرائط وأوصاف المستشعرات إلا عند تشغيل عرض المستشعرات العامة. قد تُحمَّل الخرائط أيضًا من خوادم أخرى، فترى عنوان شبكتك وأجزاء الخريطة المطلوبة. لا حساب ولا إعلانات.</string>
     <!-- Words more than one module shows, kept once here (#305). -->
     <string name="chart_touch">المس عمودًا لقراءته</string>
     <plurals name="fm_rows_count">
@@ -301,4 +310,6 @@
     </plurals>
     <string name="perm_bt_body">يعثر Bluetooth على مستشعراتك وينسخ قراءاتها. ولا يستخدم موقعك أبدًا.</string>
     <string name="perm_lan_body">يعثر على مستشعرك على شبكة Wi-Fi لديك لتكون المزامنة أسرع. يعمل Bluetooth من دونه.</string>
+    <!-- The location step of setup and the Permissions row of Settings. -->
+    <string name="word_location">الموقع</string>
 </resources>

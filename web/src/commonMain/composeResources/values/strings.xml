@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy of the web app alone. Copy rules as in ui/strings. No em or en dashes, no colons or semicolons. -->
+<resources>
+    <string name="web_not_kept">Your browser does not keep settings. They last until you close this page.</string>
+    <!-- The page My files. Its name is this one string. -->
+    <string name="web_my_files">My files</string>
+    <string name="web_add_title">Add files</string>
+    <string name="web_add_body">Choose the zip or the recordings you exported from the phone app, or drop them here. They stay in this browser.</string>
+    <string name="web_add_drop">Let go to add these files.</string>
+    <string name="web_add_choose">Choose files</string>
+    <string name="web_add_checking">Checking %1$d of %2$d</string>
+    <string name="web_add_adding">Adding %1$d of %2$d</string>
+    <string name="web_add_stop">Stop adding</string>
+    <string name="web_add_stopped">Stopped. Files added before that are kept.</string>
+    <string name="web_add_failed">Adding stopped with an error. Files added before that are kept. Add the rest again.</string>
+    <string name="web_add_more">and %1$d more</string>
+    <string name="web_here">Kept in this browser</string>
+    <string name="web_keep_body">Your browser may delete these files when space runs low, and Safari after 7 days of use without a visit here. Keep the exported zip.</string>
+    <string name="web_keep_ask">Ask the browser to keep them</string>
+    <string name="web_keep_refused">The browser did not agree. Keep the exported zip.</string>
+    <string name="web_keep_agreed">The browser agreed to keep these files.</string>
+    <string name="web_add_not_started">Nothing was added, because your files are not open. Reload this page, then add them again.</string>
+    <string name="web_add_unfinished">Nothing was added, because an earlier deletion is not finished. Make room on this device, then add them again. If that does not help, delete all files.</string>
+    <string name="web_delete_title">Delete files</string>
+    <string name="web_delete">Delete</string>
+    <string name="web_delete_of">Delete the files of %1$s</string>
+    <string name="web_delete_all">Delete all files</string>
+    <string name="web_delete_one_title">Delete the files of %1$s from this browser?</string>
+    <string name="web_delete_all_title">Delete all files from this browser?</string>
+    <string name="web_delete_body">You cannot undo this. The files on your phone and your sensor and the zip you exported stay.</string>
+    <string name="web_delete_all_body">Your settings, theme, language and the last place on the map stay in this browser too.</string>
+    <string name="web_deleting">Deleting. This can take a while.</string>
+    <string name="web_delete_done">The files are deleted.</string>
+    <string name="web_delete_traces">Deleted files are gone from the app, but the name of the sensor and some of its averages may still be found on this device by someone who searches for them. To remove these too, delete all files.</string>
+    <string name="web_delete_busy">Nothing was deleted, because files are being added or checked right now. Try again in a moment.</string>
+    <string name="web_delete_in_use">Nothing was deleted now, because your files are open in another tab. Close that tab, then try again.</string>
+    <string name="web_delete_not_open">Your files did not open, so this deletion did not start. One you started earlier may still go on. Reload this page.</string>
+    <string name="web_delete_unfinished">The deletion is not finished. Some files may be gone and some may still be here. Make room on this device, then reload this page. If that does not help, delete all files.</string>
+    <string name="web_delete_changed">Nothing was deleted, because your files changed after you were asked. Look at the list, then try again.</string>
+    <string name="web_delete_failed">The browser could not start the deletion. Nothing was deleted.</string>
+    <string name="web_door_opening">Opening your files</string>
+    <string name="web_door_in_use">Your files are open in another tab</string>
+    <string name="web_door_in_use_body">Close the other tab. This page then goes on by itself.</string>
+    <string name="web_door_full">This device has no space left. Make some room, then try again. Making room keeps your files here.</string>
+    <string name="web_door_refused">This browser keeps no data. A private window often does this. Open the app in a normal window.</string>
+    <string name="web_door_not_loaded">The app did not load fully. Check your internet connection, then reload this page.</string>
+    <string name="web_door_other">The storage of this browser gave an error. If you use a private window, open the app in a normal one.</string>
+    <string name="web_door_delete">The list of your files in this browser is damaged. You can delete all files here and add them again from your export.</string>
+    <string name="web_door_unfinished">A deletion is not finished. Some files may be gone already, and the rest may go once your files open.</string>
+    <string name="web_door_reload">Reload this page</string>
+    <string name="web_not_zip_compressed">This zip is compressed or locked. Choose the zip as the phone app exported it, or unzip it and choose the single files.</string>
+    <string name="web_not_zip_damaged">This zip is damaged or not complete. Export it again.</string>
+    <string name="web_not_zip_large">This zip holds too many files. Export fewer at a time.</string>
+    <string name="web_not_zip_empty">This zip holds no recordings.</string>
+    <string name="web_not_daily">These are daily files. Export the recordings instead.</string>
+    <string name="web_not_recording">Not a recording.</string>
+    <string name="web_not_no_sensor">The file does not say which sensor wrote it.</string>
+    <string name="web_not_other_sensor">The name says another sensor than the file.</string>
+    <string name="web_not_old_name">A recording in an old format that the app no longer reads.</string>
+    <string name="web_not_name">The name was changed. Use the name from the export.</string>
+    <string name="web_not_other_time">The name says another time than the file, or its readings lie days apart.</string>
+    <string name="web_not_no_time">The recording has no time.</string>
+    <string name="web_not_damaged">The file is damaged.</string>
+    <string name="web_not_too_large">The file is too large for a recording.</string>
+    <string name="web_not_conflict">Another recording with this name is already here. It was kept.</string>
+    <string name="web_not_removed">You removed this file earlier.</string>
+    <string name="web_not_unreadable">The browser could not read this file. Choose it again.</string>
+    <string name="web_not_busy">Files of this sensor are being added right now. Try again later.</string>
+    <string name="web_not_no_space">This device has no space left.</string>
+    <string name="web_not_storage">The browser could not store this file. Add it again.</string>
+    <plurals name="web_add_done">
+        <item quantity="one">%1$d recording added and checked</item>
+        <item quantity="other">%1$d recordings added and checked</item>
+    </plurals>
+    <plurals name="web_add_already">
+        <item quantity="one">%1$d recording was already here</item>
+        <item quantity="other">%1$d recordings were already here</item>
+    </plurals>
+    <plurals name="web_add_left_out">
+        <item quantity="one">%1$d file was not added</item>
+        <item quantity="other">%1$d files were not added</item>
+    </plurals>
+    <plurals name="web_here_count">
+        <item quantity="one">%1$d recording. Sensors %2$d</item>
+        <item quantity="other">%1$d recordings. Sensors %2$d</item>
+    </plurals>
+    <plurals name="web_recordings">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
+    </plurals>
+</resources>

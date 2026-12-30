@@ -22,6 +22,12 @@ val verifyIos = tasks.register("verifyIos") {
     description = "iOS simulator tests of every shared module and the OpenSensorShared framework link"
 }
 
+// Apart from `verify`, so no machine needs Chrome for the host gate.
+tasks.register("verifyWeb") {
+    group = "verification"
+    description = "Browser tests of every shared module with a web target, in headless Chrome"
+}
+
 // On a Mac with Xcode, `verify` also runs `verifyIos`. Linux CI, a Mac with only the Command Line
 // Tools and `-Popensensor.skipIos=true` skip it (`iosBuildsEnabled` in build-logic Gates.kt).
 val runIos = iosBuildsEnabled
@@ -29,7 +35,7 @@ val runIos = iosBuildsEnabled
 tasks.register("verify") {
     group = "verification"
     description = "lintDebug, assembleDebug, :app unit tests, the no-demo and no-cells-feed release checks, every shared module's host tests, and verifyIos on a Mac"
-    dependsOn(":app:lintDebug", ":app:assembleDebug", ":app:testDebugUnitTest", ":app:checkNoDemoShipped", ":app:checkNoCellsFeedShipped")
+    dependsOn(":app:lintDebug", ":app:assembleDebug", ":app:testDebugUnitTest", ":app:checkNoDemoShipped", ":app:checkNoCellsFeedShipped", ":app:checkBundledFilesShipped")
     // The conventions are an included build, so their tests join by hand.
     dependsOn(gradle.includedBuild("build-logic").task(":test"))
     if (runIos) dependsOn(verifyIos)

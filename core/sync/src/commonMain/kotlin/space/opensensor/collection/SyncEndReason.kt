@@ -1,5 +1,6 @@
 package space.opensensor.collection
 
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.link.AuthKind
 import space.opensensor.link.DisconnectCause
 import space.opensensor.link.TimeoutPhase
@@ -31,6 +32,9 @@ enum class SyncEndReason {
     NO_SPACE,
     STORAGE_ERROR,
     LINK_LOST,
+
+    /** Another board answers for this sensor. Bonded Bluetooth refused its identity. */
+    DIFFERENT_HARDWARE,
     OTHER,
 }
 
@@ -50,7 +54,8 @@ fun DisconnectCause.endReason(): SyncEndReason = when (this) {
     is DisconnectCause.UpdateFirmware -> SyncEndReason.UPDATE_FIRMWARE
     is DisconnectCause.Deliberate -> SyncEndReason.STOPPED
     is DisconnectCause.RadioLost -> SyncEndReason.LINK_LOST
-    is DisconnectCause.Rejected, is DisconnectCause.FramingViolation -> SyncEndReason.OTHER
+    is DisconnectCause.Rejected -> if (identity == DeviceContinuityPolicy.Reason.HARDWARE_CHANGED) SyncEndReason.DIFFERENT_HARDWARE else SyncEndReason.OTHER
+    is DisconnectCause.FramingViolation -> SyncEndReason.OTHER
     else -> SyncEndReason.LINK_LOST
 }
 

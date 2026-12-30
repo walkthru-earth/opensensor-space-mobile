@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arabic Files copy of the web app, same keys as values/strings.xml. Machine drafted, needs a
+  native review.
+-->
+<resources>
+    <string name="web_files_empty_body">افتح الملفات المصدّرة من تطبيق الهاتف. تبقى في هذا المتصفح.</string>
+    <string name="web_file_kept">تمت الإضافة والتحقق</string>
+    <string name="web_fm_failed_missing">هذا الملف غير موجود في هذا المتصفح.</string>
+    <string name="web_fm_failed_unreadable">تعذّرت قراءة هذا الملف من تخزين المتصفح.</string>
+    <string name="web_fm_failed_archive_safe">النسخة في هذا المتصفح لم تُمس. قارئ التطبيق وحده لم يستطع فك ترميزها.</string>
+</resources>

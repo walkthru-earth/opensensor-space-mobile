@@ -13,8 +13,11 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
 | A new board or sensor with no app change | `docs/your-first-board.md` | `core/model/`, `core/protocol/`, `core/sync/`, `feature/device/` |
 | Sensor identity, location and site | `docs/device-identity.md`, `docs/device-location.md` | `feature/device/`, `ui/map/`, `data/DeviceLinkOwner.kt` |
 | iOS app, simulator and iPhone builds | `docs/ios.md`, `ios/AGENTS.md` | `ios/`, `core/` |
+| Web app, its page, checks and production files | `docs/web.md` | `web/` |
 | Modules, layers and dependencies | `docs/architecture.md`, `core/AGENTS.md` | `core/`, `family/`, `app/` |
 | BLE, LAN, sync, pairing, background work | `docs/transports.md`, `docs/sync-engine.md`, `docs/background-sync.md`, `app/src/main/java/space/opensensor/data/AGENTS.md` | `core/sync/`, `data/`, `ios/` |
+| Files over the USB serial console | `docs/transports.md` | `core/usb/` |
+| Files a person chooses, zip or single | `docs/sync-engine.md` | `core/imports/` |
 | Room, history, Parquet | `docs/data-model.md`, `docs/history-pipeline.md`, `docs/parquet.md` | `core/database/`, `core/history/`, `core/parquet/`, `data/history/` |
 | Air quality science and row checks | `docs/air-quality-checks.md` | `family/air/` |
 | Shared screens and controllers | `docs/screens.md`, `feature/AGENTS.md` | `feature/` |
@@ -44,14 +47,21 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   of a file's board template from its footer href on the firmware template host when nothing on the phone
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
-- The phone uploads nothing itself. The board uploads to the owner's own object storage (firmware pages
-  8 to 12), set and changed only from the Cloud upload card of that device's settings
-  (`:feature:device`). It is off by default and turned on per device only after a confirmation that
-  states CC BY 4.0. `:core:thing` keeps the gate for any publishing by the phone (`PublishGate`,
-  `UploadConsent`), which clears nothing without the owner's consent for that Thing.
+- The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
+  storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is
+  public under CC BY 4.0. The target is set and changed only from the Cloud upload card of that device's
+  settings (`:feature:device`). It is off by default and turned on per device only after a confirmation that
+  states CC BY 4.0, and for a hosted place also that it is public, that source.coop hosts it and that Walkthru.Earth runs it. The app sends
+  nothing that starts an upload or a test at a hosted place before the owner said yes to that place. Every save there turns
+  upload off, and turning on, a test and a retry go only through `DeviceUploadController.begin`, which reads the target again
+  and sends nothing when that fails. Another phone, or a command line, can still move the target between that read and the
+  request, and the board cannot refuse it (`docs/devices-and-discovery.md`). A hosted place is for sensors set to Fixed whose page 9 has `public_endpoint`. `:core:thing` keeps
+  the gate for any publishing by the phone (`PublishGate`, `UploadConsent`), which clears nothing without the
+  owner's consent for that Thing.
 - Write keys (`up.s3.key_id`, `up.s3.secret`, `up.sc.key`, `up.az.sas`) pass through the phone only on
   their way to the board. They are typed by the owner, held in memory, sent only over bonded Bluetooth
   in pairing mode random or fixed, and never stored, logged or read back.
+  For a hosted place the key ID is the Thing UUID, which the app fills in, and the owner types the secret only.
 - Location permission is foreground and approximate only, asked from "Near me" on Discover or "Use phone
   location" on the area map of setup and Device settings. The coarse fix becomes a resolution 8 cell in
   the platform adapter. It moves the map, and when no cell is chosen yet it becomes the drafted cell.
@@ -67,23 +77,28 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   connection on both phones by shared `:core:sync` policy. They are `SET_TIME` from `SmartSyncPolicy`,
   `GET_TOKEN` when no token is stored (`LanTokenPolicy`), and `lan.on=1` when the sensor reports it off
   below the Developer level (`LanAutoEnable`). None of them browses mDNS or asks for a permission.
-  `core/AGENTS.md` has the once-per-link claim and the clock rule.
+  `core/AGENTS.md` has the once-per-link claim and the clock rule. One more request can follow an action of the owner. When
+  upload was turned on and the target read back is not the one agreed to, the app turns it off again (`up.on=0`), for up to
+  5 minutes also on the next link. It does the same when the target cannot be read back, but only at a hosted place or one it
+  cannot recognise. The owner's own storage then stays on and the card says that it is not confirmed.
 - Reboot, token rotation, forgetting bonds and pairing mode `none` require confirmation. Debug raw
   commands cannot invoke `REBOOT`, `SET_CONFIG` or `SET_TIME`.
 
 ### Modules
 
 - `:core:*` stays reusable without Android or Hilt. Room lives only in `:core:database`, one Room KMP
-  schema on the bundled SQLite driver, which targets Android and iOS. Every other `:core` module, the
-  testkits included, compiles for JVM and iOS from `commonMain`. `core/AGENTS.md` lists them.
+  schema that targets Android, iOS and the browser. The phones use the bundled SQLite driver. Every
+  other `:core` module, the testkits included, and `:family:air` compile for the JVM, iOS and the browser (Kotlin/Wasm) from
+  `commonMain`. `core/AGENTS.md` lists them.
   `:core:demo` is the debug demo sensor. Only Android's debug and test source sets and the iOS Debug source
   set link it. `:app:checkNoDemoShipped` and `tools/check_no_demo.py` keep it out of release builds.
-  Platform adapters stay in `jvmMain` and `iosMain` (streams, positional file reads, zlib,
-  H3). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
-  are Compose for Android and iOS (`opensensor.kmp.compose-feature`). A sensor family (`:family:air`) holds its own science and plugs in through
+  Platform adapters stay in `jvmMain`, `iosMain` and `wasmJsMain` (streams, positional file reads, zlib,
+  H3, `fetch`). Every `:feature:*` module and `:ui:designsystem`, `:ui:map`, `:ui:permissions` and `:ui:strings`
+  are Compose for Android and iOS (`opensensor.kmp.compose-feature`). The four `:ui` modules, `:feature:discover`,
+  `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell` also target the browser (`opensensor.kmp.compose-web`). A sensor family (`:family:air`) holds its own science and plugs in through
   `SensorFamily`, listed once for both apps in `:family:registry` (`AppFamilies`). No `:core` source names PM, WHO, EPA, Plantower or the moods, and
   `CoreStaysAirFreeTest` fails the gate if one does.
-  `:ios:shared` is iOS only. Common code cannot import `java.*`. Platform
+  `:ios:shared` is iOS only, `:web` browser only. Common code cannot import `java.*`. Platform
   source sets may depend on common code, never the reverse.
   Transport and storage work stays out of composables. Sensor semantics come
   from the board template and the metrics built from it (`Metrics.of`), never fabricated defaults.
@@ -92,7 +107,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   through that controller, Android through `DeviceFacade` and iOS through `SensorCollections`.
 - Platform entry points own their UI hosts and OS services. Android services and Hilt stay in `app/`, Swift
   and Apple services in `ios/`. A shared module reaches the OS only through small `expect` and `actual`
-  seams in its `androidMain` and `iosMain`. The iOS screens are Compose Multiplatform and the Swift
+  seams in its `androidMain`, `iosMain` and, with a browser target, `wasmJsMain`. The iOS screens are Compose Multiplatform and the Swift
   files are adapters. Keep the Kotlin API that Swift uses narrow and documented, and keep the direct
   Xcode framework setup.
 - Keep host/JVM tests, iOS simulator builds, Android phone runs and iPhone runs distinct. A host or
@@ -120,12 +135,15 @@ sets one up) and run `./gradlew --no-daemon verify` before a commit. It runs lin
 public readings. On a Mac with Xcode it also runs `verifyIos`, the iOS simulator tests, iOS metadata
 compiles and framework link. A new module joins through its convention plugin and needs no list edit.
 
+`./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome and checks the production files of `:web`. `verify` leaves it out, so run
+it too when a change touches `:core`, `:family:air` or a UI module with a browser target. It needs Chrome, or `CHROME_BIN`.
+
 The app has no instrumented tests. The pre-commit hook checks hygiene, secrets and ktlint, and the
 pre-push hook runs `verify`. Phone behavior requires a phone run and dated evidence.
 
 CI (`.github/workflows/verify.yml`) runs the same gates, with `verifyIos` and the Swift host checks in the
-"iOS native validation" job. A change that only touches `docs/**` or Markdown starts no run
-and no pre-push `verify`. `docs/privacy-policy.md` and files under `composeResources/` start both (`paths` in
+"iOS native validation" job and `verifyWeb` in the "./gradlew verifyWeb" job. A change that only touches `docs/**` or Markdown starts no run
+and no pre-push `verify`. The two privacy policies in `docs/` and files under `composeResources/` start both (`paths` in
 `verify.yml`). The device
 Release build (`ios-device-release.yml`, which a `v*` tag release also requires) and the Swift simulator
 tests (`ios-swift-tests.yml`) run nightly and by hand, never on a pull request.

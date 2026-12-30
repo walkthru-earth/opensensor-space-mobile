@@ -7,8 +7,7 @@
 // Glyphs and sprites come from the Protomaps basemaps-assets site. Labels are English. Map data
 // © OpenStreetMap contributors (ODbL), shown on the map as "© OpenStreetMap".
 //
-// Android and iOS draw the same styles. Since maplibre-compose 0.20.0 (maplibre-native-ffi
-// 0.202610.0) the Apple build links ICU and shapes Arabic and right-to-left names like Android.
+// Android and iOS draw the same styles, and the engine shapes Arabic and right-to-left names on both.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

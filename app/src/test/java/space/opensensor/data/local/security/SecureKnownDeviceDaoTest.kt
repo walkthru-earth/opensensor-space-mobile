@@ -247,6 +247,7 @@ class SecureKnownDeviceDaoTest {
         }
 
         override suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) = Unit
+        override suspend fun recordRepinnedConnection(address: String, savedName: String?, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) = Unit
 
         fun renew(address: String, tokenHex: String?, port: Int?) {
             state.value = rows.map { if (it.address == address) it.copy(lanToken = tokenHex, lanPort = port) else it }

@@ -129,14 +129,41 @@ full digest (see `protocol-quickref.md`). The spans come from the footer statist
 (`fromStatistics`). A file without them decodes its event time and its `sequence`. Statistics with a negative null count or a
 minimum above the maximum are no answer, the column is decoded instead. `purpose = codec-comparison-duplicate-rows`
 (benchmark copies, read by `FooterOrigin` also from an older footer) is indexed but excluded from every history query (`withUtcBetween` filters on
-`purpose`). A refused file keeps its row with `indexError`. `ArchiveRecord.isIndexed` (indexed and no
+`purpose`). A refused file keeps its row with `indexError`, and one of another footer version with
+`ArchiveRecord.OTHER_FORMAT` ([below](#a-file-of-another-footer-version)). `ArchiveRecord.isIndexed` (indexed and no
 error) is the one test of whether a row's index columns can be read, and `withUtcBetween` applies the
 same test in SQL. `ArchiveRecord.awaitsIndex` (never indexed, or reopened) marks a row the back-fill
 still has to read.
 
-`Migration4To5` reopens every row indexed without an error, and the one time iOS receipt import reads
-every receipt as never indexed, since neither holds the two footer digests. Until the back-fill
+`Migration4To5` and `Migration8To9` reopen every row indexed without an error, and the one time iOS receipt import reads
+every receipt as never indexed, since none of them holds the two footer digests as this app reads them. Until the back-fill
 reaches it, such a row awaits its index.
+
+### A file of another footer version
+
+The app reads one footer version and has no code for an older one. A file whose footer states another version
+(`OpenSensorFooter.formatOf`) is copied, checked and kept like any other. Its index row gets the constant
+`ArchiveRecord.OTHER_FORMAT` as `indexError`, so it is in no chart, no day and no average, and `unindexed` never lists it again.
+It does not stop the other files of its sensor. Nothing is removed by itself.
+
+- **Files** lists it and opens it. The rows and columns are there, with a note that History shows at
+  most averages an older app made from it.
+- **History** counts such files in the archive card, apart from those that could not be indexed.
+- **A day an older app derived from it** keeps its hours and averages while no readable file touches that day
+  (`ThingDays.held`), also when the file itself is lost later (`HistoryDeriver.keepDaysOf`). A day with a readable
+  file is built from the readable files alone.
+- **The Day chart** of such a day has no points, since it reads the rows of the files. Week, Month and Year read the
+  averages. `HistorySeries.averagesOnly` tells the two apart, so the chart says where the averages are and not that there
+  are no readings.
+- **A day that waits for a missing recording** stops waiting when it comes back in another format, as when the sensor
+  lost it. It keeps its averages until a newer readable file of that day arrives, and is then built from the readable files.
+- **Sync** compares size and CRC-32 only, so each file is copied once and not again at the next sync.
+- **Import** refuses one of an older version with `OLD_NAME` and takes the others. One of a newer version is stored.
+- **`PublishGate`** has no footer for it, so it clears nothing (`NoThingId`).
+- **Sharing** it from Files asks about a possible track, also for a fixed sensor, since the app cannot read which one it is.
+
+A file without a version of three numbers in its footer has no footer, as described below. When the app moves to another
+footer version, a database step must reopen the indexed rows and those with `OTHER_FORMAT` that it can read then.
 
 ## File identity and cloud catch up (#273)
 
@@ -272,13 +299,14 @@ with no app change. A spec whose column a file lacks yields **no values, never z
 
 **Each file is read by its own template (`FileTemplates`).** A file carries one footer key of ours,
 `opensensor`, whose value is compact JSON (stac-opensensor `PROFILE.md` "Parquet footer", version
-`0.1.0`, in the style of GeoParquet `geo`). `OpenSensorFooter` trusts it only at version 0.1 with
+`0.2.0`, in the style of GeoParquet `geo`). `OpenSensorFooter` trusts it only at version 0.2 with
 any patch, since a minor bump breaks readers while the profile is 0.x, and only when every member
 `footer.json` requires is present and not null (`OpenSensorFooter.REQUIRED`, which `FooterSchemaTest`
 checks against the schema). It reads only `template.sha256`, `template.href`, `dictionary.sha256`,
 `acquisition.sample_interval_ms`, `file.rotation_interval_s`, `file.counter`, `firmware.boot_id`, `thing.id`,
 `thing.mobility`, `file.purpose`, `clock` and `sensors` and ignores every other value. The standard GeoParquet 2.0 `geo` key may sit beside it
-and is ignored. A missing key, JSON that is not an object, another major or minor version, a missing
+and is ignored. Another major or minor version keeps the file out of History
+([above](#a-file-of-another-footer-version)). A missing key, JSON that is not an object, a missing
 required member (so an old `station` footer), a digest that is not 64 lowercase hex, an interval that
 is not an integer, a mobility other than `fixed` or `moving`, or a Thing id or purpose that is not a
 non-empty string means the file has no footer. A sample interval that is not positive reads as none. No unprefixed footer key is read (stac-opensensor decision 25). A file with only the old
@@ -467,6 +495,28 @@ sensor rebuild, with no `DeriveSignature.VERSION` change. A sensor family signs 
 `d<metric id>@<version>` from `SensorFamily.derivedVersion`, so a new family or a raised version rebuilds only
 the days of the boards it fits. A stored column that a declared id takes the metric from adds `-<id>`.
 
+**A day has limits** (`DayLimits`), since small files can stand for many rows or much text and any number can lie in one
+day. A day may have 500,000 rows and 2,000 columns, and one hour of it 32 MiB while it is built. That counts the decoded
+files, every column of the day for every row of the hour, its text again and the page of the largest column, and it is
+checked before the hour is allocated. The smallest and largest texts kept for the footer may take 8 MiB. The largest days still built took 40 MB of heap in all on a JVM, a day of one row a second 9 MB
+(`DailyParquetMemoryTest`, 2026-12-27). No phone or browser was measured.
+The busiest of 75 real days measured on 2026-12-27 has 8,640 rows, the most columns are 81, and a board that samples once a
+second, the shortest interval the firmware takes, writes 86,400 rows. The rows are counted from the index before a file is
+opened. A day over a limit is recorded under its signature with `:too-large` behind it. It has no daily file, and no tiers
+when it has too many rows, the other days go on, and it is tried again only when its files or their templates change. A day
+built before the limit of rows is refused by the next pass, from the counts in the index and with no file opened, so the limit needs no
+new `DeriveSignature.VERSION`. The other limits only stop a build, so a day file from before them stays until it is evicted. The names
+of its files that could not be read stand before the mark. Only these are read again, and the day is built again once one reads.
+Whether the rest of a day is over a limit takes one more read, which a day skips when its rows and columns show that it is far below.
+History counts such days in the "On this phone" card, the chart of the day and the track leave out the rows of a UTC day with too
+many, and the files stay in Files. A file over midnight still gives the track its rows of the other day. The phones have no way to delete one file. A real board stays far below the limits and the
+phones cannot import, so any import on the phones first needs a way to delete the files it added.
+
+**A file longer than 31 days** counts only for the day of its first and of its last row (`ThingDays.daysOf`). One wrong time
+would stand for each day of centuries otherwise. A board writes no such file, since it starts a new one when its 15 minute
+window or its clock epoch changes (`fits_batch` of the firmware logger), and the import refuses one. The log names the span once for
+each such file, since rows between its two ends are not in History.
+
 A rule change can make a year of days stale at once. `deriveStale()` rebuilds at most
 `HistoryDeriver.BATCH_DAYS` days, 7, per History pass, oldest first. After each batch it applies the quota of
 the day files and lets a waiting pass run, a sync for example. So the files pass the quota by a week of days
@@ -480,7 +530,8 @@ stops resolving) and drops days with no sources. `HistoryStartup` derives a thin
 templates, so a reader never takes a day file built under another template. A day with no
 source is kept while a row of that thing awaits its index and may place itself there
 (`ThingDays.held`). A waiting row that kept a span holds the days of that span, one without a span
-holds every day of its thing, and a row with an index error holds nothing. `HistoryDeriver`
+holds every day of its thing. A row with an index error holds nothing, except one of another format
+(`ArchiveRecord.isOtherFormat`) or without its file (`isFileMissing`), which holds the days of its span. `HistoryDeriver`
 uses this rule, so a derive pass that runs before the back-fill never deletes a day the back-fill is
 about to fill again. `ThingDays.kept` is the one rule for what History shows on those days, so both
 phones agree. A day that lost every source while a record holds it keeps what was derived for it,
@@ -490,7 +541,8 @@ line after a sync: `HistoryDeriver: derived 0 of N thing-days (nothing changed)`
 A recording that is missing on the phone is not a removed one. After a phone transfer that brought the
 database without the files, the averages can be the last copy. So `HistoryDeriver.keepDaysOf` marks the days
 of each row the janitor drops, in `derived_day.sourceSignature`, with the names they wait for. A pass that is
-about to build a day whose recording is missing marks it too. The derive pass and the daily export leave a
+about to build a day whose recording is missing marks it too, also when the index pass was the first to find it
+missing (`ArchiveRecord.FILE_MISSING`), as after an update whose start sweep failed. The derive pass and the daily export leave a
 waiting day as it is, also when another recording of that day arrives or goes. Once every named recording is back
 and indexed, the day is built again from all its files.
 
@@ -619,7 +671,7 @@ Android and iOS draw one History from `commonMain`. The module holds the screen,
 band column chart, the day ring, the calendar heatmap, the archive and Developer cards and its
 strings (Compose resources with Arabic). Chart text is drawn with the Compose text measurer, in
 a left to right direction, and values go through `UnitFormatter.formatAverage` from `:core:units`. Date labels
-use one `expect` seam (`formatEpoch`, `DateTimeFormatter` on Android, `NSDateFormatter` on iOS).
+use one `expect` seam (`formatEpoch`, `DateTimeFormatter` on Android, `NSDateFormatter` on iOS, `Intl` in a browser).
 
 `HistoryController` is a plain class (the SettingsController pattern) over four ports. The
 `HistorySeriesReader`, the `HistoryTiers` and the `ArchiveIndex` from `:core:history` and

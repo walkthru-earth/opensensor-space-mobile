@@ -24,15 +24,15 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run, see note 7 | not run |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491` | not run |
-| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | not run | not run |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | not run | not run |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `8eee49e3`, demo sensor only, see notes 7, 12, 13 and 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-27 `7ef9c1ff`, see notes 11, 13 and 17 | 2026-12-26 `6a1bdea3`, see note 14 |
 | Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
-| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
+| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-10-27 rec. `b58cc77b` | 2026-10-10 `bed79491` |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `8eee49e3`, see notes 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
 
 ### What the phone cells cover
 
@@ -57,16 +57,184 @@ of a commit is the proof for that commit.
    were not checked. The run came before Today became the Station page hub (#117).
 7. OnePlus History. The last run, on 2026-09-30 at `dba3e693`, checked Day and Week of a Waveshare
    across a station reset. It came before History read template datastreams, so the current
-   History has no phone run.
+   History has no phone run with a real board. Note 12 has one with the demo sensor.
 8. iPhone LAN and live readings, 2026-10-09. The owner saw Wi-Fi LAN and live data, and reported
    that Wi-Fi Smart Sync works after the `TIME_SET` fix. The report names no build commit, so the
    cells give `d763fdb6`, the commit that recorded it. No file count or rate was recorded.
 9. OnePlus permissions, 2026-10-08. With Bluetooth and notification permissions revoked, launch
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
-10. Install rows. The OnePlus installed over its stored data on 2026-10-27. The iPhone installed
-    and launched `bed79491` on 2026-10-10. The iPad installed and launched `5604fb3e` on
+10. Install rows. The OnePlus installed over its stored data on 2026-10-27 and again on 2026-12-27 (notes 16 and 18). The iPhone installed
+    and launched `bed79491` on 2026-10-10, and note 14 has its newest run. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
+11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
+    cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
+    theme changes. The same map upgrade without the cover was black for 81 to 127 ms in each of 40 cold
+    starts, and main before the upgrade (`5e16ee43`) for 10 to 25 ms. The median cold start of 20 was 1354,
+    1358 and 1349 ms. Pan, zoom, tap, Near me, Arabic labels, landscape and the area map were
+    checked at `3a523d94`. `c71acdef` had no black frame in 10 cold starts online, 30 with public sensors off, 10
+    of them dark, and 10 with Wi-Fi and mobile data off, and the map showed each time. Pinch, the History
+    track and Android 12 to 13 were not checked. The dot of Near me goes away on a theme
+    change until the next tap, as it did before the upgrade. That was seen while a theme change still
+    replaced the activity.
+12. OnePlus screens, 2026-12-26 at `285f7f22`, debug build, Android 16. Before, at `a4eb33ba`, each of 10 theme and
+    10 language changes in the app was black for 0.11 to 0.22 s. Now 10 and 10 from a fresh start show no black
+    frame and replace no activity. A language list of French then English, or French then Arabic, still
+    replaces the activity each time. 10 changes with each of these two lists showed no black frame. Why a replaced
+    activity was black before and is not now is not known. On the same build, seen in English
+    and Arabic, are the ranges of Settings and History with the **demo sensor**, and typed dates that stay
+    through a language change. At `5efa72e3` the question before
+    old files go names its dates the same way, asked of a staged file and cancelled, the coverage of a chart stands below
+    its unit at 1.5 and 2.0, and Moving shows as chosen for the demo sensor. With `817f8e93` and the app on Automatic,
+    a phone set to French, Arabic, English shows Arabic, right to left, with Arabic dates and an Arabic
+    notification channel, at once and after a restart. French, English, Arabic shows English. Earlier builds of that day showed the Choose dates dialog at 360 dp and
+    2.0 text, the My devices title at 1.0, 1.5 and 2.0, the file chart and the file details of the demo sensor,
+    all of Settings at 1.0 and 2.0, a range that breaks between its dates and Last reading above its age. The
+    phone has no email app, so Help and feedback showed its fallback line and no draft. Not checked are Android 12,
+    where every new language replaces the activity, the question before upload (host test only), a real board's
+    files, and an iPhone.
+13. OnePlus run of the open checks, 2026-12-26, debug builds of `40de8d37` and of the fixes on top of it, Android 16.
+    **Rotation** ([#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389)). A first start of
+    Discover in portrait and in landscape fits its region between the controls. Turning the running app both ways keeps
+    the centre and the zoom, also after a pan by swipe, in split screen and at a simulated 320 by 568 dp. A turn in the
+    first 1.8 s after launch fits again. **Large text**
+    ([#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154)). At font scale 2.0 in English and
+    Arabic the Station page, History, Files, Settings and Discover were walked with the **demo sensor**, and a screen
+    recording was read frame by frame. The run found, and the same day fixed, a place search with no places on
+    Android, notices that took 20 s to open, text a few letters wide in the Files bar and in the title of an area, a
+    file name and a day line far below the chosen size, particle counts that touch, and a demo sensor that lost the
+    country of a saved area. After the fixes Accra is found in English and Arabic and the notices open in about 3 s.
+    **Demo sensor.** Live readings, sync, Device settings with no Cloud upload card, History in light and dark, the map
+    credits, a tapped area with its country, and Share daily files, where a second file of a synced day added its rows
+    to that day. Not checked are pinch, a real board's files, Near me, TalkBack and an iPhone.
+14. iPhone 16 Pro, 2026-12-26, iOS 27.3, Debug builds over the stored data. The builds were installed and opened in
+    the order `0316c947` (Room 2), `6a1bdea3` (Room 3), a restart, `0316c947` and `6a1bdea3`. After each step the
+    integrity check passed, version 8 and the row counts of all tables were the same (228 archived files, 3 derived
+    days, 3,419 metric buckets), and the database and its 4.6 MB `-wal` file were the same byte for byte. The
+    app log had no database error. Later that day the owner synced with `6a1bdea3`, which made 691 archived files,
+    8 derived days and 13,423 metric buckets. The integrity check passed, and every row has its file on disk
+    with the same size. A step back to Room 2 after a write is not checked. At `0316c947` the map and
+    the screen followed a change of the system theme in both directions. At `6a1bdea3`, driven through iPhone
+    Mirroring, Files and History (Day and Week) opened, a tap on a Discover cell showed its details, and
+    Settings changed the theme to Light, Dark and System. The notices sheet listed every skiko entry and opened one.
+    The Language row opened the page of the app in iPhone Settings, and the app came back in Arabic, right to left, with
+    joined map labels, and in English after the default was chosen again. Clear History cache removed the 8 daily
+    files, History still drew, and Share daily files built them again with the same total size. That export
+    then **failed** with "Not enough free space on this phone for the export", and three tries showed no share sheet. The
+    export now asks iOS for the space for important usage. The free space figures were not read at the
+    time of the failure, so the cause is not proven (note 15). Rotation,
+    the first fit of the map and VoiceOver were not checked.
+15. The same iPhone, 2026-12-27, a Debug build of `151db829` with extra log lines for the free space, installed over
+    the stored data and driven through iPhone Mirroring. iOS gave 1,330,604,976 bytes for opportunistic usage,
+    10,459,756,000 for important usage and 7,127,040,000 plain, the same for the temporary, cache and support folders.
+    The export used the important figure. Share daily files opened the share sheet at the first try with a zip of
+    4.1 MB, and it was cancelled. The content of the zip was not checked. The check of `6a1bdea3` used the
+    opportunistic figure, which would also have allowed this zip on that day. So the run shows that the export works,
+    not why it failed on 2026-12-26. History of the whole phone opened with two sensors, but named them "Earlier" and
+    "Current" instead of by their names. The peak labels in Week did not touch for either. The sensor that was
+    unnamed on 2026-12-26 was in Bluetooth range, so its name from the Wi-Fi was not checked. The orientation command
+    of `devicectl` left the phone upright, so rotation was not checked.
+16. OnePlus update over real data, 2026-12-27, debug build of `3774e862` (code of `4374cd79`), Android 16, installed with
+    `adb install -r` over a local release build of `827d3b86`, both signed with the debug key. Both builds use Room 3, so
+    this is not the update from Room 2.
+    **Data.** After the update the phone holds 1,225 Parquet files of 4 sensors, the number known from before, and still
+    1,225 at the end. Settings shows the same 21.5 MB of sensor files, 2.2 MB of History cache and 4.4 MB of map cache as
+    before the install, and My devices the same five sensors. The start works
+    after the update and after two force stops (cold starts of 1376 and 1361 ms), with no crash entry.
+    **Demo sensor**, not connected. The same 7 files, the same History day (26 December, average 21.6 µg/m³), a recording
+    open in Metrics, and Share daily files up to the share sheet, which was cancelled.
+    **Arabic**, chosen in the app. A minus sign stands before its number in the signal levels of My devices and of the
+    Wi-Fi scan of the demo sensor, and in the `boot_id` cells and detail lines of a file.
+    **Found and fixed.** In Arabic at Developer, a Bluetooth address such as `12:AB:…:34` was drawn as `AB:…:34:12` in My
+    devices, and a UTC time in Metrics had its clock before its date. A local minified release build of `7ef9c1ff`,
+    signed with the debug key and installed the same way on the same day, draws both in order.
+    **Open.** A tap on the remembered demo sensor in My devices opens it but does not connect, with "FA:KE:00:00:00:01 is
+    not a valid Bluetooth address" in the log. Its entry in the More menu of My devices connects.
+    Not checked are a connection or sync with a real sensor and its files, History and Device settings, since opening one connects and
+    may set its clock, a typed number below zero, since the demo sensor has no number field, a temperature below zero, and a
+    coordinate south or west.
+17. OnePlus night run, 2026-12-27, the minified release build of `7ef9c1ff` from note 16, in Metric. A release build has no
+    demo mode, so the demo sensor is the remembered one with its stored files.
+    **Screens.** Settings, My devices, the station page, History, Files, Metrics, Device settings and Discover in Arabic
+    light at Developer, Arabic dark at Simple, English light at Simple and English dark at Detailed. No text was cut or
+    out of order and nothing overlapped, except an age in My devices that broke between its number and its unit, and the
+    guideline label in History drawn over a bar. Both are fixed after this build and seen on this phone (note 18).
+    **Discover memory.** 266 to 289 MB (PSS) before, 276 to 342 MB over ten rounds of moving and zooming, 311 MB after the
+    last one and 249 MB 30 seconds after leaving the map. 4 of 7,701 frames were janky, the 50th percentile was 10 ms
+    and the 99th 15 ms.
+    **Background.** With the screen off and auto-sync off, the app used 0.2 s of processor time in the first half hour
+    and none that the system counted from 03:58 to 07:30. It kept the same process, with no crash and no job or alarm.
+    The battery stayed at 100 percent on USB power, so this says nothing about drain.
+    Not checked are real sensors, auto-sync in the background, and the chips in History, which show only
+    for a sensor that has had more than one Thing ID, as after its stored settings were erased.
+18. OnePlus check of the fixes after note 17, 2026-12-27, minified release builds signed with the debug key, installed
+    over the old app with its data kept. Settings and the storage sizes were the same before and after, with no crash.
+    **`d87597a5`.** Ages stay on one line and codes stay in order in English and Arabic, and the peak of a selected
+    column is right in English. The guideline label could not be read. Its new outline
+    ([#500](https://github.com/walkthru-earth/opensensor-space-mobile/pull/500)) had been looked at only in the iOS
+    simulator. In Arabic the chart columns were missing from the accessibility tree.
+    **`8eee49e3`**, the head of [#505](https://github.com/walkthru-earth/opensensor-space-mobile/pull/505), merged as
+    `f855e044`, fixes both. The guideline label is clear in light and dark, in English and Arabic, also over a bar. In
+    Arabic the chart columns (Day and Week), the hours of the day ring and the days of the calendar are in the
+    accessibility tree at the right place, and the peak of a selected column reads in the right order.
+    Not checked are TalkBack itself, charts with many bars, since the stored files of the demo sensor give one bar per
+    chart, Wi-Fi names and codes in Device settings, which need a connection, and "Updated ... ago" on Discover, since
+    the public data was from 8 October. No real sensor was connected and nothing was synced.
+
+## Web app
+
+Online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27, 00:02 UTC+2, first as version `0.0.1-1-71bc40f9`
+([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52014626691)). That version was opened in headless Chrome on a Mac the
+same night, with [size and times](web.md#size-and-time-to-the-first-map). The live version
+is `0.0.3-1-a0febdc7`, published on 2026-12-29 at 20:49 UTC+2
+([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52588209613)). [Going back](web.md#go-back) to the
+first version and forward again was tried on the live site on 2026-12-27
+([#463](https://github.com/walkthru-earth/opensensor-space-mobile/issues/463)). Safari and phones were not checked.
+
+## USB cable, bench run on a Mac
+
+2026-12-26, 00:42 to 01:23 UTC, `:core:usb` at `3ce9bbec` against CoreS3 OS-6b40 with firmware
+`idf-cores3-parquet-v6.48`. The shared client ran on the JVM through a local bridge that opened the native USB
+port with DTR and RTS on and HUPCL cleared, and that let only the four read only commands through. No app, phone
+or browser serial port is part of this run. The files were compared with copies made by the firmware's own
+`parquet_device.py` and `export_parquet.py`.
+
+| Check | Result |
+| --- | --- |
+| Restart | None in 56 opens. One boot id, uptime 220,041 s before and 222,483 s after |
+| List | 281 files in 0.42 s, no damaged line, the same names and sizes as the firmware tool |
+| One small and one large file | 9,112 bytes in 0.15 s and 17,522 bytes in 0.23 s, the largest file on the card |
+| Ten files in a row | 146,019 bytes in 1.9 s |
+| Whole archive | 282 files, 4,003,785 bytes in 52.3 s, about 77 kB/s. Size, CRC-32 and `PAR1` good, every byte equal |
+| Second run | 0 files read again, 0.5 s |
+| Port closed after 1.5 MB, then again | 48 files kept, the next run read the other 233. No partial file left |
+| Port closed for 8 s in a listing or a file | The next session first received the rest of the old answer, some of it with lost lines. The client skipped it |
+| Cancel at four points of a file | The next file and the same file came whole, on the same session and on a new one |
+| Reader stopped for 3 s and 12 s | No loss, since the computer buffered the whole answer |
+| File still being written | Not listed and refused with `reason=open` until it closed at 01:15, then read whole |
+| Log lines between the hex lines | 29, always on whole lines |
+| Recording during the copies | Files of 90 rows, sequence 21,928 to 22,197 with no gap, `dropped=0` |
+
+The same client built for the browser also copied all 282 files in Chrome in 52.2 s, with the bridge in place of
+Web Serial.
+
+### Web Serial in Chrome, test page only
+
+2026-12-26, 11:16 to 11:20 UTC, the same client build, board and firmware, in Chrome 159 on the same Mac. A bench page
+that is not in this repository opened the port through Web Serial. A person chose the port in Chrome's own picker.
+This is not a run of the web app.
+
+| Check | Result |
+| --- | --- |
+| First sync | 322 files, 4,572,460 bytes in 58.1 s. Size, CRC-32 and `PAR1` good for every file |
+| Second sync | 0 new files |
+| Page reloaded during a transfer, then a sync | All 322 files again in 57.3 s, since the page keeps files in memory only. The sync after it had 0 new files |
+| Restart | None in 8 opens. Uptime 258,041 s before and 258,295 s after |
+| Recording during the copies | Went on, the row number rose from 25,803 to 25,826, `dropped=0` |
+
+Not covered by either run. A pulled cable, a file near 1 MiB, a line damaged by a slow reader in the middle of a
+session, a board that restarts during a command, boards with a USB to UART bridge (Waveshare V2, CrowPanel), Windows,
+Linux and other browsers. The files of the Chrome run were not compared byte by byte with the firmware tool's copies.
 
 ## Open phone runs
 
@@ -81,20 +249,25 @@ The steps for the owner are in
 - [#98](https://github.com/walkthru-earth/opensensor-space-mobile/issues/98), memory of the file inspector
   and of a History rebuild on a 2 GB phone, and READ windows on a weak link.
 - [#114](https://github.com/walkthru-earth/opensensor-space-mobile/issues/114), the screen reader walk.
-- [#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154), large text on Android.
 - [#264](https://github.com/walkthru-earth/opensensor-space-mobile/issues/264), the phone's res 8
   cell sent to a board.
 - [#300](https://github.com/walkthru-earth/opensensor-space-mobile/issues/300), Wi-Fi speed on an iPhone.
 - [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389), the first fit of the
-  Discover map on a small phone in landscape and after a rotation.
+  Discover map in landscape and after a rotation, on an iPhone. Android ran on 2026-12-26 (note 13).
 - [#228](https://github.com/walkthru-earth/opensensor-space-mobile/issues/228), the phone as a
   Thing, blocked.
 
-Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ran on a phone.
+Checks owed by the changes merged from 2026-12-22 to 2026-12-26. A line names the note when a part of it ran on a
+phone. The rest is open.
 
 - Update of a real install to database version 8 with the archive kept. A LAN token still stored as plain
   text is cleared and read again over paired Bluetooth. Then Clear History cache, and note how long History takes to
-  rebuild ([#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)).
+  rebuild ([#438](https://github.com/walkthru-earth/opensensor-space-mobile/pull/438)). On the iPhone History still
+  drew after Clear History cache, with no time noted (note 14).
+- Update of a real install from a build with Room 2 to one with Room 3, on an Android phone. The sensors,
+  files, History, module records and removed files stay, and a sync still works
+  ([#464](https://github.com/walkthru-earth/opensensor-space-mobile/issues/464)). The iPhone kept all rows and synced
+  after it (note 14). The OnePlus run is told only in #464, and note 16 is an update from Room 3 to Room 3.
 - A file with the lean columns, written by a real board, in Files, History and Today
   ([#423](https://github.com/walkthru-earth/opensensor-space-mobile/pull/423)).
 - A sync over a weak Bluetooth link. Read the READ window lines of the logcat tag `SyncEngine`, and see that a sync
@@ -109,19 +282,29 @@ Checks owed by the changes merged from 2026-12-22 to 2026-12-24. None of them ra
   [#437](https://github.com/walkthru-earth/opensensor-space-mobile/pull/437)).
 - Discover with the live feed, with the switch off and with no network, on both phones
   ([#428](https://github.com/walkthru-earth/opensensor-space-mobile/pull/428),
-  [#436](https://github.com/walkthru-earth/opensensor-space-mobile/pull/436)).
+  [#436](https://github.com/walkthru-earth/opensensor-space-mobile/pull/436)). The OnePlus showed the map in all three
+  (note 11). On the iPhone a cell opened (note 14). The switch and no network are not recorded there.
 - The daily export asks once, also when the app is killed while it asks
   ([#439](https://github.com/walkthru-earth/opensensor-space-mobile/pull/439)).
-- The minified release APK, a phone in 16 KB page mode, and Near me and Use phone location on a phone without
-  a location service ([#440](https://github.com/walkthru-earth/opensensor-space-mobile/pull/440)).
+- A phone in 16 KB page mode, and Near me and Use phone location on a phone without a location service
+  ([#440](https://github.com/walkthru-earth/opensensor-space-mobile/pull/440)). The minified release build ran on the
+  OnePlus, signed with the debug key (notes 16 to 18).
 - The share dialogs of [#429](https://github.com/walkthru-earth/opensensor-space-mobile/pull/429) by eye. Its
   upload and Moving steps are in the list below.
 
-Not a phone check, but also unproven on 2026-12-24. No `v*` tag has run through `release.yml`, and no scheduled run
-of the two nightly iOS workflows is recorded ([build-and-release.md](build-and-release.md#releases)).
+Not a phone check, but also unproven on 2026-12-29. No `v*` tag has run through `release.yml`
+([build-and-release.md](build-and-release.md#releases)).
+
+The two [nightly iOS workflows](build-and-release.md#nightly-ios-checks) have run on schedule. The
+[device build](https://github.com/walkthru-earth/opensensor-space-mobile/actions/workflows/ios-device-release.yml) passed on 24, 26,
+27 and 28 December 2026, the last time at `5b38fc2b`, and got no runner on 25 December. The
+[Swift tests](https://github.com/walkthru-earth/opensensor-space-mobile/actions/workflows/ios-swift-tests.yml) passed on 24 to 27
+December, the last time at `d87597a5`. On 28 December they got no runner in three attempts.
 
 Other checks owed, with no open issue of their own.
 
+- Large text on an iPhone, left over from the closed [#154](https://github.com/walkthru-earth/opensensor-space-mobile/issues/154).
+  Android ran on 2026-12-26 (note 13).
 - A board sidecar and Collection from firmware #145 against the phone's rebuild (#266).
 - The Site page and card against a board with firmware #148 and one without, a refused link or
   deployment ID, Arabic text at the 64 byte cap, and the readback after Save (#272).
@@ -136,7 +319,8 @@ Other checks owed, with no open issue of their own.
   lines, and the notice line against boards on the battery stop and flash fallback firmware.
 - History of each board after the template rebuild, and its default metric.
 - The corrected PM2.5 default, the long read on a small MTU, and an export of selected records.
-- The iOS daily zip after a sync, and again after Clear History cache.
+- The content of the iOS daily zip after a sync, and again after Clear History cache. The share sheet opened with a
+  zip, which was not looked into (note 15).
 - Removal of old format files on both phones, then History, then a sync of a board that still
   lists them.
 - Auto-sync. A 15 minute periodic cycle, overnight on the OnePlus, with the OEM battery settings it
@@ -159,7 +343,8 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- Arabic map labels on an iPhone set to Arabic.
+- On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
+  range and never connected over Bluetooth (note 15).
 - The TalkBack and VoiceOver walk in English and Arabic from
   [cross-platform-guide.md](cross-platform-guide.md).
 
@@ -168,6 +353,22 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
+  A file of another footer version stays in the archive and out of History, with a note in Files and History
+  ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of
+  firmware `cf2bf82` and the registry one of stac-opensensor `770f0886`. Host tests only, no phone and no board run.
+- 2026-12-29, three faults seen after the first uploads of an ePaper-3.97 with an Android test build of `a29d884eb`.
+  The note about files the store already has is a neutral note (`TakenFilesNoteTest`). An open Cloud upload card
+  follows page 11 until the uploader rests, before it kept "Uploading" until a refresh
+  (`DeviceUploadControllerTest`, `FollowUploadTest`). A sensor whose connection failed no longer counts as connected in
+  My devices (`DeviceListMergeTest`). Host tests and the iOS simulator only, no phone and no board run of the fixes.
+- 2026-12-25, maplibre-compose 0.22.0 on both phones
+  ([#460](https://github.com/walkthru-earth/opensensor-space-mobile/issues/460)). The map engine is MapLibre Native
+  in Rust, on OpenGL ES on Android and Metal on iOS. A pending fit gives way to a gesture that started since it began
+  (`HandMoves`, tests in `MapFitTest`). Fits and insets are ordered engine commands, so the camera padding
+  workaround of [#389](https://github.com/walkthru-earth/opensensor-space-mobile/issues/389) is gone. Its landscape
+  and rotation check ran on Android (note 13) and stays open on an iPhone. The local release APK is 43,904,438 bytes, and the release of main
+  before it 35,947,425. The map ran on the OnePlus 7 Pro on 2026-12-26 (note 11), no iPhone run.
 - 2026-12-23, lean columns (firmware decision 0008). The app reads the one column set of all four boards, with
   `boot_id` on every row, the footer `clock`, `sensors` and `health`, and LIVE without `mono` and `pms`. Rows repeat
   only by Thing, `boot_id` and `sequence`. The estimated time of rows without UTC and the Waveshare batch estimate
@@ -183,7 +384,7 @@ the concern docs can replace what it says.
   `data_HHMM.parquet` with `_02` to `_99`. A `data_` file with another name is ignored on the card, in a
   cloud listing and in the phone archive, and never deleted. An archive from before therefore shows no
   history until the owner moves those files. File Items, footers and Collections follow the fixtures of
-  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a warning. Host tests and the
+  the stac-opensensor commit in the fixture README. Page 11 `taken` shows a note. Host tests and the
   iOS simulator only. No board writes these names yet, so no phone and no board run.
 - 2026-12-22, upload without a Thing Collection (gap 1 of firmware #261). The *Upload files* switch
   reads page 11 again and asks before it turns upload on while `collection` is not `ok`, missing or
@@ -349,9 +550,9 @@ Host and CI records, none of them a phone run.
 
 ## Test devices
 
-- OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` is refused on this ROM, so inspect
-  through logcat and the app UI.
-- iPhone 16 Pro, iOS 26.6.2 at the last recorded run.
+- OnePlus 7 Pro (GM1911), Android 16, over USB adb. `run-as` works with a debug build (2026-12-27). With a
+  release build inspect through logcat and the app UI.
+- iPhone 16 Pro, iOS 27.3 at the last recorded run.
 - iPad Air 13-inch M2, iPadOS 27.0.1 at the last recorded run.
 
 ## How to record a run

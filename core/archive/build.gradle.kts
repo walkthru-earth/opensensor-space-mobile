@@ -24,8 +24,15 @@ kotlin {
             // The one time iOS import reads the older `<name>.verified.json` receipts (LegacyReceiptImport).
             implementation(libs.kotlinx.serialization.json)
         }
+        wasmJsMain.dependencies {
+            // kotlinx-datetime reads its named zones from here (TimeZones.web.kt).
+            npm("@js-joda/timezone", libs.versions.jsJodaTimezone.get())
+        }
         commonTest.dependencies {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
 }
+
+// The browser tests start the file worker of :core:storage.
+webTestFixtures(rootProject.layout.projectDirectory.dir("core/storage/worker"))

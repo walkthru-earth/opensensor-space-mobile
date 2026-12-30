@@ -15,7 +15,7 @@ const val ACME_DESC = "a5c0ffee0000000000000000000000000000000000000000000000000
 val ACME_SOIL_PROBE_TEMPLATE = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "acme-soil-probe-v1",
   "title": "Acme soil probe",
   "keywords": ["soil", "moisture"],

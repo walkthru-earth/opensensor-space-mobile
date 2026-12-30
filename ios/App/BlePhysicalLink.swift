@@ -15,7 +15,7 @@ enum BleLoss: Sendable {
 enum BleEvent: Sendable {
     case power(CBManagerState)
     /// A scan result. [serviceData] is the advert's opensensor service data, nil when it carried none.
-    case found(id: String, name: String, rssi: Int32, serviceData: Data?)
+    case found(id: String, name: String?, heldName: String?, rssi: Int32, serviceData: Data?)
     /// An armed pending connect completed. [restored] when it completed before this launch.
     case wake(id: String, restored: Bool)
     case connected
@@ -410,10 +410,9 @@ actor BlePhysicalLink {
     fileprivate func found(_ peripheral: CBPeripheral, name: String?, rssi: Int32, serviceData: [CBUUID: Data]?) {
         let id = peripheral.identifier.uuidString
         discovered[id] = peripheral
-        let name = name ?? peripheral.name ?? "Sensor"
-        advertisedNames[id] = name
+        if let name { advertisedNames[id] = name }
         let data = serviceData?[CBUUID(string: uuids.service)]
-        deliver(0, .found(id: id, name: name, rssi: rssi, serviceData: data))
+        deliver(0, .found(id: id, name: name, heldName: peripheral.name, rssi: rssi, serviceData: data))
     }
 
     fileprivate func connected(_ peripheral: CBPeripheral) {

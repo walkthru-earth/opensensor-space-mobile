@@ -36,6 +36,12 @@ class MapStylesTest {
     }
 
     @Test
+    fun theGroundIsTheBackgroundOfTheStyle() {
+        assertEquals(Color(0xFF102030), MapStyles.ground(MapStyles.paper(Color(0xFF102030))))
+        assertEquals(null, MapStyles.ground("{\"layers\":[]}"))
+    }
+
+    @Test
     fun onlineFallsBackToPaperWhenTheBasemapFails() {
         assertEquals("basemap", now { MapStyles.choose(true, { paper }) { "basemap" } })
         assertEquals(paper, now { MapStyles.choose(true, { paper }) { error("no basemap") } })

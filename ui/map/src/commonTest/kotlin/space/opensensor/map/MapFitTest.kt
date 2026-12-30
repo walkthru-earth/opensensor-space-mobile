@@ -50,18 +50,21 @@ class MapFitTest {
     }
 
     /** A map of [height] dp under Discover's insets. No camera fits when they leave no room. */
-    private inner class FakeMap(scope: TestScope, height: Int, movable: Boolean = true, private val engineLags: Boolean = false, private val asked: CompletableDeferred<Unit>? = null) {
+    private inner class FakeMap(scope: TestScope, height: Int, movable: Boolean = true, private val engineLags: Boolean = false, private val asked: CompletableDeferred<Unit>? = null, areaKnown: Boolean = true) {
+        private val area = CompletableDeferred<Unit>().apply { if (areaKnown) complete(Unit) }
         private val views = MutableStateFlow(MapFit.View(size(height), START, wider))
         val camera get() = views.value.camera
         var fitted = false
         var movedAway = 0
-        var byHand = false
+        var gestureGoesOn = false
+        val hand = HandMoves { gestureGoesOn }
 
         /** The camera of a command the engine did not carry out yet, with [engineLags]. */
         var sent: CameraPosition? = null
 
         init {
             scope.backgroundScope.launch {
+                area.await()
                 MapFit.whenRoom(
                     views = views,
                     due = { MapFit.due(town, movable, fitted, if (fitted) town else null) },
@@ -70,7 +73,7 @@ class MapFitTest {
                         FITTED.takeIf { views.value.size.height > INSETS.dp }
                     },
                     move = { if (engineLags) sent = it else moveTo(it) },
-                    byHand = { byHand },
+                    hand = hand,
                     onFitted = { fitted = true },
                     onMovedAway = {
                         movedAway++
@@ -80,10 +83,13 @@ class MapFitTest {
             }
         }
 
+        /** The area to fit arrives, with [areaKnown] false until then. */
+        fun nameArea() = area.complete(Unit)
+
         fun moveTo(camera: CameraPosition) = views.update { it.copy(camera = camera) }
 
         fun panTo(camera: CameraPosition) {
-            byHand = true
+            hand.gestureStarted()
             moveTo(camera)
         }
 
@@ -215,6 +221,71 @@ class MapFitTest {
         map.resize(700)
         runCurrent()
         assertEquals(SEARCHED, map.camera)
+    }
+
+    @Test
+    fun anAppMoveAfterAPersonsPanIsNotTheirs() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true, areaKnown = false)
+        runCurrent()
+        // Panned before there was an area to fit, so the fit still comes.
+        map.panTo(SEARCHED)
+        map.nameArea()
+        runCurrent()
+        assertEquals(FITTED, map.sent)
+        // The insets settle the view a little before the fit lands.
+        map.moveTo(SEARCHED.copy(zoom = SEARCHED.zoom - 0.2))
+        runCurrent()
+        assertFalse(map.fitted, "an old pan does not make this view the person's")
+        map.moveTo(FITTED)
+        runCurrent()
+        assertTrue(map.fitted)
+    }
+
+    @Test
+    fun aPersonsPanAfterAnAppMoveIsTheirs() = runTest {
+        val map = FakeMap(this, height = 800, engineLags = true)
+        runCurrent()
+        map.moveTo(START.copy(zoom = START.zoom - 0.2))
+        runCurrent()
+        assertFalse(map.fitted, "the app's move is not the fitted view")
+        map.panTo(SEARCHED)
+        runCurrent()
+        assertTrue(map.fitted, "the pan is")
+        assertEquals(SEARCHED, map.camera)
+    }
+
+    @Test
+    fun aPanStillUnderWayWhenTheFitBeginsWins() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        val map = FakeMap(this, height = 800, asked = asked, areaKnown = false)
+        runCurrent()
+        map.gestureGoesOn = true
+        map.panTo(START.copy(zoom = START.zoom + 1))
+        map.nameArea()
+        runCurrent()
+        // The same gesture goes on, and the engine does not name it again.
+        map.moveTo(SEARCHED)
+        asked.complete(Unit)
+        runCurrent()
+        assertEquals(SEARCHED, map.camera)
+        assertTrue(map.fitted)
+    }
+
+    @Test
+    fun aHandMoveCountsFromTheFitOnwards() {
+        var goesOn = false
+        val hand = HandMoves { goesOn }
+        assertFalse(hand.sinceFit)
+        hand.gestureStarted()
+        assertTrue(hand.sinceFit)
+        hand.fitBegins()
+        assertFalse(hand.sinceFit, "a gesture that ended before the fit")
+        goesOn = true
+        hand.fitBegins()
+        assertFalse(hand.sinceFit, "a finger that rests on the map moved nothing")
+        hand.gestureStarted()
+        hand.fitBegins()
+        assertTrue(hand.sinceFit, "a gesture that goes on through the fit")
     }
 
     private companion object {

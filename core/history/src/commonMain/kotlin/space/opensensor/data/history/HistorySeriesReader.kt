@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -84,9 +85,21 @@ class HistorySeriesReader(
             index.observeThing(thing)
                 .map { files -> files.filter { it.isIndexed }.map { Triple(it.name, it.crc32, it.timelineFirstNs) } }
                 .distinctUntilChanged()
-                .flatMapLatest { flow { emit(fromRows(thing, metric, range, window.fromS, window.toS)) }.flowOn(io) }
+                .flatMapLatest { flow { emit(dayOf(thing, metric, range, window)) }.flowOn(io) }
         }
         return series.guarded()
+    }
+
+    /**
+     * The rows of [window]. When there are none, it says whether hours derived earlier hold a value
+     * ([HistorySeries.averagesOnly]). A file that could not be read is counted already and explains the gap itself.
+     */
+    private suspend fun dayOf(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): HistorySeries {
+        val rows = fromRows(thing, metric, range, window.fromS, window.toS)
+        if (!rows.isEmpty || rows.unreadableSources > 0) return rows
+        val hour = Resolution.HOUR
+        val derived = tiers.observe(thing, metric.id, hour, window.fromS, window.toS).first()
+        return rows.copy(averagesOnly = derived.any { it.validRows > 0 && it.startEpochS + hour.seconds <= window.toS })
     }
 
     /** Today card, the same exact local-day bounds from hourly tiers plus raw boundary rows. */
@@ -179,6 +192,11 @@ class HistorySeriesReader(
             val byDay = ThingDays.sourcesByDay(files) { it }
             for (day in firstDay..lastDay) {
                 val sources = byDay[day] ?: continue
+                if (DayLimits.tooManyRows(sources)) {
+                    // Such a day has no averages either, so its files count as not read.
+                    sources.mapTo(unreadable) { it.name }
+                    continue
+                }
                 val dayFrom = maxOf(fromNs, day * ThingDays.DAY_NS)
                 val dayTo = minOf(toNs, (day + 1) * ThingDays.DAY_NS)
                 if (readDerived(thing, day, sources, metric, dayFrom, dayTo, seen, rows)) continue
@@ -315,7 +333,7 @@ class HistorySeriesReader(
      * column. Null when the file cannot be opened, decoded or closed. Nothing reaches the chart or the
      * row keys until the file was read through and closed, so a damaged file leaves no partial rows.
      */
-    private fun readRaw(f: ArchiveRecord, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
+    private suspend fun readRaw(f: ArchiveRecord, metric: MetricSpec, dayFromNs: Long, dayToNs: Long, fromNs: Long, toNs: Long): StagedRows? = try {
         open(f)?.use { pf ->
             val md = pf.metadata
             fun long(name: String) = md.leaf(name)?.let { LongColumn.of(pf.readColumn(it)) }
@@ -414,7 +432,7 @@ class HistorySeriesReader(
     }
 
     /** The verified copy, or null when it is gone or the reader refuses it (History then skips and counts it). */
-    private fun open(record: ArchiveRecord): ParquetFile? = try {
+    private suspend fun open(record: ArchiveRecord): ParquetFile? = try {
         ParquetFile.open(store.reader(record.key), record.name)
     } catch (e: CancellationException) {
         throw e

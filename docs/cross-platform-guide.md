@@ -268,7 +268,7 @@ The rules for a new screen or component.
    and `InfoButton` apply it directly.
 6. **Text scaling and wrapping.** No text breaks a line inside a word, in English or Arabic.
    `brandTypography` gives every style `Hyphens.None`, `LineBreak.Paragraph` for body styles and
-   `LineBreak.Heading` for the rest. A short label (bottom bar tab, button, segment,
+   `LineBreak.Heading` for the rest. A short label (bottom bar tab, button,
    chip, eyebrow, legend word, caption, screen or thing title) uses `FitText` in `FitText.kt`. It
    keeps the user's size while the label fits on one line, then shrinks on one line no lower than its
    own size at font scale 1.0, then to `FitTextLimits.FloorFraction` (85 percent) of that. The 1.0
@@ -279,10 +279,13 @@ The rules for a new screen or component.
    `LabelMaxLines` (2), because a 48 dp target is a minimum height and the control grows for a second
    line. A word wider than its line even at the floor keeps shrinking until it fits whole, down to
    `MinFraction` (50 percent). Only past that does the label draw on one line at 50 percent with an
-   ellipsis. Its semantics keep the full text, so screen readers read all of it. A hyphen between two
+   ellipsis. The frame that finds this out draws no text when the label may take two lines, so no frame shows the word split. Its semantics keep the full text, so screen readers read all of it. The options of a
+   `SegmentedChoice` share one size, down to 75 percent of the user's size and never below that floor.
+   Past it they stand one above the other in the full size. A hyphen between two
    letters or digits (OS-7500, Wi-Fi) joins one word, so no line ends on it. Body text and info sheet
    paragraphs use `BodyText`, which keeps the user's full size and shrinks only when one word is wider
-   than the line, down to the same 50 percent. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
+   than the line, down to the same 50 percent. A sentence that ticks passes `sentence = true` to
+   `TickingText`. A file name is one long word, so Files draws it at full size with an ellipsis. `TypographyLimits` in `Typography.kt` sets the line caps of the remaining labels
    (`EyebrowMaxLines = 2`, `StatLabelMaxLines = 3`, `StatValueMaxLines = 2`, `TickingMaxLines = 2`).
    `SectionCard`
    and `StatLine` weight their primary text and cap value width so trailing buttons and values stay
@@ -305,10 +308,10 @@ The rules for a new screen or component.
    the control's own state, `stateDescription` or the merged text. The `Eyebrow` capitals are visual
    only, its semantics carry the text as written.
 8. **Reduce motion and live regions.** Compose honours Android "Remove animations", and `Motion.kt`
-   reads the system setting on both platforms through `rememberSystemReduceMotion()` (Android
+   reads the system setting on every platform through `rememberSystemReduceMotion()` (Android
    `Settings.Global.ANIMATOR_DURATION_SCALE` and `ValueAnimator.areAnimatorsEnabled()` observed via
    `ContentObserver`, iOS `UIAccessibility.isReduceMotionEnabled` observed via
-   `UIAccessibilityReduceMotionStatusDidChangeNotification`). `OpenSensorTheme` is the one place
+   `UIAccessibilityReduceMotionStatusDidChangeNotification`, the browser's `prefers-reduced-motion`). `OpenSensorTheme` is the one place
    that reads it and provides `LocalReduceMotion`. Components such as `Peacock` read
    `LocalReduceMotion`, and `Peacock` skips its entrance animation when it is true. `orSnap` turns
    a spring or tween into a jump when it is true, as the Discover time window pill, spread chart and
@@ -331,7 +334,9 @@ The rules for a new screen or component.
    label inside the canvas and skips one closer than the gap to its neighbour (its gridline stays).
    The guideline label wraps to two lines at the plot width or falls back to a shorter label
    (`fitGuideLabel`), and goes unlabelled only when none fits, since the note under the chart names
-   the line. `BandColumnChartFontScaleTest` renders the chart and records every label it draws, at
+   the line. `placeCapLabels` labels the highest
+   off-scale peak first and leaves out a lower one that would touch it.
+   `BandColumnChartFontScaleTest` renders the chart and records every label it draws, at
    font scale 2.0 and 3.1, on 280 and 320 dp, in English and in Arabic right to left, at Simple and
    Detailed. The map container says what it shows, and the list beside
    it is the accessible way through the same cells.
@@ -343,27 +348,28 @@ threshold-pinned luminance math, touch target tokens, the display cap under each
 scale converter, spoken tick quantisation and reduce-motion helpers. `DisplayFontScaleTest` in
 `androidHostTest` runs on Robolectric and compares display numerals with the framework's
 `FontScaleConverter` table at every Android font size step. `SemanticsTest` in `:ui:designsystem`
-`iosTest` renders the shared components on the iOS simulator and checks 48 dp touch bounds, 8 dp bottom
+`uiTest` renders the shared components on the iOS simulator and in a browser and checks 48 dp touch bounds, 8 dp bottom
 bar spacing, headings, merged rows, 200 percent font scale fitting without split words, the 55 percent
 `StatLine` value cap, `TickingText` speaking in 10 second steps,
-`InfoSheet` close action, switch rows, tab roles and live iOS reduce-motion notifications. `FitTextTest` in
+`InfoSheet` close action, switch rows and tab roles. `ReduceMotionIosTest` and `ReduceMotionWebTest` check that a
+change of the system setting arrives. `FitTextTest` in
 `:ui:designsystem` `commonTest` pins the size search and the mid-word check, and `FitTextLayoutTest`
-in `iosTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
+in `uiTest` renders bottom bar labels, titles and body text at font scale 1.0, 2.0 and
 3.1, 280 and 360 dp, in English and in Arabic right to left. Bottom bar labels stay on one line at no
 less than their 1.0 size, all in one size, the one that fits the longest, and body text breaks only between words. It also sweeps a label from 24 to
 360 dp and checks that no line ends inside a word, and that a display numeral wraps at its token floor
 at font scale 2.0 and 3.1. `BandColumnChartSemanticsTest` in
-`:feature:history` `iosTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
+`:feature:history` `uiTest` walks the bar chart node by node, `BandColumnChartGestureTest` checks
 that a vertical swipe over it scrolls the page while a sideways drag scrubs and a tap picks one bar,
 `DayRingSemanticsTest` walks the Day ring one hour at a time after its summary, with the WHO step
 only above Simple and every hour node on the ring at font scale 2.0, `ChartNodeBoundsTest` also checks
 that every Month calendar day is a 48 dp target, `ThingChipsSemanticsTest` checks that only Developer
 reads the full thing id, and `WhoCueTest` in `commonTest` pins the WHO step fill share and the 3 to 1
-mark border. `FileRowSemanticsTest` in `:feature:files` `iosTest` checks that a file row has no tap of
+mark border. `FileRowSemanticsTest` in `:feature:files` `uiTest` checks that a file row has no tap of
 its own and offers Share, Sync and Metrics as 48 dp buttons that name the file, `ListFailedCardTest`
 checks that Try again asks the sensor to list again, and `SettingsRowSemanticsTest` in
-`:feature:settings` `iosTest` checks the merged Storage rows, their 48 dp height and the button
-names (`verifyIos`). Host tests cannot render
+`:feature:settings` `uiTest` checks the merged Storage rows, their 48 dp height and the button
+names (`verifyIos` and `verifyWeb`). Host tests cannot render
 Compose without Robolectric, so the Android check is the phone walk below.
 
 #### Phone walk (TalkBack and VoiceOver)
@@ -446,8 +452,11 @@ Android `res/` and the iOS bundle take the first language the app ships. A phone
 Arabic would show Arabic platform text, English shared screens and a mixed direction. So each app
 first moves the language its platform resolved to the front of the list for that run, saving
 nothing (`AppLanguage.kt` reads the `locale_tag` string in `res/`, `AppLanguage` in
-`AppDelegate.swift` reads `Bundle.main.preferredLocalizations`). An explicit per-app language
-already leads the list and is left alone. `preferredLanguage()` reads `Locale.current`, the value
+`AppDelegate.swift` reads `Bundle.main.preferredLocalizations`). The Android build keeps only the
+app's own languages (`localeFilters` in `app/build.gradle.kts`), because the French words of AndroidX
+would make Android pick French on such a phone and show English. An explicit per-app language
+already leads the list and is left alone. A language chosen in Settings on Android 12 leads it
+instead ([screens.md](screens.md#languages)). `preferredLanguage()` reads `Locale.current`, the value
 Compose resources use, so the font follows the strings. Layouts mirror on their own because both apps
 use start and end, never left and right, and directional icons (`AppIcons.ArrowBack`,
 `ArrowForward`, `Send`, `ChevronLeft`, `ChevronRight`) set `autoMirror`. Cairo sets the text when
@@ -459,8 +468,9 @@ To add a language `xx`.
 1. Add `values-xx/strings.xml` beside every default catalogue, with every key and every plural
    form the language needs (Arabic needs zero, one, two, few, many and other). Keep placeholders.
 2. Add `<string name="locale_tag">xx</string>` to `app/src/main/res/values-xx/strings.xml`. Add `xx`
-   to `languages` (and its plural forms) in `TranslationsTest`, to
-   `app/src/main/res/xml/locales_config.xml`, to `knownRegions` in the Xcode project, to
+   with its own name to `Languages.shipped` in `:ui:strings`, which the Settings list and
+   `TranslationsTest` read. Add its plural forms to `TranslationsTest`, and `xx` to
+   `app/src/main/res/xml/locales_config.xml`, to `localeFilters` in `app/build.gradle.kts`, to `knownRegions` in the Xcode project, to
    `CFBundleLocalizations` in `ios/App/Info.plist`, and give each entry of
    `ios/App/InfoPlist.xcstrings` an `xx` value.
 3. Run `verify`. `TranslationsTest` fails on a missing or extra key, a placeholder that differs, a

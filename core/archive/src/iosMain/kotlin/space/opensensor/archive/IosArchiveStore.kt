@@ -28,6 +28,7 @@ import space.opensensor.storage.AtomicFiles
 import space.opensensor.storage.IosAtomicFiles
 import space.opensensor.storage.StorageClass
 import space.opensensor.storage.StorageException
+import space.opensensor.storage.posixFailure
 
 /**
  * The iOS [ArchiveStore]. Verified copies stay where the iPhone app always kept them,
@@ -154,7 +155,7 @@ class IosArchiveStore(
 
     override suspend fun exists(key: ArchiveKey): Boolean = withContext(io) { IosFiles.kind(finalFile(key)) == Kind.FILE }
 
-    override fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
+    override suspend fun reader(key: ArchiveKey, partial: Boolean): ByteReader {
         val path = if (partial) partialFile(key) else finalFile(key)
         when (IosFiles.kind(path)) {
             Kind.FILE -> Unit
@@ -233,14 +234,14 @@ internal data class LegacyPartial(val name: String, val size: Long, val crc32: L
 private class PosixPartialWriter(private val fd: Int, override val resumeFrom: Long) : PartialWriter {
     private var closed = false
 
-    override fun writeAt(offset: Long, payload: ByteArray) {
+    override suspend fun writeAt(offset: Long, payload: ByteArray) {
         check(!closed) { "partial closed" }
         var done = 0
         while (done < payload.size) {
             val n = payload.usePinned { pinned ->
                 pwrite(fd, pinned.addressOf(done), (payload.size - done).convert(), (offset + done).convert())
             }
-            check(n > 0) { "cannot write archive partial" }
+            if (n <= 0) throw posixFailure("cannot write archive partial", if (n < 0) errno else 0)
             done += n.toInt()
         }
     }
@@ -250,9 +251,9 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
         return lseek(fd, 0, SEEK_END)
     }
 
-    override fun sync() {
+    override suspend fun sync() {
         check(!closed) { "partial closed" }
-        if (fsync(fd) != 0) throw StorageException("cannot sync archive partial (errno $errno)")
+        if (fsync(fd) != 0) throw posixFailure("cannot sync archive partial", errno)
     }
 
     override fun close() {
@@ -260,7 +261,7 @@ private class PosixPartialWriter(private val fd: Int, override val resumeFrom: L
         closed = true
         val synced = fsync(fd) == 0
         val syncErrno = errno
-        if (platform.posix.close(fd) != 0) throw StorageException("cannot close archive partial (errno $errno)")
-        if (!synced) throw StorageException("cannot sync archive partial (errno $syncErrno)")
+        if (platform.posix.close(fd) != 0) throw posixFailure("cannot close archive partial", errno)
+        if (!synced) throw posixFailure("cannot sync archive partial", syncErrno)
     }
 }

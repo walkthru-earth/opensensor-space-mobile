@@ -74,7 +74,7 @@ class UngatedPmTest {
                 """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "kitchen-air-v1",
   "instruments": ["sps30"],
   "opensensor:sample_interval_s": 60,
