@@ -97,6 +97,7 @@ import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.device_unnamed
 import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.resources.row_groups
+import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.unit_bytes
 import space.opensensor.strings.uptimeText
@@ -186,7 +187,6 @@ import space.opensensor.today.resources.sync_caught_up
 import space.opensensor.today.resources.sync_empty
 import space.opensensor.today.resources.sync_estimated_detail
 import space.opensensor.today.resources.sync_explain
-import space.opensensor.today.resources.sync_listing
 import space.opensensor.today.resources.sync_ready
 import space.opensensor.today.resources.sync_running
 import space.opensensor.today.resources.sync_stop
@@ -540,7 +540,7 @@ internal fun SmartSyncCard(
                 Text(
                     when (mood) {
                         SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
-                        SyncMood.LISTING -> stringResource(Res.string.sync_listing)
+                        SyncMood.LISTING -> stringResource(SharedRes.string.sync_listing)
                         SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
                         SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
                         SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()

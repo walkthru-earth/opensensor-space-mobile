@@ -88,7 +88,6 @@
         <item quantity="many">جارٍ مزامنة %1$d من %2$d ملفًا…</item>
         <item quantity="other">جارٍ مزامنة %1$d من %2$d ملف…</item>
     </plurals>
-    <string name="sync_listing">جارٍ قراءة قائمة الملفات…</string>
     <string name="sync_caught_up">كل شيء محدَّث. كل البيانات آمنة على هذا الهاتف.</string>
     <plurals name="sync_ready">
         <item quantity="zero">%1$d ملف متحقَّق منه على هذا الهاتف</item>

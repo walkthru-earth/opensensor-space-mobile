@@ -116,7 +116,6 @@ import space.opensensor.files.resources.files_last_sync
 import space.opensensor.files.resources.files_list_failed_detail
 import space.opensensor.files.resources.files_list_failed_simple
 import space.opensensor.files.resources.files_listed
-import space.opensensor.files.resources.files_listing
 import space.opensensor.files.resources.files_maybe_track_body
 import space.opensensor.files.resources.files_maybe_track_title
 import space.opensensor.files.resources.files_more
@@ -148,6 +147,7 @@ import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.perm_continue
 import space.opensensor.strings.resources.scan_files
+import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.resources.sync_some_failed
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -345,7 +345,7 @@ fun FilesScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text(stringResource(Res.string.files_listing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(SharedRes.string.sync_listing), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 manifest is ManifestState.Error && listing == null -> item(key = "list-failed") {

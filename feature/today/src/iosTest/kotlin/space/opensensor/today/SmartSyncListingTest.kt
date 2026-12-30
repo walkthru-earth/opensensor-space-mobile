@@ -19,12 +19,13 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.settings.DetailLevel
+import space.opensensor.strings.resources.sync_listing
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.sync_button
 import space.opensensor.today.resources.sync_button_running
-import space.opensensor.today.resources.sync_listing
 import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
+import space.opensensor.strings.resources.Res as SharedRes
 
 /** Sync now waits for the file list after a connect, and the card says so. */
 @OptIn(ExperimentalTestApi::class)
@@ -51,7 +52,7 @@ class SmartSyncListingTest {
     private fun ComposeUiTest.show() {
         var controller: TodayController? = null
         setContent {
-            listing = stringResource(Res.string.sync_listing)
+            listing = stringResource(SharedRes.string.sync_listing)
             syncNow = stringResource(Res.string.sync_button)
             syncing = stringResource(Res.string.sync_button_running)
             MaterialTheme {

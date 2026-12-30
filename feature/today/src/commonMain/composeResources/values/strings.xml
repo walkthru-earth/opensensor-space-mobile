@@ -80,7 +80,6 @@
         <item quantity="one">Syncing %1$d of %2$d file…</item>
         <item quantity="other">Syncing %1$d of %2$d files…</item>
     </plurals>
-    <string name="sync_listing">Reading the file list…</string>
     <string name="sync_caught_up">All caught up. Everything is safe on this phone.</string>
     <plurals name="sync_ready">
         <item quantity="one">%1$d verified file on this phone</item>
