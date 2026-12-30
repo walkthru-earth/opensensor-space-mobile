@@ -37,7 +37,10 @@ internal class FakePort : SetupPort {
 
     override fun startFind() { finding = true; calls += "startFind" }
     override fun stopFind() { finding = false; calls += "stopFind" }
-    override fun connect(id: String, name: String?) { calls += "connect $id" }
+
+    /** The names given to a connection, which the phone may save over the one it has. */
+    val offeredNames = mutableListOf<Pair<String, String?>>()
+    override fun connect(id: String, name: String?) { calls += "connect $id"; offeredNames += id to name }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
     val savedNames = MutableStateFlow(emptyMap<String, String>())
     override fun savedName(id: String): Flow<String?> = savedNames.map { it[id] }
@@ -82,7 +85,7 @@ class SetupControllerTest {
     private val location = StepId.LOCATION
 
     private fun TestScope.controller(port: FakePort, resume: String? = null) =
-        SetupController(backgroundScope, port, resumeId = resume, resumeName = "OS-1").also { testScheduler.runCurrent() }
+        SetupController(backgroundScope, port, resumeId = resume).also { testScheduler.runCurrent() }
 
     private fun TestScope.paired(port: FakePort): SetupController {
         val c = controller(port)
@@ -716,6 +719,20 @@ class SetupControllerTest {
         assertEquals("Office", c.state.value.displayName)
         c.setNickname("Balcony")
         assertEquals("Balcony", c.state.value.displayName, "the owner's own name comes first")
+    }
+
+    @Test
+    fun onlyATappedRowOffersItsNameToTheConnection() = runTest(UnconfinedTestDispatcher()) {
+        val resumed = FakePort()
+        resumed.savedNames.value = mapOf("AA" to "Kitchen")
+        val c = controller(resumed, resume = "AA")
+        assertEquals("Kitchen", c.state.value.displayName)
+        assertEquals(listOf<Pair<String, String?>>("AA" to null), resumed.offeredNames, "a cached name could replace one a scan just saved")
+
+        val tapped = FakePort()
+        tapped.savedNames.value = mapOf("BB" to "Garage")
+        controller(tapped).choose(tapped.nearby.value[1])
+        assertEquals(listOf<Pair<String, String?>>("BB" to "OS-2"), tapped.offeredNames)
     }
 
     @Test

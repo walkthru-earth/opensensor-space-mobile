@@ -54,7 +54,10 @@ interface SetupPort {
 
     fun stopFind()
 
-    /** Opens the link to [id]. Pairing shows in the OS dialog. */
+    /**
+     * Opens the link to [id]. Pairing shows in the OS dialog. [name] is the one of the tapped row, which the phone may
+     * save, and null when no row was tapped.
+     */
     fun connect(id: String, name: String?)
 
     fun link(id: String): Flow<SetupLink>
@@ -161,7 +164,8 @@ data class SetupUiState(
  * sent with every ack. Done is reached only once every required step holds its fact, and its Close
  * sets the hidden bits still clear.
  *
- * A resumed run ([resumeId]) reconnects silently and opens where the plan says. A [pick] is a new
+ * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
+ * the connection none, as one read earlier could replace a name that a scan saved since. A [pick] is a new
  * sensor tapped outside Find, paired at once as if chosen there. Find lists it first while it pairs,
  * even before a scan hears it. With [offer] the pick is a sensor that asked for setup by itself
  * (#272). It is only listed first on Find, as pairing stays the owner's tap.
@@ -178,7 +182,6 @@ class SetupController(
     private val scope: CoroutineScope,
     private val port: SetupPort,
     resumeId: String? = null,
-    resumeName: String? = null,
     pick: SetupCandidate? = null,
     offer: Boolean = false,
     private val opened: (String) -> Unit = {},
@@ -200,7 +203,7 @@ class SetupController(
 
     init {
         if (resumeId != null) {
-            val candidate = SetupCandidate(resumeId, resumeName, added = true)
+            val candidate = SetupCandidate(resumeId, name = null, added = true)
             _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
             pair(candidate, silent = true)
             scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { it.copy(nickname = nickname) } } }

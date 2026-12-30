@@ -131,12 +131,10 @@ class SetupViewModel @AssistedInject constructor(
 
     private fun bluetoothReady() = hasBluetoothPermissions(context) && BluetoothStatus.isEnabled(context)
 
-    /** A resumed run shows the advertised name the link owner already knows. */
     val controller = SetupController(
         viewModelScope,
         port,
         resumeId = resume,
-        resumeName = resume?.let { manager.controller(it).displayName.value },
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
         opened = setupWatch::opened,
