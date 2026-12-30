@@ -824,7 +824,14 @@ class DeviceLinkOwner @Inject constructor(
             // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
-            val displayName = if (authenticatedBle) name ?: transport.displayName.takeIf { previous?.name == null } else null
+            // With a new hardware id the saved name is the old board's, and so is a tapped name equal to it. The name of
+            // this link replaces it, unless a scan renewed the saved one meanwhile.
+            val displayName = when {
+                !authenticatedBle -> null
+                continuity.hardwareRepinned -> name?.takeIf { it != previous?.name }
+                    ?: transport.displayName.takeIf { knownDeviceDao.get(address)?.name == previous?.name }
+                else -> name ?: transport.displayName.takeIf { previous?.name == null }
+            }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
