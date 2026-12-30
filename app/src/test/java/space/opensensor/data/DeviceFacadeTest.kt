@@ -522,35 +522,39 @@ class DeviceFacadeTest {
         assertTrue(h.events.none { it is DeviceEvent.Error })
     }
 
-    /** The name saved before the reflash. The board says OS-6b40 now. */
+    /** The name saved before the reflash, which no scan heard since the last connection. The link reports OS-6b40. */
     private suspend fun Harness.reflashedUnder(name: String) =
         knownDao.upsert(enrolled(token = null).copy(name = name, deviceId = "000000000001", firmware = "fw-before-salt"))
 
     @Test
-    fun `with a new hardware id only a newly scanned name wins over the board's own`() = harnessTest { h ->
-        for ((tapped, saved) in listOf("OS-0001" to "OS-6b40", "Kitchen" to "Kitchen")) {
+    fun `with a new hardware id the name of the link replaces one no scan heard`() = harnessTest { h ->
+        for (tapped in listOf("OS-0001", null)) {
             h.reflashedUnder("OS-0001")
             h.repo.connect(ADDRESS, tapped, demo = true)
             h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
-            assertEquals(saved, h.knownDao.get(ADDRESS)?.name)
+            assertEquals("tapped $tapped", "OS-6b40", h.knownDao.get(ADDRESS)?.name)
             h.repo.disconnectNow()
         }
         assertTrue("the nickname stays", h.forgottenSettings.isEmpty())
     }
 
     @Test
-    fun `a connect without a name takes the board's name with a new hardware id`() = harnessTest { h ->
-        h.reflashedUnder("OS-0001")
-        h.repo.connect(ADDRESS, null, demo = true)
-        h.until { h.repo.plan.value != null && !h.repo.busy.value }
-        assertEquals("OS-6b40", h.knownDao.get(ADDRESS)?.name)
+    fun `with a new hardware id a name a scan heard stays, whatever was tapped`() = harnessTest { h ->
+        for (tapped in listOf("Kitchen", "OS-0001", null)) {
+            h.reflashedUnder("OS-0001")
+            h.knownDao.touch(ADDRESS, "Kitchen", 2)
+            h.repo.connect(ADDRESS, tapped, demo = true)
+            h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+            assertEquals("tapped $tapped", "Kitchen", h.knownDao.get(ADDRESS)?.name)
+            h.repo.disconnectNow()
+        }
     }
 
     @Test
     fun `a name scanned during the connect stays with a new hardware id`() = harnessTest { h ->
         for (tapped in listOf("OS-0001", null)) {
             h.reflashedUnder("OS-0001")
-            h.thingEpochs.beforeRecord = { h.knownDao.touch(ADDRESS, "Kitchen", 1) }
+            h.thingEpochs.beforeRecord = { h.knownDao.touch(ADDRESS, "Kitchen", 2) }
             h.repo.connect(ADDRESS, tapped, demo = true)
             h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
             assertNull("the scan ran", h.thingEpochs.beforeRecord)
@@ -579,7 +583,7 @@ class DeviceFacadeTest {
     @Test
     fun `a new hardware id seen on Wi-Fi first is pinned again over Bluetooth in one connect`() = harnessTest { h ->
         h.reflashedOnWifi()
-        h.knownDao.touch(ADDRESS, "OS-0001", 1)
+        h.rawKnown.upsert(h.rawKnown.get(ADDRESS)!!.copy(name = "OS-0001"))
         h.repo.connect(ADDRESS, "OS-0001")
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
 
