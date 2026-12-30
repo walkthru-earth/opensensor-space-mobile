@@ -216,13 +216,14 @@ fun todayCards(state: TodayUiState): List<TodayCard> = buildList {
 /**
  * Plain-language sync state, derived only from what the platform reports. A run that ended early
  * is [STOPPED] (the user, another action or the OS ended it) or [FAILED], never caught up.
- * [LISTING] is the file list read after a connect. A running sync reads its own list and stays [RUNNING].
+ * [LISTING] is the file list read after a connect, or by a running sync until its total is known.
  */
 enum class SyncMood { RUNNING, LISTING, CAUGHT_UP, SOME_FAILED, STOPPED, FAILED, READY, EMPTY }
 
 fun syncMood(sync: SyncProgress, archive: TodayArchive, listing: Boolean = false): SyncMood {
     val reason = sync.endReason
     return when {
+        sync.listing -> SyncMood.LISTING
         sync.running -> SyncMood.RUNNING
         listing -> SyncMood.LISTING
         reason == SyncEndReason.STOPPED || reason == SyncEndReason.INTERRUPTED -> SyncMood.STOPPED

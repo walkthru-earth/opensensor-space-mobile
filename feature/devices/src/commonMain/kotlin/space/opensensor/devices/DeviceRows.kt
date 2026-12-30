@@ -97,6 +97,7 @@ import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.scan_files
+import space.opensensor.strings.resources.sync_listing
 import space.opensensor.strings.text
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
@@ -116,7 +117,11 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
         PhaseLine(link.phase)
         if (link.collecting) {
             Text(
-                pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal),
+                if (link.listing) {
+                    stringResource(SharedRes.string.sync_listing)
+                } else {
+                    pluralStringResource(Res.plurals.scan_collecting, link.filesTotal, link.filesDone, link.filesTotal)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 // The sync progress line, read out politely as files arrive.
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

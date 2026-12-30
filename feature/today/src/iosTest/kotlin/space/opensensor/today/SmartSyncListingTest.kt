@@ -23,6 +23,7 @@ import space.opensensor.strings.resources.sync_listing
 import space.opensensor.today.resources.Res
 import space.opensensor.today.resources.sync_button
 import space.opensensor.today.resources.sync_button_running
+import space.opensensor.today.resources.sync_stop
 import space.opensensor.units.UnitFormatter
 import kotlin.test.Test
 import space.opensensor.strings.resources.Res as SharedRes
@@ -48,6 +49,7 @@ class SmartSyncListingTest {
     private var listing = ""
     private var syncNow = ""
     private var syncing = ""
+    private var stop = ""
 
     private fun ComposeUiTest.show() {
         var controller: TodayController? = null
@@ -55,6 +57,7 @@ class SmartSyncListingTest {
             listing = stringResource(SharedRes.string.sync_listing)
             syncNow = stringResource(Res.string.sync_button)
             syncing = stringResource(Res.string.sync_button_running)
+            stop = stringResource(Res.string.sync_stop)
             MaterialTheme {
                 val scope = rememberCoroutineScope()
                 val c = controller ?: TodayController(scope, source, MutableStateFlow(DetailLevel.SIMPLE)).also { controller = it }
@@ -81,9 +84,29 @@ class SmartSyncListingTest {
         movingBars(0)
         onNodeWithText(syncNow).assertIsEnabled()
 
-        source.snapshot.value = source.snapshot.value.copy(listing = true, sync = SyncProgress(running = true))
+        source.snapshot.value = source.snapshot.value.copy(listing = true, sync = SyncProgress(running = true, filesTotal = 53))
         mainClock.advanceTimeBy(500)
         onAllNodesWithText(listing).assertCountEquals(0)
         onNodeWithText(syncing).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aRunningSyncShowsNoCountUntilTheListIsRead() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        source.snapshot.value = source.snapshot.value.copy(listing = false, sync = SyncProgress(running = true))
+        show()
+        mainClock.advanceTimeBy(500)
+        onAllNodesWithText(listing).assertCountEquals(1)
+        onAllNodesWithText("Syncing 0 of 0 files…").assertCountEquals(0)
+        movingBars(1)
+        onNodeWithText(syncing).assertIsNotEnabled()
+        onNodeWithText(stop).assertIsEnabled()
+
+        source.snapshot.value = source.snapshot.value.copy(sync = SyncProgress(running = true, filesTotal = 53, bytesTotal = 1_000))
+        mainClock.advanceTimeBy(500)
+        onAllNodesWithText(listing).assertCountEquals(0)
+        onNodeWithText("Syncing 0 of 53 files…").assertExists()
+        movingBars(0)
+        onNodeWithText(stop).assertIsEnabled()
     }
 }

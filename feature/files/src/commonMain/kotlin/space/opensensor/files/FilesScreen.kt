@@ -337,7 +337,8 @@ fun FilesScreen(
             // (ManifestState keeps `last`), Loading and Error only add a line above it.
             when {
                 manifest is ManifestState.Idle -> idleHint?.let { item(key = "hint") { Hint(it) } }
-                manifest.isLoading && listing == null -> item(key = "listing") {
+                // The card of a running sync already says that the list is read.
+                manifest.isLoading && listing == null && !sync.running -> item(key = "listing") {
                     // Read as one polite announcement while the sensor lists its files.
                     Row(
                         Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
@@ -504,12 +505,23 @@ private fun SyncProgressCard(sync: SyncProgress, level: DetailLevel) {
             Eyebrow(stringResource(if (sync.running) Res.string.files_syncing else Res.string.files_last_sync), modifier = Modifier.weight(1f), color = on, heading = true)
             Spacer(Modifier.width(8.dp))
             if (sync.running) {
-                if (level.detailed) Text(formatRate(sync.bytesPerSecond), style = MaterialTheme.typography.labelMedium, color = on)
+                if (level.detailed && !sync.listing) Text(formatRate(sync.bytesPerSecond), style = MaterialTheme.typography.labelMedium, color = on)
             } else {
                 sync.finishedAtEpochMs?.let { done -> Text(ago(done), style = MaterialTheme.typography.labelMedium, color = on) }
             }
         }
         Spacer(Modifier.height(6.dp))
+        if (sync.listing) {
+            Text(
+                stringResource(SharedRes.string.sync_listing),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium,
+                color = on,
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@BrandCard
+        }
         // "3 of 12 files" as one element, announced politely while the sync runs.
         Row(
             Modifier.semantics(mergeDescendants = true) { if (sync.running) liveRegion = LiveRegionMode.Polite },
