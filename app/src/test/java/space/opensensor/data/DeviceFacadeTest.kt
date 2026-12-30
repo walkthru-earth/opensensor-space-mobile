@@ -119,6 +119,7 @@ import space.opensensor.net.testkit.MemoryBlockStore
 import space.opensensor.storage.StorageException
 import space.opensensor.storage.testkit.FakeStorageBudget
 import space.opensensor.templates.BoardDescriptors
+import space.opensensor.ui.device.RepositoryTodaySource
 import java.io.File
 import java.net.InetAddress
 import java.nio.ByteBuffer
@@ -1075,6 +1076,52 @@ class DeviceFacadeTest {
 
         assertTrue(h.repo.sync.value.outcomes.any { it.name == newer.name })
         assertFalse(h.factory.requests.contains(Opcode.FLUSH))
+    }
+
+    /** Today's own reading of the device, as `TodayViewModel` builds it. */
+    private fun Harness.today() = RepositoryTodaySource(appScope, repo, ADDRESS, knownDao.observeAll().map { rows -> rows.firstOrNull { it.address == ADDRESS } }, flowOf(null))
+
+    @Test
+    fun `Sync now waits for the file list after a connect`() = harnessTest { h ->
+        val today = h.today()
+        h.factory.listDelayMs = 5_000
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { h.repo.manifest.value.isLoading }
+        h.test.runCurrent()
+        assertTrue(today.snapshot.value.listing)
+        assertFalse(today.snapshot.value.thing.canCommand)
+
+        h.until { h.repo.manifest.value is ManifestState.Loaded && !h.repo.busy.value }
+        assertFalse(today.snapshot.value.listing)
+        assertTrue(today.snapshot.value.thing.canCommand)
+        today.sync()
+        h.until { today.snapshot.value.sync.running }
+        assertFalse("the tap is taken", h.events.contains(DeviceEvent.Info(DeviceMessage.BusyBeforeSync)))
+    }
+
+    @Test
+    fun `Sync now is back after a file list that failed`() = harnessTest { h ->
+        val today = h.today()
+        h.factory.listDelayMs = 5_000
+        h.factory.listFailure = TransportException("SD listing unavailable")
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { today.snapshot.value.listing }
+
+        h.until { h.repo.manifest.value is ManifestState.Error && !h.repo.busy.value }
+        assertFalse(today.snapshot.value.listing)
+        assertTrue(today.snapshot.value.thing.canCommand)
+    }
+
+    @Test
+    fun `a disconnect during the file list ends it on Today`() = harnessTest { h ->
+        val today = h.today()
+        h.factory.listDelayMs = 5_000
+        h.repo.connect(ADDRESS, "OS-6b40", demo = true)
+        h.until { today.snapshot.value.listing }
+
+        h.repo.disconnectNow()
+        h.until { !today.snapshot.value.connection.isReady }
+        assertFalse(today.snapshot.value.listing)
     }
 
     @Test

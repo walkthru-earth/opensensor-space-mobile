@@ -186,6 +186,7 @@ import space.opensensor.today.resources.sync_caught_up
 import space.opensensor.today.resources.sync_empty
 import space.opensensor.today.resources.sync_estimated_detail
 import space.opensensor.today.resources.sync_explain
+import space.opensensor.today.resources.sync_listing
 import space.opensensor.today.resources.sync_ready
 import space.opensensor.today.resources.sync_running
 import space.opensensor.today.resources.sync_stop
@@ -529,8 +530,9 @@ internal fun SmartSyncCard(
     onSync: () -> Unit,
     modifier: Modifier = Modifier,
     onStop: (() -> Unit)? = null,
+    listing: Boolean = false,
 ) {
-    val mood = syncMood(sync, archive)
+    val mood = syncMood(sync, archive, listing)
     BrandCard(modifier = modifier, tone = CardTone.SOFT) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -538,6 +540,7 @@ internal fun SmartSyncCard(
                 Text(
                     when (mood) {
                         SyncMood.RUNNING -> pluralStringResource(Res.plurals.sync_running, sync.filesTotal, sync.filesDone, sync.filesTotal)
+                        SyncMood.LISTING -> stringResource(Res.string.sync_listing)
                         SyncMood.CAUGHT_UP -> stringResource(Res.string.sync_caught_up)
                         SyncMood.SOME_FAILED -> pluralStringResource(SharedRes.plurals.sync_some_failed, sync.failures.size, sync.failures.size)
                         SyncMood.STOPPED, SyncMood.FAILED -> syncEndLine(sync, level).resolve()
@@ -550,10 +553,10 @@ internal fun SmartSyncCard(
                 )
             }
         }
-        if (mood == SyncMood.RUNNING) {
+        if (mood == SyncMood.RUNNING || mood == SyncMood.LISTING) {
             Spacer(Modifier.height(10.dp))
-            // Without a byte total yet (the plan is still being read, or the platform counts files only) the bar runs.
-            if (sync.bytesTotal > 0) {
+            // Without a byte total yet (the file list or the plan is still being read, or the platform counts files only) the bar runs.
+            if (mood == SyncMood.RUNNING && sync.bytesTotal > 0) {
                 LinearProgressIndicator(progress = { sync.fraction }, modifier = Modifier.fillMaxWidth())
             } else {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

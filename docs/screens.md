@@ -88,7 +88,7 @@ device, and nothing is asked at launch.
 - Each thing action has one home. Today holds Smart Sync, its Stop, Reconnect or Disconnect in the
   header, Forget in the header menu, and Debug at Developer. Files holds the archive list and Sync all. Device holds the sensor
   settings, Wi-Fi access, paired phones and Auto-sync. Every thing page reads one
-  `ThingStatus` (connection, reconnecting, sync running, held in background). A page held by a
+  `ThingStatus` (connection, reconnecting, sync running, held in background, reading the file list). A page held by a
   background worker or Collect all says so and waits, it never offers Reconnect.
 
 Today, History, Files, Device and Debug are keyed by the device's **Bluetooth address**, on both pipes, and
@@ -451,6 +451,9 @@ The Station page of one sensor, shared by both apps.
   their count. When all have a place, Detailed gives the count of those placed by an estimate, if any.
   The bar uses the byte total of the run, over Bluetooth and Wi-Fi on both phones, and moves without one
   only until the total is known. Stop shows for a run started here, not for one held in the background.
+  Android reads the file list after each connect, and the list holds the link. Until it ends or fails the card says
+  "Reading the file list…" with a moving bar, and Sync now and Finalize are off. A running sync shows its own state
+  instead. iOS reads no list for Today. A sync tapped there while Files reads its list starts at once and waits for it.
 - The board card shows the battery percent, at most 100 % because a Waveshare gauge can report more, and
   its state from the template classes (Waveshare `bstate`, CoreS3 `chg`) in words. History and the Files
   chart keep the stored percent. Millivolts are Developer only there. A battery voltage the template calls

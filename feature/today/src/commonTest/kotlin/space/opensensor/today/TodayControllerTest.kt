@@ -124,6 +124,20 @@ class TodayControllerTest {
     }
 
     @Test
+    fun syncAndFlushWaitForTheFileList() = runTest {
+        val source = FakeSource()
+        val c = controller(source)
+        source.snapshot.value = source.snapshot.value.copy(listing = true)
+        c.smartSync()
+        c.requestFlush()
+        assertNull(c.dialog.value)
+        assertEquals(emptyList(), source.calls)
+        source.snapshot.value = source.snapshot.value.copy(listing = false)
+        c.smartSync()
+        assertEquals(listOf("sync"), source.calls)
+    }
+
+    @Test
     fun flushWaitsWhileASyncRunsOrBackgroundWorkHoldsTheDevice() = runTest {
         val source = FakeSource()
         val c = controller(source)

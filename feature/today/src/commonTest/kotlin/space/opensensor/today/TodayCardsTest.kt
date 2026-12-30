@@ -124,6 +124,14 @@ class TodayCardsTest {
     }
 
     @Test
+    fun theFileListShowsUntilASyncRuns() {
+        val ended = SyncProgress(finishedAtEpochMs = 1, endReason = SyncEndReason.LINK_LOST)
+        assertEquals(SyncMood.LISTING, syncMood(SyncProgress(), TodayArchive(files = 3), listing = true))
+        assertEquals(SyncMood.LISTING, syncMood(ended, TodayArchive(), listing = true))
+        assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true), TodayArchive(), listing = true))
+    }
+
+    @Test
     fun anEarlyEndIsNeverCaughtUp() {
         val done = SyncProgress(finishedAtEpochMs = 1, endReason = SyncEndReason.COMPLETED)
         assertEquals(SyncMood.CAUGHT_UP, syncMood(done, TodayArchive()))

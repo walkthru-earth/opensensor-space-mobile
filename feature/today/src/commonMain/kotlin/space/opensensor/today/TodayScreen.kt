@@ -307,6 +307,7 @@ fun TodayContent(
                                     level = level,
                                     onSync = { onAction(TodayAction.SmartSync) },
                                     onStop = { onAction(TodayAction.StopSync) }.takeIf { snapshot.sync.running && !snapshot.heldInBackground },
+                                    listing = snapshot.listing,
                                 )
                                 TodayCard.CLOCK -> ClockCard(status = snapshot.status, live = reading)
                                 TodayCard.READINGS -> ReadingsCard(reading, receivedAt, level)
