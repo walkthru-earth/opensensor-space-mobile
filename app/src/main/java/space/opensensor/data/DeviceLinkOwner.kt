@@ -100,6 +100,7 @@ import space.opensensor.link.LinkState
 import space.opensensor.link.TimeoutPhase
 import space.opensensor.link.bluetoothDecides
 import space.opensensor.link.describe
+import space.opensensor.link.retryable
 import space.opensensor.templates.BoardDescriptors
 import space.opensensor.templates.DescriptorOutcome
 import java.util.Collections
@@ -520,6 +521,7 @@ class DeviceLinkOwner @Inject constructor(
                 return false
             }
             opened = openOrClose { openSession(ble, address, name, demo, claim = claim, preference = preference) }
+            if (!opened) keepIdentityCause()
         }
         if (!opened) return false
         if (listAfter) refreshManifest()
@@ -621,6 +623,15 @@ class DeviceLinkOwner @Inject constructor(
 
     /** The pages say that the policy refused the peer for [reason]. */
     private fun failIdentity(reason: DeviceContinuityPolicy.Reason) = fail(reason.name, DeviceMessage.IdentityRejected(reason))
+
+    /**
+     * Bluetooth was asked about a new hardware id and gave no answer, as for a board out of reach. The page then
+     * says why Bluetooth is needed. An answer, an old firmware or a lost pairing has its own words, which stay.
+     */
+    private fun keepIdentityCause() {
+        val cause = lastOpenFailure ?: return
+        if (cause.retryable || cause == DisconnectCause.Auth(AuthKind.BOND_FAILED)) failIdentity(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+    }
 
     private fun reportOpenFailure(e: LinkClosedException) {
         lastOpenFailure = e.disconnectCause
@@ -1130,6 +1141,7 @@ class DeviceLinkOwner @Inject constructor(
                 throw e
             }
             opened = openOrClose { openSession(ble, address, name = null, demo = false, watch = false) }
+            if (!opened) keepIdentityCause()
         }
         val session = _session.value
         if (!opened || session == null) {

@@ -455,6 +455,7 @@ class AutoSyncRunnerTest {
         }
 
         override fun isBonded(address: String) = address in bonded
+        override suspend fun refusedOverBluetooth(address: String) = false
 
         override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult {
             val label = if (link is BackgroundSyncLink.Lan) "LAN" else "Bluetooth"

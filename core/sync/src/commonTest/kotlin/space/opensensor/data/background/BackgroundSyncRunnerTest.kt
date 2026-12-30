@@ -236,6 +236,7 @@ class BackgroundSyncRunnerTest {
             override fun interactiveSessionAddress(): String? = null
             override suspend fun browseLan(things: Set<String>, timeoutMs: Long) = emptyMap<String, Target>()
             override fun isBonded(address: String) = true
+            override suspend fun refusedOverBluetooth(address: String) = false
             override suspend fun sync(device: Dev, link: BackgroundSyncLink<Target>): BackgroundSyncResult {
                 active++
                 peak = maxOf(peak, active)

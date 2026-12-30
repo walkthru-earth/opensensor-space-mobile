@@ -76,7 +76,7 @@ interface BackgroundSyncGateway<D : BackgroundSyncDevice, T : BackgroundLanTarge
      * Whether bonded Bluetooth refused the identity of [address] and no connection was accepted since. It would
      * refuse again, so a run leaves the Bluetooth link out, except one the owner started for every logger.
      */
-    suspend fun refusedOverBluetooth(address: String): Boolean = false
+    suspend fun refusedOverBluetooth(address: String): Boolean
 
     /** Connect over [link], LIST, pull the missing files, disconnect. Never throws for a device that is simply absent. */
     suspend fun sync(device: D, link: BackgroundSyncLink<T>): BackgroundSyncResult
