@@ -24,6 +24,7 @@ import space.opensensor.data.DeviceEvent
 import space.opensensor.data.DeviceFacade
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.DeviceOwnership
+import space.opensensor.data.ManifestState
 import space.opensensor.data.ReconnectState
 import space.opensensor.data.SyncProgress
 import space.opensensor.data.TimedLive
@@ -133,7 +134,7 @@ internal suspend fun forgetWhenFree(
 internal const val FORGET_ATTEMPTS = 5
 
 /** [DeviceFacade] as the shared Today port. Every verb is a call the old screen made. */
-private class RepositoryTodaySource(
+internal class RepositoryTodaySource(
     scope: CoroutineScope,
     private val repository: DeviceFacade,
     private val address: String,
@@ -145,7 +146,7 @@ private class RepositoryTodaySource(
     override val snapshot: StateFlow<TodaySnapshot> = combine(
         repository.session, repository.connectionState, repository.info, repository.status, repository.live,
         repository.sync, repository.reconnecting, repository.activeTransport, todaySoFar, repository.archiveTimeSummary,
-        enrolled, repository.config, repository.ownership,
+        enrolled, repository.config, repository.ownership, repository.manifest,
     ) { values ->
         val session = values[0] as DeviceSession?
         val connection = values[1] as ConnectionState
@@ -171,6 +172,8 @@ private class RepositoryTodaySource(
             needsPairingRepair = BleConnectionFailure.needsPairingRepair(connection),
             todaySoFar = values[8] as TodaySoFar?,
             heldInBackground = values[12] == DeviceOwnership.BACKGROUND,
+            // A closed link can leave its last LIST unanswered.
+            listing = connection.isReady && (values[13] as ManifestState).isLoading,
         )
     }.stateIn(scope, SharingStarted.Eagerly, TodaySnapshot(address = address))
 

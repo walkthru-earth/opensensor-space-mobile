@@ -306,6 +306,7 @@ class DevicesBridge internal constructor(
     init {
         // Wi-Fi services carry only a hash of their Thing, matched against every Thing known here.
         state.knownThings = { (records.value + credentials.value).map { it.thing } }
+        state.knownThingOf = ::thingFor
     }
     private val collecting = MutableStateFlow(false)
     private var queue: CollectAllQueue? = null

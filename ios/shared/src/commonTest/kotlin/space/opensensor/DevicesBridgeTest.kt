@@ -489,6 +489,22 @@ class DevicesBridgeTest {
         assertNull(bridge.activeNow().single().failure)
     }
 
+    /** Bluetooth decides over Wi-Fi, also after the next connection to any sensor cleared its refusal. */
+    @Test fun aBluetoothRefusalEndsTheOlderWifiCause() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        assertTrue(bridge.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff").accepted)
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("os-kitchen"), listOf("st-a"))
+        state.lanIdentityRefused("os-kitchen")
+        state.connectionStarted(a)
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), state.identityRefusal(a, "st-a"))
+
+        state.connectionStarted(b)
+        assertNull(state.identityRefusal(a, "st-a"))
+    }
+
     @Test fun onlyPeripheralIdsOpenOverBluetooth() {
         assertTrue(IosKnown.isPeripheral(a))
         assertFalse(IosKnown.isPeripheral("wifi:aq-b"))

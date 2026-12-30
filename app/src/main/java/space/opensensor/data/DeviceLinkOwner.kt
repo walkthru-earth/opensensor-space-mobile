@@ -824,7 +824,14 @@ class DeviceLinkOwner @Inject constructor(
             // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
-            val displayName = if (authenticatedBle) name ?: transport.displayName.takeIf { previous?.name == null } else null
+            // With a new hardware id the saved name and the tapped one can both be from before it. The name Android holds
+            // replaces the saved one only when no scan heard the board since the last connection. Else the saved one can be
+            // the new name, so it stays, and the next scan that hears a name repairs it if it is not.
+            val displayName = when {
+                !authenticatedBle -> null
+                continuity.hardwareRepinned -> transport.displayName.takeIf { !scanMayHaveNamed(address) }
+                else -> name ?: transport.displayName.takeIf { previous?.name == null }
+            }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
@@ -882,6 +889,13 @@ class DeviceLinkOwner @Inject constructor(
         if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, demo, claim, preference)
         return true
     }
+
+    /**
+     * Whether the saved name can come from a scan since the last connection. [KnownDeviceDao.recordConnection] writes one
+     * instant to both times and a scan moves only the last seen one, so they differ once a scan heard the board.
+     */
+    private suspend fun scanMayHaveNamed(address: String): Boolean =
+        knownDeviceDao.get(address)?.let { it.name != null && it.lastSeenEpochMs != it.lastConnectedEpochMs } == true
 
     /** A background run leaves Bluetooth out while it refuses this board, see `BackgroundSyncGateway.refusedOverBluetooth`. */
     private suspend fun rememberBluetoothRefusal(address: String, refused: Boolean) {
