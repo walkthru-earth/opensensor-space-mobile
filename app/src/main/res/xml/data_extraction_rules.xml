@@ -8,6 +8,10 @@
   (AppSettings, UI choices only) and `files/datastore/discover.preferences_pb` (DiscoverStore, last
   map camera, property, window and first-run flag, never a location fix).
 
+  `files/not-backed-up/dismissed_setups.preferences_pb` (DismissedSetupStore) is left out of both sections. It
+  holds the ids of sensors whose Add sensor wizard was closed, which can belong to other people nearby. No
+  exclude names it, since a path outside every include already stays. BackupRulesTest checks it.
+
   SharedPreferences are left out on purpose. `sync_triggers` and `advert_scan` hold only runtime
   throttle state (last Wi-Fi trigger time, last advert key per device) that means nothing on
   another phone.

@@ -20,6 +20,10 @@ Re-check the linked store pages before each submission. They change yearly.
   UserDefaults, which hold sensor peripheral ids and sync times.
 - A sensor nickname from the Add sensor wizard stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
   is not sent to the sensor, and leaves the phone only inside the settings backup above.
+- The ids of sensors whose Add sensor wizard was closed can be of sensors of other people nearby. They stay in a file of
+  their own (`DismissedSetupStore`) that is not in the backup of either phone. Android leaves it out of
+  the cloud backup and of the transfer to a new phone (`data_extraction_rules.xml`, `BackupRulesTest`). iOS marks its folder as excluded from backup. The app
+  sends the ids nowhere and logs none.
 - **Help and feedback** in Settings opens the person's own email app with a draft to
   `hi@walkthru.earth` holding the app version, system version and phone model. The person sees it and
   sends it from that app, or not. The app transmits nothing. Checked again on 2026-12-26 with the row

@@ -649,18 +649,23 @@ it.
 - Advert flags count only when heard after that sensor's last page 1 read, as above. A sighting with
   no heard time counts only before the first session end.
 - `DevicesController` turns the needs into a `needsSetup` row flag and a `setupCount`. Only when
-  exactly one sensor needs setup and it was not opened this session does `setupOpens` emit it, a
+  exactly one sensor that was not dismissed needs setup and it was not opened this session does `setupOpens` emit it, a
   one-shot event My devices collects while it is on screen. `claimAutoOpen` caps these automatic
-  opens at one per foreground session across all sensors. With two or more, My devices shows one
-  count chip that opens Find, and never opens the wizard by itself.
+  opens at one per foreground session across all sensors. With two or more sensors that need setup, dismissed ones
+  included, My devices shows one count chip that opens Find.
+- `DismissedSetups` keeps the sensors whose automatic wizard was closed (`offerClosed`). `SetupController` reports it only for a run
+  that opened as an offer and closed without pairing the offered sensor, so a wizard opened by a tap does not count. Pairing a sensor
+  in the wizard takes it off the list (`added`), and forgetting a sensor does not. The list lives in a file of its own
+  (`DismissedSetupStore`, the newest 64) that is in no backup, and it is never sent to a sensor and never logged. Until the phone read it after a start every sensor
+  counts as dismissed, so no wizard opens too early. A choice counts at once, before it is saved.
 - `TabNavigator.finishSetup` acts only while the My devices root is on top. An automatic open always
   lands on Find with the sensor offered (`SetupKey.offer`), added or not, so nothing connects until
   the user taps it. A tap on "Finish setup" resumes an added sensor at its first step not done. Any wizard run for a
   sensor spends its open (`opened`).
 - Leaving the foreground calls `endSession`, which forgets the page 1 reads, the opens and the cap,
   and skips any advert heard before it. A scan result kept from the last session cannot open the
-  wizard, and firmware without bit 6 asks again only after a fresh page 1 read. Everything stays in
-  memory.
+  wizard, and firmware without bit 6 asks again only after a fresh page 1 read. All of this stays in
+  memory. Only the dismissed sensors outlive the session.
 - The watch sends nothing. Pairing stays the user's tap on Find, and every save stays an explicit
   SET_CONFIG from the wizard or Device settings.
 

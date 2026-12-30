@@ -1,6 +1,9 @@
 package space.opensensor
 
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -19,6 +22,8 @@ import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
+import space.opensensor.data.sync.DismissedSetups
+import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
 import space.opensensor.devices.DeviceListMerge
@@ -29,6 +34,7 @@ import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.SetupRequest
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
+import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.strings.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -127,6 +133,43 @@ class DevicesBridgeTest {
         controller.state.first { s -> s.list.nearby.any { it.needsSetup } }
         runCurrent()
         assertEquals(2, opens.size, "the next session opens once it hears the sensor again")
+    }
+
+    @Test fun aDismissedSensorStaysClosedAfterARestartUntilItIsAdded() = runTest {
+        val store = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = transform(data.value).also { data.value = it }
+        }
+
+        /** The app from its start. Returns the sensors whose wizard opened by itself and the setup watch. */
+        suspend fun start(vararg near: String): Pair<List<String>, ThingSetupWatch> {
+            val saved = DismissedSetupStore(store)
+            val state = CompanionState().apply {
+                clock = { 5 }
+                near.forEach { deviceFound(it, "OS", -50, advertFlags = Advertisement.FLAG_SETUP) }
+            }
+            val bridge = DevicesBridge(
+                state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
+                dismissedSetups = DismissedSetups(saved.ids, backgroundScope, saved::set),
+            )
+            val controller = bridge.controller(backgroundScope)
+            val opens = mutableListOf<String>()
+            backgroundScope.launch { controller.setupOpens.collect { opens += it.id } }
+            controller.state.first { s -> s.list.nearby.count { it.needsSetup } == near.size }
+            runCurrent()
+            return opens to bridge.setup
+        }
+
+        val (first, watch) = start(b)
+        assertEquals(listOf(b), first)
+        watch.offerClosed(b)
+        runCurrent()
+        assertEquals(emptyList(), start(b).first, "a restart leaves it closed")
+        val (withAnother, later) = start(b, a)
+        assertEquals(listOf(a), withAnother, "another new sensor still opens")
+        later.added(b)
+        runCurrent()
+        assertEquals(listOf(b), start(b).first, "an added sensor left the list")
     }
 
     @Test fun mergeListsRecordsAndCredentialsOncePerPeripheral() {

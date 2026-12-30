@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -17,6 +18,8 @@ import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.local.database.ThingEpoch
 import space.opensensor.data.local.database.ThingEpochDao
 import space.opensensor.data.protocol.Advertisement
+import space.opensensor.data.sync.DismissedSetups
+import space.opensensor.settings.iosDismissedSetupStore
 
 /**
  * The known records in the Room `known_device` table Android uses (#303). Names, things and ids
@@ -200,6 +203,8 @@ fun devicesBridge(
     latestDay = { LatestDays.observe(IosArchive.tiers, it, MetricCatalog.shared.observe(it, IosArchive.index)) },
     forgetPlaces = IosArchive::forgetPlaces,
     forgetSettings = settingsRepository::forgetSensor,
+    // Built once per process, so its scope and its file live as long as the app.
+    dismissedSetups = iosDismissedSetupStore().let { DismissedSetups(it.ids, MainScope(), it::set) },
 )
 
 /**

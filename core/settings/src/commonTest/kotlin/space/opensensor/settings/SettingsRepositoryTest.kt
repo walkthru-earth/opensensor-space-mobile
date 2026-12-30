@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** An in-memory DataStore, so the repository logic runs the same on the JVM and the iOS simulator. */
-private class MemoryStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
+internal class MemoryStore(initial: Preferences = emptyPreferences()) : DataStore<Preferences> {
     val state = MutableStateFlow(initial)
     override val data: Flow<Preferences> = state
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {

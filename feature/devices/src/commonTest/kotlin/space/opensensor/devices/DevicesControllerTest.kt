@@ -1,6 +1,7 @@
 package space.opensensor.devices
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -9,6 +10,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.data.protocol.DeviceConfig
+import space.opensensor.data.sync.DismissedSetups
 import space.opensensor.data.sync.ThingSetupWatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -135,6 +137,53 @@ class DevicesControllerTest {
         watch.endSession(5)
         assertEquals(2, opens.size, "an advert from before the session end does not open it")
         assertEquals(0, controller.state.value.setupCount)
+    }
+
+    private fun asking(id: String, seenMs: Long) = NearbySensor(id, "OS-$id", -50, advertFlags = setupFlag, seenMs = seenMs)
+
+    private fun offer(id: String) = SetupRequest(id, "OS-$id", known = false, auto = true)
+
+    @Test
+    fun aDismissedSensorNeverOpensTheWizardAgainAndKeepsItsTag() = runTest(UnconfinedTestDispatcher()) {
+        val radio = FakeRadio()
+        val watch = ThingSetupWatch(DismissedSetups(MutableStateFlow(emptySet()), backgroundScope) { _, _ -> })
+        val controller = DevicesController(backgroundScope, FakeStore(emptyList()), radio, MutableStateFlow(emptyMap()), FakeCollect(), watch)
+        val opens = opens(controller)
+        radio.nearby.value = listOf(asking("X", 5))
+        assertEquals(listOf(offer("X")), opens)
+        watch.offerClosed("X")
+
+        watch.endSession(5)
+        radio.nearby.value = listOf(asking("X", 6))
+        assertEquals(1, opens.size, "the next session leaves it closed")
+        assertTrue(controller.state.value.list.nearby.single().needsSetup, "the row keeps its tag")
+
+        // Another new sensor opens the wizard with the dismissed one near.
+        radio.nearby.value = listOf(asking("X", 7), asking("Y", 7))
+        assertEquals(listOf(offer("X"), offer("Y")), opens)
+        assertEquals(2, controller.state.value.setupCount, "both still ask for setup")
+    }
+
+    @Test
+    fun theWizardWaitsForTheStoredListAfterAStart() = runTest(UnconfinedTestDispatcher()) {
+        val radio = FakeRadio()
+        val stored = MutableSharedFlow<Set<String>>(replay = 1)
+        val watch = ThingSetupWatch(DismissedSetups(stored, backgroundScope) { _, _ -> })
+        val controller = DevicesController(backgroundScope, FakeStore(emptyList()), radio, MutableStateFlow(emptyMap()), FakeCollect(), watch)
+        val opens = opens(controller)
+        radio.nearby.value = listOf(asking("X", 5))
+        assertTrue(opens.isEmpty(), "nothing opens before the phone knows what was dismissed")
+        assertTrue(controller.state.value.list.nearby.single().needsSetup)
+        stored.emit(setOf("x"))
+        assertTrue(opens.isEmpty())
+
+        // The same start with another sensor near opens once the list is read.
+        val fresh = MutableSharedFlow<Set<String>>(replay = 1)
+        val other = DevicesController(backgroundScope, FakeStore(emptyList()), radio, MutableStateFlow(emptyMap()), FakeCollect(), ThingSetupWatch(DismissedSetups(fresh, backgroundScope) { _, _ -> }))
+        val otherOpens = opens(other)
+        assertTrue(otherOpens.isEmpty())
+        fresh.emit(setOf("y"))
+        assertEquals(listOf(offer("X")), otherOpens)
     }
 
     @Test

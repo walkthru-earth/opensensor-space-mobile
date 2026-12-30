@@ -56,7 +56,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // Leaving the foreground ends the setup session, so a sensor that asks for setup opens the wizard
-    // once more when the scan hears it again (#272). A rotation is not a new session.
+    // once more when the scan hears it again (#272), unless its owner closed that wizard before. A
+    // rotation is not a new session.
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) setupWatch.endSession(System.currentTimeMillis())

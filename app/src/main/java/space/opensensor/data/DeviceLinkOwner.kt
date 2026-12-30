@@ -420,7 +420,8 @@ class DeviceLinkOwner @Inject constructor(
      * reason fall back to BLE and say so. [preference] = [TransportPreference.BLE_ONLY] skips LAN
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
-     * holds the device or a forget runs and the connect was refused. [name] is saved. A tap in My devices or the wizard
+     * holds the device or a forget runs and the connect was refused. Over
+     * Bluetooth [name] is saved, unless the hardware id is new, as it can then be the old name. A tap in My devices or the wizard
      * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
      * reconnect passes null. An accepted connect clears the last failure.
      */
@@ -825,16 +826,20 @@ class DeviceLinkOwner @Inject constructor(
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
             // With a new hardware id the saved name and the tapped one can both be from before it. The name Android holds
-            // replaces the saved one only when no scan heard the board since the last connection. Else the saved one can be
-            // the new name, so it stays, and the next scan that hears a name repairs it if it is not.
+            // then replaces the saved one, unless a scan may have saved the new name already, which
+            // [KnownDeviceDao.recordRepinnedConnection] decides in the write. The next scan that hears a name repairs an old one.
             val displayName = when {
                 !authenticatedBle -> null
-                continuity.hardwareRepinned -> transport.displayName.takeIf { !scanMayHaveNamed(address) }
+                continuity.hardwareRepinned -> transport.displayName
                 else -> name ?: transport.displayName.takeIf { previous?.name == null }
             }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
-                knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                if (continuity.hardwareRepinned) {
+                    knownDeviceDao.recordRepinnedConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                } else {
+                    knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                }
             }
             // The reflash that salts `dev` (#172), logged once the new id is saved above. The LAN token
             // is kept: it is stored by address, the board keeps it in NVS over the reflash, and HELLO
@@ -889,13 +894,6 @@ class DeviceLinkOwner @Inject constructor(
         if (watch && claim != null && connectionIntent.owns(claim)) watchLink(session, address, demo, claim, preference)
         return true
     }
-
-    /**
-     * Whether the saved name can come from a scan since the last connection. [KnownDeviceDao.recordConnection] writes one
-     * instant to both times and a scan moves only the last seen one, so they differ once a scan heard the board.
-     */
-    private suspend fun scanMayHaveNamed(address: String): Boolean =
-        knownDeviceDao.get(address)?.let { it.name != null && it.lastSeenEpochMs != it.lastConnectedEpochMs } == true
 
     /** A background run leaves Bluetooth out while it refuses this board, see `BackgroundSyncGateway.refusedOverBluetooth`. */
     private suspend fun rememberBluetoothRefusal(address: String, refused: Boolean) {
