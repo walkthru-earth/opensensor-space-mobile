@@ -18,6 +18,7 @@ flowchart LR
   N[nightly or by hand] --> D["ios-device-release.yml: macOS device Release build, on a v* tag an unsigned archive"]
   N --> S["ios-swift-tests.yml: Swift tests on a simulator"]
   GH --> Q["codeql.yml: actions, C, JS and Python scans on Linux · Swift scan on macOS 26 weekly and by hand only"]
+  GP[GitHub PR only] --> DR["dependency-review.yml: new dependencies with a known vulnerability"]
   GH --> R["release.yml: build job (read-only, R8 + signing) → publish job (contents: write) · main → rolling 'latest' · v* tag → permanent release"]
 ```
 
@@ -534,6 +535,13 @@ toolchain, Android build, Compose, AndroidX, other), GitHub Actions, pre-commit 
 pre-commit version CI installs (pip, `tools/ci/requirements.txt`), after a seven day cooldown. Each
 update must pass `verify.yml`. Real BLE, LAN and background behavior after an update still needs a
 phone run before a release.
+
+`dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of high severity
+or above. It runs on pull requests only, can only read the repository and writes no comment. It reads the
+dependency graph of GitHub, which is on in the repository settings. It covers `tools/ci/requirements.txt` and
+`kotlin-js-store/wasm/yarn.lock`. It finds nothing for the GitHub Actions, because GitHub does not match its
+advisories to actions pinned by commit SHA, and the pins stay. It finds nothing for the Gradle packages of the
+apps, because automatic dependency submission is off and the graph does not hold them.
 
 Three pins live outside the files Dependabot reads, and `:tools:pins` checks them in `verify`.
 
