@@ -72,9 +72,11 @@ to upper and lower case. It never decides trust.
 - **A scan** that hears a name saves it on Android, so it also repairs a wrong one. A name it saves while the
   connection is written stays (`recordRepinnedConnection`). iOS saves the name on the next connection.
 - **On a later connection** a name from an older `dev` is left out while the saved one is right. On iOS
-  CoreBluetooth or an earlier scan can hold it, on Android the tapped row can show it.
+  CoreBluetooth or an earlier scan can hold it, on Android the tapped row can show it. A setup taken up again
+  offers no name to the connection, so a name that a scan saved since stays.
 - **Pages** show the saved name, and the one of the link or the scan only while none is saved. A list of
-  nearby sensors shows the name just heard, else the saved one, else the one the phone holds.
+  nearby sensors shows the name just heard, else the saved one, else the one the phone holds. The Name and Done
+  pages of the Add sensor wizard follow the saved name while they show.
 - The nickname of the owner lives in the settings, and nothing here reads or writes it.
 
 ## Files from another thing on the same SD card

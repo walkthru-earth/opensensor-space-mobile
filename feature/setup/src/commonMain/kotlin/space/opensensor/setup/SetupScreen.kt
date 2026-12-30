@@ -336,7 +336,7 @@ private fun NameCard(s: SetupUiState, controller: SetupController) {
             value = s.nickname,
             onValueChange = controller::setNickname,
             label = { Text(stringResource(Res.string.setup_name_label)) },
-            placeholder = s.selected?.name?.let { name -> { Text(name) } },
+            placeholder = s.sensorName?.let { name -> { Text(name) } },
             singleLine = true,
             isError = !s.nicknameValid,
             supportingText = if (s.nicknameValid) {

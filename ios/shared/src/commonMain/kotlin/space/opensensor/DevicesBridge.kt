@@ -454,7 +454,12 @@ class DevicesBridge internal constructor(
             savedName(id) ?: state.devices.firstOrNull { it.id == id }?.shownName(saved = null)
         }
 
-    private fun savedName(id: String): String? = records.value.firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
+    private fun savedName(id: String): String? = records.value.savedName(id)
+
+    private fun List<KnownRecord>.savedName(id: String): String? = firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
+
+    /** The name saved for the sensor at [id], again each time it changes. Null while none is saved. */
+    internal fun savedNames(id: String): Flow<String?> = records.map { it.savedName(id) }.distinctUntilChanged()
 
     internal fun nowMs(): Long = now()
 

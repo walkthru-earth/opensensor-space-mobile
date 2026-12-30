@@ -25,6 +25,7 @@ import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.data.ble.BleScanner
 import space.opensensor.data.ble.BluetoothStatus
 import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.settings.SettingsRepository
@@ -121,6 +122,8 @@ class SetupViewModel @AssistedInject constructor(
             )
         }
 
+        override fun savedName(id: String): Flow<String?> = knownDeviceDao.observeAll().savedName(id)
+
         override suspend fun nickname(id: String): String? = settings.nicknames.first()[id.lowercase()]
 
         override suspend fun saveNickname(id: String, nickname: String?) = settings.setNickname(id, nickname)
@@ -128,12 +131,10 @@ class SetupViewModel @AssistedInject constructor(
 
     private fun bluetoothReady() = hasBluetoothPermissions(context) && BluetoothStatus.isEnabled(context)
 
-    /** A resumed run shows the advertised name the link owner already knows. */
     val controller = SetupController(
         viewModelScope,
         port,
         resumeId = resume,
-        resumeName = resume?.let { manager.controller(it).displayName.value },
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
         opened = setupWatch::opened,
@@ -149,6 +150,10 @@ class SetupViewModel @AssistedInject constructor(
         const val TAG = "SetupViewModel"
     }
 }
+
+/** The name saved for the sensor at [address], again each time it changes. */
+internal fun Flow<List<KnownDevice>>.savedName(address: String): Flow<String?> =
+    map { list -> list.firstOrNull { it.address.equals(address, ignoreCase = true) }?.name }.distinctUntilChanged()
 
 /**
  * Drops the leading [stale] failure the shared state still holds after a retry, while that retry's

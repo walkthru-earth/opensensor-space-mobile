@@ -24,15 +24,15 @@ of a commit is the proof for that commit.
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
 | Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
 | Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `8eee49e3`, demo sensor only, see notes 7, 12, 13 and 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-30 `ed546f61`, two boards, see notes 7, 12, 13 and 16 to 19 | 2026-12-30 `9315453b`, two boards, see notes 14, 15 and 20 |
 | Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
 | Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-27 `7ef9c1ff`, see notes 11, 13 and 17 | 2026-12-26 `6a1bdea3`, see note 14 |
-| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | not run | not run |
+| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-30 `ed546f61`, opened and closed only, see note 19 | 2026-12-30 `9315453b`, a closed page after a restart only, see note 20 |
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-27 `8eee49e3`, see notes 16 to 18 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-30 `ed546f61`, see notes 16 to 19 | 2026-12-30 `9315453b`, see notes 14, 15 and 20 |
 
 ### What the phone cells cover
 
@@ -56,16 +56,16 @@ of a commit is the proof for that commit.
    the peacock hero, Today so far and the air cards. Battery state, the generic hero and Forget
    were not checked. The run came before Today became the Station page hub (#117).
 7. OnePlus History. The last run, on 2026-09-30 at `dba3e693`, checked Day and Week of a Waveshare
-   across a station reset. It came before History read template datastreams, so the current
-   History has no phone run with a real board. Note 12 has one with the demo sensor.
+   across a station reset. It came before History read template datastreams. Note 12 has a run of
+   the current History with the demo sensor, and notes 19 and 20 have runs with real boards.
 8. iPhone LAN and live readings, 2026-10-09. The owner saw Wi-Fi LAN and live data, and reported
    that Wi-Fi Smart Sync works after the `TIME_SET` fix. The report names no build commit, so the
    cells give `d763fdb6`, the commit that recorded it. No file count or rate was recorded.
 9. OnePlus permissions, 2026-10-08. With Bluetooth and notification permissions revoked, launch
    opened on the sensor list with no permission dialog. Scan, Sync now and the deny paths were
    not checked.
-10. Install rows. The OnePlus installed over its stored data on 2026-10-27 and again on 2026-12-27 (notes 16 and 18). The iPhone installed
-    and launched `bed79491` on 2026-10-10, and note 14 has its newest run. The iPad installed and launched `5604fb3e` on
+10. Install rows. The OnePlus installed over its stored data on 2026-10-27, on 2026-12-27 (notes 16 and 18) and on 2026-12-30 (note 19). The iPhone installed
+    and launched `bed79491` on 2026-10-10, and note 20 has its newest run. The iPad installed and launched `5604fb3e` on
     2026-10-11. The simulator row is the unsigned Debug build that drew Arabic Discover labels.
 11. OnePlus Discover map, 2026-12-26, debug builds. Screen recordings of `e90974b5` show no black frame in 40
     cold starts, 20 tab switches and 20 returns from the background, half light and half dark, and in 10
@@ -180,6 +180,23 @@ of a commit is the proof for that commit.
     Not checked are TalkBack itself, charts with many bars, since the stored files of the demo sensor give one bar per
     chart, Wi-Fi names and codes in Device settings, which need a connection, and "Updated ... ago" on Discover, since
     the public data was from 8 October. No real sensor was connected and nothing was synced.
+19. OnePlus run with two real boards, 2026-12-30, local release build of `ed546f61`, installed over the old version. The
+    data was kept, with no crash.
+    **Add sensor.** The page opened by itself for a sensor that was never added. It was closed with Back and stayed
+    closed after two restarts.
+    **Sync.** Both boards synced without a pairing request, 724 and 722 files. Four hours of History equal the public
+    files.
+    **New hardware id.** That morning, with a build of `dbe1d6ec` and Wi-Fi off, the ePaper connected over bonded
+    Bluetooth after its hardware id had changed. That build did not have
+    [#521](https://github.com/walkthru-earth/opensensor-space-mobile/pull/521) yet.
+    Not checked are the build of `9315453b` on this phone, and the way from Wi-Fi to Bluetooth of #521 with a board
+    whose hardware id just changed.
+20. iPhone 16 Pro with two real boards, 2026-12-30, iOS 27.3, Debug build of `9315453b` (the same tree as `694753f3`),
+    installed over the old build. The phone held 1,414 files before and after, the integrity check passed, and there is no crash
+    report. The closed Add sensor page stayed closed after a restart. The ePaper connected in under 3 seconds with the
+    right name. Collect from both boards brought 54 new files, and showed "Reading the file list" until the count was
+    known. Four hours of History equal the public files.
+    Not checked are a new pairing with a PIN, background sync, the share window and Arabic.
 
 ## Web app
 

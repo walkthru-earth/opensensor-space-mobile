@@ -297,7 +297,14 @@ class CompanionState {
     internal var syncProgress by mutableStateOf<SyncProgress?>(null)
         private set
 
-    /** How the last Bluetooth sync of this connection ended, for the Smart Sync card of Today. */
+    /**
+     * The sensor of the last Bluetooth sync, so its count and its end never show for another one. Null for a sync that
+     * started without a link, until that sync dials its sensor.
+     */
+    internal var syncOwnerId by mutableStateOf<String?>(null)
+        private set
+
+    /** How the last Bluetooth sync of [syncOwnerId] ended. It stays after the link closed, until a new sync or another sensor. */
     internal var lastSyncResult by mutableStateOf<SyncResult?>(null)
         private set
 
@@ -311,8 +318,19 @@ class CompanionState {
     fun bluetoothSyncStarted() {
         syncStartedAtEpochMs = clock()
         syncFinishedAtEpochMs = null
+        syncOwnerId = selectedId ?: reconnectingId
         syncBusy = true
         syncProgress = null
+        lastSyncResult = null
+    }
+
+    /** No Bluetooth sync is the last one any more. */
+    private fun forgetSync() {
+        syncOwnerId = null
+        syncStartedAtEpochMs = null
+        syncFinishedAtEpochMs = null
+        syncProgress = null
+        lastSyncResult = null
     }
 
     fun bluetoothSyncProgressed(progress: SyncProgress) {
@@ -331,6 +349,7 @@ class CompanionState {
         val id = selectedId ?: reconnectingId
         close(UiText.None)
         syncFinishedAtEpochMs = clock()
+        lastSyncResult = result
         if (result.endReason == SyncEndReason.PAIRING_REPAIR) failedId = id
     }
 
@@ -341,11 +360,9 @@ class CompanionState {
     fun bluetoothReconnecting(notice: CompanionNotice) {
         val id = selectedId
         val running = syncBusy
-        val progress = syncProgress
         close(notice.text)
         reconnectingId = id
         syncBusy = running
-        syncProgress = progress
     }
 
     internal var lanReadings by mutableStateOf<Map<String, NowReading>>(emptyMap())
@@ -525,6 +542,12 @@ class CompanionState {
         outdatedId = null
         refusedId = null
         if (reconnectingId != id) reconnectingId = null
+        if (syncBusy) {
+            // A sync that waits for its link keeps its sensor.
+            if (syncOwnerId == null) syncOwnerId = id
+        } else if (!syncOwnerId.equals(id, ignoreCase = true)) {
+            forgetSync()
+        }
         selectedId = id
         connected = false
         scanning = false
@@ -609,6 +632,7 @@ class CompanionState {
         if (closedId.equals(id, ignoreCase = true)) closedId = null
         if (refusedId.equals(id, ignoreCase = true)) refusedId = null
         if (reconnectingId.equals(id, ignoreCase = true)) reconnectingId = null
+        if (syncOwnerId.equals(id, ignoreCase = true)) forgetSync()
     }
 
     private fun close(explanation: UiText) {
@@ -623,8 +647,6 @@ class CompanionState {
         reconnectingId = null
         syncAvailable = false
         syncBusy = false
-        syncProgress = null
-        lastSyncResult = null
         message = explanation
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -189,6 +190,23 @@ class SetupScreenTest {
         assertTrue(c.state.value.askClose)
         assertEquals(SetupPage.Step(StepId.LOCATION), c.state.value.page)
         assertEquals(0, run.closes)
+    }
+
+    @Test
+    fun theNamePageShowsTheSavedNameAsItIsNow() = runComposeUiTest {
+        val port = FakePort()
+        val manifest = Plans.manifest(Plans.step("name"))
+        val run = show(port, LocationSource(LocationConfig(cell = Plans.CELL, resolution = 8, country = "")), manifest = manifest)
+        val c = run.controller!!
+        pair(port, c)
+        assertEquals(SetupPage.Step(StepId.NAME), c.state.value.page)
+        // The field shows its hint once it has the focus.
+        onNode(hasSetTextAction()).performClick()
+        waitForIdle()
+        onNodeWithText("OS-1", useUnmergedTree = true).assertExists()
+        port.savedNames.value = mapOf("AA" to "Office")
+        waitForIdle()
+        onNodeWithText("Office", useUnmergedTree = true).assertExists()
     }
 
     @Test

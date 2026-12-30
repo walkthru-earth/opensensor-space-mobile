@@ -108,7 +108,8 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   failed removal keeps the record so Forget can run again. It says the bond is removed in iOS Settings. Today so far
   reads the hourly tier. Sync and Finalize use a ready LAN session first, then Bluetooth. Both can be
   open at once, so Today and Files show the running sync, else the one that ended last, chosen by one
-  function (`runFor`). The
+  function (`runFor`). The end of a Bluetooth sync stays after its link closed, until a new Bluetooth sync, another
+  sensor on Bluetooth or Forget. The
   engine sets the device clock automatically from phone UTC.
 - **Device settings.** `IosDeviceConfigSource` borrows a short LAN or Bluetooth link per request.
   On the Developer Sync over Wi-Fi card, Get Wi-Fi token and Replace token reuse Save Wi-Fi

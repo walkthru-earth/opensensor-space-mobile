@@ -101,6 +101,15 @@ class DeviceFilesSyncTest {
         bluetoothSyncFinished(SyncResult(SyncEnd.FILES_NOT_SAVED, 53, 51, 2))
     }
 
+    @Test fun aBluetoothSyncThatLostItsLinkCoversTheWifiSyncBeforeIt() = shows(Shown(running = false, done = 12, total = 53)) {
+        clock = { 1_000 }
+        wifiSync(2, 2)
+        lanSyncFinished(wifi, true, SyncResult(SyncEnd.COMPLETE, 2, 2, 0))
+        clock = { 2_000 }
+        bluetoothSync(12, 53)
+        bluetoothSyncClosed(SyncResult(SyncEnd.LINK_LOST, 53, 12, 0))
+    }
+
     @Test fun aWifiSyncThatWaitsForItsLinkKeepsItsCount() = shows(Shown(running = true, done = 2, total = 7)) {
         wifiSync(2, 7)
         lanSessionNoticed(wifi, false, true, CompanionNotice.LAN_PAUSED, 2, 7, 0, 0.0)

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -36,8 +37,13 @@ internal class FakePort : SetupPort {
 
     override fun startFind() { finding = true; calls += "startFind" }
     override fun stopFind() { finding = false; calls += "stopFind" }
-    override fun connect(id: String, name: String?) { calls += "connect $id" }
+
+    /** The names given to a connection, which the phone may save over the one it has. */
+    val offeredNames = mutableListOf<Pair<String, String?>>()
+    override fun connect(id: String, name: String?) { calls += "connect $id"; offeredNames += id to name }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
+    val savedNames = MutableStateFlow(emptyMap<String, String>())
+    override fun savedName(id: String): Flow<String?> = savedNames.map { it[id] }
     var naming: CompletableDeferred<Unit>? = null
     override suspend fun nickname(id: String): String? { naming?.await(); return nicknames[id] }
     var saving: CompletableDeferred<Unit>? = null
@@ -79,7 +85,7 @@ class SetupControllerTest {
     private val location = StepId.LOCATION
 
     private fun TestScope.controller(port: FakePort, resume: String? = null) =
-        SetupController(backgroundScope, port, resumeId = resume, resumeName = "OS-1").also { testScheduler.runCurrent() }
+        SetupController(backgroundScope, port, resumeId = resume).also { testScheduler.runCurrent() }
 
     private fun TestScope.paired(port: FakePort): SetupController {
         val c = controller(port)
@@ -700,6 +706,44 @@ class SetupControllerTest {
         assertEquals(SetupPage.Step(name), c.at)
         c.back()
         assertTrue(c.state.value.askClose)
+    }
+
+    @Test
+    fun aSetupTakenUpAgainFollowsTheSavedName() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        port.savedNames.value = mapOf("AA" to "Kitchen")
+        val c = controller(port, resume = "AA")
+        assertEquals("Kitchen", c.state.value.displayName)
+        // A scan heard the new name while the wizard shows.
+        port.savedNames.value = mapOf("AA" to "Office")
+        assertEquals("Office", c.state.value.displayName)
+        c.setNickname("Balcony")
+        assertEquals("Balcony", c.state.value.displayName, "the owner's own name comes first")
+    }
+
+    @Test
+    fun onlyATappedRowOffersItsNameToTheConnection() = runTest(UnconfinedTestDispatcher()) {
+        val resumed = FakePort()
+        resumed.savedNames.value = mapOf("AA" to "Kitchen")
+        val c = controller(resumed, resume = "AA")
+        assertEquals("Kitchen", c.state.value.displayName)
+        assertEquals(listOf<Pair<String, String?>>("AA" to null), resumed.offeredNames, "a cached name could replace one a scan just saved")
+
+        val tapped = FakePort()
+        tapped.savedNames.value = mapOf("BB" to "Garage")
+        controller(tapped).choose(tapped.nearby.value[1])
+        assertEquals(listOf<Pair<String, String?>>("BB" to "OS-2"), tapped.offeredNames)
+    }
+
+    @Test
+    fun aSensorPairedOnFindFollowsItsSavedNameOnly() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = paired(port)
+        assertEquals("OS-1", c.state.value.displayName, "the tapped row names it until the phone saved one")
+        port.savedNames.value = mapOf("BB" to "Garage")
+        assertEquals("OS-1", c.state.value.displayName)
+        port.savedNames.value = mapOf("AA" to "Office")
+        assertEquals("Office", c.state.value.displayName)
     }
 
     @Test

@@ -54,10 +54,16 @@ interface SetupPort {
 
     fun stopFind()
 
-    /** Opens the link to [id]. Pairing shows in the OS dialog. */
+    /**
+     * Opens the link to [id]. Pairing shows in the OS dialog. [name] is the one of the tapped row, which the phone may
+     * save, and null when no row was tapped.
+     */
     fun connect(id: String, name: String?)
 
     fun link(id: String): Flow<SetupLink>
+
+    /** The name the phone keeps for the sensor [id], again each time it changes. Null while none is saved. */
+    fun savedName(id: String): Flow<String?>
 
     suspend fun nickname(id: String): String?
 
@@ -83,6 +89,8 @@ data class SetupUiState(
     val candidates: List<SetupCandidate> = emptyList(),
     val finding: Boolean = false,
     val selected: SetupCandidate? = null,
+    /** The name the phone keeps for [selected], as it is now. */
+    val savedName: String? = null,
     val pairing: Boolean = false,
     val paired: Boolean = false,
     val failure: SetupFailure? = null,
@@ -133,8 +141,11 @@ data class SetupUiState(
     /** Back shows on every step but the first, Done closes instead. */
     val canGoBack: Boolean get() = (page as? SetupPage.Step)?.let { order.indexOf(it.id) > 0 } == true
 
-    /** Display name on Done, `nickname ?: name`. */
-    val displayName: String? get() = nickname.trim().ifEmpty { null } ?: selected?.name
+    /** The sensor's own name, the saved one, or the one of the tapped row while none is saved. */
+    val sensorName: String? get() = savedName ?: selected?.name
+
+    /** Display name on Done, `nickname ?: sensorName`. */
+    val displayName: String? get() = nickname.trim().ifEmpty { null } ?: sensorName
 
     /** Whether [candidate] is the sensor pairing now. Ids match ignoring case, as a scan may spell one in lower case. */
     fun pairingWith(candidate: SetupCandidate): Boolean = pairing && selected?.id.equals(candidate.id, ignoreCase = true)
@@ -153,7 +164,8 @@ data class SetupUiState(
  * sent with every ack. Done is reached only once every required step holds its fact, and its Close
  * sets the hidden bits still clear.
  *
- * A resumed run ([resumeId]) reconnects silently and opens where the plan says. A [pick] is a new
+ * A resumed run ([resumeId]) reconnects silently and opens where the plan says. It shows the saved name and offers
+ * the connection none, as one read earlier could replace a name that a scan saved since. A [pick] is a new
  * sensor tapped outside Find, paired at once as if chosen there. Find lists it first while it pairs,
  * even before a scan hears it. With [offer] the pick is a sensor that asked for setup by itself
  * (#272). It is only listed first on Find, as pairing stays the owner's tap.
@@ -170,7 +182,6 @@ class SetupController(
     private val scope: CoroutineScope,
     private val port: SetupPort,
     resumeId: String? = null,
-    resumeName: String? = null,
     pick: SetupCandidate? = null,
     offer: Boolean = false,
     private val opened: (String) -> Unit = {},
@@ -181,6 +192,7 @@ class SetupController(
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
     private var linkJob: Job? = null
     private var nearbyJob: Job? = null
+    private var nameJob: Job? = null
     private val offered: SetupCandidate? = pick?.takeIf { offer }
 
     /** The [offered] sensor paired in this run. Set before the nickname is read, so a close during that read does not dismiss it. */
@@ -191,7 +203,7 @@ class SetupController(
 
     init {
         if (resumeId != null) {
-            val candidate = SetupCandidate(resumeId, resumeName, added = true)
+            val candidate = SetupCandidate(resumeId, name = null, added = true)
             _state.update { it.copy(page = SetupPage.Loading, selected = candidate, paired = true) }
             pair(candidate, silent = true)
             scope.launch { port.nickname(resumeId)?.let { nickname -> _state.update { it.copy(nickname = nickname) } } }
@@ -226,7 +238,9 @@ class SetupController(
     private fun pair(candidate: SetupCandidate, silent: Boolean) {
         opened(candidate.id)
         port.stopFind()
-        _state.update { it.copy(finding = false, selected = candidate, pairing = !silent, failure = null) }
+        _state.update { it.copy(finding = false, selected = candidate, savedName = null, pairing = !silent, failure = null) }
+        nameJob?.cancel()
+        nameJob = scope.launch { port.savedName(candidate.id).collect { name -> _state.update { it.copy(savedName = name) } } }
         linkJob?.cancel()
         port.connect(candidate.id, candidate.name)
         linkJob = scope.launch {
@@ -417,6 +431,7 @@ class SetupController(
         port.stopFind()
         linkJob?.cancel()
         nearbyJob?.cancel()
+        nameJob?.cancel()
         _state.update { it.copy(askClose = false, closed = true, finding = false) }
     }
 

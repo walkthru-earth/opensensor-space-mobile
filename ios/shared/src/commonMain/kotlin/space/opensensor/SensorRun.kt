@@ -15,8 +15,8 @@ internal fun CompanionState.runFor(address: String, thing: String?): RunProgress
     val service = open?.takeIf { it in lanRuns }
         ?: thing?.let { wanted -> lanRuns.entries.filter { it.value.thing == wanted }.maxByOrNull { it.value.startedAtEpochMs ?: Long.MIN_VALUE }?.key }
     val wifi = service?.let { wifiProgress(it, lanRuns.getValue(it)) }
-    // A run whose Bluetooth link dropped is dialling it again, so it still counts.
-    val bluetooth = bluetoothProgress().takeIf { selectedId.equals(address, ignoreCase = true) || reconnectingId.equals(address, ignoreCase = true) }
+    // It also counts while its link is closed, as when it dials the sensor again or ended with the link.
+    val bluetooth = bluetoothProgress().takeIf { syncOwnerId.equals(address, ignoreCase = true) && (syncBusy || lastSyncResult != null) }
     return when {
         wifi?.running == true -> wifi
         bluetooth?.running == true -> bluetooth
