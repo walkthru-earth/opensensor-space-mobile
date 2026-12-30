@@ -112,7 +112,7 @@ class CompanionState {
     internal var refusedId by mutableStateOf<String?>(null)
         private set
 
-    /** The things whose hardware id was new over Wi-Fi, until Wi-Fi or Bluetooth opens them. */
+    /** The things whose hardware id was new over Wi-Fi, until Wi-Fi opens them or Bluetooth accepts or refuses the board. */
     private var lanRefusedThings by mutableStateOf<Set<String>>(emptySet())
 
     /** The Wi-Fi service [name] answered with a new hardware id. Only Bluetooth may accept it, so a page says so when that fails. */
@@ -152,6 +152,9 @@ class CompanionState {
 
     /** The Things this phone knows, saved records and Keychain credentials. [DevicesBridge] sets it. */
     internal var knownThings: () -> Collection<String> = { emptyList() }
+
+    /** The Thing saved for a peripheral id, or null. [DevicesBridge] sets it. */
+    internal var knownThingOf: (String) -> String? = { null }
 
     /**
      * The known Thing whose hash is the TXT [thash] of a `_ossync._tcp` service, or null. TXT carries
@@ -589,7 +592,11 @@ class CompanionState {
         if (opening && notice != CompanionNotice.DISCONNECTED) closedId = id
         if (notice == CompanionNotice.PAIRING_REMOVED) failedId = id
         if (notice == CompanionNotice.FIRMWARE_UPDATE) outdatedId = id
-        if (notice == CompanionNotice.HARDWARE_CHANGED) refusedId = id
+        if (notice == CompanionNotice.HARDWARE_CHANGED) {
+            refusedId = id
+            // Bluetooth has checked the board, so the page no longer asks for that.
+            id?.let(knownThingOf)?.let { lanRefusedThings = lanRefusedThings - it }
+        }
     }
 
     /** The user forgot this sensor, so nothing is left to repair or reconnect. */

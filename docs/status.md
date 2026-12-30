@@ -186,9 +186,9 @@ of a commit is the proof for that commit.
 Online at [app.opensensor.space](https://app.opensensor.space) since 2026-12-27, 00:02 UTC+2, first as version `0.0.1-1-71bc40f9`
 ([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52014626691)). That version was opened in headless Chrome on a Mac the
 same night, with [size and times](web.md#size-and-time-to-the-first-map). The live version
-is `0.0.2-1-d1095087`, published on 2026-12-27 at 22:13 UTC+2
-([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52164495512)). [Going back](web.md#go-back) to the
-first version and forward again was tried on the live site the same day
+is `0.0.3-1-a0febdc7`, published on 2026-12-29 at 20:49 UTC+2
+([publish run](https://github.com/walkthru-earth/opensensor-space-mobile/actions/runs/52588209613)). [Going back](web.md#go-back) to the
+first version and forward again was tried on the live site on 2026-12-27
 ([#463](https://github.com/walkthru-earth/opensensor-space-mobile/issues/463)). Safari and phones were not checked.
 
 ## USB cable, bench run on a Mac
