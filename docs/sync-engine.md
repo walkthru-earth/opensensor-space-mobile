@@ -40,7 +40,7 @@ sentence for them.
 | One link per sensor | `DeviceIdentityClaims` refuses a second endpoint of the same board | `SensorCollections` refuses a second run for the same sensor with `SyncEnd.IN_USE` |
 | LAN `AUTH_FAILED` | Renews the token over BLE and falls back to Bluetooth | Drops the saved Keychain token (`SyncResult.dropsLanToken`). A sensor open can fall back to an already permitted Bluetooth link, and the next Bluetooth link fetches a new token quietly (`tokenWanted`) |
 | LAN busy | Falls back to Bluetooth with no message | A sensor open can fall back to Bluetooth when permitted. An already running sync reports `msg_sync_end_busy` without interrupting its link |
-| HELLO mismatch | `msg_identity_*` | Same keys. A different hardware ID and a different thing give different notices |
+| HELLO mismatch | `msg_identity_*`. A new hardware ID goes on to Bluetooth first | Same keys and the same step to Bluetooth. A new hardware ID and a different thing both say that Bluetooth must check it |
 | Today Smart Sync | Syncs over the link the router picked | Routes to Wi-Fi when an idle LAN session for the same sensor is open. The shared Today card shows its progress and result |
 | Phone storage fault | `msg_file_failed` for that file, the run goes on | The run goes on and ends with `msg_sync_end_storage`. The link stays |
 | Lost foreground sync | Shared `CollectionController` retries preparation and transfer while PROCESS remains held | The same controller and `RetryPolicy` through `SensorCollections`. A retry that finds no open link asks Swift to dial again. Stop and disconnect cancel pending attempts |
@@ -508,7 +508,8 @@ retryable cause `Busy`, so the run waits and starts again. `AUTH_FAILED` becomes
 and ends the run at once. Any other `ERROR` with op 0 ends it as `CollectionFailure.Device`. A protocol
 fault, such as a wrong handle or a frame that cannot be decoded, is `FramingViolation` and is not retried
 either. The last two read as `SyncEndReason.OTHER`, with the `msg_sync_aborted` words
-(`ArchiveCollectorTest`, `CollectionControllerTest`).
+(`ArchiveCollectorTest`, `CollectionControllerTest`). Hardware that Bluetooth refused is `Rejected` with its
+identity reason, reads as `DIFFERENT_HARDWARE` and is not retried.
 
 **This phone's storage fails one file.** Every `ArchiveStore` and `ArchiveIndex`
 call in `SyncEngine` (exists, open, write, sync, verify read, discard, commit, receipt) turns a

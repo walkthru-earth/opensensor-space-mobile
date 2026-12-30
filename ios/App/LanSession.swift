@@ -16,7 +16,7 @@ enum LanFailure: Error {
         case .credentialsUnavailable: return .lanDisconnected
         case .authentication: return .verificationFailed
         case .thingChanged: return .thingChanged
-        case .hardwareChanged: return .hardwareChanged
+        case .hardwareChanged: return .hardwareNeedsBluetooth
         case .busy: return .busy
         case .timeout, .disconnected: return .syncAborted
         }

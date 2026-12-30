@@ -60,6 +60,41 @@ class AutoSyncTest {
         assertTrue(IosAutoSync.decode(null).isEmpty())
         val woken = listOf(AutoSyncEntry(a, 5, 9), AutoSyncEntry(b, null, null))
         assertEquals(woken, IosAutoSync.decode(IosAutoSync.encode(woken)))
+        val refused = listOf(AutoSyncEntry(a, 5, 9, refused = true), AutoSyncEntry(b, null))
+        assertEquals(refused, IosAutoSync.decode(IosAutoSync.encode(refused)))
+    }
+
+    /** Another board answers at a known address. Bluetooth is asked once, not every period. */
+    @Test
+    fun aSensorRefusedOverBluetoothIsNotDialledThereAgain() = runTest {
+        val s = settings()
+        s.set(a, true)
+        val devices = devices()
+        val steps = mutableListOf<String?>()
+        val bridge = BackgroundSyncBridge(
+            devices = devices,
+            settings = s,
+            scope = this,
+            browse = { _, done -> done(emptyList(), emptyList()) },
+            sync = { _, wifi, done ->
+                steps += wifi
+                assertFalse(devices.sensorOpened(a, "Other", "st-other", "665544332211").accepted)
+                done(BackgroundSteps.skipped("connect failed"))
+            },
+            isOwned = { false },
+            log = {},
+            canRecord = { true },
+        )
+        repeat(2) {
+            bridge.runDue(null) {}
+            testScheduler.advanceUntilIdle()
+            clock += BackgroundSyncPolicy.PERIOD_MS
+        }
+        assertEquals(listOf<String?>(null), steps)
+        assertEquals(emptyList(), s.armable(null), "no pending connect waits for it either")
+
+        assertTrue(devices.sensorOpened(a, "Kitchen", "st-a", "aabbccddeeff").accepted)
+        assertEquals(listOf(a), s.armable(null))
     }
 
     @Test

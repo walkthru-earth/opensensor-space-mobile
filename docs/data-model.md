@@ -429,6 +429,7 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
+| `ble_refused:<id>` | boolean | set while bonded Bluetooth refuses the identity of the sensor, else missing. Android only, iOS keeps it with the Auto-sync switch |
 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
 what the file holds for a sensor when the owner forgets it.

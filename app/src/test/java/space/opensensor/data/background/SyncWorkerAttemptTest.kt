@@ -47,6 +47,7 @@ class SyncWorkerAttemptTest {
             override fun interactiveSessionAddress(): String? = null
             override suspend fun browseLan(things: Set<String>, timeoutMs: Long) = emptyMap<String, LanDevice>()
             override fun isBonded(address: String) = true
+            override suspend fun refusedOverBluetooth(address: String) = false
             override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult = error("only the run's gateway transfers")
         }
 

@@ -1,5 +1,6 @@
 package space.opensensor.link
 
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.protocol.DisconnectReason
 import space.opensensor.data.protocol.Frame
 import space.opensensor.data.protocol.Opcode
@@ -59,8 +60,9 @@ sealed interface DisconnectCause {
     /**
      * The peer answered, but the app refused the session: another identity, hardware held through
      * another endpoint, a failed setup step or a replaced session. [reason] is a fixed developer label.
+     * [identity] is set only when [DeviceContinuityPolicy] refused the peer.
      */
-    data class Rejected(val reason: String) : DisconnectCause
+    data class Rejected(val reason: String, val identity: DeviceContinuityPolicy.Reason? = null) : DisconnectCause
 
     /** The app closed the link on purpose. [reason] is a fixed developer label. */
     data class Deliberate(val reason: String) : DisconnectCause
@@ -99,6 +101,13 @@ val DisconnectCause.retryable: Boolean
         is DisconnectCause.UpdateFirmware -> false
         else -> true
     }
+
+/**
+ * A Wi-Fi link was refused only because the hardware id changed. Bonded Bluetooth may accept that id
+ * or refuse it, so the caller tries Bluetooth once when it may be used.
+ */
+val DisconnectCause.bluetoothDecides: Boolean
+    get() = this is DisconnectCause.Rejected && identity == DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE
 
 /**
  * Why the link ended when the peer closed it after [bye]. A BYE that names a credential or slot

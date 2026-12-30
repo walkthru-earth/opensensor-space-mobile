@@ -42,6 +42,9 @@ enum class CompanionNotice {
     /** HELLO named other hardware than the saved access. */
     HARDWARE_CHANGED,
 
+    /** The hardware id is new over Wi-Fi. Only Bluetooth may accept it. */
+    HARDWARE_NEEDS_BLUETOOTH,
+
     /** The handshake failed or the sensor answered with something unusable. */
     VERIFICATION_FAILED,
 
@@ -134,6 +137,7 @@ enum class CompanionNotice {
     internal val text: UiText
         get() = when (this) {
             THING_CHANGED -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_BLE).text()
+            HARDWARE_NEEDS_BLUETOOTH -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE).text()
             HARDWARE_CHANGED -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED).text()
             VERIFICATION_FAILED -> DeviceMessage.VerificationFailed.text()
             BUSY -> DeviceMessage.Busy.text()

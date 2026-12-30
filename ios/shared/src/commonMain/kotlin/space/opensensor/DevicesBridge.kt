@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.DeviceContinuityPolicy
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.sync.ThingSetupWatch
@@ -149,8 +150,8 @@ internal object IosKnown {
     /**
      * The open links. The one Bluetooth link by its peripheral id, then each Wi-Fi session that is
      * connecting, connected or paused, by service name. A Bluetooth link that dropped under a run
-     * shows [LinkPhase.RECONNECTING] until it is back, and a lost bond shows [LinkPhase.FAILED]
-     * until a new connection starts. Core Bluetooth reports no bonding step, so iOS never shows
+     * shows [LinkPhase.RECONNECTING] until it is back, and a lost bond or a refused identity, with its
+     * [failure], shows [LinkPhase.FAILED] until a new connection starts. Core Bluetooth reports no bonding step, so iOS never shows
      * [LinkPhase.PAIRING]. [bluetoothBackground] and [lanBackground] mark Auto-sync steps.
      */
     fun active(
@@ -166,6 +167,7 @@ internal object IosKnown {
         bluetoothBackground: Boolean = false,
         lanPaused: Set<String> = emptySet(),
         lanBackground: Set<String> = emptySet(),
+        failure: DeviceMessage? = null,
     ): List<ActiveLink> {
         val bluetooth = (selectedId ?: reconnectingId ?: failedId)?.let {
             val phase = when {
@@ -182,6 +184,7 @@ internal object IosKnown {
                 filesDone = syncDone,
                 filesTotal = syncTotal,
                 background = bluetoothBackground,
+                failure = failure.takeIf { phase == LinkPhase.FAILED },
             )
         }
         val wifi = lanSessions.entries.sortedBy { it.key }
@@ -315,6 +318,9 @@ class DevicesBridge internal constructor(
 
     internal val known: StateFlow<List<KnownRecord>> get() = records.asStateFlow()
 
+    /** Hears whether Bluetooth accepted the identity of a sensor. [BackgroundSyncBridge] sets it at launch. */
+    internal var identityChecked: (peripheral: String, accepted: Boolean) -> Unit = { _, _ -> }
+
     /** Which sensors ask for setup this foreground session, as on Android (#272). */
     internal val setup = ThingSetupWatch()
 
@@ -359,6 +365,7 @@ class DevicesBridge internal constructor(
             DeviceContinuityPolicy.Identity(peripheral, device, thing, firmware),
             authenticatedBle = true,
         )
+        identityChecked(peripheral, decision is DeviceContinuityPolicy.Decision.Accept)
         if (decision is DeviceContinuityPolicy.Decision.Reject) {
             val notice = when (decision.reason) {
                 DeviceContinuityPolicy.Reason.HARDWARE_CHANGED, DeviceContinuityPolicy.Reason.HARDWARE_MISSING -> CompanionNotice.HARDWARE_CHANGED
@@ -484,17 +491,19 @@ class DevicesBridge internal constructor(
     internal fun wifiNow(): List<WifiSensor> = state.lanDevices.map { WifiSensor(it, state.lanThings[it]?.takeIf(String::isNotEmpty)) }
 
     internal fun activeNow(): List<ActiveLink> {
-        val name = (state.selectedId ?: state.reconnectingId ?: state.failedId)?.let { id ->
+        val failedId = state.failedId ?: state.refusedId
+        val name = (state.selectedId ?: state.reconnectingId ?: failedId)?.let { id ->
             state.devices.firstOrNull { it.id == id }?.name ?: records.value.firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
         }
         val progress = state.syncProgress
         return IosKnown.active(
             state.selectedId, state.connected, state.syncBusy, progress?.filesDone ?: 0, progress?.filesTotal ?: 0, name, state.lanSessions,
             reconnectingId = state.reconnectingId,
-            failedId = state.failedId,
+            failedId = failedId,
             bluetoothBackground = state.bluetoothBackground,
             lanPaused = state.lanPaused,
             lanBackground = state.lanBackground,
+            failure = state.refusedId?.takeIf { it == failedId }?.let { state.identityRefusal(it, thing = null) },
         )
     }
 

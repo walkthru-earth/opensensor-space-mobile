@@ -42,9 +42,10 @@ import kotlin.coroutines.resume
 /**
  * One sensor with Auto-sync on. [lastRunMs] is the last background sync that finished cleanly, which
  * decides when it is due. [lastWakeMs] is the last Bluetooth wake for it, whatever the outcome, which
- * decides when it may get a pending connect again.
+ * decides when it may get a pending connect again. [refused] is set while Bluetooth refuses the
+ * identity of the board, so neither a run nor a pending connect dials it there.
  */
-internal data class AutoSyncEntry(val peripheral: String, val lastRunMs: Long?, val lastWakeMs: Long? = null)
+internal data class AutoSyncEntry(val peripheral: String, val lastRunMs: Long?, val lastWakeMs: Long? = null, val refused: Boolean = false)
 
 /** Where the switch states live. UserDefaults on the phone, memory in tests. */
 internal interface AutoSyncStorage {
@@ -54,15 +55,18 @@ internal interface AutoSyncStorage {
 
 /** The pure rules behind the switch store, so the tests read them without UserDefaults. */
 internal object IosAutoSync {
-    /** One sensor per line, peripheral id, the last clean run and the last wake, tab separated. */
-    fun encode(entries: List<AutoSyncEntry>): String =
-        entries.joinToString("\n") { "${it.peripheral}\t${it.lastRunMs?.toString().orEmpty()}\t${it.lastWakeMs?.toString().orEmpty()}" }
+    private const val REFUSED = "refused"
+
+    /** One sensor per line, peripheral id, the last clean run, the last wake and, only when set, the refusal, tab separated. */
+    fun encode(entries: List<AutoSyncEntry>): String = entries.joinToString("\n") {
+        "${it.peripheral}\t${it.lastRunMs?.toString().orEmpty()}\t${it.lastWakeMs?.toString().orEmpty()}" + if (it.refused) "\t$REFUSED" else ""
+    }
 
     /** Lines that do not parse are dropped. Ids compare without case. A line without the wake field reads as never woken. */
     fun decode(text: String?): List<AutoSyncEntry> = text.orEmpty().lineSequence().mapNotNull { line ->
         val f = line.split('\t')
-        if (f.size !in 2..3 || !IosKnown.isPeripheral(f[0])) return@mapNotNull null
-        AutoSyncEntry(f[0].uppercase(), f[1].toLongOrNull(), f.getOrNull(2)?.toLongOrNull())
+        if (f.size !in 2..4 || !IosKnown.isPeripheral(f[0])) return@mapNotNull null
+        AutoSyncEntry(f[0].uppercase(), f[1].toLongOrNull(), f.getOrNull(2)?.toLongOrNull(), f.getOrNull(3) == REFUSED)
     }.distinctBy { it.peripheral }.toList()
 
     fun set(entries: List<AutoSyncEntry>, peripheral: String, on: Boolean): List<AutoSyncEntry> {
@@ -79,13 +83,17 @@ internal object IosAutoSync {
     fun markWake(entries: List<AutoSyncEntry>, peripheral: String, nowMs: Long): List<AutoSyncEntry> =
         entries.map { if (it.peripheral.equals(peripheral, ignoreCase = true)) it.copy(lastWakeMs = nowMs) else it }
 
+    fun markRefused(entries: List<AutoSyncEntry>, peripheral: String, refused: Boolean): List<AutoSyncEntry> =
+        entries.map { if (it.peripheral.equals(peripheral, ignoreCase = true)) it.copy(refused = refused) else it }
+
     /**
-     * The sensors that get a pending Bluetooth connect. Due ones only, and none woken within the
+     * The sensors that get a pending Bluetooth connect. Due ones only, none that Bluetooth refused, and none woken within the
      * period, so a sensor in range whose steps keep skipping (busy, held, lost bond) wakes the app
      * at most once a period. [except] is the sensor whose wake is finishing, never armed again inside it.
      */
     fun armable(entries: List<AutoSyncEntry>, nowMs: Long, except: String?): List<String> = entries.filter {
-        !it.peripheral.equals(except, ignoreCase = true) &&
+        !it.refused &&
+            !it.peripheral.equals(except, ignoreCase = true) &&
             BackgroundSyncPolicy.isDue(it.lastRunMs, nowMs) &&
             BackgroundSyncPolicy.isDue(it.lastWakeMs, nowMs)
     }.map { it.peripheral }
@@ -151,6 +159,13 @@ class AutoSyncSettings internal constructor(
     internal fun markWake(peripheral: String) {
         if (isOn(peripheral)) save(IosAutoSync.markWake(entries.value, peripheral, now()))
     }
+
+    /** Bluetooth [refused] the identity of this sensor, or accepted it. Kept with the switch and saved only when it changes. */
+    internal fun markRefused(peripheral: String, refused: Boolean) {
+        if (isRefused(peripheral) != refused) save(IosAutoSync.markRefused(entries.value, peripheral, refused))
+    }
+
+    internal fun isRefused(peripheral: String): Boolean = entries.value.any { it.refused && it.peripheral.equals(peripheral, ignoreCase = true) }
 
     /** A forgotten sensor loses its switch too. */
     fun forget(peripheral: String) {
@@ -273,6 +288,10 @@ class BackgroundSyncBridge internal constructor(
 ) {
     private var running: Job? = null
 
+    init {
+        devices.identityChecked = { id, accepted -> settings.markRefused(id, refused = !accepted) }
+    }
+
     /** True while a run is going. A second request waits for the next schedule. */
     val busy: Boolean get() = running?.isActive == true
 
@@ -364,6 +383,8 @@ class BackgroundSyncBridge internal constructor(
         // A known record means INFO was read over an encrypted Bluetooth link, which the firmware
         // grants only to a bonded central. iOS has no bond query, so the connect itself is the check.
         override fun isBonded(address: String): Boolean = IosKnown.isPeripheral(address)
+
+        override suspend fun refusedOverBluetooth(address: String): Boolean = settings.isRefused(address)
 
         override suspend fun sync(device: IosSyncDevice, link: BackgroundSyncLink<IosLanTarget>): BackgroundSyncResult {
             val wifi = (link as? BackgroundSyncLink.Lan)?.target?.serviceName

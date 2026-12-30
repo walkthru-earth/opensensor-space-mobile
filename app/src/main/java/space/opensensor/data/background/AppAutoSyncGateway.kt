@@ -19,6 +19,7 @@ import space.opensensor.data.lan.LanDiscovery
 import space.opensensor.data.lan.LanServiceMatch
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
+import space.opensensor.data.settings.SensorSettings
 import space.opensensor.ui.permissions.LanPermission
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,6 +37,7 @@ class AppAutoSyncGateway @Inject constructor(
     private val knownDeviceDao: KnownDeviceDao,
     private val lanDiscovery: LanDiscovery,
     private val transportFactory: TransportFactory,
+    private val sensorSettings: SensorSettings,
 ) : AutoSyncGateway,
     WorkerRunGateways {
 
@@ -131,6 +133,8 @@ class AppAutoSyncGateway @Inject constructor(
     }
 
     override fun isBonded(address: String): Boolean = transportFactory.isBonded(address)
+
+    override suspend fun refusedOverBluetooth(address: String): Boolean = sensorSettings.isBluetoothRefused(address)
 
     override suspend fun sync(device: KnownDevice, link: AutoSyncLink): BackgroundSyncResult =
         BackgroundSyncResult(device.address, device.name, null, 0, 0, 0, skipped = "worker protection unavailable")

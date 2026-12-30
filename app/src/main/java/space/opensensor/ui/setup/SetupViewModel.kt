@@ -156,7 +156,7 @@ class SetupViewModel @AssistedInject constructor(
  * that failed the same way leaves an equal state that a StateFlow does not emit. A connect that ends
  * at once with no failure stays hidden until the lagging state moves on.
  */
-internal fun Flow<ConnectionState>.skipStale(stale: ConnectionState.Failed?, running: Flow<Int>, failure: Flow<String?>): Flow<ConnectionState> =
+internal fun Flow<ConnectionState>.skipStale(stale: ConnectionState.Failed?, running: Flow<Int>, failure: Flow<Any?>): Flow<ConnectionState> =
     if (stale == null) {
         this
     } else {

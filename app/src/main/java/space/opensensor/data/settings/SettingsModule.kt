@@ -31,7 +31,11 @@ object SettingsModule {
         DeveloperLevel { settings.detailLevel.first().developer }
 
     @Provides
-    fun provideSensorSettings(settings: SettingsRepository): SensorSettings = SensorSettings { settings.forgetSensor(it) }
+    fun provideSensorSettings(settings: SettingsRepository): SensorSettings = object : SensorSettings {
+        override suspend fun forget(address: String) = settings.forgetSensor(address)
+        override suspend fun setBluetoothRefused(address: String, refused: Boolean) = settings.setBluetoothRefused(address, refused)
+        override suspend fun isBluetoothRefused(address: String): Boolean = settings.isBluetoothRefused(address)
+    }
 }
 
 /**
@@ -42,7 +46,12 @@ fun interface DeveloperLevel {
     suspend fun developer(): Boolean
 }
 
-/** The phone only settings kept per sensor, its nickname, dropped when it is forgotten. */
-fun interface SensorSettings {
+/** What the phone keeps per sensor outside the database, its nickname and a refusal over Bluetooth, dropped when it is forgotten. */
+interface SensorSettings {
     suspend fun forget(address: String)
+
+    /** Bonded Bluetooth [refused] the identity of [address], or accepted it again. */
+    suspend fun setBluetoothRefused(address: String, refused: Boolean)
+
+    suspend fun isBluetoothRefused(address: String): Boolean
 }

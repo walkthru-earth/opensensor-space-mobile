@@ -1,6 +1,7 @@
 package space.opensensor.devices
 
 import androidx.compose.runtime.Immutable
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
 
@@ -54,6 +55,8 @@ data class ActiveLink(
     val filesDone: Int = 0,
     val filesTotal: Int = 0,
     val background: Boolean = false,
+    /** Why a [LinkPhase.FAILED] link failed, when the row can say more than that it could not connect. */
+    val failure: DeviceMessage? = null,
 )
 
 /**
@@ -97,6 +100,8 @@ data class DeviceRow(
     val wifiName: String? = null,
     /** The last connection to it failed, so the row says so. It has no link now. */
     val failed: Boolean = false,
+    /** Why, when that is known ([ActiveLink.failure]). */
+    val failure: DeviceMessage? = null,
 ) {
     val nearby: Boolean get() = rssi != null
 

@@ -305,6 +305,7 @@ private fun DeviceSnapshot.toActiveLink(): ActiveLink = ActiveLink(
     filesDone = progress.filesDone,
     filesTotal = progress.filesTotal,
     background = ownership == DeviceOwnership.BACKGROUND,
+    failure = (connection as? ConnectionState.Failed)?.message,
 )
 
 /** One scan result as a My devices row input, with its advert flags and when it was heard (#272), and the name to show. */

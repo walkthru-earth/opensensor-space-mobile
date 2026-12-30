@@ -44,7 +44,10 @@ object SettingsKeys {
 
     fun nickname(id: String): Preferences.Key<String> = stringPreferencesKey(NICKNAME_PREFIX + id.lowercase())
 
-    /** The app wide keys. The per sensor nicknames are not in it. */
+    /** Set while bonded Bluetooth refuses the identity of a sensor, `ble_refused:<lowercase id>`. */
+    fun bluetoothRefused(id: String): Preferences.Key<Boolean> = booleanPreferencesKey("ble_refused:" + id.lowercase())
+
+    /** The app wide keys. The per sensor ones are not in it. */
     val ALL: List<Preferences.Key<*>> =
         listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME)
 }

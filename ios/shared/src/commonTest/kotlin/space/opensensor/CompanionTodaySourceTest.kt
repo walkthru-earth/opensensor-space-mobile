@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.TransportKind
@@ -307,5 +308,44 @@ class CompanionTodaySourceTest {
         settle(this)
         assertEquals(ConnectionState.Connecting, source.snapshot.value.connection)
         assertFalse(source.snapshot.value.needsPairingRepair)
+    }
+
+    private fun CompanionTodaySource.failure(): DeviceMessage? = (snapshot.value.connection as? ConnectionState.Failed)?.message
+
+    @Test fun aNewHardwareIdOnWifiSaysThatBluetoothChecksItUntilBluetoothAnswered() = runTest {
+        val state = CompanionState()
+        state.lanScanStarted()
+        state.lanSensorsFound(listOf("os-kitchen"), listOf("st"))
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanIdentityRefused("os-kitchen")
+        settle(this)
+        val overWifi = DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+        assertEquals(overWifi, source.failure())
+        assertFalse(source.snapshot.value.needsPairingRepair)
+
+        state.connectionStarted("device")
+        settle(this)
+        assertEquals(ConnectionState.Connecting, source.snapshot.value.connection)
+        state.connectionClosedNoticed(CompanionNotice.BLUETOOTH_OFF)
+        settle(this)
+        assertEquals(overWifi, source.failure(), "Bluetooth did not answer, so the cause stays")
+
+        state.connectionStarted("device")
+        assertTrue(state.receiveInfo("{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}"))
+        state.connectionClosedNoticed(CompanionNotice.DISCONNECTED)
+        settle(this)
+        assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
+    }
+
+    @Test fun aSensorRefusedOverBluetoothSaysSoUntilANewConnectionOrForget() = runTest {
+        val state = CompanionState()
+        val source = source(state, Calls(), mutableListOf())
+        state.connectionStarted("device")
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        settle(this)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), source.failure())
+        state.sensorForgotten("DEVICE")
+        settle(this)
+        assertEquals(ConnectionState.Disconnected, source.snapshot.value.connection)
     }
 }

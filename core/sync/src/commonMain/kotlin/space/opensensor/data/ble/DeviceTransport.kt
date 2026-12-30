@@ -3,6 +3,7 @@ package space.opensensor.data.ble
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import space.opensensor.data.DeviceMessage
 import space.opensensor.link.UnavailableKind
 
 /** Link state as the UI sees it. */
@@ -19,7 +20,9 @@ sealed interface ConnectionState {
     /** LAN: `"OSS1"` + token sent, waiting for `HELLO`. */
     data object Authenticating : ConnectionState
     data class Ready(val mtu: Int) : ConnectionState
-    data class Failed(val reason: String, val gattStatus: Int? = null) : ConnectionState
+
+    /** [reason] is a developer label. [message] is what the screens say instead of the general failure, when it is known. */
+    data class Failed(val reason: String, val gattStatus: Int? = null, val message: DeviceMessage? = null) : ConnectionState
 
     val isReady: Boolean get() = this is Ready
     val isBusy: Boolean

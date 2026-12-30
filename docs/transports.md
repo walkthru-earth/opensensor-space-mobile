@@ -41,7 +41,10 @@ LAN link the Developer card shows Reconnect over Bluetooth in place of *Fetch to
 back to BLE with no message, and the cause goes to the log. The one exception is firmware below
 protocol 3, which BLE would refuse too, so the connect ends there. After connection, INFO must pass
 `DeviceContinuityPolicy` before the identity is saved or a file is collected. A mismatch closes the
-attempt and shows an error. Enrollment stays keyed by the Bluetooth address on both pipes.
+attempt and shows an error. A new hardware ID over LAN is the one mismatch that goes on. Only Bluetooth
+may accept it (`DisconnectCause.bluetoothDecides`), so the app closes the LAN link with no message and
+opens Bluetooth once. `LAN_ONLY` does not go on and shows the error. On iOS `openSensor` goes on to
+Bluetooth after any failed LAN session. Enrollment stays keyed by the Bluetooth address on both pipes.
 The [canonical firmware contract](../../opensensor-space-firmware/docs/shared/ble-sync-protocol.md) owns the UUIDs,
 advertising and mDNS names. Boards advertise `OS-xxxx` and publish the mDNS host `os-xxxx.local`,
 where `xxxx` is the last four hex digits of `device_id`. Both phones find boards by the GATT
@@ -156,7 +159,8 @@ plaintext bearer-token handshake authenticates the phone rather than the server.
 | Same enrolled BLE endpoint and thing, changed hardware ID and an INFO `fw` other than the last session's | The reflash that salts `dev`. Pin the new hardware ID quietly (`hardwareRepinned`) over bonded BLE only |
 | Same enrolled BLE endpoint and hardware ID, changed thing | Keep old history, record a new thing epoch, clear old LAN token/port and refetch over BLE |
 | Changed thing learned over LAN | Reject. The change is accepted only over the enrolled BLE link |
-| Changed full hardware ID otherwise or over LAN, missing previously pinned ID, malformed ID or changed endpoint | Reject. The user enrolls the replacement |
+| Changed hardware ID learned over LAN | Reject there and ask bonded BLE once. LAN never pins an ID |
+| Changed full hardware ID otherwise, missing previously pinned ID, malformed ID or changed endpoint | Reject. The user enrolls the replacement |
 | Old firmware without `dev`, same thing | Collect as usual. A new thing cannot be automatically linked without a previously matching full hardware ID |
 
 Normal reset and uploads that preserve NVS should retain thing, BLE bonds, LAN token and Wi-Fi
@@ -262,7 +266,7 @@ back to BLE like a connect failure.
 
 On Android `DeviceLinkOwner` owns the idle reconnect, three attempts five seconds apart
 (`RECONNECT_ATTEMPTS`, `RECONNECT_DELAY_MS`) with the transport preference of the connect. A link
-lost on a refused or missing credential starts none, and a failed Bluetooth bond ends the attempts. iOS has no
+lost on a refused or missing credential starts none, and a failed Bluetooth bond or a refused identity ends the attempts. iOS has no
 retry loop for an idle link. The open sensor page reconnects when the app comes back on screen, and after a
 reset of the Bluetooth stack while the app is on screen (`BluetoothCompanion.swift`). The Android watcher checks the connection claim and collection reservation before
 starting, so it cannot race a new collection or deliberate disconnect. `cancelReconnect`

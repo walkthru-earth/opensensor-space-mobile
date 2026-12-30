@@ -297,6 +297,8 @@ final class LanDiscovery {
                 self.sessionDevices[name] = nil
                 self.claims.closeSession(name: name)
                 if case LanFailure.authentication = error { self.removeCredential(device: device.device) }
+                // Only Bluetooth may accept a new hardware id. The page says so when that does not work.
+                if case LanFailure.hardwareChanged = error { self.state.lanIdentityRefused(name: name) }
                 // With Bluetooth to fall back on the switch is silent, as on Android.
                 if let fallback = self.connectFailures.removeValue(forKey: name) {
                     self.report(name, notice: .lanDisconnected)

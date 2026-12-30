@@ -32,6 +32,7 @@ import space.opensensor.designsystem.resources.conn_mtu
 import space.opensensor.designsystem.resources.conn_notifications
 import space.opensensor.designsystem.resources.conn_ready_mtu
 import space.opensensor.designsystem.resources.conn_setting_up
+import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_disconnected
 import space.opensensor.strings.resources.conn_failed
@@ -39,6 +40,7 @@ import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_pairing_repair
 import space.opensensor.strings.resources.conn_ready
+import space.opensensor.strings.text
 import space.opensensor.strings.resources.Res as SharedRes
 
 /** Whether this phone can open its Bluetooth settings page, so the pairing repair offers a button. */
@@ -126,9 +128,10 @@ fun ConnectionState.describe(technical: Boolean, pairingRepair: Boolean = false)
     ConnectionState.Authenticating -> stringResource(if (technical) Res.string.conn_lan_auth else Res.string.conn_lan_checking)
     // iOS reports Ready without a negotiated MTU (0), so the technical line only names it when known.
     is ConnectionState.Ready -> if (technical && mtu > 0) stringResource(Res.string.conn_ready_mtu, mtu) else stringResource(SharedRes.string.conn_ready)
-    // A pairing repair message is plain language and says what to do, so every level shows it.
+    // A pairing repair and a failure with its own message are plain language, so every level shows them.
     is ConnectionState.Failed -> when {
         pairingRepair -> stringResource(SharedRes.string.conn_pairing_repair)
+        message != null -> message!!.text().resolve()
         technical -> reason
         else -> stringResource(SharedRes.string.conn_failed)
     }
