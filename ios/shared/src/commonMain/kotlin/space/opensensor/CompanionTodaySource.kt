@@ -97,7 +97,7 @@ internal class CompanionTodaySource(
         Seen(
             selectedId = state.selectedId,
             connected = state.connected,
-            name = state.devices.firstOrNull { it.id == address }?.name ?: nameFor(address),
+            name = nameFor(address) ?: state.devices.firstOrNull { it.id == address }?.shownName(saved = null),
             info = state.info,
             status = state.status,
             live = state.live,

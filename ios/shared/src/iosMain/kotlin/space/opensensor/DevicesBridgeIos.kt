@@ -208,8 +208,8 @@ fun devicesBridge(
 )
 
 /**
- * A foreground scan result with the advert's opensensor service data, nil when it carried none.
+ * A foreground scan result with [name] from the advert, [heldName] from CoreBluetooth and the advert's opensensor service data, nil when it carried none.
  * Only the flags byte is kept, so the setup watch can read the setup bit (#272).
  */
-fun CompanionState.deviceFound(id: String, name: String, rssi: Int, serviceData: NSData?) =
-    deviceFound(id, name, rssi, advertFlags = Advertisement.decode(serviceData?.toByteArray())?.flags)
+fun CompanionState.deviceFound(id: String, name: String?, heldName: String?, rssi: Int, serviceData: NSData?) =
+    deviceFound(id, name, rssi, advertFlags = Advertisement.decode(serviceData?.toByteArray())?.flags, heldName = heldName)

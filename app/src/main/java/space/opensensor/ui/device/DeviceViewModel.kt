@@ -192,7 +192,6 @@ class DeviceViewModel @AssistedInject constructor(
     ) { session, conn, info, status, config ->
         DeviceUiState(
             address = session?.address ?: deviceAddress,
-            name = session?.transport?.displayName,
             connection = conn,
             endpoint = session?.transport?.endpoint,
             info = info,
@@ -202,7 +201,7 @@ class DeviceViewModel @AssistedInject constructor(
             bonded = session?.address?.let { repository.isDemo || transportFactory.isBonded(it) } == true,
         )
     }
-    private val core = combine(sessionCore, enrolledDevice) { base, enrolled -> base.copy(name = base.name ?: enrolled?.name) }
+    private val core = combine(sessionCore, repository.displayName) { base, name -> base.copy(name = name) }
 
     private val lan = combine(repository.lanDevices, repository.lanDiscoveryError, repository.currentKnownDevice) { devices, err, known ->
         Triple(devices, err, known)

@@ -275,7 +275,7 @@ class DeviceFacade internal constructor(
         onCancelled: (BackgroundSyncResult) -> Unit = {},
     ): BackgroundSyncResult {
         check(this.address == address)
-        val name = currentDisplayName
+        val name = displayName.value
         val preference = if (lanTarget == null) LinkPreference.BLE else LinkPreference.LAN
         val intent = CollectionIntent(nextIntent.incrementAndGet(), ThingId.BleAddress(address), CollectionScope.All, CollectionOrigin.WORKER, clockConfirmed = true, linkPreference = preference)
         val receipt = start(intent, BackgroundLinkRequest(lanTarget, bleConnectTimeoutMs, owner), protection)
@@ -289,7 +289,7 @@ class DeviceFacade internal constructor(
             val saved = lock.withLock { receipt.request.newlySynced.values.toList() }
             val settledFailures = outcomes.count { it.failed }
             return when (terminal) {
-                is CollectionState.Done -> BackgroundSyncResult(address, currentDisplayName ?: name, if (lanTarget == null) space.opensensor.data.ble.TransportKind.BLE else space.opensensor.data.ble.TransportKind.LAN, saved.size, saved.sumOf { it.bytes }, (terminal.summary.notSaved.map { it.name } + outcomes.filter { it.failed }.map { it.name }).toSet().size)
+                is CollectionState.Done -> BackgroundSyncResult(address, displayName.value ?: name, if (lanTarget == null) space.opensensor.data.ble.TransportKind.BLE else space.opensensor.data.ble.TransportKind.LAN, saved.size, saved.sumOf { it.bytes }, (terminal.summary.notSaved.map { it.name } + outcomes.filter { it.failed }.map { it.name }).toSet().size)
                 is CollectionState.Failed -> {
                     val cause = (terminal.failure as? CollectionFailure.Link)?.cause
                     val absent = cause is space.opensensor.link.DisconnectCause.Unreachable || (cause is space.opensensor.link.DisconnectCause.Timeout && cause.phase == space.opensensor.link.TimeoutPhase.OPEN)
@@ -324,7 +324,7 @@ class DeviceFacade internal constructor(
             withContext(NonCancellable) { controller.awaitCleanup(intent.id) }
             val saved = lock.withLock { receipt.request.newlySynced.values.toList() }
             val settledFailures = lock.withLock { receipt.request.outcomes.values.count { it.failed } }
-            onCancelled(BackgroundSyncResult(address, currentDisplayName ?: name, null, saved.size, saved.sumOf { it.bytes }, settledFailures, incomplete = true))
+            onCancelled(BackgroundSyncResult(address, displayName.value ?: name, null, saved.size, saved.sumOf { it.bytes }, settledFailures, incomplete = true))
             throw e
         } finally {
             withContext(NonCancellable) {
@@ -438,7 +438,7 @@ class DeviceFacade internal constructor(
     val archiveTimeSummary get() = linkOwner.archiveTimeSummary
     val syncDiagnostics get() = linkOwner.syncDiagnostics
     val events get() = linkOwner.events
-    val currentDisplayName get() = linkOwner.currentDisplayName
+    val displayName get() = linkOwner.displayName
     val isDemo get() = linkOwner.isDemo
     val plan get() = linkOwner.plan
     val interactiveSessionAddress get() = linkOwner.interactiveSessionAddress

@@ -522,20 +522,86 @@ class DeviceFacadeTest {
         assertTrue(h.events.none { it is DeviceEvent.Error })
     }
 
-    /** The name saved before the reflash, which no scan heard since the last connection. The link reports OS-6b40. */
+    /** The name saved before the reflash. The board is OS-6b40 now, and that is what the link reports unless a test changes it. */
     private suspend fun Harness.reflashedUnder(name: String) =
         knownDao.upsert(enrolled(token = null).copy(name = name, deviceId = "000000000001", firmware = "fw-before-salt"))
 
+    /** Connects after a reflash while Android holds [held], and gives the name saved then. */
+    private suspend fun Harness.nameAfterReflash(held: String?, tapped: String? = null): String? {
+        factory.heldName = held
+        repo.connect(ADDRESS, tapped, demo = true)
+        until { repo.connectionState.value.isReady && !repo.busy.value }
+        return knownDao.get(ADDRESS)?.name.also { repo.disconnectNow() }
+    }
+
     @Test
-    fun `with a new hardware id the name of the link replaces one no scan heard`() = harnessTest { h ->
-        for (tapped in listOf("OS-0001", null)) {
-            h.reflashedUnder("OS-0001")
-            h.repo.connect(ADDRESS, tapped, demo = true)
-            h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
-            assertEquals("tapped $tapped", "OS-6b40", h.knownDao.get(ADDRESS)?.name)
-            h.repo.disconnectNow()
+    fun `with a new hardware id the name of the old one is made right without a scan`() = harnessTest { h ->
+        for (held in listOf("OS-6b40", "OS-0001", null)) {
+            for (tapped in listOf("OS-0001", null)) {
+                h.reflashedUnder("OS-0001")
+                assertEquals("Android holds $held, tapped $tapped", "OS-6b40", h.nameAfterReflash(held, tapped))
+            }
         }
         assertTrue("the nickname stays", h.forgottenSettings.isEmpty())
+    }
+
+    @Test
+    fun `with a new hardware id a scan that heard no name changes nothing`() = harnessTest { h ->
+        h.reflashedUnder("OS-0001")
+        h.knownDao.touch(ADDRESS, null, 2)
+        assertEquals("OS-6b40", h.nameAfterReflash(held = "OS-0001"))
+    }
+
+    @Test
+    fun `an old name Android holds never replaces the right one`() = harnessTest { h ->
+        h.reflashedUnder("OS-6b40")
+        assertEquals("OS-6b40", h.nameAfterReflash(held = "OS-0001"))
+        assertEquals("on the next connection too", "OS-6b40", h.nameAfterReflash(held = "OS-0001"))
+    }
+
+    @Test
+    fun `with a new hardware id a name of another form stays`() = harnessTest { h ->
+        h.reflashedUnder("Kitchen")
+        assertEquals("Kitchen", h.nameAfterReflash(held = "OS-6b40"))
+    }
+
+    @Test
+    fun `a wrong name saved with the new hardware id is repaired by the next scan`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(name = "OS-0001"))
+        h.knownDao.touch(ADDRESS, "OS-6b40", 2)
+        assertEquals("OS-6b40", h.nameAfterReflash(held = "OS-0001"))
+    }
+
+    @Test
+    fun `every page shows the saved name before the one Android holds`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = null).copy(name = "OS-6b40"))
+        h.factory.heldName = "OS-0001"
+        val today = h.today()
+        h.repo.connect(ADDRESS, null, demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertEquals("OS-6b40", h.repo.displayName.value)
+        assertEquals("OS-6b40", today.snapshot.value.name)
+
+        h.knownDao.touch(ADDRESS, "OS-new", 2)
+        h.test.runCurrent()
+        assertEquals("a scan heard it while the link is open", "OS-new", h.repo.displayName.value)
+        assertEquals("OS-new", today.snapshot.value.name)
+
+        h.repo.disconnectNow()
+        h.test.runCurrent()
+        assertEquals("without a link", "OS-new", h.repo.displayName.value)
+    }
+
+    @Test
+    fun `the name of the link shows where none is saved`() = harnessTest { h ->
+        h.knownDao.upsert(h.enrolled(token = OLD_TOKEN).copy(name = null))
+        h.factory.lanOpens = true
+        h.lan.devices.value = mapOf(h.device.thing to h.lanTarget())
+        h.repo.connect(ADDRESS, "chosen on the Wi-Fi", preference = TransportPreference.LAN_ONLY)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertNull(h.knownDao.get(ADDRESS)?.name)
+        assertEquals(h.repo.session.value?.transport?.displayName, h.repo.displayName.value)
+        assertNotNull(h.repo.displayName.value)
     }
 
     @Test
@@ -1132,7 +1198,7 @@ class DeviceFacadeTest {
     }
 
     /** Today's own reading of the device, as `TodayViewModel` builds it. */
-    private fun Harness.today() = RepositoryTodaySource(appScope, repo, ADDRESS, knownDao.observeAll().map { rows -> rows.firstOrNull { it.address == ADDRESS } }, flowOf(null))
+    private fun Harness.today() = RepositoryTodaySource(appScope, repo, ADDRESS, flowOf(null))
 
     @Test
     fun `Sync now waits for the file list after a connect`() = harnessTest { h ->
@@ -2298,6 +2364,9 @@ class DeviceFacadeTest {
 
         /** When set, Bluetooth links say that they are Bluetooth, so the identity check trusts them. */
         var realBluetooth = false
+
+        /** The name Android holds for the Bluetooth link. */
+        var heldName: String? = device.displayName
         val lanTransports = CopyOnWriteArrayList<FailingLanTransport>()
         var fakeConnects = 0
         var interactiveConnects = 0
@@ -2374,6 +2443,7 @@ class DeviceFacadeTest {
             return json.encodeToByteArray()
         }
         private val observedDevice = object : DeviceTransport by device {
+            override val displayName: String? get() = heldName
             override val statusNotifications: Flow<ByteArray> = device.statusNotifications.map(::clockStatus)
             override suspend fun readStatus(): ByteArray = clockStatus(device.readStatus())
             override suspend fun readInfo(): ByteArray {
@@ -2592,11 +2662,10 @@ class DeviceFacadeTest {
                 replace(it.copy(name = name ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
             }
         }
-        override suspend fun recordRepinnedConnection(address: String, linkName: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) {
+        override suspend fun recordRepinnedConnection(address: String, savedName: String?, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) {
             beforeRecord?.also { beforeRecord = null }?.invoke()
             get(address)?.let {
-                val heard = it.name != null && it.lastSeenEpochMs != it.lastConnectedEpochMs
-                replace(it.copy(name = if (heard) it.name else linkName ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
+                replace(it.copy(name = if (it.name == savedName) name ?: it.name else it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
             }
         }
         override suspend fun findByThing(thing: String) = rows.firstOrNull { it.thing == thing }

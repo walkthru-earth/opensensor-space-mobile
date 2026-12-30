@@ -33,7 +33,7 @@ private class GatedKnownDeviceDao(private val dao: KnownDeviceDao, private val g
     override suspend fun setLanToken(address: String, tokenHex: String?, port: Int?) = gate.write { dao.setLanToken(address, tokenHex, port) }
     override suspend fun clearLanTokenIfStored(address: String, expected: String): Int = gate.write { dao.clearLanTokenIfStored(address, expected) }
     override suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) = gate.write { dao.recordConnection(address, name, thing, deviceId, firmware, epochMs) }
-    override suspend fun recordRepinnedConnection(address: String, linkName: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) = gate.write { dao.recordRepinnedConnection(address, linkName, thing, deviceId, firmware, epochMs) }
+    override suspend fun recordRepinnedConnection(address: String, savedName: String?, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) = gate.write { dao.recordRepinnedConnection(address, savedName, name, thing, deviceId, firmware, epochMs) }
     override suspend fun findByThing(thing: String): KnownDevice? = gate.read { dao.findByThing(thing) }
     override suspend fun setAutoSync(address: String, enabled: Boolean) = gate.write { dao.setAutoSync(address, enabled) }
     override suspend fun autoSyncDevices(): List<KnownDevice> = gate.read { dao.autoSyncDevices() }

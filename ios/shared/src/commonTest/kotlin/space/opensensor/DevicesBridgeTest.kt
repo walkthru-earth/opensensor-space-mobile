@@ -762,6 +762,53 @@ class DevicesBridgeTest {
         assertTrue(!bridge.collectAllRunning)
     }
 
+    @Test fun aReflashGivesTheNameOfTheNewHardwareIdWhileThePhoneHoldsTheOldOne() {
+        val storage = MemoryStorage()
+        val bridge = bridge(storage = storage)
+        bridge.sensorOpened(a, "OS-eeff", "st-a", "aabbccddeeff", "fw-1")
+        assertTrue(bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2").accepted)
+        assertEquals("OS-5566", storage.records.single().name)
+        assertTrue(bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2").accepted)
+        assertEquals("OS-5566", storage.records.single().name, "the old name CoreBluetooth holds does not come back")
+        bridge.sensorOpened(a, "Porch", "st-a", "112233445566", "fw-2")
+        assertEquals("Porch", storage.records.single().name, "a name of another form is the one of the board")
+    }
+
+    @Test fun aWrongSavedNameIsRepairedByTheRightOne() {
+        val storage = MemoryStorage()
+        val bridge = bridge(storage = storage)
+        bridge.sensorOpened(a, "OS-eeff", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-eeff", storage.records.single().name)
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-5566", storage.records.single().name)
+    }
+
+    @Test fun aPageShowsTheSavedNameBeforeTheOneOfTheScan() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        state.deviceFound(a, null, -50, heldName = "OS-eeff")
+        assertEquals("OS-eeff", bridge.nameFor(a), "nothing is saved yet")
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        assertEquals("OS-5566", bridge.nameFor(a))
+        state.connectionStarted(a)
+        assertEquals("OS-5566", bridge.activeNow().single().name)
+    }
+
+    @Test fun theListShowsAHeardNameThenTheSavedOneThenTheHeldOne() = runTest {
+        val state = CompanionState()
+        // The list waits for the archive index, so this one emits an empty index.
+        val bridge = DevicesBridge(state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        bridge.sensorOpened(a, "OS-5566", "st-a", "112233445566", "fw-2")
+        state.deviceFound(a, null, -40, heldName = "OS-eeff")
+        state.deviceFound(b, null, -50, heldName = "OS-held")
+        val controller = bridge.controller(backgroundScope)
+        Snapshot.sendApplyNotifications()
+        assertEquals(listOf("OS-5566", "OS-held"), controller.state.first { it.list.nearby.size == 2 }.list.nearby.map { it.name })
+        state.deviceFound(a, "OS-new", -40, heldName = "OS-eeff")
+        Snapshot.sendApplyNotifications()
+        assertEquals("OS-new", controller.state.first { s -> s.list.nearby.any { it.name == "OS-new" } }.list.nearby.first().name)
+    }
+
     @Test fun collectAllSkipsTheOpenLink() {
         val state = CompanionState()
         val calls = Calls()

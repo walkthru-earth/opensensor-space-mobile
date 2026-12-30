@@ -85,7 +85,6 @@ class TodayViewModel @AssistedInject constructor(
         scope = viewModelScope,
         repository = repository,
         address = deviceAddress,
-        enrolled = enrolled,
         todaySoFar = todaySoFar(repository.info, history::observeHourlyDay),
     )
 
@@ -138,7 +137,6 @@ internal class RepositoryTodaySource(
     scope: CoroutineScope,
     private val repository: DeviceFacade,
     private val address: String,
-    enrolled: Flow<KnownDevice?>,
     todaySoFar: Flow<TodaySoFar?>,
 ) : TodaySource {
     private val demoEndpoint = repository.isDemoAddress(address)
@@ -146,7 +144,7 @@ internal class RepositoryTodaySource(
     override val snapshot: StateFlow<TodaySnapshot> = combine(
         repository.session, repository.connectionState, repository.info, repository.status, repository.live,
         repository.sync, repository.reconnecting, repository.activeTransport, todaySoFar, repository.archiveTimeSummary,
-        enrolled, repository.config, repository.ownership, repository.manifest,
+        repository.displayName, repository.config, repository.ownership, repository.manifest,
     ) { values ->
         val session = values[0] as DeviceSession?
         val connection = values[1] as ConnectionState
@@ -156,7 +154,7 @@ internal class RepositoryTodaySource(
         val archive = values[9] as ArchiveTimeSummary
         TodaySnapshot(
             address = session?.address ?: address,
-            name = session?.transport?.displayName ?: (values[10] as KnownDevice?)?.name,
+            name = values[10] as String?,
             connection = connection,
             // From the repository's own flow, not from the session object, see activeTransport.
             transport = values[7] as TransportKind?,

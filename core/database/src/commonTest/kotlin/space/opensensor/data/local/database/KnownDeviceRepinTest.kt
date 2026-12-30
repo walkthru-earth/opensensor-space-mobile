@@ -4,63 +4,43 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The name of a sensor whose hardware id was pinned again after a reflash. */
+/** The write of a sensor whose hardware id was pinned again after a reflash. `SensorName` picks the name. */
 class KnownDeviceRepinTest {
     private val address = "aa:bb:cc:dd:ee:01"
 
-    private suspend fun KnownDeviceDao.savedUnder(name: String?, lastConnectedEpochMs: Long? = 1) =
-        upsert(KnownDevice(address, name, "thing", "aabbccddeeff", "1.0", 1, lastConnectedEpochMs, autoSync = true))
+    private fun row(name: String?) = KnownDevice(address, name, "thing", "aabbccddeeff", "1.0", 1, 1, autoSync = true)
 
-    private suspend fun KnownDeviceDao.repin(linkName: String?) =
-        recordRepinnedConnection(address, linkName, "thing", "ffeeddccbbaa", "1.1", 5)
+    private fun repinned(name: String?) = KnownDevice(address, name, "thing", "ffeeddccbbaa", "1.1", 5, 5, autoSync = true)
 
-    @Test
-    fun aNameAScanSavesRightBeforeTheWriteStays() = runTest {
+    /** The name was read as [saved], [meanwhile] ran, and then the connection is written with [name]. */
+    private fun written(saved: String?, name: String?, expected: String?, meanwhile: suspend KnownDeviceDao.() -> Unit = {}) = runTest {
         val db = inMemoryAppDatabase()
         try {
             val devices = db.knownDeviceDao()
-            devices.savedUnder("OS-old")
-            // The owner read the row here before, and a scan saves the new name before the connection is written.
-            devices.touch(address, "OS-new", 3)
-            devices.repin("OS-old")
-            assertEquals(KnownDevice(address, "OS-new", "thing", "ffeeddccbbaa", "1.1", 5, 5, autoSync = true), devices.get(address))
+            devices.upsert(row(saved))
+            devices.meanwhile()
+            devices.recordRepinnedConnection(address, saved, name, "thing", "ffeeddccbbaa", "1.1", 5)
+            assertEquals(repinned(expected), devices.get(address))
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun theNameOfTheLinkReplacesOneNoScanHeard() = runTest {
-        val db = inMemoryAppDatabase()
-        try {
-            val devices = db.knownDeviceDao()
-            devices.savedUnder("OS-old")
-            devices.repin("OS-new")
-            assertEquals("OS-new", devices.get(address)?.name)
-            // Both times are equal again after the write, so the next one replaces the name too.
-            devices.repin("OS-newer")
-            assertEquals("OS-newer", devices.get(address)?.name)
-            devices.repin(null)
-            assertEquals("OS-newer", devices.get(address)?.name, "a link without a name keeps the saved one")
-        } finally {
-            db.close()
-        }
-    }
+    fun theNewNameReplacesTheOneThatWasRead() = written("OS-eeff", "OS-bbaa", "OS-bbaa")
 
     @Test
-    fun aRowThatNeverConnectedKeepsItsNameAndAMissingNameIsFilled() = runTest {
-        val db = inMemoryAppDatabase()
-        try {
-            val devices = db.knownDeviceDao()
-            devices.savedUnder("OS-scanned", lastConnectedEpochMs = null)
-            devices.repin("OS-link")
-            assertEquals("OS-scanned", devices.get(address)?.name)
-            devices.delete(address)
-            devices.savedUnder(null, lastConnectedEpochMs = null)
-            devices.repin("OS-link")
-            assertEquals("OS-link", devices.get(address)?.name)
-        } finally {
-            db.close()
-        }
-    }
+    fun aNameAScanSavesRightBeforeTheWriteStays() = written("OS-eeff", "XY-bbaa", "OS-bbaa") { touch(address, "OS-bbaa", 3) }
+
+    @Test
+    fun aScanThatHeardNoNameDoesNotStopTheWrite() = written("OS-eeff", "OS-bbaa", "OS-bbaa") { touch(address, null, 3) }
+
+    @Test
+    fun aMissingNameIsFilled() = written(null, "OS-bbaa", "OS-bbaa")
+
+    @Test
+    fun aNameAScanFillsRightBeforeTheWriteStays() = written(null, "XY-bbaa", "OS-bbaa") { touch(address, "OS-bbaa", 3) }
+
+    @Test
+    fun withoutANameTheSavedOneStays() = written("Kitchen", null, "Kitchen")
 }

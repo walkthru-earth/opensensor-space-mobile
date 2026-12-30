@@ -133,7 +133,7 @@ class SetupViewModel @AssistedInject constructor(
         viewModelScope,
         port,
         resumeId = resume,
-        resumeName = resume?.let { manager.controller(it).currentDisplayName },
+        resumeName = resume?.let { manager.controller(it).displayName.value },
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
         opened = setupWatch::opened,
