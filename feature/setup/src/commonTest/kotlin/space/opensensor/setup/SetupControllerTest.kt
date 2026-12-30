@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -38,6 +39,8 @@ internal class FakePort : SetupPort {
     override fun stopFind() { finding = false; calls += "stopFind" }
     override fun connect(id: String, name: String?) { calls += "connect $id" }
     override fun link(id: String): Flow<SetupLink> = links.getOrPut(id) { MutableStateFlow(SetupLink.Connecting) }
+    val savedNames = MutableStateFlow(emptyMap<String, String>())
+    override fun savedName(id: String): Flow<String?> = savedNames.map { it[id] }
     var naming: CompletableDeferred<Unit>? = null
     override suspend fun nickname(id: String): String? { naming?.await(); return nicknames[id] }
     var saving: CompletableDeferred<Unit>? = null
@@ -700,6 +703,30 @@ class SetupControllerTest {
         assertEquals(SetupPage.Step(name), c.at)
         c.back()
         assertTrue(c.state.value.askClose)
+    }
+
+    @Test
+    fun aSetupTakenUpAgainFollowsTheSavedName() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        port.savedNames.value = mapOf("AA" to "Kitchen")
+        val c = controller(port, resume = "AA")
+        assertEquals("Kitchen", c.state.value.displayName)
+        // A scan heard the new name while the wizard shows.
+        port.savedNames.value = mapOf("AA" to "Office")
+        assertEquals("Office", c.state.value.displayName)
+        c.setNickname("Balcony")
+        assertEquals("Balcony", c.state.value.displayName, "the owner's own name comes first")
+    }
+
+    @Test
+    fun aSensorPairedOnFindFollowsItsSavedNameOnly() = runTest(UnconfinedTestDispatcher()) {
+        val port = FakePort()
+        val c = paired(port)
+        assertEquals("OS-1", c.state.value.displayName, "the tapped row names it until the phone saved one")
+        port.savedNames.value = mapOf("BB" to "Garage")
+        assertEquals("OS-1", c.state.value.displayName)
+        port.savedNames.value = mapOf("AA" to "Office")
+        assertEquals("Office", c.state.value.displayName)
     }
 
     @Test

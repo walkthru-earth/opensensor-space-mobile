@@ -47,6 +47,8 @@ private class IosSetupPort(private val devices: DevicesBridge, private val openS
 
     override fun link(id: String): Flow<SetupLink> = snapshotFlow { iosSetupLink(state, id) }.distinctUntilChanged()
 
+    override fun savedName(id: String): Flow<String?> = devices.savedNames(id)
+
     override suspend fun nickname(id: String): String? = settingsRepository.nicknames.first()[id.lowercase()]
 
     override suspend fun saveNickname(id: String, nickname: String?) = settingsRepository.setNickname(id, nickname)

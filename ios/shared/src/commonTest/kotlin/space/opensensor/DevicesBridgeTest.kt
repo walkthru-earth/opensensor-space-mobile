@@ -172,6 +172,19 @@ class DevicesBridgeTest {
         assertEquals(listOf(b), start(b).first, "an added sensor left the list")
     }
 
+    @Test fun theSavedNameOfASensorFollowsEachConnection() = runTest {
+        val bridge = DevicesBridge(CompanionState(), flowOf(emptyList()), MemoryStorage(), { 5 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> })
+        val names = mutableListOf<String?>()
+        backgroundScope.launch { bridge.savedNames(a.lowercase()).collect { names += it } }
+        runCurrent()
+        for ((peripheral, name) in listOf(a to "Kitchen", b to "Garage", a to "Office")) {
+            val hex = if (peripheral == a) "aabbccddeeff" else "112233445566"
+            assertTrue(bridge.sensorOpened(peripheral, name, "st-$hex", hex).accepted)
+            runCurrent()
+        }
+        assertEquals(listOf(null, "Kitchen", "Office"), names)
+    }
+
     @Test fun mergeListsRecordsAndCredentialsOncePerPeripheral() {
         val records = listOf(KnownRecord(a, "Kitchen", "st-a", "aabbccddeeff", 10))
         val credentials = listOf(

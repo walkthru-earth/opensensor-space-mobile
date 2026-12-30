@@ -11,9 +11,22 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import space.opensensor.data.ble.BleConnectionFailure
 import space.opensensor.data.ble.ConnectionState
+import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.setup.SetupLink
 
 class SetupLinkTest {
+    @Test
+    fun `the saved name of one sensor follows the saved list`() = runTest {
+        fun known(address: String, name: String?, seen: Long) = KnownDevice(address, name, null, null, null, seen, null)
+        val lists = flowOf(
+            emptyList(),
+            listOf(known("AA:01", "Kitchen", 1), known("AA:02", "Garage", 1)),
+            listOf(known("AA:01", "Kitchen", 2), known("AA:02", "Hall", 2)),
+            listOf(known("AA:01", "Office", 3)),
+        )
+        assertEquals(listOf(null, "Kitchen", "Office"), lists.savedName("aa:01").toList())
+    }
+
     @Test
     fun `old firmware shows as update firmware even after bonding`() {
         val refused = ConnectionState.Failed(BleConnectionFailure.FIRMWARE_UPDATE_MESSAGE)
