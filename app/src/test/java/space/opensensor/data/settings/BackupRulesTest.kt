@@ -23,17 +23,27 @@ import java.io.File
 class BackupRulesTest {
     private val context = RuntimeEnvironment.getApplication()
 
-    /** The `file` includes of each section. */
-    private fun includes(): Map<String, List<String>> {
-        val found = mutableMapOf<String, MutableList<String>>()
+    /** The folder a `domain` stands for. A domain not listed here fails the test, so it cannot hide a path. */
+    private fun folder(domain: String?): File = when (domain) {
+        "root" -> context.dataDir
+        "file" -> context.filesDir
+        "database" -> File(context.dataDir, "databases")
+        "sharedpref" -> File(context.dataDir, "shared_prefs")
+        else -> error("add the folder of the domain $domain")
+    }
+
+    /** What the includes of each section let out, whatever their domain. An include with no path is its whole folder. */
+    private fun includes(): Map<String, List<File>> {
+        val found = mutableMapOf<String, MutableList<File>>()
         var section = ""
         val xml = context.resources.getXml(R.xml.data_extraction_rules)
         while (xml.next() != XmlPullParser.END_DOCUMENT) {
             if (xml.eventType != XmlPullParser.START_TAG) continue
             when (xml.name) {
                 "cloud-backup", "device-transfer" -> section = xml.name
-                "include" -> if (xml.getAttributeValue(null, "domain") == "file") {
-                    found.getOrPut(section) { mutableListOf() } += xml.getAttributeValue(null, "path")
+                "include" -> {
+                    val path = File(folder(xml.getAttributeValue(null, "domain")), xml.getAttributeValue(null, "path").orEmpty())
+                    found.getOrPut(section) { mutableListOf() } += path.normalize()
                 }
             }
         }
@@ -49,11 +59,8 @@ class BackupRulesTest {
         assertEquals("one file each", 2, written.size)
         assertEquals("the ids are in one file", 1, written.count { "aa:bb" in it.readText() })
 
-        val rules = includes()
-        assertEquals(setOf("cloud-backup", "device-transfer"), rules.keys)
-        for ((section, paths) in rules) {
-            val leaving = written.filter { file -> paths.any { file.startsWith(File(context.filesDir, it)) } }
-            assertEquals(section, listOf("settings.preferences_pb"), leaving.map { it.name })
-        }
+        val leaving = includes().mapValues { (_, paths) -> written.filter { file -> paths.any(file::startsWith) }.map { it.name } }
+        val settingsOnly = listOf("settings.preferences_pb")
+        assertEquals(mapOf("cloud-backup" to settingsOnly, "device-transfer" to settingsOnly), leaving)
     }
 }

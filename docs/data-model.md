@@ -439,7 +439,8 @@ own, `not-backed-up/dismissed_setups.preferences_pb` (`DismissedSetupStore`), un
 settings. Its one key `setup_dismissed` holds the lowercase ids with a comma between them, the newest last, at most 64
 ([sync-engine.md](sync-engine.md#thing-setup)). They can be of sensors of other people, so the file is in no
 backup, and they are never sent to a sensor and never logged. A file that cannot be read counts as an empty list. Forgetting
-a sensor leaves it on the list, so the wizard does not open by itself for a sensor that was just forgotten.
+a sensor does not change the list. A sensor that was added in the wizard is not on it, so after Forget the wizard may open
+by itself for that sensor again.
 
 Android keeps a second Preferences DataStore, `datastore/discover.preferences_pb` (`DiscoverStore`).
 It holds what the Discover map remembers, the last camera (`camera_lat`, `camera_lng`,

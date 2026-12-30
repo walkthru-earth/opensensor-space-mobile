@@ -192,7 +192,13 @@ fun SetupScreen(
                 SetupPage.Find -> findItems(s, controller, bluetooth)
                 SetupPage.Loading -> item(key = "loading") { LoadingCard(configState, onConfigAction) }
                 is SetupPage.Step -> stepItems(page.id, s, controller, configState, onConfigAction)
-                SetupPage.Done -> item(key = "done") { DoneCard(s, onOpenSensor) }
+                SetupPage.Done -> item(key = "done") {
+                    // Open sensor leaves the wizard like Close, so an offered sensor that was not added counts as dismissed.
+                    DoneCard(s) { id ->
+                        controller.finish()
+                        onOpenSensor(id)
+                    }
+                }
             }
         }
     }

@@ -133,8 +133,9 @@ data class DevicesUiState(
     val scanProblem: ScanProblem? = null,
     val collecting: Boolean = false,
     /**
-     * How many sensors ask for setup now (#272). From two on, the screen shows one compact prompt
-     * with the count, [DevicesAction.SetupMany], and the wizard never opens by itself.
+     * How many sensors ask for setup now (#272), dismissed ones too. From two on, the screen shows one
+     * compact prompt with the count, [DevicesAction.SetupMany]. The wizard still opens by itself when
+     * all but one of them are dismissed.
      */
     val setupCount: Int = 0,
 ) {
