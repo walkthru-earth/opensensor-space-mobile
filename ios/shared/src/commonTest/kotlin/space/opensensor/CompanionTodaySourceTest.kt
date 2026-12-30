@@ -193,6 +193,78 @@ class CompanionTodaySourceTest {
         assertEquals(1, source.snapshot.value.sync.filesTotal)
     }
 
+    /** A Wi-Fi sync that ended at 1_000, then a Bluetooth sync that lost its link at 2_000. */
+    private fun lostAfterWifi() = connected().also { state ->
+        var now = 1_000L
+        state.clock = { now }
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSyncFinished("OS-kitchen", true, SyncResult(SyncEnd.COMPLETE, 2, 2, 0))
+        state.lanSessionNoticed("OS-kitchen", false, false, CompanionNotice.LAN_DISCONNECTED, 2, 2, 0, 0.0)
+        now = 2_000L
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(12, 53, 0, 0, 0.0))
+        state.bluetoothSyncClosed(SyncResult(SyncEnd.LINK_LOST, 53, 12, 0))
+    }
+
+    @Test fun aBluetoothSyncThatLostItsLinkStaysTheLastOneUntilANewRun() {
+        val state = lostAfterWifi()
+        val lost = state.runFor("device", "st")
+        assertEquals(2_000L, lost.finishedAtEpochMs, "the Wi-Fi sync before it never shows as the last one")
+        assertEquals(SyncEndReason.LINK_LOST, lost.endReason)
+        assertEquals(12, lost.filesDone)
+        assertEquals(53, lost.filesTotal)
+        assertEquals(SyncMood.FAILED, syncMood(lost, TodayArchive()))
+
+        state.connectionStarted("DEVICE")
+        assertEquals(SyncEndReason.LINK_LOST, state.runFor("device", "st").endReason, "the same sensor again keeps it")
+
+        state.bluetoothSyncStarted()
+        val running = state.runFor("device", "st")
+        assertTrue(running.running)
+        assertEquals(0, running.filesTotal)
+        assertNull(running.endReason)
+    }
+
+    @Test fun aLostBluetoothSyncNeverShowsForAnotherSensorAndNotAgainAfterIt() {
+        val state = lostAfterWifi()
+        assertNull(state.runFor("other", "st2").finishedAtEpochMs)
+        state.connectionStarted("other")
+        assertNull(state.runFor("other", "st2").finishedAtEpochMs)
+        assertEquals(1_000L, state.runFor("device", "st").finishedAtEpochMs)
+        state.connectionClosedNoticed(CompanionNotice.DISCONNECTED)
+        state.connectionStarted("device")
+        assertEquals(1_000L, state.runFor("device", "st").finishedAtEpochMs, "another sensor was open since")
+    }
+
+    @Test fun aForgottenSensorKeepsNoSyncEnd() {
+        val state = lostAfterWifi()
+        state.sensorForgotten("DEVICE")
+        assertNull(state.runFor("device", null).finishedAtEpochMs)
+        // The end of a run that Forget cancelled comes late.
+        state.bluetoothSyncClosed(SyncResult(SyncEnd.STOPPED, 53, 12, 0))
+        assertNull(state.runFor("device", null).finishedAtEpochMs)
+    }
+
+    @Test fun aRunThatWaitsForItsLinkNeverShowsForAnotherSensor() {
+        val state = connected()
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(2, 5, 10, 10, 5.0))
+        state.bluetoothReconnecting(CompanionNotice.SENSOR_DISCONNECTED)
+        state.connectionStarted("other")
+        assertFalse(state.runFor("other", "st2").running)
+        assertTrue(state.runFor("device", "st").running)
+    }
+
+    @Test fun aRunThatStartsWithoutALinkShowsOnceItsSensorIsDialled() {
+        val state = CompanionState()
+        state.bluetoothSyncStarted()
+        assertFalse(state.runFor("device", "st").running)
+        state.connectionStarted("device")
+        assertTrue(state.runFor("device", "st").running)
+    }
+
     @Test fun aWifiSyncThatWaitsForItsLinkKeepsItsCount() = runTest {
         val state = CompanionState()
         val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
