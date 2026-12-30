@@ -23,6 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.opensensor.data.history.LatestDay
 import space.opensensor.designsystem.OpenSensorTheme
+import space.opensensor.designsystem.nowEpochMillis
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
 import space.opensensor.settings.DetailLevel
@@ -60,7 +61,9 @@ class ArabicStationCardTest {
     @Test
     fun theLineUsesTheArabicComma() {
         AirFamily.install()
-        val glance = ArchiveGlance(files = 7, lastSyncedMs = 1L, lastDataUtcNs = 1L, lastDay = LatestDay(86_400, 12.34f, 1f, AirMetrics.PM25_CORRECTED))
+        // The age ticks from the system clock, so the sync sits three and a half hours back and reads as 3 on any day.
+        val syncedMs = nowEpochMillis() - 3 * 3_600_000L - 1_800_000L
+        val glance = ArchiveGlance(files = 7, lastSyncedMs = syncedMs, lastDataUtcNs = 1L, lastDay = LatestDay(86_400, 12.34f, 1f, AirMetrics.PM25_CORRECTED))
         val row = DeviceRow("AA:BB:CC:DD:EE:01", "Balcony", null, rssi = null, bonded = true, known = true, wifi = null, lastSeenMs = null, archive = glance)
         val line = layouts { KnownRow(row, DetailLevel.DETAILED, onClick = {}) }.map { it.text }.single { "12.3" in it }
         assertTrue(line.count { it == '،' } >= 3, line)

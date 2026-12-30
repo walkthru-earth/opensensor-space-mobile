@@ -126,7 +126,7 @@ class BrowserRootTest {
                         shown += measurer.measure("Discover", TextStyle(fontFamily = quicksandFontFamily(), fontSize = 100.sp)).size.width
                     }
                 }
-                // Not awaitContent, which waits forever for a file that fails to load.
+                // Not awaitUntil, which waits for every file and would hide how long the page was held.
                 while (shown.isEmpty() && start.elapsedNow() < 5.seconds) {
                     withContext(Dispatchers.Default) { delay(20) }
                     waitForIdle()
@@ -206,7 +206,7 @@ class BrowserRootTest {
     }
 }
 
-private fun neverAnswerFor(file: String): Unit = js(
+internal fun neverAnswerFor(file: String): Unit = js(
     """{
     window.realFetch = window.fetch;
     window.unanswered = [];
@@ -218,4 +218,4 @@ private fun neverAnswerFor(file: String): Unit = js(
 
 private fun answerWith(file: String): Unit = js("{ for (const resolve of window.unanswered) resolve(window.realFetch.call(window, 'composeResources/' + file)); }")
 
-private fun answerAgain(): Unit = js("{ window.fetch = window.realFetch; delete window.realFetch; }")
+internal fun answerAgain(): Unit = js("{ window.fetch = window.realFetch; delete window.realFetch; }")
