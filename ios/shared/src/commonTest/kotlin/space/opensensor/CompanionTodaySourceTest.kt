@@ -138,6 +138,25 @@ class CompanionTodaySourceTest {
         assertTrue(source.snapshot.value.sync.finishedAtEpochMs != null, "completion remains visible after the socket closes")
     }
 
+    @Test fun theRunningSyncShowsWhileBothLinksAreOpen() = runTest {
+        val state = connected()
+        val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
+        state.lanSessionNoticed("OS-kitchen", true, false, CompanionNotice.LAN_CONNECTED, 0, 0, 0, 0.0)
+        state.lanInfoReceived("OS-kitchen", "{\"proto\":3,\"dev\":\"112233445566\",\"thing\":\"st\"}")
+        state.bluetoothSyncStarted()
+        state.bluetoothSyncProgressed(SyncProgress(12, 53, 0, 0, 0.0))
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(53, source.snapshot.value.sync.filesTotal)
+
+        state.bluetoothSyncFinished(SyncResult(SyncEnd.COMPLETE, 53, 53, 0))
+        state.lanSyncStarted("OS-kitchen")
+        state.lanSessionNoticed("OS-kitchen", true, true, CompanionNotice.LAN_SYNCING, 2, 7, 0, 0.0)
+        settle(this)
+        assertTrue(source.snapshot.value.sync.running)
+        assertEquals(7, source.snapshot.value.sync.filesTotal)
+    }
+
     @Test fun closedLanSyncNeverLooksCaughtUp() = runTest {
         val state = CompanionState()
         val source = source(state, Calls(), mutableListOf(), thingFor = { "st" })
