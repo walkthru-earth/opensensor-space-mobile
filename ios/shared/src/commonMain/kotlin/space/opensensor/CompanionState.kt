@@ -36,8 +36,14 @@ import space.opensensor.strings.resources.now_waiting
 import space.opensensor.strings.text
 import kotlin.time.Clock
 
-/** One scan result. [advertFlags] is the advert flags byte, null without service data. [seenMs] is when it was heard. */
-internal data class NearbyDevice(val id: String, val name: String, val rssi: Int, val advertFlags: Int? = null, val seenMs: Long? = null)
+/**
+ * One scan result. [name] is the one the advert carried, null when it had none. [heldName] is the one CoreBluetooth keeps,
+ * which can be from before a reflash. [advertFlags] is the advert flags byte, null without service data. [seenMs] is when it was heard.
+ */
+internal data class NearbyDevice(val id: String, val name: String?, val rssi: Int, val advertFlags: Int? = null, val seenMs: Long? = null, val heldName: String? = null) {
+    /** The name for a list, with [saved] as the one this phone keeps for the sensor. */
+    fun shownName(saved: String?): String? = name ?: saved ?: heldName
+}
 
 /**
  * Main-thread callbacks from the native BLE adapter. Never contains pairing or Wi-Fi secrets.
@@ -507,11 +513,9 @@ class CompanionState {
         scanning = false
     }
 
-    fun deviceFound(id: String, name: String, rssi: Int) = deviceFound(id, name, rssi, advertFlags = null)
-
     /** A scan result with its advert flags, which carry the setup bit (#272). */
-    internal fun deviceFound(id: String, name: String, rssi: Int, advertFlags: Int?) {
-        val device = NearbyDevice(id, name, rssi, advertFlags, clock())
+    internal fun deviceFound(id: String, name: String?, rssi: Int, advertFlags: Int? = null, heldName: String? = null) {
+        val device = NearbyDevice(id, name, rssi, advertFlags, clock(), heldName)
         devices = (devices.filterNot { it.id == id } + device).sortedByDescending { it.rssi }
     }
 

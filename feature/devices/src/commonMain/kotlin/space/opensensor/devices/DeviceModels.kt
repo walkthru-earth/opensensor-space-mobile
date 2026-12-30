@@ -59,8 +59,11 @@ data class ActiveLink(
     /** Why a [LinkPhase.FAILED] link failed, when the row can say more than that it could not connect. */
     val failure: DeviceMessage? = null,
 ) {
-    /** The running sync still reads its file list, so there is no count to show. */
-    val listing: Boolean get() = readsFileList(collecting, filesTotal)
+    /** The running sync reads its file list over a ready link. Before that the row says only that it connects. */
+    val listing: Boolean get() = phase == LinkPhase.CONNECTED && readsFileList(collecting, filesTotal)
+
+    /** The running sync knows its total, so there is a count to show. */
+    val counting: Boolean get() = collecting && filesTotal > 0
 }
 
 /**

@@ -377,7 +377,13 @@ class DeviceLinkOwner @Inject constructor(
     private val _events = MutableSharedFlow<DeviceEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<DeviceEvent> = _events.asSharedFlow()
 
-    val currentDisplayName: String? get() = _session.value?.transport?.displayName
+    /**
+     * What every page calls this sensor, the saved name, or the one of the link while none is saved. The name Android
+     * holds for a Bluetooth link can be from before a reflash.
+     */
+    val displayName: StateFlow<String?> = combine(_session, bound, knownDeviceDao.observeAll()) { session, address, known ->
+        known.firstOrNull { it.address == address }?.name ?: session?.transport?.displayName
+    }.stateIn(scope, SharingStarted.Eagerly, null)
     val isDemo: Boolean get() = _session.value?.transport?.let(transportFactory::isDemo) == true
 
     /** True when [address] belongs to a demo sensor, never in a release build. */
@@ -421,7 +427,8 @@ class DeviceLinkOwner @Inject constructor(
      * (needed for `GET_TOKEN`, which is BLE-only by contract). [TransportPreference.LAN_ONLY]
      * never falls back to Bluetooth when that permission is unavailable. False when a collection
      * holds the device or a forget runs and the connect was refused. Over
-     * Bluetooth [name] is saved, unless the hardware id is new, as it can then be the old name. A tap in My devices or the wizard
+     * Bluetooth [name] is saved, unless the hardware id is new or [name] is from an older one, as [SensorName] then picks the name.
+     * A tap in My devices or the wizard
      * passes the name the row shows, the one a scan just heard, else the saved one, else the one Android holds. A
      * reconnect passes null. An accepted connect clears the last failure.
      */
@@ -825,18 +832,18 @@ class DeviceLinkOwner @Inject constructor(
             // Only a Bluetooth link saves a name. [name] is the one the tapped row showed, null on every reconnect, which
             // keeps the saved name as it is now, as a scan can have renewed it since [previous] was read. The name
             // Android holds can be from before a rename, so it only fills a missing one.
-            // With a new hardware id the saved name and the tapped one can both be from before it. The name Android holds
-            // then replaces the saved one, unless a scan may have saved the new name already, which
-            // [KnownDeviceDao.recordRepinnedConnection] decides in the write. The next scan that hears a name repairs an old one.
+            // With a new hardware id the saved name, the tapped one and the one Android holds can all be from before it,
+            // so [SensorName] picks by the id itself. Later an old tapped name is left out while the saved one is right.
             val displayName = when {
                 !authenticatedBle -> null
-                continuity.hardwareRepinned -> transport.displayName
-                else -> name ?: transport.displayName.takeIf { previous?.name == null }
+                continuity.hardwareRepinned -> SensorName.afterReflash(previous?.name, transport.displayName, previous?.deviceId, info.dev)
+                else -> (name ?: transport.displayName.takeIf { previous?.name == null })
+                    ?.takeIf { it == SensorName.onConnect(previous?.name, it, info.dev) }
             }
             val enrolled = KnownDevice(address, displayName, info.thing, info.dev, info.fw, now, now)
             if (knownDeviceDao.insertIfAbsent(enrolled) == -1L) {
                 if (continuity.hardwareRepinned) {
-                    knownDeviceDao.recordRepinnedConnection(address, displayName, info.thing, info.dev, info.fw, now)
+                    knownDeviceDao.recordRepinnedConnection(address, previous?.name, displayName, info.thing, info.dev, info.fw, now)
                 } else {
                     knownDeviceDao.recordConnection(address, displayName, info.thing, info.dev, info.fw, now)
                 }

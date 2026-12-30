@@ -106,7 +106,9 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
   the Today menu after confirmation, drops the Discover cells, then the record, the Keychain
   access and Auto-sync (`DevicesBridge.forgetLater`). It runs in a scope that outlives Today, and a
   failed removal keeps the record so Forget can run again. It says the bond is removed in iOS Settings. Today so far
-  reads the hourly tier. Sync and Finalize use a ready LAN session first, then Bluetooth. The
+  reads the hourly tier. Sync and Finalize use a ready LAN session first, then Bluetooth. Both can be
+  open at once, so Today and Files show the running sync, else the one that ended last, chosen by one
+  function (`runFor`). The
   engine sets the device clock automatically from phone UTC.
 - **Device settings.** `IosDeviceConfigSource` borrows a short LAN or Bluetooth link per request.
   On the Developer Sync over Wi-Fi card, Get Wi-Fi token and Replace token reuse Save Wi-Fi

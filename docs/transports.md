@@ -94,7 +94,8 @@ heartbeat both hear the last lease end, and the waiting close runs then. Opening
 before that keeps the session. Both transports listen through `whenLeasesEnd`, which holds no
 reference to the link, so a replaced link is freed. A
 Bluetooth link that drops under a run is dialled again by the shared controller, and My devices
-shows it reconnecting with the run's progress. A paused Wi-Fi run shows the same way. Stop calls
+shows it reconnecting with the run's progress. A paused Wi-Fi run shows the same way,
+and Today and Files keep its count until the link is back. Stop calls
 `SensorCollections.stopUserRun`, which finds the run by its sensor in any letter case and ends it in
 every phase, also while it waits to retry or dials again before INFO named the sensor. It ends only
 a run the user started (`RunOrigin.USER`), and drops that sensor's interrupted user run so it

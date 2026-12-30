@@ -26,6 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import space.opensensor.archive.ArchiveRecord
 import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
+import space.opensensor.data.SensorName
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.sync.DismissedSetups
@@ -381,7 +382,13 @@ class DevicesBridge internal constructor(
         val staleCredential = credential?.takeIf { it.device != device.lowercase() || it.thing != thing || decision.invalidateLanToken }
         val older = (listOfNotNull(expected?.thing?.takeIf { it != thing }) + previous?.olderThings.orEmpty())
             .filter { it != thing }.distinct()
-        save(IosKnown.remember(records.value, KnownRecord(peripheral, name?.takeIf { it.isNotBlank() } ?: previous?.name, thing, device.lowercase(), now(), older, firmware)))
+        // [name] can be one CoreBluetooth or an earlier scan holds from before a reflash.
+        val right = if (decision.hardwareRepinned) {
+            SensorName.afterReflash(previous?.name, name?.takeIf { it.isNotBlank() }, expected?.device, device)
+        } else {
+            SensorName.onConnect(previous?.name, name, device)
+        }
+        save(IosKnown.remember(records.value, KnownRecord(peripheral, right, thing, device.lowercase(), now(), older, firmware)))
         return SensorOpenResult(true, null, staleCredential?.device)
     }
 
@@ -436,14 +443,18 @@ class DevicesBridge internal constructor(
         if (targeted || onBluetooth) cancelCollectAll()
     }
 
-    /** The name the device page shows for a row id, from the scan, the known records or the Wi-Fi name. */
+    /**
+     * The name the pages show for a row id, the Wi-Fi name, the saved one, or the one of the scan while none is saved. A name
+     * of an earlier scan or of CoreBluetooth can be from before a reflash.
+     */
     internal fun nameFor(id: String): String? =
         if (id.startsWith(IosKnown.WIFI_PREFIX)) {
             id.removePrefix(IosKnown.WIFI_PREFIX)
         } else {
-            state.devices.firstOrNull { it.id == id }?.name
-                ?: records.value.firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
+            savedName(id) ?: state.devices.firstOrNull { it.id == id }?.shownName(saved = null)
         }
+
+    private fun savedName(id: String): String? = records.value.firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
 
     internal fun nowMs(): Long = now()
 
@@ -496,9 +507,7 @@ class DevicesBridge internal constructor(
 
     internal fun activeNow(): List<ActiveLink> {
         val failedId = state.failedId ?: state.refusedId
-        val name = (state.selectedId ?: state.reconnectingId ?: failedId)?.let { id ->
-            state.devices.firstOrNull { it.id == id }?.name ?: records.value.firstOrNull { it.peripheral.equals(id, ignoreCase = true) }?.name
-        }
+        val name = (state.selectedId ?: state.reconnectingId ?: failedId)?.let(::nameFor)
         val progress = state.syncProgress
         return IosKnown.active(
             state.selectedId, state.connected, state.syncBusy, progress?.filesDone ?: 0, progress?.filesTotal ?: 0, name, state.lanSessions,
@@ -587,7 +596,7 @@ class DevicesBridge internal constructor(
     }
 
     private val radio = object : DeviceRadio {
-        override val nearby = snapshotFlow { state.devices.map { NearbySensor(it.id, it.name, it.rssi, advertFlags = it.advertFlags, seenMs = it.seenMs) } }
+        override val nearby = combine(snapshotFlow { state.devices }, records) { seen, _ -> seen.map { NearbySensor(it.id, it.shownName(savedName(it.id)), it.rssi, advertFlags = it.advertFlags, seenMs = it.seenMs) } }
         override val scanning = snapshotFlow { state.scanning || state.lanScanning }
         override val scanProblem = snapshotFlow {
             when {

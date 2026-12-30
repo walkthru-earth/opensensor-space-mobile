@@ -57,8 +57,9 @@ class DeviceConnectionManager @Inject constructor(
         } else {
             combine(
                 all.map { (address, controller) ->
-                    combine(controller.connectionState, controller.sync, controller.reconnecting, controller.foregroundNeeded, controller.ownership) { connection, progress, reconnect, needed, ownership ->
-                        DeviceSnapshot(address, controller.currentDisplayName, connection, progress, reconnect, needed, controller.backgroundOwner.value, ownership)
+                    val connection = combine(controller.connectionState, controller.displayName, ::Pair)
+                    combine(connection, controller.sync, controller.reconnecting, controller.foregroundNeeded, controller.ownership) { (connection, name), progress, reconnect, needed, ownership ->
+                        DeviceSnapshot(address, name, connection, progress, reconnect, needed, controller.backgroundOwner.value, ownership)
                     }
                 }
             ) { it.toList() }
