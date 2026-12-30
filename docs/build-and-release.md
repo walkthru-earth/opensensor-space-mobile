@@ -538,9 +538,10 @@ phone run before a release.
 
 `dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of high severity
 or above. It runs on pull requests only, can only read the repository and writes no comment. It reads the
-dependency graph of GitHub, which is on in the repository settings. The graph holds the GitHub Actions,
-`tools/ci/requirements.txt` and `kotlin-js-store/wasm/yarn.lock`. It does not hold the Gradle packages of the
-apps, because automatic dependency submission is off, so this check says nothing about them.
+dependency graph of GitHub, which is on in the repository settings. It covers `tools/ci/requirements.txt` and
+`kotlin-js-store/wasm/yarn.lock`. It finds nothing for the GitHub Actions, because GitHub does not match its
+advisories to actions pinned by commit SHA, and the pins stay. It finds nothing for the Gradle packages of the
+apps, because automatic dependency submission is off and the graph does not hold them.
 
 Three pins live outside the files Dependabot reads, and `:tools:pins` checks them in `verify`.
 

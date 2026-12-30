@@ -1,7 +1,8 @@
 # Fails a pull request that adds a dependency with a known vulnerability of high severity or above.
-# It reads GitHub's dependency graph, which is on in the repository settings and has to stay on. The graph
-# holds the GitHub Actions, tools/ci/requirements.txt and kotlin-js-store/wasm/yarn.lock. It does not hold
-# the Gradle packages of the apps, because automatic dependency submission is off.
+# It reads GitHub's dependency graph, which is on in the repository settings and has to stay on. It finds
+# vulnerabilities in tools/ci/requirements.txt and kotlin-js-store/wasm/yarn.lock. It finds none in the GitHub
+# Actions, because GitHub does not match its advisories to actions pinned by commit SHA, and none in the Gradle
+# packages of the apps, because automatic dependency submission is off and the graph does not hold them.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: dependency-review
 
