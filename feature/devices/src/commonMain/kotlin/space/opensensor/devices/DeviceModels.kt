@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.history.LatestDays
+import space.opensensor.data.readsFileList
 
 /**
  * A Bluetooth advertisement seen in the current scan. [id] is the platform's peripheral id (the
@@ -57,7 +58,10 @@ data class ActiveLink(
     val background: Boolean = false,
     /** Why a [LinkPhase.FAILED] link failed, when the row can say more than that it could not connect. */
     val failure: DeviceMessage? = null,
-)
+) {
+    /** The running sync still reads its file list, so there is no count to show. */
+    val listing: Boolean get() = readsFileList(collecting, filesTotal)
+}
 
 /**
  * What the archive on this phone says about one thing, never a live link. [lastDay] is the last UTC

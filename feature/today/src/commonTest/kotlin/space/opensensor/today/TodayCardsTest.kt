@@ -115,7 +115,7 @@ class TodayCardsTest {
     fun syncMoodFollowsWhatThePlatformReports() {
         assertEquals(SyncMood.EMPTY, syncMood(SyncProgress(), TodayArchive()))
         assertEquals(SyncMood.READY, syncMood(SyncProgress(), TodayArchive(files = 3)))
-        assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true), TodayArchive(files = 3)))
+        assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true, filesTotal = 53), TodayArchive(files = 3)))
         assertEquals(SyncMood.CAUGHT_UP, syncMood(SyncProgress(finishedAtEpochMs = 1), TodayArchive()))
         assertEquals(
             SyncMood.SOME_FAILED,
@@ -128,7 +128,17 @@ class TodayCardsTest {
         val ended = SyncProgress(finishedAtEpochMs = 1, endReason = SyncEndReason.LINK_LOST)
         assertEquals(SyncMood.LISTING, syncMood(SyncProgress(), TodayArchive(files = 3), listing = true))
         assertEquals(SyncMood.LISTING, syncMood(ended, TodayArchive(), listing = true))
-        assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true), TodayArchive(), listing = true))
+        assertEquals(SyncMood.RUNNING, syncMood(SyncProgress(running = true, filesTotal = 53), TodayArchive(), listing = true))
+    }
+
+    @Test
+    fun aRunningSyncReadsTheFileListUntilItsTotalIsKnown() {
+        val started = SyncProgress(running = true)
+        assertEquals(SyncMood.LISTING, syncMood(started, TodayArchive(files = 3)))
+        assertEquals(SyncMood.RUNNING, syncMood(started.copy(filesTotal = 53), TodayArchive(files = 3)))
+        // A list with no files ends as caught up.
+        val none = started.copy(running = false, finishedAtEpochMs = 1, endReason = SyncEndReason.COMPLETED)
+        assertEquals(SyncMood.CAUGHT_UP, syncMood(none, TodayArchive()))
     }
 
     @Test
@@ -142,7 +152,7 @@ class TodayCardsTest {
             // A failure without a finish instant is still a failure.
             assertEquals(SyncMood.FAILED, syncMood(SyncProgress(endReason = reason), TodayArchive()), reason.name)
         }
-        assertEquals(SyncMood.RUNNING, syncMood(done.copy(running = true, endReason = SyncEndReason.LINK_LOST), TodayArchive()))
+        assertEquals(SyncMood.RUNNING, syncMood(done.copy(running = true, filesTotal = 5, endReason = SyncEndReason.LINK_LOST), TodayArchive()))
     }
 
     @Test

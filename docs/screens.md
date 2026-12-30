@@ -454,8 +454,11 @@ The Station page of one sensor, shared by both apps.
   The bar uses the byte total of the run, over Bluetooth and Wi-Fi on both phones, and moves without one
   only until the total is known. Stop shows for a run started here, not for one held in the background.
   Android reads the file list after each connect, and the list holds the link. Until it ends or fails the card says
-  "Reading the file list…" with a moving bar, and Sync now and Finalize are off. A running sync shows its own state
-  instead. iOS reads no list for Today. A sync tapped there while Files reads its list starts at once and waits for it, at most 20 seconds
+  "Reading the file list…" with a moving bar, and Sync now and Finalize are off. A running sync shows the same
+  words and bar until its total is known, with Stop, and then its count. This is one rule in common code
+  (`readsFileList`), which the sync card of Files and the row of an open link on My devices use too. A list with
+  no files ends as caught up. iOS reads no list for Today. A sync tapped there while Files reads its list starts
+  at once and waits for it, at most 20 seconds
   (`IosLinkProvider`). Then that try ends as a timeout.
 - The board card shows the battery percent, at most 100 % because a Waveshare gauge can report more, and
   its state from the template classes (Waveshare `bstate`, CoreS3 `chg`) in words. History and the Files
@@ -544,7 +547,7 @@ needs no link.
 - A file is not synced, partial, syncing, synced (verified), removed from phone, mismatch or an invalid name.
   A `data_` file without a slot name is not shown and not synced.
 - **Sync all** shows on a ready link while files are missing, and downloads them with progress per file and
-  overall. **Stop** takes its place during a run.
+  overall. **Stop** takes its place during a run. Until the total is known the card shows no count.
 - A file the user removed in Settings is not downloaded again and counts as done.
 - A new `LIST` runs by hand, after connecting and after a sync, on Android only when a listed file is still missing
   ([sync-engine.md](sync-engine.md#ui-progress-and-terminal-state)). The last listing stays on screen meanwhile
