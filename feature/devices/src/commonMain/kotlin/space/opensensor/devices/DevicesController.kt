@@ -74,7 +74,7 @@ class DevicesController(
 
     /**
      * One shot requests to open the wizard by itself (#272), collected by the screen only while it
-     * shows. It fires when exactly one sensor asks for setup and the wizard has not opened for it,
+     * shows. It fires when exactly one sensor that was not dismissed asks for setup and the wizard has not opened for it,
      * and only while [ThingSetupWatch.claimAutoOpen] still holds this session's one automatic open.
      * The claim spends it, so a later collector, or a second sensor during the screen fade, gets
      * nothing until the next foreground session.
@@ -110,9 +110,12 @@ class DevicesController(
 
     private class Merged(val list: DeviceList, val setupCount: Int, val auto: SetupRequest?)
 
-    /** The automatic open, only when exactly one sensor asks and its wizard has not run this session. */
+    /**
+     * The automatic open, only when exactly one sensor asks and its wizard has not run this session. A
+     * dismissed sensor is not counted, so it neither opens the wizard nor keeps it from a new sensor.
+     */
     private fun autoRequest(needs: List<SetupNeed>, i: ListInputs): SetupRequest? {
-        val need = needs.singleOrNull()?.takeIf { !it.opened } ?: return null
+        val need = needs.filterNot { it.dismissed }.singleOrNull()?.takeIf { !it.opened } ?: return null
         val known = i.known.firstOrNull { it.id.equals(need.id, ignoreCase = true) }
         val name = i.nearby.firstOrNull { it.id.equals(need.id, ignoreCase = true) }?.name ?: known?.name
         return SetupRequest(known?.id ?: need.id, name, known = known != null, auto = true)

@@ -161,6 +161,10 @@ data class SetupUiState(
  * [opened] tells the shared setup watch that the wizard ran for a sensor, when it opens on a resume
  * or an offer, whenever it pairs and again when it closes, so it does not open by itself again this
  * foreground session. The close counts too, as the session may have ended while the wizard showed.
+ *
+ * [offerClosed] tells it that a run with [offer] closed without pairing the offered sensor, so the
+ * wizard never opens by itself for that one again. Only [offer] counts, since a wizard the owner opened
+ * by a tap was wanted. [added] tells it that a sensor paired, which takes it off that list.
  */
 class SetupController(
     private val scope: CoroutineScope,
@@ -170,6 +174,8 @@ class SetupController(
     pick: SetupCandidate? = null,
     offer: Boolean = false,
     private val opened: (String) -> Unit = {},
+    private val offerClosed: (String) -> Unit = {},
+    private val added: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(SetupUiState())
     val state: StateFlow<SetupUiState> = _state.asStateFlow()
@@ -242,6 +248,7 @@ class SetupController(
             return
         }
         if (_state.value.paired) return
+        added(candidate.id)
         val nickname = port.nickname(candidate.id).orEmpty()
         _state.update { it.copy(pairing = false, paired = true, page = SetupPage.Loading, nickname = nickname) }
     }
@@ -400,7 +407,9 @@ class SetupController(
 
     /** Leaves the wizard. A paired sensor stays added. */
     fun finish() {
-        (_state.value.selected ?: offered)?.let { opened(it.id) }
+        val s = _state.value
+        (s.selected ?: offered)?.let { opened(it.id) }
+        offered?.takeUnless { s.paired && s.selected?.id.equals(it.id, ignoreCase = true) }?.let { offerClosed(it.id) }
         port.stopFind()
         linkJob?.cancel()
         nearbyJob?.cancel()

@@ -137,6 +137,8 @@ class SetupViewModel @AssistedInject constructor(
         pick = pick?.let { SetupCandidate(it, pickName, added = false) },
         offer = offer,
         opened = setupWatch::opened,
+        offerClosed = setupWatch::offerClosed,
+        added = setupWatch::added,
     )
 
     override fun onCleared() {

@@ -28,6 +28,7 @@ import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
+import space.opensensor.data.sync.DismissedSetups
 import space.opensensor.data.sync.ThingSetupWatch
 import space.opensensor.devices.ActiveLink
 import space.opensensor.devices.ArchiveGlance
@@ -242,6 +243,8 @@ class DevicesBridge internal constructor(
     private val forgetPlaces: suspend (things: List<String>) -> Unit = {},
     /** Drops the phone only nickname of a forgotten sensor. */
     private val forgetSettings: suspend (id: String) -> Unit = {},
+    /** The sensors whose setup wizard opened by itself and was closed, from the settings store. */
+    dismissedSetups: DismissedSetups? = null,
     /**
      * Outlives every screen, as Android's app scope does, so leaving Today never cancels a Forget.
      * The first read of the saved records runs here too.
@@ -323,9 +326,9 @@ class DevicesBridge internal constructor(
     internal var identityChecked: (peripheral: String, accepted: Boolean) -> Unit = { _, _ -> }
 
     /** Which sensors ask for setup this foreground session, as on Android (#272). */
-    internal val setup = ThingSetupWatch()
+    internal val setup = ThingSetupWatch(dismissedSetups)
 
-    /** The app left the foreground, so the wizard may open by itself again for a sensor heard next time. */
+    /** The app left the foreground, so the wizard may open by itself again for a sensor heard next time that was not dismissed. */
     fun endSetupSession() = setup.endSession(now())
 
     /** The setup wizard's Find looks for sensors over Bluetooth only, the same as Android. */

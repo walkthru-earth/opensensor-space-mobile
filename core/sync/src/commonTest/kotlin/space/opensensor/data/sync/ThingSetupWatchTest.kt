@@ -1,7 +1,13 @@
 package space.opensensor.data.sync
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.data.protocol.Advertisement
 import space.opensensor.data.protocol.DeviceConfig
@@ -12,8 +18,10 @@ import space.opensensor.model.StepId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ThingSetupWatchTest {
     private val cell = "8828308281fffff"
 
@@ -131,5 +139,66 @@ class ThingSetupWatchTest {
 
         watch.endSession(4)
         assertTrue(watch.claimAutoOpen("BB"), "the next session opens again")
+    }
+
+    private val asking = MutableStateFlow(listOf(SetupSighting("AA", Advertisement.FLAG_SETUP, 5), SetupSighting("BB", Advertisement.FLAG_SETUP, 5)))
+
+    @Test
+    fun `a dismissed sensor stays dismissed after the session ends and still needs setup`() = runTest {
+        val watch = ThingSetupWatch(DismissedSetups(flowOf(emptySet()), backgroundScope) { _, _ -> })
+        watch.offerClosed("aa")
+        watch.endSession(4)
+        val needs = watch.needs(asking).first { list -> list.any { !it.dismissed } }
+        assertEquals(listOf(SetupNeed("AA", opened = false, dismissed = true), SetupNeed("BB", opened = false)), needs)
+        watch.added("AA")
+        assertEquals(listOf(false, false), watch.needs(asking).first { list -> list.none { it.dismissed } }.map { it.dismissed })
+    }
+
+    @Test
+    fun `every sensor counts as dismissed until the stored list was read`() = runTest {
+        val stored = MutableSharedFlow<Set<String>>(replay = 1)
+        val watch = ThingSetupWatch(DismissedSetups(stored, backgroundScope) { _, _ -> })
+        val seen = mutableListOf<List<Boolean>>()
+        backgroundScope.launch { watch.needs(asking).collect { list -> seen += list.map { it.dismissed } } }
+        runCurrent()
+        assertEquals(listOf(true, true), seen.last())
+        stored.emit(setOf("aa"))
+        runCurrent()
+        assertEquals(listOf(true, false), seen.last())
+        assertTrue(seen.none { !it[0] }, "a dismissed sensor never reads as new")
+    }
+
+    @Test
+    fun `a sheet closed before the stored list was read adds to it`() = runTest {
+        val stored = MutableSharedFlow<Set<String>>(replay = 1)
+        val dismissed = DismissedSetups(stored, backgroundScope) { _, _ -> }
+        dismissed.set("BB", true)
+        assertNull(dismissed.ids.first())
+        stored.emit(setOf("aa"))
+        assertEquals(setOf("aa", "bb"), dismissed.ids.first { it != null })
+    }
+
+    @Test
+    fun `the newest choice for a sensor is the one saved last`() = runTest {
+        val saved = mutableListOf<Pair<String, Boolean>>()
+        val gate = CompletableDeferred<Unit>()
+        val dismissed = DismissedSetups(flowOf(emptySet()), backgroundScope) { id, on ->
+            gate.await()
+            saved += id to on
+        }
+        dismissed.set("AA", true)
+        runCurrent()
+        dismissed.set("aa", false)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("aa" to false, saved.last())
+    }
+
+    @Test
+    fun `a phone that cannot save keeps the choice until the app ends`() = runTest {
+        val dismissed = DismissedSetups(flowOf(emptySet()), backgroundScope) { _, _ -> error("no space left") }
+        dismissed.set("AA", true)
+        runCurrent()
+        assertEquals(setOf("aa"), dismissed.ids.first { it != null })
     }
 }

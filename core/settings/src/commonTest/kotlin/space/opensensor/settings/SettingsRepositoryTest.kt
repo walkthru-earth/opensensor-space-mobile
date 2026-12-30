@@ -42,6 +42,7 @@ class SettingsRepositoryTest {
                 "map_cache_bytes",
                 "language",
                 "theme",
+                "setup_dismissed",
             ),
             SettingsKeys.ALL.map { it.name },
         )
@@ -166,5 +167,40 @@ class SettingsRepositoryTest {
         repo.setBluetoothRefused("AA:BB", true)
         repo.forgetSensor("AA:BB")
         assertTrue(store.state.value.asMap().isEmpty(), "a forgotten sensor leaves no key")
+    }
+
+    @Test
+    fun aDismissedSetupIsKeptAcrossARestartUntilTheSensorIsAdded() = runTest {
+        val store = MemoryStore()
+        val repo = SettingsRepository(store)
+        assertEquals(emptySet(), repo.dismissedSetups.first())
+        repo.setSetupDismissed("AA:BB", true)
+        repo.setSetupDismissed("CC:DD", true)
+        repo.setSetupDismissed("aa:bb", true)
+        val restarted = SettingsRepository(MemoryStore(store.state.value))
+        assertEquals(setOf("aa:bb", "cc:dd"), restarted.dismissedSetups.first(), "one entry per sensor, any case")
+        assertEquals(AppPrefs(), restarted.current())
+
+        repo.forgetSensor("AA:BB")
+        assertEquals(setOf("aa:bb", "cc:dd"), repo.dismissedSetups.first(), "forgetting a sensor does not ask for it again")
+
+        repo.setSetupDismissed("AA:BB", false)
+        assertEquals(setOf("cc:dd"), repo.dismissedSetups.first())
+        repo.setSetupDismissed("CC:DD", false)
+        assertTrue(store.state.value.asMap().isEmpty(), "an empty list leaves no key")
+    }
+
+    @Test
+    fun theDismissedListKeepsOnlyTheNewest() = runTest {
+        val repo = SettingsRepository(MemoryStore())
+        val max = SettingsRepository.MAX_DISMISSED_SETUPS
+        repeat(max) { repo.setSetupDismissed("s$it", true) }
+        // Closed again, so it is the newest now and the next oldest one goes instead.
+        repo.setSetupDismissed("s0", true)
+        repo.setSetupDismissed("new", true)
+        val kept = repo.dismissedSetups.first()
+        assertEquals(max, kept.size)
+        assertTrue("new" in kept && "s0" in kept)
+        assertFalse("s1" in kept)
     }
 }

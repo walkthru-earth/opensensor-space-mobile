@@ -592,6 +592,66 @@ class SetupControllerTest {
         assertEquals(listOf("BB", "AA", "BB", "BB"), opened)
     }
 
+    /** What a run told the shared setup watch about the list of dismissed sensors. */
+    private class Told {
+        val closed = mutableListOf<String>()
+        val added = mutableListOf<String>()
+    }
+
+    private fun TestScope.wizard(port: FakePort, told: Told, pick: SetupCandidate? = null, offer: Boolean = false, resume: String? = null) =
+        SetupController(backgroundScope, port, resumeId = resume, pick = pick, offer = offer, offerClosed = { told.closed += it }, added = { told.added += it })
+
+    private val cc = SetupCandidate("CC", "OS-3", added = false)
+
+    @Test
+    fun closingASheetThatOpenedByItselfDismissesItsSensor() = runTest(UnconfinedTestDispatcher()) {
+        val told = Told()
+        wizard(FakePort(), told, pick = cc, offer = true).requestClose()
+        assertEquals(listOf("CC"), told.closed)
+
+        // A pairing that failed added nothing, and another sensor added from the same sheet is not the offered one.
+        val port = FakePort()
+        val failed = wizard(port, told, pick = cc, offer = true)
+        failed.choose(cc)
+        port.links.getValue("CC").value = SetupLink.Unreachable
+        failed.requestClose()
+        assertEquals(listOf("CC", "CC"), told.closed)
+        val other = wizard(port, told, pick = cc, offer = true)
+        other.choose(port.nearby.value.first())
+        port.ready("AA")
+        other.finish()
+        assertEquals(listOf("CC", "CC", "CC"), told.closed)
+        assertEquals(listOf("AA"), told.added)
+    }
+
+    @Test
+    fun aSensorAddedFromTheSheetThatOpenedByItselfIsNotDismissed() = runTest(UnconfinedTestDispatcher()) {
+        val told = Told()
+        val port = FakePort()
+        val c = wizard(port, told, pick = cc, offer = true)
+        c.choose(SetupCandidate("cc", "OS-3", added = false))
+        port.ready("cc")
+        assertEquals(listOf("cc"), told.added)
+        c.finish()
+        assertTrue(told.closed.isEmpty())
+    }
+
+    @Test
+    fun closingASheetThatATapOpenedDismissesNothing() = runTest(UnconfinedTestDispatcher()) {
+        val told = Told()
+        wizard(FakePort(), told).requestClose()
+        wizard(FakePort(), told, pick = cc).requestClose()
+        wizard(FakePort(), told, resume = "BB").finish()
+        assertTrue(told.closed.isEmpty())
+        assertTrue(told.added.isEmpty(), "a resumed sensor was added before")
+
+        // A tap still adds a dismissed sensor, which takes it off the list.
+        val port = FakePort()
+        wizard(port, told, pick = cc)
+        port.ready("CC")
+        assertEquals(listOf("CC"), told.added)
+    }
+
     @Test
     fun anAddedSensorRunsSetupAgainWithItsNickname() = runTest(UnconfinedTestDispatcher()) {
         val port = FakePort()

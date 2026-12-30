@@ -428,11 +428,13 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 | `theme` | string (`SYSTEM` / `LIGHT` / `DARK`) | the colour theme, missing or unknown = `SYSTEM` |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
+| `setup_dismissed` | string (lowercase ids, comma between them, the newest last) | the sensors whose Add sensor wizard opened by itself and was closed, at most 64 ([sync-engine.md](sync-engine.md#thing-setup)). Never sent to a sensor and never logged |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
 | `ble_refused:<id>` | boolean | set while bonded Bluetooth refuses the identity of the sensor, else missing. Android only, iOS keeps it with the Auto-sync switch |
 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
-what the file holds for a sensor when the owner forgets it.
+what the file holds for a sensor when the owner forgets it, except its place in `setup_dismissed`, so the
+wizard does not open by itself for a sensor that was just forgotten.
 
 Android keeps a second Preferences DataStore, `datastore/discover.preferences_pb` (`DiscoverStore`).
 It holds what the Discover map remembers, the last camera (`camera_lat`, `camera_lng`,

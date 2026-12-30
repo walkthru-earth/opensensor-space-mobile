@@ -19,7 +19,8 @@ Re-check the linked store pages before each submission. They change yearly.
   `openAppDatabase`), keeps LAN tokens on the device (`LanCredentials.swift`), and backs up settings and
   UserDefaults, which hold sensor peripheral ids and sync times.
 - A sensor nickname from the Add sensor wizard stays in the app settings (`SettingsKeys.NICKNAME_PREFIX`). It
-  is not sent to the sensor, and leaves the phone only inside the settings backup above.
+  is not sent to the sensor, and leaves the phone only inside the settings backup above. The same holds for the ids of
+  sensors whose Add sensor wizard was closed (`SettingsKeys.SETUP_DISMISSED`), which can be sensors of other people nearby.
 - **Help and feedback** in Settings opens the person's own email app with a draft to
   `hi@walkthru.earth` holding the app version, system version and phone model. The person sees it and
   sends it from that app, or not. The app transmits nothing. Checked again on 2026-12-26 with the row

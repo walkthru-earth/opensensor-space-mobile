@@ -3,6 +3,7 @@ package space.opensensor.data.sync
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import space.opensensor.data.protocol.DeviceConfig
 import space.opensensor.model.SetupManifest
@@ -17,8 +18,10 @@ data class SetupSighting(val id: String, val advertFlags: Int?, val seenMs: Long
 /**
  * A sensor that needs setup now (#272). [opened] is true once the wizard opened for it in this
  * foreground session, by itself or from a tap, so it shows a resume entry instead of opening again.
+ * [dismissed] is true when the wizard must never open for it by itself, see [DismissedSetups]. It keeps
+ * its tag and a tap still opens the wizard.
  */
-data class SetupNeed(val id: String, val opened: Boolean)
+data class SetupNeed(val id: String, val opened: Boolean, val dismissed: Boolean = false)
 
 /**
  * Which sensors ask for setup, the same on both phones (#272). [ThingSetupPolicy] decides for each
@@ -36,10 +39,14 @@ data class SetupNeed(val id: String, val opened: Boolean)
  *   [claimAutoOpen] spends that one open, so a room of boards that all ask cannot chain wizards.
  * - A sighting heard before the last [endSession], or with no heard time after one, claims nothing,
  *   so a scan result kept from the last session cannot open the wizard for a sensor that has left.
+ * - A wizard that opened by itself and was closed ([offerClosed]) never opens by itself again for that
+ *   sensor, until the sensor is [added]. Until the phone read that list every sensor counts as
+ *   dismissed, so nothing opens too early after a start.
  *
- * Everything it holds lasts one foreground session and stays in memory.
+ * Everything else it holds lasts one foreground session and stays in memory. Without [dismissed] no
+ * sensor is ever dismissed.
  */
-class ThingSetupWatch {
+class ThingSetupWatch(private val dismissed: DismissedSetups? = null) {
     private data class Session(
         val pages: Map<String, Page> = emptyMap(),
         val opened: Set<String> = emptySet(),
@@ -75,9 +82,19 @@ class ThingSetupWatch {
         return won
     }
 
+    /** The wizard that opened by itself for [id] was closed without adding that sensor. */
+    fun offerClosed(id: String) {
+        dismissed?.set(id, true)
+    }
+
+    /** The wizard paired [id]. If the owner forgets it later, it asks for setup like a new sensor. */
+    fun added(id: String) {
+        dismissed?.set(id, false)
+    }
+
     /**
      * The app left the foreground at [atMs]. The next session starts with nothing read and nothing
-     * opened, so a sensor whose advert has no setup flag asks again only after a fresh page 1 read. It counts
+     * opened, only the dismissed sensors stay, so a sensor whose advert has no setup flag asks again only after a fresh page 1 read. It counts
      * only sightings heard after [atMs].
      */
     fun endSession(atMs: Long) {
@@ -86,7 +103,9 @@ class ThingSetupWatch {
 
     /** The sensors among [sightings], and those with a page 1 read, that need setup now. */
     fun needs(sightings: Flow<List<SetupSighting>>): Flow<List<SetupNeed>> =
-        combine(sightings, session) { seen, s -> decide(seen, s.pages.values.toList(), s.opened, s.sinceMs) }
+        combine(sightings, session, dismissed?.ids ?: flowOf(emptySet())) { seen, s, gone ->
+            decide(seen, s.pages.values.toList(), s.opened, s.sinceMs, gone)
+        }
 
     /** Page 1 of [id] as read at [readMs] with its template [manifest], the input of [decide]. */
     data class Page(val id: String, val config: DeviceConfig, val readMs: Long, val manifest: SetupManifest = SetupManifest.NONE)
@@ -95,9 +114,17 @@ class ThingSetupWatch {
         /**
          * The pure rule behind [needs]. Sighted sensors come first in their order, then sensors known
          * only from a page read. [opened] holds lowercase ids. With a [sinceMs], a sighting heard at
-         * or before it, or with no heard time, is skipped.
+         * or before it, or with no heard time, is skipped. [dismissed] holds lowercase ids too, null
+         * while they are not read yet, when every sensor counts as dismissed.
          */
-        fun decide(sightings: List<SetupSighting>, pages: List<Page>, opened: Set<String>, sinceMs: Long? = null): List<SetupNeed> {
+        fun decide(
+            sightings: List<SetupSighting>,
+            pages: List<Page>,
+            opened: Set<String>,
+            sinceMs: Long? = null,
+            dismissed: Set<String>? = emptySet(),
+        ): List<SetupNeed> {
+            fun need(id: String, key: String) = SetupNeed(id, key in opened, dismissed == null || key in dismissed)
             val byId = pages.associateBy { it.id.lowercase() }
             val out = LinkedHashMap<String, SetupNeed>()
             for (s in sightings) {
@@ -108,11 +135,11 @@ class ThingSetupWatch {
                 // The policy takes advert flags only from an advert newer than the last page 1 read.
                 val fresh = page == null || (s.seenMs != null && s.seenMs > page.readMs)
                 val flags = s.advertFlags.takeIf { fresh }
-                if (ThingSetupPolicy.needsSetup(flags, page?.config, page?.manifest ?: SetupManifest.NONE)) out[key] = SetupNeed(s.id, key in opened)
+                if (ThingSetupPolicy.needsSetup(flags, page?.config, page?.manifest ?: SetupManifest.NONE)) out[key] = need(s.id, key)
             }
             for ((key, page) in byId) {
                 if (key in out || sightings.any { it.id.equals(key, ignoreCase = true) }) continue
-                if (ThingSetupPolicy.needsSetup(null, page.config, page.manifest)) out[key] = SetupNeed(page.id, key in opened)
+                if (ThingSetupPolicy.needsSetup(null, page.config, page.manifest)) out[key] = need(page.id, key)
             }
             return out.values.toList()
         }
