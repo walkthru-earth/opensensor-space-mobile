@@ -20,7 +20,7 @@ import kotlin.test.assertIs
 /**
  * Items validated against every schema a STAC validator applies to them, with no network.
  *
- * - The stac-opensensor v0.1.0 profile and extension schemas and its example Items, copied byte for
+ * - The stac-opensensor v0.2.0 profile and extension schemas and its example Items, copied byte for
  *   byte from the commit `src/commonTest/fixtures/stac-opensensor/README.md` names. The examples
  *   validate too, so a failure points at the writer, not at the copy.
  * - The core STAC 1.1.0 Item schema with the GeoJSON Feature and Geometry schemas it references, and

@@ -43,7 +43,7 @@ object TemplateIndex {
 }
 
 /**
- * What a firmware build knows about its columns, parsed from a stac-opensensor v0.1.0 board template
+ * What a firmware build knows about its columns, parsed from a stac-opensensor v0.2.0 board template
  * (`"type": "OpenSensorTemplate"`). It carries only template facts, the display hints and the board's
  * declared [setup] included. See [AppProfile] for the app's presentation choices and [Thing] for the join.
  */

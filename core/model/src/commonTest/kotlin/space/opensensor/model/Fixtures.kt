@@ -8,7 +8,7 @@ package space.opensensor.model
 internal val CORES3_TEMPLATE = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "cores3-telemetry-v5",
   "title": "M5Stack CoreS3 with a Plantower PMSA003",
   "keywords": [
@@ -292,7 +292,7 @@ internal fun template(
 ): String = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "test-board-v1",
   "instruments": ["probe"],
   "opensensor:sample_interval_s": $sampleIntervalS,

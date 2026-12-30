@@ -108,13 +108,13 @@ class OpenSensorFooterTest {
 
     @Test
     fun theSpecExampleParses() {
-        // stac-opensensor v0.1.0 (3e0b0568) footers/m5stack-cores3.json, compacted, without its long free text members.
+        // stac-opensensor v0.2.0 (770f0886) footers/m5stack-cores3.json, compacted, without its long free text members.
         val example =
-            """{"version":"0.1.0",""" +
+            """{"version":"0.2.0",""" +
                 """"thing":{"id":"3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13","device_id":"441bf6e26b40","board":"m5stack-cores3","deployment_id":"unknown","mobility":"fixed"},""" +
                 """"firmware":{"version":"idf-cores3-parquet-v6.47","schema":"cores3-telemetry-v7","boot_id":"0f3a9c2e5b7d41e8a6c3f0b2d9e4a713"},""" +
                 """"dictionary":{"sha256":"66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6","version":"cores3-telemetry-v10","uri":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/b7ca67c2cd2f7f5dbec6a555b2b57a4c736af4df/firmware/esp-idf-cores3/bringup/telemetry_fields.inc"},""" +
-                """"template":{"href":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/2c290185a4db613935b36ff46ba6869b48ce45d7/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json","sha256":"8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13"},""" +
+                """"template":{"href":"https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/d0b1ae8b018d7f68b57044978b5bea94c6fcad3b/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json","sha256":"e5df3fbdd5296f2249354b94f70983085bff161a5d0881a1748a91183748c425"},""" +
                 """"acquisition":{"sample_interval_ms":10000,"time_semantics":"event_time_utc_us estimates the start of the sample; the time since boot is event_time_utc_us - clock.anchor_utc_us + clock.anchor_mono_us, exact after the last clock correction of the file; the PMSA003 values are its newest checksum-valid frame, at most 5 s old; the clock uncertainty is unknown; a row from before the first time source is dated later from that anchor","config_id":"cores3-acquisition-v8","calibration_id":"unknown"},""" +
                 """"clock":{"anchor_utc_us":1792818012912328,"anchor_mono_us":12500000},""" +
                 """"sensors":[{"model":"PMSA003","prefix":"","firmware":"152"}],""" +
@@ -123,8 +123,8 @@ class OpenSensorFooterTest {
         val footer = OpenSensorFooter(
             10_000,
             "66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6",
-            "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13",
-            templateHref = "https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/2c290185a4db613935b36ff46ba6869b48ce45d7/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json",
+            "e5df3fbdd5296f2249354b94f70983085bff161a5d0881a1748a91183748c425",
+            templateHref = "https://raw.githubusercontent.com/walkthru-earth/opensensor-space-firmware/d0b1ae8b018d7f68b57044978b5bea94c6fcad3b/docs/shared/templates/m5stack-cores3/66a8ddb5c75809db24018273705fbe1a53899818fcebce878d7846e235c80fa6.json",
             thingId = "3f2b9c1e-6a7d-4e58-9b1c-2d4f6a8e0c13",
             mobility = OpenSensorFooter.Mobility.FIXED,
             purpose = "telemetry",
@@ -192,7 +192,7 @@ class OpenSensorFooterTest {
                 assertNull(parse(full().with(obj, field, JsonNull)), "$obj.$field null")
             }
         }
-        // The same members as stac-opensensor v0.1.0 json-schema/footer.json. FooterSchemaTest checks it there.
+        // The same members as stac-opensensor v0.2.0 json-schema/footer.json. FooterSchemaTest checks it there.
         assertEquals(
             mapOf(
                 "thing" to listOf("id", "device_id", "board", "mobility"),
@@ -233,8 +233,8 @@ class OpenSensorFooterTest {
     }
 
     @Test
-    fun anyPatchOfVersion01AndUnknownMembersAreRead() {
-        for (version in listOf("0.1.0", "0.1.7", "0.1.12")) {
+    fun anyPatchOfVersion02AndUnknownMembersAreRead() {
+        for (version in listOf("0.2.0", "0.2.7", "0.2.12")) {
             assertEquals(version, thingA, parse(full().with("version", JsonPrimitive(version))))
         }
         assertEquals(thingA, parse(full().with("extra", Json.parseToJsonElement("[1,2]"))))
@@ -243,11 +243,22 @@ class OpenSensorFooterTest {
 
     @Test
     fun anotherMajorOrMinorVersionIsRefused() {
-        // While the contract is 0.x a minor bump breaks readers, so only 0.1 with any patch is read.
-        for (version in listOf("0.2.0", "0.0.9", "0.10.0", "1.1.0", "10.1.0", "0.1", "0.1.0-rc.1", "v0.1.0", " 0.1.0", "")) {
+        // While the contract is 0.x a minor bump breaks readers, so only 0.2 with any patch is read.
+        for (version in listOf("0.1.0", "0.1.7", "0.3.0", "0.20.0", "1.2.0", "10.2.0", "0.2", "0.2.0-rc.1", "v0.2.0", " 0.2.0", "")) {
             assertNull(parse(full().with("version", JsonPrimitive(version))), version)
         }
-        assertNull(parse(full().with("version", JsonPrimitive(0.1))))
+        assertNull(parse(full().with("version", JsonPrimitive(0.2))))
+    }
+
+    @Test
+    fun theFormatOfAFooterIsReadFromItsVersionAlone() {
+        fun format(version: String) = OpenSensorFooter.formatOf(mapOf(OpenSensorFooter.KEY to version))
+        for (version in listOf("0.2.0", "0.2.12")) assertEquals(version, FooterFormat.CURRENT, format("{\"version\":\"$version\"}"))
+        for (version in listOf("0.0.9", "0.1.0", "0.1.7")) assertEquals(version, FooterFormat.OLDER, format("{\"version\":\"$version\"}"))
+        for (version in listOf("0.3.0", "0.20.0", "1.0.0", "1.1.0", "0.99999999999.0", "99999999999.0.0")) assertEquals(version, FooterFormat.NEWER, format("{\"version\":\"$version\"}"))
+        // No footer of any format, so such a file is handled as before.
+        for (footer in listOf("", "[]", "{}", "{\"version\":0.1}", "{\"version\":\"0.1\"}", "{\"version\":\"v0.1.0\"}", "{\"version\":\"\"}")) assertNull(format(footer), footer)
+        assertNull(OpenSensorFooter.formatOf(emptyMap()))
     }
 
     @Test
@@ -277,7 +288,7 @@ class OpenSensorFooterTest {
             "not json",
             "{",
             "[]",
-            "\"0.1.0\"",
+            "\"0.2.0\"",
             full().with("dictionary", "sha256", JsonPrimitive(dict.uppercase())),
             full().with("dictionary", "sha256", JsonPrimitive(dict.drop(1))),
             full().with("dictionary", "sha256", JsonPrimitive("1220$dict")),
@@ -317,7 +328,7 @@ class OpenSensorFooterTest {
     @Test
     fun aRealFirmwareTemplateDigestResolvesWithoutADict() {
         // The template.sha256 firmware writes for the CoreS3 template, with no dictionary member.
-        val real = "8fe6cad169ea26034dbb8daec7ca669b9f3c24d6fd679d50b786ffbdf7a95a13"
+        val real = "e5df3fbdd5296f2249354b94f70983085bff161a5d0881a1748a91183748c425"
         assertSame(coreS3Template, FileTemplates.BUNDLED.template(null, real))
         assertSame(coreS3Template, resolve(null, real))
     }

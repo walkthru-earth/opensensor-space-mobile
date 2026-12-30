@@ -14,8 +14,8 @@ import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.ObjectNode
 
 /**
- * The stac-opensensor v0.1.0 `footer.json` schema, copied byte for byte from main (commit
- * f7f251e1f9d30d93c930fa7774010013f6de3573) into `src/commonTest/fixtures/stac-opensensor`, run over
+ * The stac-opensensor v0.2.0 `footer.json` schema, copied byte for byte from the commit
+ * the README there names into `src/commonTest/fixtures/stac-opensensor`, run over
  * the profile's footer fixtures. [OpenSensorFooter] must refuse what the schema refuses for a missing
  * member or another version, and read every footer the schema accepts.
  */
@@ -74,13 +74,13 @@ class FooterSchemaTest {
     }
 
     @Test
-    fun onlyVersion01WithAnyPatchIsAcceptedByBoth() {
-        for (version in listOf("0.1.0", "0.1.1", "0.1.42")) {
+    fun onlyVersion02WithAnyPatchIsAcceptedByBoth() {
+        for (version in listOf("0.2.0", "0.2.1", "0.2.42")) {
             val footer = fixture(FOOTERS.first()).put("version", version)
             assertEquals(version, emptyList<String>(), errors(footer))
             assertNotNull(version, parse(footer))
         }
-        for (version in listOf("0.2.0", "0.0.1", "1.1.0", "0.1", "0.10.0")) {
+        for (version in listOf("0.1.0", "0.3.0", "1.2.0", "0.2", "0.20.0")) {
             val footer = fixture(FOOTERS.first()).put("version", version)
             assertTrue(version, errors(footer).isNotEmpty())
             assertNull(version, parse(footer))

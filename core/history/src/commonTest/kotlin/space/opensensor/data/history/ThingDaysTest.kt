@@ -99,6 +99,20 @@ class ThingDaysTest {
     }
 
     @Test
+    fun `a record of another format holds only the days it had`() {
+        val other = record("a", "x.parquet", first = 20713 * day, last = 20714 * day).copy(indexError = ArchiveRecord.OTHER_FORMAT)
+        assertEquals(setOf(20713L, 20714L), ThingDays.held(listOf(other)).days)
+        assertEquals(ThingDays.Held.NONE, ThingDays.held(listOf(record("a", "y.parquet", utcRows = 0).copy(indexError = ArchiveRecord.OTHER_FORMAT))))
+    }
+
+    @Test
+    fun `a record whose file is missing holds only the days it had`() {
+        val missing = record("a", "x.parquet", first = 20713 * day, last = 20714 * day).copy(indexError = ArchiveRecord.FILE_MISSING)
+        assertEquals(setOf(20713L, 20714L), ThingDays.held(listOf(missing)).days)
+        assertEquals(ThingDays.Held.NONE, ThingDays.held(listOf(record("a", "y.parquet", utcRows = 0).copy(indexError = ArchiveRecord.FILE_MISSING))))
+    }
+
+    @Test
     fun `failed or other purpose records hold no day`() {
         val held = ThingDays.held(
             listOf(

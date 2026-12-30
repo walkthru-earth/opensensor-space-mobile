@@ -84,6 +84,17 @@ class HistoryPresentationTest {
     }
 
     @Test
+    fun filesOfAnotherFormatAreCountedApartFromFailedOnes() {
+        val other = file("current", "current", dated = true).copy(indexError = ArchiveRecord.OTHER_FORMAT)
+        val failed = file("current", "current", dated = true).copy(indexError = "unreadable")
+        val counts = countHistoryFiles(listOf(file("current", "current", dated = true), other, failed))
+        assertEquals(1, counts.otherFormat)
+        assertEquals(1, counts.failed)
+        assertEquals(1, counts.withTime)
+        assertEquals(3, counts.total)
+    }
+
+    @Test
     fun latestDayFollowsThePhoneCalendarForAnEarlierThing() {
         val zone = TimeZone.of("Africa/Cairo")
         // 2026-09-29T13:00Z is the afternoon of 29 September in Cairo, so the day ends at local midnight of the 30th.

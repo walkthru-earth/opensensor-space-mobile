@@ -61,12 +61,15 @@ data class FooterOrigin(val thingId: String?, val purpose: String?) {
     }
 }
 
+/** The footer version of a file against the one the app reads. A file of another one is kept and never read into History. */
+enum class FooterFormat { CURRENT, OLDER, NEWER }
+
 /**
  * The fields the app reads from a file's `opensensor` footer, the one Parquet key-value entry of the
- * stac-opensensor v0.1.0 footer contract (compact UTF-8 JSON, in the style of GeoParquet `geo`). The
+ * stac-opensensor v0.2.0 footer contract (compact UTF-8 JSON, in the style of GeoParquet `geo`). The
  * standard GeoParquet `geo` key may sit beside it and is not read here. No other footer key is read.
  * A file older than firmware decision 0008 has no `clock`, `sensors` or `health`, so it has no footer here.
- * A footer is trusted only when its `version` is 0.1 with any patch and it has every member
+ * A footer is trusted only when its `version` is 0.2 with any patch and it has every member
  * `footer.json` requires ([REQUIRED]). Members it does not require, and fields not named here, are
  * ignored. So a parsed footer always has [dictionarySha256], [templateSha256], [thingId], [mobility]
  * and [purpose]. The app never writes this key. A derived day file carries [AppDay] instead,
@@ -117,10 +120,12 @@ data class OpenSensorFooter(
 
         /**
          * The footer versions the app reads. While the contract is 0.x a minor bump breaks readers, so
-         * the major and the minor must be 0.1 and only the patch may differ (stac-opensensor PROFILE.md,
+         * the major and the minor must be 0.2 and only the patch may differ (stac-opensensor PROFILE.md,
          * Versioning).
          */
-        private val SUPPORTED_VERSION = Regex("^0\\.1\\.[0-9]+$")
+        private val SUPPORTED_VERSION = Regex("^0\\.2\\.[0-9]+$")
+        private const val SUPPORTED_MINOR = 2
+        private val ANY_VERSION = Regex("^([0-9]+)\\.([0-9]+)\\.[0-9]+$")
         private const val VERSION = "version"
         private const val DICTIONARY = "dictionary"
         private const val TEMPLATE = "template"
@@ -147,7 +152,7 @@ data class OpenSensorFooter(
         private const val SERIAL = "serial"
 
         /**
-         * Every member stac-opensensor v0.1.0 `footer.json` requires below the top level, object by
+         * Every member stac-opensensor v0.2.0 `footer.json` requires below the top level, object by
          * object. `sensors` is a list and is checked on its own. Each object must be a JSON object, and a footer without one of these members, or with
          * JSON null in its place, is not trusted. The top level `version` is checked on its own.
          *
@@ -172,8 +177,29 @@ data class OpenSensorFooter(
         private val SENSOR_PREFIX = Regex("^(?:[a-z][a-z0-9]*_)?$")
 
         /**
+         * Which version the footer of a file with Parquet [keyValues] states, whatever else it holds. Null
+         * without a [KEY] or a version of three numbers, which is no footer of any format. Never throws.
+         */
+        fun formatOf(keyValues: Map<String, String>): FooterFormat? {
+            val root = try {
+                keyValues[KEY]?.let(Json::parseToJsonElement) as? JsonObject
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            val version = (root?.get(VERSION) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            if (SUPPORTED_VERSION.matches(version)) return FooterFormat.CURRENT
+            val (major, minor) = ANY_VERSION.matchEntire(version)?.destructured ?: return null
+            // A number too large for an Int is newer than any this app knows.
+            val older = (major.toIntOrNull() ?: 1) == 0 && (minor.toIntOrNull() ?: SUPPORTED_MINOR) < SUPPORTED_MINOR
+            return if (older) FooterFormat.OLDER else FooterFormat.NEWER
+        }
+
+        /** Whether the footer states a version the app does not read ([FooterFormat]). */
+        fun isOtherFormat(keyValues: Map<String, String>): Boolean = formatOf(keyValues).let { it != null && it != FooterFormat.CURRENT }
+
+        /**
          * The footer of a file with Parquet [keyValues], or null when it has none History can trust. A
-         * missing [KEY], JSON that is not an object, a version other than 0.1 with any patch, a missing
+         * missing [KEY], JSON that is not an object, a version other than 0.2 with any patch, a missing
          * [REQUIRED] member, `sensors` that is not a list, a malformed digest, an empty `thing.id` or `file.purpose`, a mobility other
          * than `fixed` or `moving` or a sample interval that is not an integer all mean no footer, the
          * same as a file written without one.

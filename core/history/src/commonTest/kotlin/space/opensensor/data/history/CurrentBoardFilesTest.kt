@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 
 /**
  * #186 acceptance on current format board files. Each file carries the one `opensensor` footer entry
- * of stac-opensensor v0.1.0 (dictionary and template digests and the sample interval) and real column names,
+ * of stac-opensensor v0.2.0 (dictionary and template digests and the sample interval) and real column names,
  * and is read through [FileTemplates.BUNDLED], so the bundled CoreS3 and Waveshare templates decide
  * which rows are valid (`valid_when`), which are settling (`settle_s`) and how each column rolls up.
  * An independent loop over the same rows is the oracle for every 15 minute, hourly and daily bucket.

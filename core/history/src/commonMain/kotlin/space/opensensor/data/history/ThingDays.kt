@@ -81,14 +81,21 @@ object ThingDays {
      * One with no span could land on any day, so it holds them all. Without this a pass that runs
      * while an index migration reopens records (Room v11, receipt layout 2) would delete days the
      * backfill is about to fill again (#87).
+     * A record of another format ([ArchiveRecord.isOtherFormat]) holds the days of a span it kept too. An
+     * older app derived them, and this one could not again. One with no span never had a day. A record whose
+     * file is missing ([ArchiveRecord.isFileMissing]) holds the days of its span the same way.
      */
     fun held(records: List<ArchiveRecord>): Held {
         val days = HashSet<Long>()
         for (r in records) {
-            if (!r.awaitsIndex || !r.isTelemetry) continue
-            val first = r.timelineFirstNs ?: return Held.ALL
-            val last = r.timelineLastNs ?: return Held.ALL
-            days += daysOf(first, last)
+            if (!r.isTelemetry || (!r.awaitsIndex && !r.isOtherFormat && !r.isFileMissing)) continue
+            val first = r.timelineFirstNs
+            val last = r.timelineLastNs
+            if (first != null && last != null) {
+                days += daysOf(first, last)
+            } else if (r.awaitsIndex) {
+                return Held.ALL
+            }
         }
         return if (days.isEmpty()) Held.NONE else Held(false, days)
     }

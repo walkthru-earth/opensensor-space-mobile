@@ -115,12 +115,15 @@ internal object Room2Rows {
         "thing_place" to db.thingPlaceDao().observeAll().first().map(::values),
     )
 
-    /** What [read] gives for a database that holds [sessions] and nothing else. */
+    /**
+     * What [read] gives for a database that holds [sessions] and nothing else. Version 9 reopened every file that
+     * was indexed without error, and every other value is as it was written.
+     */
     fun expected(vararg sessions: Session): Map<String, List<Any?>> = mapOf(
         "known_device" to sessions.flatMap { it.devices },
         "tokens" to sessions.flatMap { it.devices }.map { it.lanToken },
         "thing_epoch" to sessions.flatMap { it.epochs },
-        "archived_file" to sessions.flatMap { it.files },
+        "archived_file" to sessions.flatMap { it.files }.map { if (it.indexError == null) it.copy(indexedAtEpochMs = null) else it },
         "metric_bucket" to sessions.flatMap { it.buckets },
         "derived_day" to sessions.flatMap { it.days },
         "sensor_installation" to sessions.flatMap { it.modules },

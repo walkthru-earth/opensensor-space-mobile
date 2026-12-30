@@ -81,8 +81,8 @@ sealed interface PublishCheck {
 
     /**
      * The board's sidecar lists [url] in `stac_extensions`, a stac-opensensor schema or profile other
-     * than the v0.1.0 ones ([FileItems.OPENSENSOR_SCHEMA], [FileItems.OPENSENSOR_PROFILE]). The phone
-     * checks only v0.1.0 Items, so it does not carry one of another version.
+     * than the v0.2.0 ones ([FileItems.OPENSENSOR_SCHEMA], [FileItems.OPENSENSOR_PROFILE]). The phone
+     * checks only v0.2.0 Items, so it does not carry one of another version.
      */
     data class UnknownProfileVersion(val url: String) : PublishCheck
 
@@ -196,7 +196,7 @@ class PublishGate(
 
     /**
      * The first stac-opensensor `schema.json` or `profile.json` URL in the `stac_extensions` of [item]
-     * that is not the v0.1.0 one, or null. Any other stac-opensensor URL, such as a stray
+     * that is not the v0.2.0 one, or null. Any other stac-opensensor URL, such as a stray
      * `template.json`, is no version of the profile, so the comparison refuses it as a difference.
      */
     private fun otherProfileVersion(item: JsonObject): String? {

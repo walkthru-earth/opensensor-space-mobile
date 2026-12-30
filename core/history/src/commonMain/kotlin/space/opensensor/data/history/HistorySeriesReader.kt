@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -84,9 +85,21 @@ class HistorySeriesReader(
             index.observeThing(thing)
                 .map { files -> files.filter { it.isIndexed }.map { Triple(it.name, it.crc32, it.timelineFirstNs) } }
                 .distinctUntilChanged()
-                .flatMapLatest { flow { emit(fromRows(thing, metric, range, window.fromS, window.toS)) }.flowOn(io) }
+                .flatMapLatest { flow { emit(dayOf(thing, metric, range, window)) }.flowOn(io) }
         }
         return series.guarded()
+    }
+
+    /**
+     * The rows of [window]. When there are none, it says whether hours derived earlier hold a value
+     * ([HistorySeries.averagesOnly]). A file that could not be read is counted already and explains the gap itself.
+     */
+    private suspend fun dayOf(thing: String, metric: MetricSpec, range: HistoryRange, window: HistoryWindow): HistorySeries {
+        val rows = fromRows(thing, metric, range, window.fromS, window.toS)
+        if (!rows.isEmpty || rows.unreadableSources > 0) return rows
+        val hour = Resolution.HOUR
+        val derived = tiers.observe(thing, metric.id, hour, window.fromS, window.toS).first()
+        return rows.copy(averagesOnly = derived.any { it.validRows > 0 && it.startEpochS + hour.seconds <= window.toS })
     }
 
     /** Today card, the same exact local-day bounds from hourly tiers plus raw boundary rows. */

@@ -86,7 +86,7 @@ class ThingSourceMigrationTest {
             assertEquals(7L to 3, cursor.wholeAtEpochMs to cursor.sinceWhole)
             assertEquals(listOf("day=03/data.parquet"), db.prunedFileDao().forThing("thing-a").map { it.name })
             val version = db.useReaderConnection { c -> c.usePrepared("PRAGMA user_version") { it.step(); it.getLong(0) } }
-            assertEquals(8L, version)
+            assertEquals(9L, version)
             // Version 6 starts every archived file as not uploaded.
             assertEquals(listOf(null, null), RoomArchiveIndex(db.archivedFileDao()).observeThing("thing-ios").first().map { it.uploadedAtEpochMs })
             // Version 4 adds the own Thing places empty. A pin waits for the next location read.

@@ -24,7 +24,7 @@ The web app has the same layout in the storage of the browser, see [web.md](web.
 
 ## Room schema (`opensensor.db`)
 
-One Room KMP schema in `:core:database` serves both phones, now at version 8 (`AppDatabase`), on Room 3 and the bundled SQLite driver. Android
+One Room KMP schema in `:core:database` serves both phones, now at version 9 (`AppDatabase`), on Room 3 and the bundled SQLite driver. Android
 keeps the file in its app database directory. iOS keeps it at
 `Application Support/database/opensensor.db`, excluded from backup, and uses every table but
 `sensor_installation`, which only the Android Device screen writes. Its
@@ -226,7 +226,9 @@ reopens every row indexed without an error so the back-fill reads them. Version 
 `AutoMigration(from = 5, to = 6)`, and every file starts as not uploaded. Version 7 adds
 `moving` to `thing_place` through `AutoMigration(from = 6, to = 7)`, and every stored place starts
 as fixed. Version 8 changes no table, see
-[Thing generations](#thing-generations-and-device-continuity). A schema change adds an
+[Thing generations](#thing-generations-and-device-continuity). Version 9 changes no table either. `Migration8To9`
+reopens every row indexed without an error, because the app reads another footer version from then on
+([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). No row goes. A schema change adds an
 explicit or auto migration and the next `core/database/schemas/<n>.json`.
 
 `sensor_installation` is an owner-entered identity record, not evidence of a calibration. It stores

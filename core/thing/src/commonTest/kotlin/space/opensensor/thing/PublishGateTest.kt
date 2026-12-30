@@ -105,7 +105,7 @@ class PublishGateTest {
         val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
         val bytes = deviceFile(cell)
         val item = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
-        val next = "https://walkthru-earth.github.io/stac-opensensor/v0.2.0/profile.json"
+        val next = "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/profile.json"
         val extensions = item["stac_extensions"]!!.jsonArray.map { if (it.jsonPrimitive.content == FileItems.OPENSENSOR_PROFILE) JsonPrimitive(next) else it }
         val sidecar = JsonObject(item + ("stac_extensions" to JsonArray(extensions)))
         assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, sidecar))
@@ -113,12 +113,22 @@ class PublishGateTest {
         assertEquals(PublishCheck.UnknownProfileVersion(next), boardCheck(bytes, withParent(sidecar, "../../catalog.json")))
     }
 
+    /** The app parses no footer of an older version, so such a file states no Thing and is refused. */
+    @Test
+    fun aFileOfAnOldFooterVersionIsNotCleared() {
+        val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
+        val bytes = deviceFile(cell)
+        val old = OpenSensorFooter.of(mapOf(OpenSensorFooter.KEY to """{"version":"0.1.0","thing":{"id":"$thing","mobility":"fixed"},"file":{"purpose":"telemetry"}}"""))
+        val refused = PublishCheck.NoItem(FileItemResult.NoThingId)
+        assertEquals(refused, boardGate().boardFile(boardTicket(), FILE_NAME, ByteArrayReader(bytes), old, template, boardItem(bytes, cell).json))
+    }
+
     @Test
     fun aStrayStacOpensensorUrlIsADifferenceNotAnotherVersion() {
         val cell = platformH3Grid().latLngToCell(5.6018, -0.1881, 8)
         val bytes = deviceFile(cell)
         val item = Json.parseToJsonElement(boardItem(bytes, cell).json).jsonObject
-        val stray = "https://walkthru-earth.github.io/stac-opensensor/v0.1.0/template.json"
+        val stray = "https://walkthru-earth.github.io/stac-opensensor/v0.2.0/template.json"
         val sidecar = JsonObject(item + ("stac_extensions" to JsonArray(item["stac_extensions"]!!.jsonArray + JsonPrimitive(stray))))
         val check = boardCheck(bytes, sidecar)
         assertTrue(check is PublishCheck.SidecarDiffers, "$check")

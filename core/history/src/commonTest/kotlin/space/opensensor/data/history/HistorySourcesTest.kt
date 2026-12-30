@@ -234,6 +234,26 @@ class HistorySourcesTest {
         assertTrue(empty.isEmpty)
     }
 
+    /** An older app derived the day, and this one cannot read the file. Week, Month and Year read the averages. */
+    @Test
+    fun aDayWithAveragesAndNoReadableRowSaysSo() = runTest {
+        val name = "thing=$thing/year=2026/month=09/day=17/data_0930.parquet"
+        val (store, index) = archive(name)
+        val derivedBefore = MemoryTiers(store, index, templates = CoreS3Files)
+        val now = Index()
+        now.put(index.get(record(name).key)!!.copy(indexError = ArchiveRecord.OTHER_FORMAT))
+        val reader = HistorySeriesReader(store, now, derivedBefore, templates = CoreS3Files)
+        suspend fun day(endS: Long) = reader.observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, endS)).first()
+
+        val day = day(dayStart + 86_400)
+        assertTrue(day.isEmpty)
+        assertTrue(day.averagesOnly)
+        assertFalse(day(dayStart).averagesOnly)
+        assertFalse(reader.observe(thing, AirMetrics.PM25, HistoryRange.WEEK, window(HistoryRange.WEEK, dayStart + 86_400)).first().isEmpty)
+        val read = HistorySeriesReader(store, index, derivedBefore, templates = CoreS3Files).observe(thing, AirMetrics.PM25, HistoryRange.DAY, window(HistoryRange.DAY, dayStart + 86_400)).first()
+        assertFalse(read.averagesOnly)
+    }
+
     @Test
     fun corrected_pm25_is_read_row_by_row_and_falls_back_to_nothing_without_rh() = runTest {
         // #92. The Day view and the tiers both correct each row, then average.
@@ -346,7 +366,8 @@ class HistorySourcesTest {
     }
 
     /**
-     * Literal hashes, so an app update rebuilds no day of a bundled board unawares. Only the board with a corrected
+     * Literal hashes, so an app update rebuilds no day of a bundled board unawares. They move with the template
+     * digests, as with stac-opensensor v0.2.0, whose files are new. Only the board with a corrected
      * PM2.5 names a family version, the others are signed as before families had one.
      */
     @Test
@@ -357,10 +378,10 @@ class HistorySourcesTest {
         }
         assertEquals(
             mapOf(
-                "waveshare-epaper-397-telemetry-v2" to "0433163be982d5fc009f3c31ec06ed0d5fa84304c7eea4cb2951f01b615da9b4",
-                "crowpanel-epaper-telemetry-v2" to "ed6a757e690370c3670041e33d7fef3bc4fe5f1812b51276199e09a6b5337654",
-                "cores3-telemetry-v7" to "cb75ae3f5fb585790f2cad8e4aa81771af4c3b5a974ffe663125d2b2f7ea0882",
-                "waveshare-sim7670g-telemetry-v8" to "e0f5d7be29490bb882a0ce847d4ac17aa2017bc50baaf5cbed267cb5adb1439d",
+                "waveshare-epaper-397-telemetry-v2" to "25094fcabb4e50e81493a4bc9d1e7f109696323a8e801c53335bf8e7f8c7691c",
+                "crowpanel-epaper-telemetry-v2" to "d14c42ae6458532b936c5f41bfad90c2a726079c4185a8b8fb9c06ea5804e6dc",
+                "cores3-telemetry-v7" to "689876e05f8702d8dcca80bfb3281605a9e9d619dda1c521ebe64e7504ba9e2d",
+                "waveshare-sim7670g-telemetry-v8" to "8b37e2a0b672ebdbe6ffea4a31e0df7b992859651aab01aada2704a0323a492e",
             ),
             signed,
         )

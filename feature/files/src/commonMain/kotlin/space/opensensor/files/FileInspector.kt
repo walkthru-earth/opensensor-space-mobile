@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import space.opensensor.archive.ArchiveKey
 import space.opensensor.archive.ArchiveStore
 import space.opensensor.data.history.FileTemplates
+import space.opensensor.data.history.OpenSensorFooter
 import space.opensensor.data.history.ParquetIndex
 import space.opensensor.data.history.ParquetIndexer
 import space.opensensor.data.history.UtcColumns
@@ -95,6 +96,8 @@ sealed interface FileMetricsState {
         val columns: List<ColumnSummary>,
         val metadata: Map<String, String>,
         val decodeMillis: Long,
+        /** Its footer names a version this app does not read, so History shows at most averages an older app made from it. */
+        val otherFormat: Boolean = false,
     ) : FileMetricsState
 }
 
@@ -216,6 +219,7 @@ object FileInspector {
                     columns = columns,
                     metadata = md.keyValueMetadata,
                     decodeMillis = mark.elapsedNow().inWholeMilliseconds,
+                    otherFormat = OpenSensorFooter.isOtherFormat(md.keyValueMetadata),
                 )
             }
         } catch (e: ParquetFormatException) {

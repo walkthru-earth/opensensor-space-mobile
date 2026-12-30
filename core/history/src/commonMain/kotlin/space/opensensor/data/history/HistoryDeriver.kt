@@ -106,9 +106,9 @@ class HistoryDeriver(
         }
     }
 
-    /** One whose index failed is in no day, the rule of [ThingDays.held]. */
+    /** One whose index failed is in no day, but one of another format or without its file holds the days it had, the rule of [ThingDays.held]. */
     private fun ArchiveRecord.mayBeIn(epochDay: Long): Boolean {
-        if (!isTelemetry || (!isIndexed && !awaitsIndex)) return false
+        if (!isTelemetry || (!isIndexed && !awaitsIndex && !isOtherFormat && !isFileMissing)) return false
         val first = timelineFirstNs ?: return false
         val last = timelineLastNs ?: return false
         return epochDay in ThingDays.daysOf(first, last)
@@ -145,15 +145,15 @@ class HistoryDeriver(
 
     /**
      * The days of [known] that stay as they are. One that waits for a missing recording stays until all it
-     * waits for are back, on the phone and indexed. One whose recording the sensor no longer has stays until
-     * one of its [sources] is newer than its last build.
+     * waits for are back, on the phone and indexed. One whose recording the sensor no longer has, or sent in a
+     * format this app does not read, stays until one of its [sources] is newer than its last build.
      */
     private suspend fun keptDays(known: Collection<DerivedDayRecord>, files: List<ArchiveRecord>, sources: Map<Long, List<ArchiveRecord>>): Set<Long> {
         val kept = known.filter { it.isKept }
         if (kept.isEmpty()) return emptySet()
         val byName = files.associateBy { it.name }
         return kept.filter { day ->
-            val waits = day.waitsFor
+            val waits = day.waitsFor.filterNot { byName[it]?.isOtherFormat == true }
             if (waits.isEmpty()) {
                 sources[day.epochDay].orEmpty().none { it.syncedAtEpochMs > day.builtAtEpochMs }
             } else {
@@ -166,12 +166,13 @@ class HistoryDeriver(
     }
 
     /**
-     * True when [day], about to be built from [sources], stays as it is because one of them is missing on
-     * the phone while its record is still there. The day then waits for it, as after [keepDaysOf].
+     * True when [day], about to be built from [sources], stays as it is because one of them, or another of the
+     * [files] of its thing that was in it, is missing on the phone while its record is still there. The day then
+     * waits for it, as after [keepDaysOf].
      */
-    private suspend fun keptForMissing(day: DerivedDayRecord?, sources: List<ArchiveRecord>): Boolean {
+    private suspend fun keptForMissing(day: DerivedDayRecord?, sources: List<ArchiveRecord>, files: List<ArchiveRecord>): Boolean {
         if (day == null) return false
-        val missing = sources.filter { !store.exists(it.key) }
+        val missing = sources.filter { !store.exists(it.key) } + files.filter { it.isFileMissing && it.mayBeIn(day.epochDay) }
         if (missing.isEmpty()) return false
         days.putRecords(listOf(day.keptFor(day.waitsFor + missing.map { it.name })))
         return true
@@ -254,7 +255,7 @@ class HistoryDeriver(
                         deferred++
                         continue
                     }
-                    if (keptForMissing(cached, sources)) continue
+                    if (keptForMissing(cached, sources, files)) continue
                     rows += buildDay(thing, day, sources)
                     rebuilt++
                     built++
@@ -310,7 +311,7 @@ class HistoryDeriver(
                 for (w in work) {
                     try {
                         if (w.stale) {
-                            if (keptForMissing(known[w.epochDay], w.sources)) continue
+                            if (keptForMissing(known[w.epochDay], w.sources, files)) continue
                             buildDay(s, w.epochDay, w.sources)
                             if (days.get(s, w.epochDay)?.dailyFile != null) rebuilt++
                         } else {

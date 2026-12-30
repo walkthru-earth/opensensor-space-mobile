@@ -28,7 +28,7 @@ enum class NotAddedReason {
     /** The folder or the name says another sensor than the file itself. */
     OTHER_SENSOR,
 
-    /** A recording under a name the app no longer reads. */
+    /** A recording in an old format the app no longer reads, by its name or by the version of its footer. */
     OLD_NAME,
 
     /** A single file whose name does not say its place, and the file cannot say it alone. */

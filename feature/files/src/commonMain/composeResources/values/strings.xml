@@ -108,6 +108,7 @@
     <string name="fm_decode_time">decode time</string>
     <string name="fm_decode_ms">%1$d ms for every column</string>
     <string name="fm_benchmark">A benchmark copy of duplicated rows, purpose %1$s. Excluded from History.</string>
+    <string name="fm_other_format">This file is in a format this app does not read. History shows only averages that an older app made from it, if there are any.</string>
     <string name="fm_time">Time</string>
     <string name="fm_utc_rows">UTC rows</string>
     <string name="fm_first">first</string>

@@ -108,7 +108,7 @@ class CollectionStorageTest {
         assertEquals("https://minio.example.org:80", platform("https://minio.example.org:80", S3Style.PATH))
     }
 
-    /** The accepted generic targets of stac-opensensor `fixtures/upload-targets.json` with a public endpoint (draft 44, cd97d54). */
+    /** The accepted generic targets of stac-opensensor `fixtures/upload-targets.json` with a public endpoint (770f0886). */
     @Test
     fun thePublicEndpointIsThePlatform() {
         fun target(json: String) = checkNotNull(OwnerTargets.uploadTarget(Json.parseToJsonElement(json).jsonObject))

@@ -133,6 +133,8 @@ finds every recording and its place, then compares and stores them per sensor th
   exist is refused too (`OTHER_TIME`). So is a file with more than 24 hours between its earliest and its latest row, told
   from the decoded rows. The longest real one spans 1,790 s. The index takes its times from the footer, so a file whose
   footer states other times than its rows have is `DAMAGED`.
+- **A footer of an older version** is refused with `OLD_NAME`, in a zip and as a single file, since the app has no code that
+  reads it ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)).
 - **The place of a single file** (`ImportPlace.ofSingle`) comes from the file. The footer names the sensor and the first
   row the day, since the board names a file after its first row. The name must agree with both. It may be `data_1300.parquet`
   or one that `stageCopies` gives, with a browser's ` (1)` or `-1` behind it. The number of a further file (`_02`) stands

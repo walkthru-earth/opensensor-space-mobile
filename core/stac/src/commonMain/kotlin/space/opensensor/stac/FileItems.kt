@@ -102,7 +102,7 @@ enum class SlotFact {
 }
 
 /**
- * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.1.0
+ * The STAC File Item of a synced device file, in the canonical form of the stac-opensensor v0.2.0
  * profile. The board writes this Item as a sidecar beside its file, and the phone is its transport and
  * validator. An Item built here must equal the board's Item as JSON values. Once upload exists, the
  * phone uploads the board's sidecar `.json` together with its `.parquet`. The [FileItemResult.NoItem]
@@ -127,9 +127,9 @@ object FileItems {
     /** Where every stac-opensensor schema and profile URL starts, of any version. */
     const val OPENSENSOR_BASE = "https://walkthru-earth.github.io/stac-opensensor/"
 
-    /** The v0.1.0 extension schema and profile, the only stac-opensensor URLs a File Item lists. */
-    const val OPENSENSOR_SCHEMA = "${OPENSENSOR_BASE}v0.1.0/schema.json"
-    const val OPENSENSOR_PROFILE = "${OPENSENSOR_BASE}v0.1.0/profile.json"
+    /** The v0.2.0 extension schema and profile, the only stac-opensensor URLs a File Item lists. */
+    const val OPENSENSOR_SCHEMA = "${OPENSENSOR_BASE}v0.2.0/schema.json"
+    const val OPENSENSOR_PROFILE = "${OPENSENSOR_BASE}v0.2.0/profile.json"
 
     /** Every extension a File Item can list, in the profile's order. A moving Item leaves out [GRID_EXTENSION]. */
     val EXTENSIONS = listOf(

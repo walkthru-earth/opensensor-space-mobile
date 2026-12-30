@@ -83,6 +83,7 @@ import space.opensensor.files.resources.fm_index_source
 import space.opensensor.files.resources.fm_last
 import space.opensensor.files.resources.fm_loading
 import space.opensensor.files.resources.fm_metadata
+import space.opensensor.files.resources.fm_other_format
 import space.opensensor.files.resources.fm_row_groups
 import space.opensensor.files.resources.fm_row_groups_note
 import space.opensensor.files.resources.fm_rows
@@ -197,6 +198,10 @@ private fun Loaded(s: FileMetricsState.Loaded, padding: PaddingValues, developer
                 if (!idx.isTelemetry) {
                     Spacer(Modifier.height(8.dp))
                     WarningNote(stringResource(Res.string.fm_benchmark, idx.purpose ?: NO_VALUE))
+                }
+                if (s.otherFormat) {
+                    Spacer(Modifier.height(8.dp))
+                    WarningNote(stringResource(Res.string.fm_other_format))
                 }
             }
         }

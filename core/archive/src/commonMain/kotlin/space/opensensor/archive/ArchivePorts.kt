@@ -149,7 +149,7 @@ interface ArchiveIndex {
         (get(key) != null).also { if (it) remove(key) }
     }
 
-    /** Records never indexed, then those whose last attempt failed, by name. */
+    /** Records never indexed, then those whose last attempt failed, by name. Without those of another format ([ArchiveRecord.needsIndex]). */
     suspend fun unindexed(limit: Int): List<ArchiveRecord>
 
     /** Records with [ArchiveRecord.onTimeline] in `[fromNs, toNs)`, in [ArchiveRecord.TIMELINE_ORDER]. */

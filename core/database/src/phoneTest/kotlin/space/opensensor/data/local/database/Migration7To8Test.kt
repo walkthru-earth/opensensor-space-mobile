@@ -12,9 +12,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Database files of versions 1 to 7, written as those versions wrote them, opened by the app
- * ([Migration7To8]). Every row stays, the sensor module records a person typed or scanned included,
- * since no board and no file can give those back. Only a LAN token that is not ciphertext goes.
+ * Database files of versions 1 to 8, written as those versions wrote them, opened by the app
+ * ([Migration7To8], [Migration8To9]). Every row stays, the sensor module records a person typed or scanned included,
+ * since no board and no file can give those back. Only a LAN token that is not ciphertext goes, and every row
+ * indexed without error waits for its index again.
  */
 class Migration7To8Test {
     private val dir = newTempDir()
@@ -104,7 +105,14 @@ class Migration7To8Test {
 
         val after = raw { c -> TABLES.associateWith { c.rows(it) } }
         val expected = before.mapValues { (table, rows) ->
-            rows.map { row -> if (table == "known_device" && row["lanToken"] == PLAINTEXT) row + mapOf("lanToken" to null, "lanPort" to null) else row }
+            rows.map { row ->
+                when {
+                    table == "known_device" && row["lanToken"] == PLAINTEXT -> row + mapOf("lanToken" to null, "lanPort" to null)
+                    // Its span and its digests stay, so its days do too until the footer was read again.
+                    table == "archived_file" && row["indexError"] == null -> row + ("indexedAtEpochMs" to null)
+                    else -> row
+                }
+            }
         }
         for (table in TABLES) assertEquals(expected.getValue(table), after.getValue(table), table)
         assertEquals(CIPHERTEXT, after.getValue("known_device").single { it["address"] == "b" }["lanToken"])
@@ -162,12 +170,13 @@ class Migration7To8Test {
             c.execSQL("CREATE INDEX IF NOT EXISTS `index_archived_file_thing_sha256` ON `archived_file` (`thing`, `sha256`)")
         }
         if (version >= 7) c.execSQL("ALTER TABLE `thing_place` ADD COLUMN `moving` INTEGER NOT NULL DEFAULT 0")
+        if (version >= 8) Migration7To8.migrate(c)
         c.execSQL("PRAGMA user_version = $version")
     }
 
     @Test
     fun everyOlderVersionKeepsItsSensorsAndModuleRecords() = runTest {
-        for (version in 1..7) {
+        for (version in 1..8) {
             deleteTempDir(path)
             writeVersion(version)
             val stickers = raw { it.rows("sensor_installation") }
@@ -216,7 +225,7 @@ class Migration7To8Test {
     }
 
     private companion object {
-        const val CURRENT = 8L
+        const val CURRENT = 9L
         val PLAINTEXT = "ab".repeat(32)
         const val CIPHERTEXT = "enc1:aXY=:Y2lwaGVydGV4dA=="
         val TABLES = listOf(

@@ -41,7 +41,7 @@ value class Aggregate(val id: String) {
         val POINT = Aggregate("point")
         val MODE = Aggregate("mode")
 
-        /** The aggregates of stac-opensensor v0.1.0. */
+        /** The aggregates of stac-opensensor v0.2.0. */
         val KNOWN: Set<Aggregate> = setOf(MEAN, MINIMUM, MAXIMUM, SUM, POINT, MODE)
     }
 }
@@ -160,7 +160,7 @@ data class BitField(
  */
 @JvmInline
 value class DisplayGroup(val id: String) {
-    /** True for a group of the stac-opensensor v0.1.0 vocabulary. */
+    /** True for a group of the stac-opensensor v0.2.0 vocabulary. */
     val isKnown: Boolean get() = this in KNOWN
 
     companion object {
@@ -174,7 +174,7 @@ value class DisplayGroup(val id: String) {
         val TIME = DisplayGroup("time")
         val DEVICE = DisplayGroup("device")
 
-        /** The stac-opensensor v0.1.0 groups, in profile order. */
+        /** The stac-opensensor v0.2.0 groups, in profile order. */
         val KNOWN: List<DisplayGroup> = listOf(PARTICULATE, GAS, CLIMATE, LIGHT, MOTION, LOCATION, POWER, TIME, DEVICE)
     }
 }

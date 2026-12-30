@@ -33,6 +33,10 @@
         <item quantity="one">%1$d day has too many readings to process. Its files stay in Files.</item>
         <item quantity="other">%1$d days have too many readings to process. Their files stay in Files.</item>
     </plurals>
+    <plurals name="history_other_format_files">
+        <item quantity="one">%1$d file is in a format this app does not read. It stays in Files.</item>
+        <item quantity="other">%1$d files are in a format this app does not read. They stay in Files.</item>
+    </plurals>
     <plurals name="history_untimed_files">
         <item quantity="one">%1$d file has no time</item>
         <item quantity="other">%1$d files have no time</item>
@@ -49,6 +53,7 @@
     </plurals>
     <string name="history_low_coverage">Less than half of this window has readings.</string>
     <string name="history_no_readings">No timed readings in this window.</string>
+    <string name="history_averages_only">This app cannot show the single readings of this day. Week, Month and Year show its averages.</string>
     <string name="history_latest">Latest readings are from %1$s.</string>
     <string name="history_tap_day">Tap a day to open it.</string>
     <string name="history_week_of">week of %1$s</string>

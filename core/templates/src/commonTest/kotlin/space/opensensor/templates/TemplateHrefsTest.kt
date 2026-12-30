@@ -491,7 +491,7 @@ class TemplateHrefsTest {
     private fun soilTemplateJson(dict: String) = """
 {
   "type": "OpenSensorTemplate",
-  "template_version": "0.1.0",
+  "template_version": "0.2.0",
   "id": "soil-probe-v1",
   "instruments": ["probe"],
   "opensensor:sample_interval_s": 60,
