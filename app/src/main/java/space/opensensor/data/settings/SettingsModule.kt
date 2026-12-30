@@ -7,8 +7,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.first
+import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.settings.SettingsKeys
 import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.createDismissedSetupStore
 import space.opensensor.settings.createSettingsDataStore
 import java.io.File
 import javax.inject.Singleton
@@ -25,6 +27,12 @@ object SettingsModule {
     @Singleton
     fun provideSettingsRepository(@ApplicationContext context: Context): SettingsRepository =
         SettingsRepository(createSettingsDataStore(File(context.filesDir, SettingsKeys.RELATIVE_PATH).absolutePath))
+
+    /** The sensors whose Add sensor wizard was closed, in a file that `data_extraction_rules.xml` leaves out. */
+    @Provides
+    @Singleton
+    fun provideDismissedSetupStore(@ApplicationContext context: Context): DismissedSetupStore =
+        createDismissedSetupStore { File(context.filesDir, DismissedSetupStore.RELATIVE_PATH).absolutePath }
 
     @Provides
     fun provideDeveloperLevel(settings: SettingsRepository): DeveloperLevel =

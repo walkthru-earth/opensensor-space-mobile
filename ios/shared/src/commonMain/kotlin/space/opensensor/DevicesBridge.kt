@@ -243,7 +243,7 @@ class DevicesBridge internal constructor(
     private val forgetPlaces: suspend (things: List<String>) -> Unit = {},
     /** Drops the phone only nickname of a forgotten sensor. */
     private val forgetSettings: suspend (id: String) -> Unit = {},
-    /** The sensors whose setup wizard opened by itself and was closed, from the settings store. */
+    /** The sensors whose setup wizard opened by itself and was closed. */
     dismissedSetups: DismissedSetups? = null,
     /**
      * Outlives every screen, as Android's app scope does, so leaving Today never cancels a Forget.

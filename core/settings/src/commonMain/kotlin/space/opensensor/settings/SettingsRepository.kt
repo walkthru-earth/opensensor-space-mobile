@@ -86,38 +86,12 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { if (refused) it[key] = true else it -= key }
     }
 
-    /** The lowercase ids for which the Add sensor sheet no longer opens by itself. */
-    val dismissedSetups: Flow<Set<String>> = store.data.map { it.dismissedSetups().toSet() }.distinctUntilChanged()
-
-    /** Puts sensor [id] last on the list of [dismissedSetups] as the newest, or takes it off. */
-    suspend fun setSetupDismissed(id: String, dismissed: Boolean) {
-        val key = id.lowercase()
-        store.edit {
-            val others = it.dismissedSetups() - key
-            val list = if (dismissed) (others + key).takeLast(MAX_DISMISSED_SETUPS) else others
-            if (list.isEmpty()) it -= SettingsKeys.SETUP_DISMISSED else it[SettingsKeys.SETUP_DISMISSED] = list.joinToString(",")
-        }
-    }
-
-    private fun Preferences.dismissedSetups(): List<String> =
-        this[SettingsKeys.SETUP_DISMISSED]?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
-
-    /** Drops what is kept for a forgotten sensor. Its closed Add sensor sheet stays closed. */
+    /** Drops what is kept for a forgotten sensor. */
     suspend fun forgetSensor(id: String) {
         store.edit {
             it -= SettingsKeys.nickname(id)
             it -= SettingsKeys.bluetoothRefused(id)
         }
-    }
-
-    companion object {
-        /**
-         * How many dismissed sensors are kept. A sensor of a neighbour is never added, so nothing takes it
-         * off the list, and a phone that moves around would collect ids for ever. Every read and
-         * write of the settings handles the whole file. Past the limit the oldest one goes, and its
-         * sheet may open once more.
-         */
-        const val MAX_DISMISSED_SETUPS: Int = 64
     }
 }
 

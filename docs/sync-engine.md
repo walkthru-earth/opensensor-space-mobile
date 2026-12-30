@@ -655,8 +655,8 @@ it.
   included, My devices shows one count chip that opens Find.
 - `DismissedSetups` keeps the sensors whose automatic wizard was closed (`offerClosed`). `SetupController` reports it only for a run
   that opened as an offer and closed without pairing the offered sensor, so a wizard opened by a tap does not count. Pairing a sensor
-  in the wizard takes it off the list (`added`), and forgetting a sensor does not. The list lives in the shared settings
-  (`setup_dismissed`, the newest 64), is never sent to a sensor and never logged. Until the phone read it after a start every sensor
+  in the wizard takes it off the list (`added`), and forgetting a sensor does not. The list lives in a file of its own
+  (`DismissedSetupStore`, the newest 64) that is in no backup, and it is never sent to a sensor and never logged. Until the phone read it after a start every sensor
   counts as dismissed, so no wizard opens too early. A choice counts at once, before it is saved.
 - `TabNavigator.finishSetup` acts only while the My devices root is on top. An automatic open always
   lands on Find with the sensor offered (`SetupKey.offer`), added or not, so nothing connects until

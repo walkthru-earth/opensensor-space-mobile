@@ -428,13 +428,18 @@ outlive the tab. A browser may still clear them, for example Safari after seven 
 | `theme` | string (`SYSTEM` / `LIGHT` / `DARK`) | the colour theme, missing or unknown = `SYSTEM` |
 | `derived_quota_bytes` | long | `RetentionPolicy.derivedQuotaBytes`, missing or negative = the default |
 | `map_cache_bytes` | long | `RetentionPolicy.mapCacheBytes`, missing or negative = the default |
-| `setup_dismissed` | string (lowercase ids, comma between them, the newest last) | the sensors whose Add sensor wizard opened by itself and was closed, at most 64 ([sync-engine.md](sync-engine.md#thing-setup)). Never sent to a sensor and never logged |
 | `nickname:<id>` | string | one phone only nickname per sensor, keyed by its lowercase id. Never sent to the sensor |
 | `ble_refused:<id>` | boolean | set while bonded Bluetooth refuses the identity of the sensor, else missing. Android only, iOS keeps it with the Auto-sync switch |
 
 `SettingsKeys` is the storage contract and names every key. `SettingsRepository.forgetSensor` removes
-what the file holds for a sensor when the owner forgets it, except its place in `setup_dismissed`, so the
-wizard does not open by itself for a sensor that was just forgotten.
+what the file holds for a sensor when the owner forgets it.
+
+The sensors whose Add sensor wizard opened by itself and was closed are in a small Preferences DataStore of their
+own, `not-backed-up/dismissed_setups.preferences_pb` (`DismissedSetupStore`), under the same directories as the
+settings. Its one key `setup_dismissed` holds the lowercase ids with a comma between them, the newest last, at most 64
+([sync-engine.md](sync-engine.md#thing-setup)). They can be of sensors of other people, so the file is in no
+backup, and they are never sent to a sensor and never logged. A file that cannot be read counts as an empty list. Forgetting
+a sensor leaves it on the list, so the wizard does not open by itself for a sensor that was just forgotten.
 
 Android keeps a second Preferences DataStore, `datastore/discover.preferences_pb` (`DiscoverStore`).
 It holds what the Discover map remembers, the last camera (`camera_lat`, `camera_lng`,
@@ -449,6 +454,7 @@ archive-partial/<thing>/<name>.partial(.meta)    in-progress downloads          
 clock-anchors/                                   boot clock receipts                             (time-reconciliation)
 storage-tmp/.ostmp-*                             temps of the atomic writes below
 datastore/                                       the two Preferences files above
+not-backed-up/                                   the dismissed sensors, in no backup
 ```
 
 Derived day files live in the OS cache directory, Android `cacheDir/derived/v1/` and
@@ -471,7 +477,7 @@ zip stays the byte-exact mirror and the derived zip is the small analysis-ready 
 | Durable | `archive/`, the Room database, `clock-anchors/` (iOS `SensorArchive/`, `SensorArchive-clock-anchors/`) | never deletes |
 | Rebuildable | `cacheDir/derived/v1/` (iOS `Library/Caches/derived/v1/`), the map tile cache `cacheDir/maplibre-cache.db`, the feed block cache `cacheDir/feed-blocks/` (iOS `Library/Caches/feed-blocks/`), the board template cache `cacheDir/board-templates/` (iOS `Library/Caches/board-templates/`) | the derived quota, day files only. The map and feed block caches have caps of their own, and the template cache keeps the newest 16 (`BoardDescriptors.MAX_TEMPLATES`) |
 | Scratch | `archive-partial/`, `storage-tmp/`, `cache/export/` (iOS `tmp/opensensor-export/`) | temps after 1 h (derived builds stream into theirs), released export runs after 1 h (a leased run stays, `ExportRuns`), partials of an unknown thing after 1 h, any partial after 30 days |
-| Settings | `datastore/` | never deletes |
+| Settings | `datastore/`, `not-backed-up/` | never deletes |
 
 Every writer goes through `AtomicFiles`. Temps are `storage-tmp/.ostmp-*` beside the roots, on the
 same volume. `commitNoReplace` refuses an existing destination with `AlreadyCommitted` and leaves
@@ -556,7 +562,7 @@ so does Download again.
 
 ## Backup
 
-Android follows `res/xml/data_extraction_rules.xml`. iOS excludes the archive and the database directory from backup.
+Android follows `res/xml/data_extraction_rules.xml`. iOS excludes the archive, the database directory and `not-backed-up/` from backup.
 
 ```mermaid
 flowchart LR
@@ -567,6 +573,7 @@ flowchart LR
   AR["archive/"] --> T
   CA["clock-anchors/"] --> T
   AP["archive-partial/"] -.excluded.-> X[( )]
+  DS["not-backed-up/"] -.excluded.-> X
   KEY["Android Keystore key"] -.never backed up.-> X
 ```
 

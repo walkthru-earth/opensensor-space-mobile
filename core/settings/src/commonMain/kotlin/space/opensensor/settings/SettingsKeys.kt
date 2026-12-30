@@ -39,12 +39,6 @@ object SettingsKeys {
     /** `RetentionPolicy.mapCacheBytes`. Missing or negative reads as the default. */
     val MAP_CACHE_BYTES: Preferences.Key<Long> = longPreferencesKey("map_cache_bytes")
 
-    /**
-     * The sensors whose Add sensor sheet opened by itself and was closed, lowercase ids with a comma
-     * between them, the newest last. Never sent and never logged.
-     */
-    val SETUP_DISMISSED: Preferences.Key<String> = stringPreferencesKey("setup_dismissed")
-
     /** One phone only nickname per sensor, `nickname:<lowercase id>`. Never sent to the sensor. */
     const val NICKNAME_PREFIX: String = "nickname:"
 
@@ -55,5 +49,5 @@ object SettingsKeys {
 
     /** The app wide keys. The per sensor ones are not in it. */
     val ALL: List<Preferences.Key<*>> =
-        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME, SETUP_DISMISSED)
+        listOf(DETAIL_LEVEL, SHOW_PUBLIC_SENSORS, UNIT_SYSTEM, DERIVED_QUOTA_BYTES, MAP_CACHE_BYTES, LANGUAGE, THEME)
 }

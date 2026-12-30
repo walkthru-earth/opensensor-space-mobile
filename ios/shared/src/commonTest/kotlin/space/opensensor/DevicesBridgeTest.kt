@@ -34,7 +34,7 @@ import space.opensensor.devices.NearbySensor
 import space.opensensor.devices.SetupRequest
 import space.opensensor.family.air.AirFamily
 import space.opensensor.family.air.AirMetrics
-import space.opensensor.settings.SettingsRepository
+import space.opensensor.settings.DismissedSetupStore
 import space.opensensor.strings.UiText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -143,14 +143,14 @@ class DevicesBridgeTest {
 
         /** The app from its start. Returns the sensors whose wizard opened by itself and the setup watch. */
         suspend fun start(vararg near: String): Pair<List<String>, ThingSetupWatch> {
-            val settings = SettingsRepository(store)
+            val saved = DismissedSetupStore(store)
             val state = CompanionState().apply {
                 clock = { 5 }
                 near.forEach { deviceFound(it, "OS", -50, advertFlags = Advertisement.FLAG_SETUP) }
             }
             val bridge = DevicesBridge(
                 state, flowOf(emptyList()), MemoryStorage(), { 6 }, {}, {}, {}, {}, { _, _ -> }, { _, _ -> },
-                dismissedSetups = DismissedSetups(settings.dismissedSetups, backgroundScope, settings::setSetupDismissed),
+                dismissedSetups = DismissedSetups(saved.ids, backgroundScope, saved::set),
             )
             val controller = bridge.controller(backgroundScope)
             val opens = mutableListOf<String>()

@@ -13,8 +13,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * The sensors whose Add sensor sheet opened by itself and was closed, so it never opens by itself for
- * them again. [stored] is the saved list and [save] writes one sensor of it, both from the settings
- * store. The list stays on the phone and no id of it is logged.
+ * them again. [stored] is the saved list and [save] writes one sensor of it, both from the
+ * `DismissedSetupStore` of `:core:settings`. The list stays on the phone and no id of it is logged.
  *
  * A choice of this run counts at once, before it is saved, so a sheet closed right before the app
  * comes back to the front cannot open again. [scope] outlives every screen, as closing the sheet ends
