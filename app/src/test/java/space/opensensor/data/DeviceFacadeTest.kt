@@ -2052,6 +2052,32 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a new run starts without the count of the last one`() = harnessTest { h ->
+        h.repo.syncAll()
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value }
+        assertEquals(h.device.files.size, h.repo.sync.value.filesTotal)
+
+        h.factory.listDelayMs = 60_000
+        h.repo.syncAll()
+        h.until { h.repo.sync.value.running }
+        assertTrue(h.repo.sync.value.listing)
+        assertEquals(0, h.repo.sync.value.filesDone)
+        h.repo.cancelSync()
+        h.until { !h.repo.busy.value }
+    }
+
+    @Test
+    fun `a sync of a board without files ends as completed`() = harnessTest { h ->
+        h.device.files.clear()
+        h.repo.syncAll()
+        h.until { !h.repo.collectionState.value.active && !h.repo.busy.value && h.repo.sync.value.finishedAtEpochMs != null }
+        assertFalse(h.repo.sync.value.listing)
+        assertEquals(0, h.repo.sync.value.filesTotal)
+        assertEquals(SyncEndReason.COMPLETED, h.repo.sync.value.endReason)
+        assertTrue(h.events.contains(DeviceEvent.Info(DeviceMessage.UpToDate)))
+    }
+
+    @Test
     fun `the last sync and the archive summary survive a disconnect and a reconnect`() = harnessTest { h ->
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.plan.value != null }

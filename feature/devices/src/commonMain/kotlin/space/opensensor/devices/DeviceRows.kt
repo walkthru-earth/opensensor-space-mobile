@@ -115,7 +115,7 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
         Text(link.name ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         PhaseLine(link.phase)
-        if (link.collecting) {
+        if (link.listing || link.counting) {
             Text(
                 if (link.listing) {
                     stringResource(SharedRes.string.sync_listing)
