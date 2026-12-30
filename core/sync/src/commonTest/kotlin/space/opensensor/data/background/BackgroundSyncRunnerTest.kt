@@ -25,6 +25,7 @@ class BackgroundSyncRunnerTest {
         val bonded: Set<String> = emptySet(),
     ) : BackgroundSyncGateway<Dev, Target> {
         var owned: String? = null
+        var refused = emptySet<String>()
         val browsed = mutableListOf<Set<String>>()
         val calls = mutableListOf<Pair<String, String>>()
 
@@ -40,6 +41,7 @@ class BackgroundSyncRunnerTest {
             return lan.filterKeys { it in things }
         }
         override fun isBonded(address: String) = address in bonded
+        override suspend fun refusedOverBluetooth(address: String) = address in refused
         override suspend fun sync(device: Dev, link: BackgroundSyncLink<Target>): BackgroundSyncResult {
             val label = if (link is BackgroundSyncLink.Lan) "LAN" else "BLE"
             calls += device.address to label
@@ -89,6 +91,28 @@ class BackgroundSyncRunnerTest {
         assertFalse(BackgroundSyncPolicy.shouldRetry(BackgroundSyncReport<Dev>(emptyList()), 0))
         assertEquals(BackgroundSyncPolicy.BACKOFF_MS, BackgroundSyncPolicy.backoffMs(0))
         assertEquals(BackgroundSyncPolicy.BACKOFF_MS * 4, BackgroundSyncPolicy.backoffMs(2))
+    }
+
+    /** A board whose identity Bluetooth refused stays on Wi-Fi only, until the owner asks for it. */
+    @Test
+    fun aBoardRefusedOverBluetoothIsNotDialledThereAgain() = runTest {
+        val a = Dev("a")
+        val gw = FakeGateway(auto = listOf(a), lan = mapOf("st-a" to Target("st-a")), bonded = setOf("a"))
+        gw.refused = setOf("a")
+        gw.outcomes["a" to "LAN"] = ::skipped
+        val report = BackgroundSyncRunner(gw).run()
+        assertEquals(listOf("a" to "LAN"), gw.calls)
+        assertFalse(report.shouldNotify)
+        assertFalse(report.transientFailure)
+
+        gw.calls.clear()
+        gw.lan = emptyMap()
+        assertNotNull(BackgroundSyncRunner(gw).run().devices.single().skipped)
+        BackgroundSyncRunner(gw).run(onlyAddress = "a")
+        assertTrue(gw.calls.isEmpty(), "neither a period nor a trigger dials it")
+
+        BackgroundSyncRunner(gw).run(allKnown = true)
+        assertEquals(listOf("a" to "BLE"), gw.calls, "the owner's own collect does")
     }
 
     @Test

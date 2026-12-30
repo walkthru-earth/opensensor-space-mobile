@@ -20,6 +20,7 @@ import space.opensensor.strings.resources.msg_file_check_failed
 import space.opensensor.strings.resources.msg_finalized
 import space.opensensor.strings.resources.msg_firmware_update_required
 import space.opensensor.strings.resources.msg_firmware_update_required_unknown
+import space.opensensor.strings.resources.msg_identity_hardware_changed
 import space.opensensor.strings.resources.msg_newer_protocol
 import space.opensensor.strings.resources.msg_not_enough_space
 import space.opensensor.strings.resources.msg_pairing_saved
@@ -107,7 +108,8 @@ class DeviceMessageTextTest {
 
     @Test
     fun `every reason command and change has its own copy`() {
-        assertDistinct(DeviceContinuityPolicy.Reason.entries.map { DeviceMessage.IdentityRejected(it).text() })
+        // A changed Thing and a changed hardware id over Wi-Fi share one line, Bluetooth checks both.
+        assertDistinct((DeviceContinuityPolicy.Reason.entries - DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE).map { DeviceMessage.IdentityRejected(it).text() })
         assertDistinct(Command.entries.map { DeviceMessage.CommandRejected(it).text() })
         assertDistinct(Command.entries.map { DeviceMessage.CommandFailed(it).text() })
         assertDistinct(ConfigChange.entries.map { DeviceMessage.ConfigSaved(it).text() })
@@ -135,6 +137,7 @@ class DeviceMessageTextTest {
             SyncEndReason.NO_SPACE to Res.string.msg_sync_end_no_space,
             SyncEndReason.STORAGE_ERROR to Res.string.msg_sync_end_storage,
             SyncEndReason.LINK_LOST to Res.string.msg_sync_end_link_lost,
+            SyncEndReason.DIFFERENT_HARDWARE to Res.string.msg_identity_hardware_changed,
             SyncEndReason.OTHER to Res.string.msg_sync_aborted,
         )
         val card = message + (SyncEndReason.PAIRING_REPAIR to Res.string.msg_sync_end_pairing_card)

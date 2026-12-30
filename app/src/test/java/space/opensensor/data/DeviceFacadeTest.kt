@@ -93,6 +93,7 @@ import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadPlan
 import space.opensensor.data.protocol.UploadRequests
+import space.opensensor.data.settings.SensorSettings
 import space.opensensor.data.sync.ArchiveCollector
 import space.opensensor.data.sync.DeviceCoordinator
 import space.opensensor.data.sync.FileArchive
@@ -526,6 +527,161 @@ class DeviceFacadeTest {
         h.until { h.events.any { it is DeviceEvent.Error } }
         assertTrue(h.events.contains(DeviceEvent.Error(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED))))
         assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    /** The board was reflashed since this phone last saw it. The phone holds its token and finds it on the Wi-Fi. */
+    private suspend fun Harness.reflashedOnWifi(thing: String = device.thing, firmware: String = "fw-before-salt") {
+        factory.realBluetooth = true
+        factory.lanOpens = true
+        knownDao.upsert(enrolled(token = OLD_TOKEN).copy(thing = thing, deviceId = "000000000001", firmware = firmware))
+        lan.devices.value = mapOf(thing to lanTarget().copy(thing = thing))
+    }
+
+    @Test
+    fun `a new hardware id seen on Wi-Fi first is pinned again over Bluetooth in one connect`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+
+        assertEquals(TransportKind.BLE, h.repo.activeTransport.value)
+        assertEquals("one try over Wi-Fi", 1, h.factory.openLanLinks.size)
+        assertTrue("the refused Wi-Fi link is closed", h.factory.closedLanLinks > 0)
+        assertEquals("one try over Bluetooth", 1, h.factory.interactiveConnects)
+        assertEquals(h.device.deviceId, h.knownDao.get(ADDRESS)?.deviceId)
+        assertTrue("going on to Bluetooth is quiet", h.events.none { it is DeviceEvent.Error })
+    }
+
+    @Test
+    fun `another Thing on Wi-Fi stays refused on both ways`() = harnessTest { h ->
+        h.reflashedOnWifi(thing = "another-thing")
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.events.any { it is DeviceEvent.Error } }
+        h.advance(120_000)
+
+        assertEquals(1, h.factory.openLanLinks.size)
+        assertEquals("Bluetooth is asked once and not again", 1, h.factory.interactiveConnects)
+        assertEquals(
+            listOf(DeviceEvent.Error(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED))),
+            h.events.filterIsInstance<DeviceEvent.Error>(),
+        )
+        assertFalse(h.repo.connectionState.value.isReady)
+        assertEquals("another-thing", h.knownDao.get(ADDRESS)?.thing)
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), h.failureWords())
+        assertEquals(setOf(ADDRESS), h.refusedOverBluetooth.toSet())
+    }
+
+    /** What the page says about the failed connection. */
+    private fun Harness.failureWords(): DeviceMessage? = (repo.connectionState.value as? ConnectionState.Failed)?.message
+
+    @Test
+    fun `an accepted sensor may be collected over Bluetooth again`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.refusedOverBluetooth += ADDRESS
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        assertTrue(h.refusedOverBluetooth.isEmpty())
+    }
+
+    @Test
+    fun `a sync by hand of another Thing says once that it is different hardware`() = harnessTest { h ->
+        h.reflashedOnWifi(thing = "another-thing")
+        h.repo.syncAll()
+        h.until { h.repo.sync.value.endReason != null }
+        h.advance(120_000)
+
+        assertEquals(SyncEndReason.DIFFERENT_HARDWARE, h.repo.sync.value.endReason)
+        assertEquals(1, h.factory.openLanLinks.size)
+        assertEquals(1, h.factory.interactiveConnects)
+        assertEquals(
+            listOf(DeviceEvent.Error(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED))),
+            h.events.filterIsInstance<DeviceEvent.Error>(),
+        )
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    @Test
+    fun `a sync by hand with Bluetooth off says that Bluetooth is off`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.factory.unavailable = UnavailableKind.RADIO_OFF
+        h.repo.syncAll()
+        h.until { h.repo.sync.value.endReason != null }
+        assertEquals(SyncEndReason.BLUETOOTH_OFF, h.repo.sync.value.endReason)
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    @Test
+    fun `an idle reconnect stops when the identity is refused`() = harnessTest { h ->
+        h.factory.realBluetooth = true
+        h.repo.connect(ADDRESS, "OS-6b40", preference = TransportPreference.BLE_ONLY)
+        h.until { h.repo.plan.value != null && !h.repo.busy.value }
+        val before = h.factory.interactiveConnects
+        // Another board answers at this address from now on.
+        h.knownDao.upsert(h.enrolled(token = null).copy(thing = "another-thing", deviceId = "000000000001", firmware = "fw-before-salt"))
+        h.device.disconnect()
+        h.until { h.events.any { it is DeviceEvent.Error } }
+        h.advance(120_000)
+
+        assertEquals(before + 1, h.factory.interactiveConnects)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), h.failureWords())
+        assertNull(h.repo.reconnecting.value)
+    }
+
+    @Test
+    fun `a new hardware id on Wi-Fi with Bluetooth off is not accepted`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.factory.unavailable = UnavailableKind.RADIO_OFF
+        h.repo.connect(ADDRESS, "OS-6b40")
+        h.until { h.events.any { it is DeviceEvent.Error } }
+
+        assertEquals(listOf(DeviceEvent.Error(DeviceMessage.BluetoothUnavailable(UnavailableKind.RADIO_OFF))), h.events.filterIsInstance<DeviceEvent.Error>())
+        assertFalse(h.repo.connectionState.value.isReady)
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+        assertEquals("the page keeps the cause", DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE), h.failureWords())
+    }
+
+    @Test
+    fun `a new hardware id on Wi-Fi never opens Bluetooth when only Wi-Fi may be used`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.repo.connect(ADDRESS, "OS-6b40", preference = TransportPreference.LAN_ONLY)
+        h.until { h.events.any { it is DeviceEvent.Error } }
+
+        assertEquals(0, h.factory.fakeConnects)
+        assertFalse(h.repo.connectionState.value.isReady)
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE), h.failureWords())
+        assertTrue("only Bluetooth decides", h.refusedOverBluetooth.isEmpty())
+    }
+
+    @Test
+    fun `a sync by hand goes on to Bluetooth for a new hardware id on Wi-Fi`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        h.repo.syncAll()
+        h.until { h.repo.sync.value.endReason != null }
+
+        assertEquals(SyncEndReason.COMPLETED, h.repo.sync.value.endReason)
+        assertEquals(1, h.factory.openLanLinks.size)
+        assertEquals(1, h.factory.interactiveConnects)
+        assertEquals(h.device.deviceId, h.knownDao.get(ADDRESS)?.deviceId)
+    }
+
+    @Test
+    fun `a worker leaves a new hardware id on Wi-Fi to its Bluetooth link`() = harnessTest { h ->
+        h.reflashedOnWifi()
+        val overWifi = async { h.repo.syncInBackground(ADDRESS, h.lanTarget(), protection = KeepAlive.None) }
+        h.until { overWifi.isCompleted }
+        val refused = overWifi.await()
+        assertNotNull("skipped, so the run tries Bluetooth next", refused.skipped)
+        assertEquals(0, refused.failures)
+        assertEquals("a Wi-Fi step opens no Bluetooth itself", 0, h.factory.fakeConnects)
+        assertEquals("000000000001", h.knownDao.get(ADDRESS)?.deviceId)
+
+        val overBluetooth = async { h.repo.syncInBackground(ADDRESS, null, protection = KeepAlive.None) }
+        h.until { overBluetooth.isCompleted }
+        assertEquals(h.device.files.size, overBluetooth.await().newFiles)
+        assertEquals(1, h.factory.unattendedConnects)
+        assertEquals(h.device.deviceId, h.knownDao.get(ADDRESS)?.deviceId)
+        assertTrue(h.events.none { it is DeviceEvent.Error })
     }
 
     @Test
@@ -1808,6 +1964,9 @@ class DeviceFacadeTest {
 
         /** Addresses whose nickname the owner dropped. */
         val forgottenSettings = mutableListOf<String>()
+
+        /** Addresses whose identity bonded Bluetooth refused, which a background run leaves alone there. */
+        val refusedOverBluetooth = mutableSetOf<String>()
         var partialFailuresRemaining = 0
         val failedStorageNames = mutableListOf<String>()
         val committedNames = mutableListOf<String>()
@@ -1864,7 +2023,17 @@ class DeviceFacadeTest {
                 places = places,
                 setupWatch = setupWatch,
                 developerLevel = { developer },
-                sensorSettings = { forgottenSettings += it },
+                sensorSettings = object : SensorSettings {
+                    override suspend fun forget(address: String) {
+                        forgottenSettings += address
+                    }
+
+                    override suspend fun setBluetoothRefused(address: String, refused: Boolean) {
+                        if (refused) refusedOverBluetooth += address else refusedOverBluetooth -= address
+                    }
+
+                    override suspend fun isBluetoothRefused(address: String): Boolean = address in refusedOverBluetooth
+                },
             )
             val delegateStore = FileArchiveStore(fileArchive, dispatcher)
             val store = object : ArchiveStore by delegateStore {
@@ -1972,6 +2141,11 @@ class DeviceFacadeTest {
         /** When set, LAN links open over the demo sensor, so a test can end an open LAN session. */
         var lanOpens = false
         val openLanLinks = CopyOnWriteArrayList<AndroidLink>()
+
+        var closedLanLinks = 0
+
+        /** When set, Bluetooth links say that they are Bluetooth, so the identity check trusts them. */
+        var realBluetooth = false
         val lanTransports = CopyOnWriteArrayList<FailingLanTransport>()
         var fakeConnects = 0
         var interactiveConnects = 0
@@ -2074,6 +2248,10 @@ class DeviceFacadeTest {
             }
         }
 
+        private val overBluetooth = object : DeviceTransport by observedDevice {
+            override val kind = TransportKind.BLE
+        }
+
         /** A subscribed characteristic the board never notifies. It stays open and emits nothing. */
         private val silent: Flow<ByteArray> = flow { awaitCancellation() }
 
@@ -2118,6 +2296,10 @@ class DeviceFacadeTest {
             if (lanOpens) {
                 val overLan = object : DeviceTransport by observedDevice {
                     override val kind = TransportKind.LAN
+                    override fun close() {
+                        closedLanLinks++
+                        observedDevice.close()
+                    }
                 }
                 return TransportLink(overLan, scope).also { openLanLinks += it }
             }
@@ -2138,7 +2320,16 @@ class DeviceFacadeTest {
         private fun counted(): AndroidLink {
             fakeConnects++
             if (hangConnect) return TransportLink(HangingTransport(observedDevice), scope)
-            val link = TransportLink(if (smallMtu) smallMtuDevice else observedDevice, scope)
+            val link = TransportLink(
+                if (smallMtu) {
+                    smallMtuDevice
+                } else if (realBluetooth) {
+                    overBluetooth
+                } else {
+                    observedDevice
+                },
+                scope
+            )
             val failure = reconnectFailure
             return if (fakeConnects > 1 && failure != null) {
                 object : AndroidLink by link {

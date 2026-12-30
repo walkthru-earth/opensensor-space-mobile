@@ -47,6 +47,8 @@ import space.opensensor.data.sync.FileOutcome
 import space.opensensor.data.sync.FileProblem
 import space.opensensor.data.sync.SyncEndCause
 import space.opensensor.data.sync.failed
+import space.opensensor.link.DisconnectCause
+import space.opensensor.link.bluetoothDecides
 import space.opensensor.link.retryable
 import space.opensensor.model.ThingId
 import java.util.concurrent.atomic.AtomicLong
@@ -291,8 +293,25 @@ class DeviceFacade internal constructor(
                 is CollectionState.Failed -> {
                     val cause = (terminal.failure as? CollectionFailure.Link)?.cause
                     val absent = cause is space.opensensor.link.DisconnectCause.Unreachable || (cause is space.opensensor.link.DisconnectCause.Timeout && cause.phase == space.opensensor.link.TimeoutPhase.OPEN)
-                    val skipped = absent && outcomes.isEmpty()
-                    BackgroundSyncResult(address, name, null, saved.size, saved.sumOf { it.bytes }, settledFailures + if (skipped) 0 else 1, skipped = if (skipped) "device unavailable" else null, incomplete = !skipped && cause?.retryable == true)
+                    // Wi-Fi saw a new hardware id, so the run goes on to its Bluetooth link.
+                    val leftToBluetooth = cause?.bluetoothDecides == true
+                    val skipped = (absent || leftToBluetooth) && outcomes.isEmpty()
+                    BackgroundSyncResult(
+                        address,
+                        name,
+                        null,
+                        saved.size,
+                        saved.sumOf { it.bytes },
+                        settledFailures + if (skipped) 0 else 1,
+                        skipped = if (!skipped) {
+                            null
+                        } else if (leftToBluetooth) {
+                            "new hardware id, left to Bluetooth"
+                        } else {
+                            "device unavailable"
+                        },
+                        incomplete = !skipped && cause?.retryable == true
+                    )
                 }
                 else -> {
                     BackgroundSyncResult(address, name, null, saved.size, saved.sumOf { it.bytes }, settledFailures, incomplete = true)
@@ -368,6 +387,8 @@ class DeviceFacade internal constructor(
                         linkOwner.collectionNeedsPairingRepair()
                         return@withLock
                     }
+                    // The open already said why the board was refused.
+                    if (((failure as? CollectionFailure.Link)?.cause as? DisconnectCause.Rejected)?.identity != null) return@withLock
                     val reason = failure.endReason()
                     val message = when {
                         failure is CollectionFailure.Storage && failure.kind == StorageFailure.NO_SPACE && shortBytes != null -> DeviceMessage.NotEnoughSpace(shortBytes)

@@ -119,6 +119,7 @@ internal class IosDeviceConfigSource(
                 pairingLost = state.failedId.equals(address, ignoreCase = true),
                 connecting = state.reconnectingId.equals(address, ignoreCase = true) ||
                     state.selectedId.equals(address, ignoreCase = true),
+                refused = state.identityRefusal(address, devices.thingFor(address)),
             ),
             info = info,
             transport = if (bleReady) TransportKind.BLE else TransportKind.LAN,

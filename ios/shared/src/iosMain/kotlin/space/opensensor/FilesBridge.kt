@@ -89,6 +89,7 @@ internal class IosDeviceFiles(
             pairingLost = devices.state.failedId.equals(address, ignoreCase = true),
             connecting = devices.state.reconnectingId.equals(address, ignoreCase = true) ||
                 devices.state.selectedId.equals(address, ignoreCase = true),
+            refused = devices.state.identityRefusal(address, thing),
         )
         FilesChrome(
             transport = transport,

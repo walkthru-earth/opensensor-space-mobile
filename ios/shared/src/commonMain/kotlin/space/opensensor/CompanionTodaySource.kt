@@ -72,6 +72,7 @@ internal class CompanionTodaySource(
         val finishedAt: Long?,
         val reconnecting: Boolean,
         val failed: Boolean,
+        val refused: DeviceMessage?,
         val lanName: String?,
         val lanInfo: DeviceInfo?,
         val lanStatus: DeviceStatus?,
@@ -110,6 +111,7 @@ internal class CompanionTodaySource(
             finishedAt = state.syncFinishedAtEpochMs,
             reconnecting = state.reconnectingId == address,
             failed = state.failedId == address,
+            refused = state.identityRefusal(address, thing),
             lanName = lanName,
             lanInfo = lanName?.let(state.lanInfo::get),
             lanStatus = lanName?.let(state.lanStatus::get),
@@ -136,10 +138,8 @@ internal class CompanionTodaySource(
             address = address,
             name = s.name,
             connection = when {
-                connected -> ConnectionState.Ready(0)
-                mine || seen.reconnecting -> ConnectionState.Connecting
-                seen.failed -> ConnectionState.Failed(PAIRING_REPAIR)
-                else -> ConnectionState.Disconnected
+                !connected && (mine || seen.reconnecting) -> ConnectionState.Connecting
+                else -> SensorLink.state(ready = connected, pairingLost = seen.failed, connecting = false, refused = seen.refused)
             },
             transport = when {
                 overLan -> TransportKind.LAN
@@ -243,10 +243,5 @@ internal class CompanionTodaySource(
     private fun fileFailures(result: SyncResult?, count: Int): List<FileOutcome> {
         val known = result?.failures.orEmpty().map { FileOutcome.Failed(name = it.name, message = it.problem.name) }
         return known + List((count - known.size).coerceAtLeast(0)) { FileOutcome.Failed(name = "", message = "") }
-    }
-
-    private companion object {
-        /** The technical reason behind a lost bond. Today shows its own repair words for it. */
-        const val PAIRING_REPAIR = "BOND_MISSING"
     }
 }

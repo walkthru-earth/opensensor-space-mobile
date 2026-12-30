@@ -26,7 +26,7 @@ object DeviceListMerge {
         setup: Set<String> = emptySet(),
     ): DeviceList {
         val knownById = known.associateBy { it.id }
-        val failed = active.filter { it.phase == LinkPhase.FAILED }.map { it.id.lowercase() }.toSet()
+        val failed = active.filter { it.phase == LinkPhase.FAILED }.associate { it.id.lowercase() to it.failure }
         val wifiThings = wifi.mapNotNull { it.thing }.toSet()
 
         fun wifiName(thing: String?): String? = thing?.let { t -> wifi.firstOrNull { it.thing == t }?.name }
@@ -53,6 +53,7 @@ object DeviceListMerge {
                 needsSetup = n.id.lowercase() in setup,
                 wifiName = if (name == null) wifiName(k?.thing) else null,
                 failed = n.id.lowercase() in failed,
+                failure = failed[n.id.lowercase()],
             )
         }
         val nearbyIds = nearbyRows.map { it.id }.toSet()
@@ -72,6 +73,7 @@ object DeviceListMerge {
                     needsSetup = k.id.lowercase() in setup,
                     wifiName = if (k.name == null) wifiName(k.thing) else null,
                     failed = k.id.lowercase() in failed,
+                    failure = failed[k.id.lowercase()],
                 )
             }
         val knownThings = known.mapNotNull { it.thing }.toSet()

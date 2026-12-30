@@ -19,6 +19,7 @@ import space.opensensor.units.UnitSystem
  * The app preferences on one Preferences DataStore, shared by Android, iOS and the browser. [prefs] emits the
  * current [AppPrefs], each setter writes only its own keys. Keep one instance per file per process
  * (DataStore's rule): Hilt provides a singleton on Android, `AppRoot` holds one on iOS.
+ * A key goes with `-=`, since in the browser `remove` of a missing key throws a cast error.
  */
 class SettingsRepository(private val store: DataStore<Preferences>) {
     val prefs: Flow<AppPrefs> = store.data.map { it.toAppPrefs() }.distinctUntilChanged()
@@ -45,7 +46,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     /** Null is Automatic. */
     suspend fun setLanguage(tag: String?) {
-        store.edit { if (tag == null) it.remove(SettingsKeys.LANGUAGE) else it[SettingsKeys.LANGUAGE] = tag }
+        store.edit { if (tag == null) it -= SettingsKeys.LANGUAGE else it[SettingsKeys.LANGUAGE] = tag }
     }
 
     suspend fun setTheme(theme: ThemeChoice) {
@@ -74,12 +75,23 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setNickname(id: String, nickname: String?) {
         val key = SettingsKeys.nickname(id)
         val value = nickname?.trim().orEmpty()
-        store.edit { if (value.isEmpty()) it.remove(key) else it[key] = value }
+        store.edit { if (value.isEmpty()) it -= key else it[key] = value }
     }
 
-    /** Drops the nickname of a forgotten sensor. */
+    /** Whether bonded Bluetooth refused the identity of sensor [id] and accepted none since. */
+    suspend fun isBluetoothRefused(id: String): Boolean = store.data.first()[SettingsKeys.bluetoothRefused(id)] ?: false
+
+    suspend fun setBluetoothRefused(id: String, refused: Boolean) {
+        val key = SettingsKeys.bluetoothRefused(id)
+        store.edit { if (refused) it[key] = true else it -= key }
+    }
+
+    /** Drops what is kept for a forgotten sensor. */
     suspend fun forgetSensor(id: String) {
-        store.edit { it.remove(SettingsKeys.nickname(id)) }
+        store.edit {
+            it -= SettingsKeys.nickname(id)
+            it -= SettingsKeys.bluetoothRefused(id)
+        }
     }
 }
 

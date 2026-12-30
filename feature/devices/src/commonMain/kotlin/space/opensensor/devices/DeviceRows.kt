@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.LatestDay
 import space.opensensor.designsystem.AppIcons
 import space.opensensor.designsystem.BrandCard
@@ -89,12 +90,14 @@ import space.opensensor.family.air.stepOf
 import space.opensensor.model.ScaleStep
 import space.opensensor.settings.DetailLevel
 import space.opensensor.strings.rememberAgoFormatter
+import space.opensensor.strings.resolve
 import space.opensensor.strings.resources.conn_connecting
 import space.opensensor.strings.resources.conn_failed
 import space.opensensor.strings.resources.conn_link_lost
 import space.opensensor.strings.resources.conn_pairing
 import space.opensensor.strings.resources.conn_ready
 import space.opensensor.strings.resources.scan_files
+import space.opensensor.strings.text
 import space.opensensor.units.UnitFormatter
 import space.opensensor.units.decimal
 import space.opensensor.strings.resources.Res as SharedRes
@@ -124,9 +127,9 @@ internal fun ActiveRow(link: ActiveLink, onClick: () -> Unit) {
     }
 }
 
-/** Where the link of a sensor stands, or that its last one failed. */
+/** Where the link of a sensor stands, or that its last one failed, with [failure] when the reason is known. */
 @Composable
-private fun PhaseLine(phase: LinkPhase) {
+private fun PhaseLine(phase: LinkPhase, failure: DeviceMessage? = null) {
     val (words, color) = when (phase) {
         LinkPhase.CONNECTING -> SharedRes.string.conn_connecting to MaterialTheme.colorScheme.onSurfaceVariant
         LinkPhase.PAIRING -> SharedRes.string.conn_pairing to MaterialTheme.colorScheme.tertiary
@@ -136,7 +139,7 @@ private fun PhaseLine(phase: LinkPhase) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusDot(color)
-        Text(stringResource(words), style = MaterialTheme.typography.bodyMedium)
+        Text(failure?.text()?.resolve() ?: stringResource(words), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -163,7 +166,7 @@ internal fun NearbyRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, 
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                     if (row.needsSetup && !row.known) Tag(stringResource(Res.string.scan_tag_setup))
                 }
-                if (row.failed) PhaseLine(LinkPhase.FAILED)
+                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
                 ArchiveLine(row.archive, level)
                 if (row.needsSetup && row.known) SetupChip(stringResource(Res.string.scan_finish_setup), onSetup)
             }
@@ -187,7 +190,7 @@ internal fun KnownRow(row: DeviceRow, level: DetailLevel, onClick: () -> Unit, o
                     Text(row.shownName ?: stringResource(Res.string.scan_unnamed), style = MaterialTheme.typography.titleMedium)
                     row.wifi?.let { Tag(wifiTagText(it, level)) }
                 }
-                if (row.failed) PhaseLine(LinkPhase.FAILED)
+                if (row.failed) PhaseLine(LinkPhase.FAILED, row.failure)
                 row.lastSeenMs?.let { seen ->
                     val seenTemplate = stringResource(Res.string.scan_seen)
                     val ago = rememberAgoFormatter()

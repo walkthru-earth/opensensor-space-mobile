@@ -150,4 +150,21 @@ class SettingsRepositoryTest {
         repo.setNickname("x", " ")
         assertEquals(emptyMap(), repo.nicknames.first())
     }
+
+    @Test
+    fun aSensorRefusedOverBluetoothIsRememberedUntilItIsAcceptedOrForgotten() = runTest {
+        val store = MemoryStore()
+        val repo = SettingsRepository(store)
+        assertFalse(repo.isBluetoothRefused("AA:BB"))
+        repo.setBluetoothRefused("AA:BB", true)
+        assertTrue(repo.isBluetoothRefused("aa:bb"))
+        assertFalse(repo.isBluetoothRefused("CC:DD"))
+        assertEquals(emptyMap(), repo.nicknames.first())
+        repo.setBluetoothRefused("AA:BB", false)
+        assertTrue(store.state.value.asMap().isEmpty(), "an accepted sensor leaves no key")
+
+        repo.setBluetoothRefused("AA:BB", true)
+        repo.forgetSensor("AA:BB")
+        assertTrue(store.state.value.asMap().isEmpty(), "a forgotten sensor leaves no key")
+    }
 }

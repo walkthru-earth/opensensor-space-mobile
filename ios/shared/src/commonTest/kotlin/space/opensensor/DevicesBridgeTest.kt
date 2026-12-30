@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import space.opensensor.archive.ArchiveRecord
+import space.opensensor.data.DeviceContinuityPolicy
+import space.opensensor.data.DeviceMessage
 import space.opensensor.data.ble.TransportKind
 import space.opensensor.data.history.LatestDay
 import space.opensensor.data.protocol.Advertisement
@@ -472,6 +474,19 @@ class DevicesBridgeTest {
         val list = DeviceListMerge.merge(listOf(NearbySensor(a, "Kitchen", -60)), emptyList(), emptyList(), links, emptyMap())
         assertTrue(list.active.isEmpty())
         assertEquals(listOf(a to true), list.nearby.map { it.id to it.failed })
+    }
+
+    /** Bluetooth refused another board at this address, so the row says that instead of a failed connection. */
+    @Test fun aSensorRefusedOverBluetoothSaysWhyOnItsRow() {
+        val state = CompanionState()
+        val bridge = bridge(state = state)
+        state.connectionStarted(a)
+        state.connectionClosedNoticed(CompanionNotice.HARDWARE_CHANGED)
+        val link = bridge.activeNow().single()
+        assertEquals(LinkPhase.FAILED, link.phase)
+        assertEquals(DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED), link.failure)
+        state.connectionStarted(a)
+        assertNull(bridge.activeNow().single().failure)
     }
 
     @Test fun onlyPeripheralIdsOpenOverBluetooth() {

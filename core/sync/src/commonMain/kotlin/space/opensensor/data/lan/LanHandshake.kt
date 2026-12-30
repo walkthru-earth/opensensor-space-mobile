@@ -95,7 +95,7 @@ object LanHandshake {
         return when (val decision = DeviceContinuityPolicy.evaluate(expected, observed, authenticatedBle = false)) {
             is DeviceContinuityPolicy.Decision.Accept -> verdict
             is DeviceContinuityPolicy.Decision.Reject -> when (decision.reason) {
-                DeviceContinuityPolicy.Reason.HARDWARE_CHANGED, DeviceContinuityPolicy.Reason.HARDWARE_MISSING -> Verdict.DeviceChanged
+                DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE, DeviceContinuityPolicy.Reason.HARDWARE_MISSING -> Verdict.DeviceChanged
                 DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_BLE, DeviceContinuityPolicy.Reason.THING_CHANGE_REQUIRES_HARDWARE -> Verdict.ThingChanged
                 else -> Verdict.BadInfo
             }

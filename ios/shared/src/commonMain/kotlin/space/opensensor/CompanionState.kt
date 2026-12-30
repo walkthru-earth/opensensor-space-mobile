@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import space.opensensor.collection.SyncEndReason
+import space.opensensor.data.DeviceContinuityPolicy
 import space.opensensor.data.DeviceMessage
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.lan.LanServiceMatch
@@ -106,6 +107,25 @@ class CompanionState {
     /** The sensor whose INFO reported a `proto` below 3, until a new connection starts. */
     internal var outdatedId by mutableStateOf<String?>(null)
         private set
+
+    /** The sensor whose identity Bluetooth refused as different hardware, until a new connection starts. */
+    internal var refusedId by mutableStateOf<String?>(null)
+        private set
+
+    /** The things whose hardware id was new over Wi-Fi, until Wi-Fi or Bluetooth opens them. */
+    private var lanRefusedThings by mutableStateOf<Set<String>>(emptySet())
+
+    /** The Wi-Fi service [name] answered with a new hardware id. Only Bluetooth may accept it, so a page says so when that fails. */
+    fun lanIdentityRefused(name: String) {
+        lanThings[name]?.takeIf { it.isNotEmpty() }?.let { lanRefusedThings = lanRefusedThings + it }
+    }
+
+    /** Why the board of this sensor was refused, or null. What Bluetooth said counts first. */
+    internal fun identityRefusal(address: String, thing: String?): DeviceMessage? = when {
+        refusedId.equals(address, ignoreCase = true) -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGED)
+        thing != null && thing in lanRefusedThings -> DeviceMessage.IdentityRejected(DeviceContinuityPolicy.Reason.HARDWARE_CHANGE_REQUIRES_BLE)
+        else -> null
+    }
 
     /** True while an Auto-sync step owns the Bluetooth link. */
     internal var bluetoothBackground by mutableStateOf(false)
@@ -247,6 +267,8 @@ class CompanionState {
     private fun lanSession(name: String, connected: Boolean, busy: Boolean, message: UiText, filesDone: Int, filesTotal: Int, bytesDone: Long, bytesPerSecond: Double, bytesTotal: Long) {
         val rate = bytesPerSecond.takeIf { connected && busy && it.isFinite() && it > 0.0 } ?: 0.0
         lanSessions = lanSessions + (name to LanSessionState(connected, busy, message, filesDone, filesTotal, bytesDone, rate, bytesTotal))
+        // A new try over Wi-Fi answers again.
+        if (connected || busy) lanThings[name]?.let { lanRefusedThings = lanRefusedThings - it }
         if (!connected) {
             lanReadings = lanReadings - name
             lanInfo = lanInfo - name
@@ -494,6 +516,7 @@ class CompanionState {
         failedId = null
         closedId = null
         outdatedId = null
+        refusedId = null
         if (reconnectingId != id) reconnectingId = null
         selectedId = id
         connected = false
@@ -522,6 +545,7 @@ class CompanionState {
         }
         info = decoded
         connected = true
+        decoded.thing?.let { lanRefusedThings = lanRefusedThings - it }
         reconnectingId = null
         message = UiText.of(Res.string.companion_live)
         return true
@@ -565,12 +589,14 @@ class CompanionState {
         if (opening && notice != CompanionNotice.DISCONNECTED) closedId = id
         if (notice == CompanionNotice.PAIRING_REMOVED) failedId = id
         if (notice == CompanionNotice.FIRMWARE_UPDATE) outdatedId = id
+        if (notice == CompanionNotice.HARDWARE_CHANGED) refusedId = id
     }
 
     /** The user forgot this sensor, so nothing is left to repair or reconnect. */
     fun sensorForgotten(id: String) {
         if (failedId.equals(id, ignoreCase = true)) failedId = null
         if (closedId.equals(id, ignoreCase = true)) closedId = null
+        if (refusedId.equals(id, ignoreCase = true)) refusedId = null
         if (reconnectingId.equals(id, ignoreCase = true)) reconnectingId = null
     }
 

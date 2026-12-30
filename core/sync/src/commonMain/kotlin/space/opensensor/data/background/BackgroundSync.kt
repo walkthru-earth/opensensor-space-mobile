@@ -72,6 +72,12 @@ interface BackgroundSyncGateway<D : BackgroundSyncDevice, T : BackgroundLanTarge
     /** Whether this phone holds a Bluetooth bond for [address]. */
     fun isBonded(address: String): Boolean
 
+    /**
+     * Whether bonded Bluetooth refused the identity of [address] and no connection was accepted since. It would
+     * refuse again, so a run leaves the Bluetooth link out, except one the owner started for every logger.
+     */
+    suspend fun refusedOverBluetooth(address: String): Boolean = false
+
     /** Connect over [link], LIST, pull the missing files, disconnect. Never throws for a device that is simply absent. */
     suspend fun sync(device: D, link: BackgroundSyncLink<T>): BackgroundSyncResult
 }
@@ -200,7 +206,8 @@ class BackgroundSyncRunner<D : BackgroundSyncDevice, T : BackgroundLanTarget>(
      * otherwise the periodic run over every device with the switch on. [devices], when given,
      * replaces that choice (iOS passes the due subset). In every case each device is tried in turn
      * over LAN, then its Bluetooth bond, one link at a time. [lanOnly] (the Wi-Fi-arrival trigger)
-     * leaves Bluetooth out: a Wi-Fi join says nothing about range.
+     * leaves Bluetooth out: a Wi-Fi join says nothing about range. Only [allKnown] dials a device again
+     * that Bluetooth refused ([BackgroundSyncGateway.refusedOverBluetooth]).
      */
     suspend fun run(onlyAddress: String? = null, allKnown: Boolean = false, lanOnly: Boolean = false, devices: List<D>? = null): BackgroundSyncReport<D> {
         val chosen = devices ?: when {
@@ -223,9 +230,14 @@ class BackgroundSyncRunner<D : BackgroundSyncDevice, T : BackgroundLanTarget>(
                             if (gateway.isDeviceOwned(device.address)) {
                                 DeviceRunReport(device, emptyList(), null, skipped = "the app has an interactive session with this device")
                             } else {
-                                val links = BackgroundSyncPolicy.linksFor(device, lan, gateway.isBonded(device.address), lanOnly)
+                                val refused = !allKnown && gateway.refusedOverBluetooth(device.address)
+                                val links = BackgroundSyncPolicy.linksFor(device, lan, gateway.isBonded(device.address) && !refused, lanOnly)
                                 if (links.isEmpty()) {
-                                    val why = if (lanOnly) "not on the LAN (Bluetooth not tried on a Wi-Fi trigger)" else "not on the LAN and not bonded"
+                                    val why = when {
+                                        lanOnly -> "not on the LAN (Bluetooth not tried on a Wi-Fi trigger)"
+                                        refused -> "not on the LAN and refused over Bluetooth before"
+                                        else -> "not on the LAN and not bonded"
+                                    }
                                     DeviceRunReport(device, emptyList(), null, skipped = why)
                                 } else {
                                     runDevice(device, links)
