@@ -102,6 +102,20 @@ interface KnownDeviceDao {
     )
     suspend fun recordConnection(address: String, name: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long)
 
+    /**
+     * [recordConnection] for a hardware id that was pinned again after a reflash. The saved name can be the
+     * one from before it, so [linkName], the name the Bluetooth link holds, replaces it, unless a scan heard
+     * the sensor since its last connection and may have saved the new one. [recordConnection] writes one
+     * instant to both times and [touch] moves only the last seen one, so they differ after a scan. It is
+     * one statement, so a name that a scan saves just before it is kept.
+     */
+    @Query(
+        "UPDATE known_device SET name = CASE WHEN name IS NOT NULL AND lastSeenEpochMs IS NOT lastConnectedEpochMs THEN name " +
+            "ELSE COALESCE(:linkName, name) END, thing = :thing, deviceId = :deviceId, " +
+            "firmware = :firmware, lastSeenEpochMs = :epochMs, lastConnectedEpochMs = :epochMs WHERE address = :address",
+    )
+    suspend fun recordRepinnedConnection(address: String, linkName: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long)
+
     @Query("SELECT * FROM known_device WHERE thing = :thing LIMIT 1")
     suspend fun findByThing(thing: String): KnownDevice?
 

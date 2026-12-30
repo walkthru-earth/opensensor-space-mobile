@@ -564,6 +564,16 @@ class DeviceFacadeTest {
     }
 
     @Test
+    fun `a name scanned right before the write stays with a new hardware id`() = harnessTest { h ->
+        h.reflashedUnder("OS-0001")
+        h.rawKnown.beforeRecord = { h.knownDao.touch(ADDRESS, "Kitchen", 2) }
+        h.repo.connect(ADDRESS, "OS-0001", demo = true)
+        h.until { h.repo.connectionState.value.isReady && !h.repo.busy.value }
+        assertNull("the scan ran", h.rawKnown.beforeRecord)
+        assertEquals("Kitchen", h.knownDao.get(ADDRESS)?.name)
+    }
+
+    @Test
     fun `a new hardware id under the same firmware is refused`() = harnessTest { h ->
         h.knownDao.upsert(h.enrolled(token = null).copy(deviceId = "000000000001", firmware = DEMO_FIRMWARE))
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
@@ -2580,6 +2590,13 @@ class DeviceFacadeTest {
             beforeRecord?.also { beforeRecord = null }?.invoke()
             get(address)?.let {
                 replace(it.copy(name = name ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
+            }
+        }
+        override suspend fun recordRepinnedConnection(address: String, linkName: String?, thing: String?, deviceId: String?, firmware: String?, epochMs: Long) {
+            beforeRecord?.also { beforeRecord = null }?.invoke()
+            get(address)?.let {
+                val heard = it.name != null && it.lastSeenEpochMs != it.lastConnectedEpochMs
+                replace(it.copy(name = if (heard) it.name else linkName ?: it.name, thing = thing, deviceId = deviceId, firmware = firmware, lastSeenEpochMs = epochMs, lastConnectedEpochMs = epochMs))
             }
         }
         override suspend fun findByThing(thing: String) = rows.firstOrNull { it.thing == thing }
