@@ -170,6 +170,9 @@ iPhones.
 cinterop ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)), which `:core:publicfeed` uses for H3. So GitHub's Mac
 builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own Apple account and installs it.
 
+Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
+`./gradlew :core:sync:compileKotlinIosArm64`. No gate runs that on Linux.
+
 1. Take the unsigned IPA of the last nightly run of `ios-device-release.yml` that passed, or start a run for your branch with
    `gh workflow run ios-device-release.yml --ref <branch>`. It is a Release build, so it has no demo sensor.
 
