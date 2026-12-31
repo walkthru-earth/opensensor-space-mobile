@@ -181,7 +181,7 @@ row-group `file_offset`/`ordinal`, key/value metadata, `BYTE_ARRAY`/`DOUBLE`,
 A derived day file may add, per sensor model with a check, a nullable INT32 `qc_flags` column and the
 `qc_checks` and `qc_columns` keys of the stored row checks (#91). The names end in `_sen63c` or `_sps30` for those sensors. Raw columns are never rewritten, so an export of a day file holds the
 values as measured with their flags beside them.
-Output is accepted by PyArrow 25 and DuckDB 1.5.5 (`tools/validate_parquet_samples.py`: every
+Output is accepted by PyArrow 27 and DuckDB 2.0.1 (`tools/validate_parquet_samples.py`: every
 statistic matches the values, `TIMESTAMPTZ` read, range pruning, `time_bucket`).
 
 ## Device file layouts (`UtcColumns`)
