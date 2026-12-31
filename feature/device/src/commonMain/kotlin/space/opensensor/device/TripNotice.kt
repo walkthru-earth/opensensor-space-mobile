@@ -34,6 +34,7 @@ import space.opensensor.device.resources.trips_copies
 import space.opensensor.device.resources.trips_final
 import space.opensensor.device.resources.trips_keep_private
 import space.opensensor.device.resources.trips_license
+import space.opensensor.device.resources.trips_names
 import space.opensensor.device.resources.trips_others
 import space.opensensor.device.resources.trips_publish
 import space.opensensor.device.resources.trips_shows
@@ -65,6 +66,7 @@ internal fun TripNotice(ticked: Boolean, onTick: (Boolean) -> Unit, asksFirst: B
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(Res.string.trips_what))
                 Text(stringResource(Res.string.trips_shows))
+                Text(stringResource(Res.string.trips_names))
                 Text(
                     buildAnnotatedString {
                         append(copies)

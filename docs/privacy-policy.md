@@ -126,7 +126,8 @@ What the sensor uploads is the same for both options, except for moving sensors.
 - **Moving sensors.** Files made while the sensor is set to Moving hold the area from its own GPS for each
   reading, with the time. They can show where a person was and when, also in files made before you
   turned the upload on. Together the areas show trips, and people can work out where someone lives and works and
-  when nobody is home, even without a name. Everyone who carries the sensor or travels with it must know and agree.
+  when nobody is home. The owner details below are uploaded beside them, so change them first if they name you. Everyone
+  who carries the sensor or travels with it must know and agree.
   Our place at source.coop takes these files only from a sensor with its own GPS, only after you asked us and we said
   yes, and only files made after that yes is active. You ask with our public form or by email. The app
   shows a notice first, and nothing is sent until you agree to it.
