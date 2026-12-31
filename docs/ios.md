@@ -142,7 +142,7 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 ## Build and run
 
-Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
+Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux) and [Build on Linux](#build-on-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
 
 ```sh
 ./gradlew --no-daemon verify            # includes verifyIos on a Mac with Xcode
@@ -166,11 +166,10 @@ iPhones.
 
 ### Install on your iPhone from Linux
 
-**Not tested on an iPhone yet.** Linux cannot build this app. Kotlin/Native makes no final Apple binary there and needs a Mac for
-cinterop ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)), which `:core:publicfeed` uses for H3. So GitHub's Mac
-builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own Apple account and installs it.
+**Not tested on an iPhone yet.** GitHub's Mac builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own
+Apple account and installs it. This needs no Xcode. To build your own changes on Linux, see [Build on Linux](#build-on-linux).
 
-Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
+Without Xcode, Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
 `./gradlew :core:sync:compileKotlinIosArm64`. No gate runs that on Linux.
 
 1. Take the unsigned IPA of the last nightly run on `main` that passed. GitHub keeps it for 14 days. For your own branch, start a run
@@ -207,6 +206,41 @@ xtool 1.27.0.
   failed. Then trust the developer under Settings, General, VPN & Device Management.
 - **Time limit.** With a free Apple account the app stops opening
   [7 days](https://developer.apple.com/support/compare-memberships/) after the install. Install it again then.
+
+### Build on Linux
+
+**Experimental, and not tested on an iPhone yet.** `tools/ios-linux/build.sh` builds the unsigned Release app on an x86_64 Linux
+computer. Use it to try a change on your own phone. What ships comes from the Mac builds, and only a Mac runs the iOS tests.
+
+JetBrains supports no final Apple binary on Linux ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)). The script
+runs the unchanged Kotlin compiler, tells it that its host is a Mac and names the SDK and the linker in its properties. It takes the
+iOS runtime from the macOS distribution of the same Kotlin version. A new Kotlin version can break this, so the script stops at a
+version it was not tried with.
+
+You need the Android build setup of [CONTRIBUTING.md](../CONTRIBUTING.md), clang, Swift 6.4 and
+[xtool 2.0](https://github.com/xtool-org/xtool/releases) (tried with 2.0.0-beta.6), since 1.x builds no Xcode project. Then get Xcode:
+
+1. Read the [Xcode licence](https://www.apple.com/legal/sla/). It covers use on Apple computers, so decide for yourself if you may
+   use Xcode here.
+2. Download the Xcode `.xip` from [Apple](https://developer.apple.com/download/all/?q=Xcode) with your own account. Tried with 27.3.
+   Never commit or share it or a file from it.
+3. Give it to xtool. This keeps the parts it uses, about 2 GB.
+
+   ```sh
+   xtool xcode install --slim <path to the .xip>
+   ```
+
+Then build, and install with your own account as [above](#install-on-your-iphone-from-linux):
+
+```sh
+tools/ios-linux/build.sh            # the Kotlin framework and the app
+tools/ios-linux/build.sh --swift    # the app only, after a change in ios/App
+xtool install ios/xtool/OpenSensor.ipa
+```
+
+The framework link needs about 14 GB of free memory and took 27 minutes on a busy 12 core computer. Below that the system may stop it.
+The app after it takes 2 to 3 minutes. `WORKERS` sets the Gradle workers, 3 if unset. The Kotlin files stay in
+`~/.cache/opensensor-ios-linux`.
 
 A simulator cannot exercise Bluetooth, Local Network prompts, background time or real transfer
 reliability. Record iPhone results with dates in [status.md](status.md).
