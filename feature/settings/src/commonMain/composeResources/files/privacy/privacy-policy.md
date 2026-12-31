@@ -174,7 +174,7 @@ How to stop and how to remove files.
 ## Backups and moving to a new phone
 
 - **Android cloud backup** can hold the app's settings, with your sensor nicknames and the Bluetooth
-  addresses of the sensors you named, and the last map view, only on phones that can encrypt the backup. It leaves out your files, your sensor records and tokens.
+  addresses of the sensors you named or confirmed a warning for, and the last map view, only on phones that can encrypt the backup. It leaves out your files, your sensor records and tokens.
 - **Moving to a new Android phone** with the system transfer also copies your files, sensor records and
   history. The token arrives encrypted with a key that stays on the old phone.
 - **iPhone backup** can hold the app's settings, with your sensor nicknames, the last map view and the Bluetooth identifiers

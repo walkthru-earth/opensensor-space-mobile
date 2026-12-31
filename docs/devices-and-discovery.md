@@ -668,8 +668,10 @@ tells the app that a file differs, so this is a neutral note (`InfoNote`) and th
 Page 11 `refused` counts files the store never accepts because of what is in them or their date. The store says so with HTTP
 status 400 and the code `ObjectNotAccepted`, both exactly ("Refused files" in the
 [profile](https://github.com/walkthru-earth/stac-opensensor)). The board goes on with the next file, keeps the refused one and does
-not offer it to that store again by itself. Above 0 the card warns with the number. The number never falls, and the app has no
-way yet to confirm the warning or to ask the board to offer such files once more. Firmware v0.1.0 sends no `refused` and stops at
+not offer it to that store again by itself. Above 0 the card warns with the number. *Got it* turns the
+warning into a note, and it warns again when the number grows above the confirmed one. The phone keeps that number for each sensor
+(`RefusedConfirmations`), and a lower number from the board replaces it. *Offer them once more* sends `up.retry`, through the
+same questions as *Try again now*. The number then falls to 0 and grows with each file that is refused again. Firmware v0.1.0 sends no `refused` and stops at
 such a file, and then the card shows the last problem in words.
 
 **Following an upload.** The board pushes nothing about its uploader, so an open Cloud upload card reads page 11

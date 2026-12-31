@@ -100,6 +100,13 @@ data class DeviceConfigSnapshot(
     val thing: ThingStatus get() = ThingStatus(connection, syncRunning = syncRunning, heldInBackground = heldInBackground)
 }
 
+/**
+ * Keeps how many files that its store refuses the person confirmed for a sensor, by its address, so that warning ends and
+ * comes back when the number grows. On the phone only. Page 11 `refused` falls to 0 when the files are offered once
+ * more (`up.retry`), so [DeviceConfigController] takes a lower number over.
+ */
+class RefusedConfirmations(val of: (address: String) -> Flow<Long>, val set: suspend (address: String, count: Long) -> Unit)
+
 /** The state the Device section draws: the snapshot, the detail level, and what follows from both. */
 data class DeviceConfigUiState(
     val snapshot: DeviceConfigSnapshot = DeviceConfigSnapshot(),
@@ -115,7 +122,12 @@ data class DeviceConfigUiState(
     val upload: DeviceUploadState = DeviceUploadState(),
     /** The field the owner was sent to, until it took the focus. */
     val pointer: DeviceConfigPointer? = null,
+    /** The number of refused files the person confirmed, see [RefusedConfirmations]. Null while it is not known. */
+    val refusedConfirmed: Long? = null,
 ) {
+    /** The store refused more files than the person confirmed. Firmware v0.1.0 does not count them. */
+    val warnsOfRefused: Boolean get() = (upload.status?.refused ?: 0) > (refusedConfirmed ?: 0)
+
     /** The setup steps of this Thing, from [manifest] and the last page 1 read. Null before page 1 is read. */
     val setupPlan: SetupPlan? get() = location.page?.let { SetupPlan.of(manifest, it) }
 

@@ -191,6 +191,8 @@ import space.opensensor.device.resources.upload_public_endpoint_hint
 import space.opensensor.device.resources.upload_queued
 import space.opensensor.device.resources.upload_read_failed
 import space.opensensor.device.resources.upload_refused
+import space.opensensor.device.resources.upload_refused_again
+import space.opensensor.device.resources.upload_refused_seen
 import space.opensensor.device.resources.upload_result_draft_held
 import space.opensensor.device.resources.upload_result_failed
 import space.opensensor.device.resources.upload_result_forgotten
@@ -339,7 +341,19 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             }
             st.refused?.takeIf { it > 0 }?.let { refused ->
                 val count = refused.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                WarningNote(pluralStringResource(Res.plurals.upload_refused, count, count))
+                val words = pluralStringResource(Res.plurals.upload_refused, count, count)
+                if (state.warnsOfRefused) WarningNote(words) else InfoNote(words)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.warnsOfRefused && state.refusedConfirmed != null) {
+                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRefusedSeen) }) { Text(stringResource(Res.string.upload_refused_seen)) }
+                    }
+                    // The same request as Try again now, which a stopped upload shows itself.
+                    if (upload.switchOn && upload.form == null && st.state != UploadState.STOPPED) {
+                        TextButton(onClick = { onAction(DeviceConfigAction.UploadRetry) }, enabled = state.canEdit && !busy && !upload.stale && !state.unplacedAtGateway) {
+                            Text(stringResource(Res.string.upload_refused_again))
+                        }
+                    }
+                }
             }
         }
         SasExpiryNote(upload)

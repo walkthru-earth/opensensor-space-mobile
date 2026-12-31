@@ -2210,6 +2210,47 @@ class DeviceUploadControllerTest {
         assertNull(c.dialog.value)
     }
 
+    /** Page 11 `refused` falls to 0 when a person asks for one more offer, and grows again with each file refused again. */
+    @Test
+    fun aConfirmedNumberOfRefusedFilesWarnsAgainOnlyWhenItGrows() = runTest {
+        val kept = MutableStateFlow(0L)
+        val source = hostedSource().apply { target = ownStore.copy(on = true) }
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val c = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.SIMPLE), templates = MutableStateFlow(emptyList()), nowEpochS = { NOW_S }, time = testTimeSource, refusals = RefusedConfirmations({ kept }, { _, n -> kept.value = n }))
+        fun reads(refused: Long?): Boolean {
+            source.status = UploadStatus(state = UploadState.IDLE, collection = CollectionState.OK, refused = refused)
+            c.refresh()
+            advanceTimeBy(5_000)
+            assertEquals(refused, c.state.value.upload.status?.refused)
+            return c.state.value.warnsOfRefused
+        }
+        assertFalse(reads(null), "firmware v0.1.0")
+        assertTrue(reads(5))
+        c.confirmRefused()
+        assertFalse(c.state.value.warnsOfRefused)
+        assertFalse(reads(null), "before the first walk")
+        assertFalse(reads(5))
+        assertTrue(reads(6))
+        assertEquals(5, kept.value)
+        assertFalse(reads(2), "a lower number replaces the kept one")
+        assertEquals(2, kept.value)
+        assertTrue(reads(3))
+        c.confirmRefused()
+        assertEquals(3, kept.value)
+
+        // The app asked for the offer itself, so the same number refused again is news.
+        c.retryUpload()
+        advanceTimeBy(5_000)
+        assertEquals(DeviceUploadResult.RETRYING, c.state.value.upload.result)
+        c.confirmRefused()
+        assertEquals(3, kept.value, "a confirm holds while the card still shows the result")
+        c.retryUpload()
+        advanceTimeBy(5_000)
+        assertEquals(mapOf(ConfigFields.UP_RETRY to "1"), source.sent.last())
+        assertEquals(0, kept.value)
+        assertTrue(reads(3))
+    }
+
     /** The screen still shows the consent when the second tap comes, so nobody saw the notice or its tick. */
     @Test
     fun aSecondTapOnTheConsentIsNoYesToTheTrips() = runTest {

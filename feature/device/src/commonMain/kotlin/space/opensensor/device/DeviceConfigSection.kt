@@ -199,6 +199,9 @@ sealed interface DeviceConfigAction {
     data object UploadTest : DeviceConfigAction
     data object UploadRetry : DeviceConfigAction
 
+    /** The person saw how many files the store refuses. Sends nothing. */
+    data object UploadRefusedSeen : DeviceConfigAction
+
     /** Commits `up.create_only=off` after a test found the store refuses the header. */
     data object UploadCreateOnlyOff : DeviceConfigAction
 
@@ -257,6 +260,7 @@ fun DeviceConfigController.onAction(action: DeviceConfigAction): Boolean {
         DeviceConfigAction.UploadForget -> requestForgetUpload()
         DeviceConfigAction.UploadTest -> testUpload()
         DeviceConfigAction.UploadRetry -> retryUpload()
+        DeviceConfigAction.UploadRefusedSeen -> confirmRefused()
         DeviceConfigAction.UploadCreateOnlyOff -> turnOffUploadCreateOnly()
         is DeviceConfigAction.FixCollection -> fixCollection(action.gap)
         DeviceConfigAction.PointerReached -> pointerReached()

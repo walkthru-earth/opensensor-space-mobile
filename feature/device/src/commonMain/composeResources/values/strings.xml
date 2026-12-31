@@ -253,6 +253,8 @@
         <item quantity="one">%1$d file was not uploaded, because the store already has a file with this name. That file was not overwritten. This is normal when you changed the storage and the sensor had sent this file before. Your file is still on the card.</item>
         <item quantity="other">%1$d files were not uploaded, because the store already has files with these names. Those files were not overwritten. This is normal when you changed the storage and the sensor had sent these files before. Your files are still on the card.</item>
     </plurals>
+    <string name="upload_refused_seen">Got it</string>
+    <string name="upload_refused_again">Offer them once more</string>
     <plurals name="upload_refused">
         <item quantity="one">The storage did not accept %1$d file because of what is in it or its date. The sensor goes on without it and does not offer it there again by itself. Your file is still on the card.</item>
         <item quantity="other">The storage did not accept %1$d files because of what is in them or their dates. The sensor goes on without them and does not offer them there again by itself. Your files are still on the card.</item>

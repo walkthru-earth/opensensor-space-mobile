@@ -167,4 +167,19 @@ class SettingsRepositoryTest {
         repo.forgetSensor("AA:BB")
         assertTrue(store.state.value.asMap().isEmpty(), "a forgotten sensor leaves no key")
     }
+
+    @Test
+    fun theConfirmedNumberOfRefusedFilesIsKeptPerSensorUntilItIsForgotten() = runTest {
+        val store = MemoryStore()
+        val repo = SettingsRepository(store)
+        assertEquals(0, repo.refusedConfirmed("AA:BB").first())
+        repo.setRefusedConfirmed("AA:BB", 5)
+        assertEquals(5, SettingsRepository(store).refusedConfirmed("aa:bb").first())
+        assertEquals(0, repo.refusedConfirmed("CC:DD").first())
+        repo.setRefusedConfirmed("AA:BB", 0)
+        assertTrue(store.state.value.asMap().isEmpty(), "0 leaves no key")
+        repo.setRefusedConfirmed("AA:BB", 2)
+        repo.forgetSensor("AA:BB")
+        assertTrue(store.state.value.asMap().isEmpty(), "a forgotten sensor leaves no key")
+    }
 }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
@@ -19,11 +20,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -169,6 +174,7 @@ class DeviceConfigController(
     private val nowEpochS: () -> Long = { Clock.System.now().epochSeconds },
     private val countryOf: suspend (cell: String) -> String? = CountryLookup::countryForCell,
     time: TimeSource = TimeSource.Monotonic,
+    private val refusals: RefusedConfirmations? = null,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -227,9 +233,18 @@ class DeviceConfigController(
 
     private val forms = combine(location, site, board, phoneFix, upload.state, ::Forms)
 
-    val state: StateFlow<DeviceConfigUiState> = combine(source.snapshot, detailLevel, forms, manifest, pointer) { snapshot, level, f, declared, pointed ->
-        DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload, pointed)
-    }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
+    /** A store that cannot be read counts as nothing confirmed, so at worst the warning shows once more. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val refusedConfirmed: Flow<Long?> = source.snapshot.map { it.address }.distinctUntilChanged().flatMapLatest { address ->
+        if (refusals == null || address == null) flowOf(null) else refusals.of(address).map<Long, Long?> { it }.catch { emit(0) }.onStart { emit(null) }
+    }
+
+    val state: StateFlow<DeviceConfigUiState> = combine(
+        combine(source.snapshot, detailLevel, forms, manifest, pointer) { snapshot, level, f, declared, pointed ->
+            DeviceConfigUiState(snapshot, level, f.location, f.site, declared, f.board, f.phoneFix, f.upload, pointed)
+        },
+        refusedConfirmed,
+    ) { drawn, confirmed -> drawn.copy(refusedConfirmed = confirmed) }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     private val _dialog = MutableStateFlow<DeviceConfigDialog?>(null)
     val dialog: StateFlow<DeviceConfigDialog?> = _dialog.asStateFlow()
@@ -240,6 +255,15 @@ class DeviceConfigController(
     private var sensorSaving = false
 
     init {
+        // Files offered once more count anew, and another store has a count of its own.
+        scope.launch {
+            state.map { s -> s.upload.status?.refused?.takeIf { it < (s.refusedConfirmed ?: 0) } }
+                .distinctUntilChanged().collect { lower -> lower?.let { keepRefused(it) } }
+        }
+        // Once for each retry, as its result stays on the card and a later confirm must hold.
+        scope.launch {
+            upload.state.map { it.result == DeviceUploadResult.RETRYING }.distinctUntilChanged().collect { asked -> if (asked) keepRefused(0) }
+        }
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }
         scope.launch {
             source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } }
@@ -1019,6 +1043,23 @@ class DeviceConfigController(
 
     /** `up.retry`, after the uploader stopped and the owner fixed the cause. At a place of Walkthru.Earth it asks first. */
     fun retryUpload() = startUpload(UploadStart.RETRY)
+
+    /** The person saw how many files the store refuses. The warning comes back only when that number grows. */
+    fun confirmRefused() {
+        val count = state.value.upload.status?.refused ?: return
+        scope.launch { keepRefused(count) }
+    }
+
+    private suspend fun keepRefused(count: Long) {
+        val address = source.snapshot.value.address ?: return
+        try {
+            refusals?.set(address, count)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Not kept, so the warning shows once more.
+        }
+    }
 
     fun turnOffUploadCreateOnly() = upload.turnOffCreateOnly()
 

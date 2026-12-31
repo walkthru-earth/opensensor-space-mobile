@@ -86,11 +86,20 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { if (refused) it[key] = true else it -= key }
     }
 
+    /** The number of files a store does not take that the person confirmed for sensor [id], 0 for none. */
+    fun refusedConfirmed(id: String): Flow<Long> = store.data.map { it[SettingsKeys.refusedConfirmed(id)] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setRefusedConfirmed(id: String, count: Long) {
+        val key = SettingsKeys.refusedConfirmed(id)
+        store.edit { if (count > 0) it[key] = count else it -= key }
+    }
+
     /** Drops what is kept for a forgotten sensor. */
     suspend fun forgetSensor(id: String) {
         store.edit {
             it -= SettingsKeys.nickname(id)
             it -= SettingsKeys.bluetoothRefused(id)
+            it -= SettingsKeys.refusedConfirmed(id)
         }
     }
 }

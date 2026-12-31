@@ -386,7 +386,8 @@ the concern docs can replace what it says.
 
 - 2027-01-01, moving sensors at the place of Walkthru.Earth. A notice with a tick before the trips of a sensor become public
   (`DeviceUploadControllerTest`, `TripNoticeTest`), the reason on a sensor with no GNSS receiver, and the number of files
-  a store does not accept (page 11 `refused`, `UploadTargetTest`, `TakenFilesNoteTest`). Host tests only, no phone and no board run.
+  a store does not accept, which a person can confirm or have offered once more (page 11 `refused`, `UploadTargetTest`,
+  `TakenFilesNoteTest`, `DeviceUploadControllerTest`, `SettingsRepositoryTest`). Host tests only, no phone and no board run.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of
