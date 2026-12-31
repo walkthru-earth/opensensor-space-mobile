@@ -136,7 +136,7 @@ public readings. On a Mac with Xcode it also runs `verifyIos`, the iOS simulator
 compiles and framework link. A new module joins through its convention plugin and needs no list edit.
 
 `./gradlew --no-daemon verifyWeb` runs the shared tests in headless Chrome and checks the production files of `:web`. `verify` leaves it out, so run
-it too when a change touches `:core`, `:family:air` or a UI module with a browser target. It needs Chrome, or `CHROME_BIN`.
+it too when a change touches `:core`, `:family:air` or a UI module with a browser target. It needs Google Chrome, or its path in `CHROME_BIN`.
 
 The app has no instrumented tests. The pre-commit hook checks hygiene, secrets and ktlint, and the
 pre-push hook runs `verify`. Phone behavior requires a phone run and dated evidence.

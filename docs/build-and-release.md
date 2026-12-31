@@ -168,13 +168,13 @@ back, and fails with an `error:` line pointing at `CONTRIBUTING.md` when neither
 Local setup, once per machine, is in [CONTRIBUTING.md](../CONTRIBUTING.md). On Linux it takes the JDK from Pixi
 and sets `JAVA_HOME`. On a Mac it installs Homebrew's
 `openjdk@25`, links it into `/Library/Java/JavaVirtualMachines` (Homebrew's own caveat) and exports
-`JAVA_HOME` in `~/.zshenv`. Check both paths. `java_home -v 25` exits 0 and prints some JDK even when
+`JAVA_HOME` in `~/.zshenv`. On a Mac check both paths. `java_home -v 25` exits 0 and prints some JDK even when
 no JDK 25 is installed, so read the path it prints, or list every JDK with `java_home -V`.
 
 ```sh
 java -version                         # expect 25
-/usr/libexec/java_home -v 25          # expect the openjdk@25 path
-/usr/libexec/java_home -V             # lists every JDK it can see
+/usr/libexec/java_home -v 25          # Mac only, expect the openjdk@25 path
+/usr/libexec/java_home -V             # Mac only, lists every JDK it can see
 ```
 
 Android Studio is optional. If you use it, keep its Gradle JDK setting (Settings, Build, Execution,
@@ -203,7 +203,7 @@ Bump `libs.versions.toml` only to versions you have verified build.
 `:core:database`, a `wasmJs` browser target (`build-logic/src/main/kotlin/WebConventions.kt`), and `opensensor.kmp.compose-web` gives it to every
 `:ui` module, `:feature:discover`, `:feature:files`, `:feature:history`, `:feature:settings` and `:feature:shell`. The web app is `:web`
 ([web.md](web.md)), which `web-publish.yml` puts online by hand. `verifyWeb` lays its site out, checks it, opens it in Chrome and runs each module's `wasmJsBrowserTest`, the shared `commonTest` and `uiTest` and the module's
-`wasmJsTest`, in headless Chrome through Karma. It finds an installed Chrome or reads `CHROME_BIN`.
+`wasmJsTest`, in headless Chrome through Karma. It finds an installed Google Chrome or reads `CHROME_BIN`. Chrome for Testing does not pass ([CONTRIBUTING.md](../CONTRIBUTING.md#the-gate)).
 
 - `tools/web-test/karma.config.d/` serves the test fixtures of a module, since a browser reads no files, and
   the HTTP range server that `FetchRangeEngineTest` runs against. It also serves the Compose resources of a UI module,

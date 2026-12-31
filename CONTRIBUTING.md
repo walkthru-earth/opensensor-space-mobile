@@ -33,7 +33,7 @@ Then install the [Android SDK packages](#android-sdk-packages).
 
 The Android app, the web app and all their checks build on Linux. The iOS app needs a Mac with Xcode, and the
 gate skips it. These steps need no root. [Pixi](https://pixi.sh) brings the JDK and `pre-commit`, on every
-distribution the same.
+distribution the same. [Install Pixi](https://pixi.sh/latest/installation/) first and open a new terminal.
 
 ```sh
 pixi global install "openjdk=25" pre-commit
@@ -47,13 +47,16 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$HOME/.pixi/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 ```
 
+An IDE or a Git client that you start from the desktop does not read `~/.bashrc`. Start it from this terminal, or
+set the same variables for your login session. Otherwise the push hook may not find the JDK.
+
 Download the "Command line tools only" zip for Linux from
-[developer.android.com/studio](https://developer.android.com/studio#command-line-tools-only) and unpack it to
-the folder the SDK expects. Then install the packages of the next section.
+[developer.android.com/studio](https://developer.android.com/studio#command-line-tools-only). In the folder of the
+download, unpack it to where the SDK expects it. Then install the packages of the next section.
 
 ```sh
 mkdir -p "$ANDROID_HOME/cmdline-tools"
-unzip commandlinetools-linux-*_latest.zip -d "$ANDROID_HOME/cmdline-tools"
+unzip commandlinetools-linux*_latest.zip -d "$ANDROID_HOME/cmdline-tools"
 mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 ```
 
