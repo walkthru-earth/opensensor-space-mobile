@@ -4,8 +4,7 @@
 #
 # The binary is fetched once into ~/.cache/ktlint and pinned by SHA-256, so the hook is
 # deterministic and needs no Gradle start-up (a full `./gradlew verify` runs on pre-push).
-# Requires a JRE ≥ 17 on PATH or JAVA_HOME (the JDK 25 from CONTRIBUTING.md works:
-#   export JAVA_HOME="/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home").
+# Requires a JRE ≥ 17 on PATH or JAVA_HOME (the JDK 25 from CONTRIBUTING.md works).
 set -euo pipefail
 
 KTLINT_VERSION="1.8.0"

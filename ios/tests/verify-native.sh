@@ -1,5 +1,10 @@
 #!/bin/sh
+# Compiles and runs the Swift host checks. They import CoreBluetooth and Network, which only a Mac has.
 set -eu
+if [ "$(uname -s)" != Darwin ]; then
+  echo "Skipped, the Swift host checks need a Mac with Xcode. CI runs them on every pull request that changes code." >&2
+  exit 0
+fi
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 test_dir=$(mktemp -d "${TMPDIR:-/tmp}/opensensor-ios-tests.XXXXXX")
 trap 'rm -rf "$test_dir"' EXIT
