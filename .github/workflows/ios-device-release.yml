@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to archive, such as 1.2.0. Leave blank to compile only
+        description: Version to archive, such as 1.2.0. Leave blank for the unsigned IPA only
         type: string
         default: ""
       build_number:
@@ -26,7 +26,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Version to archive, such as 1.2.0. Leave blank to compile only
+        description: Version to archive, such as 1.2.0. Leave blank for the unsigned IPA only
         type: string
         default: ""
       build_number:
