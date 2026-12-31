@@ -142,7 +142,7 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 ## Build and run
 
-Use an Apple Silicon Mac with Xcode. CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
+Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
 
 ```sh
 ./gradlew --no-daemon verify            # includes verifyIos on a Mac with Xcode
@@ -163,6 +163,39 @@ To run on an iPhone, open `ios/OpenSensor.xcodeproj`, pick your team in Signing 
 choose the phone. Team and provisioning stay local and are never committed. Keep
 `CADisableMinimumFrameDurationOnPhone = true` in `Info.plist`, Compose needs it on high refresh
 iPhones.
+
+### Install on your iPhone from Linux
+
+**Not tested on an iPhone yet.** Linux cannot build this app. Kotlin/Native makes no final Apple binary there and needs a Mac for
+cinterop ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)), which `:core:publicfeed` uses for H3. So GitHub's Mac
+builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own Apple account and installs it.
+
+1. Take the unsigned IPA of the last nightly run of `ios-device-release.yml` that passed, or start a run for your branch with
+   `gh workflow run ios-device-release.yml --ref <branch>`. It is a Release build, so it has no demo sensor.
+
+   ```sh
+   gh run list --workflow ios-device-release.yml --status success --limit 5
+   gh run download <run id> --name opensensor-space-ios-unsigned-ipa
+   ```
+
+2. Install `usbmuxd`, `zip` and `unzip` from your distribution, and the
+   [xtool AppImage](https://github.com/xtool-org/xtool/releases/latest). Checked with xtool 1.27.0.
+3. Connect the iPhone with a cable, unlock it and tap Trust. Then sign in once and install.
+
+   ```sh
+   xtool auth
+   xtool install OpenSensor-unsigned.ipa
+   ```
+
+Use `xtool auth`, not `xtool setup`. The setup also asks for Xcode, which `install` does not need.
+
+- **Sign-in.** An API key needs a paid Apple Developer membership. The password login works with any Apple account, but it uses private
+  Apple interfaces and a third-party service for device data, so xtool advises a second Apple account. Neither belongs in this
+  repository or in CI.
+- **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
+  installed from Xcode and shares no readings with it.
+- **On the phone.** iOS asks for Developer Mode, and to trust the developer under Settings, General, VPN & Device Management.
+- **Time limit.** The app of a free Apple account stops opening after a few days. Install it again then.
 
 A simulator cannot exercise Bluetooth, Local Network prompts, background time or real transfer
 reliability. Record iPhone results with dates in [status.md](status.md).
