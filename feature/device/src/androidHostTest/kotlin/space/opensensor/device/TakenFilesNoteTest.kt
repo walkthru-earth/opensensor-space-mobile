@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,7 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
-/** Files the store has already are normal after a change of the storage, so the card says it as a note and not as a warning. */
+/** Files the store has already are normal after a change of the storage, so the card says it as a note. Files the store refuses are a warning. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -37,11 +38,11 @@ class TakenFilesNoteTest {
     private fun root(view: View): RootForTest? =
         view as? RootForTest ?: (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { root(group.getChildAt(it)) } }
 
-    private fun standsAsANote(words: String) {
+    private fun stands(words: String, status: UploadStatus, color: (ColorScheme) -> Color) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val activity = controller.get()
         lateinit var colors: ColorScheme
-        val upload = DeviceUploadState(supported = true, status = UploadStatus(state = UploadState.IDLE, taken = 3))
+        val upload = DeviceUploadState(supported = true, status = status)
         activity.setContent {
             OpenSensorTheme {
                 colors = MaterialTheme.colorScheme
@@ -57,11 +58,15 @@ class TakenFilesNoteTest {
         controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
         assertNotEquals(colors.onErrorContainer, colors.onSurfaceVariant)
-        assertEquals(colors.onSurfaceVariant, layouts.single().layoutInput.style.color, "the colour of a note")
+        assertEquals(color(colors), layouts.single().layoutInput.style.color, words)
         assertNull(note.config.getOrNull(SemanticsProperties.Error))
         assertNull(note.config.getOrNull(SemanticsProperties.LiveRegion))
         assertNull(note.config.getOrNull(SemanticsProperties.ContentDescription))
     }
+
+    private fun standsAsANote(words: String) = stands(words, UploadStatus(state = UploadState.IDLE, taken = 3)) { it.onSurfaceVariant }
+
+    private fun standsAsAWarning(words: String) = stands(words, UploadStatus(state = UploadState.IDLE, refused = 3)) { it.onErrorContainer }
 
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h2000dp-xxhdpi")
@@ -70,4 +75,12 @@ class TakenFilesNoteTest {
     @Test
     @Config(qualifiers = "ar-rEG-w411dp-h2000dp-xxhdpi")
     fun inArabic() = standsAsANote("ملفات الحساس لسه على الكارت")
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h2000dp-xxhdpi")
+    fun refusedInEnglish() = standsAsAWarning("The storage did not accept 3 files")
+
+    @Test
+    @Config(qualifiers = "ar-rEG-w411dp-h2000dp-xxhdpi")
+    fun refusedInArabic() = standsAsAWarning("التخزين ما قبلش")
 }

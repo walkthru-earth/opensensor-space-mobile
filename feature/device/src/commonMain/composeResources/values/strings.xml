@@ -193,7 +193,18 @@
     <string name="location_mobility_info">Fixed stays in the area you pick. Moving takes its area from its own GPS on each reading. The phone never adds a location. A change starts a new file.</string>
     <string name="location_moving_upload_title">Change to Moving?</string>
     <string name="location_moving_upload_confirm">While cloud upload is on, the sensor uploads the area from its GPS for each reading, with the time. This can show where a person was and when, and files in a public bucket cannot be taken back.</string>
-    <string name="location_moving_hosted_confirm">Walkthru.Earth takes no files from a moving sensor, because they show where a person was and when. Uploads there will stop. After a change back to Fixed they stay stopped while the sensor holds files from its time as Moving. The sensor keeps recording.</string>
+    <string name="location_moving_no_gps_confirm">This sensor has no GPS, so files it makes while set to Moving carry no location. The place at source.coop is not for such files. The app turns cloud upload off first, and the sensor keeps recording. After a change back to Fixed, those files can stop the upload on older sensor software.</string>
+    <string name="trips_title">Publish where this sensor goes?</string>
+    <string name="trips_what">Set to Moving, this sensor records the time, the readings and the area it is in, about 0.74 km², every 10 seconds. All of that becomes public.</string>
+    <string name="trips_shows">Together the areas show your trips. People can work out where you live and work, when you leave and when nobody is home, even without your name.</string>
+    <string name="trips_copies">Anyone can copy the files. %1$s You can stop at any time and ask Walkthru.Earth to remove them, but copies stay.</string>
+    <string name="trips_final">They cannot be taken back.</string>
+    <string name="trips_license">Walkthru.Earth publishes them for research and education. The license is CC BY 4.0, so anyone may use them for any purpose, also for business.</string>
+    <string name="trips_others">Everyone who carries this sensor or travels with it must know and agree.</string>
+    <string name="trips_ask_first">Ask Walkthru.Earth first. Set the sensor to Moving only when it tells you that its yes is active. Files made while Moving before that are never published there.</string>
+    <string name="trips_tick">I understand that this can show where I live and that it cannot be taken back</string>
+    <string name="trips_keep_private">Keep private</string>
+    <string name="trips_publish">Publish its trips</string>
     <string name="location_moving_upload_button">Set to Moving</string>
     <string name="location_moving_gnss">Area from the sensor's GPS</string>
     <string name="location_moving_no_gnss">This sensor has no GPS, so its readings carry no location</string>
@@ -229,7 +240,8 @@
     <string name="upload_hosted_guide">How to ask for a place and a key</string>
     <string name="upload_hosted_note">This place is hosted by source.coop and run by Walkthru.Earth. Everything in it is public under the license CC BY 4.0. A test upload is public too. You only enter the secret access key. The app fills in the rest.</string>
     <string name="upload_hosted_needs_update">This sensor needs a software update first</string>
-    <string name="upload_hosted_not_fixed">Only for a sensor set to Fixed for now. The files of a moving sensor show where a person was and when.</string>
+    <string name="upload_hosted_mobility_unknown">The app could not read whether this sensor is set to Fixed or Moving</string>
+    <string name="upload_hosted_no_receiver">This sensor is set to Moving and has no GPS, so its files would carry no location. This place is for it only when it is set to Fixed.</string>
     <string name="upload_queued">Files waiting</string>
     <string name="upload_done">Files uploaded</string>
     <string name="upload_last_ok">Last upload</string>
@@ -239,6 +251,10 @@
     <plurals name="upload_taken">
         <item quantity="one">%1$d file was not uploaded, because the store already has a file with this name. That file was not overwritten. This is normal when you changed the storage and the sensor had sent this file before. Your file is still on the card.</item>
         <item quantity="other">%1$d files were not uploaded, because the store already has files with these names. Those files were not overwritten. This is normal when you changed the storage and the sensor had sent these files before. Your files are still on the card.</item>
+    </plurals>
+    <plurals name="upload_refused">
+        <item quantity="one">The storage did not accept %1$d file because of what is in it or its date. The sensor goes on without it and does not offer it there again by itself. Your file is still on the card.</item>
+        <item quantity="other">The storage did not accept %1$d files because of what is in them or their dates. The sensor goes on without them and does not offer them there again by itself. Your files are still on the card.</item>
     </plurals>
     <plurals name="upload_sas_expires">
         <item quantity="one">The SAS ends in %1$d day. Make a new one and replace it.</item>
@@ -339,7 +355,8 @@
     <string name="upload_err_not_found">Bucket or container not found</string>
     <string name="upload_err_region">Wrong region</string>
     <string name="upload_err_rejected">The store refused the file</string>
-    <string name="upload_err_hosted_moving">Walkthru.Earth takes no files made while the sensor was set to Moving</string>
+    <string name="upload_err_hosted_moving">Walkthru.Earth has not said yes to moving files from this sensor, or the file is older than that yes. Ask Walkthru.Earth first.</string>
+    <string name="upload_err_not_accepted">The storage does not accept a file because of what is in it or its date. Newer sensor software goes on without such a file.</string>
     <string name="upload_err_hosted_license">Walkthru.Earth takes only files under the license CC BY 4.0</string>
     <string name="upload_err_hosted_public_endpoint">The summary names another place than the one at source.coop. Save the storage again.</string>
     <string name="upload_err_hosted_item">Walkthru.Earth did not accept a file as one of this sensor</string>
@@ -382,9 +399,9 @@
     <string name="upload_on_consent">This sensor will upload every reading in its Parquet files, its H3 area cell, its Thing ID in file paths and Items, the file footer with the device ID, the sensor serial number, and the owner title, provider, link and description. Files made while it is set to Moving hold the area from its own GPS for each reading, with the time. They can show where a person was and when. The data is labelled CC BY 4.0. Anyone can see files in a public bucket, and they cannot be taken back.</string>
     <string name="upload_on_consent_hosted">The files of this sensor will be hosted by source.coop, in a place that Walkthru.Earth runs there. The files will be public under the license CC BY 4.0. Anyone may copy, share and use them, also for business, when they give credit.\n\nThe files hold every reading with its time, the H3 area cell, the Thing ID and the device ID, and what you entered as deployment ID, sensor serial number, site name, description, organisation and link. The cell is about 0.74 km². Where few people live it can point to one home. Files already on the sensor go up too.\n\nReadings from inside can show when people are home and when nobody is there. Everyone who lives or works there must know and agree.\n\n%1$s\n\nYou can turn upload off at any time and ask Walkthru.Earth to remove the files. Copies that other people made cannot be called back.</string>
     <string name="upload_on_consent_moving">Files made while it is set to Moving hold the area from its own GPS for each reading. They can show where a person was and when.</string>
-    <string name="upload_on_consent_moving_refused">Walkthru.Earth takes no files made while the sensor was set to Moving. The upload stops at the first one.</string>
+    <string name="upload_on_consent_moving_asked">Files made while it is set to Moving show where a person was and when. Walkthru.Earth takes them only after you asked for that and it said yes. Files from before that yes was active are never published there, and older sensor software stops at the first one.</string>
     <string name="upload_moving_note">This sensor is set to Moving. Its uploaded files can show where a person was and when.</string>
-    <string name="upload_moving_hosted_note">This sensor is set to Moving. Walkthru.Earth takes no files from a moving sensor.</string>
+    <string name="upload_moving_hosted_note">This sensor is set to Moving. Its files at source.coop show everyone where it was and when. Walkthru.Earth takes only files made after its yes to that is active, so ask first.</string>
     <string name="upload_on_button">Start uploading</string>
     <string name="upload_gap_title">Upload without a summary?</string>
     <string name="upload_gap_effect">The files still upload, but without a summary people who find them see no license, no units and links that do not work.</string>

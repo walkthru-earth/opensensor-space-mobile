@@ -369,6 +369,11 @@ Other checks owed, with no open issue of their own.
      or shows the link as lost, and the choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
+- A moving sensor at the place of Walkthru.Earth, once its gateway takes such files, with a board that has a GNSS
+  receiver and a fix. Tap Moving. The notice shows, *Publish its trips* waits for the tick, and *Keep private* leaves
+  Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
+  second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
+  A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.
 - On an iPhone, rotation on Discover and History, and the name of a sensor that is on the Wi-Fi, out of Bluetooth
   range and never connected over Bluetooth (note 15).
 - The TalkBack and VoiceOver walk in English and Arabic from
@@ -379,6 +384,9 @@ Other checks owed, with no open issue of their own.
 No phone run of these changes is recorded. Each entry tells the state on its own date, so a later entry or
 the concern docs can replace what it says.
 
+- 2027-01-01, moving sensors at the place of Walkthru.Earth. A notice with a tick before the trips of a sensor become public
+  (`DeviceUploadControllerTest`, `TripNoticeTest`), the reason on a sensor with no GNSS receiver, and the number of files
+  a store does not accept (page 11 `refused`, `UploadTargetTest`, `TakenFilesNoteTest`). Host tests only, no phone and no board run.
 - 2026-12-29, stac-opensensor v0.2.0. The app reads and writes footers, Items and Collections of version 0.2 only.
   A file of another footer version stays in the archive and out of History, with a note in Files and History
   ([history pipeline](history-pipeline.md#a-file-of-another-footer-version)). The templates are a byte copy of

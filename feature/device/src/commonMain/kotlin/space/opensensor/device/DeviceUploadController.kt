@@ -69,7 +69,9 @@ internal class DeviceUploadController(
     private val ownerProvider: () -> String?,
     /** The page of the owner from the site, empty for none, null while the site is not read. */
     private val ownerPage: () -> String?,
-    private val mobility: () -> ThingMobility?,
+    private val location: () -> DeviceLocationState,
+    /** Reads page 1 now, for [begin]. Null when it cannot be read. */
+    private val freshLocation: suspend () -> DeviceLocationState?,
     private val nowEpochS: () -> Long,
     private val time: TimeSource,
     private val notify: (DeviceConfigNotice) -> Unit,
@@ -272,7 +274,7 @@ internal class DeviceUploadController(
         val s = _state.value
         val form = s.form ?: return
         if (s.working || preset == form.preset) return
-        if (preset == UploadPreset.HOSTED && HostedRefusal.of(s.stored, mobility()) != null) return
+        if (preset == UploadPreset.HOSTED && HostedRefusal.of(s.stored, location()) != null) return
         var draft = preset.applyTo(form.draft, s.stored, s.thing, ownerPage()) ?: return
         if (preset == UploadPreset.AWS && '.' in draft.bucket) draft = draft.copy(style = S3Style.PATH)
         _state.value = s.copy(form = form.copy(preset = preset, draft = draft), rejected = null)
@@ -335,7 +337,7 @@ internal class DeviceUploadController(
             return false
         }
         // Also for the values of the gateway typed by hand. The card says why and has no Save then.
-        if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, mobility()) != null) return false
+        if (UploadPreset.atGateway(base) && HostedRefusal.of(s.stored, location()) != null) return false
         val sent = s.draftWith(secrets) ?: return false
         val now = nowEpochS()
         val provider = ownerProvider()
@@ -558,8 +560,12 @@ internal class DeviceUploadController(
      * sends. A target it cannot read sends nothing and asks nothing. One that is
      * not the target of a turn on still [unchecked] turns upload off and starts nothing. The question of a turn on also reads page 11, whose gap comes
      * first. A failed read of that one is [CollectionGap.UNKNOWN], never the last answer, which may be old.
+     *
+     * At a place of Walkthru.Earth a start that sends files reads page 1 too, as another phone may have set the sensor
+     * to Moving. It then needs [tripsAgreed] as well, a yes to publishing where the sensor goes. With no GNSS
+     * receiver nothing starts at the gateway, and the card says why ([DeviceConfigUiState.unplacedAtGateway]).
      */
-    fun begin(start: UploadStart, agreed: UploadTarget? = null, ask: (UploadQuestion) -> Unit) {
+    fun begin(start: UploadStart, agreed: UploadTarget? = null, tripsAgreed: Boolean = false, ask: (UploadQuestion) -> Unit) {
         val s = _state.value
         if (s.working || s.testing || !ui().canEdit) {
             notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
@@ -578,14 +584,27 @@ internal class DeviceUploadController(
                 update(gen) { it.copy(working = false, stored = target.copy(on = on), status = it.status.readBack(status), stale = on, result = settled) }
                 return@launchOnLink
             }
-            val asks = asksFirst(start, target) && agreed?.sameAs(target) != true
+            val place = if (start != UploadStart.TEST && UploadPreset.atWalkthru(target)) {
+                freshLocation() ?: run {
+                    update(gen) { it.copy(working = false, stored = target, result = DeviceUploadResult.READ_FAILED) }
+                    return@launchOnLink
+                }
+            } else {
+                null
+            }
+            if (place?.movingWithoutGnss == true && UploadPreset.atGateway(target)) {
+                update(gen) { it.copy(working = false, stored = target) }
+                return@launchOnLink
+            }
+            val trips = place?.mobility == ThingMobility.MOVING
+            val asks = (asksFirst(start, target) && agreed?.sameAs(target) != true) || (trips && !tripsAgreed)
             val readsStatus = asks && start == UploadStart.ON
             val status = if (readsStatus) freshStatus() else null
             update(gen) { it.copy(working = false, stored = target, status = if (readsStatus) it.status.readBack(status) else it.status, stale = it.stale && status == null) }
             // The card now shows a target that is not complete, or a new link shows its own.
             if (gen != generation || !target.hasTarget || target.complete != true) return@launchOnLink
             if (asks) {
-                ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null))
+                ask(UploadQuestion(start, target, if (readsStatus) CollectionGap.of(status?.collection) else null, trips))
                 return@launchOnLink
             }
             when (start) {
@@ -633,6 +652,13 @@ internal class DeviceUploadController(
     fun turnOff() = run(DeviceUploadResult.TURNED_OFF, duringTest = true) {
         source.readWhenFree { writeOne(UploadRequests.on(false)) }
         unchecked = null
+    }
+
+    /** [turnOff], and whether the board took it. */
+    suspend fun turnOffAndWait(): Boolean {
+        val sent = turnOff() ?: return false
+        sent.join()
+        return _state.value.result == DeviceUploadResult.TURNED_OFF
     }
 
     /**
@@ -722,6 +748,8 @@ internal class DeviceUploadController(
      * its switch usable, and the next good read tries again ([settle]). A target that cannot be read turns upload off
      * only at a place that is, or could be, of Walkthru.Earth. The owner's own storage stays on, as another target is
      * unlikely there, and the next good read checks it ([DeviceUploadResult.ON_NOT_CONFIRMED]).
+     *
+     * Null when the link is busy, so nothing was sent.
      */
     private fun run(
         done: DeviceUploadResult,
@@ -731,15 +759,15 @@ internal class DeviceUploadController(
         duringTest: Boolean = false,
         agreed: UploadTarget? = null,
         block: suspend (gen: Int) -> Unit,
-    ) {
+    ): Job? {
         val s = _state.value
         if (s.working || (s.testing && !duringTest) || !mayEdit(ownRead)) {
             notify(DeviceConfigNotice.Device(DeviceMessage.Busy))
-            return
+            return null
         }
         _state.value = s.copy(working = true, result = null, rejected = null)
         val uncheckedBefore = unchecked
-        launchOnLink { gen ->
+        return launchOnLink { gen ->
             val result = try {
                 block(gen)
                 done

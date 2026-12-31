@@ -663,13 +663,12 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Cloud upload card
 
-- **Status.** Page 11 in words, with the state, files waiting, last upload, last problem, next try, and a neutral note
-  when the store already has files with these names, which may be the same files. While the card is on the screen it
+- **Status.** Page 11 in words, with the state, files waiting, last upload, last problem, next try, a neutral note when the store already has files with these names, which may be the same files, and a warning with the number of files the store does not accept (page 11 `refused`, absent on firmware v0.1.0). While the card is on the screen it
   follows page 11 until the uploader rests ([devices-and-discovery.md](devices-and-discovery.md)). A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a
   summary?** first (`CollectionGapDialog`). Then it always asks for the CC BY 4.0 consent, which for a place of
-  Walkthru.Earth also says that the files are public, who hosts them, that indoor readings can show when people are home and that files made while Moving are not taken. Turning it off is sent
+  Walkthru.Earth also says that the files are public, who hosts them, that indoor readings can show when people are home and that files made while Moving are taken only after a yes of Walkthru.Earth. For a sensor set to Moving the notice about its trips follows, and nothing is sent before its tick (`TripNoticeDialog`). Turning it off is sent
   as it is, needs no read and also works while a test runs. The switch shows on while the sensor did not say, so a tap turns
   upload off. After a turn on the target is read back, and when it is not the one agreed to upload goes off again and the card
   says so. When it cannot be read, upload stays on at the owner's own storage and the card says that it is not confirmed. At
@@ -682,12 +681,13 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   values and links its guide. Values are checked as typed (`UploadRules`) and never trimmed.
 - **Hosted by source.coop via Walkthru.Earth** (`UploadPreset.HOSTED`) is for an owner without a store. The app fills in every value,
   so the form shows them and takes the secret access key only. It is not offered while the Thing UUID is not known. It
-  stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) and
-  while the sensor is not set to Fixed (`HostedRefusal`). A stored
+  stays in the list, but off and with the reason, while page 9 has no `public_endpoint` (the sensor needs an update) while the app could not read the mobility, and while the sensor is set to Moving with no GNSS receiver (`HostedRefusal`). A stored
   target reads as this preset only when it holds exactly these values, never overwrite, the CA and the page of the owner
   aside. Every save at a place of Walkthru.Earth turns upload off, also a change of values there, so the owner
-  confirms the public place before files go there. The card then says that upload is off (`SAVED_OFF`). While a test runs or waits on the sensor such a save sends nothing, keeps the typed key and says why. *Cancel* ends a save that has not left yet. A change to Moving asks first, on or off, and says that uploads there
-  stop (`DeviceConfigDialog.MovingWhileHosted`). While the sensor is set to Moving the card says so.
+  confirms the public place before files go there. The card then says that upload is off (`SAVED_OFF`). While a test runs or waits on the sensor such a save sends nothing, keeps the typed key and says why. *Cancel* ends a save that has not left yet. A change to Moving shows the notice about its trips first, on or off
+  (`DeviceConfigDialog.PublishTrips`), or on a sensor with no GNSS receiver a question that turns upload off (`DeviceConfigDialog.MovingWithoutGps`).
+  While the sensor is set to Moving the card says what its files show and to ask first, or that it needs a GPS. Without one
+  turning on and *Try again now* are off, and turning off always works.
 - **Public address** (`up.public_endpoint`) is where people read the files when that is not the endpoint. The form shows
   it only when page 9 has it, for other S3 at every level, for the other S3 presets from Detailed or once it is set. The
   card shows a stored one.
@@ -702,7 +702,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
   place of Walkthru.Earth it asks first, as its two files are public, and also when the app cannot tell whose place it is. It offers
   *Turn off never overwrite* when the store refuses the header, but not at the gateway of Walkthru.Earth, which needs it.
 - **Answers of the gateway.** `MovingThing`, `LicenseNotAllowed`, `PublicEndpointWrong`, `InvalidItem`, `InvalidCollection`,
-  `InvalidAccessKeyId`, `SignatureDoesNotMatch` and `DateInFuture` have words of their own (`errorText`), only when the stored target is that gateway.
+  `InvalidAccessKeyId`, `SignatureDoesNotMatch` and `DateInFuture` have words of their own (`errorText`), only when the stored target is that gateway. `ObjectNotAccepted` with HTTP status 400 has words of its own at every store.
 - *Try again now* shows only when the uploader stopped. At a place of Walkthru.Earth it asks for the consent first, as it
   sends the files that wait. *Forget storage* asks first.
 - **After a failed read** *Test upload*, *Try again now* and turning upload on wait until a read works. Turning it off needs

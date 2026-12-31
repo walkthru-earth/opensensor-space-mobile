@@ -64,7 +64,7 @@ import space.opensensor.device.resources.config_problem_ssid_long
 import space.opensensor.device.resources.device_back
 import space.opensensor.device.resources.device_not_ready
 import space.opensensor.device.resources.lan_reconnect_ble
-import space.opensensor.device.resources.location_moving_hosted_confirm
+import space.opensensor.device.resources.location_moving_no_gps_confirm
 import space.opensensor.device.resources.location_moving_upload_button
 import space.opensensor.device.resources.location_moving_upload_confirm
 import space.opensensor.device.resources.location_moving_upload_title
@@ -92,7 +92,7 @@ import space.opensensor.device.resources.upload_on_button
 import space.opensensor.device.resources.upload_on_consent
 import space.opensensor.device.resources.upload_on_consent_hosted
 import space.opensensor.device.resources.upload_on_consent_moving
-import space.opensensor.device.resources.upload_on_consent_moving_refused
+import space.opensensor.device.resources.upload_on_consent_moving_asked
 import space.opensensor.device.resources.upload_retry
 import space.opensensor.device.resources.upload_test
 import space.opensensor.device.resources.upload_test_hosted_button
@@ -369,10 +369,10 @@ fun DeviceConfigEffects(
 
 /**
  * The words the owner says yes to before upload turns on at [target], and for a place of Walkthru.Earth the
- * paragraph in them about files of a moving sensor, which its gateway does not take.
+ * paragraph in them about files of a moving sensor, which its gateway takes only after a yes to that.
  */
 internal fun consentText(target: UploadTarget): Pair<StringResource, StringResource?> = when {
-    UploadPreset.atGateway(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_refused
+    UploadPreset.atGateway(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving_asked
     UploadPreset.atWalkthru(target) -> Res.string.upload_on_consent_hosted to Res.string.upload_on_consent_moving
     else -> Res.string.upload_on_consent to null
 }
@@ -402,6 +402,10 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         CollectionGapDialog(dialog.gap, onFix = onConfirm, onUploadAnyway = onUploadAnyway, onDismiss = onDismiss)
         return
     }
+    if (dialog is DeviceConfigDialog.PublishTrips) {
+        TripNoticeDialog(dialog, asksFirst = UploadPreset.atGateway(dialog.upload?.target ?: stored), onPublish = onConfirm, onKeepPrivate = onDismiss)
+        return
+    }
     val consent = (dialog as? DeviceConfigDialog.UploadConsent)?.let(::consentWords)
     val (title, body, button) = when (dialog) {
         DeviceConfigDialog.Reboot -> Triple(Res.string.reboot_title, Res.string.reboot_confirm, Res.string.reboot_button)
@@ -410,9 +414,9 @@ fun DeviceConfigDialogs(dialog: DeviceConfigDialog, stored: UploadTarget?, onCon
         DeviceConfigDialog.PairingNone -> Triple(Res.string.pairing_none_title, Res.string.pairing_none_confirm, Res.string.pairing_none_button)
         is DeviceConfigDialog.UploadConsent -> consentWords(dialog).let { Triple(it.title, it.body, it.button) }
         DeviceConfigDialog.MovingWhileUploading -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_upload_confirm, Res.string.location_moving_upload_button)
-        DeviceConfigDialog.MovingWhileHosted -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_hosted_confirm, Res.string.location_moving_upload_button)
+        DeviceConfigDialog.MovingWithoutGps -> Triple(Res.string.location_moving_upload_title, Res.string.location_moving_no_gps_confirm, Res.string.location_moving_upload_button)
         DeviceConfigDialog.ForgetUpload -> Triple(Res.string.upload_forget, if (UploadPreset.atWalkthru(stored)) Res.string.upload_forget_confirm_hosted else Res.string.upload_forget_confirm, Res.string.upload_forget_button)
-        is DeviceConfigDialog.UploadGap -> return
+        is DeviceConfigDialog.UploadGap, is DeviceConfigDialog.PublishTrips -> return
         is DeviceConfigDialog.BoardAction -> Triple(null, Res.string.board_action_confirm, Res.string.board_action_button)
     }
     // A board action is named by its template label, else its key.

@@ -5,7 +5,6 @@ import space.opensensor.data.protocol.CreateOnly
 import space.opensensor.data.protocol.PairMode
 import space.opensensor.data.protocol.S3Flavor
 import space.opensensor.data.protocol.S3Style
-import space.opensensor.data.protocol.ThingMobility
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadKind
@@ -211,9 +210,10 @@ enum class UploadStart { ON, TEST, RETRY }
 
 /**
  * What the owner has to say yes to before [start], for exactly the [target] the board said it holds. A [gap]
- * comes first and leads to the same question.
+ * comes first and leads to the same question. [trips] is true for a sensor set to Moving at a place of Walkthru.Earth,
+ * which needs a second yes, to publishing where it goes ([DeviceConfigDialog.PublishTrips]).
  */
-data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?)
+data class UploadQuestion(val start: UploadStart, val target: UploadTarget, val gap: CollectionGap?, val trips: Boolean = false)
 
 /**
  * Whether [start] at [target] waits for a yes. A turn on always does, for the license. At a place of
@@ -241,14 +241,18 @@ enum class HostedRefusal {
     /** Page 9 has no `public_endpoint`, so the Collection would name the gateway, where nobody can read. */
     NEEDS_UPDATE,
 
-    /** The sensor is not set to Fixed, or did not say. The files of a moving one show where a person was. */
-    NOT_FIXED,
+    /** The app could not read whether the sensor is set to Fixed or Moving. */
+    MOBILITY_UNKNOWN,
+
+    /** Set to Moving with no GNSS receiver. Its files carry no location, so nobody could find them. */
+    NO_RECEIVER,
     ;
 
     companion object {
-        fun of(target: UploadTarget?, mobility: ThingMobility?): HostedRefusal? = when {
+        fun of(target: UploadTarget?, location: DeviceLocationState): HostedRefusal? = when {
             target?.publicEndpoint == null -> NEEDS_UPDATE
-            mobility != ThingMobility.FIXED -> NOT_FIXED
+            location.mobility == null -> MOBILITY_UNKNOWN
+            location.movingWithoutGnss -> NO_RECEIVER
             else -> null
         }
     }
