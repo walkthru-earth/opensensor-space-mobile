@@ -138,6 +138,8 @@ val smokeWebSite = tasks.register<Exec>("smokeWebSite") {
     val script = tools.file("web_smoke.mjs")
     inputs.files(webSite).withPropertyName("site").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(script).withPropertyName("script").withPathSensitivity(PathSensitivity.RELATIVE)
+    // The script opens this Chrome when it is set, so another one is another check.
+    inputs.property("chrome", providers.environmentVariable("CHROME_BIN")).optional(true)
     val done = layout.buildDirectory.file("reports/smokeWebSite.txt")
     outputs.file(done)
     val nodePath = node.executable

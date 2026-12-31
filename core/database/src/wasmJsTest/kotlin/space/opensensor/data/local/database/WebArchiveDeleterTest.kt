@@ -48,7 +48,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Deletions over the real files and the real database of Chrome. A tab that is cut short here loses a worker in the middle of
@@ -933,8 +933,12 @@ class WebArchiveDeleterTest {
     private companion object {
         const val WORKER = "/fixtures/opfs-worker.js"
 
-        /** Below the 120 seconds of `tools/web-test`. A test that Mocha gives up runs on and takes the lock from the next one. */
-        val LIMIT = 110.seconds
+        /**
+         * The longest test opens 144 tabs at about 0.15 seconds each, 33 seconds in all, and takes 7 times as long on a processor that
+         * four programs share. Below the limit of Mocha in `tools/web-test`, since a test that Mocha gives up runs on and takes the
+         * lock from the next one.
+         */
+        val LIMIT = 5.minutes
         const val DERIVED = "/derived/v1"
         const val GONE = "53315f5f-cb85-4d8d-b623-d56266084189"
         const val OTHER = "never-seen"

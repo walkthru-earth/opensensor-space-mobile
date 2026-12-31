@@ -28,9 +28,6 @@ class CorePackagesAreNotSplitTest {
         assertTrue(split.isEmpty(), "packages split across :core modules\n" + split.joinToString("\n"))
     }
 
-    private fun moduleOf(file: File): String {
-        var dir = file.invariantSeparatorsPath.substringBefore("/src/").let(::File)
-        while (!File(dir, "build.gradle.kts").isFile) dir = dir.parentFile
-        return dir.relativeTo(core).invariantSeparatorsPath
-    }
+    private fun moduleOf(file: File): String =
+        generateSequence(file.parentFile) { it.parentFile }.first { File(it, "build.gradle.kts").isFile }.relativeTo(core).invariantSeparatorsPath
 }

@@ -17,6 +17,7 @@ hilt = "2.61"
 junit = "4.13.2"
 # The ktlint the pre-commit hook downloads (tools/hooks/ktlint.sh). Listed here so Dependabot sees it.
 # KtlintPinTest (:tools:pins) fails until the script carries the same version and its SHA-256.
+# ktlint 2 is published as io.github.ktlint.core:ktlint-cli, so Dependabot never offers it here.
 ktlint = "1.8.0"
 jsonSchemaValidator = "3.0.9"
 # Android framework on the host for :ui:designsystem window and font scale tests (#170, #115).
