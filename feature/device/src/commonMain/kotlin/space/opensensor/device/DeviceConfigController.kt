@@ -815,13 +815,15 @@ class DeviceConfigController(
     private fun allows(s: DeviceConfigUiState, field: ConfigField): Boolean = if (field.disrupts) s.canDisrupt else s.canEdit
 
     /**
-     * The user confirmed the open dialog. The dialog closes first, so a second tap sends nothing. The
+     * The user confirmed [shown]. It closes first, so a second tap sends nothing. A screen passes the dialog it
+     * drew, as a yes can open the next question before the screen is drawn again, and a second tap on the old one
+     * is no yes to [DeviceConfigDialog.PublishTrips]. The
      * link is checked again against the [ConfigFields] table, because a sync may have started while
      * the dialog was open.
      */
-    fun confirm() {
-        val open = _dialog.value ?: return
-        _dialog.value = null
+    fun confirm(shown: DeviceConfigDialog? = _dialog.value) {
+        val open = shown ?: return
+        if (!_dialog.compareAndSet(open, null)) return
         val s = now
         when (open) {
             DeviceConfigDialog.Reboot -> if (s.canDisrupt) source.reboot() else _notices.tryEmit(DeviceConfigNotice.Device(DeviceMessage.Busy))

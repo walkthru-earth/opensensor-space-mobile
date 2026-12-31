@@ -2210,6 +2210,19 @@ class DeviceUploadControllerTest {
         assertNull(c.dialog.value)
     }
 
+    /** The screen still shows the consent when the second tap comes, so nobody saw the notice or its tick. */
+    @Test
+    fun aSecondTapOnTheConsentIsNoYesToTheTrips() = runTest {
+        val source = movingHosted()
+        val c = controller(source)
+        c.setUploadOn(true)
+        val shown = c.dialog.value
+        c.confirm(shown)
+        c.confirm(shown)
+        assertEquals(DeviceConfigDialog.PublishTrips(consent(UploadStart.ON, source).copy(trips = true)), c.dialog.value)
+        assertTrue(source.sent.isEmpty())
+    }
+
     /** Another phone set it to Moving while the question for a fixed sensor was open. */
     @Test
     fun aSensorThatBecameMovingAsksAgain() = runTest {

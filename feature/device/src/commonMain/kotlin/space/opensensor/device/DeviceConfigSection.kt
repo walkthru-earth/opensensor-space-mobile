@@ -364,7 +364,7 @@ fun DeviceConfigEffects(
         }
     }
     val state by controller.state.collectAsState()
-    dialog?.let { DeviceConfigDialogs(it, state.upload.stored, onConfirm = controller::confirm, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
+    dialog?.let { DeviceConfigDialogs(it, state.upload.stored, onConfirm = { controller.confirm(it) }, onUploadAnyway = controller::uploadAnyway, onDismiss = controller::dismiss) }
 }
 
 /**
