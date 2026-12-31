@@ -4,7 +4,9 @@
 #
 # With a version and a build number, as on a tag, it makes an Xcode archive with those values and keeps
 # its dSYMs. An archive is a store build, so it needs the public privacy policy address. Without them it
-# only compiles. It holds no signing step, see docs/build-and-release.md, iOS archive.
+# only compiles and keeps the unsigned app as an IPA, which a developer signs with their own Apple account
+# (docs/ios.md, Install on your iPhone from Linux). It holds no signing step, see
+# docs/build-and-release.md, iOS archive.
 # Actions are pinned to commit SHAs (version in the trailing comment). Dependabot updates them.
 name: ios-device-release
 
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to archive, such as 1.2.0. Leave blank to compile only
+        description: Version to archive, such as 1.2.0. Leave blank for the unsigned IPA only
         type: string
         default: ""
       build_number:
@@ -24,7 +26,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Version to archive, such as 1.2.0. Leave blank to compile only
+        description: Version to archive, such as 1.2.0. Leave blank for the unsigned IPA only
         type: string
         default: ""
       build_number:
@@ -147,6 +149,26 @@ jobs:
         env:
           APP: ${{ steps.app.outputs.path }}
         run: python3 tools/check_no_cells_feed.py "$APP"
+      # A store archive is never kept (docs/build-and-release.md, iOS archive), so a run with a version has no IPA.
+      # The app holds no signature and no provisioning profile.
+      - name: Package the unsigned app as an IPA
+        if: inputs.version == ''
+        env:
+          APP: ${{ steps.app.outputs.path }}
+        run: |
+          test ! -e "$APP/embedded.mobileprovision"
+          test ! -e "$APP/_CodeSignature"
+          mkdir -p ios/build/ipa/Payload
+          cp -R "$APP" ios/build/ipa/Payload/
+          (cd ios/build/ipa && zip -qry OpenSensor-unsigned.ipa Payload)
+      - name: Upload the unsigned IPA
+        if: inputs.version == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opensensor-space-ios-unsigned-ipa
+          path: ios/build/ipa/OpenSensor-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
       - name: Upload the archive dSYMs
         if: inputs.version != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

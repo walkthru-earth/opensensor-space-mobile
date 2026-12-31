@@ -273,7 +273,7 @@ and the [Xcode 27 image inventory](https://github.com/actions/runner-images/blob
 | Two Gradle workers | Limits simultaneous native compilation on the standard runner's 7 GB RAM. |
 | `ios/tests/verify-native.sh` | Compiles native archive export, LAN framing/policy, RunSlot cancellation, Bluetooth GATT queue and refused bond checks in Swift 6 with complete concurrency checking and warnings as errors. Shared transfer checks run in Kotlin tests. No radio or UI qualification. |
 | Xcode Debug simulator build | Compiles Swift adapters, app entry point and the Compose framework through the existing direct-integration build phase. |
-| Xcode Release device build, signing disabled, own workflow, nightly, and as an archive on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; produces no distributable IPA. See [iOS archive](#ios-archive). |
+| Xcode Release device build, signing disabled, own workflow, nightly, and as an archive on `v*` tags | Checks optimized Kotlin and Swift for device ARM64. Catches failures hidden by Debug/simulator builds; its IPA is unsigned and only for developers. See [iOS archive](#ios-archive). |
 
 Do not substitute `xcodebuild test` for the Kotlin simulator tests or claim native UI test coverage. Give each
 test action an explicit installed simulator destination and preserve its result bundle.
@@ -299,7 +299,9 @@ unsigned, and passes them as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, 
 reads. Local builds keep the `0.1.0` and `1` of the Xcode project. The run checks the version of the
 archived app, matches the UUID of its dSYM to the app binary, scans it for the demo sensor and public
 readings, and keeps the dSYMs as an artifact for 14 days. Without inputs, as every night, it only
-compiles.
+compiles and keeps the unsigned app for 14 days as the artifact `opensensor-space-ios-unsigned-ipa`. No phone
+installs that file until a developer signs it with their own Apple account
+([ios.md](ios.md#install-on-your-iphone-from-linux)).
 
 A `v*` tag passes its version and the `release.yml` run number, the same number as the Android
 `versionCode`. A rerun of a tag keeps that number, and App Store Connect takes a build number once per

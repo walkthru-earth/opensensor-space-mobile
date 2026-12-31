@@ -142,7 +142,7 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 ## Build and run
 
-Use an Apple Silicon Mac with Xcode. CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
+Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
 
 ```sh
 ./gradlew --no-daemon verify            # includes verifyIos on a Mac with Xcode
@@ -163,6 +163,50 @@ To run on an iPhone, open `ios/OpenSensor.xcodeproj`, pick your team in Signing 
 choose the phone. Team and provisioning stay local and are never committed. Keep
 `CADisableMinimumFrameDurationOnPhone = true` in `Info.plist`, Compose needs it on high refresh
 iPhones.
+
+### Install on your iPhone from Linux
+
+**Not tested on an iPhone yet.** Linux cannot build this app. Kotlin/Native makes no final Apple binary there and needs a Mac for
+cinterop ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)), which `:core:publicfeed` uses for H3. So GitHub's Mac
+builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own Apple account and installs it.
+
+Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
+`./gradlew :core:sync:compileKotlinIosArm64`. No gate runs that on Linux.
+
+1. Take the unsigned IPA of the last nightly run on `main` that passed. GitHub keeps it for 14 days. For your own branch, start a run
+   with `gh workflow run ios-device-release.yml --ref <branch>` and use its id. It is a Release build, so it has no demo sensor.
+
+   ```sh
+   gh run list --workflow ios-device-release.yml --branch main --event schedule --status success --limit 1
+   gh run download <run id> --name opensensor-space-ios-unsigned-ipa --dir ios/build/ipa
+   ```
+
+2. Install `usbmuxd`, `zip` and `unzip` from your distribution. Download the
+   [xtool AppImage](https://github.com/xtool-org/xtool/releases/latest) for your computer, rename it to `xtool`, make it executable
+   with `chmod +x xtool` and move it to a folder on your `PATH`.
+3. Connect the iPhone with a cable, unlock it and tap Trust. Then sign in once and install.
+
+   ```sh
+   xtool auth
+   xtool install ios/build/ipa/OpenSensor-unsigned.ipa
+   ```
+
+Use `xtool auth`, not `xtool setup`. The setup also asks for Xcode, which `install` does not need. These steps follow the source of
+xtool 1.27.0.
+
+- **Sign-in.** An API key needs a paid Apple Developer membership. The password login works with any Apple account, but it uses private
+  Apple interfaces and a third-party service for device data, so xtool advises a second Apple account. Neither belongs in this
+  repository or in CI.
+- **Certificates.** With a free account xtool asks to revoke every development certificate that account has, also one that Xcode
+  made on a Mac. Say no if you still need them, or use a second Apple account.
+- **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
+  installed from Xcode and shares no readings with it. Collect all may stop when this app leaves the screen, because iOS 26 wants
+  the [task name](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtaskrequest/init(identifier:title:subtitle:))
+  to start with the bundle ID. So do not judge that feature here.
+- **On the phone.** Turn on Developer Mode under Settings, Privacy & Security, restart the phone and run `xtool install` again if it
+  failed. Then trust the developer under Settings, General, VPN & Device Management.
+- **Time limit.** With a free Apple account the app stops opening
+  [7 days](https://developer.apple.com/support/compare-memberships/) after the install. Install it again then.
 
 A simulator cannot exercise Bluetooth, Local Network prompts, background time or real transfer
 reliability. Record iPhone results with dates in [status.md](status.md).
