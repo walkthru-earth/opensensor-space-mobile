@@ -86,8 +86,9 @@ prints a notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` 
 Linux always skips them and needs no setting.
 
 The shared modules also run their tests in headless Chrome. This is a gate of its own, because `verify`
-needs no browser. Set `CHROME_BIN` when Chrome is not where the system installs it, or for Chromium, such as
-`CHROME_BIN=/usr/bin/chromium-browser` on Fedora.
+needs no browser. Install Google Chrome, which CI uses too, and set `CHROME_BIN` when it is not where the
+system installs it. Do not use Chrome for Testing, the build that npm tools download. It fails `:web:smokeWebSite`,
+because its map workers ask for their script again (158 and 159 on Linux, 2026-12-31).
 
 ```sh
 ./gradlew --no-daemon verifyWeb
