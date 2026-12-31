@@ -172,13 +172,18 @@ Apple account and installs it. This needs no Xcode. To build your own changes on
 Without Xcode, Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
 `./gradlew :core:sync:compileKotlinIosArm64`. No gate runs that on Linux.
 
-1. Take the unsigned IPA of the last nightly run on `main` that passed. GitHub keeps it for 14 days. For your own branch, start a run
-   with `gh workflow run ios-device-release.yml --ref <branch>` and use its id. It is a Release build, so it has no demo sensor.
+1. Sign in to the [GitHub CLI](https://cli.github.com) with `gh auth login`, since GitHub gives the file only to signed-in people. Then
+   take the unsigned IPA of the newest nightly run on `main` that has one. GitHub keeps it for 14 days, and it is a Release build, so it
+   has no demo sensor. The first command prints the run id, or nothing when no run on `main` has the file.
 
    ```sh
-   gh run list --workflow ios-device-release.yml --branch main --event schedule --status success --limit 1
+   gh api 'repos/{owner}/{repo}/actions/artifacts?name=opensensor-space-ios-unsigned-ipa&per_page=100' \
+     --jq '[.artifacts[] | select(.workflow_run.head_branch == "main" and (.expired | not))][0].workflow_run.id // empty'
    gh run download <run id> --name opensensor-space-ios-unsigned-ipa --dir ios/build/ipa
    ```
+
+   With write access to the repository you can build your own branch with `gh workflow run ios-device-release.yml --ref <branch>` and use
+   the id of that run.
 
 2. Install `usbmuxd`, `zip` and `unzip` from your distribution. Download the
    [xtool AppImage](https://github.com/xtool-org/xtool/releases/latest) for your computer, rename it to `xtool`, make it executable
@@ -196,15 +201,18 @@ xtool 1.27.0.
 - **Sign-in.** An API key needs a paid Apple Developer membership. The password login works with any Apple account, but it uses private
   Apple interfaces and a third-party service for device data, so xtool advises a second Apple account. Neither belongs in this
   repository or in CI.
-- **Certificates.** With a free account xtool installs only after it revoked every development certificate that account has, also
-  the one that Xcode made on a Mac. It asks first, and a no ends the install, but by then it has registered the phone in the account.
-  So look before you install. If `xtool ds certificates list` shows a certificate that you still need, use a second Apple account.
+- **Certificates.** Look at `xtool ds certificates list` before you install. With a free account that already has a certificate from
+  Xcode, xtool goes on only after it revoked that certificate. It asks first, and a no ends the install, but by then it has
+  registered the phone in the account. So if you also build on a Mac, use a second Apple account here. With a paid account xtool
+  makes a new certificate without asking.
 - **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
   installed from Xcode and shares no readings with it. Collect all may stop when this app leaves the screen, because iOS 26 wants
   the [task name](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtaskrequest/init(identifier:title:subtitle:))
   to start with the bundle ID. So do not judge that feature here.
-- **On the phone.** Turn on Developer Mode under Settings, Privacy & Security, restart the phone and run `xtool install` again if it
-  failed. Then trust the developer under Settings, General, VPN & Device Management.
+- **On the phone.** Turn on Developer Mode under Settings, Privacy & Security. That restarts the phone. iOS shows the switch only
+  after a computer asked for it, which Xcode does and xtool does not. If it is missing, run `idevicedevmodectl reveal` from
+  [libimobiledevice](https://libimobiledevice.org) (`libimobiledevice-utils` on Fedora), which we have not tried yet. Run
+  `xtool install` again if it failed. Then trust the developer under Settings, General, VPN & Device Management.
 - **Time limit.** With a free Apple account the app stops opening
   [7 days](https://developer.apple.com/support/compare-memberships/) after the install. Install it again then.
 

@@ -57,7 +57,7 @@ the full account, and [device location](docs/device-location.md) covers the area
 ## Build and run
 
 You need a JDK 25, the Android SDK and [`pre-commit`](https://pre-commit.com), and for iOS a Mac with
-Xcode. [CONTRIBUTING.md](CONTRIBUTING.md) sets up a new Mac and says what is known about Linux.
+Xcode. [CONTRIBUTING.md](CONTRIBUTING.md) sets up a new Mac or Linux computer.
 
 ```sh
 git clone https://github.com/walkthru-earth/opensensor-space-mobile.git
