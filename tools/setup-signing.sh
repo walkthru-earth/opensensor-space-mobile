@@ -20,7 +20,8 @@ ENV="$DIR/.env"
 ALIAS="opensensor"
 
 JAVA_BIN="${JAVA_HOME:-/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home}/bin"
-KEYTOOL="$JAVA_BIN/keytool"; command -v "$KEYTOOL" >/dev/null 2>&1 || KEYTOOL="$(command -v keytool)"
+KEYTOOL="$JAVA_BIN/keytool"; command -v "$KEYTOOL" >/dev/null 2>&1 || KEYTOOL="$(command -v keytool)" \
+  || { echo "no keytool, set JAVA_HOME to a JDK (see CONTRIBUTING.md)" >&2; exit 1; }
 
 for f in "$KS" "$ENV"; do git check-ignore -q "$f" || { echo "refusing: $f is not git-ignored" >&2; exit 1; }; done
 mkdir -p "$DIR"; chmod 700 "$DIR"

@@ -27,18 +27,47 @@ export ANDROID_HOME="/opt/homebrew/share/android-commandlinetools"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 ```
 
-Once per machine, accept the SDK licences and install the SDK packages the build uses.
+Then install the [Android SDK packages](#android-sdk-packages).
+
+## Linux setup (x86_64)
+
+The Android app, the web app and all their checks build on Linux. The iOS app needs a Mac with Xcode, and the
+gate skips it. These steps need no root. [Pixi](https://pixi.sh) brings the JDK and `pre-commit`, on every
+distribution the same.
 
 ```sh
-yes | sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
+pixi global install "openjdk=25" pre-commit
 ```
 
-## Linux
+Add this to your shell profile, such as `~/.bashrc`, and open a new terminal.
 
-CI runs the Android part of the gate on Ubuntu with a Temurin JDK 25, so the Android app builds there. The
-iOS app needs a Mac. There are no tested setup steps for a Linux computer. You need the same JDK, Android
-SDK and `pre-commit` as above.
+```sh
+export JAVA_HOME="$HOME/.pixi/envs/openjdk/lib/jvm"
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$HOME/.pixi/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+```
+
+Download the "Command line tools only" zip for Linux from
+[developer.android.com/studio](https://developer.android.com/studio#command-line-tools-only) and unpack it to
+the folder the SDK expects. Then install the packages of the next section.
+
+```sh
+mkdir -p "$ANDROID_HOME/cmdline-tools"
+unzip commandlinetools-linux-*_latest.zip -d "$ANDROID_HOME/cmdline-tools"
+mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+```
+
+A JDK 25 from your distribution works too, when it has `javac`. Some install only the runtime by default.
+
+## Android SDK packages
+
+Once per machine, on a Mac and on Linux. Read the
+[Android SDK licence](https://developer.android.com/studio/terms) first. The current `sdkmanager` does not ask,
+it records that you accept the licence when it installs a package.
+
+```sh
+sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
+```
 
 ## The gate
 
@@ -54,9 +83,11 @@ It skips it only when a branch changes nothing but documents without a test.
 
 `verify` runs the iOS checks too on a Mac with Xcode. CI uses Xcode 27.2. Without Xcode it skips them and
 prints a notice. Put `opensensor.skipIos=true` in `~/.gradle/gradle.properties` to skip them without it.
+Linux always skips them and needs no setting.
 
 The shared modules also run their tests in headless Chrome. This is a gate of its own, because `verify`
-needs no browser. Set `CHROME_BIN` when Chrome is not where the system installs it.
+needs no browser. Set `CHROME_BIN` when Chrome is not where the system installs it, or for Chromium, such as
+`CHROME_BIN=/usr/bin/chromium-browser` on Fedora.
 
 ```sh
 ./gradlew --no-daemon verifyWeb
