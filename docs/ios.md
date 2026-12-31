@@ -196,8 +196,9 @@ xtool 1.27.0.
 - **Sign-in.** An API key needs a paid Apple Developer membership. The password login works with any Apple account, but it uses private
   Apple interfaces and a third-party service for device data, so xtool advises a second Apple account. Neither belongs in this
   repository or in CI.
-- **Certificates.** With a free account xtool asks to revoke every development certificate that account has, also one that Xcode
-  made on a Mac. Say no if you still need them, or use a second Apple account.
+- **Certificates.** With a free account xtool installs only after it revoked every development certificate that account has, also
+  the one that Xcode made on a Mac. It asks first, and a no ends the install, but by then it has registered the phone in the account.
+  So look before you install. If `xtool ds certificates list` shows a certificate that you still need, use a second Apple account.
 - **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
   installed from Xcode and shares no readings with it. Collect all may stop when this app leaves the screen, because iOS 26 wants
   the [task name](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtaskrequest/init(identifier:title:subtitle:))
