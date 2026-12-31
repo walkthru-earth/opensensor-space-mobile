@@ -166,8 +166,8 @@ iPhones.
 
 ### Install on your iPhone from Linux
 
-**Tried once.** On 2026-12-31 GitHub's build installed and opened on an iPhone 16 Pro with iOS 27.3 ([status](status.md), note 21).
-Sensors were not tried. GitHub's Mac builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own
+**Tried once.** On 2026-12-31 GitHub's build installed and opened on an iPhone 16 Pro with iOS 27.3, and so did a
+[build made on Linux](#build-on-linux) ([status](status.md), note 21). No sensor was connected. GitHub's Mac builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own
 Apple account and installs it. This needs no Xcode. To build your own changes on Linux, see [Build on Linux](#build-on-linux).
 
 Without Xcode, Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
@@ -205,7 +205,7 @@ xtool 2.0.0-beta.6. For 1.27.0, the current release, the steps come from its sou
 - **Certificates.** Look at `xtool ds certificates list` before you install. With a free account that already has a certificate from
   Xcode, xtool goes on only after it revoked that certificate. It asks first, and a no ends the install, but by then it has
   registered the phone in the account. So if you also build on a Mac, use a second Apple account here. When we said yes, the app
-  from Xcode still opened once afterwards, but the app ID that Xcode had registered was gone from the account. The next install
+  from Xcode still opened that day, but the app ID that Xcode had registered was gone from the account. The next install
   used xtool's certificate again and asked nothing. With a paid account xtool makes a new certificate without asking.
 - **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
   installed from Xcode and shares no readings with it. Collect all may stop when this app leaves the screen, because iOS 26 wants
@@ -221,7 +221,8 @@ xtool 2.0.0-beta.6. For 1.27.0, the current release, the steps come from its sou
 
 ### Build on Linux
 
-**Experimental, and not tested on an iPhone yet.** `tools/ios-linux/build.sh` builds the unsigned Release app on an x86_64 Linux
+**Experimental.** One build opened and ran on an iPhone, Bluetooth and sensor data are not tested ([status](status.md), note 21).
+`tools/ios-linux/build.sh` builds the unsigned Release app on an x86_64 Linux
 computer. Use it to try a change on your own phone. What ships comes from the Mac builds, and only a Mac runs the iOS tests.
 
 JetBrains supports no final Apple binary on Linux ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)). The script
@@ -232,7 +233,8 @@ version it was not tried with.
 You need the Android build setup of [CONTRIBUTING.md](../CONTRIBUTING.md), clang and about 25 GB of free disk space, and also:
 
 - **Swift 6.4 or newer** for your distribution, from [swift.org](https://www.swift.org/install/linux/). With its installer Swiftly
-  the command is `swiftly install --use 6.4`. `swift --version` must work in your terminal. It takes about 4 GB.
+  the command is `swiftly install --use 6.4`. It takes about 4 GB. `swift` must be on your `PATH` for `build.sh`.
+  After an unpacked download run `export PATH="$PATH:<Swift folder>/usr/bin"`, then check with `swift --version`.
 - **xtool 2.0**, a beta, tried with [2.0.0-beta.6](https://github.com/xtool-org/xtool/releases). xtool 1.x builds no Xcode project. Put
   the 2.0 AppImage in the place of the 1.x one, under the same name `xtool`. It also signs and installs.
 

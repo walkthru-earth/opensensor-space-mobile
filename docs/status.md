@@ -32,7 +32,7 @@ of a commit is the proof for that commit.
 | Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-30 `ed546f61`, see notes 16 to 19 | 2026-12-31 `bf6f4a2d`, signed with xtool on Linux, see notes 14, 15, 20 and 21 |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-30 `ed546f61`, see notes 16 to 19 | 2026-12-31 `cbd68012`, signed with xtool on Linux, see notes 14, 15, 20 and 21 |
 
 ### What the phone cells cover
 
@@ -201,7 +201,11 @@ of a commit is the proof for that commit.
     2.0.0-beta.6 ([ios.md](ios.md#install-on-your-iphone-from-linux)). It stands beside the build from Xcode
     and shares no data with it. The owner trusted the developer in Settings and opened both apps. The phone's log shows the new app on
     screen for 22 seconds until it was swiped away, with no crash.
-    Not checked are sensors, sync, Discover, a restart of the phone and the end of the 7 days.
+    Then the build made on Linux at `cbd68012` was installed over it. By owner report it opened, ran for about a minute with
+    Discover, My devices and Settings, and came back from the background. No log covers that run.
+    The free Apple account already had a certificate from Xcode and had to give it up for this. The app from Xcode still opened
+    that day.
+    Not checked are Bluetooth, sensors, sync, a restart of the phone and the end of the 7 days.
 
 ## Web app
 
