@@ -7,7 +7,7 @@ gradle.afterProject {
     }
     if (path == ":ios:shared") {
         val klibs = configurations.getByName("iosArm64CompileKlibraries").incoming.files
-        val list = layout.buildDirectory.file("linux/klibs.txt")
+        val list = layout.buildDirectory.file("linux-new/klibs.txt")
         tasks.register("listIosKlibs") {
             dependsOn("compileKotlinIosArm64")
             inputs.files(klibs)

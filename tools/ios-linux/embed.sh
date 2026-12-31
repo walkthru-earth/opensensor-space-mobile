@@ -3,7 +3,7 @@
 # resources that build.sh in this folder made. On a Mac that phase runs Gradle instead.
 set -eu
 stage=$SRCROOT/shared/build/linux
-if [ "$CONFIGURATION" != Release ] || [ ! -d "$stage/OpenSensorShared.framework" ]; then
+if [ "$CONFIGURATION" != Release ] || [ ! -s "$stage/OpenSensorShared.framework/OpenSensorShared" ]; then
     echo "error: run tools/ios-linux/build.sh, which builds the Release app" >&2
     exit 1
 fi
