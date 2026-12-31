@@ -30,6 +30,7 @@ Host scripts and two Gradle modules. None of them ships in an app. See
 | `places/make_places.py` | Writes the bundled offline place list of the map search from GeoNames cities15000 |
 | `places/make_countries.py` | Writes the bundled offline country boundaries of the area map from Natural Earth 10m (public domain), about 1.36 MB, with DuckDB spatial |
 | `ci/requirements.txt` | The pinned `pre-commit` that the hooks job of `verify.yml` installs |
+| `ios-linux/` | Builds the unsigned iPhone Release app on Linux with xtool and your own copy of Xcode ([ios.md](../docs/ios.md#build-on-linux)). `build.sh` is the command, and the Kotlin build phase of the Xcode project runs `embed.sh` on Linux. No CI job runs it |
 | `web_site.py` | Lays the production files of `:web` out for a static server, each build in a folder of its own, and keeps the build before with `--previous` ([web.md](../docs/web.md)). `:web:webSite` runs it |
 | `web_publish.py` | The decisions of `web-publish.yml`. Refuses a commit that is not ready, fetches the build that is online and checks the live address ([web.md](../docs/web.md), Publish) |
 | `check_web_bundle.py` | Fails when that site holds the demo sensor, public readings, a source map or a file its list does not name, misses or changed one, or holds a path of the computer that built it. `--publish` also asks for a version, and refuses such a path in the name of a private function too. Runs the two checks above and prints the sizes. `:web:checkWebBundle` in `verifyWeb` runs it |

@@ -32,7 +32,7 @@ Then install the [Android SDK packages](#android-sdk-packages).
 ## Linux setup (x86_64)
 
 The Android app, the web app and all their checks build on Linux. The iOS app needs a Mac with Xcode, and the
-gate skips it. These steps need no root. [Pixi](https://pixi.sh) brings the JDK and `pre-commit`, on every
+gate skips it. An experimental way to build it here is in [docs/ios.md](docs/ios.md#build-on-linux). These steps need no root. [Pixi](https://pixi.sh) brings the JDK and `pre-commit`, on every
 distribution the same. [Install Pixi](https://pixi.sh/latest/installation/) first and open a new terminal.
 
 ```sh

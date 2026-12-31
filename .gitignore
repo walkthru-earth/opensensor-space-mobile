@@ -27,6 +27,8 @@ keystore.properties
 # Xcode and Python generated state; shared schemes remain versioned.
 DerivedData/
 xcuserdata/
+# Output of xtool on Linux.
+/ios/xtool/
 *.xcuserstate
 __pycache__/
 *.py[cod]

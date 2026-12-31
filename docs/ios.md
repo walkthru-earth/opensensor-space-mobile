@@ -142,7 +142,7 @@ A force quit stops everything. Downloaded bytes and index records stay for the n
 
 ## Build and run
 
-Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
+Use an Apple Silicon Mac with Xcode. On Linux see [Install on your iPhone from Linux](#install-on-your-iphone-from-linux) and [Build on Linux](#build-on-linux). CI builds with Xcode 27.2. The app needs iOS or iPadOS 18.5 or later.
 
 ```sh
 ./gradlew --no-daemon verify            # includes verifyIos on a Mac with Xcode
@@ -166,20 +166,25 @@ iPhones.
 
 ### Install on your iPhone from Linux
 
-**Not tested on an iPhone yet.** Linux cannot build this app. Kotlin/Native makes no final Apple binary there and needs a Mac for
-cinterop ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)), which `:core:publicfeed` uses for H3. So GitHub's Mac
-builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own Apple account and installs it.
+**Tried once.** On 2026-12-31 GitHub's build installed and opened on an iPhone 16 Pro with iOS 27.3, and so did a
+[build made on Linux](#build-on-linux) ([status](status.md), note 21). No sensor was connected. GitHub's Mac builds the app, and [xtool](https://github.com/xtool-org/xtool) signs it with your own
+Apple account and installs it. This needs no Xcode. To build your own changes on Linux, see [Build on Linux](#build-on-linux).
 
-Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
+Without Xcode, Linux still checks the iOS Kotlin of the modules that do not build on `:core:publicfeed`, for example with
 `./gradlew :core:sync:compileKotlinIosArm64`. No gate runs that on Linux.
 
-1. Take the unsigned IPA of the last nightly run on `main` that passed. GitHub keeps it for 14 days. For your own branch, start a run
-   with `gh workflow run ios-device-release.yml --ref <branch>` and use its id. It is a Release build, so it has no demo sensor.
+1. Sign in to the [GitHub CLI](https://cli.github.com) with `gh auth login`, since GitHub gives the file only to signed-in people. Then
+   take the unsigned IPA of the newest nightly run on `main` that has one. GitHub keeps it for 14 days, and it is a Release build, so it
+   has no demo sensor. The first command prints the run id, or nothing when no run on `main` has the file.
 
    ```sh
-   gh run list --workflow ios-device-release.yml --branch main --event schedule --status success --limit 1
+   gh api 'repos/{owner}/{repo}/actions/artifacts?name=opensensor-space-ios-unsigned-ipa&per_page=100' \
+     --jq '[.artifacts[] | select(.workflow_run.head_branch == "main" and (.expired | not))][0].workflow_run.id // empty'
    gh run download <run id> --name opensensor-space-ios-unsigned-ipa --dir ios/build/ipa
    ```
+
+   With write access to the repository you can build your own branch with `gh workflow run ios-device-release.yml --ref <branch>` and use
+   the id of that run.
 
 2. Install `usbmuxd`, `zip` and `unzip` from your distribution. Download the
    [xtool AppImage](https://github.com/xtool-org/xtool/releases/latest) for your computer, rename it to `xtool`, make it executable
@@ -191,22 +196,80 @@ Linux still checks the iOS Kotlin of the modules that do not build on `:core:pub
    xtool install ios/build/ipa/OpenSensor-unsigned.ipa
    ```
 
-Use `xtool auth`, not `xtool setup`. The setup also asks for Xcode, which `install` does not need. These steps follow the source of
-xtool 1.27.0.
+Use `xtool auth`, not `xtool setup`. The setup also asks for Xcode, which `install` does not need. We installed with
+xtool 2.0.0-beta.6. For 1.27.0, the current release, the steps come from its source.
 
 - **Sign-in.** An API key needs a paid Apple Developer membership. The password login works with any Apple account, but it uses private
   Apple interfaces and a third-party service for device data, so xtool advises a second Apple account. Neither belongs in this
   repository or in CI.
-- **Certificates.** With a free account xtool asks to revoke every development certificate that account has, also one that Xcode
-  made on a Mac. Say no if you still need them, or use a second Apple account.
+- **Certificates.** Look at `xtool ds certificates list` before you install. With a free account that already has a certificate from
+  Xcode, xtool goes on only after it revoked that certificate. It asks first, and a no ends the install, but by then it has
+  registered the phone in the account. So if you also build on a Mac, use a second Apple account here. When we said yes, the app
+  from Xcode still opened that day, but the app ID that Xcode had registered was gone from the account. The next install
+  used xtool's certificate again and asked nothing. With a paid account xtool makes a new certificate without asking.
 - **Another app to iOS.** xtool puts `XTL-` and an id of your account before the bundle ID. So this app stands beside one
   installed from Xcode and shares no readings with it. Collect all may stop when this app leaves the screen, because iOS 26 wants
   the [task name](https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtaskrequest/init(identifier:title:subtitle:))
   to start with the bundle ID. So do not judge that feature here.
-- **On the phone.** Turn on Developer Mode under Settings, Privacy & Security, restart the phone and run `xtool install` again if it
-  failed. Then trust the developer under Settings, General, VPN & Device Management.
+- **On the phone.** Turn on Developer Mode under Settings, Privacy & Security. That restarts the phone. iOS shows the switch only
+  after a computer asked for it, which Xcode does and xtool does not. If it is missing, run `idevicedevmodectl reveal` from
+  [libimobiledevice](https://libimobiledevice.org) (`libimobiledevice-utils` on Fedora), which we have not tried yet. Run
+  `xtool install` again if it failed. Then trust the developer under Settings, General, VPN & Device Management and open the app by
+  hand. `xtool launch` failed when we tried it before that step.
 - **Time limit.** With a free Apple account the app stops opening
   [7 days](https://developer.apple.com/support/compare-memberships/) after the install. Install it again then.
+
+### Build on Linux
+
+**Experimental.** One build opened and ran on an iPhone, Bluetooth and sensor data are not tested ([status](status.md), note 21).
+`tools/ios-linux/build.sh` builds the unsigned Release app on an x86_64 Linux
+computer. Use it to try a change on your own phone. What ships comes from the Mac builds, and only a Mac runs the iOS tests.
+
+JetBrains supports no final Apple binary on Linux ([hosts](https://kotlinlang.org/docs/native-target-support.html#hosts)). The script
+runs the unchanged Kotlin compiler, tells it that its host is a Mac and names the SDK and the linker in its properties. It takes the
+iOS runtime from the macOS distribution of the same Kotlin version. A new Kotlin version can break this, so the script stops at a
+version it was not tried with.
+
+You need the Android build setup of [CONTRIBUTING.md](../CONTRIBUTING.md), clang and about 25 GB of free disk space, and also:
+
+- **Swift 6.4 or newer** for your distribution, from [swift.org](https://www.swift.org/install/linux/). With its installer Swiftly
+  the command is `swiftly install --use 6.4`. It takes about 4 GB. `swift` must be on your `PATH` for `build.sh`.
+  After an unpacked download run `export PATH="$PATH:<Swift folder>/usr/bin"`, then check with `swift --version`.
+- **xtool 2.0**, a beta, tried with [2.0.0-beta.6](https://github.com/xtool-org/xtool/releases). xtool 1.x builds no Xcode project. Put
+  the 2.0 AppImage in the place of the 1.x one, under the same name `xtool`. It also signs and installs.
+
+Then get Xcode:
+
+1. Read the [Xcode licence](https://www.apple.com/legal/sla/). It covers use on Apple computers, so decide for yourself if you may
+   use Xcode here.
+2. Download the Xcode `.xip` from [Apple](https://developer.apple.com/download/all/?q=Xcode) with your own account. Tried with 27.3,
+   a download of 2.1 GB. Never commit or share it or a file from it.
+3. Give it to xtool. It first unpacks everything, about 11 GB, and then keeps only the parts it uses, about 2 GB. You can delete the
+   `.xip` after that.
+
+   ```sh
+   xtool xcode install --slim <path to the .xip>
+   ```
+
+Then build, and install with your own account as [above](#install-on-your-iphone-from-linux):
+
+```sh
+tools/ios-linux/build.sh            # the Kotlin framework and the app
+tools/ios-linux/build.sh --swift    # the app only, after a change in ios/App
+xtool install ios/xtool/OpenSensor.ipa
+```
+
+"Unsigned" means without a certificate here. The app of this script has an ad hoc signature, which names nobody. xtool replaces it at the
+install.
+
+The script checks its needs first and changes nothing when one is missing. After that it removes the old app, and a full run also the
+old framework, so a run that fails leaves no old build that looks new.
+
+The framework link needs about 14 GB of free memory and took 27 minutes on a busy 12 core computer. With less free the script stops,
+because the system may stop the link. `--any-memory` goes on anyway.
+The app after it takes 2 to 3 minutes. `WORKERS` sets the Gradle workers, 3 if unset. The Kotlin files stay in
+`~/.cache/opensensor-ios-linux`, about 1.4 GB. The script checks the SHA-256 of the macOS distribution it downloads. The Kotlin compiler
+itself fetches LLVM and libffi from `download.jetbrains.com` over HTTPS, and the script does not check those two.
 
 A simulator cannot exercise Bluetooth, Local Network prompts, background time or real transfer
 reliability. Record iPhone results with dates in [status.md](status.md).
