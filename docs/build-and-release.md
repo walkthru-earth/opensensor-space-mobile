@@ -209,7 +209,7 @@ Bump `libs.versions.toml` only to versions you have verified build.
   the HTTP range server that `FetchRangeEngineTest` runs against. It also serves the Compose resources of a UI module,
   whose strings, fonts and pictures a browser loads after the first frame.
   Its `opensensor.js` lets a page stay busy for 2 minutes, since Karma otherwise drops one that does not answer a ping within 5 s. A
-  frozen Chrome fails the task in under 3 minutes and a crashed one in under 6.
+  frozen Chrome fails the task in under 3 minutes and a crashed one in under 7.
 - `-Xwasm-enable-array-range-checks` makes a bad array index throw, as on the phones. Without it the index
   is a WebAssembly trap that no `catch` sees. The compiler applies it where the final `.wasm` is linked, so
   `opensensor.web-app` sets it as well.

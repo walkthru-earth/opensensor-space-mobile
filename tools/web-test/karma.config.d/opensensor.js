@@ -1,11 +1,12 @@
 // Read by every module's `wasmJsBrowserTest` (build-logic WebConventions.kt).
 
-// One test may take longer than the 2 s Mocha allows. `runTest` has its own time limit.
+// One test may take longer than the 2 s Mocha allows. `runTest` has its own time limit, 1 minute or up to 5 where a test asks
+// for it, and it has to end first. A test that Mocha gives up runs on.
 config.client = config.client || {};
-config.client.mocha = Object.assign({}, config.client.mocha, { timeout: 120000 });
-config.browserNoActivityTimeout = 300000;
+config.client.mocha = Object.assign({}, config.client.mocha, { timeout: 330000 });
+config.browserNoActivityTimeout = 360000;
 // Karma pings the page every 25 s and drops it when no answer comes for 5 s, so a page that computes on a busy runner was
-// a failure. It may now be busy for as long as one test may take. A frozen browser ends the task in under 3 minutes, a
+// a failure. It may now be busy for 2 minutes at a time. A frozen browser ends the task in under 3 minutes, a
 // crashed one after browserNoActivityTimeout at most. browserDisconnectTimeout stays at 2 s. It only starts once the
 // connection is lost, and more time would only let the Chrome that Karma starts after a crash take the place of the lost one.
 config.pingTimeout = 120000;

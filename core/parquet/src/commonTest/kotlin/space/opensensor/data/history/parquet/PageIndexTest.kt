@@ -10,7 +10,7 @@ import kotlin.test.assertFailsWith
  * `tools/discover-fixture/make_hourly_fixture.py` with PyArrow 25.0.1: one row group of 190 rows sorted
  * by `h3_index`, SNAPPY, PLAIN, data page V1, `write_batch_size=16` (pages of 16 rows) and
  * `write_page_index=True`. The per-page h3 bounds and null counts below come from PyArrow
- * (`uv run --with pyarrow==25.0.1`) over the same rows split in sixteens; PyArrow has no offset index API,
+ * (`uv run --with pyarrow==27.0.0`) over the same rows split in sixteens; PyArrow has no offset index API,
  * so the page boundaries come from the writer config and are checked against the decoded values.
  */
 class PageIndexTest {
