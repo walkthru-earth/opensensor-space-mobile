@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["h3==4.5.0", "pyarrow==25.0.1"]
+# dependencies = ["h3==4.5.1", "pyarrow==27.0.0"]
 # ///
 """Write the hourly cells fixture of the :core:publicfeed tests. No app ships it.
 

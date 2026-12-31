@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["h3==4.5.0", "pyarrow==25.0.1"]
+# dependencies = ["h3==4.5.1", "pyarrow==27.0.0"]
 # ///
 """Write a tiny OpenAQ aggregates fixture in the live daily layout, for :core:publicfeed tests.
 

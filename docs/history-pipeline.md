@@ -455,7 +455,7 @@ string column** (deviation from the evaluation). It stays flat numeric so our re
 and the thing is in the path. Metadata: the `app_day` key above, `derived_by`
 (`DailyParquetBuilder.BUILDER`), `derived_version` (`DERIVED_VERSION`), `source_count`, `coverage_rows`, `complete`
 (every known file in and the day ended > 30 min ago) and `day`. An old measurement, from before the lean columns, gave 188 B/row vs 512 B/row for device files. Validated by
-PyArrow 25 + DuckDB 1.5.5 (`TIMESTAMPTZ`, range pruning, `time_bucket`).
+PyArrow 27 + DuckDB 2.0.1 (`TIMESTAMPTZ`, range pruning, `time_bucket`).
 
 Both phones commit through the shared `DailyDerivedBuilder` in `:core:history`, over the platform
 `AtomicFiles` and `DerivedFileSystem`. The writer provides row and column metadata directly. Temporary output is flushed,
