@@ -69,7 +69,6 @@ import space.opensensor.device.resources.trips_needs_update
 import space.opensensor.device.resources.trips_no_answer
 import space.opensensor.device.resources.trips_not_for_this
 import space.opensensor.device.resources.trips_not_here
-import space.opensensor.device.resources.trips_not_now
 import space.opensensor.device.resources.trips_offer
 import space.opensensor.device.resources.trips_on
 import space.opensensor.device.resources.trips_other_phone
@@ -78,6 +77,7 @@ import space.opensensor.device.resources.trips_refused
 import space.opensensor.device.resources.trips_setting
 import space.opensensor.device.resources.trips_stays
 import space.opensensor.device.resources.upload_store_new_id
+import space.opensensor.strings.resources.action_not_now
 import space.opensensor.strings.resources.action_try_again
 import space.opensensor.strings.resources.Res as SharedRes
 
@@ -116,7 +116,7 @@ internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.NEEDS_UPDATE, PlaceStep.OTHER_PHONE, PlaceStep.CLOCK_WRONG, PlaceStep.TRIPS_AGREED, PlaceStep.TRIPS_SETTING, PlaceStep.TRIPS_ON, PlaceStep.TRIPS_FIXED, PlaceStep.TRIPS_ENDED, PlaceStep.TRIPS_HELD, PlaceStep.TRIPS_NOT_HERE -> tripsWords(step)
 }
 
-private val NOT_NOW = PlaceTap.LEAVE to Res.string.trips_not_now
+private val NOT_NOW = PlaceTap.LEAVE to SharedRes.string.action_not_now
 
 /** The same for the way to public trips ([TripsController]). The times are the second and third value of a sentence. */
 internal fun tripsWords(step: PlaceStep): PlaceWords = when (step) {

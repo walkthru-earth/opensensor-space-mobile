@@ -487,7 +487,6 @@
     <string name="trips_block_title">Public trips</string>
     <string name="trips_offer">This sensor can publish its trips at the store for tests. They become public for everyone, and everyone who carries it has to agree. A page opens in your browser. Read it there, say yes if you want that, and come back to the app.</string>
     <string name="trips_stays">This sensor has a public place already. Its files there stay public, and the trips get the same ID. They can start and end at that place, which may be your home. Only a factory reset gives a new ID.</string>
-    <string name="trips_not_now">Not now</string>
     <string name="trips_asking">Asking from when trips count. Stay on this screen and near the sensor.</string>
     <string name="trips_no_answer">No answer. Check the internet on this phone, then try again.</string>
     <string name="trips_refused">There is no yes for the trips of this sensor. Open the page again and say yes there, that is safe. Use the phone that set up its place. Questions go to %1$s.</string>
