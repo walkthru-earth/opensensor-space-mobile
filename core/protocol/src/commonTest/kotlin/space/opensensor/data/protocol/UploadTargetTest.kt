@@ -232,4 +232,17 @@ class UploadTargetTest {
         assertEquals(0L, UploadStatus.parse("""{"up":{"refused":0}}""").refused)
         for (none in listOf("""{"up":{"state":"idle","taken":3}}""", """{"up":{"refused":null}}""", """{"up":{"refused":-1}}""", """{"up":{"refused":"2"}}""")) assertNull(UploadStatus.parse(none).refused, none)
     }
+
+    /** Firmware up to v0.2.0 never sends `wait_until`, and a problem always goes first. */
+    @Test
+    fun `wait until is the time that files wait for and never stands beside a problem`() {
+        fun until(state: String, err: String, wait: String) = UploadStatus.parse("""{"up":{"state":"$state","err":$err,"http":429,"queued":4,"wait_until":$wait,"done":40}}""").waitUntil
+        for (state in listOf("idle", "uploading")) {
+            assertEquals(1793232000L, until(state, "null", "1793232000"), state)
+            for (err in listOf("\"throttled\"", "\"cosmic\"")) assertNull(until(state, err, "1793232000"), "$state $err")
+            for (bad in listOf("null", "0", "-1", "4294967296", "\"1793232000\"", "true", "1.5")) assertNull(until(state, "null", bad), "$state $bad")
+        }
+        for (state in listOf("off", "backoff", "stopped", "wait_network", "sleeping")) assertNull(until(state, "null", "1793232000"), state)
+        assertNull(UploadStatus.parse("""{"up":{"state":"idle","err":null,"queued":4}}""").waitUntil)
+    }
 }

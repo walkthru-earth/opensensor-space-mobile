@@ -426,13 +426,15 @@ data class DeviceUploadState(
     /**
      * Whether page 11 changes with no act of the owner, so an open card has to read it again. The state decides and not
      * `queued`, which can be 0 while the board still works. Page 11 follows `up.on` and `up.retry` only once the board
-     * took them up, so upload that is on and reads `off`, and a stop right after a retry, count too.
+     * took them up, so upload that is on and reads `off`, and a stop right after a retry, count too. A board at rest goes on
+     * by itself when files wait for a time.
      */
     val moves: Boolean get() = supported == true && !working && !testing && when (status?.state) {
         UploadState.UPLOADING, UploadState.BACKOFF, UploadState.WAIT_NETWORK, UploadState.WAIT_CLOCK, UploadState.WAIT_STORAGE -> true
         UploadState.OFF -> stored?.on == true
         UploadState.STOPPED -> result == DeviceUploadResult.RETRYING
-        UploadState.IDLE, UploadState.NO_TARGET, null -> false
+        UploadState.IDLE -> status.waitUntil != null
+        UploadState.NO_TARGET, null -> false
     }
 
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */

@@ -147,7 +147,7 @@ internal class DeviceUploadController(
     /**
      * Reads page 11 again while the uploader moves on by itself ([DeviceUploadState.moves]), as the board pushes none
      * of it. The pauses grow from [FOLLOW_FIRST_MS] to [FOLLOW_MAX_MS], and reach to the next try of a board that backs
-     * off. A read waits until nothing else uses the link. One that a tap, a new link or another read overtook is
+     * off, or to the time that files at rest wait for. A read waits until nothing else uses the link. One that a tap, a new link or another read overtook is
      * dropped, and a failed one changes nothing. A start that page 11 does not show yet ends after [START_READS] answers
      * that still say so, or after [START_TRIES] tries on a board that gives none.
      */
@@ -172,6 +172,9 @@ internal class DeviceUploadController(
             pause = (pause * 2).coerceAtMost(FOLLOW_MAX_MS)
             // An old wait is over by now, so only a status from this round makes the next one.
             if (now?.state == UploadState.BACKOFF && (fresh != null || now !== before)) pause = maxOf(pause, ((now.retrySeconds ?: 0) + 1) * 1_000L)
+            // This can take days, so a read of something else that brings another status ends it.
+            val rest = now?.waitUntil?.takeIf { now.state == UploadState.IDLE }?.let { it - nowEpochS() } ?: 0
+            if (rest > 0) withTimeoutOrNull(rest * 1_000) { _state.first { it.status !== now } }
         }
     }
 
@@ -213,15 +216,15 @@ internal class DeviceUploadController(
     }
 
     /**
-     * Writes [change] to the state only while [gen] is the current link. The counts of taken and refused files belong to
-     * the target they were read with, so a change that brings another one starts without them, and only a new read sets them.
+     * Writes [change] to the state only while [gen] is the current link. The counts of taken and refused files and the time
+     * that files wait for belong to the target they were read with, so a change that brings another one starts without them, and only a new read sets them.
      */
     private fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
         if (gen != generation) return
         val before = _state.value
         val after = change(before)
         val sameTarget = after.stored?.gen == before.stored?.gen
-        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null)))).keepingSourceAsked()
+        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null, waitUntil = null)))).keepingSourceAsked()
     }
 
     /**

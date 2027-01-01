@@ -329,7 +329,9 @@ data class UploadTest(
  * offers its whole card again, and each file the store has counts here. They stay on the card and never count in
  * [done]. Null means the board has not counted yet. [refused] is the number of files the store never accepts for their
  * content (firmware issue 340). The board steps over them and keeps them. Null also on firmware without that count,
- * which stops at such a file instead.
+ * which stops at such a file instead. [waitUntil] is the time in Unix seconds when the board goes on with files that the store
+ * takes only later ("Files that come too early" in the firmware contract). Nothing is wrong then. Null when no file waits for
+ * a time, and on firmware up to v0.2.0, which never sends it.
  */
 data class UploadStatus(
     val state: UploadState? = null,
@@ -346,6 +348,7 @@ data class UploadStatus(
     val test: UploadTest? = null,
     val taken: Long? = null,
     val refused: Long? = null,
+    val waitUntil: Long? = null,
 ) {
     companion object {
         /** The longest `retry_s` the contract allows. */
@@ -360,8 +363,11 @@ data class UploadStatus(
         fun parse(page11: String): UploadStatus {
             val up = upOf(page11)
             val test = up["test"] as? JsonObject
+            val state = UploadState.of(up.text("state"))
+            // Only where the contract has it, so it never stands in front of a problem.
+            val mayWait = (state == UploadState.IDLE || state == UploadState.UPLOADING) && up.text("err") == null
             return UploadStatus(
-                state = UploadState.of(up.text("state")),
+                state = state,
                 collection = CollectionState.of(up.text("collection")),
                 err = UploadError.of(up.text("err")),
                 code = up.code(),
@@ -374,6 +380,7 @@ data class UploadStatus(
                 lastErr = up.unsigned("last_err", Long.MAX_VALUE),
                 taken = up.unsigned("taken", U32),
                 refused = up.unsigned("refused", U32),
+                waitUntil = up.unsigned("wait_until", U32)?.takeIf { it > 0 && mayWait },
                 test = test?.let {
                     UploadTest(
                         state = UploadTestState.of(it.text("state")),

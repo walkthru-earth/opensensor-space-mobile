@@ -673,7 +673,7 @@ recorded or mirrored. iOS cannot block a still screenshot, so one hides a reveal
 
 ### Cloud upload card
 
-- **Status.** Page 11 in words, with the state, files waiting, last upload, last problem, next try, a neutral note when the store already has files with these names, which may be the same files, and a warning with the number of files the store does not accept (page 11 `refused`, absent on firmware v0.1.0), which *Got it* turns into a note until the number grows, with *Offer them once more*. While the card is on the screen it
+- **Status.** Page 11 in words, with the state, until when files wait for a day that the store named (`wait_until`, in place of *Up to date* and never a warning), files waiting, last upload, last problem, next try, a neutral note when the store already has files with these names, which may be the same files, and a warning with the number of files the store does not accept (page 11 `refused`, absent on firmware v0.1.0), which *Got it* turns into a note until the number grows, with *Offer them once more*. While the card is on the screen it
   follows page 11 until the uploader rests ([devices-and-discovery.md](devices-and-discovery.md)). A SAS warns 14 days before its end. The count of
   uploaded files is from Detailed, and the error code and HTTP status at Developer.
 - **Upload files.** Turning it on reads the target and page 11 again. A target it cannot read turns nothing on. When `collection` is not `ok` it asks **Upload without a

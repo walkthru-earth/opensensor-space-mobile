@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -245,6 +246,7 @@ import space.opensensor.device.resources.upload_test_ok
 import space.opensensor.device.resources.upload_test_running
 import space.opensensor.device.resources.upload_turn_off
 import space.opensensor.device.resources.upload_untested
+import space.opensensor.device.resources.upload_waits_until
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
@@ -343,6 +345,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         StoredAtOtherStoreNote(state)
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
+            // At rest the line at the top says it.
+            st.waitUntil?.takeIf { st.state == UploadState.UPLOADING }?.let { InfoNote(waitsUntilText(it)) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
@@ -450,6 +454,7 @@ private const val AGE_TICK_MS = 30_000L
 @Composable
 private fun UploadStatusLine(upload: DeviceUploadState) {
     val st = upload.status?.state
+    val waits = upload.status?.waitUntil?.takeIf { st == UploadState.IDLE }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusDot(
             when (st) {
@@ -460,7 +465,7 @@ private fun UploadStatusLine(upload: DeviceUploadState) {
             },
         )
         Text(
-            stringResource(
+            waits?.let { waitsUntilText(it) } ?: stringResource(
                 when (st) {
                     UploadState.OFF -> Res.string.upload_state_off
                     UploadState.NO_TARGET -> Res.string.upload_state_no_target
@@ -479,6 +484,11 @@ private fun UploadStatusLine(upload: DeviceUploadState) {
         )
     }
 }
+
+/** Files that the store takes only later, with the time on the clock of this phone. Nothing is wrong, so this is never a warning. */
+@Composable
+private fun waitsUntilText(atEpochS: Long): String =
+    stringResource(Res.string.upload_waits_until, formatEpoch(atEpochS, TimeZone.currentSystemDefault(), "EEE d MMM HH:mm"))
 
 /** The bucket, container or product the files go to, as the sensor reports it. */
 private fun uploadPlace(upload: DeviceUploadState): String? {
