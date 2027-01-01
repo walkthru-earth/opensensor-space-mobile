@@ -33,7 +33,7 @@
     <string name="settings_language_system">يفتح تطبيق الإعدادات. يُعاد تشغيل هذا التطبيق لتطبيق اللغة.</string>
 
     <string name="settings_public_sensors">عرض المستشعرات العامة</string>
-    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة، ولا يمكن للتطبيق الحصول على مكان لمستشعر.</string>
+    <string name="settings_public_sensors_body">عند الإيقاف، لا تستخدم الخريطة الإنترنت ولا تعرض مستشعرات عامة، ولا يطلب التطبيق مكانًا لمستشعر.</string>
 
     <string name="settings_storage">التخزين</string>
     <string name="storage_sensor_files">ملفات المستشعر</string>

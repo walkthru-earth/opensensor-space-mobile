@@ -42,6 +42,9 @@ or later. A board describes itself, so a new board or sensor needs no app change
 - **The app's own downloads are anonymous and read only.** They are the public readings, the basemap, and
   a board template when a file names one the phone lacks. The one switch *Show public sensors* in Settings
   turns these downloads off.
+- **For a sensor with no storage, the app can ask a service of ours for a place.** It asks whether the service is open
+  when you open Cloud upload. When you tap the button and come back from our page, it sends the ID of the sensor and a
+  random number, also without a yes. The same switch turns both requests off.
 - **The Android sticker scanner is Google's and is not anonymous.** Its library sends Google usage and
   diagnostic data with a device identifier, and *Show public sensors* does not control it. You can type
   the sticker code instead. See [store compliance](docs/store-compliance.md#google-code-scanner).

@@ -48,7 +48,7 @@ name. Start here, then open only the concern you are changing. `docs/README.md` 
   resolves it (`TemplateHrefs`, accepted only when its SHA-256 is the footer desc). One Settings switch
   turns all of them off (`docs/devices-and-discovery.md`). No analytics or accounts.
   The same switch turns off the two requests to the desk of Walkthru.Earth, which gives a Fixed sensor its place. The first asks
-  only whether it is open. The second goes after a tap and holds the Thing UUID and the receipt. `OFFERS_HOSTED_PLACE` takes both
+  only whether it is open. The second goes when the person comes back from its page, also without a yes, and holds the Thing UUID and the receipt. `OFFERS_HOSTED_PLACE` takes both
   out of the app, and `PolicyHostsTest` ties it to the privacy policy.
 - The phone uploads nothing itself. The board uploads (firmware pages 8 to 12), to the owner's own object
   storage or to a place that Walkthru.Earth runs at source.coop, which hosts the files, for an owner who has none. What is there is

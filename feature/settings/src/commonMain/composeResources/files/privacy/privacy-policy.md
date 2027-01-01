@@ -88,7 +88,7 @@ then also sees your IP address and which map pieces were asked for.
 
 The app also asks a service of ours, place.opensensor.space, which runs at Cloudflare. It does so only for a sensor that is
 set to Fixed, has a location and has no storage yet. It asks when you open the Cloud upload card of that sensor, and when you
-get a place for it there. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
+come back to the app from our page for a place. We and Cloudflare then see your IP address. The section Uploads from your sensor says what the app
 sends.
 
 Turn off Show public sensors and the app makes none of these
@@ -162,13 +162,14 @@ What is different.
 - **Getting a place in the app.** For a sensor set to Fixed you can get a place without the form. When you open the Cloud
   upload card, the app asks our service at place.opensensor.space whether new sensors can come in, and sends nothing about
   you or the sensor. When you tap the button, a page of ours opens in your browser. Its address holds the last four
-  characters of the Thing ID and a check value made from it and a random number. After you say yes there, the app sends the
-  Thing ID and the random number, gets the key of the place and turns the upload on. It holds the key in memory and sends it
-  to your sensor over paired Bluetooth. It keeps the random number encrypted on the phone until the first file went up or you
+  characters of the Thing ID and a check value made from it and a random number. When you come back to the app, it sends the
+  Thing ID and the random number to our service, also when you did not say yes, as the app cannot know that. Only after a
+  yes does it get the key of the place and turn the upload on. It holds the key in memory and sends it to your sensor over
+  paired Bluetooth. It keeps the random number encrypted on the phone until the first file went up or you
   remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it starts for the
   first time after you install it again.
-- **What our service keeps of that.** One line for the sensor, with the Thing ID, the version of its key, a check value of
-  your yes, the time, and the number of the notice that was on the page. No name and no network address. The line can stay after we took the files
+- **What our service keeps of that.** Without a yes, nothing. After a yes and its key, one line for the sensor, with the Thing ID, the
+  version of its key, a check value of your yes, the time, and the number of the notice that was on the page. No name and no network address. The line can stay after we took the files
   down, so that the place stays ended. When you say yes and no key follows, the service keeps only a check value of that yes, the
   number of the notice and the time, with no ID. It deletes them with the next yes of anybody, once an hour has passed. The service runs at Cloudflare, and both see your IP address. On the page Cloudflare also
   checks that a person says yes and not a program.

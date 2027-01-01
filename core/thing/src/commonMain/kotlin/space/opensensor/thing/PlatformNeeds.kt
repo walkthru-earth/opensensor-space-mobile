@@ -136,7 +136,7 @@ object PlatformNeedsTable {
                 // The Auto-sync switches, their last run times and the bonded sensor ids.
                 USER_DEFAULTS to setOf("CA92.1"),
             ),
-            // The Thing UUID goes to the desk of Walkthru.Earth when a person gets a place for a sensor.
+            // The Thing UUID goes to the desk of Walkthru.Earth when a person comes back from its page, also without a yes.
             collectedDataTypes = setOf("NSPrivacyCollectedDataTypeDeviceID"),
         ),
     )

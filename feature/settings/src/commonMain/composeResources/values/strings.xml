@@ -33,7 +33,7 @@
     <string name="settings_language_system">Opens the Settings app. This app restarts to apply it.</string>
 
     <string name="settings_public_sensors">Show public sensors</string>
-    <string name="settings_public_sensors_body">When off, the map uses no internet and shows no public sensors, and the app cannot get a place for a sensor.</string>
+    <string name="settings_public_sensors_body">When off, the map uses no internet and shows no public sensors, and the app does not ask for a place for a sensor.</string>
 
     <string name="settings_storage">Storage</string>
     <string name="storage_sensor_files">Sensor files</string>

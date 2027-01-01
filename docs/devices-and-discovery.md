@@ -551,7 +551,7 @@ misleading. Revisit if public values ever become finer than hourly.
 ### Network boundary
 
 Beyond BLE and LAN the app makes only anonymous, read-only GET requests, to the public feed
-and the basemap. The one exception is [a place with nothing typed](#a-place-with-nothing-typed), whose two requests go to the desk of Walkthru.Earth, the second with the Thing UUID after a tap. Under the same switch it may also GET a
+and the basemap. The one exception is [a place with nothing typed](#a-place-with-nothing-typed), whose two requests go to the desk of Walkthru.Earth, the second with the Thing UUID when the person comes back from the page of the desk. Under the same switch it may also GET a
 synced file's board template from its footer `template.href`, only an https link on the firmware
 template host with no redirect, and only when nothing on the phone resolves that template. The
 bytes are kept only when their SHA-256 is the footer desc (`TemplateHrefs`, see
@@ -776,7 +776,7 @@ The server side is the desk of walkthru-earth/opensensor-registry, and the part 
 | --- | --- | --- |
 | 1 | It makes a receipt, 32 secure random bytes, and keeps it in the encrypted store of the phone before anything else | `PlaceReceipts`, `PlaceVault` |
 | 2 | It opens the page of the desk in the browser. The link has a SHA-256 over the UUID and the receipt, and the last four characters of the UUID, which the app shows too | `HostedPlace.page` |
-| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt | `PlaceDesk.key` |
+| 3 | When the person comes back, or by a tap, it asks the desk for the key with the UUID and the receipt. It cannot know whether there was a yes, so it asks without one too | `PlaceDesk.key` |
 | 4 | It turns upload off, sends the place with the key over paired Bluetooth, reads it back and turns upload on | `DeviceUploadController.givePlace` |
 | 5 | It deletes the receipt when page 11 shows the first file after step 4, or when the person removes the sensor from the app | `HostedPlaceController` |
 
