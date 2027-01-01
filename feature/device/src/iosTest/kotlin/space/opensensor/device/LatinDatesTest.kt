@@ -25,6 +25,7 @@ class LatinDatesTest {
     fun datesAndTimesAreLatinInEgypt() {
         assertTrue(raw().localDigits(), raw())
         val shown = formatEpoch(1_798_102_800L, TimeZone.UTC, "EEE d MMM HH:mm", egypt)
-        assertEquals("الخميس 24 ديسمبر 09:00", shown)
+        // iOS writes the short day without the article, Android with it.
+        assertEquals("خميس 24 ديسمبر 09:00", shown)
     }
 }
