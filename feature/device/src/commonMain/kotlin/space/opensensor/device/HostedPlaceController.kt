@@ -202,8 +202,8 @@ internal class HostedPlaceController(
         return s.snapshot.info?.thing?.takeIf { free && UUID.matches(it) }
     }
 
-    /** The board was read in full and is no [candidate]. */
-    private fun given(s: DeviceConfigUiState): Boolean = s.upload.stored != null && !s.upload.working && s.location.page != null && candidate(s) == null
+    /** The board was read in full and is no [candidate]. A link that is gone says nothing about it. */
+    private fun given(s: DeviceConfigUiState): Boolean = s.ready && s.snapshot.info?.thing != null && s.upload.stored != null && !s.upload.working && s.location.page != null && candidate(s) == null
 
     /** The board holds the settings of this place. */
     private fun ours(s: DeviceConfigUiState): Boolean {

@@ -438,6 +438,85 @@ class HostedPlaceControllerTest {
         assertEquals(1, desk.keyRequests)
     }
 
+    /** An iPhone has no ID of the sensor from the moment its link is gone. */
+    private fun UploadSource.loseLink() {
+        snapshot.value = snapshot.value.copy(connection = ConnectionState.Disconnected, info = null)
+    }
+
+    @Test
+    fun aLinkLostWhileTheBrowserIsOpenKeepsTheWayOpen() = runTest {
+        val source = source()
+        val ready = source.snapshot.value
+        val c = opened(source)
+        c.page()
+        source.loseLink()
+        advanceTimeBy(60_000)
+        assertEquals(HostedPlaceState(PlaceStep.PAGE, "0c13"), c.state.value.place)
+        c.placeInFront(true)
+        advanceTimeBy(5_000)
+        source.snapshot.value = ready
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step, "it goes on with no tap")
+    }
+
+    @Test
+    fun aKeyThatWaitsForBluetoothOutlivesEachLostLink() = runTest {
+        val source = source()
+        val ready = source.snapshot.value
+        val c = opened(source)
+        c.page()
+        source.gate = CompletableDeferred()
+        c.placeInFront(true)
+        repeat(3) {
+            source.loseLink()
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step)
+            source.gate = null
+            source.snapshot.value = ready
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step)
+        }
+        c.goOnWithPlace()
+        advanceTimeBy(1_000)
+        assertEquals(PlaceStep.ON, c.step)
+        assertEquals(listOf(desk.key(1)), source.secrets(), "the person said yes once")
+    }
+
+    /** The ID can go before the rest of the app hears that the link is gone. */
+    @Test
+    fun anIdThatIsGoneIsALostLinkAndNotAnotherSensor() = runTest {
+        val moments = mapOf<String, (UploadSource, () -> Unit) -> Unit>(
+            "before the first request" to { s, lose -> s.beforeTargetRead = { if (desk.keys > 0) lose() } },
+            "after the first request" to { s, lose -> s.afterWrite = { lose() } },
+        )
+        for ((name, at) in moments) {
+            val source = source()
+            val ready = source.snapshot.value
+            val c = opened(source)
+            c.page()
+            var lost = false
+            at(source) {
+                if (!lost) source.snapshot.value = ready.copy(info = null)
+                lost = true
+            }
+            c.placeInFront(true)
+            advanceTimeBy(60_000)
+            assertEquals(PlaceStep.NEEDS_BLUETOOTH, c.step, name)
+            assertEquals(emptyList(), source.secrets(), name)
+            source.snapshot.value = ready
+            advanceTimeBy(1_000)
+            c.goOnWithPlace()
+            advanceTimeBy(1_000)
+            assertEquals(PlaceStep.ON, c.step, name)
+            assertEquals(listOf(desk.key(desk.keys)), source.secrets(), name)
+            assertEquals(1, desk.keyRequests, name)
+            desk.aDayLater()
+            desk.keys = 0
+            desk.asked.clear()
+            vault.texts.clear()
+        }
+    }
+
     @Test
     fun aKeyNeverGoesToAnotherSensor() = runTest {
         val source = source()
