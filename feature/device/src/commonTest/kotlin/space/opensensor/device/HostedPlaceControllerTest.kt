@@ -907,6 +907,43 @@ class HostedPlaceControllerTest {
         assertEquals(PlaceStep.OFFER, c.step)
     }
 
+    /** As on a tablet with the browser beside the app, where the card never leaves the screen. */
+    @Test
+    fun aVisitThatBeganWithTheCardOpenIsDueThereADayLater() = runTest {
+        val c = opened(source())
+        advanceTimeBy(7_200_000)
+        c.page(yes = false)
+        c.placeInFront(true)
+        assertEquals(PlaceStep.REFUSED, c.step)
+        desk.asked.clear()
+        now = NOW_S + 86_399
+        advanceTimeBy(120_000)
+        assertEquals(PlaceStep.LATER, c.step)
+        assertEquals(emptyList(), desk.asked)
+        now = NOW_S + 86_400
+        advanceTimeBy(61_000)
+        assertEquals(PlaceStep.OFFER, c.step)
+        advanceTimeBy(600_000_000)
+        assertEquals(listOf("/v1/state"), desk.asked, "it asks once")
+        c.page()
+        assertEquals(now, c.place.visitAt)
+        now += 86_400
+        advanceTimeBy(61_000)
+        assertEquals(PlaceStep.OFFER, c.step, "and for the next visit too")
+    }
+
+    /** With no card on the screen nobody waits for the page, and the desk is not asked. */
+    @Test
+    fun aVisitThatIsDueWithTheCardClosedAsksNothing() = runTest {
+        val c = opened(source())
+        c.page(yes = false)
+        c.showUpload(false)
+        desk.asked.clear()
+        now = NOW_S + 86_400
+        advanceTimeBy(600_000)
+        assertEquals(emptyList(), desk.asked)
+    }
+
     @Test
     fun aPageThatCouldNotOpenIsNoVisit() = runTest {
         val source = source()

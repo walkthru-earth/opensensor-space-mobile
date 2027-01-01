@@ -200,11 +200,12 @@ internal class HostedPlaceController(
             combine(shown, drawn.map(::candidate).distinctUntilChanged(), ports.allowed) { shown, want, allowed -> want.takeIf { shown && allowed } }
                 .distinctUntilChanged().collectLatest { want ->
                     state.value = state.value.copy(open = want != null)
-                    while (want != null) {
+                    if (want == null) return@collectLatest
+                    look(want)
+                    // While the card stays open the page comes back by itself when it is due, also for a visit that began since.
+                    state.map { it.visitAt }.atEachTurn(nowEpochS) {
+                        job?.join()
                         look(want)
-                        // While the card stays open the page comes back by itself when it is due.
-                        val later = state.value.laterAt?.minus(nowEpochS())?.takeIf { it > 0 } ?: break
-                        delay(later * 1_000)
                     }
                 }
         }
@@ -329,9 +330,9 @@ internal class HostedPlaceController(
             if (found.kept?.done == true) return@launch step(if (ended()) PlaceStep.ENDED else PlaceStep.NEEDS_NEW_KEY)
             val kept = found.kept ?: ports.receipts.findOrMake(thing, place) ?: return@launch step(PlaceStep.NO_STORE)
             if (kept.visits.now(nowEpochS(), ended()) == PageTime.WAITS) return@launch step(PlaceStep.LATER, kept.visits)
-            val visits = kept.visits.opened(nowEpochS())
-            if (visits != kept.visits && !ports.receipts.keep(thing, place, kept.copy(visits = visits))) return@launch step(PlaceStep.NO_STORE)
-            step(PlaceStep.PAGE, visits)
+            val next = ports.receipts.change(thing, place) { if (it.done) it else it.copy(visits = it.visits.opened(nowEpochS())) } ?: return@launch step(PlaceStep.NO_STORE)
+            if (next.done) return@launch step(if (ended()) PlaceStep.ENDED else PlaceStep.NEEDS_NEW_KEY)
+            step(PlaceStep.PAGE, next.visits)
             val opened = try {
                 open(place.page(thing, kept.receipt, language))
             } catch (_: Exception) {
@@ -340,7 +341,7 @@ internal class HostedPlaceController(
             }
             if (opened) return@launch
             // Nobody saw the page, so this was no visit.
-            ports.receipts.keep(thing, place, kept)
+            ports.receipts.noVisit(thing, place, kept)
             step(PlaceStep.NO_BROWSER, kept.visits)
         }
     }
@@ -415,7 +416,7 @@ internal class HostedPlaceController(
         // The key is a part of the draft for this call only.
         val draft = place.draft(key.thing).copy(keyId = key.thing, secret = key.key.text)
         val given = upload.givePlace(draft, before = { status -> keepSent(key.thing, place, status) }, took = { held = null }, ask = ask)
-        if (held == null) ports.receipts.find(key.thing, place)?.kept?.let { ports.receipts.keep(key.thing, place, it.copy(visits = it.visits.copy(got = true))) }
+        if (held == null) ports.receipts.change(key.thing, place) { it.copy(visits = it.visits.copy(got = true)) }
         step(
             when (given) {
                 PlaceGiven.NOT_NOW -> PlaceStep.SENSOR_BUSY
@@ -434,9 +435,8 @@ internal class HostedPlaceController(
     }
 
     private suspend fun keepSent(thing: String, place: HostedPlace, status: UploadStatus): Boolean {
-        val kept = ports.receipts.find(thing, place)?.kept ?: return false
         unwatched = null
-        return ports.receipts.keep(thing, place, kept.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)))
+        return ports.receipts.change(thing, place) { it.copy(sent = PlaceTry.Sent(status.lastOk, status.test?.at)) } != null
     }
 
     /** The try is done once page 11 shows the first file at this place after the key went there. Its receipt stays. */
@@ -453,7 +453,7 @@ internal class HostedPlaceController(
             return
         }
         val now = PlaceTry.Sent(status.lastOk, status.test?.takeIf { it.result == UploadTestResult.OK }?.at)
-        if (now.isAfter(sent)) ports.receipts.keep(thing, place, kept.copy(done = true, visits = kept.visits.copy(count = 0)))
+        if (now.isAfter(sent)) ports.receipts.sentFile(thing, place)
     }
 
     companion object {
