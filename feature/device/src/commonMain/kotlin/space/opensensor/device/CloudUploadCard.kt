@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -55,6 +56,7 @@ import space.opensensor.data.protocol.UploadError
 import space.opensensor.data.protocol.UploadField
 import space.opensensor.data.protocol.UploadProblem
 import space.opensensor.data.protocol.UploadState
+import space.opensensor.data.protocol.UploadStatus
 import space.opensensor.data.protocol.UploadTest
 import space.opensensor.data.protocol.UploadTestResult
 import space.opensensor.data.protocol.UploadTestState
@@ -245,6 +247,7 @@ import space.opensensor.device.resources.upload_test_ok
 import space.opensensor.device.resources.upload_test_running
 import space.opensensor.device.resources.upload_turn_off
 import space.opensensor.device.resources.upload_untested
+import space.opensensor.device.resources.upload_waits_until
 import space.opensensor.strings.rememberAgoFormatter
 import space.opensensor.strings.resources.action_cancel
 import space.opensensor.strings.resources.action_try_again
@@ -343,6 +346,8 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         StoredAtOtherStoreNote(state)
         status?.let { st ->
             st.queued?.let { StatLine(stringResource(Res.string.upload_queued), it.toString()) }
+            // At rest the line at the top says it.
+            if (st.state == UploadState.UPLOADING) waitText(st)?.let { InfoNote(it) }
             if (state.level.detailed) st.done?.let { StatLine(stringResource(Res.string.upload_done), it.toString()) }
             st.lastOk?.let { LastUploadLine(it) }
             st.err?.let { err ->
@@ -450,6 +455,7 @@ private const val AGE_TICK_MS = 30_000L
 @Composable
 private fun UploadStatusLine(upload: DeviceUploadState) {
     val st = upload.status?.state
+    val waits = upload.status?.takeIf { it.state == UploadState.IDLE }?.let { waitText(it) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusDot(
             when (st) {
@@ -460,7 +466,7 @@ private fun UploadStatusLine(upload: DeviceUploadState) {
             },
         )
         Text(
-            stringResource(
+            waits ?: stringResource(
                 when (st) {
                     UploadState.OFF -> Res.string.upload_state_off
                     UploadState.NO_TARGET -> Res.string.upload_state_no_target
@@ -478,6 +484,17 @@ private fun UploadStatusLine(upload: DeviceUploadState) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
+}
+
+/**
+ * Files that the store takes only later, with the time in the zone of this phone. Nothing is wrong, so this is never a warning.
+ * Null when none waits or the time makes no sense, and then the card says what it says without it.
+ */
+@Composable
+private fun waitText(status: UploadStatus): String? {
+    if (status.waitUntil == null) return null
+    val until = status.waitsUntil(rememberNowMillis(periodMs = AGE_TICK_MS) / 1000) ?: return null
+    return stringResource(Res.string.upload_waits_until, formatEpoch(until, TimeZone.currentSystemDefault(), "EEE d MMM HH:mm"))
 }
 
 /** The bucket, container or product the files go to, as the sensor reports it. */

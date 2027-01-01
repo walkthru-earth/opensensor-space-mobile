@@ -426,13 +426,15 @@ data class DeviceUploadState(
     /**
      * Whether page 11 changes with no act of the owner, so an open card has to read it again. The state decides and not
      * `queued`, which can be 0 while the board still works. Page 11 follows `up.on` and `up.retry` only once the board
-     * took them up, so upload that is on and reads `off`, and a stop right after a retry, count too.
+     * took them up, so upload that is on and reads `off`, and a stop right after a retry, count too. A board at rest goes on
+     * by itself when files wait for a time.
      */
     val moves: Boolean get() = supported == true && !working && !testing && when (status?.state) {
         UploadState.UPLOADING, UploadState.BACKOFF, UploadState.WAIT_NETWORK, UploadState.WAIT_CLOCK, UploadState.WAIT_STORAGE -> true
         UploadState.OFF -> stored?.on == true
         UploadState.STOPPED -> result == DeviceUploadResult.RETRYING
-        UploadState.IDLE, UploadState.NO_TARGET, null -> false
+        UploadState.IDLE -> status.waitUntil != null
+        UploadState.NO_TARGET, null -> false
     }
 
     /** The card shows once the board offered upload, or when its first read failed and can be tried again. */
@@ -483,6 +485,15 @@ data class DeviceUploadState(
     /** Seconds from [nowS] until the stored SAS expires, null when the board did not say. Negative once expired. */
     fun sasLeftS(nowS: Long): Long? = stored?.azure?.sasExpiry?.let { it - nowS }
 }
+
+/** A time that files wait for still counts this many seconds after it, as the board needs a moment for its next step. */
+private const val WAIT_OVER_S = 300L
+
+/** The board waits at most 3 days and 30 minutes, so a time later than this makes no sense. */
+private const val WAIT_MAX_S = 4L * 86_400L
+
+/** The time that files wait for, when it makes sense at [nowS] on the clock of this phone. */
+internal fun UploadStatus.waitsUntil(nowS: Long): Long? = waitUntil?.takeIf { it - nowS in -WAIT_OVER_S..WAIT_MAX_S }
 
 /** The SAS expiry warning shows from this many seconds before the end, 14 days. */
 const val SAS_WARN_S = 14L * 86_400L
