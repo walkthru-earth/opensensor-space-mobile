@@ -1911,6 +1911,7 @@ class DeviceFacadeTest {
     @Test
     fun `a page 11 read for an open card takes no command slot and stays quiet while the link is in use`() = harnessTest(chunkDelayMs = 1) { h ->
         assertNull("no link", h.repo.peekUploadStatus())
+        assertNull("no link", h.repo.peekUploadGen())
         h.repo.connect(ADDRESS, "OS-6b40", demo = true)
         h.until { h.repo.plan.value != null && !h.repo.busy.value }
         // The demo board has no page 11, so its refusal shows that a request reached it.
@@ -1926,6 +1927,7 @@ class DeviceFacadeTest {
         h.until { open.isCompleted }
         before = asked()
         assertNull("a sync holds the link", h.repo.peekUploadStatus())
+        assertNull("a sync holds the link", h.repo.peekUploadGen())
         assertEquals(before, asked())
         h.until(120_000) { h.repo.collectionState.value is CollectionState.Done && !h.repo.busy.value }
         assertEquals(emptyList<DeviceEvent>(), h.events.filter { it is DeviceEvent.Error || it == DeviceEvent.Info(DeviceMessage.Busy) })

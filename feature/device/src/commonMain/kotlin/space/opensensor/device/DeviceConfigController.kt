@@ -231,17 +231,25 @@ class DeviceConfigController(
         ownerPage = { site.value.takeIf { it.supported == true && !it.stale }?.stored?.url },
         location = { location.value },
         stores = ::storesNow,
-        watch = { noteStore(it) },
+        watch = { read, commits -> noteStore(read, commits) },
         freshLocation = ::rereadLocation,
         nowEpochS = nowEpochS,
         time = time,
         notify = { _notices.tryEmit(it) },
     )
 
-    private val stores: StoreKeeper = StoreKeeper(scope, receipts, source.snapshot, upload.state)
+    private val stores: StoreKeeper = StoreKeeper(scope, receipts, source.snapshot, upload.state, ::freshGen)
 
-    private suspend fun noteStore(read: DeviceUploadState) {
-        stores.watch(read)
+    private suspend fun noteStore(read: DeviceUploadState, commits: Int) {
+        stores.watch(read, commits)
+    }
+
+    private suspend fun freshGen(thing: String): Long? = try {
+        source.readWhenFree { checkNotNull(source.peekUploadGen()) { "link busy" } }.takeIf { source.snapshot.value.info?.thing == thing }
+    } catch (_: Exception) {
+        // A read that timed out by itself ends here too. Only a cancel of this job goes on.
+        currentCoroutineContext().ensureActive()
+        null
     }
 
     private fun storesNow(): StoreChoice = stores.of(source.snapshot.value.info?.thing)

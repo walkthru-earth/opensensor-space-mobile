@@ -488,6 +488,7 @@ class DeviceFacade internal constructor(
     suspend fun readUploadStatus() = linkOwner.readUploadStatus()
     suspend fun peekUploadStatus() = linkOwner.peekUploadStatus()
     suspend fun setClock() = linkOwner.setClock()
+    suspend fun peekUploadGen() = linkOwner.peekUploadGen()
     suspend fun peekLocation() = linkOwner.peekLocation()
     suspend fun <T> withUploadSession(bluetoothOnly: Boolean, block: suspend (held: DeviceSession, current: () -> DeviceSession?) -> T): T = linkOwner.withUploadSession(bluetoothOnly, block)
     suspend fun writeUploadOn(session: DeviceSession, patch: ConfigPatch) = linkOwner.writeUploadOn(session, patch)

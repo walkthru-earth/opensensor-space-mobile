@@ -264,6 +264,15 @@ internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: 
         return takesClock
     }
 
+    /** Page 8 is read for its `gen` alone, and finds the link in use while [genPeeksRefused]. */
+    var genPeeks = 0
+    var genPeeksRefused = false
+
+    override suspend fun peekUploadGen(): Long? {
+        genPeeks++
+        return target?.gen.takeUnless { genPeeksRefused }
+    }
+
     /** Holds each write until completed, when set. */
     var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 

@@ -313,6 +313,9 @@ interface DeviceConfigSource {
     /** `SET_TIME` with the clock of this phone, under the platform command guard. False when the board names another time. */
     suspend fun setClock(): Boolean = false
 
+    /** `gen` of page 8 alone, the count of target commits, under the same rules as [peekUploadStatus]. */
+    suspend fun peekUploadGen(): Long? = null
+
     /**
      * Page 1 for a GPS line left open, under the same rules as [peekUploadStatus]. The platform records it in
      * [space.opensensor.data.sync.GpsSights]. An empty answer means the board has no page 1.

@@ -350,6 +350,10 @@ internal class IosDeviceConfigSource(
     override suspend fun peekUploadStatus(): space.opensensor.data.protocol.UploadStatus? =
         if (state.syncBusy || working.value || lent.isLocked) null else borrow { it.getUploadStatus() }
 
+    /** `gen` of page 8, in the way of [peekUploadStatus]. */
+    override suspend fun peekUploadGen(): Long? =
+        if (state.syncBusy || working.value || lent.isLocked) null else borrow { it.getUploadGen() }
+
     /** Page 1 for a GPS line left open, in the way of [peekUploadStatus]. It saves no area and tells the setup watch nothing. */
     override suspend fun peekLocation(): DeviceConfig? {
         if (state.syncBusy || working.value || lent.isLocked) return null
