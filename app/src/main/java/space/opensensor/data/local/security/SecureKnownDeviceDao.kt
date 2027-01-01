@@ -1,10 +1,8 @@
 package space.opensensor.data.local.security
 
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import kotlinx.coroutines.flow.Flow
 import space.opensensor.data.local.database.KnownDevice
 import space.opensensor.data.local.database.KnownDeviceDao
-import javax.crypto.AEADBadTagException
 
 /**
  * The only way to read a LAN bearer token in plaintext. Called by the data layer at the moment a
@@ -90,7 +88,7 @@ class SecureKnownDeviceDao(
         return try {
             LanCredential(stored, cipher.decrypt(stored))
         } catch (e: Exception) {
-            if (!isUnusableCiphertext(e)) throw e
+            if (!KeystoreText.isDead(e)) throw e
             // Only a ciphertext that can never decrypt again is deleted. One conditional update
             // clears it only while the row still holds that same ciphertext, so a token fetched
             // meanwhile survives.
@@ -101,19 +99,4 @@ class SecureKnownDeviceDao(
 
     private fun encrypt(device: KnownDevice): KnownDevice =
         device.copy(lanToken = device.lanToken?.let(cipher::encrypt))
-
-    /**
-     * True only for failures that prove the ciphertext is dead: an authentication tag mismatch
-     * (wrong or regenerated key, tampering), a key Android invalidated for good, or a malformed
-     * envelope, plaintext included. A `KeyStoreException`, an `UnrecoverableKeyException` or any other
-     * `InvalidKeyException` can be a transient Keystore problem and keeps the credential.
-     */
-    private fun isUnusableCiphertext(error: Exception): Boolean =
-        error is AEADBadTagException ||
-            error is KeyPermanentlyInvalidatedException ||
-            (error is IllegalArgumentException && error.message == MALFORMED_CIPHERTEXT)
-
-    companion object {
-        private const val MALFORMED_CIPHERTEXT = "Malformed encrypted LAN token"
-    }
 }

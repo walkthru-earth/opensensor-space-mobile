@@ -43,6 +43,7 @@ import space.opensensor.data.ble.ConfigSnapshot
 import space.opensensor.data.ble.ConnectionState
 import space.opensensor.data.ble.ThingStatus
 import space.opensensor.data.ble.TransportKind
+import space.opensensor.data.di.HostedPlaceOffer
 import space.opensensor.data.history.DeviceCapabilities
 import space.opensensor.data.lan.LanDevice
 import space.opensensor.data.local.database.KnownDevice
@@ -145,6 +146,7 @@ class DeviceViewModel @AssistedInject constructor(
     knownDeviceDao: KnownDeviceDao,
     private val sensorInstallationDao: SensorInstallationDao,
     private val database: DatabaseGate,
+    place: HostedPlaceOffer,
 ) : ViewModel() {
     private val repository = manager.controller(deviceAddress)
     private val enrolledDevice = knownDeviceDao.observeAll().map { devices -> devices.firstOrNull { it.address == deviceAddress } }
@@ -249,7 +251,7 @@ class DeviceViewModel @AssistedInject constructor(
         snapshot = combine(uiState, sensorRecord) { s, record -> s.toConfigSnapshot(record) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, DeviceConfigSnapshot(address = deviceAddress)),
     )
-    val controller = DeviceConfigController(viewModelScope, configSource, settings.detailLevel, refusals = RefusedConfirmations(settings::refusedConfirmed, settings::setRefusedConfirmed))
+    val controller = DeviceConfigController(viewModelScope, configSource, settings.detailLevel, refusals = RefusedConfirmations(settings::refusedConfirmed, settings::setRefusedConfirmed), place = place.ports)
 
     fun disconnect() = repository.disconnect()
 

@@ -278,6 +278,11 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
             title,
             info = InfoContent(title, stringResource(Res.string.upload_explain), stringResource(Res.string.upload_gap_effect), stringResource(Res.string.upload_key_advice), stringResource(Res.string.upload_keys_on_ble)),
         )
+        if (!upload.shown && state.place.step != null) {
+            // The link is gone in the middle of the way to a place, which goes on with the next one.
+            PlaceBlock(state, onAction)
+            return@BrandCard
+        }
         if (upload.supported != true) {
             WarningNote(stringResource(Res.string.upload_read_failed))
             MovingNote(state)
@@ -367,6 +372,7 @@ fun CloudUploadCard(state: DeviceConfigUiState, onAction: (DeviceConfigAction) -
         UploadTestPanel(upload, canStart, gateway, onAction)
         UploadResultLine(upload)
 
+        PlaceBlock(state, onAction)
         val form = upload.form
         if (form == null) {
             Spacer(Modifier.height(12.dp))
