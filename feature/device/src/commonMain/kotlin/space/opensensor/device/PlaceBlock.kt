@@ -26,7 +26,6 @@ import space.opensensor.designsystem.appLocale
 import space.opensensor.device.resources.Res
 import space.opensensor.device.resources.lan_reconnect_ble
 import space.opensensor.device.resources.place_asking
-import space.opensensor.device.resources.place_closed
 import space.opensensor.device.resources.place_end
 import space.opensensor.device.resources.place_ended
 import space.opensensor.device.resources.place_fault
@@ -67,7 +66,6 @@ internal class PlaceWords(val text: StringResource, val warns: Boolean = false, 
 internal fun placeWords(step: PlaceStep): PlaceWords = when (step) {
     PlaceStep.OFFER -> PlaceWords(Res.string.place_offer, taps = listOf(PlaceTap.OPEN_PAGE to Res.string.place_open))
     PlaceStep.FULL -> PlaceWords(Res.string.place_full)
-    PlaceStep.CLOSED -> PlaceWords(Res.string.place_closed)
     PlaceStep.PAGE -> PlaceWords(Res.string.place_page, taps = listOf(PlaceTap.GO_ON to Res.string.place_said_yes, PlaceTap.OPEN_PAGE to Res.string.place_open_again))
     PlaceStep.ASKING -> PlaceWords(Res.string.place_asking, runs = true)
     PlaceStep.WAITING -> PlaceWords(Res.string.place_waiting, runs = true, taps = listOf(PlaceTap.GO_ON to SharedRes.string.action_try_again))

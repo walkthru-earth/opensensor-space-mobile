@@ -403,7 +403,10 @@ Other checks owed, with no open issue of their own.
      opened again must work.
   3. Turn off the internet before coming back. Turn it on again. The app must go on.
   4. Cut the power of the board before coming back. Restore it and connect. The app must go on.
-  5. Close the app from the list of apps after the yes. Open it and the card again. It must go on with no second yes.
+  5. Close the app from the list of apps after the yes. Open it and the card again. It must go on with no second yes, which
+     shows that the store kept the receipt. This counts most on the iPhone, where the Keychain has no test.
+  6. On the iPhone open the page, then delete the app and install it again. Open the card. It must offer the place as
+     for a new sensor, and not ask whether the person said yes.
   Look at each step at the largest text size, and with TalkBack and VoiceOver. A native reader checks its Arabic
   (`place_offer_title` to `place_on`) and the marked sentence in [privacy-policy-ar.md](privacy-policy-ar.md), which are
   machine drafted.

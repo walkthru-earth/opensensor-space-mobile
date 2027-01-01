@@ -455,7 +455,7 @@ archive/<thing>/<hive path>.parquet              verified device files, byte-exa
 archive-partial/<thing>/<name>.partial(.meta)    in-progress downloads                           (sync-engine)
 clock-anchors/                                   boot clock receipts                             (time-reconciliation)
 storage-tmp/.ostmp-*                             temps of the atomic writes below
-datastore/                                       the two Preferences files above
+datastore/                                       the two Preferences files above, on iOS the mark `places-installed`
 not-backed-up/                                   the dismissed sensors, in no backup
 ```
 
@@ -582,7 +582,8 @@ flowchart LR
 Cloud backup excludes the complete Room database: Android extraction rules cannot redact one column,
 and `known_device.lanToken` is a bearer credential. Only non-secret UI preferences are eligible.
 The receipt of an unfinished try for a hosted place is in no backup and no transfer. On Android it is encrypted in
-`noBackupFilesDir/places`, on iOS it is a Keychain item of this device only.
+`noBackupFilesDir/places`, on iOS it is a Keychain item of this device only. iOS keeps such an item when the app is deleted, so the first
+start without `datastore/places-installed` deletes what an earlier install left and then writes that file.
 The archive is reproducible and commonly exceeds Auto Backup's 25 MB quota, so it is excluded too.
 A user-initiated device-to-device transfer still carries the settings, the database, the archive and the clock receipts. Because Android
 Keystore keys do not transfer, the encrypted token may be unreadable on the destination and must be

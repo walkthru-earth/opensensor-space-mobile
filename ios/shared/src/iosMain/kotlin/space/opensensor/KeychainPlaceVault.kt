@@ -48,11 +48,12 @@ import platform.Security.kSecRandomDefault
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 import space.opensensor.device.PlaceVault
+import space.opensensor.device.VaultOfThisInstall
 
 /**
  * The receipts of hosted places in the Keychain, one item for each sensor. This device only, so none is in a backup that
  * another phone can read, in iCloud Keychain or in a transfer. iOS keeps an item when the app is deleted, so a new
- * install goes on with the same receipt.
+ * install takes the old ones away ([VaultOfThisInstall]).
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 internal object KeychainPlaceVault : PlaceVault {
@@ -85,8 +86,15 @@ internal object KeychainPlaceVault : PlaceVault {
         if (status != errSecItemNotFound) checkOk(status)
     }
 
-    private fun item(thing: String): List<Pair<CFStringRef?, Any?>> =
-        listOf(kSecClass to kSecClassGenericPassword, kSecAttrService to SERVICE, kSecAttrAccount to thing)
+    /** Deletes the items of every sensor. */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        val status = dictionary(all) { SecItemDelete(it) }
+        if (status != errSecItemNotFound) checkOk(status)
+    }
+
+    private val all: List<Pair<CFStringRef?, Any?>> get() = listOf(kSecClass to kSecClassGenericPassword, kSecAttrService to SERVICE)
+
+    private fun item(thing: String): List<Pair<CFStringRef?, Any?>> = all + (kSecAttrAccount to thing)
 
     /** A dictionary of [entries] for [use] alone. A Kotlin text goes in as a CFString. */
     private fun <T> dictionary(entries: List<Pair<CFStringRef?, Any?>>, use: (CFMutableDictionaryRef?) -> T): T {

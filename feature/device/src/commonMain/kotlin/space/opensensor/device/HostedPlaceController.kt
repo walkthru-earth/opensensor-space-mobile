@@ -32,9 +32,6 @@ enum class PlaceStep {
     /** The places of today are given. */
     FULL,
 
-    /** The desk closed after this phone had started. */
-    CLOSED,
-
     /** The page was opened. The app asks for the key when the person comes back, or by [HostedPlaceController.goOn]. */
     PAGE,
 
@@ -47,7 +44,7 @@ enum class PlaceStep {
     /** Too many requests from this network. As [WAITING], after a minute. */
     SLOW,
 
-    /** No answer after several tries. */
+    /** No answer, or too many requests, after several tries. */
     NO_ANSWER,
 
     /** The desk gave no key and does not say why. The page can be opened again, with the same receipt. */
@@ -223,14 +220,15 @@ internal class HostedPlaceController(
         val started = (ports.receipts.find(thing) ?: return).kept != null
         // The key ended after the first file, so the receipt is gone too and the desk has no new key.
         if (ended(upload.state.value.status) && !started) return step(PlaceStep.ENDED)
+        // Somebody who said yes already gets the key whatever the desk says about itself, and the yes ends after an hour.
+        if (started) return step(PlaceStep.PAGE)
         val desk = ports.desk.state()
         if (of != thing || job?.isActive == true || state.value.step !in LOOKS) return
         step(
             when (desk) {
-                DeskState.OPEN -> if (started) PlaceStep.PAGE else PlaceStep.OFFER
+                DeskState.OPEN -> PlaceStep.OFFER
                 DeskState.FULL -> PlaceStep.FULL
-                DeskState.CLOSED -> PlaceStep.CLOSED.takeIf { started }
-                DeskState.UNKNOWN -> PlaceStep.NO_ANSWER.takeIf { started }
+                DeskState.CLOSED, DeskState.UNKNOWN -> null
             },
         )
     }
@@ -310,7 +308,7 @@ internal class HostedPlaceController(
                 is KeyAnswer.Given -> return Held(thing, answer.key).also { held = it }
                 KeyAnswer.Refused -> PlaceStep.REFUSED to null
                 KeyAnswer.Wrong -> PlaceStep.FAULT to null
-                KeyAnswer.Slow -> PlaceStep.SLOW to pause?.let { maxOf(it, SLOW_S) }
+                KeyAnswer.Slow -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.SLOW to maxOf(pause, SLOW_S)
                 KeyAnswer.Nothing -> if (pause == null) PlaceStep.NO_ANSWER to null else PlaceStep.WAITING to pause
             }
             step(next)
@@ -382,7 +380,7 @@ internal class HostedPlaceController(
         private val ENDS = setOf(PlaceStep.ON, PlaceStep.NOT_FOR_THIS)
 
         /** The steps in which a card that opens asks the desk again. In all others something is under way. */
-        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.CLOSED, PlaceStep.ENDED)
+        private val LOOKS = setOf(null, PlaceStep.OFFER, PlaceStep.FULL, PlaceStep.ENDED)
         private val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

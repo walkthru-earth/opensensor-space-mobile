@@ -335,6 +335,7 @@ internal object IosArchive {
         started = true
         // The startup sweep of #60, the feed block quota, the backfill and the derive, in the shared order.
         historyStartup.start(scope, deriveThings = { deriver.deriveStale(it) }) { deriver.deriveStale() }
+        scope.launch { HostedPlaceIos.start() }
         // Cached served templates register before a sensor's own copy is asked for.
         scope.launch {
             try {

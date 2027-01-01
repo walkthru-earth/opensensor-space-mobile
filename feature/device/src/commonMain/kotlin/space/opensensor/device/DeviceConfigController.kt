@@ -295,8 +295,10 @@ class DeviceConfigController(
         }
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }
         scope.launch {
-            source.snapshot.map { DeviceConfigUiState(it).let { s -> s.ready && s.isV2 } }
-                .distinctUntilChanged().collectLatest { ready ->
+            // The Thing ID too, as what is read and sent belongs to one sensor. Null while there is no link to use.
+            source.snapshot.map { s -> DeviceConfigUiState(s).takeIf { it.ready && it.isV2 }?.let { s.info?.thing.orEmpty() } }
+                .distinctUntilChanged().collectLatest { thing ->
+                    val ready = thing != null
                     linkEpoch++
                     countryJob?.cancel()
                     countryJob = null

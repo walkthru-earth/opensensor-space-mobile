@@ -1,6 +1,8 @@
 package space.opensensor.device
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The encrypted store of the phone, one short text for each sensor. Android encrypts it with a key of the Keystore
@@ -11,6 +13,36 @@ interface PlaceVault {
     suspend fun read(thing: String): String?
     suspend fun write(thing: String, text: String)
     suspend fun remove(thing: String)
+}
+
+/**
+ * A [vault] whose texts outlive the app, as the Keychain of an iPhone does. What an earlier install left there goes at the
+ * first start of a new one. [known] says whether this install was here before, [clear] empties the store and
+ * [remember] notes this install. Each of them throws when it fails, and then the store cannot be used, as a text
+ * written now would go at the next start.
+ */
+class VaultOfThisInstall(
+    private val vault: PlaceVault,
+    private val known: () -> Boolean,
+    private val clear: suspend () -> Unit,
+    private val remember: () -> Unit,
+) : PlaceVault {
+    private val once = Mutex()
+    private var settled = false
+
+    /** Runs at the start of the app, and before each use in case that one failed. */
+    suspend fun settle() = once.withLock {
+        if (settled) return@withLock
+        if (!known()) {
+            clear()
+            remember()
+        }
+        settled = true
+    }
+
+    override suspend fun read(thing: String): String? = settle().let { vault.read(thing) }
+    override suspend fun write(thing: String, text: String) = settle().let { vault.write(thing, text) }
+    override suspend fun remove(thing: String) = settle().let { vault.remove(thing) }
 }
 
 /**

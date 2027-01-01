@@ -63,6 +63,19 @@ class OkHttpJsonEngineTest {
         assertEquals(2, server.requestCount)
     }
 
+    /** OkHttp would send the same again by itself. */
+    @Test
+    fun aServerThatIsBusyAndAllowsItAtOnceIsNotAskedAgain() = runBlocking<Unit> {
+        for (status in listOf(503, 408, 429)) {
+            val before = server.requestCount
+            server.enqueue(MockResponse.Builder().code(status).addHeader("Retry-After", "0").body("{}").build())
+            server.enqueue(MockResponse.Builder().body("{}").build())
+            assertEquals(status, engine.send(url(), "{}").status)
+            assertEquals(before + 1, server.requestCount)
+            assertEquals(200, engine.send(url(), "{}").status)
+        }
+    }
+
     @Test
     fun aRedirectIsAnAnswerAndItsTargetIsNeverAsked() = runBlocking<Unit> {
         server.enqueue(MockResponse.Builder().code(307).addHeader("Location", url("/other")).build())

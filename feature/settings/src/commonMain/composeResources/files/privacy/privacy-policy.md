@@ -160,7 +160,8 @@ What is different.
   address holds the last four characters of the Thing ID and a check value made from it and a random number. After
   you say yes there, the app sends the Thing ID and the random number, and gets the key of the place. It holds the key in memory and
   sends it to your sensor over paired Bluetooth. It keeps the random number encrypted on the phone until the first
-  file went up or you remove the sensor from the app. The service runs at Cloudflare, and both see your IP address.
+  file went up or you remove the sensor from the app. An iPhone keeps it when you delete the app, and the app deletes it when it
+  starts for the first time after you install it again. The service runs at Cloudflare, and both see your IP address.
 - **Storage keys.** The phone holds the keys you type in memory and sends them to your sensor over
   paired Bluetooth. It never stores them, logs them or reads them back. The sensor keeps them.
 
