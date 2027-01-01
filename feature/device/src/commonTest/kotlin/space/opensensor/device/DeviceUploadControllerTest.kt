@@ -94,6 +94,10 @@ private fun snapshotConfig(pair: String) = ConfigSnapshot(
 
 private fun error(code: ProtocolError, detail: String) = DeviceErrorException.of(Frame.Error(Opcode.SET_CONFIG, code.code, detail))
 
+/** The place at the public network, as the owner could type it. */
+internal const val HOST_ENDPOINT = "https://upload.opensensor.space"
+internal const val HOST_PREFIX = "opensensor-space/dev"
+
 /** A board with upload pages. It keeps a committed target only when a request carries `up.commit`. */
 internal class UploadSource(transport: TransportKind = TransportKind.BLE, pair: String = "random") : DeviceConfigSource {
     override val snapshot = MutableStateFlow(
@@ -1771,7 +1775,7 @@ class DeviceUploadControllerTest {
         c.openUploadForm()
         c.chooseUploadPreset(UploadPreset.HOSTED)
         c.saveUpload(hostedSecret)
-        assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+        assertEquals(HOST_ENDPOINT, source.target?.endpoint)
     }
 
     /** Once the plan left, the board may hold it, so Cancel waits for the end. */
@@ -1789,7 +1793,7 @@ class DeviceUploadControllerTest {
         source.gate = null
         gate.complete(Unit)
         advanceTimeBy(1_000)
-        assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+        assertEquals(HOST_ENDPOINT, source.target?.endpoint)
         assertNull(c.state.value.upload.form)
     }
 
@@ -2307,9 +2311,9 @@ class DeviceUploadControllerTest {
 
     private fun DeviceConfigController.gatewayByHand() {
         chooseUploadPreset(UploadPreset.CUSTOM)
-        editUpload(UploadField.ENDPOINT, UploadPreset.HOST_ENDPOINT)
+        editUpload(UploadField.ENDPOINT, HOST_ENDPOINT)
         editUpload(UploadField.BUCKET, "walkthru-earth")
-        editUpload(UploadField.PREFIX, UploadPreset.HOST_PREFIX)
+        editUpload(UploadField.PREFIX, HOST_PREFIX)
     }
 
     @Test
@@ -2802,7 +2806,7 @@ class DeviceUploadControllerTest {
             c.openUploadForm()
             c.chooseUploadPreset(UploadPreset.HOSTED)
             assertTrue(c.saveUpload(hostedSecret), name)
-            assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint, name)
+            assertEquals(HOST_ENDPOINT, source.target?.endpoint, name)
             assertEquals(false, source.target?.on, name)
             assertEquals("0", source.sent.single { ConfigFields.UP_COMMIT in it }[ConfigFields.UP_ON], "in one request with the commit, $name")
         }
@@ -2816,14 +2820,14 @@ class DeviceUploadControllerTest {
         c.openUploadForm()
         source.target = ownStore.copy(on = true)
         assertTrue(c.saveUpload(hostedSecret))
-        assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+        assertEquals(HOST_ENDPOINT, source.target?.endpoint)
         assertEquals(false, source.target?.on)
     }
 
     /** At Simple the form has no host name, so only the store itself tells whose place it is. */
     @Test
     fun theValuesOfTheGuideTypedByHandAreThePlaceOfWalkthruEarth() = runTest {
-        for (endpoint in listOf(UploadPreset.HOST_ENDPOINT, "https://opensensor-gateway.walkthru-earth.workers.dev", "https://gateway.example.org")) {
+        for (endpoint in listOf(HOST_ENDPOINT, "https://opensensor-gateway.walkthru-earth.workers.dev", "https://gateway.example.org")) {
             val source = hostedSource().apply { target = ownStore.copy(on = true) }
             val c = controller(source, DetailLevel.SIMPLE)
             c.openUploadForm()
@@ -3018,7 +3022,7 @@ class DeviceUploadControllerTest {
             source.statusFails = false
             source.status = UploadStatus(state = UploadState.OFF, test = UploadTest(state = UploadTestState.DONE))
             c.saveUpload(hostedSecret)
-            assertEquals(UploadPreset.HOST_ENDPOINT, source.target?.endpoint)
+            assertEquals(HOST_ENDPOINT, source.target?.endpoint)
             assertEquals(1, c.state.value.upload.plansSent)
         }
         val own = hostedSource().apply { target = ownStore }
@@ -3306,7 +3310,7 @@ class DeviceUploadControllerTest {
     @Test
     fun aPlaceOfWalkthruEarthIsKnownByItsGatewayItsAccountOrItsHostName() {
         assertTrue(UploadPreset.atWalkthru(hostedTarget))
-        for (port in listOf("", ":443")) assertTrue(UploadPreset.atWalkthru(ownStore.copy(endpoint = UploadPreset.HOST_ENDPOINT + port)))
+        for (port in listOf("", ":443")) assertTrue(UploadPreset.atWalkthru(ownStore.copy(endpoint = HOST_ENDPOINT + port)))
         val product = UploadTarget(kind = UploadKind.SOURCE_COOP, sourceCoop = SourceCoopTarget(account = "walkthru-earth", product = "opensensor-space"))
         assertTrue(UploadPreset.atWalkthru(product))
         assertFalse(UploadPreset.atGateway(product), "it takes a moving sensor")
@@ -3434,7 +3438,7 @@ class DeviceUploadControllerTest {
         val c = controller(source)
         c.openUploadForm()
         c.chooseUploadPreset(UploadPreset.CUSTOM)
-        c.editUpload(UploadField.ENDPOINT, UploadPreset.HOST_ENDPOINT)
+        c.editUpload(UploadField.ENDPOINT, HOST_ENDPOINT)
         c.editUpload(UploadField.BUCKET, "another-bucket")
         assertFalse(c.state.value.upload.secretStored(UploadField.SECRET))
     }

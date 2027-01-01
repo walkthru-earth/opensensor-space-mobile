@@ -582,7 +582,7 @@ flowchart LR
 Cloud backup excludes the complete Room database: Android extraction rules cannot redact one column,
 and `known_device.lanToken` is a bearer credential. Only non-secret UI preferences are eligible.
 The receipt of an unfinished try for a hosted place is in no backup and no transfer. On Android it is encrypted in
-`noBackupFilesDir/places`, on iOS it is a Keychain item of this device only. iOS keeps such an item when the app is deleted, so the first
+`noBackupFilesDir/places`, on iOS it is a Keychain item of this device only. The store that a sensor belongs to is kept in the same way, until the sensor is removed from the app. iOS keeps such an item when the app is deleted, so the first
 start without `datastore/places-installed` deletes what an earlier install left and then writes that file.
 The archive is reproducible and commonly exceeds Auto Backup's 25 MB quota, so it is excluded too.
 A user-initiated device-to-device transfer still carries the settings, the database, the archive and the clock receipts. Because Android

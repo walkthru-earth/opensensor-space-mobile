@@ -101,7 +101,7 @@ class PlaceBlockTest {
     @Test
     fun whatAPersonCanChangeHasAButton() {
         val none = PlaceStep.entries.filter { placeWords(it).taps.isEmpty() }.toSet()
-        assertEquals(setOf(PlaceStep.FULL, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.ON), none)
+        assertEquals(setOf(PlaceStep.FULL, PlaceStep.TESTS_CLOSED, PlaceStep.ASKING, PlaceStep.SLOW, PlaceStep.FAULT, PlaceStep.SENDING, PlaceStep.NOT_FOR_THIS, PlaceStep.ENDED, PlaceStep.ON), none)
     }
 
     private fun tap(nodes: List<SemanticsNode>, words: String) {

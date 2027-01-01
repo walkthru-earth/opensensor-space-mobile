@@ -252,6 +252,16 @@
     <string name="upload_provider_hosted">استضافة source.coop عن طريق Walkthru.Earth</string>
     <string name="upload_hosted_guide">طريقة طلب مكان ومفتاح</string>
     <string name="upload_hosted_note">المكان ده على استضافة source.coop وبتديره Walkthru.Earth، وكل اللي فيه منشور لأي حد برخصة CC BY 4.0. ملفات اختبار الرفع كمان بتبقى منشورة لأي حد. المطلوب هنا مفتاح الوصول السري بس، والتطبيق بيملا الباقي.</string>
+    <string name="upload_store">المخزن</string>
+    <string name="upload_store_public">الشبكة العامة</string>
+    <string name="upload_store_public_hint">%1$s. الاختيار العادي لأي حساس هيفضل شغّال.</string>
+    <string name="upload_store_tests">للتجارب</string>
+    <string name="upload_store_tests_hint">%1$s. للتجربة بس. ملفاته كمان منشورة لأي حد وممكن تتمسح في أي وقت.</string>
+    <string name="upload_store_tests_note">ده مخزن التجارب. ملفاته كمان منشورة لأي حد، وممكن تتمسح في أي وقت. الحساس اللي هيفضل شغّال مكانه الشبكة العامة.</string>
+    <string name="upload_store_leaves">الحساس مضبوط دلوقتي على مخزن «%1$s». على حد علم الموبايل ده، مفيش ولا ملف اترفع هناك. الحفظ هينقله للمخزن التاني. بعد أول ملف الحساس بيفضل في مكانه.</string>
+    <string name="upload_store_used">الحساس ده بعت ملفات لمخزن «%1$s» من قبل كده. معرّف الحساس الواحد ما بيبقاش في المخزنين أبدًا، فالمخزن التاني محتاج معرّف جديد. إعادة ضبط المصنع عن طريق منفذ USB هي بس اللي بتدّيله معرّف جديد. وهي كمان بتمسح إعداداته والواي فاي والاقتران. الملفات اللي على الكارت بتفضل.</string>
+    <string name="upload_store_new_id">طريقة إعادة ضبط الحساس</string>
+    <string name="upload_store_other">القيم دي بتودّي للمخزن التاني، فمش هينفع تتحفظ على الحساس ده.</string>
     <string name="upload_hosted_needs_update">لازم الأول تحديث برنامج الحساس ده</string>
     <string name="upload_hosted_mobility_unknown">التطبيق ما قدرش يقرا الحساس ده مضبوط على ثابت ولا متنقل</string>
     <string name="upload_hosted_no_receiver">الحساس ده مضبوط على متنقل ومفيهوش GPS، فملفاته مش هيبقى فيها أي موقع. المكان ده ينفع له بس لو اتضبط على ثابت.</string>
@@ -398,6 +408,7 @@
     <string name="upload_err_server">حصل خطأ في التخزين</string>
     <string name="upload_err_sts">مفتاح الجلسة ما وصلش</string>
     <string name="upload_err_dns">الحساس ما لقاش التخزين</string>
+    <string name="upload_err_dns_tests">الحساس ما لقاش مخزن التجارب. ممكن يكون لسه ما اتجهّزش. الملفات فاضلة على الحساس.</string>
     <string name="upload_err_connect">الوصول للتخزين ما نجحش</string>
     <string name="upload_err_tls">الاتصال الآمن ما نجحش</string>
     <string name="upload_err_timeout">التخزين ما ردّش في الوقت</string>
@@ -471,9 +482,10 @@
     <string name="place_waiting">لسه مفيش رد. محتاجين نتأكد من الإنترنت على الموبايل. التطبيق هيحاول تاني لوحده.</string>
     <string name="place_slow">فيه طلبات كتير جت من نفس الشبكة. التطبيق هيحاول تاني بعد دقيقة.</string>
     <string name="place_no_answer">مفيش رد. محتاجين نتأكد من الإنترنت على الموبايل وبعدين نحاول تاني. مفيش حاجة اتنشرت.</string>
-    <string name="place_refused">لسه مفيش مكان. ممكن فتح الصفحة تاني والموافقة هناك، وده مفيهوش ضرر. الحساس اللي عنده مكان من قبل كده، أو بياناته منشورة أصلًا، مش بياخد مكان جديد من هنا. الأسئلة على %1$s.</string>
+    <string name="place_refused">لسه مفيش مكان. ممكن فتح الصفحة تاني والموافقة هناك، وده مفيهوش ضرر. لو الموافقة تمت فعلًا، ممكن يكون الحساس ده عنده مكان من قبل كده، هنا أو في المخزن التاني، سواء الشبكة العامة أو مخزن التجارب. ساعتها مش بياخد مكان جديد، ولا كمان الحساس اللي بياناته منشورة أصلًا. الأسئلة على %1$s.</string>
     <string name="place_fault">حصل خطأ من التطبيق، فمفيش مكان. مفيش حاجة اتنشرت. ممكن تحديث التطبيق أو الكتابة على %1$s.</string>
     <string name="place_full">أماكن النهارده خلصت. فيه أماكن جديدة بعد نص الليل بتوقيت UTC.</string>
+    <string name="place_tests_closed">مخزن التجارب مش بيدّي أماكن دلوقتي، أو لسه ما اتجهّزش. مفيش حاجة اتبعتت للحساس.</string>
     <string name="place_sending">بنجهّز الحساس. الأحسن البقاء جنبه.</string>
     <string name="place_needs_bluetooth">المكان بيتجهّز عن طريق البلوتوث بس. المطلوب البقاء جنب الحساس والاتصال بالبلوتوث، وبعدين نكمّل من هنا.</string>
     <string name="place_needs_pairing">المكان محتاج اتصال بلوتوث مقترن. الاقتران لازم يتضبط الأول على عشوائي أو ثابت، وبعدين نكمّل من هنا.</string>

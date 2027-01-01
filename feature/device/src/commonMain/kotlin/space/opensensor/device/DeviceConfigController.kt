@@ -172,7 +172,8 @@ sealed interface DeviceConfigDialog {
  *
  * [countryOf] names the country of a drafted cell offline, from the bundled boundaries. Its answer
  * fills only an empty country, never the owner's. [time] is a clock that no one sets, for a time limit. [place] is
- * null while the app offers no hosted place by itself ([OFFERS_HOSTED_PLACE]).
+ * null while the app offers no hosted place by itself ([OFFERS_HOSTED_PLACE]). [receipts] also keeps to which store a sensor belongs, so a
+ * typed key needs it too.
  */
 class DeviceConfigController(
     private val scope: CoroutineScope,
@@ -187,6 +188,7 @@ class DeviceConfigController(
     private val refusals: RefusedConfirmations? = null,
     sights: StateFlow<Map<String, GpsSight>> = GpsSights.shared.all,
     place: HostedPlacePorts? = null,
+    receipts: PlaceReceipts? = place?.receipts,
 ) {
     private val location = MutableStateFlow(DeviceLocationState())
     private val site = MutableStateFlow(DeviceSiteState())
@@ -227,11 +229,21 @@ class DeviceConfigController(
         ownerProvider = { site.value.stored.provider?.ifEmpty { null } },
         ownerPage = { site.value.takeIf { it.supported == true && !it.stale }?.stored?.url },
         location = { location.value },
+        stores = ::storesNow,
+        watch = { noteStore(it) },
         freshLocation = ::rereadLocation,
         nowEpochS = nowEpochS,
         time = time,
         notify = { _notices.tryEmit(it) },
     )
+
+    private val stores: StoreKeeper = StoreKeeper(scope, receipts, source.snapshot, upload.state)
+
+    private suspend fun noteStore(read: DeviceUploadState) {
+        stores.watch(read)
+    }
+
+    private fun storesNow(): StoreChoice = stores.of(source.snapshot.value.info?.thing)
 
     private class Forms(
         val location: DeviceLocationState,
@@ -260,8 +272,9 @@ class DeviceConfigController(
         refusedConfirmed,
         sights,
         placeState,
-    ) { drawn, confirmed, seen, place ->
-        drawn.copy(place = place, refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
+        stores.state,
+    ) { drawn, confirmed, seen, place, _ ->
+        drawn.copy(place = place, stores = stores.of(drawn.snapshot.info?.thing), refusedConfirmed = confirmed?.at(drawn.upload.stored?.gen), gps = drawn.snapshot.info?.thing?.let(seen::get))
     }.stateIn(scope, SharingStarted.Eagerly, DeviceConfigUiState(source.snapshot.value))
 
     /** Keeps the GPS line up to date, and the cell the area map offers from the same read. */
@@ -294,6 +307,7 @@ class DeviceConfigController(
             upload.state.map { it.result == DeviceUploadResult.RETRYING }.distinctUntilChanged().collect { asked -> if (asked) keepRefused(RefusedConfirmed()) }
         }
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }
+        scope.launch { state.map { it.store }.distinctUntilChanged().collect { upload.followStore() } }
         scope.launch {
             // The Thing ID too, as what is read and sent belongs to one sensor. Null while there is no link to use.
             source.snapshot.map { s -> DeviceConfigUiState(s).takeIf { it.ready && it.isV2 }?.let { s.info?.thing.orEmpty() } }
@@ -361,7 +375,15 @@ class DeviceConfigController(
 
     private val now: DeviceConfigUiState get() = DeviceConfigUiState(source.snapshot.value, state.value.level)
 
-    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, ::askUpload, placeState) }
+    private val hosted = place?.let { HostedPlaceController(scope, it, state, { now }, upload, stores, ::askUpload, placeState) }
+
+    /** Takes [place] for the form and the button of this sensor. Nothing for one that sent a file to a store already, or while a key is on its way. */
+    fun chooseStore(place: HostedPlace) {
+        val s = state.value
+        if (place == s.store || !s.canChooseStore) return
+        hosted?.storeChanges()
+        stores.pick(place)
+    }
 
     /** Opens the page of the desk in the browser of the phone ([HostedPlaceController.openPage]). */
     fun openPlacePage(language: PlaceLanguage, open: (link: String) -> Boolean) {

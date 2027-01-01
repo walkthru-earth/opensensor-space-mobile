@@ -6,6 +6,7 @@ import space.opensensor.data.protocol.S3Style
 import space.opensensor.data.protocol.UploadDraft
 import space.opensensor.data.protocol.UploadKind
 import space.opensensor.data.protocol.UploadRules
+import space.opensensor.data.protocol.UploadTarget
 import space.opensensor.data.protocol.sha256Hex
 import kotlin.io.encoding.Base64
 
@@ -16,46 +17,62 @@ import kotlin.io.encoding.Base64
  */
 const val OFFERS_HOSTED_PLACE: Boolean = false
 
+private const val REGISTRY_DOCS = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs"
+
 /**
- * The two places of Walkthru.Earth, as the table in docs/desk.md of walkthru-earth/opensensor-registry lists them.
- * A release knows [PRODUCTION] only, and a debug build asks [DEVELOPMENT] only. Nothing here comes from a server.
+ * The two stores of Walkthru.Earth at source.coop, each with its product, folder, upload host and page for a place.
+ * All of it follows from this one choice, and nobody types a part of it. The values are those of the table
+ * "The places" in docs/desk.md of walkthru-earth/opensensor-registry, and a test compares them with a copy of it (`PlacesPinTest`). Nothing here comes from a server.
  */
 enum class HostedPlace(
-    /** Where a person says yes and where the key comes from. */
-    val desk: String,
-    private val endpoint: String,
-    private val prefix: String,
-    private val hostUrl: String,
+    val product: String,
+    private val folder: String,
+    /** The host that takes the uploads. */
+    val gateway: String,
+    deskHost: String,
     private val sourceUrl: (thing: String) -> String,
+    /** How to ask for a place and a key there. */
+    internal val guide: String,
 ) {
+    /** The public network, for everyone. */
     PRODUCTION(
-        desk = "https://place.opensensor.space",
-        endpoint = UploadPreset.HOST_ENDPOINT,
-        prefix = UploadPreset.HOST_PREFIX,
-        hostUrl = "https://source.coop/walkthru-earth/opensensor-space",
+        product = "opensensor-space",
+        folder = "dev",
+        gateway = "upload.opensensor.space",
+        deskHost = "place.opensensor.space",
         sourceUrl = { "https://registry.opensensor.space/#$it" },
+        guide = "$REGISTRY_DOCS/hosting.md",
     ),
+
+    /** The store for tests. Its files are public too and can go at any time. */
     DEVELOPMENT(
-        desk = "https://place-dev.opensensor.space",
-        endpoint = "https://upload-dev.opensensor.space",
-        prefix = "opensensor-space-dev/dev",
-        hostUrl = "https://source.coop/walkthru-earth/opensensor-space-dev",
-        sourceUrl = { "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/environments.md" },
+        product = "opensensor-space-dev",
+        folder = "dev",
+        gateway = "upload-dev.opensensor.space",
+        deskHost = "place-dev.opensensor.space",
+        sourceUrl = { "$REGISTRY_DOCS/environments.md" },
+        guide = "$REGISTRY_DOCS/environments.md#a-test-board",
     ),
     ;
+
+    /** Where a person says yes and where the key comes from. */
+    val desk: String = "https://$deskHost"
+
+    /** The page of the store. */
+    val storeUrl: String get() = "https://source.coop/$ACCOUNT/$product"
 
     /** What the board gets for [thing], a UUID in small letters, without the key. */
     fun draft(thing: String): UploadDraft = UploadDraft(
         UploadKind.S3,
         S3Flavor.GENERIC,
-        endpoint = endpoint,
+        endpoint = "https://$gateway",
         publicEndpoint = UploadRules.SOURCE_COOP_URL,
         region = "us-west-2",
-        bucket = "walkthru-earth",
+        bucket = ACCOUNT,
         style = S3Style.PATH,
-        prefix = prefix,
+        prefix = "$product/$folder",
         hostName = "Source Cooperative",
-        hostUrl = hostUrl,
+        hostUrl = storeUrl,
         sourceUrl = sourceUrl(thing),
     )
 
@@ -70,6 +87,23 @@ enum class HostedPlace(
     }
 
     companion object {
+        /** The account of Walkthru.Earth at source.coop, which has both products. */
+        const val ACCOUNT = "walkthru-earth"
+
+        /**
+         * The store that [draft] sends to, also when its values were typed by hand. By its upload host, or by the product
+         * under which people read the files. Null for every other storage.
+         */
+        fun of(draft: UploadDraft): HostedPlace? = when (draft.kind) {
+            UploadKind.SOURCE_COOP -> entries.firstOrNull { draft.scAccount == ACCOUNT && draft.scProduct == it.product }
+            UploadKind.S3 -> entries.firstOrNull { UploadPreset.hostOf(draft.endpoint) == it.gateway }
+                ?: entries.firstOrNull { draft.bucket == ACCOUNT && draft.publicEndpoint == UploadRules.SOURCE_COOP_URL && draft.prefix.trim('/').substringBefore('/') == it.product }
+            UploadKind.AZURE_SAS -> null
+        }
+
+        /** The same for a target the board holds. */
+        fun of(target: UploadTarget?): HostedPlace? = target?.let(UploadDraft::of)?.let(::of)
+
         /** The characters that the page and the app both show, so a person sees that it is the same sensor. */
         fun endOf(thing: String): String = thing.takeLast(4)
     }

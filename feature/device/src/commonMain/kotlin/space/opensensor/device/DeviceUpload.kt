@@ -46,10 +46,11 @@ enum class UploadPreset(
     AZURE("Azure Blob", UploadKind.AZURE_SAS, guide = "azure-blob-storage"),
 
     /**
-     * The place Walkthru.Earth gives a Thing in its store on source.coop, reached through its gateway. The app
-     * fills in every value ([hostedDraft]), so the owner types the secret only. Its name is translated.
+     * The place Walkthru.Earth gives a Thing in one of its two stores on source.coop ([HostedPlace]), reached through
+     * the gateway of that store. The app fills in every value ([hostedDraft]), so the owner types the secret only.
+     * Its name is translated, and its guide is that of the store.
      */
-    HOSTED(null, UploadKind.S3, region = "us-west-2", guide = "https://github.com/walkthru-earth/opensensor-registry/blob/main/docs/hosting.md"),
+    HOSTED(null, UploadKind.S3, region = "us-west-2", guide = HostedPlace.PRODUCTION.guide),
     SOURCE_COOP("source.coop", UploadKind.SOURCE_COOP, guide = "sourcecoop"),
 
     /** Any other S3 compatible store. Every S3 value stays editable. Its name is translated. */
@@ -67,14 +68,14 @@ enum class UploadPreset(
      * value resets and the keys are entered again, as the board resets them. A change between two
      * generic S3 presets keeps the bucket, prefix and host values and takes the store values. No value of
      * [HOSTED] stays when the owner leaves it. Null for [HOSTED] while [thing] is not known. [page] is the page
-     * of the owner, empty for none and null while it is not known.
+     * of the owner, empty for none and null while it is not known. [place] is the store of [HOSTED].
      */
-    fun applyTo(current: UploadDraft?, stored: UploadTarget?, thing: String?, page: String?): UploadDraft? {
+    fun applyTo(current: UploadDraft?, stored: UploadTarget?, thing: String?, page: String?, place: HostedPlace = HostedPlace.PRODUCTION): UploadDraft? {
         val held = stored?.takeIf { of(it, thing) == this }?.let(UploadDraft::of)
         if (this == HOSTED) {
             // The board keeps a certificate between two generic targets, and would trust only that one here.
             val ca = if (stored?.caSet == true) CaChange.Clear else CaChange.Keep
-            return hostedDraft(thing, page ?: held?.sourceUrl)?.copy(ca = ca)
+            return hostedDraft(thing, page ?: held?.takeIf { HostedPlace.of(it) == place }?.sourceUrl, place)?.copy(ca = ca)
         }
         val base = UploadDraft(kind, flavor, region = region, style = style, createOnly = createOnly)
         if (current == null) return if (stored?.kind == kind && stored.flavor == flavor) (UploadDraft.of(stored) ?: base).withStore(this) else base
@@ -88,12 +89,7 @@ enum class UploadPreset(
     companion object {
         const val GUIDE = "https://github.com/walkthru-earth/opensensor-space-firmware/blob/main/docs/shared/upload-providers.md"
 
-        /** The gateway that takes the uploads of hosted Things, as in `gateway/wrangler.toml` of opensensor-registry. */
-        const val HOST_ENDPOINT = "https://upload.opensensor.space"
-
-        /** The folder in the bucket that holds the `thing=<uuid>/` folder of each hosted Thing. */
-        const val HOST_PREFIX = "opensensor-space/dev"
-        private const val HOST_ACCOUNT = "walkthru-earth"
+        private const val HOST_ACCOUNT = HostedPlace.ACCOUNT
 
         /** The host name of an older target of that place. */
         private const val OLD_HOST_NAME = "Walkthru.Earth"
@@ -106,28 +102,29 @@ enum class UploadPreset(
         fun offered(thing: String?): List<UploadPreset> = entries.filter { it != HOSTED || hostedDraft(thing) != null }
 
         /**
-         * The [HOSTED] target of [thing], the `INFO` Thing UUID, as `boardSettings` in `scripts/lib/hosting.mjs` of
+         * The [HOSTED] target of [thing], the `INFO` Thing UUID, at [place], as `boardSettings` in `scripts/lib/hosting.mjs` of
          * walkthru-earth/opensensor-registry lists it. The original data link is [page], the page of the owner, or
-         * the row of the Thing in the registry. The access key ID is the UUID and goes with the secret
+         * the default of that store. The access key ID is the UUID and goes with the secret
          * ([DeviceUploadState.draftWith]). Null when [thing] is not a UUID in lower case.
          */
-        fun hostedDraft(thing: String?, page: String? = null): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
-            HostedPlace.PRODUCTION.draft(id).let { draft -> page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null }?.let { draft.copy(sourceUrl = it) } ?: draft }
+        fun hostedDraft(thing: String?, page: String? = null, place: HostedPlace = HostedPlace.PRODUCTION): UploadDraft? = thing?.takeIf(THING_UUID::matches)?.let { id ->
+            place.draft(id).let { draft -> page?.takeIf { it.isNotEmpty() && UploadRules.httpsLink(it) == null }?.let { draft.copy(sourceUrl = it) } ?: draft }
         }
 
         /**
-         * Whether [draft] holds the values of [hostedDraft]. The original data link may be any page but the row of
+         * Whether [draft] holds the values of [hostedDraft] at one of the stores. The original data link may be any page but the row of
          * another Thing, as the owner may change theirs later. Save sets create only and the certificate right.
          */
         private fun isHosted(draft: UploadDraft, thing: String?): Boolean {
             if (draft.sourceUrl.startsWith(REGISTRY_ROW) && draft.sourceUrl != "$REGISTRY_ROW$thing") return false
-            return draft.copy(createOnly = CreateOnly.AUTO, ca = CaChange.Keep) == hostedDraft(thing, draft.sourceUrl)
+            val place = HostedPlace.of(draft) ?: return false
+            return draft.copy(createOnly = CreateOnly.AUTO, ca = CaChange.Keep) == hostedDraft(thing, draft.sourceUrl, place)
         }
 
         /** The domains of Walkthru.Earth. An earlier or later name of the gateway is under one of them. */
         private val HOST_DOMAINS = listOf("opensensor.space", "walkthru.earth", "walkthru-earth.workers.dev")
 
-        private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+        internal fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
 
         private fun isOurs(url: String): Boolean = hostOf(url).let { host -> HOST_DOMAINS.any { host == it || host.endsWith(".$it") } }
 

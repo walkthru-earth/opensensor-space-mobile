@@ -50,7 +50,7 @@ class SecondTapTest {
         val source = UploadSource().apply {
             mobility = ThingMobility.MOVING
             receiver = true
-            target = UploadTarget(on = false, kind = UploadKind.S3, complete = true, gen = 1, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = UploadPreset.HOST_ENDPOINT, hostName = "", hostUrl = "")
+            target = UploadTarget(on = false, kind = UploadKind.S3, complete = true, gen = 1, s3 = S3Target(S3Flavor.GENERIC, bucket = "walkthru-earth"), endpoint = HOST_ENDPOINT, hostName = "", hostUrl = "")
         }
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val controller = DeviceConfigController(scope, source, MutableStateFlow(DetailLevel.DETAILED), templates = MutableStateFlow(emptyList()))

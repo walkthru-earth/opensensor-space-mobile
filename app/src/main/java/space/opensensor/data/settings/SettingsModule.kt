@@ -43,7 +43,7 @@ object SettingsModule {
     fun provideSensorSettings(settings: SettingsRepository, receipts: PlaceReceipts): SensorSettings = object : SensorSettings {
         override suspend fun forget(address: String) = settings.forgetSensor(address)
         override suspend fun forgetThing(thing: String) {
-            receipts.remove(thing)
+            receipts.forget(thing)
         }
 
         override suspend fun setBluetoothRefused(address: String, refused: Boolean) = settings.setBluetoothRefused(address, refused)

@@ -23,13 +23,15 @@ class PolicyHostsTest {
 
     private fun named(section: String): Set<String> = Regex("""\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b""").findAll(section).map { it.value }.toSet()
 
-    /** The desk that gives a sensor its place is in the code, and the app asks it only after the policy says so. */
+    /** The two desks that give a sensor its place are in the code, and the app asks them only after the policy says so. */
     @Test
     fun theAppAsksTheDeskOnlyOnceThePolicySaysSo() {
         val code = Repo.text("feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt")
         val offers = Regex("""const val OFFERS_HOSTED_PLACE: Boolean = (true|false)\n""").findAll(code).single().groupValues[1].toBoolean()
-        assertEquals(offers, DESK in REQUESTED, "one pull request turns the button on, moves $DESK to the requested hosts and adds it to the policy")
-        assertTrue("\"https://$DESK\"" in code)
+        for (desk in DESKS) assertEquals(offers, desk in REQUESTED, "one pull request turns the button on, moves $desk to the requested hosts and adds it to the policy")
+        fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()
+        assertEquals(DESKS, named("deskHost"))
+        assertEquals(GATEWAYS, named("gateway"))
     }
 
     /** The browser refuses any other host, so the page's rule, the policy and the code name the same ones. */
@@ -64,7 +66,7 @@ class PolicyHostsTest {
         val sources = SOURCE_ROOTS.flatMap { root -> Repo.files(root) { it.extension in setOf("kt", "swift") && SHIPPED.containsMatchIn(it.path) } }
         assertTrue(sources.size > 300, "only ${sources.size} source files found")
         val code = sources.map { file -> file.readLines().filterNot { COMMENT.containsMatchIn(it) }.joinToString("\n") }
-        val unknown = (code + basemaps).flatMap(::hosts).toSet() - REQUESTED - OPENED_IN_BROWSER - NAMES_ONLY - SENSOR_UPLOADS_TO - DESK - DESK_OF_DEBUG_BUILDS
+        val unknown = (code + basemaps).flatMap(::hosts).toSet() - REQUESTED - OPENED_IN_BROWSER - NAMES_ONLY - SENSOR_UPLOADS_TO - DESKS
         assertEquals(emptySet(), unknown)
     }
 
@@ -72,9 +74,11 @@ class PolicyHostsTest {
         /** Hosts the app itself requests, all under Show public sensors. */
         val REQUESTED = setOf("data.source.coop", "protomaps.github.io", "raw.githubusercontent.com")
 
-        /** The desk of docs/devices-and-discovery.md, not requested while `OFFERS_HOSTED_PLACE` is off. A release never asks the other one. */
-        const val DESK = "place.opensensor.space"
-        const val DESK_OF_DEBUG_BUILDS = "place-dev.opensensor.space"
+        /** The desks of the two stores, docs/devices-and-discovery.md, not requested while `OFFERS_HOSTED_PLACE` is off. */
+        val DESKS = setOf("place.opensensor.space", "place-dev.opensensor.space")
+
+        /** The gateways of the two stores, which take the uploads of hosted sensors. The phone never contacts them. */
+        val GATEWAYS = setOf("upload.opensensor.space", "upload-dev.opensensor.space")
 
         /** The hosts the web app requests besides its own. */
         val WEB_REQUESTED = setOf("data.source.coop", "protomaps.github.io")
@@ -118,13 +122,9 @@ class PolicyHostsTest {
             "seaweedfs.example.org",
             // Stands for a bucket that is not known yet in the preview.
             "stand-in.invalid",
-            // The gateway of Walkthru.Earth for hosted sensors.
-            "upload.opensensor.space",
-            // The same for the tests of a debug build.
-            "upload-dev.opensensor.space",
             "{account}.blob.core.windows.net",
             "{bucket}.s3.{region}.amazonaws.com",
-        )
+        ) + GATEWAYS
 
         val SOURCE_ROOTS = listOf("app/src/main", "core", "family", "feature", "ios", "ui", "web")
         val SHIPPED = Regex("""/src/(main|[a-zA-Z]+Main)/|/ios/App/""")

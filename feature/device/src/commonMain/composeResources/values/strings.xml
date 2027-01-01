@@ -244,6 +244,16 @@
     <string name="upload_provider_hosted">Hosted by source.coop via Walkthru.Earth</string>
     <string name="upload_hosted_guide">How to ask for a place and a key</string>
     <string name="upload_hosted_note">This place is hosted by source.coop and run by Walkthru.Earth. Everything in it is public under the license CC BY 4.0. A test upload is public too. You only enter the secret access key. The app fills in the rest.</string>
+    <string name="upload_store">Store</string>
+    <string name="upload_store_public">Public network</string>
+    <string name="upload_store_public_hint">%1$s. The normal choice, for every sensor that stays.</string>
+    <string name="upload_store_tests">For tests</string>
+    <string name="upload_store_tests_hint">%1$s. To try things out. Its files are public too and can go at any time.</string>
+    <string name="upload_store_tests_note">This is the store for tests. Its files are public too, and they can be deleted at any time. Use the public network for a sensor that stays.</string>
+    <string name="upload_store_leaves">The sensor is set up for the store “%1$s” now. As far as this phone knows, no file has gone there. Save moves it to the other store. After its first file it stays where it is.</string>
+    <string name="upload_store_used">This sensor already sent files to the store “%1$s”. One sensor id is never in both stores, so for the other one it needs a new id. Only a factory reset over the USB port gives it one. That also deletes its settings, Wi-Fi and pairing. The files on its card stay.</string>
+    <string name="upload_store_new_id">How to reset the sensor</string>
+    <string name="upload_store_other">These values lead to the other store, so they cannot be saved on this sensor.</string>
     <string name="upload_hosted_needs_update">This sensor needs a software update first</string>
     <string name="upload_hosted_mobility_unknown">The app could not read whether this sensor is set to Fixed or Moving</string>
     <string name="upload_hosted_no_receiver">This sensor is set to Moving and has no GPS, so its files would carry no location. This place is for it only when it is set to Fixed.</string>
@@ -378,6 +388,7 @@
     <string name="upload_err_server">The store had an error</string>
     <string name="upload_err_sts">Could not get a session key</string>
     <string name="upload_err_dns">Could not find the store</string>
+    <string name="upload_err_dns_tests">Could not find the store for tests. It may not be set up yet. The files stay on the sensor.</string>
     <string name="upload_err_connect">Could not reach the store</string>
     <string name="upload_err_tls">The secure connection failed</string>
     <string name="upload_err_timeout">The store did not answer in time</string>
@@ -451,9 +462,10 @@
     <string name="place_waiting">No answer yet. Check the internet on this phone. The app tries again by itself.</string>
     <string name="place_slow">Too many requests came from your network. The app tries again in a minute.</string>
     <string name="place_no_answer">No answer. Check the internet on this phone, then try again. Nothing was published.</string>
-    <string name="place_refused">There is no place yet. Open the page again and say yes there, that is safe. A sensor that already has a place, or whose data is already public, gets no new one here. Questions go to %1$s.</string>
+    <string name="place_refused">There is no place yet. Open the page again and say yes there, that is safe. If you already said yes, this sensor may have a place already, here or in the other store, the public network or the one for tests. Then it gets no new one, and neither does a sensor whose data is already public. Questions go to %1$s.</string>
     <string name="place_fault">The app made a mistake, so there is no place. Nothing was published. Update the app or write to %1$s.</string>
     <string name="place_full">All places for today are taken. New ones come after midnight UTC.</string>
+    <string name="place_tests_closed">The store for tests gives no places now, or it is not set up yet. Nothing was sent to the sensor.</string>
     <string name="place_sending">Setting up the sensor. Stay near it.</string>
     <string name="place_needs_bluetooth">The place is set up over Bluetooth only. Stay near the sensor, connect over Bluetooth, then go on here.</string>
     <string name="place_needs_pairing">The place needs a paired Bluetooth link. Set pairing to random or fixed first, then go on here.</string>
