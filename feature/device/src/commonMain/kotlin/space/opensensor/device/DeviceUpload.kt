@@ -265,8 +265,14 @@ internal val UploadTarget.placeKnown: Boolean get() = hostName != null && hostUr
 /** A place of Walkthru.Earth, or one the app cannot place. A board with no target has neither. */
 internal val UploadTarget.mayBeWalkthru: Boolean get() = UploadPreset.atWalkthru(this) || (hasTarget && !placeKnown)
 
-/** Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. */
-internal fun UploadTarget.sameAs(other: UploadTarget): Boolean = kindText == other.kindText && UploadDraft.of(this) == UploadDraft.of(other)
+/**
+ * Whether [this] is the target the owner saw as [other]. Any value that changed since makes it another one. The app
+ * cannot read the values of a kind it does not know, so there every commit since, page 8 `gen`, makes it another one.
+ */
+internal fun UploadTarget.sameAs(other: UploadTarget): Boolean {
+    val mine = UploadDraft.of(this)
+    return kindText == other.kindText && mine == UploadDraft.of(other) && (mine != null || gen == other.gen)
+}
 
 /** Why a sensor cannot take a place that Walkthru.Earth runs. The form names it instead of offering the place. */
 enum class HostedRefusal {

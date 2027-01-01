@@ -133,8 +133,9 @@ What the sensor uploads is the same for both options, except for moving sensors.
   Our place at source.coop takes these files only after you asked us and we said
   yes, and only files made after that yes is active. The app offers our place for such files only on a sensor with its
   own GPS. You ask with our public form on GitHub or by email. The form is public and ties your GitHub name to the
-  trips of the sensor. The app shows a notice first. Until you agree to it, the app does not set a sensor that has our
-  place to Moving, and starts no upload to our place from a sensor that is set to Moving.
+  trips of the sensor. The app shows a notice first. Until you agree to it, the app starts no upload to our
+  place from a sensor that is set to Moving, and does not set a sensor that has our place to Moving. The one
+  exception is a sensor without its own GPS, which can be set to Moving once its upload is off.
 - **Identifiers.** The Thing ID and the device ID of the sensor, its model and software version, technical
   figures such as free memory and errors, and the serial number and deployment ID if you entered them.
 - **Owner details.** The site name, description, organisation and link, if you entered them. If you type your own name, it

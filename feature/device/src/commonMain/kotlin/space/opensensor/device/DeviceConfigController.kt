@@ -263,12 +263,12 @@ class DeviceConfigController(
     init {
         // Files offered once more count anew.
         scope.launch {
-            state.map { s -> s.upload.status?.refused?.takeIf { it < (s.refusedConfirmed ?: 0) } }
+            state.map { s -> s.upload.status?.refused?.takeIf { it < (s.refusedConfirmed ?: 0) }?.let { RefusedConfirmed(it, s.upload.stored?.gen) } }
                 .distinctUntilChanged().collect { lower -> lower?.let { keepRefused(it) } }
         }
         // Once for each retry, as its result stays on the card and a later confirm must hold.
         scope.launch {
-            upload.state.map { it.result == DeviceUploadResult.RETRYING }.distinctUntilChanged().collect { asked -> if (asked) keepRefused(0) }
+            upload.state.map { it.result == DeviceUploadResult.RETRYING }.distinctUntilChanged().collect { asked -> if (asked) keepRefused(RefusedConfirmed()) }
         }
         scope.launch { source.notices.collect { _notices.tryEmit(it) } }
         scope.launch {
@@ -1072,14 +1072,16 @@ class DeviceConfigController(
 
     /** The person saw how many files the store refuses. The warning comes back only when that number grows. */
     fun confirmRefused() {
-        val count = state.value.upload.status?.refused ?: return
-        scope.launch { keepRefused(count) }
+        val seen = state.value.upload
+        val count = seen.status?.refused ?: return
+        scope.launch { keepRefused(RefusedConfirmed(count, seen.stored?.gen)) }
     }
 
-    private suspend fun keepRefused(count: Long) {
+    /** [confirmed] holds the number and the target it was read with, as the target can change before this is kept. */
+    private suspend fun keepRefused(confirmed: RefusedConfirmed) {
         val address = source.snapshot.value.address ?: return
         try {
-            refusals?.set(address, RefusedConfirmed(count, upload.state.value.stored?.gen))
+            refusals?.set(address, confirmed)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

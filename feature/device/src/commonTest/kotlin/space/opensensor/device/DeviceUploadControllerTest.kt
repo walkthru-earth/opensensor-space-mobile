@@ -2920,10 +2920,12 @@ class DeviceUploadControllerTest {
     }
 
     @Test
-    fun aKindTheAppDoesNotKnowIsAnotherTargetWhenItsNameChanges() {
-        val later = UploadTarget(kindText = "later")
-        assertTrue(later.sameAs(later.copy(gen = 9)))
+    fun aKindTheAppDoesNotKnowIsAnotherTargetAfterAnyCommit() {
+        val later = UploadTarget(on = false, kindText = "later", gen = 1)
+        assertTrue(later.sameAs(later.copy(on = true)))
+        assertFalse(later.sameAs(later.copy(gen = 2)), "the app cannot read what changed")
         assertFalse(later.sameAs(later.copy(kindText = "other")))
+        assertTrue(ownStore.sameAs(ownStore.copy(gen = 9)), "the values the app can read decide")
     }
 
     @Test
