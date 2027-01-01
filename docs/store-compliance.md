@@ -396,9 +396,9 @@ an issue or a chat.
 5. Decide how a reviewer without a sensor sees the app. The choices are a video, a loaned sensor, or a labelled demo in the
    release, which today's rule forbids.
 6. Approve the listing text in English and Arabic, the screenshots and the icon. The text is a draft in
-   [store-listing.md](store-listing.md). No screenshot, store icon or feature graphic is in the repository.
-7. Check the [release condition](build-and-release.md#releases) about moving sensors, as no build may go out before it is met.
-8. Merge the version to ship, then push a `v1.2.0` style tag.
+   [store-listing.md](store-listing.md), with drafts of the store icon and the feature graphic in [design/store](design/store). No screenshot is
+   in the repository. The parts of the text that no phone run has shown are marked, and its command prints it without them.
+7. Merge the version to ship, then push a `v1.2.0` style tag.
 
 **Google Play**
 

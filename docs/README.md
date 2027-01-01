@@ -22,7 +22,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | Understand modules, layers, who depends on whom, "what a change touches" | [architecture.md](architecture.md) | `settings.gradle.kts`, `build-logic/`, each `build.gradle.kts` |
 | Change a screen, the nav graph, detail levels | [screens.md](screens.md) | `feature/*`, `ui/designsystem`, `app/…/ui/` |
 | Permissions, privacy manifest, Play Data safety and App Store label | [store-compliance.md](store-compliance.md) | `app/src/main/AndroidManifest.xml`, `ui/permissions/`, `ios/App/` |
-| Read or change the store texts, a draft in English and Arabic with the limits and the open decisions | [store-listing.md](store-listing.md) | None |
+| Read or change the store texts and graphics, drafts in English and Arabic with the limits and the open decisions | [store-listing.md](store-listing.md) | `tools/store-graphics/` |
 | Look up an opcode, frame type, error code, UUID, LAN framing constant | [protocol-quickref.md](protocol-quickref.md) | `core/protocol/…/Frames.kt`, `DeviceGatt.kt`, `LanProtocol.kt` |
 | Read files over a sensor's USB serial console | [transports.md](transports.md#usb-serial-console) | `core/usb/` |
 | Take in files a person chooses, the phone's zip or single recordings | [sync-engine.md](sync-engine.md#files-a-person-chooses) | `core/imports/` |
@@ -40,7 +40,7 @@ before planning new work, and [architecture.md](architecture.md) to find who own
 | See why the shell and navigation are shared | [adr/0001-shared-navigation.md](adr/0001-shared-navigation.md) | `feature/shell/` |
 | See the design notes behind the Thing kinds and the metadata-driven app, dated and partly built | [thing plugins](superpowers/specs/2026-10-27-thing-plugins/README.md), [metadata-driven app](superpowers/specs/2026-11-17-metadata-driven-app/README.md) | None |
 | Change the peacock art | [design/peacock](design/peacock/README.md) | `ui/designsystem/` |
-| Read the privacy policies | [privacy-policy.md](privacy-policy.md), a draft for the phone apps, and [privacy-policy-web.md](privacy-policy-web.md) for the web app | None |
+| Read the privacy policies | [privacy-policy.md](privacy-policy.md), a draft for the phone apps, its Arabic draft for the lawyer [privacy-policy-ar.md](privacy-policy-ar.md), which no app shows, and [privacy-policy-web.md](privacy-policy-web.md) for the web app | None |
 | Avoid a mistake that was already made | [lessons-learned.md](lessons-learned.md) | (grouped by the concern above) |
 
 Rules (non-negotiables and AI delegation guidance) live in [`../AGENTS.md`](../AGENTS.md).

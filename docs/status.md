@@ -18,21 +18,21 @@ of a commit is the proof for that commit.
 
 | Feature | Host tests | iOS simulator | OnePlus 7 Pro | iPhone 16 Pro |
 | --- | --- | --- | --- | --- |
-| BLE sync | 2026-10-29 `4af870c4` | 2026-10-29 `4af870c4` | 2026-10-09 `5d5db510` | not run, see note 1 |
+| BLE sync | 2026-10-29 `4af870c4` | 2026-10-29 `4af870c4` | 2026-12-31 `93cba9a7`, two files one by one, see note 22 | not run, see note 1 |
 | LAN sync | 2026-10-29 `4af870c4` | 2026-10-29 `4af870c4` | 2026-10-10 `bed79491` | 2026-10-09 rec. `d763fdb6`, owner report |
 | Sensor clock | 2026-10-29 `4af870c4` | 2026-10-29 `4af870c4` | 2026-10-09 `5d5db510` | not run |
 | Auto-sync | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-10-10 `bed79491`, one-time background run only | not run |
-| Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-09-29 `06ab6ccd` | not run, see note 1 |
-| Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-10-27 rec. `b58cc77b` | 2026-10-09 rec. `d763fdb6`, owner report |
-| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-30 `ed546f61`, two boards, see notes 7, 12, 13 and 16 to 19 | 2026-12-30 `9315453b`, two boards, see notes 14, 15 and 20 |
-| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-10-10 `bed79491`, demo sensor 2026-12-27 `7ef9c1ff`, see notes 16 and 17 | 2026-12-27 `151db829`, see notes 14 and 15 |
+| Pairing and stale bond | 2026-10-11 rec. `91919319` | 2026-10-11 rec. `91919319` | 2026-12-31 `93cba9a7`, a new pairing with a PIN, see note 22. Stale bond 2026-09-29 `06ab6ccd` | not run, see note 1 |
+| Station page and live readings | 2026-10-27 `39388eab` | 2026-10-27 `39388eab` | 2026-12-31 `93cba9a7`, see note 22 | 2026-10-09 rec. `d763fdb6`, owner report |
+| History | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-31 `93cba9a7`, by day, week and year, see notes 7, 12, 13, 16 to 19 and 22 | 2026-12-30 `9315453b`, two boards, see notes 14, 15 and 20 |
+| Files | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-31 `93cba9a7`, see notes 16, 17 and 22 | 2026-12-27 `151db829`, see notes 14 and 15 |
 | Export | 2026-11-19 `1c7c08b0` | 2026-11-19 `1c7c08b0` | 2026-12-27 `3774e862`, daily files of the demo sensor up to the share sheet, see notes 13 and 16 | 2026-12-27 `151db829`, share sheet of the daily files only, see note 15 |
-| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-27 `7ef9c1ff`, see notes 11, 13 and 17 | 2026-12-26 `6a1bdea3`, see note 14 |
-| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-30 `ed546f61`, opened and closed only, see note 19 | 2026-12-30 `9315453b`, a closed page after a restart only, see note 20 |
-| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-26 `40de8d37`, demo sensor only, see note 13 | not run |
+| Discover | 2026-10-18 `958148ea` | 2026-10-18 `958148ea` | 2026-12-31 `93cba9a7`, see notes 11, 13, 17 and 22 | 2026-12-26 `6a1bdea3`, see note 14 |
+| Setup wizard | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-31 `93cba9a7`, the whole setup of a real board, see note 22 | 2026-12-30 `9315453b`, a closed page after a restart only, see note 20 |
+| Location (res 8 cell) | 2026-11-09 `9503132c` | 2026-11-09 `9503132c` | 2026-12-31 `93cba9a7`, saved to a real board in the setup, see note 22 | not run |
 | Thing publish (File Item, Collection) | 2026-11-10 `430c12f4` | 2026-11-10 `430c12f4` | not run | not run |
 | No permission prompt at launch | not applicable | not run | 2026-10-08 rec. `15c7cd1a` | not run |
-| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-30 `ed546f61`, see notes 16 to 19 | 2026-12-31 `cbd68012`, signed with xtool on Linux, see notes 14, 15, 20 and 21 |
+| Install and launch | not applicable | 2026-10-11 rec. `80c338f1` | 2026-12-31 `93cba9a7`, see notes 16 to 19 and 22 | 2026-12-31 `cbd68012`, signed with xtool on Linux, see notes 14, 15, 20 and 21 |
 
 ### What the phone cells cover
 
@@ -206,6 +206,23 @@ of a commit is the proof for that commit.
     The free Apple account already had a certificate from Xcode and had to give it up for this. The app from Xcode still opened
     that day.
     Not checked are Bluetooth, sensors, sync, a restart of the phone and the end of the 7 days.
+22. OnePlus 7 Pro with real boards, 2026-12-31, Android 16, local release and debug builds of `93cba9a7`, with an application id of their
+    own, so the app started with no data. Detail level Developer. There was no crash.
+    **Setup.** A SIM7670G board on firmware v0.1.0 showed "needs setup". The owner paired it with its PIN and went through
+    the whole setup. After it the board had its time from the network, and a file it wrote while set to Fixed holds the chosen
+    area. An earlier try ended after 30 seconds, before the PIN was typed, and the app did not say why. That is changed since
+    ([#535](https://github.com/walkthru-earth/opensensor-space-mobile/pull/535)). Right after the setup Today said that
+    the dust sensor of the board reported an error and showed no numbers.
+    **Sync, Files and History.** An ePaper-3.97 over Bluetooth listed 847 files. Two of them were copied one by one and checked,
+    and the page of one file opened. Each copy read the whole list twice, about 45 seconds. Today showed live
+    readings. History opened by Day, Week and Year, with one bar in each from the 180 readings. The average of 12.3 and
+    the peak of 14.4 agree with the public files.
+    **Discover.** The map, the measures, the list of areas, the place search and a move to a found place. The choice between Day and
+    7 days opened. Neither a picture nor a note shows the 7 day averages drawn. The data went to 8 October.
+    **Device settings.** They were opened on Wi-Fi, also for a test of the SIM7670G with a small store in the same network
+    on 2027-01-01. The steps of that test in the app are not recorded. Reconnect over Bluetooth did nothing there, which is fixed
+    since ([#533](https://github.com/walkthru-earth/opensensor-space-mobile/pull/533)).
+    Not checked are History by month, a moving sensor in the app, Auto-sync, sharing, the sync of all files of a board and an iPhone.
 
 ## Web app
 
@@ -371,8 +388,8 @@ Other checks owed, with no open issue of their own.
      change was not sent, or shows the link as lost. The choice can be tapped again after the board is back.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off
   and remove the test files at the end.
-- A moving sensor at the place of Walkthru.Earth, once its gateway takes such files, with a board that has a GNSS
-  receiver and a fix. Tap Moving. The notice shows, *Publish its trips* waits for the tick, and *Keep private* leaves
+- A moving sensor at the place of Walkthru.Earth, with a board that has a GNSS receiver and a fix.
+  Tap Moving. The notice shows, *Publish its trips* waits for the tick, and *Keep private* leaves
   Fixed. Turn upload on while it is set to Moving. The consent and then the notice show, and nothing is sent before the
   second yes. On a board without a receiver the tap turns upload off first. Look at the notice at the largest text size.
   A native reader checks its Arabic and the Arabic of the other texts about moving and refused files, which are machine drafted.

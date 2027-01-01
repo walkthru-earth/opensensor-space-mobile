@@ -96,8 +96,8 @@ internal class DeviceUploadController(
     /** A save that still waits for page 11 ([testInTheWay]). Nothing has left, so [close] ends it. */
     private var waitingSave: Job? = null
 
-    /** The job of the last plan that left for the board. */
-    private var sentPlan: Job? = null
+    /** A plan left for the board, and it is not known yet whether the board stored it. A refusal or a good read of the target settles it. */
+    private var sentUnsettled = false
 
     /**
      * The open form of a link that ended, and its sensor. The change from Wi-Fi to Bluetooth ends one in the middle
@@ -180,12 +180,12 @@ internal class DeviceUploadController(
     fun reset() {
         val s = _state.value
         // A plan that left may have stored its target already, so its form does not open again.
-        if (sentPlan?.isActive == true) {
+        if (sentUnsettled) {
             keptForm = null
         } else if (s.form != null) {
             keptForm = formOf?.let { KeptForm(it, s.form.copy(checked = false)) }
         }
-        sentPlan = null
+        sentUnsettled = false
         generation++
         showedPages = false
         testJob?.cancel()
@@ -205,9 +205,16 @@ internal class DeviceUploadController(
         return job
     }
 
-    /** Writes [change] to the state only while [gen] is the current link. */
-    private inline fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
-        if (gen == generation) _state.value = change(_state.value).keepingSourceAsked()
+    /**
+     * Writes [change] to the state only while [gen] is the current link. The counts of taken and refused files belong to
+     * the target they were read with, so a change that brings another one starts without them, and only a new read sets them.
+     */
+    private fun update(gen: Int, change: (DeviceUploadState) -> DeviceUploadState) {
+        if (gen != generation) return
+        val before = _state.value
+        val after = change(before)
+        val sameTarget = after.stored?.gen == before.stored?.gen
+        _state.value = (if (sameTarget) after else change(before.copy(status = before.status?.copy(taken = null, refused = null)))).keepingSourceAsked()
     }
 
     /**
@@ -263,7 +270,10 @@ internal class DeviceUploadController(
                 seen(Reading(null, off = false))
                 return true
             }
-            if (gen == generation) showedPages = true
+            if (gen == generation) {
+                showedPages = true
+                sentUnsettled = false
+            }
             val settled = settle(gen, target)
             if (settled == DeviceUploadResult.OFF_AGAIN) target = target.copy(on = false)
             seen(Reading(target, off = false))
@@ -403,7 +413,7 @@ internal class DeviceUploadController(
                 update(gen) { it.copy(status = it.status.readBack(status), working = stop == null, result = stop) }
                 if (stop != null) return@launchOnLink
             }
-            sentPlan = currentCoroutineContext()[Job]
+            sentUnsettled = true
             update(gen) { it.copy(plansSent = it.plansSent + 1) }
             var byGen = false
             val unanswered = try {
@@ -415,6 +425,7 @@ internal class DeviceUploadController(
                 true
             } catch (e: Exception) {
                 val (result, field) = failure(e, carried = plan.carriedKeys)
+                if (gen == generation) sentUnsettled = false
                 val reread = readAfter(result)
                 update(gen) {
                     it.copy(
@@ -435,7 +446,10 @@ internal class DeviceUploadController(
             val confirmed = !unanswered && target != null && target.complete == true && target.kind == base.kind &&
                 (base.kind != UploadKind.S3 || target.flavor == base.flavor) && (!byGen || target.holds(sent))
             // The owner chose this target after the one agreed to before.
-            if (confirmed && gen == generation) unchecked = null
+            if (confirmed && gen == generation) {
+                unchecked = null
+                sentUnsettled = false
+            }
             val status = readStatusQuietly()
             update(gen) {
                 it.copy(
