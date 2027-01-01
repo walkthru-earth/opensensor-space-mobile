@@ -308,6 +308,9 @@ interface DeviceConfigSource {
      */
     suspend fun peekUploadStatus(): UploadStatus? = null
 
+    /** `gen` of page 8 alone, the count of target commits, under the same rules as [peekUploadStatus]. */
+    suspend fun peekUploadGen(): Long? = null
+
     /**
      * Page 1 for a GPS line left open, under the same rules as [peekUploadStatus]. The platform records it in
      * [space.opensensor.data.sync.GpsSights]. An empty answer means the board has no page 1.
