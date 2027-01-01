@@ -28,6 +28,9 @@ class PolicyHostsTest {
     fun theAppAsksTheDeskOnlyOnceThePolicySaysSo() {
         val code = Repo.text("feature/device/src/commonMain/kotlin/space/opensensor/device/HostedPlaces.kt")
         val offers = Regex("""const val OFFERS_HOSTED_PLACE: Boolean = (true|false)\n""").findAll(code).single().groupValues[1].toBoolean()
+        // The request about trips goes to a desk that the policy names already, so the host alone does not show it.
+        val trips = Regex("""const val OFFERS_TRIPS: Boolean = (true|false)\n""").findAll(code).single().groupValues[1].toBoolean()
+        assertTrue(!trips || "**Public trips.**" in Repo.text("docs/privacy-policy.md"), "the same pull request adds a part with this title to the policy")
         for (desk in DESKS) assertEquals(offers, desk in REQUESTED, "one pull request turns the button on, moves $desk to the requested hosts and adds it to the policy")
         fun named(part: String) = Regex("""\b$part = "([^"]+)"""").findAll(code).map { it.groupValues[1] }.toSet()
         assertEquals(DESKS, named("deskHost"))

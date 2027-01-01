@@ -431,6 +431,16 @@ Other checks owed, with no open issue of their own.
      reader checks the Arabic (`place_offer_title` to `place_on`) and the two parts about the service in
      [privacy-policy-ar.md](privacy-policy-ar.md), which are machine drafted.
   Record the date, commit, phone, board and firmware commit, and the result of each step. Turn upload off at the end.
+- **Before the button for public trips goes out.** Not run on any phone. Tests on a computer against a stand in for the desk only (`TripsControllerTest`, `PlaceBlockTest`).
+  Build with `OFFERS_TRIPS` on. Use a board with a GNSS receiver and firmware v0.3.0 or later, whose trips may all be public, choose the store for tests and pair over Bluetooth.
+  1. **A board with no storage.** Open the page, say yes and come back. The card shows two times, upload is off and the sensor is still on Fixed.
+  2. **Too early.** *Set to Moving now* is off until the second time. Close the app and open it after that. It works, and upload turns on with it.
+  3. **The wait.** The card says until when the files wait, as no fault. A file of the trip arrives in the store on the day after the next one.
+  4. **A board with its place from this phone.** Turn upload off first. The card says that the old place stays public. Upload stays off after Moving.
+  5. **Another phone.** It says that it did not set the sensor up and opens no page.
+  6. **The clock.** Set the time of the phone wrong by five minutes. The card says so and the sensor does not change.
+  7. **Back to Fixed.** The card says that trips on the card still go up.
+  8. **The words** in English and Arabic at the largest text size. A native reader checks the Arabic (`trips_block_title` to `trips_not_here`).
 - Reconnect over Bluetooth on the Wi-Fi of the sensor, not run on any phone since the fix of 2027-01-01. One Android
   phone and one iPhone, each in the same Wi-Fi as the board and paired with it, Device settings open and the link shown
   as Wi-Fi.
